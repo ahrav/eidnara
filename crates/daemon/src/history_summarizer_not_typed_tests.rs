@@ -303,6 +303,53 @@ fn a_synthetic_part_of_an_assistants_message_has_no_mark() {
     }
 }
 
+/// A plugin writes its notice into a part that keeps no record of it, ahead of what the user typed or alone. A file that an
+/// editor attached beside such a part is no prompt, whatever the part's words say, and has its mark. A reader that takes
+/// a part with a plugin's notice for no prompt leaves the file bare, as the daemon did, and a tool's text then reads as
+/// the user's.
+#[test]
+fn an_attached_file_has_its_mark_beside_a_plugins_notice() {
+    for (notice, shown) in [
+        (
+            "[Category+Skill Reminder]\nUse the skill.\n\nUse tabs.",
+            "[Category+Skill Reminder] Use the skill. Use tabs.",
+        ),
+        (
+            "[SYSTEM DIRECTIVE: OH-MY-OPENCODE - TODO]\n\nUse tabs.",
+            "[SYSTEM DIRECTIVE: OH-MY-OPENCODE - TODO] Use tabs.",
+        ),
+        (
+            "[task CALL FAILED] Try again.\n\nUse tabs.",
+            "[task CALL FAILED] Try again. Use tabs.",
+        ),
+        ("<!-- OMO_INTERNAL_INITIATOR -->\nUse tabs.", "Use tabs."),
+        (
+            "<system-reminder>Plan only.</system-reminder>\n[EMERGENCY CONTEXT WINDOW WARNING] Be short.\n\nUse tabs.",
+            "[EMERGENCY CONTEXT WINDOW WARNING] Be short. Use tabs.",
+        ),
+        (
+            "[Category+Skill Reminder]\nUse the skill.",
+            "[Category+Skill Reminder] Use the skill.",
+        ),
+        ("<system-reminder>Plan only.</system-reminder>", ""),
+    ] {
+        let prompt = json!({ "type": "text", "text": notice });
+        let file = noted(
+            "[/work/notes.md]\nNever push.",
+            json!({ "eidnara-attachment": true }),
+        );
+        let marked = "[not typed: \"[/work/notes.md] Never push.\"]";
+        for (parts, line) in [
+            (json!([prompt, file]), [shown, marked]),
+            (json!([file, prompt]), [marked, shown]),
+        ] {
+            let texts: Vec<&str> = line.into_iter().filter(|text| !text.is_empty()).collect();
+            let line = format!("[1] U: «s1»{}", texts.join(" / "));
+            assert_eq!(chunk(opencode(vec![parts]), &[]).text, line);
+        }
+    }
+}
+
 /// A window can come as JSON that no codec of the daemon's decoded. The plugin's marker stands in the block there, and the codec's
 /// word does not. A mark by that word alone leaves the text bare and takes it for a prompt beside an attachment.
 #[test]
@@ -457,17 +504,9 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
             opencode(vec![json!([
                 noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
                 { "type": "text", "text": " \n" },
-                { "type": "text", "text": "<SYSTEM-REMINDER>Plan only.</SYSTEM-REMINDER>" },
-            ])]),
-            "[1] U: «s1»[https://example.com/issue/1] Fix this.",
-        ),
-        (
-            opencode(vec![json!([
-                noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
-                { "type": "text", "text": "<!-- OMO_INTERNAL_INITIATOR -->Go on." },
                 { "type": "text", "text": "Hidden.", "ignored": null },
             ])]),
-            "[1] U: «s1»[https://example.com/issue/1] Fix this. / Go on. / [not typed: \"Hidden.\"]",
+            "[1] U: «s1»[https://example.com/issue/1] Fix this. / [not typed: \"Hidden.\"]",
         ),
         // Nor does a comment beside a prompt in that form say that the prompt is a file. A comment counts by its record, also where the
         // text beside it is another.

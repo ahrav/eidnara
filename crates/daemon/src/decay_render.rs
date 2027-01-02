@@ -111,7 +111,9 @@ pub(crate) fn live_claims(
 }
 
 /// The superseded claims of each row, aligned with `segments`, in claim order: every claim
-/// that is not its key's live claim, carrying the live claim's value and ordinal.
+/// that is not its key's live claim, carrying the live claim's value and ordinal. A lift is none: no
+/// later claim writes over its line, and a constraint's row lists the words of each lift
+/// ([`crate::history_open_items`]).
 pub fn corrections_for(segments: &[StoredHistorySegment]) -> Vec<Vec<Correction>> {
     corrections_where(segments, |_| true)
 }
@@ -136,7 +138,7 @@ fn corrections_where(
                 .enumerate()
                 .filter_map(|(idx, claim)| {
                     let (at, current) = live[claim.key.as_str()];
-                    if at == (segment.sequence, idx) {
+                    if at == (segment.sequence, idx) || crate::history_open_items::lifts(claim) {
                         return None;
                     }
                     let splices = *splices

@@ -1518,14 +1518,11 @@ fn is_attached(block: &FlatBlock) -> bool {
     crate::chunk_text::is_attached_by_an_editor(&block.wire)
 }
 
-/// Whether the text of `block` is surely a prompt beside an attachment: in doubt the attached words have no mark. A plugin's notice is none,
-/// wherever the reminders around it stand, and neither is a comment on a line.
+/// Whether `block` can hold the prompt beside an attachment: where none can, the attached words can be the prompt, and have no mark. That too is
+/// asked of the records alone, so a text that opens with a plugin's notice can. A comment on a line has a record of its own.
 fn is_a_prompt(block: &FlatBlock) -> bool {
     let comment = crate::harness_sources::comment_in(opencode_metadata(&block.wire));
-    let text = crate::chunk_text::replaced_reminders(block.text(), "");
-    !(is_added(block) || is_attached(block) || comment.is_some())
-        && !text.trim().is_empty()
-        && !crate::transform::is_system_injected_text(&text)
+    !(is_added(block) || is_attached(block) || comment.is_some()) && !block.text().trim().is_empty()
 }
 
 /// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end

@@ -192,12 +192,21 @@ pub(crate) fn lifted_line_of(text: &str, anchor: &str) -> Option<usize> {
 
 /// Whether `claim` is the evidence of a lift: its anchor is one line that reads as the `Lifted`
 /// line of its own key.
-fn lifts(claim: &Claim) -> bool {
+pub(crate) fn lifts(claim: &Claim) -> bool {
     let one_line = claim
         .anchor
         .as_deref()
         .filter(|anchor| !anchor.contains('\n'));
     one_line.and_then(status_line) == Some((Status::Lifted, claim.key.as_str()))
+}
+
+/// Whether `line` of a stored `p1` is the `Lifted` line that the anchor of `lift` names: the anchor,
+/// with or without a bullet of the line's own, and behind it nothing or the words that a fold put there.
+fn is_line_of(line: &str, lift: &Claim) -> bool {
+    let anchor = lift.anchor.as_deref().unwrap_or_default();
+    let behind =
+        (line.trim_start().strip_prefix(anchor)).or_else(|| unbulleted(line).strip_prefix(anchor));
+    behind.is_some_and(|behind| behind.trim().is_empty() || behind.starts_with(" ("))
 }
 
 /// How the line of a refused lift begins in a stored tier, behind its bullet.
@@ -209,16 +218,14 @@ fn lifted_lines<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = (usize,
     text.split_inclusive('\n').enumerate().filter(of_key)
 }
 
-/// `text`, a tier of a segment whose first tier is `p1`, with each `Lifted` line of a refused
-/// lift worded `Unconfirmed lift (key): …`. For each claim of `claims` that lifts its key, one
-/// line of the key keeps its form: the line that the claim's anchor names ([`lifted_line_of`]), and
-/// else the first that is the anchor with the bullets of both apart. Equal
-/// lines cannot be told apart, so the first of them keeps it. Where the tier holds no such line,
-/// as a sparser tier that words the lift otherwise, its one `Lifted` line of the key keeps the
-/// form if `p1` holds one alone as well. Every other `Lifted` line lifts nothing, and as an
-/// unconfirmed lift it has none of the four forms. The rest of a line stays.
-fn reword_refused_lifts(text: &str, p1: &str, claims: &[Claim]) -> String {
-    let kept: Vec<usize> = (claims.iter().filter(|claim| lifts(claim)))
+/// For each claim of `claims` that lifts its key, the place of its line in `text`, a tier of a
+/// segment whose first tier is `p1`, and the claim's words: the line that the claim's anchor names
+/// ([`lifted_line_of`]), and else the first that is the anchor with the bullets of both apart. Equal
+/// lines cannot be told apart, so the first of them is taken. Where the tier holds no such line,
+/// as a sparser tier that words the lift otherwise, it is the tier's one `Lifted` line of the key
+/// if `p1` holds one alone as well.
+fn lines_of_lifts<'a>(text: &str, p1: &str, claims: &'a [Claim]) -> Vec<(usize, &'a str)> {
+    (claims.iter().filter(|claim| lifts(claim)))
         .filter_map(|claim| {
             let (key, anchor) = (&*claim.key, claim.anchor.as_deref()?);
             let bare = unbulleted(anchor).trim_end();
@@ -228,21 +235,41 @@ fn reword_refused_lifts(text: &str, p1: &str, claims: &[Claim]) -> String {
                 .next()
                 .filter(|_| alone(p1) && alone(text));
             let apart = || lifted_lines(text, key).find(is_anchor).or(only);
-            lifted_line_of(text, anchor).or_else(|| apart().map(|(at, _)| at))
+            let at = lifted_line_of(text, anchor).or_else(|| apart().map(|(at, _)| at));
+            Some((at?, &*claim.value))
         })
-        .collect();
+        .collect()
+}
+
+/// `text`, a tier of a segment whose first tier is `p1`, with the words of hers that each `Lifted`
+/// line rests on behind it. The line of a claim of `claims` keeps its form. Every other one lifts
+/// nothing and is worded `Unconfirmed lift (key): …`, which is none of the four forms, also the line
+/// of a claim of `unproved`. The rest of a line stays.
+fn reword_lifts(text: &str, p1: &str, claims: &[Claim], unproved: &[Claim]) -> String {
+    let [proved, unproved] = [claims, unproved].map(|claims| lines_of_lifts(text, p1, claims));
     let mut out = String::with_capacity(text.len());
     for (at, line) in text.split_inclusive('\n').enumerate() {
-        if is_lifted_line(line) && !kept.contains(&at) {
-            out.push_str(&line.replacen("Lifted (", UNCONFIRMED_LIFT, 1));
-        } else {
+        if !is_lifted_line(line) {
             out.push_str(line);
+            continue;
+        }
+        let words_in = |lines: &[(usize, &str)]| -> String {
+            let of_line = lines.iter().filter(|(place, _)| *place == at);
+            of_line.map(|(_, words)| format!(" ({words})")).collect()
+        };
+        let (told, end) = line.split_at(line.trim_end().len());
+        let words = words_in(&proved);
+        if words.is_empty() {
+            let told = told.replacen("Lifted (", UNCONFIRMED_LIFT, 1);
+            out.extend([&*told, &words_in(&unproved), end]);
+        } else {
+            out.extend([told, &words, end]);
         }
     }
     out
 }
 
-/// Words the refused lifts of a segment's `tiers` anew ([`reword_refused_lifts`]), each judged
+/// Words the `Lifted` lines of a segment's `tiers` anew ([`reword_lifts`]), each judged
 /// against the first tier `p1` as the summarizer wrote it. A claim of `claims` that is no lift
 /// loses its anchor where the rewording changes the line of the anchor's first occurrence in a
 /// tier, takes that occurrence away or first gives the tier one: its correction then lists on
@@ -251,9 +278,10 @@ pub(crate) fn unconfirm_lifts<'a>(
     tiers: impl Iterator<Item = &'a mut String>,
     p1: &str,
     claims: &mut [Claim],
+    unproved: &[Claim],
 ) {
     for tier in tiers {
-        let stored = reword_refused_lifts(tier, p1, claims);
+        let stored = reword_lifts(tier, p1, claims, unproved);
         for claim in claims.iter_mut().filter(|claim| !lifts(claim)) {
             // The line of the anchor's first occurrence in the trimmed tier, which a splice takes.
             let line_of = |text: &str| {
@@ -269,56 +297,76 @@ pub(crate) fn unconfirm_lifts<'a>(
     }
 }
 
-/// The open lines one row retires at render.
+/// The waiting lines one row retires at render, and what stands beside its constraints.
 #[derive(Debug)]
 struct Retired {
     /// A newer summarized segment exists, so every waiting line leaves.
     aged: bool,
     /// The keys whose last status line in the row's own `p1` settles them.
     answered: BTreeSet<String>,
-    /// The keys whose constraint lines leave: a later row lifts them, or this row does and its
-    /// `p1` ends them with the `Lifted` line.
-    lifted: BTreeSet<String>,
+    /// The words of each lift of a constraint that the row states, oldest first: a later row's, or
+    /// this row's where its `p1` ends the key with a `Lifted` line.
+    lifts: Vec<Correction>,
 }
 
 /// What each row retires, aligned with `segments`; `None` for a row that renders flat or states
 /// no key.
 fn retirements(segments: &[StoredHistorySegment]) -> Vec<Option<Retired>> {
     let mut out: Vec<Option<Retired>> = segments.iter().map(|_| None).collect();
-    // Over the newer summarized segments: the keys whose live claim, the newest one, is a lift;
-    // the keys that have a claim at all; and whether such a segment exists.
-    let mut lifted_later: BTreeSet<&str> = BTreeSet::new();
+    // Over the newer summarized segments, newest first: the lifts behind which no claim that is
+    // none stands under their key, the keys of such claims, and whether such a segment exists.
+    let mut lifts_later: Vec<&Claim> = Vec::new();
     let mut claimed_later: BTreeSet<&str> = BTreeSet::new();
     let mut newer = false;
     for (at, segment) in segments.iter().enumerate().rev() {
         // A legacy row renders flat and an archive row renders empty over a span no fold
         // summarized. Every other row is a summarized segment, with or without its text loaded.
-        let session_segment = segment.legacy != 1 && !segment.is_archive();
-        let lifted_here: BTreeSet<&str> = segment
-            .claims
-            .iter()
-            .filter(|claim| lifts(claim) && !claimed_later.contains(claim.key.as_str()))
-            .map(|claim| claim.key.as_str())
-            .collect();
-        if session_segment && let Some(p1) = segment.p1.as_deref().filter(|p1| !p1.is_empty()) {
-            // Each key's last status line in `p1`.
-            let last: BTreeMap<&str, Status> = memchr_lines(p1)
-                .filter_map(status_line)
-                .map(|(status, key)| (key, status))
-                .collect();
+        if segment.legacy == 1 || segment.is_archive() {
+            continue;
+        }
+        let lifts_here = (segment.claims.iter().rev())
+            .filter(|claim| lifts(claim) && !claimed_later.contains(claim.key.as_str()));
+        let lifts_here: Vec<&Claim> = lifts_here.collect();
+        if let Some(p1) = segment.p1.as_deref().filter(|p1| !p1.is_empty()) {
+            // Each key's last status line in `p1`, the keys of the constraints that the row states, and
+            // the `Lifted` lines of each key behind its last constraint line in `p1`.
+            let mut last: BTreeMap<&str, Status> = BTreeMap::new();
+            let mut set: BTreeSet<&str> = BTreeSet::new();
+            let mut lifted: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+            for line in memchr_lines(p1) {
+                let Some((status, key)) = status_line(line) else {
+                    continue;
+                };
+                last.insert(key, status);
+                match status {
+                    Status::Constraint => {
+                        set.insert(key);
+                        lifted.remove(key);
+                    }
+                    Status::Lifted => lifted.entry(key).or_default().push(line),
+                    Status::Waiting | Status::Decided => {}
+                }
+            }
+            let mut states_a_key = !last.is_empty();
             // A key that only a lower tier states still follows the later rows' lifts.
-            let mut keys: BTreeSet<&str> = last.keys().copied().collect();
-            for tier in [&segment.p2, &segment.p3, &segment.p4]
+            let lower = [&segment.p2, &segment.p3, &segment.p4];
+            for line in lower
                 .into_iter()
                 .flatten()
+                .flat_map(|tier| memchr_lines(tier))
             {
-                keys.extend(
-                    memchr_lines(tier)
-                        .filter_map(status_line)
-                        .map(|(_, key)| key),
-                );
+                if let Some((status, key)) = status_line(line) {
+                    states_a_key = true;
+                    if status == Status::Constraint {
+                        set.insert(key);
+                    }
+                }
             }
-            if !keys.is_empty() {
+            if states_a_key {
+                let own = lifts_here.iter().rev().filter(|lift| {
+                    let lines = lifted.get(&*lift.key).into_iter().flatten();
+                    lines.copied().any(|line| is_line_of(line, lift))
+                });
                 out[at] = Some(Retired {
                     aged: newer,
                     answered: last
@@ -326,23 +374,22 @@ fn retirements(segments: &[StoredHistorySegment]) -> Vec<Option<Retired>> {
                         .filter(|(_, status)| !status.is_open())
                         .map(|(key, _)| (*key).to_owned())
                         .collect(),
-                    lifted: keys
-                        .into_iter()
-                        .filter(|key| {
-                            lifted_later.contains(key)
-                                || (lifted_here.contains(key)
-                                    && last.get(key) == Some(&Status::Lifted))
+                    lifts: (own.chain(lifts_later.iter().rev()))
+                        .filter(|lift| set.contains(&*lift.key))
+                        .map(|claim| Correction {
+                            anchor: None,
+                            key: claim.key.clone(),
+                            live_value: claim.value.clone(),
+                            live_ordinal: claim.ordinal,
                         })
-                        .map(str::to_owned)
                         .collect(),
                 });
             }
         }
-        if session_segment {
-            newer = true;
-            lifted_later.extend(lifted_here);
-            claimed_later.extend(segment.claims.iter().map(|claim| claim.key.as_str()));
-        }
+        newer = true;
+        lifts_later.extend(lifts_here);
+        let others = segment.claims.iter().filter(|claim| !lifts(claim));
+        claimed_later.extend(others.map(|claim| claim.key.as_str()));
     }
     out
 }
@@ -370,7 +417,6 @@ fn retire_lines(text: &str, retired: &Retired) -> Option<String> {
                     && (retired.answered.contains(key)
                         || last_settling.get(key).is_some_and(|&last| last > at)))
         }
-        Some((Status::Constraint, key)) => retired.lifted.contains(key),
         _ => false,
     };
     let mut kept: Vec<(usize, &str)> = Vec::with_capacity(lines.len());
@@ -431,24 +477,30 @@ fn retire(mut row: DecayRenderHistorySegment, left: LeftTiers) -> DecayRenderHis
 
 /// The render rows of the stored `segments` in their given order, oldest first, each masked and
 /// with the tiers that retirement leaves. Each correction of `corrections`, aligned with them, is
-/// taken [`beside_open_lines`].
+/// taken [`beside_open_lines`], and the words of each lift of a constraint that a row states take
+/// the place of the corrections under its key.
 pub(crate) fn owned_rows(
     mut segments: Vec<StoredHistorySegment>,
     corrections: &mut [Vec<Correction>],
 ) -> impl Iterator<Item = DecayRenderHistorySegment> + use<> {
+    let retired = retirements(&segments);
     let left: Vec<LeftTiers> = (segments.iter())
-        .zip(retirements(&segments))
+        .zip(&retired)
         .map(|(segment, retired)| {
             let Some(retired) = retired else {
                 return LeftTiers::default();
             };
             [&segment.p1, &segment.p2, &segment.p3, &segment.p4]
-                .map(|tier| retire_lines(tier.as_deref()?, &retired))
+                .map(|tier| retire_lines(tier.as_deref()?, retired))
         })
         .collect();
     segments.iter_mut().for_each(serve_history_segment);
-    for ((segment, left), corrections) in segments.iter().zip(&left).zip(corrections) {
+    let rows = segments.iter().zip(&left).zip(retired);
+    for (((segment, left), retired), corrections) in rows.zip(corrections) {
         beside_open_lines(segment, left, corrections);
+        let lifts = retired.map(|retired| retired.lifts).unwrap_or_default();
+        corrections.retain(|correction| lifts.iter().all(|lift| lift.key != correction.key));
+        corrections.extend(lifts);
     }
     segments
         .into_iter()
@@ -542,6 +594,21 @@ mod tests {
     /// The claim that is the evidence of [`LIFTED`].
     fn lift() -> Claim {
         claim("policy.measurement-fixes", Some(LIFTED))
+    }
+
+    /// The line that lists the words of [`lift`] beside a constraint.
+    const TOLD: &str = "[corrections: policy.measurement-fixes = v @1]";
+
+    /// What each row shows at `tier` below its heading, the corrections line included.
+    fn shown(segments: &[StoredHistorySegment], tier: u8) -> Vec<String> {
+        (render_rows(segments, false).iter())
+            .map(|row| {
+                let text = render_history_segment_at_tier(row, tier);
+                text.split_once('\n')
+                    .map_or("", |(_, body)| body)
+                    .to_owned()
+            })
+            .collect()
     }
 
     /// A stored row whose four tiers hold `tiers` and that stores `claims`.
@@ -741,37 +808,49 @@ mod tests {
         let set = "Constraint (Policy.MeasurementFixes): No bug fixes during the run.";
         let lifted = "Lifted (Policy.MeasurementFixes): The user wants each bug fixed now.";
         let claims = vec![claim("policy.measurementfixes", Some(lifted))];
-        let rendered: Vec<DecayRenderHistorySegment> =
-            rows(&[same(1, set, vec![]), same(2, lifted, claims)]).collect();
-        for tier in [&rendered[0].p1, &rendered[0].p2, &rendered[0].p3] {
-            assert_eq!(tier.as_deref(), Some(set));
+        for tier in [1, 2, 3] {
+            let rows = [same(1, set, vec![]), same(2, lifted, claims.clone())];
+            assert_eq!(shown(&rows, tier)[0], set);
         }
         let lifted_in_grammar = "Lifted (policy.measurementfixes): The user wants each bug fixed.";
         let claims = vec![claim("policy.measurementfixes", Some(lifted_in_grammar))];
         assert_eq!(
-            p1s(&[same(1, set, vec![]), same(2, lifted_in_grammar, claims)])[0],
+            shown(
+                &[same(1, set, vec![]), same(2, lifted_in_grammar, claims)],
+                1
+            )[0],
             set
         );
         let lifted_in_capitals =
             "Lifted (Policy.Measurement-Fixes): The user wants each bug fixed.";
         let claims = vec![claim("policy.measurement-fixes", Some(lifted_in_capitals))];
         assert_eq!(
-            p1s(&[
-                same(1, CONSTRAINT, vec![]),
-                same(2, lifted_in_capitals, claims)
-            ])[0],
+            shown(
+                &[
+                    same(1, CONSTRAINT, vec![]),
+                    same(2, lifted_in_capitals, claims)
+                ],
+                1
+            )[0],
             CONSTRAINT
         );
         let spaced = "Constraint ( policy.measurement-fixes): No bug fixes during the run.";
         let both = format!("{spaced}\n{CONSTRAINT}");
         assert_eq!(
-            p1s(&[same(1, &both, vec![]), same(2, LIFTED, vec![lift()])])[0],
+            shown(&[same(1, spaced, vec![]), same(2, LIFTED, vec![lift()])], 1)[0],
             spaced
+        );
+        assert_eq!(
+            shown(&[same(1, &both, vec![]), same(2, LIFTED, vec![lift()])], 1)[0],
+            format!("{both}\n{TOLD}")
         );
         let lifted_spaced = "Lifted ( policy.measurement-fixes): The user wants each bug fixed.";
         let claims = vec![claim("policy.measurement-fixes", Some(lifted_spaced))];
         assert_eq!(
-            p1s(&[same(1, CONSTRAINT, vec![]), same(2, lifted_spaced, claims)])[0],
+            shown(
+                &[same(1, CONSTRAINT, vec![]), same(2, lifted_spaced, claims)],
+                1
+            )[0],
             CONSTRAINT
         );
         let port = |ordinal| Claim {
@@ -865,29 +944,21 @@ mod tests {
     }
 
     #[test]
-    fn a_constraint_stands_until_a_later_row_stores_the_lift_claim() {
-        let set = same(1, &format!("{CONSTRAINT}\nBaseline measured."), vec![]);
+    fn a_constraint_lists_the_words_of_a_lift_that_a_later_row_stores() {
+        let text = format!("{CONSTRAINT}\nBaseline measured.");
+        let set = same(1, &text, vec![]);
         let other = same(2, "Unrelated work.", vec![]);
-        let lifted = same(3, &format!("{LIFTED}\nI opened two PRs."), vec![lift()]);
-        // The constraint stands in an old segment, in every tier, whatever follows it.
-        for tier in rows(&[set.clone(), other.clone()])
-            .next()
-            .map(|row| [row.p1, row.p2, row.p3])
-            .unwrap()
-        {
+        let lifted = format!("{LIFTED}\nI opened two PRs.");
+        for tier in [1, 2, 3] {
+            // The constraint stands in an old segment, in every tier, whatever follows it.
+            assert_eq!(shown(&[set.clone(), other.clone()], tier)[0], text);
+            let lifting = same(3, &lifted, vec![lift()]);
+            let rows = shown(&[set.clone(), other.clone(), lifting], tier);
             assert_eq!(
-                tier.as_deref(),
-                Some(format!("{CONSTRAINT}\nBaseline measured.").as_str())
+                rows,
+                [&format!("{text}\n{TOLD}"), "Unrelated work.", &lifted]
             );
         }
-        let rendered: Vec<DecayRenderHistorySegment> = rows(&[set, other, lifted]).collect();
-        for tier in [&rendered[0].p1, &rendered[0].p2, &rendered[0].p3] {
-            assert_eq!(tier.as_deref(), Some("Baseline measured."));
-        }
-        assert_eq!(
-            rendered[2].p3.as_deref(),
-            Some(format!("{LIFTED}\nI opened two PRs.").as_str())
-        );
     }
 
     #[test]
@@ -947,7 +1018,7 @@ mod tests {
                 vec![claim("policy.measurement-fixes", Some(decided))],
             ),
         ] {
-            let rendered = p1s(&[set.clone(), same(2, later, claims.clone())]);
+            let rendered = shown(&[set.clone(), same(2, later, claims.clone())], 1);
             assert_eq!(rendered, [CONSTRAINT, later], "{claims:?}");
         }
         // The claim lifts from the row that stores it: a lifted line in one row and the claim's
@@ -958,38 +1029,46 @@ mod tests {
             "Later work.",
             vec![claim("policy.measurement-fixes", Some("Later work."))],
         );
-        assert_eq!(p1s(&[set, unclaimed, elsewhere])[0], CONSTRAINT);
+        assert_eq!(shown(&[set, unclaimed, elsewhere], 1)[0], CONSTRAINT);
     }
 
     #[test]
-    fn a_segment_lifts_its_own_constraint_when_its_p1_ends_the_key_lifted() {
+    fn a_segment_lists_its_own_lift_where_that_stands_behind_the_constraint() {
         let set_then_lifted = format!("{CONSTRAINT}\nMeasured.\n{LIFTED}");
-        let rendered: Vec<DecayRenderHistorySegment> = rows(&[row(
-            1,
-            [&set_then_lifted, CONSTRAINT, CONSTRAINT, ""],
-            vec![lift()],
-        )])
-        .collect();
-        assert_eq!(
-            rendered[0].p1.as_deref(),
-            Some(format!("Measured.\n{LIFTED}").as_str())
-        );
-        assert_eq!(rendered[0].p2.as_deref(), Some(" "));
-        assert_eq!(rendered[0].p3.as_deref(), Some(" "));
-        // The same lines with no stored lift claim keep the constraint.
-        assert_eq!(
-            p1s(&[same(1, &set_then_lifted, vec![])])[0],
-            set_then_lifted
-        );
-        // Lifted and then set again in one segment: the later constraint stands there, and the
-        // lift still retires the constraint of an older segment.
+        let own = |claims| row(1, [&set_then_lifted, CONSTRAINT, CONSTRAINT, ""], claims);
+        for (tier, text) in [(1, &*set_then_lifted), (2, CONSTRAINT), (3, CONSTRAINT)] {
+            let told = format!("{text}\n{TOLD}");
+            assert_eq!(shown(&[own(vec![lift()])], tier), [told]);
+            // The same lines with no stored lift claim.
+            assert_eq!(shown(&[own(vec![])], tier), [text]);
+        }
+        // Lifted and then set again in one segment: the lift is told beside the constraint of an
+        // older segment alone.
         let lifted_then_set = format!("{LIFTED}\n{CONSTRAINT}");
+        let older = format!("Older.\n{CONSTRAINT}");
         assert_eq!(
-            p1s(&[
-                same(1, &format!("Older.\n{CONSTRAINT}"), vec![]),
-                same(2, &lifted_then_set, vec![lift()])
-            ]),
-            ["Older.".to_owned(), lifted_then_set]
+            shown(
+                &[
+                    same(1, &older, vec![]),
+                    same(2, &lifted_then_set, vec![lift()])
+                ],
+                1
+            ),
+            [format!("{older}\n{TOLD}"), lifted_then_set]
+        );
+        // Lifted, set again and lifted once more, by two claims: the second alone stands behind it. The
+        // words that a fold put behind each line are no part of its anchor.
+        let again = "Lifted (policy.measurement-fixes): The user wants each bug fixed now, again.";
+        let second = Claim {
+            ordinal: 9,
+            ..claim("policy.measurement-fixes", Some(again))
+        };
+        let twice = format!("- {LIFTED} (v)\n{CONSTRAINT}\n* {again} (v)");
+        assert_eq!(
+            shown(&[same(1, &twice, vec![lift(), second])], 1),
+            [format!(
+                "{twice}\n[corrections: policy.measurement-fixes = v @9]"
+            )]
         );
     }
 
@@ -999,20 +1078,23 @@ mod tests {
         let lifted = same(2, LIFTED, vec![lift()]);
         let later = |claims| same(3, "The user took the lift back.", claims);
         assert_eq!(
-            p1s(&[set.clone(), lifted.clone(), later(vec![])])[0],
-            "Measured."
+            shown(&[set.clone(), lifted.clone(), later(vec![])], 1)[0],
+            format!("Measured.\n{CONSTRAINT}\n{TOLD}")
         );
-        // A newer claim under the key supersedes the lift, so the constraint renders again.
+        // A newer claim under the key supersedes the lift, so the constraint stands alone again.
         let superseding = claim(
             "policy.measurement-fixes",
             Some("The user took the lift back."),
         );
         assert_eq!(
-            p1s(&[
-                set.clone(),
-                lifted.clone(),
-                later(vec![superseding.clone()])
-            ])[0],
+            shown(
+                &[
+                    set.clone(),
+                    lifted.clone(),
+                    later(vec![superseding.clone()])
+                ],
+                1
+            )[0],
             format!("Measured.\n{CONSTRAINT}")
         );
         // A newer claim with `anchor: None` supersedes the lift too. Validation stores a claim
@@ -1020,7 +1102,7 @@ mod tests {
         // claim of a refused lift so.
         let restated = later(vec![claim("policy.measurement-fixes", None)]);
         assert_eq!(
-            p1s(&[set, lifted, restated])[0],
+            shown(&[set, lifted, restated], 1)[0],
             format!("Measured.\n{CONSTRAINT}")
         );
         // The same holds for a segment that lifts its own constraint.
@@ -1030,40 +1112,38 @@ mod tests {
             vec![lift()],
         );
         assert_eq!(
-            p1s(&[own.clone(), later(vec![])])[0],
-            format!("Measured.\n{LIFTED}")
+            shown(&[own.clone(), later(vec![])], 1)[0],
+            format!("{CONSTRAINT}\nMeasured.\n{LIFTED}\n{TOLD}")
         );
         assert_eq!(
-            p1s(&[own, later(vec![superseding])])[0],
+            shown(&[own, later(vec![superseding])], 1)[0],
             format!("{CONSTRAINT}\nMeasured.\n{LIFTED}")
         );
     }
 
     #[test]
-    fn a_constraint_set_again_after_its_lift_stands() {
-        let rendered = p1s(&[
-            same(1, &format!("First.\n{CONSTRAINT}"), vec![]),
+    fn a_constraint_set_again_after_its_lift_stands_alone() {
+        let first = format!("First.\n{CONSTRAINT}");
+        let rows = [
+            same(1, &first, vec![]),
             same(2, LIFTED, vec![lift()]),
             same(3, CONSTRAINT, vec![]),
-        ]);
-        assert_eq!(rendered, ["First.", LIFTED, CONSTRAINT]);
+        ];
+        assert_eq!(
+            shown(&rows, 1),
+            [&format!("{first}\n{TOLD}"), LIFTED, CONSTRAINT]
+        );
     }
 
     #[test]
     fn a_key_that_only_a_lower_tier_states_follows_a_later_lift() {
-        for tiers in [
-            ["Measured.", CONSTRAINT, "", ""],
-            ["Measured.", "", CONSTRAINT, ""],
-            ["Measured.", "", "", CONSTRAINT],
+        for (tier, tiers) in [
+            (2, ["Measured.", CONSTRAINT, "", ""]),
+            (3, ["Measured.", "", CONSTRAINT, ""]),
+            (4, ["Measured.", "", "", CONSTRAINT]),
         ] {
-            let rendered: Vec<DecayRenderHistorySegment> =
-                rows(&[row(1, tiers, vec![]), same(2, LIFTED, vec![lift()])]).collect();
-            let row = &rendered[0];
-            assert_eq!(
-                [&row.p2, &row.p3, &row.p4].map(|tier| tier.as_deref().map(str::trim)),
-                [Some(""); 3],
-                "{tiers:?}"
-            );
+            let rows = [row(1, tiers, vec![]), same(2, LIFTED, vec![lift()])];
+            assert_eq!(shown(&rows, tier)[0], format!("{CONSTRAINT}\n{TOLD}"));
         }
     }
 
@@ -1071,7 +1151,7 @@ mod tests {
     fn a_row_loaded_with_its_claims_alone_lifts_an_older_constraint() {
         let set = same(1, &format!("Measured.\n{CONSTRAINT}"), vec![]);
         // The bounded read loads an archived row past its window as sequence, importance and
-        // claims; the full read loads its text too. Both lift the constraint.
+        // claims; the full read loads its text too. Both tell the lift beside the constraint.
         let textless = StoredHistorySegment {
             sequence: 2,
             importance: 20,
@@ -1080,7 +1160,10 @@ mod tests {
         };
         let newest = same(3, "Later work.", vec![]);
         for lifting in [textless.clone(), same(2, LIFTED, vec![lift()])] {
-            assert_eq!(p1s(&[set.clone(), lifting, newest.clone()])[0], "Measured.");
+            assert_eq!(
+                shown(&[set.clone(), lifting, newest.clone()], 1)[0],
+                format!("Measured.\n{CONSTRAINT}\n{TOLD}")
+            );
         }
         // A newer row loaded the same way supersedes the lift with another claim under the key.
         let superseding = StoredHistorySegment {
@@ -1089,7 +1172,10 @@ mod tests {
             ..StoredHistorySegment::default()
         };
         assert_eq!(
-            p1s(&[set, textless, superseding, same(4, "Later work.", vec![])])[0],
+            shown(
+                &[set, textless, superseding, same(4, "Later work.", vec![])],
+                1
+            )[0],
             format!("Measured.\n{CONSTRAINT}")
         );
     }
@@ -1130,7 +1216,7 @@ mod tests {
         archive.content = String::new();
         for other in [legacy, archive] {
             assert_eq!(
-                p1s(&[set.clone(), other])[0],
+                shown(&[set.clone(), other], 1)[0],
                 format!("Measured.\n{CONSTRAINT}")
             );
         }
@@ -1156,27 +1242,24 @@ mod tests {
 
     #[test]
     fn a_row_whose_p1_empties_still_renders_its_tiers_and_its_corrections() {
-        let narrative = format!("{CONSTRAINT}\nBaseline measured.");
-        let set = row(
+        let narrative = format!("{WAITING}\nBaseline measured.");
+        let asked = row(
             1,
-            [CONSTRAINT, &narrative, &narrative, ""],
-            vec![claim("policy.measurement-fixes", Some(CONSTRAINT))],
+            [WAITING, &narrative, &narrative, ""],
+            vec![claim("release.server-steps", Some(WAITING))],
         );
-        let lifting = Claim {
-            value: "fix them now".into(),
+        let answering = Claim {
+            value: "own file".into(),
             ordinal: 21,
-            ..lift()
+            ..claim("release.server-steps", Some(DECIDED))
         };
-        let rendered = render_rows(&[set, same(2, LIFTED, vec![lifting])], false);
-        let footer = "[corrections: policy.measurement-fixes = fix them now @21]";
-        assert_eq!(
-            render_history_segment_at_tier(&rendered[0], 1),
-            format!("## 10-19 · row 1\n{footer}")
-        );
+        let rows = [asked, same(2, DECIDED, vec![answering])];
+        let footer = "[corrections: release.server-steps = own file @21]";
+        assert_eq!(shown(&rows, 1)[0], footer);
         for tier in [2, 3] {
             assert_eq!(
-                render_history_segment_at_tier(&rendered[0], tier),
-                format!("## 10-19 · row 1\nBaseline measured.\n{footer}")
+                shown(&rows, tier)[0],
+                format!("Baseline measured.\n{footer}")
             );
         }
     }
@@ -1184,24 +1267,24 @@ mod tests {
     #[test]
     fn a_tier_the_row_stores_no_text_for_renders_the_denser_tier_retirement_leaves() {
         let heading = "## 10-19 \u{b7} row 1";
-        let lifted = same(2, LIFTED, vec![lift()]);
+        let later = same(2, "Later work.", vec![]);
         let missing = |p2: &str, p3: Option<&str>| {
             let mut set = row(1, ["Baseline measured in detail.", p2, "", ""], vec![]);
             set.p3 = p3.map(str::to_owned);
             set.p4 = None;
-            render_rows(&[set, lifted.clone()], false).remove(0)
+            render_rows(&[set, later.clone()], false).remove(0)
         };
-        // The tier the missing ones fall back to held the constraint alone: all render the
+        // The tier the missing ones fall back to held the waiting line alone: all render the
         // heading, and the missing tiers stay missing.
         for p3 in [None, Some("")] {
-            let rendered = missing(CONSTRAINT, p3);
+            let rendered = missing(WAITING, p3);
             assert_eq!(rendered.p4, None);
             for tier in [2, 3, 4] {
                 assert_eq!(render_history_segment_at_tier(&rendered, tier), heading);
             }
         }
         // It keeps its other lines, and the missing tiers render them.
-        let rendered = missing(&format!("{CONSTRAINT}\nBaseline measured."), None);
+        let rendered = missing(&format!("{WAITING}\nBaseline measured."), None);
         for tier in [2, 3, 4] {
             assert_eq!(
                 render_history_segment_at_tier(&rendered, tier),
@@ -1365,16 +1448,15 @@ mod tests {
 
     /// The secret in the anchor changes nothing of what the anchor says.
     #[test]
-    fn a_lift_whose_words_hold_a_secret_retires_its_constraint() {
-        let ([one, _], shown) = alike();
+    fn a_lift_whose_words_hold_a_secret_is_told_beside_its_constraint() {
+        let ([one, _], masked) = alike();
         let lifted = |what: &str| format!("{LIFTED} It runs with {what}.");
         let words = lifted(&one);
         let lifting = claim("policy.measurement-fixes", Some(&words));
-        let segments = [
-            same(1, &format!("{CONSTRAINT}\nThe run began."), vec![]),
-            same(2, &words, vec![lifting]),
-        ];
-        assert_eq!(p1s(&segments), ["The run began.".to_owned(), lifted(shown)]);
+        let set = format!("{CONSTRAINT}\nThe run began.");
+        let segments = [same(1, &set, vec![]), same(2, &words, vec![lifting])];
+        assert_eq!(p1s(&segments), [set.clone(), lifted(masked)]);
+        assert_eq!(shown(&segments, 1)[0], format!("{set}\n{TOLD}"));
     }
 
     #[test]
@@ -1519,7 +1601,7 @@ mod tests {
         let aged = Retired {
             aged: true,
             answered: BTreeSet::new(),
-            lifted: BTreeSet::new(),
+            lifts: Vec::new(),
         };
         let text = format!(
             "{WAITING}\n\nFirst paragraph.\n\n{WAITING}\n\n  Indented line.\n\n{WAITING}\n\n"
@@ -1654,7 +1736,10 @@ mod tests {
                     Stored::Lift => Some(Line::Status(Status::Lifted, key).text()),
                     Stored::Other => Some(Line::Narrative(9).text()),
                 }
-                .map(|anchor| claim(KEYS[key], Some(&anchor)))
+                .map(|anchor| Claim {
+                    ordinal: sequence as i64,
+                    ..claim(KEYS[key], Some(&anchor))
+                })
             })
             .collect();
         row(sequence as i64 + 1, [&p1, &p2, &p3, ""], claims)
@@ -1662,22 +1747,13 @@ mod tests {
 
     /// The text lines of `tier` that a line-by-line reading of the module rules keeps.
     fn expected(generated: &[Generated], at: usize, tier: usize) -> Vec<String> {
-        let (tiers, stored) = &generated[at];
+        let (tiers, _) = &generated[at];
         let lines = &tiers[tier];
         let last_in_p1 = |key: usize| {
             tiers[0].iter().rev().find_map(|line| match line {
                 Line::Status(status, k) if *k == key => Some(*status),
                 _ => None,
             })
-        };
-        // The newest claim a later row stores for the key, the key's live claim, when it is
-        // a lift.
-        let live_later = |key: usize| {
-            generated[at + 1..]
-                .iter()
-                .rev()
-                .map(|(_, stored)| stored[key])
-                .find(|stored| *stored != Stored::None)
         };
         lines
             .iter()
@@ -1690,17 +1766,48 @@ mod tests {
                             |later| matches!(later, Line::Status(s, k) if k == key && !s.is_open()),
                         )
                 }
-                Line::Status(Status::Constraint, key) => match live_later(*key) {
-                    Some(live) => live != Stored::Lift,
-                    None => {
-                        !(stored[*key] == Stored::Lift && last_in_p1(*key) == Some(Status::Lifted))
-                    }
-                },
                 Line::Blank => false,
                 _ => true,
             })
             .map(|(_, line)| line.text())
             .collect()
+    }
+
+    /// The rows whose claims a reading of the module rules lists at row `at`, by key: beside a constraint
+    /// each lift behind it, oldest first, and else the key's newest claim where that is a later row's and
+    /// the row's own claim is no lift.
+    fn listed(generated: &[Generated], at: usize) -> Vec<(&'static str, i64)> {
+        let (tiers, stored) = &generated[at];
+        let mut out = Vec::new();
+        let mut instead = Vec::new();
+        for (key, name) in KEYS.into_iter().enumerate() {
+            let states = |status| move |line: &Line| *line == Line::Status(status, key);
+            let (set, lifted) = (states(Status::Constraint), states(Status::Lifted));
+            let claims: Vec<(usize, Stored)> = (at..generated.len())
+                .map(|row| (row, generated[row].1[key]))
+                .filter(|(_, stored)| *stored != Stored::None)
+                .collect();
+            let other = claims
+                .iter()
+                .rposition(|(_, stored)| *stored == Stored::Other);
+            let lifts: Vec<_> = (claims[other.map_or(0, |last| last + 1)..].iter())
+                .filter(|(row, _)| {
+                    let last_set = tiers[0].iter().rposition(set);
+                    *row > at || tiers[0].iter().rposition(lifted) > last_set
+                })
+                .map(|(row, _)| (name, *row as i64))
+                .collect();
+            if tiers.iter().flatten().any(set) && !lifts.is_empty() {
+                out.extend(lifts);
+            } else if let (Stored::Other, Some((row, _))) = (stored[key], claims.last())
+                && *row > at
+            {
+                instead.push((name, *row as i64));
+            }
+        }
+        // The lifts stand behind what else the row lists.
+        instead.extend(out);
+        instead
     }
 
     #[test]
@@ -1735,8 +1842,8 @@ mod tests {
             );
         }
 
-        /// Every tier renders the lines a line-by-line reading of the rules keeps, in order,
-        /// and the owned rows equal the borrowed rows.
+        /// Every tier renders the lines a line-by-line reading of the rules keeps, in order, each row
+        /// lists the lifts that stand behind its constraints, and the owned rows equal the borrowed rows.
         #[test]
         fn rendered_tiers_keep_exactly_the_lines_the_rules_keep(
             generated in prop::collection::vec(generated_row(), 1..5),
@@ -1746,6 +1853,16 @@ mod tests {
                 .enumerate()
                 .map(|(sequence, row)| stored(sequence, row))
                 .collect();
+            for (at, row) in render_rows(&segments, false).iter().enumerate() {
+                // The order of two keys' entries says nothing.
+                let mut entries: Vec<_> = (row.corrections.iter())
+                    .map(|correction| (&*correction.key, correction.live_ordinal))
+                    .collect();
+                entries.sort_by_key(|(key, _)| *key);
+                let mut expected = listed(&generated, at);
+                expected.sort_by_key(|(key, _)| *key);
+                prop_assert_eq!(entries, expected, "row {}", at);
+            }
             let rendered: Vec<DecayRenderHistorySegment> = rows(&segments).collect();
             for (at, row) in rendered.iter().enumerate() {
                 for (tier, text) in [&row.p1, &row.p2, &row.p3].into_iter().enumerate() {

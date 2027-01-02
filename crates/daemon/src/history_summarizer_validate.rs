@@ -734,6 +734,7 @@ pub fn validate_history_summarizer_output(
     // Claims attach to the persisted segments only: a claim citing a discarded
     // provisional segment leaves with it, and the block never changes which
     // segments publish.
+    let mut unproved = vec![Vec::new(); history_segments.len()];
     let claims_outcome = match (parsed.claims_block_present, parsed.claims_syntax_failure) {
         (false, _) => ClaimsOutcome::NotRequested,
         (true, Some(failure)) => ClaimsOutcome::Rejected { failure },
@@ -747,7 +748,9 @@ pub fn validate_history_summarizer_output(
                     )
                 })
                 .collect();
-            let (claims, outcome) = check_claim_set(&parsed.claims, &chunk.aliases, &ranges);
+            let claims;
+            let outcome;
+            (claims, unproved, outcome) = check_claim_set(&parsed.claims, &chunk.aliases, &ranges);
             for (segment, claims) in history_segments.iter_mut().zip(claims) {
                 segment.claims = claims;
             }
@@ -756,14 +759,14 @@ pub fn validate_history_summarizer_output(
     };
     // A `Lifted` line that no claim kept for its segment lifts by lifts nothing. Each tier is
     // handed to the store with it as an unconfirmed lift, whatever the claims block held, so the
-    // history tells of no lift of the user's beside the constraint that still stands. The lines
-    // are judged against the first tier as the summarizer wrote it. A claim that loses its
+    // history tells of no lift of the user's there. Behind a line whose claim cites words of hers
+    // stand those words. The lines are judged against the first tier as the summarizer wrote it. A claim that loses its
     // anchor here stays out of the verdict's count of missing anchors.
-    for row in &mut history_segments {
+    for (row, unproved) in history_segments.iter_mut().zip(&unproved) {
         let p1 = row.p1.clone().unwrap_or_default();
         let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
         let texts = tiers.into_iter().flatten().chain([&mut row.content]);
-        crate::history_open_items::unconfirm_lifts(texts, &p1, &mut row.claims);
+        crate::history_open_items::unconfirm_lifts(texts, &p1, &mut row.claims, unproved);
     }
     // Discarding the last history_segment requires validation to skip unanchored producer output because its source history_segment cannot be proven.
     let events = parsed
