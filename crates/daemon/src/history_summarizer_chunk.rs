@@ -5638,3 +5638,7 @@ mod digest_chunk_tests {
 #[cfg(test)]
 #[path = "history_summarizer_not_typed_tests.rs"]
 mod not_typed_tests;
+
+#[cfg(test)]
+#[path = "h678_seam_tests.rs"]
+mod h678_seam_tests;

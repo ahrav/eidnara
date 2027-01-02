@@ -65562,6 +65562,9 @@ mod tests {
         );
     }
 
+    #[path = "h678_drop_seam_tests.rs"]
+    mod h678_drop_seam_tests;
+
     #[path = "history_open_items_tests.rs"]
     mod history_open_items_tests;
 }

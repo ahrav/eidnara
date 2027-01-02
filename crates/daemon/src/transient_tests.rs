@@ -326,7 +326,7 @@ impl Turn {
     pub(super) fn request(&self, exchanges: u64, tokens: u64) -> Value {
         json!({
             "kind": "transform", "boundary": null, "base_revision": "test-base",
-            "serializer_profile": self.profile.wire_id(), "session_id": SESSION, "render_config": "cfg0", "tool_present": true,
+            "serializer_profile": self.profile.wire_id(), "session_id": SESSION, "render_config": "cfg0", "tool_present": !(H678_NO_TOOL.load(std::sync::atomic::Ordering::Relaxed) || (std::env::var_os("H678_NO_TOOL").is_some() && self.harness == "opencode")),
             "usage": ModuleUsage {
                 current_total_input_tokens: tokens,
                 context_limit_tokens: 50_000,
@@ -6192,3 +6192,10 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
         }
     }
 }
+
+/// Outside seat h678: the plugin's word that the session has no `eidnara_reduce`, for the walks of `h678_no_tool_tests`.
+pub(super) static H678_NO_TOOL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[path = "h678_no_tool_tests.rs"]
+mod h678_no_tool_tests;
