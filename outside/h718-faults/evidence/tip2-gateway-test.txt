@@ -1,0 +1,10 @@
+test write::tests::the_identity_of_a_write_never_changes ... ok
+test identity::tests::every_character_of_a_handle_is_random ... ok
+test identity::tests::a_git_lookup_that_fails_for_another_cause_than_absence_refuses_the_bind ... FAILED
+test identity::tests::the_root_vectors_the_plugin_runs_too ... ok
+thread 'identity::tests::a_git_lookup_that_fails_for_another_cause_than_absence_refuses_the_bind' (thread) panicked at crates/portable-gateway/src/identity.rs:447:9:
+assertion `left == right` failed: a folder below a checkout whose .git cannot be looked up
+  left: Some("/data/tsw/tmp/git-lookup-1494106/repo/pkg/app")
+ right: None
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 45 filtered out; finished in 0.00s
+EXIT=101

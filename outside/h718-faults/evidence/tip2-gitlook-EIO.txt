@@ -1,0 +1,14 @@
+start: tate":"running","reason":"started","remediation":n
+gateway 1 bind: {"handle":"b22328d8","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 1 write: {"request_id":"w-1","outcome":"written","key":"mem_9aa95343b28015e3360f73eeb032a39c","revision":1}
+gateway 1 find: ["mem_9aa95343b28015e3360f73eeb032a39c"]
+gateway 1 log: 
+gateway 2 (lookup fails) bind: {"handle":"bbb46647","scope":{"workspace":"ws-map","principal":"p-1"}}
+gateway 2 write, the same write_id: {"request_id":"w-2","outcome":"written","key":"mem_ee40708cdfd5280b59ee06aa25889c50","revision":1}
+gateway 2 find: ["mem_ee40708cdfd5280b59ee06aa25889c50"]
+gateway 2 log: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":15098,"wait_us":6290,"data_root":"/data/tsw/tmp/h718.i3educ/tipb/m/d"}
+calls on .git that failed: 2
+first of them: 1495200 statx(AT_FDCWD</home/tsw/research/outside/h718>, "/data/tsw/tmp/h718.i3educ/tipb/proj/.git", AT_STATX_SYNC_AS_STAT, STATX_ALL, 0x7ffefa1f9bf0) = -1 EIO (Input/output error) (INJECTED)
+gateway 3 find: ["mem_9aa95343b28015e3360f73eeb032a39c"]
+gateway 3 write, the same write_id: {"request_id":"w-3","outcome":"written","key":"mem_9aa95343b28015e3360f73eeb032a39c","revision":1}
+marker: glmyekbi8r

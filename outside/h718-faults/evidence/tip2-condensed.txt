@@ -1,0 +1,7 @@
+tip2-correct-kill-pwrite64   trials  130  fault met   97  hold  130  not 0
+tip2-put-kill-fcntl          trials   14  fault met    6  hold   14  not 0
+tip2-put-kill-fsync          trials    3  fault met    1  hold    3  not 0
+tip2-put-kill-pread64        trials   70  fault met   16  hold   70  not 0
+tip2-put-kill-pwrite64       trials  130  fault met   87  hold  130  not 0
+tip2-retire-kill-pwrite64    trials  130  fault met   50  hold  130  not 0
+all files: trials 477, fault met 257, hold 477, not 0

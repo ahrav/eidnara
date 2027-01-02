@@ -1,0 +1,11 @@
+start: ok:true,"state":"running","reason":"started","reme
+a memory of the outer checkout: mem_a4d3599a1666fbef2a0c832ab43bba53
+a memory of the inner checkout: mem_00ad8e768e48e9dcb3e485f36ee9b3b8
+volume open: show --directory <inner>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/o7/outer/inner","project":"project:885f2d5cd2a2c1272371e488f68ea0a68d3084c64ec82aa71fccba715c01fe27"} | eidnara-host workspace: read; nothing was written
+volume open: show --directory <outer>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/o7/outer","project":"project:c8e82954edc5f3a32e735d3bd66cc67801b79d54bdca88e40c41356d69da183f"} | eidnara-host workspace: read; nothing was written
+volume closed: show --directory <inner>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/o7/outer","project":"project:c8e82954edc5f3a32e735d3bd66cc67801b79d54bdca88e40c41356d69da183f"} | eidnara-host workspace: read; nothing was written
+volume closed: delete-memory --directory <inner>: exit 1 |  | eidnara-host workspace: delete refused: /o7/outer/inner is inside /o7/outer, and the delete would take all memory of /o7/outer; give that folder if you mean it; nothing was written
+volume closed: archive --directory <inner>: exit 1 |  | eidnara-host workspace: archive refused: /o7/outer/inner is inside /o7/outer, and the archive would take all memory of /o7/outer out of use; give that folder if you mean it; nothing was written
+volume closed: export --directory <inner>: exit 1 |  | eidnara-host workspace: export refused: /o7/outer/inner is inside /o7/outer, and the export would write all memory of /o7/outer to a file; give that folder if you mean it; nothing was written
+volume open again: show --directory <inner>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/o7/outer/inner","project":"project:885f2d5cd2a2c1272371e488f68ea0a68d3084c64ec82aa71fccba715c01fe27"} | eidnara-host workspace: read; nothing was written
+volume open again: show --directory <outer>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/o7/outer","project":"project:c8e82954edc5f3a32e735d3bd66cc67801b79d54bdca88e40c41356d69da183f"} | eidnara-host workspace: read; nothing was written

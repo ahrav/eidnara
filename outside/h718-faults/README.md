@@ -3,7 +3,11 @@
 Seat h718 of the campaign eid-1, 2 January 2027, for the source's statement O5.1 (explicit memory writes and
 corrections work across harnesses, and a retried write takes effect once). Host x86_64, a debug build of the default
 branch's tip `41390cbc6598192a1b0969810e7de421b24ae880`. Nothing here is a ticket's change and nothing here lands: the
-branch holds the seat's harness, its outputs, one failing test and one prototype.
+branch holds the seat's harness, its outputs, three failing tests and one prototype.
+
+The default branch moved to `5d200d9327d443557848305525249d40274681d1` during the bet (seven merges; the four code
+places of the finding are unchanged by them). `evidence/tip2-*.txt` are the finding's runs, the three tests and a sample
+of the kill arm (477 trials, each holds) on a build of that tip.
 
 ## What the bet asked and what it found
 
@@ -73,7 +77,8 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
   synced page.
 - The tracer counts calls for each thread and each kind of call, so a sweep names a kind; the union of the sweeps
   covers each call of one write's path on the seven store files, and no call outside those files.
-- The memory tool of Pi and of OpenCode and a typed rule were not run.
+- Under the kills and the errors, the memory tool of Pi and of OpenCode and a typed rule were not run. For the failed
+  lookup a Pi session was run, with its memory tool and typed rules (the last entry of this page); OpenCode was not.
 - The errors of the `.git` lookup came from a tracer on one path or from a closed directory, not from a failing
   device or mount.
 

@@ -1,0 +1,5 @@
+test config::memory_switch::a_git_lookup_that_fails_for_another_cause_than_absence_leaves_memory_off_below_the_checkout ... FAILED
+thread 'config::memory_switch::a_git_lookup_that_fails_for_another_cause_than_absence_leaves_memory_off_below_the_checkout' (thread) panicked at crates/daemon/src/config.rs:9599:13:
+memory is on below a checkout whose .git could not be looked up, though its file turns memory off
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5530 filtered out; finished in 0.00s
+EXIT=101

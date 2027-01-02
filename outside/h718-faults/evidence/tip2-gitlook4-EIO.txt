@@ -1,0 +1,11 @@
+start: tate":"running","reason":"started","remediation":n
+outer-healthy: bind of /n4/outer: bound
+outer-healthy: write: {"request_id":"w-1","outcome":"written","key":"mem_0a9393b1269cf0125ccc319ae21be7a1","revision":1}
+inner-healthy: bind of /n4/outer/inner: bound
+inner-healthy: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+inner-faulty: bind of /n4/outer/inner: bound
+inner-faulty: find: {"results":["mem_0a9393b1269cf0125ccc319ae21be7a1"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+inner-faulty: read of mem_0a9393b1269cf0125ccc319ae21be7a1: {"outcome":"content","summary":"g4myekbik9 the outer project ships from the harbor branch"}
+inner-faulty: calls on the inner .git that failed: 2
+inner-healthy-again: bind of /n4/outer/inner: bound
+inner-healthy-again: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

@@ -1,0 +1,32 @@
+H718 Pi, the lookup works: Error: Memory is disabled by configuration (memory.enabled = false in the project's file <root>/checkout/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
+H718 rows of the kernel store that hold the word (scope|live): []
+H718 Pi, the lookup of <checkout>/.git fails (EACCES): {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_472bf45cb72ea035e11274cab42fc27f","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_472bf45cb72ea035e11274cab42fc27f"]}
+H718 rows of the kernel store that hold the word (scope|live): ["project:5f4de6ad3ff8e72fc949b6932b79d005b04025272f12e27c022493991d089979|1"]
+H718 Pi, the lookup works again: Error: Memory is disabled by configuration (memory.enabled = false in the project's file <root>/checkout/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
+H718 rows of the kernel store that hold the word (scope|live): ["project:5f4de6ad3ff8e72fc949b6932b79d005b04025272f12e27c022493991d089979|1"]
+180 |             console.log(`H718 Pi, the lookup works again: ${again}`);
+182 |                 `H718 rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+error: a memory stands though the checkout's file turns memory off
+(fail) the memory tool of Pi below a checkout whose .git cannot be looked up > stores nothing while the checkout's own file turns memory off
+H718 Pi typed, the lookup works: 0 waiting messages hold the word
+H718 Pi typed, the lookup of <checkout>/.git fails (EACCES): 1 waiting messages hold the word
+error: a typed message waits to be read for memory though the checkout's file turns memory off
+(fail) a rule typed in Pi below a checkout whose .git cannot be looked up > takes no typed message in for memory while the checkout's own file turns memory off
+H718 Pi again, the first call, the lookup works: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_c3b1376fd78e0160dfbb5ea366ad0e30","served":"search_only","note":"Stored for search. It has no line of its own in <pro
+H718 Pi again, the same create, the lookup fails (EACCES): {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_2b860cb89d6cb17d497e8bc3175b9077","served":"search_only","note":"Stored for search. It has no line of its own in <pro
+H718 Pi again, the same create, the lookup works again: {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":4,"objectId":"mem_c3b1376fd78e0160dfbb5ea366ad0e30","served":"search_only","note":"Stored for search. It has no line of its own 
+H718 Pi again, rows of the kernel store that hold the word (scope|live): ["project:39ac9902|1","project:f6c66725|1"]
+440 |             console.log(`H718 Pi again, the same create, the lookup works again: ${third}`);
+442 |                 `H718 Pi again, rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+error: one create said three times in one session
+(fail) a create said again in one Pi session while the lookup of the checkout's .git fails > stores the memory once
+H718 Pi two, the first rule, the lookup works: waits under ["02d2bbbf684f29be6d19c686877b9c10702d390e1658a693b32addda3fc6ebc8"]
+H718 Pi two, the second rule, the lookup fails (EACCES): waits under []
+H718 Pi two, one more turn with the lookup working again: the second rule waits under ["02d2bbbf684f29be6d19c686877b9c10702d390e1658a693b32addda3fc6ebc8"]
+H718 Pi two, at the end: the first rule waits under ["02d2bbbf684f29be6d19c686877b9c10702d390e1658a693b32addda3fc6ebc8"], the second under ["02d2bbbf684f29be6d19c686877b9c10702d390e1658a693b32addda3fc6ebc8"]
+H718 Pi two, by name: the first rule under ["the checkout's project"], the second under ["the checkout's project"]
+(pass) two rules typed in one Pi session, the second while the lookup of the checkout's .git fails > takes the second rule in at the next turn, under the checkout's project
+ 1 pass
+ 3 fail
+Ran 4 tests across 1 file. [90.98s]
+EXIT=1
