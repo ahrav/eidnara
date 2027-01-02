@@ -1,12 +1,16 @@
 H718 Pi, the lookup works: Error: Memory is disabled by configuration (memory.enabled = false in the project's file <root>/checkout/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
 H718 rows of the kernel store that hold the word (scope|live): []
-H718 Pi, the lookup of <checkout>/.git fails (EACCES): {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_ccc239ba201e41fcc6174db788ebfda9","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_ccc239ba201e41fcc6174db788ebfda9"]}
-H718 rows of the kernel store that hold the word (scope|live): ["project:0032351d88b4c817226bdf879b6871d15510aa9ccd386ac0e9a1169007845a60|1"]
+H718 Pi, the lookup of <checkout>/.git fails (EACCES): {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_5c53b339cdf0a3854ca0ec29b5132a37","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_5c53b339cdf0a3854ca0ec29b5132a37"]}
+H718 rows of the kernel store that hold the word (scope|live): ["project:c8faeef8adc12fb81ea54c728052a387d5c9c73695063075516bdf5429b7b3bd|1"]
 H718 Pi, the lookup works again: Error: Memory is disabled by configuration (memory.enabled = false in the project's file <root>/checkout/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is back in a new session in Pi, and in OpenCode once the server is started anew.
-H718 rows of the kernel store that hold the word (scope|live): ["project:0032351d88b4c817226bdf879b6871d15510aa9ccd386ac0e9a1169007845a60|1"]
-179 |             console.log(`H718 Pi, the lookup works again: ${again}`);
-181 |                 `H718 rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+H718 rows of the kernel store that hold the word (scope|live): ["project:c8faeef8adc12fb81ea54c728052a387d5c9c73695063075516bdf5429b7b3bd|1"]
+180 |             console.log(`H718 Pi, the lookup works again: ${again}`);
+182 |                 `H718 rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
 error: a memory stands though the checkout's file turns memory off
-(fail) the memory tool of Pi below a checkout whose .git cannot be looked up > stores nothing while the checkout's own file turns memory off [3167.30ms]
-Ran 1 test across 1 file. [4.03s]
+(fail) the memory tool of Pi below a checkout whose .git cannot be looked up > stores nothing while the checkout's own file turns memory off [3166.67ms]
+H718 Pi typed, the lookup works: 0 waiting messages hold the word
+H718 Pi typed, the lookup of <checkout>/.git fails (EACCES): 1 waiting messages hold the word
+error: a typed message waits to be read for memory though the checkout's file turns memory off
+(fail) a rule typed in Pi below a checkout whose .git cannot be looked up > takes no typed message in for memory while the checkout's own file turns memory off [11209.62ms]
+Ran 2 tests across 1 file. [15.43s]
 EXIT=1

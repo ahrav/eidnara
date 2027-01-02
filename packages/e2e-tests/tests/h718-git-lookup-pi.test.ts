@@ -19,6 +19,7 @@ import {
     chmodSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     realpathSync,
     symlinkSync,
     writeFileSync,
@@ -184,6 +185,141 @@ describe.skipIf(!active)(
             expect(rows(), "a memory stands though the checkout's file turns memory off").toEqual(
                 [],
             );
+        }, 600_000);
+    },
+);
+
+/** A made-up word of the typed rule. */
+const TYPED_WORD = "tidewrackle";
+const TYPED_RULE = `Always deploy the ${TYPED_WORD} service from the harbor branch.`;
+
+describe.skipIf(!active)(
+    "a rule typed in Pi below a checkout whose .git cannot be looked up",
+    () => {
+        let stack: HermeticHostStack;
+        let hostRoot: string;
+        let volume: string;
+        let folder: string;
+        const bases: string[] = [];
+
+        /** How many messages that wait to be read for memory hold the typed word, over every store file of the data root. */
+        function waiting(): number {
+            let count = 0;
+            const dataDir = join(hostRoot, "data");
+            for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
+                if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
+                const db = new Database(join(dataDir, name), { readonly: true });
+                try {
+                    const table = db
+                        .query(
+                            "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
+                        )
+                        .get();
+                    if (!table) continue;
+                    const row = db
+                        .query("SELECT count(*) AS n FROM memory_capture_jobs WHERE text LIKE ?")
+                        .get(`%${TYPED_WORD}%`) as { n: number };
+                    count += row.n;
+                } finally {
+                    db.close();
+                }
+            }
+            return count;
+        }
+
+        /** One Pi session of its own in the folder types the rule; the most waiting messages with the word seen during the turn and a little behind it. */
+        async function sessionTypes(): Promise<number> {
+            const own = createPiIsolatedEnv();
+            noteFixtureRoot(own.baseDir);
+            bases.push(own.baseDir);
+            const pi = await PiTestHarness.create({
+                env: { ...own, workdir: folder },
+                eidnaraConfig: {
+                    host: { connection_file: stack.connectionFile },
+                    memory: { enabled: true, auto_capture: true, auto_search: { enabled: false } },
+                },
+                mockDefault: {
+                    text: "Noted.",
+                    delayMs: 3_000,
+                    usage: {
+                        input_tokens: 100,
+                        output_tokens: 10,
+                        cache_creation_input_tokens: 100,
+                    },
+                },
+            });
+            try {
+                let most = 0;
+                let over = false;
+                const watch = (async () => {
+                    while (!over) {
+                        most = Math.max(most, waiting());
+                        await new Promise((done) => setTimeout(done, 100));
+                    }
+                })();
+                await pi.sendPrompt(TYPED_RULE, { timeoutMs: 120_000 });
+                await new Promise((done) => setTimeout(done, 1_500));
+                over = true;
+                await watch;
+                return Math.max(most, waiting());
+            } finally {
+                await pi.dispose();
+            }
+        }
+
+        beforeAll(async () => {
+            hostRoot = noteFixtureRoot(
+                realpathSync(mkdtempSync(join(tmpdir(), "h718-git-lookup-typed-"))),
+            );
+            const dataDir = join(hostRoot, "data");
+            mkdirSync(dataDir, { recursive: true });
+            volume = join(hostRoot, "volume");
+            const checkout = join(hostRoot, "checkout");
+            folder = join(checkout, "pkg/app");
+            mkdirSync(join(volume, "gitdir"), { recursive: true });
+            mkdirSync(folder, { recursive: true });
+            mkdirSync(join(checkout, ".eidnara"), { recursive: true });
+            symlinkSync(join(volume, "gitdir"), join(checkout, ".git"));
+            writeFileSync(
+                join(checkout, ".eidnara/eidnara.jsonc"),
+                '{ "memory": { "enabled": false } }\n',
+            );
+            stack = await HermeticHostStack.start({
+                dataDir,
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonConfig: { memory: { auto_capture: true } },
+            });
+            await awaitStore(stack, hostRoot);
+        }, 600_000);
+
+        afterAll(async () => {
+            if (volume) chmodSync(volume, 0o755);
+            await stack?.stop();
+            for (const base of bases) removeFixtureRoot(base);
+            if (hostRoot) removeFixtureRoot(hostRoot);
+        });
+
+        it("takes no typed message in for memory while the checkout's own file turns memory off", async () => {
+            const open = await sessionTypes();
+            console.log(`H718 Pi typed, the lookup works: ${open} waiting messages hold the word`);
+
+            chmodSync(volume, 0o000);
+            let closed: number;
+            try {
+                closed = await sessionTypes();
+            } finally {
+                chmodSync(volume, 0o755);
+            }
+            console.log(
+                `H718 Pi typed, the lookup of <checkout>/.git fails (EACCES): ${closed} waiting messages hold the word`,
+            );
+
+            expect(open, "the control: memory is off by the checkout's file").toBe(0);
+            expect(
+                closed,
+                "a typed message waits to be read for memory though the checkout's file turns memory off",
+            ).toBe(0);
         }, 600_000);
     },
 );
