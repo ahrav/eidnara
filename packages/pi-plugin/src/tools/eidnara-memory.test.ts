@@ -16,6 +16,15 @@ import {
     stubKernelClient,
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
 import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import {
+    forgetRequestShown,
+    noteRequestBegun,
+    noteRequestBehind,
+    noteRequestShown,
+    RowsSoFar,
+    requestShownOf,
+    rowsShown,
+} from "@eidnara/opencode/shared/request-shown";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -153,6 +162,26 @@ describe("Pi eidnara_memory create", () => {
             intent: { actor: string };
         };
         expect(commit.intent.actor).toBe(PI_EIDNARA_MEMORY_ACTOR);
+    });
+
+    it("names what stood as its call began, whatever request begins behind that", async () => {
+        const { execute, transport } = harness();
+        noteRequestBegun(SESSION, true);
+        try {
+            const written = execute(createArgs("Keep it lit."), "call-names");
+            // The user stops the turn, and the next request is read whole.
+            noteRequestShown(SESSION, rowsShown([{ id: "e1" }], new RowsSoFar()));
+            noteRequestBehind(SESSION, [], []);
+            parseResult(await written);
+            const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+            const named = commits.map(
+                ({ body }) => (body as Record<string, unknown>).request_shown,
+            );
+            expect(named).toEqual([{ end: null, results_behind: [""] }]);
+            expect(requestShownOf(SESSION)).toEqual({ end: "e1#0", results_behind: [] });
+        } finally {
+            forgetRequestShown(SESSION);
+        }
     });
 
     it("replays a duplicate call and creates no second object", async () => {

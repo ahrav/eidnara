@@ -1856,8 +1856,8 @@ export function createTransformSessionClient(
             }
             return bytes;
         };
-        /** What `count` says. No pass ends for a count: where the pool has no room for one, it is `undefined`. */
-        const unlessShort = (count: () => number | undefined): number | undefined => {
+        /** What `count` says. No pass ends for a count, or for a write's names: where the pool has no room, it is `undefined`. */
+        const unlessShort = <T>(count: () => T | undefined): T | undefined => {
             try {
                 return count();
             } catch (error) {
@@ -2161,7 +2161,7 @@ export function createTransformSessionClient(
         const soFar = new RowsSoFar();
         /** Whether the request can hold more than `sentMembers`. */
         let goesOn = true;
-        let hostEnd = 0;
+        let isAsCaptured = (): boolean => false;
         /** What the last output stood for where it went out again, as the record of a request has it. */
         let servedAs: SentRequest["window"];
         let failOpenSource:
@@ -2729,7 +2729,10 @@ export function createTransformSessionClient(
             sentMembers = messages;
             if (requestShownOf(sessionId)) sentRows = rowsShown(messages, soFar);
             goesOn = end < hostLength;
-            hostEnd = hostLength;
+            isAsCaptured = () => {
+                const live = source.liveWindow(boundaryIndex, end, hostLength);
+                return live !== undefined && capturedMessagesUnchanged(live, captured);
+            };
             const ids = new Set<unknown>();
             for (const message of messages) {
                 const id = source.idOf(message);
@@ -2747,8 +2750,7 @@ export function createTransformSessionClient(
             const recheckCapture = (phase: string): void => {
                 assertCurrentPass();
                 const startedAt = performance.now();
-                const live = source.liveWindow(boundaryIndex, end, hostLength);
-                const unchanged = live !== undefined && capturedMessagesUnchanged(live, captured);
+                const unchanged = isAsCaptured();
                 logStage(sessionId, "prefixGuard", startedAt, timings, `phase=${phase}`);
                 // What the host has put there since goes out unread.
                 goesOn ||= !unchanged;
@@ -3240,15 +3242,18 @@ export function createTransformSessionClient(
                     : undefined;
                 // Read ahead of the publication, which can write into the host's own array.
                 const isNamed = goesOn && requestShownOf(sessionId) !== undefined;
-                const behind = isNamed ? source.liveWindow(end, hostLength, hostLength) : [];
-                const { ok } = inspectReferenceableMessages(behind, lease.aloneBytes);
-                const rowsBehind = behind && ok ? rowsShown(behind, soFar) : UNREAD;
+                const readRest = () => {
+                    const rest = source.liveWindow(end, hostLength, hostLength);
+                    const { ok } = inspectReferenceableMessages(rest, lease.aloneBytes, 0, false);
+                    return rest && ok ? rowsShown(rest, soFar) : undefined;
+                };
+                const behind = isNamed ? (unlessShort(readRest) ?? UNREAD) : [];
                 // Publication and state promotion are synchronous from here to the lease release.
                 const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
-                noteRequestBehind(sessionId, sentRows, rowsBehind);
+                noteRequestBehind(sessionId, sentRows, behind);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
                 let sentAs: SentRequest["window"];
@@ -3352,9 +3357,9 @@ export function createTransformSessionClient(
             }
             servedFrom = "raw";
             materializeReason = "none";
-            // No message is read here: whether the array is still the same one, of the same length. The last output can have
-            // gone into it already.
-            goesOn ||= !hasServedLast && !source.liveWindow(hostEnd, hostEnd, hostEnd);
+            // A tool can have finished during the call, or a message have come in. The last output can have gone into the
+            // array already.
+            if (!hasServedLast && requestShownOf(sessionId)) goesOn ||= !isAsCaptured();
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
             const lastId =
                 source.requestTokensAt && !source.summarizes

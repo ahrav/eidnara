@@ -8,6 +8,7 @@ import {
     noteRequestBegun,
     noteRequestBehind,
     noteRequestShown,
+    RowsSoFar,
     requestShownOf,
     rowsShown,
 } from "@eidnara/opencode/shared/request-shown";
@@ -83,9 +84,10 @@ describe("Pi eidnara_note", () => {
 
     it("names what stood as its call began, whatever request begins while it waits", async () => {
         noteRequestBegun(SESSION, true);
-        const before = requestShownOf(SESSION);
+        const before = { end: null, results_behind: [""] };
+        expect(requestShownOf(SESSION)).toEqual(before);
         __wakePlaneTest.setCatalogProbe(async () => {
-            noteRequestShown(SESSION, rowsShown([{ id: "e1" }]));
+            noteRequestShown(SESSION, rowsShown([{ id: "e1" }], new RowsSoFar()));
             noteRequestBehind(SESSION, [], []);
             return [];
         });

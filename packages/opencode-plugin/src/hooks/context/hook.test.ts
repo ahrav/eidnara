@@ -65,7 +65,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
-import { noteRequestShown, requestShownOf, rowsShown } from "../../shared/request-shown";
+import { noteRequestShown, RowsSoFar, requestShownOf, rowsShown } from "../../shared/request-shown";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -15704,7 +15704,7 @@ describe("rust-mode guidance fetch", () => {
                 await requests(BACK);
                 const written = writes(BACK);
                 // A newer request that begins while the note waits says nothing of the note's own.
-                noteRequestShown(BACK, rowsShown([{ id: "newer" }]));
+                noteRequestShown(BACK, rowsShown([{ id: "newer" }], new RowsSoFar()));
                 answer.resolve();
                 expect(await written).toBe("Noted.");
                 expect(named).toEqual([{ end: null, results_behind: [""] }]);

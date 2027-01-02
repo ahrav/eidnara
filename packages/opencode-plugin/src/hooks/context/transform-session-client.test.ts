@@ -611,12 +611,23 @@ describe("transform session client over plain data", () => {
             expect(host.published).toHaveLength(published);
         });
 
-        it("names one unknown result where the host's array has gained a message and the call was refused, with no last output to look by", async () => {
+        it.each([
+            ["has gained a message", (host: PlainHost) => host.values.push(result("m4", "vault"))],
+            [
+                "holds a tool that has finished in place",
+                (host: PlainHost) => {
+                    const [part] = (host.values[2] as { parts: { state: object }[] }).parts;
+                    Object.assign(part?.state ?? {}, { status: "completed" });
+                },
+            ],
+        ])("names one unknown result where the host's array %s and the call was refused, with no last output to look by", async (_, change) => {
             const admission = new TransformCaptureAdmission();
             const host = plainHost(3);
-            for (const value of host.values) Object.assign(value, { message: {} });
+            const part = { type: "tool", tool: "vault", state: { status: "running" } };
+            for (const value of host.values) Object.assign(value, { parts: [] });
+            Object.assign(host.values[2] ?? {}, { parts: [part] });
             const gains: Reply = () => {
-                host.values.push(result("m4", "vault"));
+                change(host);
                 throw new Error("the answer was lost");
             };
             const transport = fakeTransport({
@@ -634,6 +645,45 @@ describe("transform session client over plain data", () => {
                     host.values.length === length ? host.values.slice(start, end) : undefined,
             });
             expect(requestShownOf("ses")).toEqual({ end: null, results_behind: [""] });
+        });
+
+        it("leaves an unread result for a rest that the pass has no room to look at, and its output still goes out", async () => {
+            // The chunks of the rest each fit, and the whole does not.
+            const host = plainHost(CAP_BLOCKS + 200);
+            for (const value of host.values)
+                Object.assign(value, { message: { role: "assistant" }, text: "x" });
+            for (const value of host.values.slice(CAP_BLOCKS))
+                Object.assign(value, { text: "x".repeat(20_000) });
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [
+                    (body) => ({
+                        ...(foldReply(null)(body) as object),
+                        operations: [
+                            {
+                                op: "keep",
+                                source: "input",
+                                start: 0,
+                                count: (body.native_messages as unknown[]).length,
+                            },
+                        ],
+                    }),
+                ],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission({ maxPasses: 1, maxBytes: 3_000_000 });
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            noteRequestBegun("ses", true);
+            const outcome = await client.run("ses", admitted.lease, {
+                ...source(host),
+                measure: () => () => ({ blocks: 1, bytes: 10 }),
+            });
+            expect(outcome.kind).toBe("applied");
+            expect(requestShownOf("ses")).toEqual({
+                end: `m${CAP_BLOCKS}#0`,
+                results_behind: [""],
+            });
         });
 
         it("leaves what a newer request names to that request", async () => {

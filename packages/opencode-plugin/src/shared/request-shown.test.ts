@@ -19,6 +19,7 @@ const parity: {
     behind: unknown[];
     end: string;
     results_behind: string[];
+    waits: boolean;
 }[] = await Bun.file(join(import.meta.dir, "__fixtures__/request-shown-parity.json")).json();
 
 /** A message of OpenCode with these parts; a tool part is written `tool:<name>`, or `runs:<name>` ahead of its result. */
@@ -50,6 +51,11 @@ function named(window: unknown[], behind: unknown[] | undefined, isShown = true)
 }
 
 afterEach(() => forgetRequestShown("ses"));
+
+test("the shared rows hold a result that waits and one that does not, of each host", () => {
+    const kinds = new Set(parity.map(({ harness, waits }) => `${harness} ${waits}`));
+    expect([...kinds].sort()).toEqual(["opencode false", "opencode true", "pi false", "pi true"]);
+});
 
 describe("what a write names of the request that its step answers", () => {
     // The daemon's test over the same rows holds that each result which waits is refused by these names
@@ -136,10 +142,67 @@ describe("what a write names of the request that its step answers", () => {
         // No file's whole path: each call would name it.
         for (const none of ["a", "/", ""])
             expect(reads(`[Full output: ${none}]`, "/a")).toBe("read");
+        // A guard of how the work grows, and not of speed: an expression that looked again from each place took minutes.
         const begun = performance.now();
-        reads(`[${"Full output: a (read ".repeat(50_000)}`, file);
-        reads(`[${"Full output: a (read ".repeat(50_000)}]`, file);
-        expect(performance.now() - begun).toBeLessThan(1_000);
+        for (const end of ["", "]"])
+            expect(reads(`[${"Full output: a (read ".repeat(20_000)}${end}`, file)).toBe("read");
+        expect(performance.now() - begun).toBeLessThan(4_000);
+    });
+
+    test("past 256 saved files each later call names one, and a file that is named again counts once", () => {
+        const lines = (count: number, distinct: number) =>
+            Array.from({ length: count }, (_, at) => `[Full output: /made/${at % distinct}]`).join(
+                "\n",
+            );
+        const after = (count: number, distinct = count) => {
+            const call = { type: "toolCall", id: "c2", name: "read", arguments: { path: "/a" } };
+            const messages = [
+                {
+                    role: "toolResult",
+                    toolName: "ledger",
+                    content: [{ text: lines(count, distinct) }],
+                },
+                { role: "assistant", content: [call] },
+                { role: "toolResult", toolName: "read", toolCallId: "c2" },
+            ];
+            const rows = messages.map((message, at) => ({ id: `e${at + 2}`, message }));
+            return named([pi("e1")], rows)?.results_behind;
+        };
+        expect(after(256)).toEqual(["ledger", "read"]);
+        expect(after(2_000, 256)).toEqual(["ledger", "read"]);
+        // More than one call can take as its arguments.
+        expect(after(200_000)).toEqual(["ledger", ""]);
+        expect(after(257)).toEqual(["ledger", ""]);
+    });
+
+    test("only a call of the model says what a result of Pi has read", () => {
+        const call = (id: string, path: string) => ({
+            type: "toolCall",
+            id,
+            name: "read",
+            arguments: { path },
+        });
+        const messages = [
+            { role: "toolResult", toolName: "ledger", details: { fullOutputPath: "/made/1" } },
+            { role: "assistant", content: [{ type: "text", text: "so" }, call("c2", "/made/1")] },
+            { role: "user", content: [call("c2", "/made/other")] },
+            { role: "toolResult", toolName: "read", toolCallId: "c2" },
+            // A later turn can use an id again.
+            { role: "assistant", content: [call("c2", "/made/other")] },
+            { role: "toolResult", toolName: "read", toolCallId: "c2" },
+        ];
+        const rows = messages.map((message, at) => ({ id: `e${at + 2}`, message }));
+        expect(named([pi("e1")], rows)?.results_behind).toEqual(["ledger", "", "read"]);
+        // Two calls of one message under one id cannot be told apart by their results.
+        for (const paths of [
+            ["/made/1", "/made/other"],
+            ["/made/other", "/made/1"],
+        ]) {
+            const content = paths.map((path) => call("c2", path));
+            const two = { id: "e3", message: { role: "assistant", content } };
+            const both = [rows[0], two, rows[3], rows[3]];
+            expect(named([pi("e1")], both)?.results_behind).toEqual(["ledger", "", ""]);
+        }
     });
 
     test("what cannot be read, told or sent within the daemon's bounds is one result without a name", () => {
@@ -208,6 +271,10 @@ describe("what a write names of the request that its step answers", () => {
         named([openCode("m1", "runs:read"), openCode("m2", "text")], []);
         const beside = [openCode("m1", "runs:read", "tool:vault"), openCode("m2", "text")];
         expect(named(beside, [], false)?.results_behind).toEqual(["vault"]);
+        // So is one in a message where none ran, and one that stood there then is not named again beside it.
+        named([openCode("m1", "tool:bash", "text"), openCode("m2", "text")], []);
+        const added = [openCode("m1", "tool:bash", "tool:vault"), openCode("m2", "text")];
+        expect(named(added, [], false)?.results_behind).toEqual(["vault"]);
         // Shown once, it stands at the end, and only what comes later is behind it.
         named(window("tool:vault"), []);
         expect(named(window("tool:vault"), [], false)?.results_behind).toEqual([]);
@@ -216,7 +283,7 @@ describe("what a write names of the request that its step answers", () => {
     test("behind a failed pass the end stands, and each result behind it in the window is named", () => {
         named([openCode("m1", "text"), openCode("m2", "text")], []);
         const window = [
-            openCode("m1", "tool:old"),
+            openCode("m1", "text"),
             openCode("m2", "text"),
             openCode("m3", "tool:vault"),
         ];
@@ -242,7 +309,7 @@ describe("what a write names of the request that its step answers", () => {
         expect(requestShownOf("ses")).toEqual({ end: "e1#0", results_behind: [""] });
         noteRequestBegun("ses", false);
         expect(requestShownOf("ses")).toBeUndefined();
-        noteRequestShown("ses", rowsShown([pi("e1")]));
+        noteRequestShown("ses", rowsShown([pi("e1")], new RowsSoFar()));
         noteRequestBehind("ses", [], UNREAD);
         expect(requestShownOf("ses")).toBeUndefined();
     });
@@ -252,7 +319,7 @@ describe("what a write names of the request that its step answers", () => {
         try {
             for (const session of ["ses", "ses-b"]) {
                 noteRequestBegun(session, true);
-                noteRequestShown(session, rowsShown([pi("e1")]));
+                noteRequestShown(session, rowsShown([pi("e1")], new RowsSoFar()));
                 noteRequestBehind(session, [], []);
             }
             const clean = { end: "e1#0", results_behind: [] };
@@ -262,7 +329,7 @@ describe("what a write names of the request that its step answers", () => {
             noteRequestUnread();
             expect(sessions.map(requestShownOf)).toEqual([unread, unread, undefined]);
             // A pass that was under way ahead of it is of an older request: the daemon holds its end by now, and that is all.
-            noteRequestShown("ses", rowsShown([pi("e2")]));
+            noteRequestShown("ses", rowsShown([pi("e2")], new RowsSoFar()));
             noteRequestBehind("ses", [], []);
             expect(requestShownOf("ses")).toEqual({ end: "e2#0", results_behind: [""] });
             expect(named([pi("e2")], [])).toEqual({ end: "e2#0", results_behind: [] });

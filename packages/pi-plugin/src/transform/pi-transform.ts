@@ -536,12 +536,16 @@ export function createPiTransform(options: PiTransformOptions) {
             // A message that is no JSON is none of the changes that are taken.
             change = null;
         }
-        return pass(change ? { ...inputs, messages: change.messages } : inputs, change);
+        // Pi sends its own array behind a failed pass, whatever the pass has looked at in its place.
+        const count = inputs.messages.length;
+        const isAsLong = () => inputs.messages.length === count;
+        return pass(change ? { ...inputs, messages: change.messages } : inputs, change, isAsLong);
     }
 
     async function pass(
         inputs: PiPassInputs,
         change: ChangedContext | null | undefined,
+        isAsLong: () => boolean,
     ): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
@@ -648,7 +652,7 @@ export function createPiTransform(options: PiTransformOptions) {
                 (value as PiRow).id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)
                     ? textOf((value as PiRow).message)
                     : undefined,
-            liveWindow: (start, end) => rows(start, end, false),
+            liveWindow: (start, end) => (isAsLong() ? rows(start, end, false) : undefined),
             contextLimit: () => inputs.contextLimit,
             ...(inputs.routed
                 ? {}

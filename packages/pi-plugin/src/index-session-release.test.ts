@@ -61,6 +61,7 @@ import {
     noteRequestBegun,
     noteRequestBehind,
     noteRequestShown,
+    RowsSoFar,
     requestShownOf,
     rowsShown,
 } from "@eidnara/opencode/shared/request-shown";
@@ -226,7 +227,7 @@ describe("what a session's writes name, across its lifecycle events", () => {
     it("are unknown behind a request ahead of which the project's configuration cannot be resolved", async () => {
         const { registrations } = await registeredHandlers();
         noteRequestBegun("ses-names", true);
-        noteRequestShown("ses-names", rowsShown([{ id: "e1" }]));
+        noteRequestShown("ses-names", rowsShown([{ id: "e1" }], new RowsSoFar()));
         noteRequestBehind("ses-names", [], []);
         try {
             const send = registrations.handlers.get("context") as (

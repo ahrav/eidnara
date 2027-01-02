@@ -433,7 +433,8 @@ export class KernelClient {
     private readonly options: KernelClientOptions;
     /**
      * What each commit and preview names of the request that its step answers: what stood as the client was made, unless a
-     * tool that waited ahead of that sets what stood as its call began.
+     * tool that waited ahead of that sets what stood as its call began. A client is made for one call of a tool: two that
+     * shared it would each name what the later one has set.
      */
     requestShown: RequestShown | undefined;
     private readonly transport: KernelTransport;

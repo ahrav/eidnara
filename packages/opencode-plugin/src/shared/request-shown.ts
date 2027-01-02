@@ -27,14 +27,16 @@ export const UNREAD: readonly RowShown[] = [{ end: null, results: [UNKNOWN] }];
 /** The daemon's bounds on the member. */
 const MAX_RESULTS_BEHIND = 1024;
 const MAX_STRING_BYTES = 256;
+const MAX_SAVED = 256;
 
 /**
  * By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi.
- * `running` are the messages in which a tool still ran as the daemon was shown them: the tool finishes there later, often
- * under the same count of parts. An entry `isUnread` from a request that nobody read on to the next
+ * `seen` are the results of each message as the daemon was shown it, by its id: a tool that still ran there finishes later,
+ * often under the same count of parts. An entry `isUnread` from a request that nobody read on to the next
  * one, and a pass that was under way ahead of that moves the end alone.
  */
-type Kept = { shown: RequestShown; running: RowShown[]; isUnread: boolean };
+type Seen = ReadonlyMap<string | undefined, RowShown["results"]>;
+type Kept = { shown: RequestShown; seen: Seen; isUnread: boolean };
 const kept = new Map<string, Kept>();
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -46,7 +48,9 @@ const isSendable = (text: string): boolean =>
 function calledTools({ nestedCalls }: Record<string, unknown>): unknown[] {
     if (nestedCalls === undefined) return [];
     const { calls, complete } = isRecord(nestedCalls) ? nestedCalls : {};
-    return complete === true && Array.isArray(calls) ? calls.map((call) => call?.name) : [UNKNOWN];
+    return complete === true && Array.isArray(calls)
+        ? calls.map((call) => call?.name ?? UNKNOWN)
+        : [UNKNOWN];
 }
 
 /**
@@ -54,7 +58,7 @@ function calledTools({ nestedCalls }: Record<string, unknown>): unknown[] {
  * names, as the daemon reads one: `[... Full output: <path>]` or `[Full output: <path> (read ...)]`.
  */
 function savedCopies({ fullOutputPath, details, content }: Record<string, unknown>): unknown[] {
-    const own = fullOutputPath ?? (isRecord(details) ? details.fullOutputPath : undefined);
+    const own = [fullOutputPath, isRecord(details) && details.fullOutputPath].find(isText);
     if (own !== undefined) return [own];
     const texts = Array.isArray(content) ? content.map((part) => part?.text).filter(isText) : [];
     const notices = texts.join("\n").match(/^\[.*\]$/gm) ?? [];
@@ -63,24 +67,31 @@ function savedCopies({ fullOutputPath, details, content }: Record<string, unknow
     return named.map((path) => path?.replace(/ \(read.*$/, ""));
 }
 
-/** What the rows so far say of the later ones: the files with saved results, as JSON has them, and the arguments of Pi's calls. */
+/** What the rows so far say of the later ones. */
 export class RowsSoFar {
-    readonly calls = new Map<unknown, unknown>();
-    private readonly saved: string[] = [];
+    /** By the id of each call of Pi, whether one of its message's under that id named a saved file as it was made. */
+    readonly isReading = new Map<unknown, boolean>();
+    /** The files with saved results, as JSON has them. A tool can print any count, and past the bound each call names one. */
+    private readonly saved = new Set<string>();
 
-    /** The `tools` of a result, or one unknown where the `input` of its call names a saved one: whose that was, the daemon tells. */
-    named(tools: unknown[], input: unknown, copies: unknown[]): unknown[] {
-        const text = this.saved.length > 0 ? (JSON.stringify(input) ?? "") : "";
-        const isRead = this.saved.some((path) => text.includes(path));
-        const files = copies.filter((path) => isText(path) && /^\/./.test(path));
-        this.saved.push(...files.map((path) => JSON.stringify(path).slice(1, -1)));
-        return isRead ? [UNKNOWN] : tools;
+    isNamed(input: unknown): boolean {
+        const text = this.saved.size > 0 ? (JSON.stringify(input) ?? "") : "";
+        return this.saved.size > MAX_SAVED || [...this.saved].some((path) => text.includes(path));
+    }
+
+    save(paths: unknown[]): void {
+        for (const path of paths)
+            if (this.saved.size <= MAX_SAVED && isText(path) && /^\/./.test(path))
+                this.saved.add(JSON.stringify(path).slice(1, -1));
     }
 }
 
+const callId = (call: { id?: unknown; callId?: unknown }) => [call.id, call.callId].find(isText);
+
 /**
  * The tool of OpenCode's `part` where that is one, `null` while it runs, by the fields that the daemon's codec reads. The
- * daemon judges a subagent's report by what that session waits for, which this host cannot tell.
+ * daemon judges a subagent's report by what that session waits for, and a read of a saved file by whose that was, neither
+ * of which this host can tell.
  */
 function toolOf(part: unknown, soFar: RowsSoFar): unknown[] {
     if (!isRecord(part) || part.type !== "tool") return [];
@@ -89,8 +100,10 @@ function toolOf(part: unknown, soFar: RowsSoFar): unknown[] {
     if (status !== "completed" && status !== "error") return [null];
     const tool = [part.tool, part.toolName, part.name].find(isText);
     const metadata = isRecord(state.metadata) ? state.metadata : {};
-    const isReport = tool === "task" && metadata.sessionId;
-    return soFar.named([isReport ? UNKNOWN : tool], state.input, [metadata.outputPath]);
+    const [input] = [state.input, part.input, part.args].filter((it) => it !== undefined);
+    const isUntold = (tool === "task" && metadata.sessionId) || soFar.isNamed(input);
+    soFar.save([metadata.outputPath]);
+    return [isUntold ? UNKNOWN : tool];
 }
 
 /** The tools of the results in `row`: OpenCode's tool parts, or a message of Pi that is a result or the user's `!` line. */
@@ -100,14 +113,17 @@ function resultsIn(row: unknown, soFar: RowsSoFar): (string | null)[] {
     if (Array.isArray(parts)) tools = parts.flatMap((part) => toolOf(part, soFar));
     else if (parts !== undefined || !isRecord(message)) tools = [UNKNOWN];
     else if (message.role === "toolResult") {
-        const input = soFar.calls.get(message.toolCallId);
-        tools = [message.toolName, ...calledTools(message)];
-        tools = soFar.named(tools, input, savedCopies(message));
-    } else if (message.role === "bashExecution" && message.excludeFromContext !== true)
-        tools = soFar.named(["bash"], undefined, savedCopies(message));
-    else if (Array.isArray(message.content))
-        for (const part of message.content)
-            if (part?.type === "toolCall") soFar.calls.set(part.id, part.arguments);
+        tools = [message.toolName ?? UNKNOWN, ...calledTools(message)];
+        if (soFar.isReading.get(message.toolCallId)) tools = [UNKNOWN];
+        soFar.save(savedCopies(message));
+    } else if (message.role === "bashExecution" && message.excludeFromContext !== true) {
+        tools = ["bash"];
+        soFar.save(savedCopies(message));
+    } else if (message.role === "assistant" && Array.isArray(message.content)) {
+        const calls = message.content.filter((part) => part?.type === "toolCall");
+        const named = calls.filter((call) => soFar.isNamed(call.arguments)).map(callId);
+        for (const call of calls) soFar.isReading.set(callId(call), named.includes(callId(call)));
+    }
     const isName = (tool: unknown) => tool === null || (isText(tool) && isSendable(tool));
     return tools.map((tool) => (isName(tool) ? (tool as string | null) : UNKNOWN));
 }
@@ -120,7 +136,7 @@ function endAt(row: unknown): string | null {
 }
 
 /** What a write can name of `rows`, which hold plain data and stand behind those that `soFar` has seen. */
-export function rowsShown(rows: readonly unknown[], soFar = new RowsSoFar()): RowShown[] {
+export function rowsShown(rows: readonly unknown[], soFar: RowsSoFar): RowShown[] {
     return rows.map((row) => ({ end: endAt(row), results: resultsIn(row, soFar) }));
 }
 
@@ -129,9 +145,9 @@ export function rowsShown(rows: readonly unknown[], soFar = new RowsSoFar()): Ro
  * last. Where the user lists no tool nothing is kept, so a write names nothing.
  */
 export function noteRequestBegun(id: string, withholdsResults: boolean, isUnread = false): void {
-    const { shown, running = [] } = kept.get(id) ?? {};
+    const { shown, seen = new Map() } = kept.get(id) ?? {};
     const begun = { end: shown?.end ?? null, results_behind: [UNKNOWN] };
-    if (withholdsResults) kept.set(id, { shown: begun, running, isUnread });
+    if (withholdsResults) kept.set(id, { shown: begun, seen, isUnread });
     else kept.delete(id);
 }
 
@@ -145,20 +161,19 @@ export function noteRequestUnread(sessionId?: string): void {
 }
 
 const idOf = ({ end }: RowShown) => end?.slice(0, end.lastIndexOf("#"));
-/** Whether `row` is the message `was` with a result that stood there as no result then. */
-const hasMore = (was: RowShown, row: RowShown): boolean =>
-    idOf(was) === idOf(row) && row.results.some((tool, at) => tool !== was.results[at]);
 
 /** The daemon has answered for `window`, whose last message is the end from now on. */
 export function noteRequestShown(id: string, window: readonly RowShown[]): void {
     const shown = { end: window.at(-1)?.end ?? null, results_behind: [UNKNOWN] };
-    const running = window.filter(({ results }) => results.includes(null));
-    if (kept.has(id)) kept.set(id, { isUnread: false, ...kept.get(id), shown, running });
+    const seen = new Map(window.map((row) => [idOf(row), row.results]));
+    // Messages without an id cannot be told from one another.
+    seen.delete(undefined);
+    if (kept.has(id)) kept.set(id, { isUnread: false, ...kept.get(id), shown, seen });
 }
 
 /**
  * The pass of the request has read `window` and then `behind`. Each result behind the end is named, all of them where the
- * window does not hold it, and so are those of each message in which a tool has finished since the daemon was shown it.
+ * window does not hold it, and so is each that has come into a message since the daemon was shown it.
  */
 export function noteRequestBehind(
     sessionId: string,
@@ -168,10 +183,11 @@ export function noteRequestBehind(
     const last = kept.get(sessionId);
     if (!last || last.isUnread) return;
     const at = window.findIndex(({ end }) => end !== null && end === last.shown.end);
-    const isUnseen = (row: RowShown, index: number) =>
-        index > at || last.running.some((was) => hasMore(was, row));
-    const rows = [...window.filter(isUnseen), ...behind];
-    const names = rows.flatMap(({ results }) => results).filter(isText);
+    const unseen = window.flatMap((row, index) => {
+        const was = last.seen.get(idOf(row)) ?? row.results;
+        return index > at ? row.results : row.results.filter((tool, nth) => tool !== was[nth]);
+    });
+    const names = [...unseen, ...behind.flatMap(({ results }) => results)].filter(isText);
     const results_behind = names.length > MAX_RESULTS_BEHIND ? [UNKNOWN] : names;
     kept.set(sessionId, { ...last, shown: { ...last.shown, results_behind } });
 }

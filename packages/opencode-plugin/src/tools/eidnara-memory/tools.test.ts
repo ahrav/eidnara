@@ -19,6 +19,7 @@ import {
     noteRequestBegun,
     noteRequestBehind,
     noteRequestShown,
+    RowsSoFar,
     requestShownOf,
     rowsShown,
 } from "../../shared/request-shown";
@@ -3189,9 +3190,10 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     // Rejects a tool that reads it behind the look for the session's directory or behind the question.
     test("names what stood as its call began, whatever request begins while the question stands open", async () => {
         noteRequestBegun(SESSION, true);
-        const before = requestShownOf(SESSION);
+        const before = { end: null, results_behind: [""] };
+        expect(requestShownOf(SESSION)).toEqual(before);
         const goesOn = () => {
-            noteRequestShown(SESSION, rowsShown([{ id: "e1" }]));
+            noteRequestShown(SESSION, rowsShown([{ id: "e1" }], new RowsSoFar()));
             noteRequestBehind(SESSION, [], []);
         };
         try {

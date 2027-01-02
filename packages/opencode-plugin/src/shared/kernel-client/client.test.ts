@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
 import * as logger from "../logger";
-import { forgetRequestShown, noteRequestBegun, requestShownOf } from "../request-shown";
+import { forgetRequestShown, noteRequestBegun } from "../request-shown";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
@@ -455,7 +455,7 @@ describe("KernelClient transport mapping", () => {
 
     test("each send of a write and of a preview names what the daemon was shown as the client was made, or what its tool set", async () => {
         noteRequestBegun(SESSION, true);
-        const request_shown = requestShownOf(SESSION);
+        const request_shown = { end: null, results_behind: [""] };
         const set = { end: "e1#0", results_behind: ["vault"] };
         // The user has stopped the turn, and the next request is under way as the answer is lost.
         const lost = () => {

@@ -14,6 +14,7 @@ import {
     noteRequestBegun,
     noteRequestBehind,
     noteRequestShown,
+    RowsSoFar,
     requestShownOf,
     rowsShown,
 } from "../../shared/request-shown";
@@ -110,9 +111,10 @@ describe("createEidnaraNoteTools", () => {
 
     it("names what stood as its call began, whatever request begins while it waits", async () => {
         noteRequestBegun("ses-note", true);
-        const before = requestShownOf("ses-note");
+        const before = { end: null, results_behind: [""] };
+        expect(requestShownOf("ses-note")).toEqual(before);
         __wakePlaneTest.setCatalogProbe(async () => {
-            noteRequestShown("ses-note", rowsShown([{ id: "e1" }]));
+            noteRequestShown("ses-note", rowsShown([{ id: "e1" }], new RowsSoFar()));
             noteRequestBehind("ses-note", [], []);
             return [];
         });
