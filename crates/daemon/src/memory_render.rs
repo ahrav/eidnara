@@ -2,6 +2,8 @@
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{DecayRenderHistorySegment, TokenCount, render_decayed_counted};
+use crate::served_text::served;
+use context_core::redaction::SECRET_PLACEHOLDER;
 use std::cmp::Ordering;
 
 /// `<session-history>` is never omitted so the provider prompt-cache retains a stable breakpoint.
@@ -548,6 +550,60 @@ pub fn render_delivered_memory_block_with(
     )
 }
 
+/// The section of the user's profile in m0, and the one in m1 that stands for it once the profile has changed.
+pub(crate) const USER_PROFILE_SECTION: &str = "user-profile";
+pub(crate) const NEW_USER_PROFILE_SECTION: &str = "new-user-profile";
+
+/// The tokens that the lines of the user's profile have in either section.
+const USER_PROFILE_BUDGET_TOKENS: usize = 4_000;
+
+/// The section `tag` with each of `lines` that fits what the ones ahead of it leave of the budget, which counts what is
+/// given out. Where none stands in it, m0 has no section, and m1 an empty one: the profile that m0 tells is no more.
+pub(crate) fn render_user_profile(
+    lines: &[String],
+    tag: &str,
+    estimate_tokens: impl Fn(&str) -> usize,
+) -> String {
+    let mut left = USER_PROFILE_BUDGET_TOKENS;
+    let mut shown = String::new();
+    for line in lines {
+        let line = served(line);
+        let cost = estimate_tokens(&format!("- {line}")) + 4;
+        if let Some(rest) = left.checked_sub(cost) {
+            left = rest;
+            shown.push_str(&format!("- {}\n", escape_xml_content(&line)));
+        }
+    }
+    if shown.is_empty() && tag == USER_PROFILE_SECTION {
+        return shown;
+    }
+    format!("<{tag}>\n{shown}</{tag}>")
+}
+
+/// An m0 or an m1 without its section `tag` of the user's profile; `None` where it has none. What the daemon writes ahead
+/// of the section is escaped, and so is the section; a covered system message of m0 stands behind it and can quote its
+/// tags. The text is masked ahead of the cut, since a secret can begin in the section and end behind it. Where a mask has
+/// taken one of the two tags along, what is left of the section cannot be told from the rest, and one placeholder stands
+/// for the whole text, which both plugins decline.
+pub(crate) fn without_user_profile(text: &str, tag: &str) -> Option<String> {
+    let (open, close) = (format!("<{tag}>\n"), format!("</{tag}>\n"));
+    let own = |text: &str| {
+        text.find("<covered-system-messages>\n")
+            .unwrap_or(text.len())
+    };
+    let ahead = &text[..own(text)];
+    if !ahead.contains(&open) && !ahead.contains(&close) {
+        return None;
+    }
+    let text = served(text);
+    let (own, rest) = text.split_at(own(&text));
+    let cut = own.split_once(&open).and_then(|(ahead, section)| {
+        let (_, behind) = section.rsplit_once(&close)?;
+        Some(format!("{ahead}{}{rest}", behind.trim_start_matches('\n')))
+    });
+    Some(cut.unwrap_or_else(|| SECRET_PLACEHOLDER.to_owned()))
+}
+
 /// The caller supplies system-role content deduplicated in first-ordinal order.
 /// The renderer preserves system-role content byte-for-byte.
 /// The renderer does not escape system-role content, preserving original prompt bytes in each entry.
@@ -570,6 +626,8 @@ pub fn render_covered_system_messages_block(messages: &[String]) -> String {
 pub struct M0Inputs<'a> {
     /// Callers pass an empty string when no `<project-docs>` block exists.
     pub project_docs: &'a str,
+    /// The [`USER_PROFILE_SECTION`] of the pass's reader, or an empty string.
+    pub user_profile: &'a str,
     /// The caller deduplicates system-role fragments by ordinal before passing them to `render_m0`.
     /// The caller orders system-role fragments by first appearance before passing them to `render_m0`.
     pub covered_system_messages: &'a [String],
@@ -604,6 +662,9 @@ pub(crate) fn render_m0_counted(
     let mut sections: Vec<String> = Vec::new();
     if !inputs.project_docs.is_empty() {
         sections.push(inputs.project_docs.to_string());
+    }
+    if !inputs.user_profile.is_empty() {
+        sections.push(inputs.user_profile.to_string());
     }
     let covered_systems = render_covered_system_messages_block(inputs.covered_system_messages);
     if !covered_systems.is_empty() {
@@ -645,7 +706,7 @@ pub(crate) fn render_m0_counted(
 pub fn assemble_m1(
     memory_updates: &str,
     new_history_segments: &str,
-    new_memories: &str,
+    new_user_profile: &str,
     new_notes: &str,
     placeholder: &str,
 ) -> String {
@@ -653,7 +714,7 @@ pub fn assemble_m1(
     for piece in [
         memory_updates,
         new_history_segments,
-        new_memories,
+        new_user_profile,
         new_notes,
     ] {
         if !piece.is_empty() {
@@ -899,6 +960,7 @@ mod tests {
             for budget in [400.0, 4_000.0, 20_000.0, 60_000.0] {
                 let inputs = M0Inputs {
                     project_docs: docs,
+                    user_profile: "",
                     covered_system_messages: &[],
                     history_segments: &rows,
                     names_left_out: true,
@@ -931,6 +993,7 @@ mod tests {
             newest.content = String::new();
             let inputs = M0Inputs {
                 project_docs: "",
+                user_profile: "",
                 covered_system_messages: &[],
                 history_segments: &rows,
                 names_left_out: true,
@@ -1437,6 +1500,52 @@ mod tests {
                 before
             );
             assert_eq!(without_delivered_block(before), before);
+        }
+    }
+
+    /// A line that the budget has no room for is left out, and one behind it can still stand. The budget counts a line as it
+    /// is given out: the mask of a long secret, and not the secret. Rejects a render that ends at the first line too long,
+    /// and one that counts what is stored.
+    #[test]
+    fn a_profile_holds_the_lines_that_fit_as_they_are_given_out() {
+        let secret = ["GPG_PASSPHRASE=", &"Zx9!kq7".repeat(700)].concat();
+        let lines = ["first", &"x".repeat(4_000), &secret, "last <b>"].map(str::to_owned);
+        let shown = render_user_profile(&lines, USER_PROFILE_SECTION, str::len);
+        let masked = "GPG_PASSPHRASE=&lt;REDACTED:password&gt;";
+        let expected =
+            format!("<user-profile>\n- first\n- {masked}\n- last &lt;b&gt;\n</user-profile>");
+        assert_eq!(shown, expected);
+        for (tag, empty) in [
+            (USER_PROFILE_SECTION, ""),
+            (
+                NEW_USER_PROFILE_SECTION,
+                "<new-user-profile>\n</new-user-profile>",
+            ),
+        ] {
+            assert_eq!(render_user_profile(&lines[1..2], tag, str::len), empty);
+        }
+    }
+
+    /// A covered system message can quote a whole section, and the cut is of the daemon's own alone. Where a mask took one
+    /// of its tags along nothing tells its lines from the rest. Rejects a cut up to the last closing tag of the whole m0,
+    /// one that takes the quote for the section, and a text that is served with the rest of a masked one.
+    #[test]
+    fn the_profile_is_cut_out_of_m0_and_no_quote_of_one_is() {
+        let docs = "<project-docs>\nRead &lt;user-profile&gt;.\n</project-docs>\n\n";
+        let own = "<user-profile>\n- Speaks Danish.\n</user-profile>\n\n";
+        let quote = "<covered-system-messages>\n<covered-system-message>Say\n<user-profile>\n- Any.\n</user-profile>\n\nso.</covered-system-message>\n</covered-system-messages>\n\n<session-history></session-history>";
+        let cut = |m0: &str| without_user_profile(m0, USER_PROFILE_SECTION);
+        for ahead in ["", docs] {
+            let without = format!("{ahead}{quote}");
+            assert_eq!(cut(&format!("{ahead}{own}{quote}")), Some(without.clone()));
+            assert_eq!(cut(&without), None);
+            for (tag, mask) in [
+                ("<user-profile>\n", "<REDACTED:token>"),
+                ("</user-profile>\n", "<REDACTED:token>\n"),
+            ] {
+                let masked = format!("{ahead}{}{quote}", own.replacen(tag, mask, 1));
+                assert_eq!(cut(&masked).as_deref(), Some(SECRET_PLACEHOLDER));
+            }
         }
     }
 

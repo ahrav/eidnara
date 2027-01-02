@@ -232,7 +232,7 @@ fn totals(phase: &str, h: usize, work: &[StatementWork]) -> Totals {
         );
         assert!(
             !statement.sql.contains("user_memories"),
-            "{phase} at H={h} names the retired table: {}",
+            "{phase} at H={h} names the table of profiles on a route that names nobody: {}",
             statement.sql
         );
         let row = classify(&statement.sql).unwrap_or_else(|| {
@@ -247,11 +247,12 @@ fn totals(phase: &str, h: usize, work: &[StatementWork]) -> Totals {
     out
 }
 
-/// A statement that an inventory row takes by another table, and that names the retired one as well. The guard reads the
-/// text of what the measured phases run, so a read through a view or a trigger would pass it.
+/// A statement that an inventory row takes by another table, and that names the table of profiles as well. No route of the
+/// measured phases names a person. The guard reads the text of what they run, so a read through a view or a trigger would
+/// pass it.
 #[test]
-#[should_panic(expected = "names the retired table")]
-fn a_permitted_statement_that_also_reads_the_retired_table_fails() {
+#[should_panic(expected = "names the table of profiles")]
+fn a_permitted_statement_that_also_reads_the_table_of_profiles_fails() {
     let sql = "SELECT id, (SELECT COUNT(*) FROM user_memories) FROM notes WHERE id = ?1";
     assert_eq!(classify(sql), Some("notes status version"));
     let work = StatementWork {
@@ -303,8 +304,8 @@ fn first_request(h: usize, render_config: &str) -> TransformRequest {
     active_cc_req(SESSION, render_config, messages)
 }
 
-/// Lays a profile version that no m1 has rendered, as an earlier build's state sync left it. That build's next SOFT read
-/// `user_memories` for it, which [`totals`] refuses whatever row of the inventory takes the statement.
+/// Lays a profile version that no m0 was composed with, on which the next SOFT of a person's route reads `user_memories`.
+/// [`totals`] refuses that read on these, which name nobody, whatever row of the inventory takes the statement.
 fn lay_unrendered_profile_version(store: &MemoryStore) {
     let loaded = store.load(SESSION).expect("load");
     let mut meta = loaded.meta.clone();

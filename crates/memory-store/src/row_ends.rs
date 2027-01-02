@@ -382,7 +382,13 @@ impl DurableWriteFamily {
                 HINTS,
                 WORKSPACES,
                 MEMBERS,
-                All("user_memories", Words, &[StoreRemoval("no call uses it")]),
+                Kind("user_memories", "of a person", Words, &[SYNC]),
+                Kind(
+                    "user_memories",
+                    "of an earlier build, which names nobody",
+                    Words,
+                    &[StoreRemoval("no call takes it")],
+                ),
             ],
             Self::FacadeMutationLedger => &[
                 NOTE_ANSWERS,
@@ -784,7 +790,7 @@ mod tests {
         ];
         let of_themselves: &[&str] =
             &["that some call retires", "of an owner that nothing retires"];
-        let expected: [(&str, &[&str]); 12] = [
+        let expected: [(&str, &[&str]); 13] = [
             ("cache_state", &["a session's", "the switch of capture"]),
             ("candidates", &["an accepted proposal", "any other"]),
             (
@@ -823,6 +829,10 @@ mod tests {
             ("scan_batches", &of_owners),
             ("scan_detections", &of_owners),
             ("scan_domain_owners", of_themselves),
+            (
+                "user_memories",
+                &["of a person", "of an earlier build, which names nobody"],
+            ),
             ("scan_owner_copies", &of_owners),
             ("scan_owner_scopes", of_themselves),
         ];

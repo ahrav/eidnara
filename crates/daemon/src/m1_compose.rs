@@ -69,9 +69,8 @@ pub struct M1RevisionReadTimings {
 }
 
 /// The user-profile version an m1 revision signal hashes: 0 while an enabled
-/// memory has automatic injection switched off, and else the stored version.
-/// No m1 is composed with a profile. The value stays as earlier builds hashed
-/// it, so that each stored digest holds and no stored m1 is rendered anew for it.
+/// memory has automatic injection switched off, so that a profile which the
+/// request does not carry moves no revision, and else the stored version.
 pub(crate) fn signalled_user_profile_version(
     memory_auto_inject: bool,
     memory_enabled: bool,
@@ -291,15 +290,17 @@ fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
     )
 }
 
-/// Composes new history_segments and newly claimed notes.
+/// Composes new history_segments, `new_user_profile`, which is the section as it is to stand, and newly claimed notes.
 ///
 /// Renders up to `row_cap` of the newest history_segments above the folded sequence, oldest
 /// first; [`M1Composition::body`] is `None` when more exist. Store failures return as-is.
+#[allow(clippy::too_many_arguments)]
 pub fn compose_m1(
     store: &MemoryStore,
     note_project_path: &str,
     session_id: &str,
     meta: &ModuleMeta,
+    new_user_profile: &str,
     now_ms: i64,
     temporal_awareness: bool,
     row_cap: usize,
@@ -328,7 +329,7 @@ pub fn compose_m1(
             assemble_m1(
                 &memory_updates,
                 &new_history_segments_block,
-                "",
+                new_user_profile,
                 &notes_block,
                 M1_PLACEHOLDER,
             )

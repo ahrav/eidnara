@@ -36,8 +36,9 @@ use crate::m1_compose::{
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, delivered_changes,
-    render_delivered_memory_block_with, render_m0,
+    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, NEW_USER_PROFILE_SECTION,
+    USER_PROFILE_SECTION, delivered_changes, render_delivered_memory_block_with, render_m0,
+    render_user_profile, without_user_profile,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -692,6 +693,29 @@ impl ProducerContext<'_> {
         self.memory_enabled && self.memory_auto_inject
     }
 
+    /// The section `tag` of the profile of the person whom the pass's route names. It is empty on a route that names nobody,
+    /// whoever's rows the store holds, and where memory is not injected.
+    fn user_profile(&self, store: &MemoryStore, tag: &str) -> Result<String, MemoryStoreError> {
+        let Some(person) = (self.memory_reader.as_deref()).filter(|_| self.injects_memory()) else {
+            return Ok(String::new());
+        };
+        let lines = store.load_user_profile(person)?;
+        let count = crate::token_cache::cached_estimate_tokens;
+        Ok(render_user_profile(&lines, tag, count))
+    }
+
+    /// What m1 says of a profile that changed since m0 was composed: all of it, as it is now.
+    fn changed_user_profile(
+        &self,
+        store: &MemoryStore,
+        meta: &ModuleMeta,
+    ) -> Result<String, MemoryStoreError> {
+        if meta.user_profile_version == meta.m1_user_profile_version {
+            return Ok(String::new());
+        }
+        self.user_profile(store, NEW_USER_PROFILE_SECTION)
+    }
+
     fn injected_memory(&self) -> Option<&CanonicalMemoryRead> {
         self.project_memory
             .as_ref()
@@ -807,6 +831,7 @@ fn freeze_project_memory(
 ) -> Option<(ServedSet, crate::canonical_memory::BlockReport)> {
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
+    meta.user_profile_is_readers = true;
     match ctx.injected_memory()? {
         CanonicalMemoryRead::Available(read) => Some((read.served_set(), read.report())),
         CanonicalMemoryRead::Withheld(_) => None,
@@ -815,6 +840,7 @@ fn freeze_project_memory(
 
 /// Takes the memory block and the record of its read out of a session whose m0 was frozen for another reader, and
 /// reports that it did: the pass then owes a HARD, and one that must defer it serves none of the other's memory.
+/// [`leave_out_other_profile`] sees to the user's profile.
 fn disown_foreign_memory(
     loaded: &mut memory_store::LoadedState,
     ctx: &ProducerContext<'_>,
@@ -2421,7 +2447,8 @@ fn compose_m0_for_context(
     ctx: &ProducerContext<'_>,
 ) -> Result<crate::m0_compose::M0Composition, MemoryStoreError> {
     let (rows, row_handle) = ctx.project_memory_block();
-    compose_m0(store, inputs, rows, row_handle, estimate_tokens)
+    let profile = ctx.user_profile(store, USER_PROFILE_SECTION)?;
+    compose_m0(store, inputs, &profile, rows, row_handle, estimate_tokens)
 }
 
 /// The CAS retry reloads and reclassifies because classification depends on freshly loaded state.
@@ -3915,10 +3942,11 @@ struct AdditiveM0Composition {
 }
 
 fn compose_additive_m0(
+    store: &MemoryStore,
     session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
-) -> AdditiveM0Composition {
+) -> Result<AdditiveM0Composition, MemoryStoreError> {
     let (selected_memories, row_handle) = ctx.project_memory_block();
     let mut docs = if ctx.inject_docs {
         read_project_docs_canonical(ctx.project_directory, ctx.project_doc_files)
@@ -3929,6 +3957,7 @@ fn compose_additive_m0(
     let mut m0_bytes = render_m0(
         &M0Inputs {
             project_docs: &docs.rendered_block,
+            user_profile: &ctx.user_profile(store, USER_PROFILE_SECTION)?,
             covered_system_messages: &[],
             history_segments: &[],
             names_left_out: false,
@@ -3942,9 +3971,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    AdditiveM0Composition {
+    Ok(AdditiveM0Composition {
         m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
-    }
+    })
 }
 
 fn apply_additive_only(
@@ -4250,7 +4279,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(&req.session_id, ctx, estimate_tokens);
+            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -4328,6 +4357,7 @@ fn apply_additive_only(
                 ctx.note_project_path,
                 &req.session_id,
                 &additive_meta,
+                &ctx.changed_user_profile(store, &meta)?,
                 meta.expiry_cutoff_ms,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
@@ -4376,6 +4406,7 @@ fn apply_additive_only(
 
     let build_started_at = Instant::now();
     let mut composed = swap_in_stored_payloads(&mut core);
+    leave_out_other_profile(&meta, ctx, &mut core, &mut composed);
     if plan == PassPlan::Defer {
         let project = ctx.note_project_path;
         leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
@@ -6379,6 +6410,7 @@ fn apply_once(
                     ctx.note_project_path,
                     &req.session_id,
                     &meta,
+                    &ctx.changed_user_profile(store, &meta)?,
                     meta.expiry_cutoff_ms,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
@@ -6645,7 +6677,6 @@ fn apply_once(
                     } else {
                         m1_digest(&applied_m1_signal)
                     };
-                    meta.m1_user_profile_version = loaded.meta.user_profile_version;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     meta.m1_pending_since_ms = None;
                 }
@@ -6789,6 +6820,7 @@ fn apply_once(
     // the commit will store, except that a pass that defers can leave the stored notes out, and that a route whose memory
     // is off can be served an m0 and an m1 of its own. A subagent is served no m1.
     let mut composed = swap_in_stored_payloads(&mut core);
+    leave_out_other_profile(&meta, ctx, &mut core, &mut composed);
     if plan == PassPlan::Defer && !req.is_subagent {
         let project = ctx.note_project_path;
         leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
@@ -8144,13 +8176,43 @@ fn leave_out_other_notes(
         && !store.note_deliveries_show_notes_of(note_project_path, session_id, first_note)?
     {
         let answer = m1_ahead_of_notes(&m1.frozen_payload[..end]);
-        let stored = std::mem::replace(&mut m1.frozen_payload, answer);
-        // Where the swap has put the stored text aside, this one is the mask of it.
-        if composed.iter().all(|(key, _)| *key != m1.key) {
-            composed.push((m1.key.clone(), stored));
-        }
+        serve_in_place(m1, answer, composed);
     }
     Ok(())
+}
+
+/// Has the answer hold `text` in the place of what the store keeps of `unit`.
+fn serve_in_place(unit: &mut FrozenUnit, text: String, composed: &mut Vec<(String, String)>) {
+    let stored = std::mem::replace(&mut unit.frozen_payload, text);
+    // Where the swap has put the stored text aside, this one is the mask of it.
+    if composed.iter().all(|(key, _)| *key != unit.key) {
+        composed.push((unit.key.clone(), stored));
+    }
+}
+
+/// Takes the user's profile out of the answer, unless m0 was composed for the person whom the route names and memory is
+/// injected. An m0 of an earlier build says of no person that the profile in it is hers, so that one goes out on no route.
+/// The stored m0 and m1 keep what they have, as in [`leave_out_other_notes`].
+fn leave_out_other_profile(
+    meta: &ModuleMeta,
+    ctx: &ProducerContext<'_>,
+    core: &mut CoreState,
+    composed: &mut Vec<(String, String)>,
+) {
+    let is_hers = ctx.memory_reader.is_some() && ctx.memory_reader == meta.project_memory_reader;
+    if is_hers && meta.user_profile_is_readers && ctx.injects_memory() {
+        return;
+    }
+    for unit in &mut core.frozen_units {
+        let tag = match unit.key.as_str() {
+            "m0" => USER_PROFILE_SECTION,
+            "m1" => NEW_USER_PROFILE_SECTION,
+            _ => continue,
+        };
+        if let Some(text) = without_user_profile(&unit.frozen_payload, tag) {
+            serve_in_place(unit, text, composed);
+        }
+    }
 }
 
 fn producer_gate(pass: scheduler::PassDecision, hard_advisory: bool) -> bool {
@@ -17088,21 +17150,22 @@ pub(crate) mod tests {
         serde_json::to_string(response.messages()).unwrap()
     }
 
-    /// Lays `line` in the stored m0 of `session` as the user's profile, where an earlier build put it: at the start, or right
-    /// behind the project's documents.
-    pub(crate) fn lay_profile_in_stored_m0(store: &MemoryStore, session: &str, line: &str) {
-        let loaded = store.load(session).unwrap();
-        let mut core = loaded.core.clone();
-        let mut units = core.frozen_units.iter_mut();
-        let m0 = &mut units.find(|unit| unit.key == "m0").unwrap().frozen_payload;
-        let documents = "</project-docs>\n\n";
-        let at = m0.find(documents).map_or(0, |at| at + documents.len());
-        m0.insert_str(
-            at,
-            &format!("<user-profile>\n- {line}\n</user-profile>\n\n"),
-        );
+    /// The `entity` term of the person whose route a test's pass is on.
+    pub(crate) const HERS: &str = "principal:hers";
+
+    /// Puts `lines` in the place of the profile of `person`, as a `state_sync` of her host does.
+    pub(crate) fn lay_profile(store: &MemoryStore, person: &str, lines: &[&str]) {
         store
-            .commit(session, loaded.row_version, &core, &loaded.meta)
+            .with_fenced_conn_for_test(|tx| {
+                tx.execute("DELETE FROM user_memories WHERE status = ?1", [person])?;
+                for (place, line) in (0_i64..).zip(lines) {
+                    tx.execute(
+                        "INSERT INTO user_memories (content, status, promoted_at) VALUES (?1, ?2, ?3)",
+                        rusqlite::params![line, person, place],
+                    )?;
+                }
+                Ok(())
+            })
             .unwrap();
     }
 
@@ -17135,7 +17198,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
+    fn switching_auto_inject_off_rebuilds_m0_without_the_profile_block() {
         for folds in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -17151,12 +17214,9 @@ pub(crate) mod tests {
                     crate::kernel_routes::UnavailableReason::StoreStarting,
                 ),
             ));
+            ctx.memory_reader = Some(HERS.to_owned());
+            lay_profile(&store, HERS, &["Prefers short commit subjects."]);
             assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
-            lay_profile_in_stored_m0(
-                &store,
-                "auto-inject-toggle",
-                "Prefers short commit subjects.",
-            );
             let on = transform(&store, &request, &ctx).unwrap();
             assert_ne!(on.action, "HARD");
             assert!(served_bytes(&on).contains("Prefers short commit subjects."));
@@ -21813,6 +21873,7 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
+            user_profile: None,
             workspace: None,
             workspace_present: true,
             last_todo_state: None,
@@ -21893,6 +21954,7 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
+            user_profile: None,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(state_json.to_string()),
@@ -26551,9 +26613,10 @@ pub(crate) mod tests {
     }
 
     /// A pass that says that its session was switched defers a revert, so it serves the frozen m0 again. Frozen for another
-    /// reader of the session, that m0 goes out without its memory block, and the record of its read goes with it; the pass
-    /// behind it composes the reader's own. The reader it was frozen for keeps its block over the same revert, and gets none
-    /// of it behind such a pass of another reader until a pass rebuilds m0.
+    /// reader of the session, that m0 goes out without its memory block and the profile, and the record of its read goes with
+    /// it; the pass behind it composes the reader's own. The reader it was frozen for keeps both over the same revert, and
+    /// gets no block behind such a pass of another reader until a pass rebuilds m0. A profile that changed since goes out of
+    /// m1 in the same way.
     #[test]
     fn a_deferred_revert_serves_no_memory_of_another_reader() {
         let [shared, hers] = SHARED_AND_HERS;
@@ -26571,8 +26634,23 @@ pub(crate) mod tests {
             let pass = |live: &[IngressMessage], reader| {
                 transform(&s, &req("ses", "cfg0", live.to_vec()), &read_by(reader)).unwrap()
             };
+            lay_profile(&s, HERS, &["Answers in French."]);
             let boot = pass(&full, Some("principal:hers"));
             assert!(served_bytes(&boot).contains(hers.2));
+            lay_profile(&s, HERS, &["Answers in Danish."]);
+            let loaded = s.load("ses").unwrap();
+            let mut meta = loaded.meta.clone();
+            meta.user_profile_version += 1;
+            meta.soft_refresh_pending = true;
+            s.commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let changed = pass(&full, Some("principal:hers"));
+            assert_eq!(changed.action, "SOFT", "{reader:?}");
+            let sections = |answer: &TransformResponse| {
+                ["Answers in French.", "Answers in Danish.", "user-profile>"]
+                    .map(|text| served_bytes(answer).contains(text))
+            };
+            assert_eq!(sections(&changed), [true; 3], "{reader:?}");
             let deferred = switched(req("ses", "cfg0", reverted.clone()));
             let deferred = transform(&s, &deferred, &read_by(reader)).unwrap();
             assert_eq!(
@@ -26583,6 +26661,7 @@ pub(crate) mod tests {
             let own = reader == Some("principal:hers");
             assert_eq!(served_bytes(&deferred).contains(hers.2), own, "{reader:?}");
             assert_eq!(deferred.project_memory.is_some(), own, "{reader:?}");
+            assert_eq!(sections(&deferred), [own; 3], "{reader:?}");
             assert!(served_bytes(&deferred).contains("S1"), "the history stays");
             // A pass on her route that defers as well meets the m0 that the committed one left.
             let again = switched(req("ses", "cfg0", reverted.clone()));
@@ -34190,6 +34269,7 @@ pub(crate) mod tests {
                             "git:proj",
                             "ses",
                             &meta,
+                            "",
                             0,
                             true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
@@ -34230,6 +34310,7 @@ pub(crate) mod tests {
                         "git:proj",
                         "ses",
                         &loaded.meta,
+                        "",
                         0,
                         true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
@@ -34598,6 +34679,7 @@ pub(crate) mod tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
+                user_profile: None,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: None,

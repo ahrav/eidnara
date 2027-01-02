@@ -8,8 +8,8 @@
 use memory_store::{MemoryStore, StoredHistorySegment};
 
 use super::tests::{
-    canonical_read, comp, item, m0_bytes, pctx, plugin_window, req, served_bytes as served, store,
-    subagent_req, switched, system_item, with_usage,
+    HERS, canonical_read, comp, item, lay_profile, m0_bytes, m1_bytes, pctx, plugin_window, req,
+    served_bytes as served, store, subagent_req, switched, system_item, with_usage,
 };
 use super::*;
 
@@ -59,10 +59,12 @@ impl Session {
         let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
         ctx.fold_authority.eidnara_folds = folds;
         ctx.project_memory = first;
+        ctx.memory_reader = Some(HERS.to_owned());
         Self::with_context(profile, ctx)
     }
 
-    /// A session of `profile` whose first pass ran under `ctx`.
+    /// A session of `profile` whose first pass ran under `ctx`, over a store that holds her profile, `PROFILE`, and a row
+    /// of an earlier build, which names nobody.
     fn with_context(profile: &'static str, ctx: ProducerContext<'static>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut session = Self {
@@ -73,21 +75,28 @@ impl Session {
             cfg: "cfg",
             first: TransformResponse::session_busy(),
         };
+        lay_row(&session.store);
+        lay_profile(&session.store, HERS, &[PROFILE]);
         session.first = session.pass(1_000);
         assert_eq!(outcome(&session.first).0, "HARD", "{profile}");
         session
     }
 
-    /// Lays the user's profile in the stored units as an earlier build composed it: `PROFILE` in m0, and `NEWER_PROFILE`
-    /// as a delta ahead of m1's notes, where it has any.
-    fn lay_profile(&self) {
-        super::tests::lay_profile_in_stored_m0(&self.store, "epoch", PROFILE);
+    /// Lays `ROW` in the stored units as an earlier build composed its one profile for everybody: in m0 at the start or right
+    /// behind the documents, and in m1 ahead of the notes.
+    fn lay_an_earlier_builds_profile(&self) {
+        self.rewrite_meta(|meta| meta.user_profile_is_readers = false);
         self.rewrite_core(|core| {
-            let mut units = core.frozen_units.iter_mut();
-            let m1 = units.find(|unit| unit.key == "m1").unwrap();
-            if let Some(at) = m1.frozen_payload.rfind("<new-notes>\n- #") {
-                let delta = format!("<new-user-profile>\n- {NEWER_PROFILE}\n</new-user-profile>\n");
-                m1.frozen_payload.insert_str(at, &delta);
+            for unit in &mut core.frozen_units {
+                let text = &mut unit.frozen_payload;
+                if unit.key == "m0" {
+                    let documents = "</project-docs>\n\n";
+                    let at = text.find(documents).map_or(0, |at| at + documents.len());
+                    text.insert_str(at, &format!("{}\n\n", section("user-profile", ROW)));
+                } else if unit.key == "m1" {
+                    let at = text.rfind("<new-notes>\n- #").unwrap();
+                    text.insert_str(at, &format!("{}\n", section("new-user-profile", ROW)));
+                }
             }
         });
     }
@@ -247,14 +256,12 @@ impl Session {
             .append_history_segments("epoch", &[segment(3)])
             .unwrap();
         super::deferred_notes::ready_note(&s.store, "git:proj", NOTE);
-        // A version other than 0, which the digest of the stored m1 holds, as the earlier build's state-sync left it.
+        lay_profile(&s.store, HERS, &[NEWER_PROFILE]);
         s.rewrite_meta(|meta| meta.user_profile_version += 1);
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
         let soft = s.pass_over(window, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
         assert!(!served(&soft).contains(NOTE), "{profile}");
-        assert_eq!(s.meta().m1_user_profile_version, 1, "{profile}");
-        s.lay_profile();
         let stored = s.stored_units().concat();
         let beside = [SHOWN_NOTE, DOCUMENT];
         for text in MEMORIES.iter().chain(&SUMMARIES).chain(&beside) {
@@ -682,16 +689,16 @@ fn an_oversized_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
 }
 
 /// Two readers of one project whose reads list the same rows can differ in what the block says it left out, so an m0
-/// frozen for one is rebuilt for the other, and the other is told nothing of the first one's read.
+/// frozen for one is rebuilt for the other, and the other is told nothing of the first one's read or profile.
 #[test]
 fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
     for profile in NATIVE {
         let mut s = Session::new(profile, false);
         let cut = "further statements of the user";
-        for reader in [Some("principal:hers"), Some("principal:his"), None] {
+        for reader in [Some("principal:his"), Some(HERS), None] {
             s.ctx.memory_reader = reader.map(str::to_owned);
             // Her read alone was cut, by rows of hers, and its block says so.
-            let hers = reader == Some("principal:hers");
+            let hers = reader == Some(HERS);
             let mut rows = vec![CanonicalMemory {
                 object_id: FIRST.0.to_owned(),
                 category: FIRST.1.to_owned(),
@@ -704,7 +711,9 @@ fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
             for expected in [HARD_EPOCH, STEADY] {
                 let pass = s.pass(1_000);
                 assert_eq!(outcome(&pass), expected, "{profile} {reader:?}");
-                assert_eq!(served(&pass).contains(cut), hers, "{profile} {reader:?}");
+                for text in [cut, PROFILE] {
+                    assert_eq!(served(&pass).contains(text), hers, "{profile} {reader:?}");
+                }
                 let told = serde_json::to_value(&pass.project_memory).unwrap();
                 assert_eq!(told["truncated"], hers, "{profile} {reader:?}");
             }
@@ -922,7 +931,6 @@ fn a_disable_after_a_withheld_composition_rebuilds_m0_without_the_profile() {
         .flat_map(|profile| [(profile, false), (profile, true)])
     {
         let mut s = Session::first_read(profile, folds, withheld());
-        s.lay_profile();
         let stored = s.pass(1_000);
         assert_ne!(stored.action, "HARD", "{profile} {folds}");
         assert!(served(&stored).contains(PROFILE), "{profile} {folds}");
@@ -1496,6 +1504,7 @@ fn holding(profile: &'static str, first: Option<CanonicalMemoryRead>) -> Session
     let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
     ctx.folding_epoch_hold = true;
     ctx.project_memory = first;
+    ctx.memory_reader = Some(HERS.to_owned());
     Session::with_context(profile, ctx)
 }
 
@@ -1577,32 +1586,39 @@ fn assert_steady(s: &Session, expected: &TransformResponse) {
 /// A line that an earlier build's `state_sync` left in the table `user_memories`.
 const ROW: &str = "Answers in French.";
 
+/// The section `tag` of a profile of one line.
+fn section(tag: &str, line: &str) -> String {
+    format!("<{tag}>\n- {line}\n</{tag}>")
+}
+
 fn lay_row(store: &MemoryStore) {
     let row = format!("INSERT INTO user_memories (content, promoted_at) VALUES ('{ROW}', 1)");
     store.execute_tag_sql_for_test(&row).unwrap();
 }
 
-/// Rejects a removal of the table's writer alone, also where the read that stays stands behind a document of the project
-/// or in the first pass of a subagent.
+/// Rejects a read of the rows that name nobody, for a person or for a route that names none, also where the read stands
+/// behind a document of the project or in the first pass of a subagent.
 #[test]
 fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
     let documented = tempfile::tempdir().unwrap();
     std::fs::write(documented.path().join("ARCHITECTURE.md"), DOCUMENT).unwrap();
     let documented = documented.path().to_str().unwrap();
-    for (profile, folds, documents) in NATIVE
+    for (profile, folds, documents, reader) in NATIVE
         .into_iter()
         .chain(["owned-llmrunner"])
         .flat_map(|profile| [(profile, false), (profile, true)])
         .flat_map(|(profile, folds)| {
             ["/nonexistent-docs", documented].map(|at| (profile, folds, at))
         })
+        .flat_map(|(profile, folds, at)| [None, Some(HERS)].map(|who| (profile, folds, at, who)))
     {
-        let case = format!("{profile}, folds {folds}, documents at {documents}");
+        let case = format!("{profile}, folds {folds}, documents at {documents}, {reader:?}");
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         lay_row(&store);
         let mut ctx = pctx("git:proj", documents, 1);
         ctx.fold_authority.eidnara_folds = folds;
+        ctx.memory_reader = reader.map(str::to_owned);
         ctx.project_memory = canonical_read(5, &[FIRST]);
         let mut request = req("new", "cfg", vec![item("u1", 1, "live prompt")]);
         request.serializer_profile = profile.to_string();
@@ -1628,43 +1644,130 @@ fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
     }
 }
 
-/// A session goes on with what an earlier build stored of the profile, byte for byte, until the message that holds it is
-/// composed anew: m1 at its next `SOFT`, which a flush asks for here and a note gives a text, and m0 at its next `HARD`.
+/// An m0 and an m1 that an earlier build composed hold a profile that names nobody. Their own session is served both without
+/// it, and the rest as it stands, while the stored pair keeps it until each is composed anew. A mask that has taken the end
+/// of the section along leaves a placeholder in the place of the text. Rejects a stored pair that is served as it is.
 #[test]
-fn a_stored_profile_is_served_until_its_message_is_composed_anew() {
-    for profile in NATIVE {
-        let mut s = Session::folded(profile);
-        lay_row(&s.store);
-        let units = s.stored_units();
-        let steady = s.pass_over(&WINDOW, 1_000, false);
-        assert_eq!(outcome(&steady), STEADY, "{profile}");
-        for text in [PROFILE, NEWER_PROFILE] {
-            assert!(served(&steady).contains(text), "{profile} {text}");
-        }
-        assert_eq!(m0_bytes(&steady), units[0], "{profile}");
-        assert_eq!(super::tests::m1_bytes(&steady), units[1], "{profile}");
-        assert_eq!(s.stored_units(), units, "{profile}");
-
-        // The versions differ, on which an earlier build's `SOFT` rendered a delta of the rows.
-        s.rewrite_meta(|meta| meta.m1_user_profile_version = 0);
+fn a_profile_that_an_earlier_build_composed_is_served_on_no_route() {
+    for (profile, reader) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, None), (profile, Some(HERS))])
+    {
+        let case = format!("{profile} {reader:?}");
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.memory_reader = reader.map(str::to_owned);
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let s = behind_a_fold(Session::with_context(profile, ctx));
         add_ready_note(&s);
-        let soft = s.pass_over(&WINDOW, 150_000, false);
-        assert_eq!(soft.action, "SOFT", "{profile}");
-        assert_eq!(s.stored_units()[0], units[0], "{profile}");
-        let bytes = served(&soft);
-        assert!(bytes.contains(PROFILE) && bytes.contains(SHOWN_NOTE));
-        for text in [NEWER_PROFILE, ROW, "new-user-profile"] {
-            assert!(!bytes.contains(text), "{profile} {text}");
-        }
+        assert_eq!(
+            s.pass_over(&FOLDED_WINDOW, 150_000, false).action,
+            "SOFT",
+            "{case}"
+        );
+        let hers = section("user-profile", PROFILE);
+        s.replace_in_stored_units(&format!("{hers}\n\n"), "");
+        let without = s.stored_units();
+        s.lay_an_earlier_builds_profile();
+        let units = s.stored_units();
+        assert!(units.iter().all(|unit| unit.contains(ROW)), "{case}");
+        let steady = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+        assert_eq!(outcome(&steady), STEADY, "{case}");
+        assert_eq!(
+            [m0_bytes(&steady), m1_bytes(&steady)],
+            [&*without[0], &*without[1]]
+        );
+        assert_eq!(s.stored_units(), units, "{case}");
 
-        s.cfg = "cfg-2";
-        let hard = s.pass_over(&WINDOW, 1_000, false);
-        assert_eq!(hard.action, "HARD", "{profile}");
-        let bytes = served(&hard);
-        assert!(bytes.contains(FIRST.2), "{profile}");
-        for text in [PROFILE, ROW, "user-profile>"] {
-            assert!(!bytes.contains(text), "{profile} {text}");
+        for tag in ["user-profile", "new-user-profile"] {
+            s.replace_in_stored_units(&format!("\n</{tag}>\n"), " <REDACTED:token>\n");
         }
+        let masked = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+        for text in [m0_bytes(&masked), m1_bytes(&masked)] {
+            assert_eq!(text, "<REDACTED:secret>", "{case}");
+        }
+    }
+}
+
+/// Her profile changes behind an open session: m1 says all of it at the next `SOFT` and at each one behind that, ahead of
+/// the notes, until a `HARD` composes m0 with the new lines. A profile that is emptied is said to be, by a section with no
+/// line, and m0 then has none. Rejects a delta that one `SOFT` takes for shown, as the release did, one that holds the new
+/// line beside the old, and an emptied profile that nothing tells.
+#[test]
+fn a_changed_profile_stands_in_m1_until_m0_is_composed_with_it() {
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .chain(["owned-llmrunner"])
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let mut s = behind_a_fold(Session::new(profile, folds));
+        let opening = format!("{}\n\n", section("user-profile", PROFILE));
+        assert!(s.stored_units()[0].starts_with(&opening), "{case}");
+        // A subagent has it beside the project's memory only where Eidnara does not fold.
+        let mut child = subagent_req("child", 1_000, vec![item("u1", 1, "live prompt")]);
+        child.serializer_profile = profile.to_string();
+        let child = served(&transform(&s.store, &child, &s.ctx).unwrap());
+        assert!(child.contains(FIRST.2), "{case}: {child}");
+        assert_eq!(child.contains(PROFILE), !folds, "{case}: {child}");
+        let lines = ["Speaks Danish.", "Lives <here>."];
+        let changed =
+            "<new-user-profile>\n- Speaks Danish.\n- Lives &lt;here&gt;.\n</new-user-profile>";
+        let emptied = "<new-user-profile>\n</new-user-profile>";
+        for (cfg, lines, told) in [("cfg-2", &lines[..], changed), ("cfg-3", &[], emptied)] {
+            let m0 = s.stored_units().remove(0);
+            lay_profile(&s.store, HERS, lines);
+            s.rewrite_meta(|meta| meta.user_profile_version += 1);
+            let soft = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(soft.action, "SOFT", "{case} {cfg}");
+            assert!(m1_bytes(&soft).contains(told), "{case}: {soft:?}");
+            add_ready_note(&s);
+            let again = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(again.action, "SOFT", "{case} {cfg}");
+            let m1 = m1_bytes(&again);
+            let (ahead, behind) = m1.split_once(told).expect(&case);
+            assert!(!ahead.contains(SHOWN_NOTE) && behind.contains(SHOWN_NOTE));
+            assert_eq!(m0_bytes(&again), m0, "{case} {cfg}");
+
+            s.cfg = cfg;
+            let hard = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+            assert_eq!(hard.action, "HARD", "{case} {cfg}");
+            let told = told.replace("new-user-profile", "user-profile");
+            assert_eq!(m0_bytes(&hard).contains(&told), !lines.is_empty());
+            assert!(!served(&hard).contains(PROFILE), "{case} {cfg}");
+            assert!(!served(&hard).contains("new-user-profile"), "{case} {cfg}");
+        }
+        assert!(!served(&s.pass_over(&FOLDED_WINDOW, 1_000, false)).contains("user-profile"));
+    }
+}
+
+/// A person's pass that composes m0, and one that renders m1 behind a changed profile, each read that person's rows by one
+/// statement, whatever the table holds of others; a pass that defers reads none. Rejects a read of the whole table that is
+/// sifted behind it, and one on each pass.
+#[test]
+fn a_persons_pass_reads_that_persons_profile_alone() {
+    let others: Vec<String> = (0..2_000).map(|line| format!("line {line}")).collect();
+    let others: Vec<&str> = others.iter().map(String::as_str).collect();
+    for folds in [true, false] {
+        let mut s = behind_a_fold(Session::new("pi", folds));
+        for person in ["active", "principal:his"] {
+            lay_profile(&s.store, person, &others);
+        }
+        lay_profile(&s.store, HERS, &["First line.", "Second line."]);
+        let reads = |s: &Session, tokens: u64, action: &str| {
+            s.store.start_statement_work_ledger();
+            let pass = s.pass_over(&FOLDED_WINDOW, tokens, false);
+            let work = s.store.take_statement_work();
+            assert_eq!(pass.action, action, "folds {folds}");
+            let runs = work.iter().filter(|run| run.sql.contains("user_memories"));
+            let runs = runs.map(|run| (run.rows, run.vm_steps < 200));
+            runs.collect::<Vec<(u64, bool)>>()
+        };
+        let none: Vec<(u64, bool)> = Vec::new();
+        assert_eq!(reads(&s, 1_000, "SOFT+"), none, "folds {folds}");
+        s.rewrite_meta(|meta| meta.user_profile_version += 1);
+        assert_eq!(reads(&s, 150_000, "SOFT"), [(2, true)], "folds {folds}");
+        s.cfg = "cfg-2";
+        assert_eq!(reads(&s, 1_000, "HARD"), [(2, true)], "folds {folds}");
     }
 }
 
@@ -1699,7 +1802,6 @@ fn a_stored_profile_version_renders_no_m1_anew() {
         for (version, rendered) in [(1, 1), (1, 0), (7, 7), (7, 1)] {
             let case = format!("{profile}, version {version}, rendered {rendered}");
             let s = Session::folded(profile);
-            lay_row(&s.store);
             let inputs = s.store.load_m1_revision_snapshot("git:proj", "epoch");
             let inputs = inputs.unwrap();
             let digest = |version| {
@@ -1798,9 +1900,13 @@ fn a_version_raised_behind_the_last_pass_renders_m1_once() {
         .map(|(folds, rows, settled)| (profile, folds, rows, settled))
     }) {
         let case = format!("{profile}, folds {folds}, rows {rows}, settled {settled}");
-        let s = behind_a_fold(Session::new(profile, folds));
-        if rows {
-            lay_row(&s.store);
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let s = behind_a_fold(Session::with_context(profile, ctx));
+        if !rows {
+            let clear = "DELETE FROM user_memories";
+            s.store.execute_tag_sql_for_test(clear).unwrap();
         }
         s.rewrite_meta(|meta| {
             meta.user_profile_version = 1;
@@ -1810,20 +1916,16 @@ fn a_version_raised_behind_the_last_pass_renders_m1_once() {
         let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
         assert_eq!(outcome(&pass()).0, "SOFT", "{case}");
         assert_eq!(s.stored_units(), units, "{case}");
-        assert!(
-            !folds || s.meta().m1_user_profile_version == 1,
-            "{case}: the version is settled"
-        );
         assert_eq!(outcome(&pass()), STEADY, "{case}");
     }
 }
 
 /// With memory on, automatic injection switched off calls for a rebuild of m0. Where a failed anchor defers the pass, the
-/// stored m0 is served as it stands, the profile in it, and the first pass that can compose m0 takes the profile out. With
-/// memory off already, the switch alone rebuilds nothing. Rejects an m0 that is rebuilt on the deferred pass, and a switch
-/// that rebuilds under memory that is off.
+/// stored m0 and m1 are served without her profile and its change, and the first pass that can compose m0 takes the rest of
+/// the memory out. With memory off already, the switch alone rebuilds nothing. Rejects a deferred pass that serves either
+/// section, an m0 that is rebuilt on it, and a switch that rebuilds under memory that is off.
 #[test]
-fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
+fn injection_switched_off_takes_the_profile_out_ahead_of_the_rebuild_of_m0() {
     for profile in NATIVE {
         let mut s = Session::folded(profile);
         s.rewrite_meta(|meta| meta.descent_completed = true);
@@ -1833,8 +1935,14 @@ fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
             let answer = s.pass_over(&WINDOW, 1_000, false);
             let deferred = ("SOFT+", Some("lineage_anchor_mismatch"), None);
             assert_eq!(outcome(&answer), deferred, "{profile} {pass}");
-            assert_eq!(m0_bytes(&answer), units[0], "{profile} {pass}");
-            assert!(served(&answer).contains(PROFILE), "{profile} {pass}");
+            let [m0, m1] = [
+                ("user-profile", PROFILE),
+                ("new-user-profile", NEWER_PROFILE),
+            ];
+            let m0 = units[0].replacen(&format!("{}\n\n", section(m0.0, m0.1)), "", 1);
+            let m1 = units[1].replacen(&format!("{}\n", section(m1.0, m1.1)), "", 1);
+            assert!(m0.len() < units[0].len() && m1.len() < units[1].len());
+            assert_eq!([m0_bytes(&answer), m1_bytes(&answer)], [&*m0, &*m1]);
             assert_eq!(s.stored_units(), units, "{profile} {pass}");
         }
         s.rewrite_meta(|meta| meta.descent_completed = false);
@@ -1859,7 +1967,7 @@ fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
     }
 }
 
-/// Automatic injection was off before, and an earlier build left a row, a delta in m1 and a version that no m1 rendered. A
+/// Automatic injection was off before, and the session holds a delta in m1 and a version that no m0 was composed with. A
 /// `SOFT` that a flush asks for, with a new note ready, composes m1 with that note and without the delta.
 #[test]
 fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
@@ -1872,27 +1980,24 @@ fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
         let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
         ctx.fold_authority.eidnara_folds = folds;
         ctx.memory_auto_inject = false;
+        ctx.memory_reader = Some(HERS.to_owned());
         let s = behind_a_fold(Session::with_context(profile, ctx));
-        lay_row(&s.store);
         add_ready_note(&s);
         let soft = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
         assert_eq!(soft().action, "SOFT", "{case}");
-        s.lay_profile();
+        s.lay_an_earlier_builds_profile();
         s.rewrite_meta(|meta| meta.user_profile_version = 1);
         let m1 = s.stored_units().remove(1);
-        assert!(
-            m1.contains(NEWER_PROFILE) && m1.contains(SHOWN_NOTE),
-            "{case}"
-        );
+        assert!(m1.contains(ROW) && m1.contains(SHOWN_NOTE), "{case}");
 
         super::deferred_notes::ready_note(&s.store, "git:proj", LATER_NOTE);
         assert!(s.store.arm_soft_refresh("epoch").unwrap(), "{case}");
         let answer = soft();
         assert_eq!(answer.action, "SOFT", "{case}");
         let m1 = s.stored_units().remove(1);
-        assert_eq!(super::tests::m1_bytes(&answer), m1, "{case}");
+        assert_eq!(m1_bytes(&answer), m1, "{case}");
         assert!(m1.contains(LATER_NOTE), "{case}: {m1}");
-        for text in [NEWER_PROFILE, ROW, "new-user-profile"] {
+        for text in [PROFILE, ROW, "new-user-profile"] {
             assert!(!m1.contains(text), "{case} {text}: {m1}");
         }
     }
@@ -2172,7 +2277,7 @@ fn a_folding_subagent_is_never_held_and_another_profile_rebuilds_the_m0_a_native
 
         // A held session that turns out to be a subagent's gets the block of its own read.
         let known_late = held(profile);
-        known_late.lay_profile();
+        assert!(known_late.stored_units()[0].contains(PROFILE));
         let known_late = known_late.pass_over(&["u1"], 1_000, true);
         assert_eq!(known_late.project_memory_epoch, None, "{profile}");
         let bytes = served(&known_late);
@@ -2330,10 +2435,11 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
             let own = s.ctx.project_memory_composition();
             assert_eq!(answer.project_memory, own, "{case} {pass}");
             let bytes = served(&answer);
-            for text in MEMORIES.iter().chain(&[DOCUMENT, NOTE, SHOWN_NOTE]) {
+            for text in [FIRST.2, PROFILE, DOCUMENT, NOTE, SHOWN_NOTE] {
                 assert!(!bytes.contains(text), "{case} {pass}: {text}");
             }
-            let kept = [SECOND.2, "Layout of B."];
+            // The profile is the person's, in whatever project, and this m0 is composed with its last lines.
+            let kept = [SECOND.2, "Layout of B.", NEWER_PROFILE];
             for text in SUMMARIES.iter().chain(&kept) {
                 assert_eq!(bytes.matches(text).count(), 1, "{case} {pass}: {text}");
             }

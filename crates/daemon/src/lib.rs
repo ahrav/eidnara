@@ -180,8 +180,8 @@ use memory_store::{
     NoteEvalClaim, NoteEvalCompleteOutcome, NoteEvalReducedState, NoteEvalRenewOutcome,
     NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput, PendingAgentDrop,
     PendingAgentDropSeedRow, PendingCompactionMarkerState, RecordWrapupCommandOutcome,
-    StoredHistorySegment, StoredNote, TodoStateSetOutcome, UserHintSeedRow, WrapupCommandRecord,
-    is_mark_on, lineage_root, marked_person, marked_root,
+    StoredHistorySegment, StoredNote, TodoStateSetOutcome, UserHintSeedRow, UserProfileSync,
+    WrapupCommandRecord, is_mark_on, lineage_root, marked_person, marked_root,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -1262,6 +1262,14 @@ struct ModuleStateSyncWire {
     seed_boundary_id: Option<String>,
     #[serde(default)]
     history_segments: Vec<ModuleHistorySegmentWire>,
+    /// The whole profile of the person whom the route names, and its version. None means omitted.
+    #[serde(default)]
+    user_profile: Option<Vec<String>>,
+    #[serde(default)]
+    user_profile_version: Option<u64>,
+    /// The `entity` term of the person whose route sent this body. The batches of a seed can come on two routes.
+    #[serde(skip)]
+    sent_for: Option<String>,
     /// None means omitted; Some(None) is an explicit workspace clear.
     #[serde(default, deserialize_with = "deserialize_nullable")]
     workspace: Option<Option<ModuleWorkspaceWire>>,
@@ -13037,13 +13045,22 @@ impl HandlerCore {
             .iter()
             .filter(|field| request.get(**field).is_some())
             .count();
-        let decoded = serde_json::from_value(request.clone());
+        let mut body = request.clone();
+        // A profile is a person's. On a route that names nobody its members are passed over, as any that is not known.
+        if let Some(body) = body.as_object_mut()
+            && let Ok(binding) = self.state_sync_binding(channel, None)
+            && binding.principal.is_none()
+        {
+            body.remove("user_profile");
+            body.remove("user_profile_version");
+        }
+        let decoded = serde_json::from_value(body);
         if let Ok(binding) = self.state_sync_binding(channel, None)
             && let Err(outcome) = self.ask_again(asked, &binding).await
         {
             return outcome;
         }
-        let parsed: ModuleStateSyncWire = match decoded {
+        let mut parsed: ModuleStateSyncWire = match decoded {
             Ok(req) => req,
             Err(error) => {
                 if envelope_fields_present > 0
@@ -13058,6 +13075,7 @@ impl HandlerCore {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
         };
+        parsed.sent_for = binding.reader().principal_term().map(str::to_owned);
         let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
@@ -13599,6 +13617,11 @@ impl HandlerCore {
                 seed.last_execute_ordinal,
             )
         });
+        let user_profile = (parsed.sent_for.as_deref()).map(|person| UserProfileSync {
+            person,
+            lines: parsed.user_profile.as_deref(),
+            version: parsed.user_profile_version,
+        });
         let history_segments = parsed
             .history_segments
             .into_iter()
@@ -13686,6 +13709,7 @@ impl HandlerCore {
             strip_seed_skipped: parsed.strip_seed_skipped,
             reasoning_cleared_through_tag: parsed.reasoning_cleared_through_tag,
             history_segments: &history_segments,
+            user_profile,
             workspace: workspace.as_ref(),
             workspace_present,
             last_todo_state: parsed.last_todo_state,
@@ -19621,6 +19645,7 @@ fn assemble_state_sync_seed(
         .rev()
         .find_map(|batch| batch.note_evaluation_available);
     let mut final_batch = batches.pop().expect("final seed batch");
+    let sent_for = final_batch.sent_for.clone();
     let mut history_segments = Vec::new();
     let mut drop_seeds = Vec::new();
     let mut pending_agent_drops = Vec::new();
@@ -19628,6 +19653,16 @@ fn assemble_state_sync_seed(
     let mut note_nudge_anchors = Vec::new();
     let mut note_nudge_anchors_present = false;
     let mut strip_seeds = Vec::new();
+    let mut user_profile: Option<Vec<String>> = None;
+    let mut user_profile_version = None;
+    for batch in batches.iter_mut().chain([&mut final_batch]) {
+        if batch.sent_for == sent_for {
+            if let Some(lines) = batch.user_profile.take() {
+                user_profile.get_or_insert_default().extend(lines);
+            }
+            user_profile_version = batch.user_profile_version.or(user_profile_version);
+        }
+    }
     for mut batch in batches {
         history_segments.append(&mut batch.history_segments);
         drop_seeds.append(&mut batch.drop_seeds);
@@ -19659,6 +19694,9 @@ fn assemble_state_sync_seed(
         seed_complete: None,
         seed_boundary_id: final_batch.seed_boundary_id,
         history_segments,
+        user_profile,
+        user_profile_version,
+        sent_for,
         workspace: final_batch.workspace,
         last_todo_state: final_batch.last_todo_state,
         project_memory_epoch: final_batch.project_memory_epoch,
@@ -22506,6 +22544,8 @@ mod tests {
     mod use_outcome_lifecycle_tests;
     #[path = "use_outcome_writer_tests.rs"]
     mod use_outcome_writer_tests;
+    #[path = "user_profile_tests.rs"]
+    mod user_profile_tests;
     #[path = "transform/window_admission.rs"]
     mod window_admission;
     #[path = "window_cap_tests.rs"]

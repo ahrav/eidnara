@@ -291,11 +291,11 @@ async fn case6_identical_names() {
     table.finish(&NAMES);
 }
 
-/// Row 6.42. The `user_profile` of a `state_sync` names no project, so a build that serves it opens another project's
-/// session with it.
+/// Row 6.42. The `user_profile` of a `state_sync` names no project, and here its route names nobody either, so a build that
+/// keeps it opens another project's session with it.
 async fn imported_line(site: &Site, table: &mut Table) {
     let [acme, globex] = ["acme-crossing", "globex-crossing"].map(|name| site.project(name));
-    site.opens_with_no_imported_line("6.42", (&acme, None), (&globex, None))
+    site.opens_with_no_line_of_another("6.42", (&acme, None), (&globex, None))
         .await;
     table.same(
         "6.42",

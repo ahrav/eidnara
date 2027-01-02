@@ -1044,13 +1044,14 @@ impl Site {
         ended(process);
     }
 
-    /// Asserts for `probe` that no line of a `state_sync` opens a session of `one`, a project and the person its routes name:
-    /// `other`'s route imports one as `user_profile`, and then a route of `one`'s own does. Behind each, a new session of
-    /// `one` sends its first pass. The same body holds a history segment, which the sender then has, and the pass reads the
-    /// project's memory and is served its document, so neither a call that did nothing nor a pass with memory off or
-    /// with no first message of the daemon's passes. No part of the answer holds the line or the sender's segment. Behind
-    /// the pass no file under the data root holds the line, and some hold the segment.
-    pub async fn opens_with_no_imported_line(
+    /// Asserts for `probe` that no line which another's `state_sync` brings opens a session of `one`, a project and the person
+    /// its routes name: `other`'s route brings one as `user_profile`, and then a route of `one`'s own does. Behind each, a new
+    /// session of `one` sends its first pass. The same body holds a history segment, which the sender then has, and the pass
+    /// reads the project's memory and is served its document, so neither a call that did nothing nor a pass with memory off
+    /// or with no first message of the daemon's passes. No part of the answer holds `other`'s line or the sender's segment.
+    /// It holds the last line that `one`'s own route brought where that names a person, and else no profile. Behind the pass
+    /// some file under the data root holds the segment, and one holds the line only where its sender names a person.
+    pub async fn opens_with_no_line_of_another(
         &self,
         probe: &str,
         one: (&Path, Option<&str>),
@@ -1059,6 +1060,7 @@ impl Site {
         let document = "The ferry bell rings twice.";
         std::fs::write(one.0.join("ARCHITECTURE.md"), document).expect("the project's document");
         let mut held = Vec::new();
+        let mut own = None;
         for plugin in [("pi", "pi"), ("opencode", "opencode-aisdk")] {
             for (sender, (project, person)) in [("other", other), ("own", one)] {
                 let id = |session: &str| format!("{session}-{probe}-{}-{sender}", plugin.0);
@@ -1093,13 +1095,22 @@ impl Site {
                 let inserted = opening["operations"].to_string();
                 assert!(inserted.contains(document), "{}: {opening}", opens.id);
                 let opening = opening.to_string();
-                for text in [&line, &segment, "<user-profile>"] {
-                    if opening.contains(text) {
-                        held.push(format!("{}: {text}: {opening}", opens.id));
+                if sender == "own" {
+                    own = person.is_some().then(|| line.clone());
+                }
+                let is_own = own.as_ref() == Some(&line);
+                for (text, given) in [
+                    (&*line, is_own),
+                    (own.as_deref().unwrap_or("heron line"), own.is_some()),
+                    (&*segment, false),
+                    ("<user-profile>", own.is_some()),
+                ] {
+                    if opening.contains(text) != given {
+                        held.push(format!("{}: {text}, {given}: {opening}", opens.id));
                     }
                 }
                 let kept = self.holding(&[&line, &segment]);
-                if !kept[0].is_empty() {
+                if kept[0].is_empty() == person.is_some() {
                     held.push(format!("{}: {:?}", opens.id, kept[0]));
                 }
                 assert!(!kept[1].is_empty(), "{}: the segment", sends.id);

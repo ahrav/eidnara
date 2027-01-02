@@ -1,5 +1,5 @@
 //! This module composes m0 from a session's stored history_segments and the project's documents, which it reads from their
-//! files; the caller supplies the pass's canonical memory rows.
+//! files; the caller supplies the pass's canonical memory rows and the profile of its reader.
 //! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan with `memory_disable_due` serves freshly
 //! composed m0 bytes for one response and preserves the stored composition.
 //!
@@ -33,7 +33,7 @@ use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_d
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M0Composition {
-    /// `m0_bytes` contains docs, decayed history_segments, and memories.
+    /// `m0_bytes` contains docs, the reader's profile, decayed history_segments, and memories.
     pub m0_bytes: String,
     /// `boundary_id` anchors cache reverts at the last covered raw message.
     /// `boundary_id` is empty when no history_segments are summarized, leaving the live array as the tail.
@@ -440,6 +440,7 @@ fn render_m0_with_decay_pressure_retry(
         render_m0_counted(
             &M0Inputs {
                 project_docs: inputs.project_docs,
+                user_profile: inputs.user_profile,
                 covered_system_messages: inputs.covered_system_messages,
                 history_segments: inputs.history_segments,
                 names_left_out: inputs.names_left_out,
@@ -569,10 +570,11 @@ pub(crate) fn has_room_in_the_store(text: &str) -> bool {
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.
 ///
 /// `memories` are already trimmed to the pass's memory budget by the reader
-/// that pinned them, so the block renders every row it is given.
+/// that pinned them, so the block renders every row it is given. `user_profile` is the section as it is to stand.
 pub fn compose_m0(
     store: &MemoryStore,
     inputs: &M0ComposeInputs<'_>,
+    user_profile: &str,
     memories: &[CanonicalMemory],
     row_handle: RowHandle,
     tokens: impl TokenCount + Copy,
@@ -625,6 +627,7 @@ pub fn compose_m0(
     let mut m0_bytes = render_m0_with_decay_pressure_retry(
         &M0Inputs {
             project_docs: &docs.rendered_block,
+            user_profile,
             covered_system_messages: inputs.covered_system_messages,
             history_segments: &decay_history_segments,
             names_left_out: true,
@@ -1365,6 +1368,7 @@ mod bounded_read_tests {
         render_m0_with_decay_pressure_retry(
             &M0Inputs {
                 project_docs: "",
+                user_profile: "",
                 covered_system_messages: &[],
                 history_segments: &mapped,
                 names_left_out: true,
@@ -1428,6 +1432,7 @@ mod bounded_read_tests {
         compose_m0(
             store,
             &inputs(budget, legacy),
+            "",
             &[],
             RowHandle::ObjectId,
             tokenizer::estimate_tokens,
@@ -1576,6 +1581,7 @@ mod bounded_read_tests {
             "git:proj",
             SESSION,
             &meta,
+            "",
             0,
             true,
             crate::m1_compose::DEFAULT_M1_ROW_CAP,
@@ -2196,6 +2202,7 @@ mod correction_compose_tests {
                 legacy_history_segment_seqs: None,
                 through_history_segment_seq: None,
             },
+            "",
             &[],
             RowHandle::ObjectId,
             tokenizer::estimate_tokens,
@@ -2215,6 +2222,7 @@ mod correction_compose_tests {
             "git:proj",
             SESSION,
             &meta,
+            "",
             0,
             true,
             DEFAULT_M1_ROW_CAP,

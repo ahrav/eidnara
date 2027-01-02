@@ -96,8 +96,12 @@ moved by line diff; each cited test name found there.
   (11); active user memories 0 / 0. All 58 (row, phase) cells hold their bound;
   largest coverage-snapshot ratio 1.232 (steady).
 - The inventory row `active user memories` ended with #2561: no pass that the two
-  tests below measure runs a statement whose text names the table `user_memories`,
-  and one that does fails whatever row takes it. On the folding path it fails
+  tests below measure, whose routes name nobody, runs a statement whose text names
+  the table `user_memories`, and one that does fails whatever row takes it. On a
+  route that names a person a pass that composes m0, and one that renders m1 behind
+  a changed profile, reads that person's rows alone, once, which
+  `crates/daemon/src/transform/memory_epoch.rs#a_persons_pass_reads_that_persons_profile_alone`
+  holds. On the folding path a read for nobody fails
   `crates/daemon/src/transform_read_bound.rs#every_pass_read_is_bounded_independent_of_history_size`,
   on the additive path
   `crates/daemon/src/transform_read_bound.rs#native_pass_reads_are_bounded_independent_of_stored_rows`.

@@ -2596,12 +2596,13 @@ pub struct ModuleMeta {
     pub project_memory_epoch: u64,
     #[serde(default)]
     pub project_memory_epoch_pending: bool,
-    /// The user-profile version that an earlier build took from a state-sync. No call takes a new one. It stays an input of
-    /// the in-session m1 digest, since a digest without it renders the m1 of each stored session anew.
+    /// The version of the user's profile that the session's last state-sync on a route which names a person brought, or any
+    /// state-sync of an earlier build. It is an input of the in-session m1 digest, so a new one waits for a genuine bust
+    /// opportunity.
     #[serde(default)]
     pub user_profile_version: u64,
-    /// `user_profile_version` as it stood when m0 was last composed, when a folding session's `SOFT` last stored its
-    /// digest, or when an earlier build rendered a delta of the profile. The two can differ, and no pass acts on that.
+    /// `user_profile_version` as it stood when m0 was last composed, or when an earlier build last rendered m1. While the
+    /// two differ, each m1 that is rendered holds the person's profile as it is by then.
     #[serde(default)]
     pub m1_user_profile_version: u64,
     /// Best-effort durable start of the currently pending in-session delta. It is populated
@@ -2672,6 +2673,10 @@ pub struct ModuleMeta {
     /// as in all metadata written before the member.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory_reader: Option<String>,
+    /// Whether a profile in the stored m0 or m1 is that of `project_memory_reader`. It is not in the state of an earlier
+    /// build, which had one profile for everybody.
+    #[serde(default)]
+    pub user_profile_is_readers: bool,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
@@ -6880,6 +6885,14 @@ pub struct ModuleStripSeedRow {
     pub strip_kind: String,
 }
 
+/// What a state-sync brings of the profile of `person`, the `entity` term of the principal that its route names.
+pub struct UserProfileSync<'a> {
+    pub person: &'a str,
+    /// The whole profile, in order. `None` where the sync states no lines: those of the person stay.
+    pub lines: Option<&'a [String]>,
+    pub version: Option<u64>,
+}
+
 pub struct ModuleStateSyncRequest<'a> {
     pub session_id: &'a str,
     pub project_path: &'a str,
@@ -6910,6 +6923,8 @@ pub struct ModuleStateSyncRequest<'a> {
     pub strip_seed_skipped: usize,
     pub reasoning_cleared_through_tag: Option<u64>,
     pub history_segments: &'a [StoredHistorySegment],
+    /// `None` on a route that names nobody.
+    pub user_profile: Option<UserProfileSync<'a>>,
     pub workspace: Option<&'a ModuleWorkspaceRow>,
     /// False means the sender omitted the workspace section; true includes an explicit clear.
     pub workspace_present: bool,
@@ -7258,6 +7273,7 @@ struct PreparedStateSync {
     drop_seeds: Vec<ModuleDropSeedRow>,
     pending_agent_drops: Vec<PendingAgentDropSeedRow>,
     history_segments: Vec<StoredHistorySegment>,
+    user_profile: Option<Vec<String>>,
     user_hint_seeds: Vec<UserHintSeedRow>,
     workspace: Option<ModuleWorkspaceRow>,
     note_nudge_anchors: Option<Vec<NoteNudgeAnchorSeed>>,
@@ -7307,6 +7323,13 @@ fn prepare_state_sync(
         })
         .collect::<Result<Vec<_>, MemoryStoreError>>()?;
     let history_segments = prepare_history_segments(write, request.history_segments)?;
+    let user_profile = (request.user_profile.as_ref())
+        .and_then(|profile| profile.lines)
+        .map(|lines| {
+            let lines = lines.iter().map(|line| write.content("user_profile", line));
+            lines.collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
     let user_hint_seeds = request
         .user_hint_seeds
         .iter()
@@ -7453,6 +7476,7 @@ fn prepare_state_sync(
         drop_seeds,
         pending_agent_drops,
         history_segments,
+        user_profile,
         user_hint_seeds,
         workspace,
         note_nudge_anchors,
@@ -7502,6 +7526,10 @@ fn check_prepared_state_sync_bounds(
             MAX_STATE_SYNC_DIRECTIVE_BYTES,
             state.len(),
         )?;
+    }
+    if let Some(lines) = &prepared.user_profile {
+        let bytes = lines.iter().map(|line| line.len() + 1).sum();
+        within_bound("user_profile bytes", MAX_DURABLE_TEXT_BYTES, bytes)?;
     }
     if let Some(state) = &prepared.last_todo_state {
         within_bound("last_todo_state bytes", MAX_TODO_STATE_BYTES, state.len())?;
@@ -13492,6 +13520,7 @@ impl MemoryStore {
             drop_seeds,
             pending_agent_drops,
             history_segments,
+            user_profile,
             user_hint_seeds,
             workspace,
             note_nudge_anchors,
@@ -13771,6 +13800,12 @@ impl MemoryStore {
             if request.workspace_present {
                 replace_workspace_tx(tx, request.project_path, workspace.as_ref())?;
             }
+            if let Some(profile) = &request.user_profile {
+                if let Some(lines) = &user_profile {
+                    replace_user_profile_tx(tx, profile.person, lines)?;
+                }
+                meta.user_profile_version = profile.version.unwrap_or(meta.user_profile_version);
+            }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
             if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
@@ -13806,8 +13841,8 @@ impl MemoryStore {
             ) {
                 Ok(core) => core,
                 // Fail the transaction rather than reporting a refusal through a successful
-                // disposition. Pending drops, hint seeds, history_segments, and the workspace are
-                // already written by this point, and `Replay` commits them.
+                // disposition. Pending drops, hint seeds, history_segments, the workspace, and the
+                // user's profile are already written by this point, and `Replay` commits them.
                 Err(error) => {
                     return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
                 }
@@ -18445,6 +18480,18 @@ impl MemoryStore {
         Ok(notes.into_values().collect())
     }
 
+    /// The lines of the profile of `person`, the `entity` term of a principal, in the order in which they were brought. A
+    /// row's `status` says whose it is; `active`, in a row of an earlier build, names nobody.
+    pub fn load_user_profile(&self, person: &str) -> Result<Vec<String>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT content FROM user_memories WHERE status = ?1 ORDER BY promoted_at, id",
+            )?
+            .query_map([person], |row| row.get(0))?
+            .collect()
+        })?)
+    }
+
     /// Register `project_path` as a member of `workspace`, creating the workspace when it is
     /// absent. Both writes are conflict-tolerant, so re-seeding an existing member is a no-op
     /// rather than an error.
@@ -19720,6 +19767,22 @@ fn replace_workspace_tx(
                 &member.display_name,
                 &member.display_path
             ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Puts `lines` in the place of the profile of `person`, and leaves each row that names another person, or nobody.
+fn replace_user_profile_tx(
+    tx: &GuardedConn<'_>,
+    person: &str,
+    lines: &[String],
+) -> rusqlite::Result<()> {
+    tx.execute("DELETE FROM user_memories WHERE status = ?1", [person])?;
+    for (place, content) in (0_i64..).zip(lines) {
+        tx.execute(
+            "INSERT INTO user_memories (content, status, promoted_at) VALUES (?1, ?2, ?3)",
+            params![content, person, place],
         )?;
     }
     Ok(())
@@ -29498,6 +29561,7 @@ mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: rows,
+            user_profile: None,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(format!("sync {expected_shadow_seq}")),
@@ -37207,6 +37271,7 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
+                user_profile: None,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
@@ -37284,6 +37349,7 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
+                user_profile: None,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
@@ -37661,6 +37727,7 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
+                user_profile: None,
                 workspace,
                 workspace_present,
                 last_todo_state: None,
@@ -38948,6 +39015,7 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[comp(0, 0, "first#0")],
+                user_profile: None,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: Some("first".to_string()),
@@ -38981,6 +39049,7 @@ mod shadow_tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[comp(1, 1, "second#0")],
+                user_profile: None,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: Some("second".to_string()),

@@ -1016,6 +1016,7 @@ fn the_words_stand_behind_a_summary_that_a_harness_brought() {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &brought,
+            user_profile: None,
             workspace: None,
             workspace_present: true,
             last_todo_state: None,

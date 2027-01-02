@@ -86,6 +86,7 @@ impl Roots {
     fn ctx<'a>(&self, root: &'a str) -> ProducerContext<'a> {
         let mut ctx = pctx(root, root, 1);
         ctx.fold_authority.eidnara_folds = self.folds;
+        ctx.memory_reader = Some(super::tests::HERS.to_owned());
         ctx.project_memory = canonical_read(if root == self.a { 5 } else { 9 }, &[]);
         ctx
     }

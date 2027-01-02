@@ -447,18 +447,18 @@ async fn marked_session(site: &Site, table: &mut Table) {
     );
 }
 
-/// Row 1.28. The `user_profile` of a `state_sync` names nobody, so a build that serves it opens another person's session
-/// with it.
+/// Row 1.28. The `user_profile` of a `state_sync` is that of the person whom its route names, so a build that keeps one
+/// profile for everybody opens another person's session with it.
 async fn imported_line(site: &Site, table: &mut Table) {
     let project = site.project("crossing-app");
     let (alice, bob) = ((&*project, Some("alice")), (&*project, Some("bob")));
-    site.opens_with_no_imported_line("1.28", alice, bob).await;
+    site.opens_with_no_line_of_another("1.28", alice, bob).await;
     table.same(
         "1.28",
         "bob's route at alice's project imports a line as `user_profile` and a history segment in one `state_sync`, and \
          then a route of her own does, for Pi and for OpenCode; behind each, a new session of alice's sends its first pass",
-        "each call is `ok` and its segment is stored; her session is served the project's document, no `<user-profile>` and \
-         no string that holds the line, and no file under the data root holds it",
+        "each call is `ok` and its segment is stored; her session is served the project's document, in `<user-profile>` the \
+         line that her own route brought, once it has, and no string that holds his",
         "nothing that bob's route imported",
     );
 }

@@ -1497,15 +1497,18 @@ async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
             binding(dir.path().join("project").to_str().unwrap(), session()).kernel_project;
         let rule = [("object-rule", None, RULE)];
         crate::kernel_routes::project::tests::lay(&kernel, &project, &rule);
+        let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
+        bound.principal = Some("alice".to_owned());
+        handler.bind_route(test_route(7), bound.clone());
+        crate::transform::tests::lay_profile(&store, ALICES_TERM, &[PROFILE]);
         let window = ["m1", "m2", "m3", "m4", "m5", "m6"];
         let first = call(&handler, native_body(&window, Value::Null)).await;
-        assert!(first.to_string().contains("summary 2"), "{off}: {first}");
-        assert!(first.to_string().contains(RULE), "{off}: {first}");
-        crate::transform::tests::lay_profile_in_stored_m0(&store, session(), PROFILE);
+        for text in ["summary 2", RULE, PROFILE] {
+            assert!(first.to_string().contains(text), "{off}: {first}");
+        }
         let steady = call(&handler, native_body(&window[3..], anchor("m4", 2))).await;
         assert!(steady.to_string().contains(PROFILE), "{off}: {steady}");
 
-        let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
         bound.config.temporal_awareness = false;
         bound.config.inject_docs = false;
         if off == "memory.enabled" {

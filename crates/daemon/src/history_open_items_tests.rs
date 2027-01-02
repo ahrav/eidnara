@@ -1292,6 +1292,7 @@ fn composed_baseline(store: &MemoryStore) -> String {
             legacy_history_segment_seqs: None,
             through_history_segment_seq: None,
         },
+        "",
         &[],
         crate::memory_render::RowHandle::ObjectId,
         tokenizer::estimate_tokens,

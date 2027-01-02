@@ -2950,10 +2950,12 @@ These facts join where m0 is shorter than 256 KiB with them. From there on the p
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last
 section of m0:
-one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where a
-stored m0 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0
-starts with. This build can serve that section from a stored m0 but composes none. The profile's rows that an earlier
-build stored stay in the store and are read by nothing. The text in these three sections is escaped, a
+one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
+has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
+Where the route names a person and that person has profile rows, `<user-profile>` is at the start of m0, or right behind
+`<project-docs>`, and a changed profile stands in m1 as `<new-user-profile>` until m0 is composed with those lines. A route
+that names nobody is given none and stores none. Rows an earlier build stored with no name are given to nobody. Section 7.25
+says how a host brings a profile; this build's plugins send none. The text in these three sections is escaped, a
 blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
@@ -2973,8 +2975,8 @@ is left out to the last of the last one beside it. An archive has no summary and
 line and never drops it. Where every stored summary is shown there is no such line, and m1 has none. The summaries that
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
 text begins with `<session-history-since>` on a line of its own. Then come `<memory-updates>`, where the new summaries
-correct a value in m0, and `<new-history_segments>`, each closed on a line of its own, then any stored
-`<new-user-profile>` delta and any notes. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
+correct a value in m0, and `<new-history_segments>`, each closed on a line of its own; the user's changed profile and
+notes follow them. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
 `<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
 build rendered can hold a note whose text is not escaped, with the same tags in it. So the plugins read the two at
 their places alone, and take a closing tag for theirs only where what m1 has
@@ -3020,7 +3022,8 @@ at the next pass as `HARD`, with `materialize_reason` `project_memory_epoch` unl
 A pass that is not refused under Section 7.2 and differs from the pass that composed m0 in the principal its route names
 (including a change to or from none) rebuilds m0 in the same way under either fold authority, also where its read shows
 every line of m0; where memory is not injected and m0 was composed from no read, it changes nothing, and a pass that
-must defer the `HARD` serves m0 without its `<project-memory>` block and answers no `project_memory`.
+must defer the `HARD` serves m0 without its `<project-memory>` block and m0 and m1 without the user's profile, and answers
+no `project_memory`.
 A pass that carries `memory_enabled` as `false` (Section 7.10.3) turns memory off at that pass: it rebuilds m0 without
 memory as `HARD` for the same reason, and a later pass that carries `false` meets that m0 and rebuilds nothing for it.
 On a route whose memory is on, a pass that carries `true`, or no member, behind one that carried `false` meets an m0
@@ -3805,12 +3808,13 @@ commit, and writes nothing, unless the Kernel answers the request from the
 receipt of an earlier commit.
 `memory.auto_inject.enabled` is user-only
 and defaults to true; the daemon ignores a project-tier value with a warning,
-and each plugin strips it from the project tier. False composes m0 without
-the `<project-memory>` block; with memory on, turning automatic injection off calls
-for a rebuild of a primary session's m0. Explicit search and capture are unchanged,
+and each plugin strips it from the project tier. False composes m0 with
+neither the `<project-memory>` nor the user-profile block and m1 with no
+`<new-user-profile>` delta; with memory on, turning automatic injection off calls
+for a rebuild of a primary session's m0, and a pass that must defer it serves the
+stored m0 and m1 without the profile. Explicit search and capture are unchanged,
 and the history summarizer reads the project's facts itself, without the
-`NAMED_FILES` element. Under either value a stored m1 can still carry a
-`<new-user-profile>` delta; this build composes none on `SOFT` or `HARD`.
+`NAMED_FILES` element.
 While Eidnara holds
 the fold authority of a session marked `is_subagent`, that session is served the
 `<project-memory>` block alone, as its first message, with no document, profile,
@@ -5190,6 +5194,21 @@ newest to-do call that stands behind the last rendered segment and in no transie
 ```
 
 The response has `op:"host.projects"` and `state`, `available` or `unavailable`. An `unavailable` response has no other member: one of the daemon's two stores, the Kernel's or the Memory Store, is not open, or the read failed or did not end within one second. An `available` response has `projects`, an array of objects in the order of their `digest`, and `more`, the number of projects it left out. The array holds the first projects in that order whose objects fit the bound of a channel-0 body (Section 7.1), and at most 256. There is one object for each project for which the stores hold a live memory, a pending capture source (Section 7.9) or a session root. Each object carries `digest`, the 64 hexadecimal digits by which the Kernel's scope names the project; `path`, the project root's path where the store holds a session root of that digest, and no such member otherwise; `directory`, beside a `path` alone, `present` where `path` resolves to itself and a directory stands there, and `absent` otherwise, also where `path` is a symbolic link or leads through one and where it cannot be resolved; `memories`, the count of the live rows of the domain `memory` under the project's scope and under each principal's scope of it, rejected and quarantined rows among them; and `waiting`, an object that holds, for each harness with a pending capture source of the project, that harness's name as `route.open` took it with the count of those sources, empty where none waits. The `digest` of a session root is taken of the path as the store holds it, as a bind takes it, and the path is not resolved again for the digest. `memories` is what is stored: it is neither the number of rows that the project's list shows on a route nor the number that a block can read, and a client prints it as the stored count. No member carries a text of a memory or of a message, an error code, the id of a session or the name of a principal. `path` and the names in `waiting` are strings that a client of the daemon chose, and a client prints them as such. The read writes nothing to a store, opens no route, begins no capture and calls no model. No method of the portable contract and no answer of the gateway carries any of it.
+
+### 7.25 The user's profile in `state_sync`
+
+A profile is what a host has learned of a person and not of a project. Two members of a `state_sync` body bring it for the person whom the route names (Section 7.2). Any client may send them on such a route, and this build's plugins send neither. This section describes these two members alone.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `user_profile` | optional array of strings | The whole profile, in order. It takes the place of every line that the store holds for that person, whatever session, project or harness brought it. An empty array ends the profile: none of its lines stays in the store. A body without the member leaves the lines as they are. |
+| `user_profile_version` | optional unsigned integer | The host's own number for the profile, kept for the session. An open session is told of a change by it alone: where it is another than the one that m0 was composed with, the next m1 holds the changed profile. |
+
+On a route that names nobody both members are passed over, whatever their type: the rest of the body is applied, the answer is that of a body without them, and nothing of either is stored. On a route that names a person, a member of another type answers `invalid_params`, and lines over the bound answer `state_sync_failed`. Each refuses the whole body, and nothing of it is written. The bound is 524,288 bytes for all lines, each counted as it is stored, with its secrets masked, and one byte more. In a paged seed each batch may carry both members. The lines follow one another in the order of the batches, and the last version stated counts. Where the batches came on routes of two persons, what came on another route than the last batch's person's is left out.
+
+The daemon stores the lines in the Memory Store with the person's `entity` value of Section 7.2 and not with the name, also on a route whose memory is off. They go to each session of that person whose memory and automatic injection are on, in every project, but for a subagent's session that Section 7.12 serves the `<project-memory>` block alone. Each of the two sections holds the lines that fit 4,000 tokens, in order, each counted with 4 tokens more; a line that does not fit is left out, and a later one can fit. A changed profile with no line is an empty `<new-user-profile>` in m1, and m0 then has no section. Another open session of the person has the changed lines when its own m0 is composed next, or behind a `state_sync` of its own with another version.
+
+An m0 or an m1 that an earlier build composed names no person for the profile in it, and is served without that section. Where a mask over a secret has taken an end of the section along, a pass that must leave the section out serves one placeholder in the place of that m0 or m1. No deletion of a session or of a project's memories takes a profile: the empty array does.
 
 ## 8. Host and handler lifecycle
 

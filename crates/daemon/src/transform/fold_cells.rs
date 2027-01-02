@@ -250,6 +250,7 @@ async fn imported_folds_keep_their_unchanged_untracked_members() {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &folds,
+                user_profile: None,
                 workspace: None,
                 workspace_present: false,
                 last_todo_state: None,
