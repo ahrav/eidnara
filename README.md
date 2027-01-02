@@ -1863,7 +1863,8 @@ memory of its own, and `show` prints the root's state for such a folder.
 While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
 An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
 has read the archive. While the daemon does not answer, an open OpenCode session of the project sends no block of an
-earlier answer: it goes on with its summaries. An archive takes nothing else: the session's stored history keeps the text, and
+answer from before the archive: it goes on with its summaries. An archive takes nothing else: the session's stored
+history keeps the text, and
 its summaries and its own `eidnara_search` can still state it, until that session is deleted as
 [Erasing one memory](#erasing-one-memory) says. Its notes stay.
 
@@ -2224,8 +2225,9 @@ capture or memory review was turned on, stays for as long as its session holds i
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose
-requests the daemon refuses, or does not answer because it is away, stopped or still starting, sends no block that
-held the erased memory: it goes on with its summaries and without the project's rules until the daemon serves it
+requests the daemon refuses, or does not answer because it is away, stopped or still starting, sends no block of an
+answer from before the erase that held the erased memory: it goes on with its summaries and without the project's
+rules until the daemon serves it
 again. That holds as well for a rule that you
 corrected or marked, and for the memory of a project that you deleted.
 A session that typed the text or was shown it keeps it in
