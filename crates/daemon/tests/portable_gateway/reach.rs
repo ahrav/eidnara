@@ -676,13 +676,15 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
     }
 }
 
-/// AU2: an entry that names a source beginning `host_` denies its `reach` ahead of each refusal that the entry beside it
-/// has alone, or that the two have together, whichever stands first, and no route is asked for. Rejects a check of the name
-/// behind the workspaces.
+/// AU2: an entry that names `host_references` denies its `reach` ahead of each refusal that the entry beside it has alone,
+/// or that the two have together, whichever stands first, and no route is asked for. That entry names an alias that begins
+/// `host_`, which has each refusal as any other alias has and is mapped at last. Rejects a check of the name behind the
+/// workspaces and one that denies each name that begins `host_`.
 #[tokio::test]
-async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it() {
+async fn the_name_of_the_references_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it() {
     let double = Workspaces::default();
-    let mut bound = Bound::new(&double, &bind_of("ws-own", &["a", "b", "host_x"])).await;
+    let aliases = ["host_team", "b", "host_references"];
+    let mut bound = Bound::new(&double, &bind_of("ws-own", &aliases)).await;
     let reserved = bound.scratch.path().join("reserved");
     let absent = bound.scratch.path().join("absent");
     for refusal in [
@@ -692,8 +694,8 @@ async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_i
         "daemon_busy",
         "malformed_request",
     ] {
-        let own = [("a", "ws-own")];
-        let other = [("a", "w-a")];
+        let own = [("host_team", "ws-own")];
+        let other = [("host_team", "w-a")];
         let is_own = refusal == "malformed_request";
         let mut alone = reach_of(&bound.handle, if is_own { &own } else { &other });
         if refusal == "directory_unresolved" {
@@ -703,7 +705,7 @@ async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_i
         if refusal == "reserved_path_present" {
             std::fs::create_dir(&reserved).unwrap();
         }
-        let named = reach_of(&bound.handle, &[("host_x", "w-h")])
+        let named = reach_of(&bound.handle, &[("host_references", "w-h")])
             .sources
             .remove(0);
         let (mut ahead, mut behind) = (alone.clone(), alone.clone());
@@ -736,19 +738,19 @@ async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_i
         }
     }
     double.store().at_open = None;
-    // Two names of one memory: malformed for two aliases, denied where one of the two begins `host_`.
+    // Two names of one memory: malformed for two aliases, denied where one of the two is the references.
     let before = double.store().seam_calls;
     for (entries, answer) in [
         (
-            [("a", "w-a"), ("b", "w-a")],
+            [("host_team", "w-a"), ("b", "w-a")],
             json!({"refusal": "malformed_request"}),
         ),
         (
-            [("a", "w-a"), ("host_x", "w-a")],
+            [("host_team", "w-a"), ("host_references", "w-a")],
             json!({"outcome": "denied"}),
         ),
         (
-            [("host_x", "w-a"), ("a", "w-a")],
+            [("host_references", "w-a"), ("host_team", "w-a")],
             json!({"outcome": "denied"}),
         ),
     ] {
@@ -756,7 +758,7 @@ async fn a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_i
     }
     assert_eq!(double.store().seam_calls, before);
     assert_eq!(
-        bound.reach(&[("a", "w-a")]).await,
+        bound.reach(&[("host_team", "w-a")]).await,
         json!({"outcome": "reached"})
     );
 }

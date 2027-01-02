@@ -440,6 +440,19 @@ pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
     metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
 }
 
+/// The line that the user typed for the command whose text `block` holds, if the plugin's record beside that text says that it ran a shell line: nothing in such a text tells the template's words from what the line printed. The record is the SHA-256 of the text, so it counts beside no other text, and on no part that another plugin marked, that an editor attached or that is a comment on a line; the codec takes it out of a part that was added. The line is empty where the typed record is no command line, as the `false` of what a run was given: that a line ran, and what was typed, are two facts.
+pub(crate) fn line_of_a_command_that_ran(block: &crate::wire::WireBlock) -> Option<&str> {
+    let metadata = Some(crate::chunk_text::opencode_metadata(block)?);
+    let is_marked = has_marker_kind(metadata) || is_editor_attachment(metadata);
+    (!is_marked && comment_in(metadata).is_none()).then_some(())?;
+    let record = metadata?.get("eidnara-typed-ran")?.as_str()?;
+    let is_of = |it: &String| record.len() == 64 && record == format!("{:x}", Sha256::digest(it));
+    matches!(block.kind(), crate::wire::BlockKind::Text { text } if is_of(text)).then_some(())?;
+    let typed = metadata?.get(TYPED_RECORD).and_then(Value::as_str);
+    let part = serde_json::json!({ "metadata": { TYPED_RECORD: typed } });
+    Some(typed.filter(|_| untyped_mark(&part)).unwrap_or_default())
+}
+
 /// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
 pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
     let marked = |part| own_text(part) && untyped_mark(part);
