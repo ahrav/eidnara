@@ -766,7 +766,7 @@ export const EidnaraConfigSchema = z
             .boolean()
             .default(false)
             .describe(
-                'Inject wall-clock gap markers (<!-- +Xm -->) between user messages where > 5 min elapsed since the previous message, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and "how long ago" across multi-day sessions. Graduated from experimental.temporal_awareness; default: false.',
+                'Inject wall-clock gap markers (<!-- +Xm -->) at user messages that came 5 minutes or more behind what was before them, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and "how long ago" across multi-day sessions. Graduated from experimental.temporal_awareness; default: false.',
             ),
         keep_subagents: z
             .boolean()

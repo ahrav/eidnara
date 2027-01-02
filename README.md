@@ -444,8 +444,8 @@ same line in a file again and reports it in the same words in an answer that mem
 
 | Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
 |---|---|---|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite` where `todowrite.enabled` is `true` and no other extension has a tool of that name, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue and for seven days, or 30 where nobody works in the project, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
-| OpenCode 1.19.6 | `@eidnara/opencode` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue and for seven days, or 30 where nobody works in the project, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite` where `todowrite.enabled` is `true` and no other extension has a tool of that name, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, where what waited over seven days can be dropped, or over 30 where nobody works in the project in this harness under the same `principal`, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, where what waited over seven days can be dropped, or over 30 where nobody works in the project in this harness under the same `principal`, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
 | Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; with the registration alone, two models called it in 30 of 30 outside runs that named Eidnara's memory, and in 0 of 12 that said "remember" or "update the project memory", which wrote the harness's own memory instead; with a sentence in the project's `CLAUDE.md` that names the tool, such plain requests called it in 30 of 30; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
 
 Each cell says what this build serves. A host that speaks the contract's own lines is served what [the contract's
@@ -766,9 +766,10 @@ eidnara setup --harness pi
 ```
 
 Pi has no to-do list, and Eidnara brings one, which is off until you turn it on; up to `eidnara-2026.12.29` it was on by
-default. With `"todowrite": { "enabled": true }` in your own file, and Pi started anew, the agent keeps the to-do list with
-the tool `todowrite`, it stands above the editor while tasks are active, and `/todos` shows it. Where another extension
-has a tool of that name, Eidnara then adds none and says so once at the start of Pi.
+default. With `todowrite.enabled` at `true` in your own file ([the line for it](#configuration)), and Pi started anew,
+the agent keeps the to-do list with the tool `todowrite`, it stands above the editor while tasks are active, and
+`/todos` shows it. Where another extension has a tool of that name, Eidnara then adds none and says so once at the start
+of Pi.
 
 In Pi and in OpenCode the to-do list and the agent's notes belong to one session; in Pi a step back in the tree shows the
 list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
@@ -907,7 +908,9 @@ A sensitivity class protects the bytes in the workspace that declared it. The sc
 What a fresh install does:
 
 - Memory of what you type is on once a summarizer model is named; until then what is said waits in Eidnara's store: up
-  to 1,024 messages of a project and 8,192 in all, and for seven days, or 30 where nobody works in the project.
+  to 1,024 messages of a project under each `principal`, or under none, and 8,192 in all, where a long message can count
+  as several. What waited over seven days can be dropped, or over 30 where nobody works in the project in the same harness
+  and under the same `principal`; the point on memory extraction below says when.
   A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
@@ -2478,7 +2481,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `todowrite.overlay` | `true` | in Pi, the to-do list above the editor while tasks are active; it has an effect only where `todowrite.enabled` is `true` |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
-| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one, up to the bound of the queue and for seven days, or 30 where nobody works in the project; a host on the portable contract takes memory with a model of its own |
+| `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one, up to the bound of the queue, where what waited over seven days can be dropped, or over 30 where nobody works in the project in the same harness and under the same `principal`; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
@@ -2488,7 +2491,9 @@ nested objects: `memory.enabled` means `enabled` inside `memory`, not a key name
 Three features that act without being asked are off by default since the release behind `eidnara-2026.12.29`: the search
 hint, the time markers, and Pi's to-do list with the list above the editor. Up to that release they were on, and no
 measurement shows that one of them helps (D142 in [`docs/DECISIONS.md`](docs/DECISIONS.md)). To have one again, write
-its line into your own file and start the harness anew:
+its line into your own file and start the harness anew. Where the file holds an object of that name already, such as
+`memory`, put the inner key into that object, here and in the lines behind the example: of two objects with one name the
+last alone counts, and what stood in the first, such as `memory.auto_capture` at `false`, is lost.
 
 ```jsonc
 {
@@ -2501,17 +2506,18 @@ its line into your own file and start the harness anew:
 }
 ```
 
-A file that names a key keeps its value. The time markers go by [the daemon's file](#configuration) where that is another
-one. A to-do list that the agent wrote in a Pi session stays in that session's file, and `/todos` shows it again once the
-to-do list is on. The guidance text that Eidnara adds to OpenCode's system prompt (`system_prompt_injection.enabled`) has
-no such measurement either and stays on: nothing else tells the agent that a session's summary, which stands in a message
-of the user's role, is no instruction of the user. It adds some 2,200 tokens to each request by the plugin's own count,
-or 1,600 where the agent has no `eidnara_reduce`. `"system_prompt_injection": { "enabled": false }` in your own file takes
-it out; the date in OpenCode's system prompt is then also no longer kept as the session began with it, so the provider
-reads a session that runs past midnight anew once. `prompt_surface.default` chooses between two wordings of the descriptions of
-Eidnara's four tools and, in OpenCode, of the guidance: `"full"`, the default, takes some 1,400 tokens for the
-descriptions, and `"prompt_surface": { "default": "light" }` 500, with 1,700 for the guidance in place of 2,200. Both runs
-of the comparison had `"full"`.
+A file that names a key keeps its value. The time markers go by [the daemon's file](#configuration) where that is
+another one. A to-do list that the agent wrote in a Pi session stays in that session's file, and `/todos` shows it again
+once the to-do list is on. The guidance text that Eidnara adds to OpenCode's system prompt
+(`system_prompt_injection.enabled`) has no such measurement either and stays on: nothing else tells the agent that a
+session's summary, which stands in a message of the user's role, is no instruction of the user. With memory on and
+Eidnara's own text it adds some 2,200 tokens to each request of the agent's turns by the plugin's own count, or 1,600
+where the agent has no `eidnara_reduce`. `"system_prompt_injection": { "enabled": false }` in your own file takes it
+out; the date in OpenCode's system prompt is then also no longer kept as the session began with it, so the provider
+reads a session that runs past midnight anew once. `prompt_surface.default` chooses between two wordings of the
+descriptions of Eidnara's four tools and, in OpenCode, of the guidance: `"full"`, the default, takes some 1,400 tokens
+for the four descriptions, and `"prompt_surface": { "default": "light" }` 500, with 1,700 for the guidance in place of
+those 2,200. Both runs of the comparison had `"full"`.
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that
