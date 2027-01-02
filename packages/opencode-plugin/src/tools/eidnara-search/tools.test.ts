@@ -624,6 +624,9 @@ describe("createEidnaraSearchTools", () => {
             expect(description).toContain("memory daemon");
             expect(description).toContain("mem_<32hex>");
             expect(description).toContain("summaries of this session");
+            expect(description).toContain(
+                "Stored text stands two spaces in or behind this tool's own words, so every line that opens at the first column opens with words of this tool.",
+            );
             for (const absent of ["ctx_expand", "compacted", "commits", "notes"]) {
                 expect(description).not.toContain(absent);
             }
