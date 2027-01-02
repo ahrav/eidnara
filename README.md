@@ -1882,8 +1882,8 @@ While it is archived a seeding statement, also one sent again, is refused with `
 An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
 has read the archive. An open OpenCode session can send its last block until the daemon has answered it once, or you
 close OpenCode or leave that session. An archive takes nothing else: the session's stored history keeps the text, and
-its summaries and its own `eidnara_search` can still state it, until that session is deleted as
-[Erasing one memory](#erasing-one-memory) says. Its notes stay.
+its summaries, and its own `eidnara_search` of the source `session`, can still state it, until that session is deleted
+as [Erasing one memory](#erasing-one-memory) says. Its notes stay.
 
 A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
 yes again.
@@ -2326,13 +2326,24 @@ this command hands over the whole workspace without the names of its people. Rea
 well and then gives a file that holds no memory. For a project that a harness works in, give the
 archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
 place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
-carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A memory that is kept
+carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A workspace that
+holds more is written as several such files, each with whole memories, under the name that you gave with `.1`, `.2`
+and so on behind it, and a list of them at the name itself, which is written last: a set with no list was cut off.
+An earlier build reads each of those files by itself and not the list, and stores one only while the workspace that
+receives it stays within the bound of one file, since its import reads that workspace whole. A set has 512 files at
+the most. A memory that alone has more
+than 8,192 revisions, or more than 8 MiB of them, goes into no file: the export of its workspace ends with nothing
+written. To hand the others over, restore the workspace, mark that memory as stale, which leaves it out and keeps it
+where it is, and archive and export again. Where the workspace changes while the command
+reads for a set, as by an erase, it begins again, up to three times; if that happens once more, it ends with nothing
+written: run it again when the changes have stopped. Where the workspace is restored meanwhile, archive it and run the
+command again. It ends so at once where the workspace changes between the reads of two persons. A command that was killed can leave files of a set with no list, and a file `.eidnara-export-...`
+beside them; they hold memories, so delete them. A memory that is kept
 for one person is in the file only where a `--principal` names that person, by the name that the host gives in Bind or
 that the person set as `principal`. The command cannot say whether there are memories of anyone else, so it refuses a run
 that names no person and does not say `--no-principal`, and the line behind each file says whose memories are not in it.
-Do not delete the workspace before you know. Where the workspace changes while the command reads it for a person, as by
-an erase or a restore, it ends with nothing written: run it again on the archived workspace. The file holds each memory
-that it carries under its key with every revision, the retired ones and the earlier texts among them. It
+Do not delete the workspace before you know. The file holds
+each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
 kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who
@@ -2373,7 +2384,11 @@ yet with no author, for good, those of a person whose name you mistyped among th
 stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
-author though the file gives it one, and no later import gives an author back, whatever it names. A live memory that
+author though the file gives it one, and no later import gives an author back, whatever it names. The import reads
+what its target holds as one state, and stores line by line behind it. Given the list of a set as `--from`, it stores
+the lines of all its files in the list's order, or names the file that is missing or changed and writes nothing; a
+refusal's line number counts on through the files. Between two memories of different files a search can then give
+another order than in the old place, since the files are stored one behind the other. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.

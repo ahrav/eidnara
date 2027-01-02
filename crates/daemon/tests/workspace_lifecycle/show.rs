@@ -582,9 +582,9 @@ async fn show_sums_the_numbers_of_one_state_alone() {
     let args = ["--workspace", "workspace-a", "--principal", "alice"];
     let run = |answers: &[(u64, u64)]| {
         let answers = answers.iter().map(|&(all, hers)| numbers(all, hers));
-        *host.coming.lock().unwrap() = answers.collect();
+        *host.queue.lock().unwrap() = answers.collect();
         let printed = show_in(&root, &args);
-        assert_eq!(host.coming.lock().unwrap().len(), 0);
+        assert_eq!(host.queue.lock().unwrap().len(), 0);
         printed
     };
     let one = "{\"memories\":1,\"kept_for_one_person\":1,\"state\":\"open\"}\n";
@@ -593,7 +593,7 @@ async fn show_sums_the_numbers_of_one_state_alone() {
     assert_eq!(run(&moved), shown(one));
     let restless: Vec<_> = (0..5).flat_map(|at| [(at, 0), (at, 0)]).collect();
     assert_eq!(run(&restless), refused("workspace_changed"));
-    *host.coming.lock().unwrap() = [(0, 0); 8].map(|(all, hers)| numbers(all, hers)).into();
+    *host.queue.lock().unwrap() = [(0, 0); 8].map(|(all, hers)| numbers(all, hers)).into();
     let persons = ["alice", "bob", "carol"].map(|name| ["--principal", name]);
     let args = [&args[..2], &persons.concat()].concat();
     assert_eq!(show_in(&root, &args), shown(NOTHING));

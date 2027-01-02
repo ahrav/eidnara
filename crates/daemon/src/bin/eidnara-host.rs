@@ -1519,6 +1519,7 @@ usage: eidnara-host <command>
       (writes one archived workspace's memories to a file with their keys and revisions; a memory kept for
        one person is carried only where a --principal names that person, and a delete takes it all the same;
        an export that names nobody says --no-principal and leaves out what is kept for one person)
+      (more than one file holds goes to <file>.1, <file>.2 and so on, with a list of them at <file>)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]... [--drop-unnamed-authors]
@@ -1530,6 +1531,9 @@ usage: eidnara-host <command>
        that an earlier import stored under a name; a correction of such a memory whose lineage is not
        eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
        author though the file gives it one)
+      (a line that the workspace shows live with an author is corrected or retired only where --principal
+       names its author)
+      (given the list of an export of several files, stores the memories of all of them)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)

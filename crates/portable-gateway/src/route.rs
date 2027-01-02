@@ -899,7 +899,13 @@ impl Route {
 
     /// Sends one request body under the client's default budget and decodes its JSON answer.
     pub(crate) async fn request(&self, body: &Value) -> Result<Value, Failure> {
-        let body = self.send(body, RequestOptions::default().timeout).await?;
+        self.request_in(body, RequestOptions::default().timeout)
+            .await
+    }
+
+    /// [`Self::request`] under the budget `limit`, for a read whose work grows with what the project holds.
+    pub(crate) async fn request_in(&self, body: &Value, limit: Duration) -> Result<Value, Failure> {
+        let body = self.send(body, limit).await?;
         serde_json::from_slice(&body).map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
     }
 
