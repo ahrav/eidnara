@@ -490,16 +490,17 @@ contract's release and the `eidnara-host` of the release `eidnara-2026.12.29` ar
 you build yourself can need a glibc as new as the one of the machine that built it, and `libgcc_s.so.1`, whatever its
 manifest says. The plugins and the `eidnara` command require Node.js 24.15 or newer.
 
-The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. They may all be of one
-project, and it then serves sixteen more for other projects. A terminal past either number runs without Eidnara and says
-so.
+The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
+without Eidnara and says so. A build from this checkout's source serves sixteen of one project and thirty-two in all, so
+the terminals and gateways of one project leave sixteen places to the others.
 
-In a build from this checkout's source an operator's `eidnara-host workspace` command takes none of these places: the
-daemon keeps two beside them for such commands, and for `stop` and `restart`. So a command on one workspace gets through
-while others hold all the rest, and no number of commands takes a place from a terminal. Where other commands hold both, the command waits
-for its turn, and after two seconds says so where its standard error is a terminal. After a minute it is refused with
-`daemon_busy` and has written nothing; run it again then. A command that you stopped with Ctrl-Z keeps its place until
-it goes on or ends.
+In such a build an operator's `eidnara-host workspace` command takes none of these places: the daemon keeps two beside
+them for such commands, and for `stop` and `restart`. So a command on one workspace gets through while others hold all the
+rest, and no number of commands takes a place from a terminal. Where other commands hold both, the command waits
+for its turn. Where its standard error is a terminal it says so there after two seconds, and takes the words away again
+as the wait ends, so that its one line there is the one that the sections on the commands name. After a minute it is
+refused with `daemon_busy` and has written nothing; run it again then. A command that you stopped with Ctrl-Z keeps its
+place until it goes on or ends.
 
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
@@ -1353,8 +1354,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   that makes no progress. If it answers `running` with `lifecycle_busy`, nothing was stopped: send it again, for up to
   30 seconds. If it answers `running` with `connections_full` and `close_a_terminal`, every connection of the daemon is
   taken, whosever they are, and nothing was stopped: end a gateway or close a terminal, of this project or of another
-  one, and send it again. A build of this checkout's source answers so only where two `host workspace` commands run too,
-  and then the end of one of these is enough.
+  one, and send it again. A build of this checkout's source answers so only where two `host workspace` commands or
+  seeding runs stand beside them, and then the end of one of these is enough.
 - **A daemon that makes no progress.** A daemon whose process is stopped by a signal, sits in a frozen container or waits
   in a read that does not end keeps its data root and answers nothing. `host status` then answers `running` with the
   warning `host_status_unobserved`, each new Bind answers `daemon_unreachable` after 2 seconds, `start` fails with

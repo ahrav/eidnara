@@ -2045,21 +2045,23 @@ says so.
   first case no longer waits longer. The gateway stops waiting sooner: for a Find, a Read, a `write` or a
   `capture`, at its deadline, and for Bind's route to open, after 30 seconds, when it answers `daemon_unreachable`.
 - Thirty-two connections for the daemon's clients, in place of the five of the section above, at most sixteen of them for
-  one workspace, so that the gateways of one workspace leave sixteen to the others. A connection counts for the workspace
-  of its gateway's first Bind until it ends, whatever that gateway reaches behind it. A Bind past the sixteen of its
-  workspace waits for one of these as the next item says, and then answers `daemon_busy`; where four others of that
-  workspace wait already, it answers so within a moment. A host binds at most thirty-two gateways at a time, in place of
-  four, and keeps no connection free for a `stop` or a `restart`: the item behind the next one gives these places of
-  their own.
+  one workspace, so that the gateways of one workspace leave sixteen to the others. A workspace is here the project that a
+  Bind, or a session of the product's integrations, resolves to, so the ids that map one project share the sixteen with
+  the terminals there. A gateway's connection counts for the workspace that it bound, whatever it reaches behind that. A
+  Bind past the sixteen of its workspace asks the daemon again for up to one second and is bound where one of these is
+  given back in that time and no other client of the workspace takes it first. It then answers `daemon_busy`, later than
+  that second by the last attempt alone, whose route the internal client bounds as in the section above. A connection of
+  the same workspace has to end then. A host binds at most thirty-two gateways at a time, in place of four, and keeps no
+  connection free for a `stop` or a `restart`: the item behind the next one gives these places of their own.
 - A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
   for one that is given back until one second after it accepted the connect. A Bind sent right after another gateway's
   close is bound where that connection is given back within the second and no other client takes it first, in place of
   the shorter time that the section above gives. A Bind that gets no connection within that second is answered after
   the window for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
   `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first.
-- Two places for an operator's commands beside those thirty-two connections, where the pinned build counts such a command
-  among its five: each act of the host command `workspace`, each seeding run, and the host command's `stop` and
-  `restart` take one of the two and none of the thirty-two. So they run while the daemon's clients hold all of theirs,
+- Two places for an operator's commands beside those thirty-two connections: each act of the host command `workspace`,
+  which the pinned build does not have, each seeding run, and the host command's `stop` and `restart`, which take one of
+  that build's five connections, take one of the two and none of the thirty-two. So they run while the daemon's clients hold all of theirs,
   whosever these are. Where other such commands hold both, a `workspace` act and a seeding run try again for up to a
   minute. A `workspace` act is then refused with `daemon_busy` and a seeding run with `daemon_unreachable`, and neither
   has written anything. A `stop` and a `restart` take one of the clients' connections there. Where those are taken too,

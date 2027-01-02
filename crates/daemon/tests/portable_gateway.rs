@@ -2238,10 +2238,6 @@ struct Script {
 struct Scripted(Arc<Script>);
 
 impl HostHandler for Scripted {
-    fn opens_for_command(&self, _: &RouteTarget, _: &RouteIdentity) -> bool {
-        true
-    }
-
     fn manifests(&self) -> Vec<ManifestSnapshot> {
         vec![ManifestSnapshot {
             module_id: "context".to_owned(),

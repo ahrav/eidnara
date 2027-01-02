@@ -53,6 +53,10 @@ pub enum Unreachable {
     /// for some local setup failures, which read as busy too. A route's open, as Bind and the seeding function make it, tries the
     /// connect again inside [`BUSY_WINDOW`].
     Busy,
+    /// The daemon refused the route, since the project has as many of its connections as one may have. The connection is
+    /// closed, so a wait for one that another client of the project gives back holds none of the others'. The open tries
+    /// again inside [`FULL_WINDOW`].
+    Full,
     /// Every other failure: no daemon answered at the connection file, the connect failed with another code, known
     /// or not, or the daemon did not open the route, which the internal client retries itself and whose last error
     /// does not show whether the cause passes by itself. No attempt follows.
@@ -109,9 +113,17 @@ pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 /// The pause between two connects of one route's open.
 const PAUSE: Duration = Duration::from_millis(5);
 
+/// [`BUSY_WINDOW`] and [`PAUSE`] for an attempt that failed with [`Unreachable::Full`]: as long as the daemon itself waits
+/// for a connection where all of them are in use.
+const FULL_WINDOW: Duration = Duration::from_secs(1);
+const FULL_PAUSE: Duration = Duration::from_millis(50);
+
 /// How long an operator's command waits in silence for one of the places that the daemon keeps for such commands, and how
-/// long it waits on once it has said so: together twice the longest time that one call waits for its answer.
-const COMMAND_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(58)];
+/// long in all: twice the longest time that one call waits for its answer.
+pub(crate) const COMMAND_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(60)];
+
+/// The least and the longest pause between two connects of a command that waits for a place.
+const COMMAND_PAUSES: [Duration; 2] = [Duration::from_millis(50), Duration::from_secs(1)];
 
 /// The file name of the setup socket a daemon binds in its runtime directory.
 const SETUP_SOCKET: &str = "setup.sock";
@@ -648,7 +660,8 @@ pub struct Route {
 ///
 /// A connect that the daemon refuses with [`Unreachable::Busy`] is tried again after a pause on a timer, as long as
 /// [`BUSY_WINDOW`] has not passed since the first attempt started, and answers `daemon_busy` once it has; an attempt
-/// that fails otherwise answers `daemon_unreachable` at once. A failed attempt leaves no route, and no attempt
+/// that fails otherwise answers `daemon_unreachable` at once. One that the daemon refuses with [`Unreachable::Full`] is
+/// tried again in the same way inside [`FULL_WINDOW`]. A failed attempt leaves no route, and no attempt
 /// starts a daemon.
 ///
 /// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
@@ -686,21 +699,36 @@ pub(crate) async fn open_command(
 }
 
 /// The connection of an operator's command, which takes none of those that the daemon has for its clients. Where other
-/// commands hold each place that the daemon keeps for them, it waits for its turn for the time of [`COMMAND_WAITS`], and
-/// `config` is told once behind the first part of it.
+/// commands hold each place that the daemon keeps for them, it asks again until the time of [`COMMAND_WAITS`] has passed,
+/// and tells `config` once that it waits, and then that the wait is over. It asks the more seldom the longer it waits:
+/// each ask takes one of the slots in which every client signs in, for the moment of its own sign-in. Each ask reads the
+/// daemon's publication anew and has `accept` judge it.
 pub(crate) async fn connect_command(
     config: &GatewayConfig,
     accept: impl Fn(&ConnectionInfo) -> bool + Send + Sync,
 ) -> Result<Client, ClientError> {
-    let [silent, told] = COMMAND_WAITS;
-    let file = config.connection_file();
-    match Client::connect_command(file, &accept, silent).await {
-        Err(error) if error.is_daemon_full() => {
-            (config.told_of_a_wait)();
-            Client::connect_command(file, accept, told).await
+    let [silent, whole] = config.command_waits;
+    let [least, longest] = COMMAND_PAUSES;
+    let (begun, mut is_told) = (tokio::time::Instant::now(), false);
+    let connected = loop {
+        let connected = Client::connect_command(config.connection_file(), &accept).await;
+        if !matches!(&connected, Err(error) if error.is_daemon_full()) {
+            break connected;
         }
-        connected => connected,
+        let waited = begun.elapsed();
+        if waited >= silent && !is_told {
+            is_told = true;
+            (config.told_of_a_wait)(true);
+        }
+        tokio::time::sleep((waited / 8).clamp(least, longest)).await;
+        if begun.elapsed() >= whole {
+            break connected;
+        }
+    };
+    if is_told {
+        (config.told_of_a_wait)(false);
     }
+    connected
 }
 
 /// [`open`] with `open_route` in place of a daemon's open.
@@ -740,7 +768,7 @@ pub(crate) async fn open_all_beside<D: Daemon>(
                 Ok(()) => still_at(config, identity, project_root),
                 Err(Unreachable::Down(cause)) => Err((Refusal::DaemonUnreachable, Some(cause))),
                 Err(Unreachable::Moved) => Err((identity.moved(), None)),
-                Err(Unreachable::Busy) => Err((Refusal::DaemonBusy, None)),
+                Err(Unreachable::Busy | Unreachable::Full) => Err((Refusal::DaemonBusy, None)),
             },
             Err(refused) => Err(refused),
         };
@@ -776,18 +804,18 @@ async fn open_at<R>(
     let (session, principal) = (identity.session(), identity.route_principal());
     let started = tokio::time::Instant::now();
     loop {
-        match open_route.clone()(project_root, &session, principal).await {
+        let (window, pause) = match open_route.clone()(project_root, &session, principal).await {
             Ok(route) => return Ok(route),
             Err(Unreachable::Down(cause)) => {
                 return Err((Refusal::DaemonUnreachable, Some(cause)));
             }
             Err(Unreachable::Moved) => return Err((identity.moved(), None)),
-            Err(Unreachable::Busy) => {
-                let paused = tokio::time::Instant::now() + PAUSE;
-                tokio::time::sleep_until(paused.min(started + BUSY_WINDOW)).await;
-            }
-        }
-        if started.elapsed() >= BUSY_WINDOW {
+            Err(Unreachable::Busy) => (BUSY_WINDOW, PAUSE),
+            Err(Unreachable::Full) => (FULL_WINDOW, FULL_PAUSE),
+        };
+        let paused = tokio::time::Instant::now() + pause;
+        tokio::time::sleep_until(paused.min(started + window)).await;
+        if started.elapsed() >= window {
             return Err((Refusal::DaemonBusy, None));
         }
     }
@@ -870,8 +898,7 @@ impl Route {
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
             }),
-            // The workspace has as many connections as one may have.
-            Err(error) if error.code() == "host.connections_full" => Err(Unreachable::Busy),
+            Err(error) if error.code() == "host.connections_full" => Err(Unreachable::Full),
             Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
     }
@@ -983,7 +1010,7 @@ mod tests {
         let read = |code| match connect_failed(code) {
             Unreachable::Busy => None,
             Unreachable::Down(cause) => Some(serde_json::to_value(cause).unwrap()),
-            Unreachable::Moved => unreachable!("a connect opens no route"),
+            Unreachable::Full | Unreachable::Moved => unreachable!("a connect opens no route"),
         };
         let cases = [
             ("setup_failed", None),
@@ -1220,6 +1247,10 @@ mod tests {
             (Refusing::timed([(ms(55), Err(Busy))]), busy, vec![0], 60),
             (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Ok(()))]), Ok(()), vec![0, 5], 85),
             (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Err(Down(dial)))]), unreachable(dial), vec![0, 5], 85),
+            // A project that has its share is asked again for a second, twenty times at the most.
+            (Refusing::timed([(ms(10), Err(Unreachable::Full))]), Ok(()), vec![0, 60], 60),
+            (Refusing::timed([(ms(10), Err(Unreachable::Full)); 30]), busy, (0..17).map(|at| at * 60).collect(), 1_000),
+            (Refusing::timed([(ms(10), Err(Unreachable::Full)), (ms(1), Err(Busy))]), busy, vec![0, 60], 61),
         ];
         for (daemon, outcome, starts, answered) in cases {
             assert_eq!(daemon.schedule().await, (outcome, starts, answered));

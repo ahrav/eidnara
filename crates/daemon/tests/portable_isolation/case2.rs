@@ -81,12 +81,19 @@ async fn case2_two_overlapping_teams() {
         "both teams' notes",
     );
 
-    // The test's client, as a plugin's would, the three gateways and further ones of carol's hold each connection that
-    // the daemon admits but one.
-    let admitted = host_runtime::HostLimits::default().max_connections as u64;
+    // The test's client, as a plugin's would, the three gateways and further ones of carol's and of a third team hold each
+    // connection that the daemon admits but one. Team y stops at its half.
+    let limits = host_runtime::HostLimits::default();
+    let admitted = limits.max_connections as u64;
+    let half = limits.connections_of_one_holder() as u64;
     let mut further = Vec::new();
     for held in 4..admitted - 1 {
-        let (process, _) = site.bound(held, &member("team-y", "carol")).await;
+        let team = if held < 4 + half - 1 {
+            "team-y"
+        } else {
+            "team-z"
+        };
+        let (process, _) = site.bound(held, &member(team, "carol")).await;
         further.push(process);
     }
     let (dave, _) = site.bound(admitted - 1, &member("team-x", "dave")).await;
@@ -102,7 +109,7 @@ async fn case2_two_overlapping_teams() {
         "dave, of team x, binds while one plugin and the gateways of alice, carol and bob, whose one gateway reaches both \
          teams, hold each of the daemon's connections but one",
         "bound; the daemon then counts each of its connections as held, and the next member's Bind answers `daemon_busy`",
-        "bound: a member of two teams takes one connection. As many members as the daemon admits connections still fill it",
+        "bound: a member of two teams takes one connection. Members of more than one team still fill the daemon",
     );
     further.extend([alice, carol, bob, dave, erin]);
     for process in further {

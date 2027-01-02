@@ -180,9 +180,10 @@ function snapshot(path: string): { bytes: Buffer; ino: bigint; mtimeNs: bigint }
 
 /**
  * Writes `FOREIGN_MEMORY` under a workspace of its own, which no directory maps, in the plugins' category, through
- * the launcher's seeding mode, and returns its object id. The mode takes one of the daemon's connections as a Bind
- * does, and connects once: where a daemon has no connection to give, the mode is refused `daemon_unreachable` at
- * once, with none of a Bind's retry. So only an exit 1 whose standard error is that refusal alone is sent again, where
+ * the launcher's seeding mode, and returns its object id. The mode takes none of the connections that a Bind takes: the
+ * daemon keeps places for an operator's commands, and where others hold them the mode waits for its turn for up to a
+ * minute and is then refused `daemon_unreachable`. That refusal also comes at once, as for a daemon whose connects are
+ * too slow. So only an exit 1 whose standard error is that refusal alone is sent again, where
  * `GatewaySession.bind` sends a Bind again on `daemon_unreachable` and on `daemon_busy`.
  */
 function seedForeignMemory(host: PayloadHost): string {

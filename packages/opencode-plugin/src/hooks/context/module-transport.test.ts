@@ -2532,7 +2532,10 @@ describe("the connection of one process", () => {
             const hostStatus = async () => ({ health: "ok", metrics: {}, wireDigest: WIRE_DIGEST });
             const client = clientOf(daemonId, { routeOpen, hostStatus });
             bring(asClient(client));
-            const onRefusal = mock((..._refusal: unknown[]) => {});
+            // A listener that fails keeps neither the connection nor the caller's own error.
+            const onRefusal = mock((..._refusal: unknown[]) => {
+                throw new Error("the listener failed");
+            });
             const named = transport();
             named.demandStart = createLazyManagedDemandStart({
                 declaringModuleUrl: import.meta.url,

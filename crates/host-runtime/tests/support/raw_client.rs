@@ -306,7 +306,8 @@ impl RawClient {
         Self::connect_setup_only_saying(info, serde_json::json!({"role": role})).await
     }
 
-    /// The proof exchange behind a hello with the members of `said` beside its nonce.
+    /// The proof exchange behind a hello with the members of `said` beside its nonce, or with its values behind the nonce
+    /// where it is an array.
     pub async fn connect_setup_only_saying(
         info: &Discovered,
         mut said: serde_json::Value,
@@ -321,7 +322,11 @@ impl RawClient {
         let client_nonce: Vec<u8> = (0u8..32)
             .map(|i| i.wrapping_mul(7).wrapping_add(3))
             .collect();
-        said["client_nonce"] = serde_json::json!(client_nonce);
+        let nonce = serde_json::json!(client_nonce);
+        match said.as_array_mut() {
+            Some(values) => values.insert(0, nonce),
+            None => said["client_nonce"] = nonce,
+        }
         tokio::time::timeout_at(deadline, write_auth(&mut stream, &said))
             .await
             .map_err(|_| "client nonce write timed out".to_owned())??;

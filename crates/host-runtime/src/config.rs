@@ -142,9 +142,9 @@ impl HostLimits {
     }
 
     /// The connections of one holder at most ([`crate::ConnectionPlace`]): half of those of all clients, so that the other
-    /// half is left to the others.
+    /// half is left to the others, and the one of a host that serves one.
     pub fn connections_of_one_holder(&self) -> usize {
-        self.max_connections.div_ceil(2)
+        (self.max_connections / 2).max(1)
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
@@ -302,19 +302,24 @@ pub struct HostTiming {
     pub projects_bound: Duration,
 }
 
+/// The most other connections that a frame's wait for a shared budget grows with, so that no answer waits longer for its
+/// bytes than the 62 seconds of the defaults that the wire document states, however many connections a host serves.
+const STALLED_OTHERS: usize = 16;
+
 impl HostTiming {
     /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
-    /// share before its own connection is retired (protocol §7.6). Each other connection, but those kept
-    /// for an operator's commands, which lengthen the wait for nobody, counts as one that can hold
-    /// those bytes for the stall bound, one behind the other, and is then retired, up to as many as
-    /// one holder has; where the frame deadline is the shorter of the two, it ends a holder first. What the stall bound does not
-    /// end, such as a handler that has not sent yet, has the frame deadline on top.
+    /// share before its own connection is retired (protocol §7.6). Each other connection of a client and of the
+    /// host itself counts as one that can hold those bytes for the stall bound, one behind the other, and is then
+    /// retired; where the frame deadline is the shorter of the two, it ends a holder first. What the stall bound
+    /// does not end, such as a handler that has not sent yet, has the frame deadline on top. The connections of an
+    /// operator's commands can hold those bytes too. They are left out so that the wait stays as long as it was, and
+    /// the time on top has to cover them, as it has to cover what stands past [`STALLED_OTHERS`].
     pub fn budget_wait(&self, limits: &HostLimits) -> Duration {
         let others = limits
             .max_connections
             .saturating_add(limits.own_connections)
             .saturating_sub(1)
-            .min(limits.connections_of_one_holder());
+            .min(STALLED_OTHERS);
         let others = u32::try_from(others).unwrap_or(u32::MAX);
         self.stall_bound
             .min(self.frame_deadline)
@@ -878,7 +883,7 @@ mod tests {
 
     /// The wire document states what a frame waits for the bytes of a shared budget at most with the
     /// defaults (Section 7.6): the stall bound once for each other connection of a client and of the host itself, up to
-    /// those that one holder has, and the frame deadline. Those of an operator's commands do not count. A
+    /// sixteen of them, and the frame deadline. Those of an operator's commands do not count. A
     /// frame deadline below the stall bound ends a holder first, so it counts in its place.
     #[test]
     fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
@@ -888,12 +893,18 @@ mod tests {
         assert_eq!(wait, Duration::from_secs(62));
         assert!(
             include_str!("../../../docs/host-wire-protocol.md").contains(&format!(
-                "With 16 others, {} s with the defaults",
+                "No more than 16 others are counted, so it is {} s at most with the defaults",
                 wait.as_secs()
             ))
         );
         timing.frame_deadline = Duration::from_millis(100);
         assert_eq!(timing.budget_wait(&limits), Duration::from_millis(1_700));
+        let commands_alone = HostLimits {
+            max_connections: 0,
+            own_connections: 0,
+            ..limits
+        };
+        assert_eq!(timing.budget_wait(&commands_alone), timing.frame_deadline);
     }
 
     /// A host that waited for a place until its setup deadline would close the socket and say nothing.

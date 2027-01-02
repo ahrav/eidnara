@@ -518,7 +518,11 @@ export function createLazyManagedDemandStart(
     start.reportForeignDaemon = () => options.onForeignDaemon?.();
     start.reportFull = () => {
         const reason = "connections_full";
-        options.onRefusal?.(reason, remediationForReason(reason), undefined, "running");
+        try {
+            options.onRefusal?.(reason, remediationForReason(reason), undefined, "running");
+        } catch {
+            log.warn("[managed-start] a full daemon was not told");
+        }
     };
     start.reportAbsentConnectionFile = (file) => options.onAbsentConnectionFile?.(file);
     return start;
@@ -1790,10 +1794,13 @@ export class HostModuleTransport {
                 // Its waiters can have left, and no call would let go of a client that has met a daemon which no start check
                 // named, or which refused it a place. It keeps one there that the next start check can need.
                 const code = errorCodeOf(error);
-                const isForNone = code === "incompatible_daemon" || code === "connections_full";
+                // By the route's own word, or that of a connect which the client made for it anew.
+                const isFull = answersLater(error) === "full";
+                const isForNone = code === "incompatible_daemon" || isFull;
                 if (isForNone && generation === this.connectionGeneration) this.beginBackoff(error);
                 if (code === DAEMON_GENERATION_CHANGED_CODE || isForNone)
                     void this.letGoAfter(error, connection);
+                if (isFull) this.demandStart?.reportFull?.();
             })
             .finally(() => {
                 if (this.routeOpenings.get(routeKey) === routeOpening) {
@@ -2305,6 +2312,7 @@ export class HostModuleTransport {
                 const expiry = isSnapshotDeadlineExpiry(error);
                 this.snapshotExpiries = expiry ? this.snapshotExpiries + 1 : 0;
                 if (!expiry || this.snapshotExpiries > 1) this.beginBackoff(error);
+                if (answersLater(error) === "full") this.demandStart?.reportFull?.();
                 if (this.connectionOrigin === "explicit" && errorCodeOf(error) === "not_found")
                     this.demandStart?.reportAbsentConnectionFile?.(connectionFile);
                 throw error;
@@ -2329,7 +2337,6 @@ export class HostModuleTransport {
         this.nextProbeMs = performance.now() + this.backoffMs;
         this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
         this.failure = failure;
-        if (answersLater(failure) === "full") this.demandStart?.reportFull?.();
     }
 
     private connectionBackoffError(): Error & { code?: string; behind?: unknown } {
@@ -2382,11 +2389,13 @@ export class HostModuleTransport {
         const { client, lease, generation } = connection;
         // The transport has let go of the connection before, or it never was the attempt's: what it holds now stands.
         if (!client || error instanceof ConnectionTurnoverError) return Promise.resolve();
-        const how: LetGo = isLost(client)
-            ? "retire"
-            : errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
-              ? "disown"
-              : "release";
+        // A connection that the daemon refused its project opens no route for any holder.
+        const how: LetGo =
+            isLost(client) || errorCodeOf(error) === "connections_full"
+                ? "retire"
+                : errorCodeOf(error) === DAEMON_GENERATION_CHANGED_CODE
+                  ? "disown"
+                  : "release";
         if (generation === this.connectionGeneration) return this.letGo(how);
         return lease?.[how]() ?? Promise.resolve();
     }

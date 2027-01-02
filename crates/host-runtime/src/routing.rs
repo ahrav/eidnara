@@ -356,6 +356,23 @@ impl RouteRegistry {
             .collect()
     }
 
+    /// Whether no other route of `gen_id` than `handle` stands or is bound. One that is closing stands no more.
+    pub(crate) fn stands_alone(&self, gen_id: u64, handle: RouteHandle) -> bool {
+        let inner = self.lock();
+        let is_another = |(channel, slot): (&u16, &Slot)| {
+            let stands = |occupant: &Occupant| {
+                let state = occupant.state;
+                let is_closing = OccState::Binding {
+                    close_requested: true,
+                };
+                occupant.generation.id == gen_id
+                    && ![OccState::Closing, is_closing].contains(&state)
+            };
+            *channel != handle.channel && slot.occupant.as_ref().is_some_and(stands)
+        };
+        !inner.slots.iter().any(is_another)
+    }
+
     pub fn all_routes(&self) -> Vec<RouteHandle> {
         let inner = self.lock();
         inner

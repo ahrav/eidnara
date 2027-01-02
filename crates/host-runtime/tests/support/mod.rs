@@ -473,10 +473,6 @@ impl HostHandler for TestHandler {
         }
     }
 
-    fn opens_for_command(&self, _target: &RouteTarget, _identity: &RouteIdentity) -> bool {
-        true
-    }
-
     /// Counts each connection for the project root of its first route.
     async fn bind_compared(
         &self,
@@ -486,7 +482,7 @@ impl HostHandler for TestHandler {
         place: host_runtime::ConnectionPlace,
     ) -> (BindOutcome, Option<host_runtime::RouteDifferences>) {
         let holder = identity.project_root.to_string_lossy().into_owned();
-        if !place.take_for(&holder).await {
+        if !place.take_for(&holder) {
             let refused = BindOutcome::Reject {
                 code: host_runtime::CODE_CONNECTIONS_FULL.to_owned(),
                 message: "the holder has all of its own".to_owned(),
@@ -1153,10 +1149,6 @@ impl CompositeComponent for StubComponent {
 }
 
 impl PrimaryComponent for StubComponent {
-    fn opens_for_command(&self, identity: &RouteIdentity) -> bool {
-        identity.harness == "cli"
-    }
-
     async fn projects(&self, deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
         self.project_reads.fetch_add(1, Ordering::SeqCst);
         *self.project_deadline.lock().expect("deadline lock") = Some(deadline);

@@ -249,8 +249,8 @@ pub struct ClientError {
 /// The message of the `setup_failed` that a full daemon gives.
 const DAEMON_FULL: &str = "the daemon serves as many connections as it can";
 
-/// The pause between two connects of a command that waits for its turn ([`Client::connect_command`]).
-const COMMAND_PAUSE: Duration = Duration::from_millis(50);
+/// The message of the `handshake_timeout` of a connect whose deadline passed ahead of its dial.
+const DISCOVERY_TIMED_OUT: &str = "secure discovery timed out";
 
 impl ClientError {
     fn new(code: &'static str, message: &'static str) -> Self {
@@ -266,6 +266,11 @@ impl ClientError {
     /// `setup_failed` then, as for every other setup that fails behind the authentication.
     pub fn is_daemon_full(&self) -> bool {
         self.message == DAEMON_FULL
+    }
+
+    /// Whether the connect ended ahead of its dial: it found no publication in time, or none that it may take.
+    pub fn is_undialed(&self) -> bool {
+        self.code.starts_with("discovery_") || self.message == DISCOVERY_TIMED_OUT
     }
 }
 
@@ -396,25 +401,14 @@ impl Client {
 
     /// Connects as [`Client::connect_accepting`] does, for an operator's command on one workspace. The daemon keeps
     /// places for such commands beside those of all other clients ([`crate::HostLimits::command_connections`]), so
-    /// neither takes one from the other. Where each of them is taken the daemon says so at once, and this call asks again
-    /// until `wait` has passed since it began. The wait stands here and not in the daemon, where it would hold one of the
-    /// slots in which every client signs in.
+    /// neither takes one from the other. Where each of them is taken the daemon says so at once
+    /// ([`ClientError::is_daemon_full`]), and the caller waits for its turn and asks again: a wait in the daemon would
+    /// hold one of the slots in which every client signs in.
     pub async fn connect_command(
         path: impl AsRef<Path>,
-        accept: impl Fn(&ConnectionInfo) -> bool + Send + Sync,
-        wait: Duration,
+        accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
     ) -> Result<Self, ClientError> {
-        let ends = Instant::now() + wait;
-        loop {
-            let connected = Self::connect_as(&path, &accept, Hello::Command).await;
-            let now = Instant::now();
-            match connected {
-                Err(error) if error.is_daemon_full() && now < ends => {
-                    tokio::time::sleep_until(ends.min(now + COMMAND_PAUSE)).await;
-                }
-                connected => return connected,
-            }
-        }
+        Self::connect_as(path, accept, Hello::Command).await
     }
 
     /// Connects as [`Client::connect`] does where `accept` takes the publication that discovery read, and dials
@@ -455,7 +449,7 @@ impl Client {
         // Permit exhaustion surfaces as `handshake_timeout`.
         let permit = timeout_at(deadline, Arc::clone(&DISCOVERY_SLOTS).acquire_owned())
             .await
-            .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
+            .map_err(|_| ClientError::new("handshake_timeout", DISCOVERY_TIMED_OUT))?
             .expect("discovery semaphore is never closed");
         let info = timeout_at(
             deadline,
@@ -465,7 +459,7 @@ impl Client {
             }),
         )
         .await
-        .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
+        .map_err(|_| ClientError::new("handshake_timeout", DISCOVERY_TIMED_OUT))?
         .map_err(|_| ClientError::new("discovery_failed", "secure discovery failed"))?
         .map_err(|error| {
             use crate::connection_file::ConnectionFileError as E;

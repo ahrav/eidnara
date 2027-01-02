@@ -1383,7 +1383,7 @@ async fn take_each_place_of_a_command(root: &Path) -> Vec<host_runtime::Client> 
     let mut commands = Vec::new();
     for _ in 0..host_runtime::HostLimits::default().command_connections {
         let path = publication_at(root);
-        let command = host_runtime::Client::connect_command(path, |_| true, Duration::ZERO).await;
+        let command = host_runtime::Client::connect_command(path, |_| true).await;
         commands.push(command.expect("a place of a command"));
     }
     commands
@@ -1453,8 +1453,8 @@ async fn start_says_that_each_connection_is_taken_and_restart_gets_through_until
 
 /// A `start` whose own daemon has no connection left by the time that it asks leaves that daemon to those who took
 /// them and answers `started`: the daemon said so behind a proof that holds. A gate holds the command between the spawn
-/// and its first connect, while a client takes each connection. Where its selection cannot be stored either, it ends
-/// what it started, which it can ask for nothing. A wait that reads a full daemon as one that has not published ends it
+/// and its first connect, while a client takes each connection. Where its selection cannot be stored either, and a
+/// command finds no place either, it ends what it started, which it can ask for nothing. A wait that reads a full daemon as one that has not published ends it
 /// at its deadline, under every session that it serves.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1499,6 +1499,10 @@ async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahea
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let clients = take_each_connection(&data).await;
+        let commands = match selection_fails {
+            true => take_each_place_of_a_command(&data).await,
+            false => Vec::new(),
+        };
         drop(held);
         let (code, result) = answer_of(start);
         let (exit, state, reason) = expected;
@@ -1514,7 +1518,7 @@ async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahea
                 });
             }
         }
-        drop(clients);
+        drop((clients, commands));
     }
 }
 

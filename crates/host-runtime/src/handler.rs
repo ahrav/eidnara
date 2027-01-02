@@ -860,13 +860,6 @@ pub trait HostHandler: Send + Sync + 'static {
         None
     }
 
-    /// Whether a connection whose hello says that an operator's command on one workspace connects may open a route at
-    /// `target` as `identity`. The host asks this ahead of the bind, and refuses such a connection each other request of
-    /// its own but `host.status` and `host.shutdown`. The default opens none.
-    fn opens_for_command(&self, _target: &RouteTarget, _identity: &RouteIdentity) -> bool {
-        false
-    }
-
     fn bind(
         &self,
         route: RouteHandle,

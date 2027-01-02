@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use host_runtime::{Client, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
+use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use support::TestHost;
 
 const ROLE_ENV: &str = "EIDNARA_SHM_FAILURE_ROLE";
@@ -334,15 +334,15 @@ async fn a_client_of_the_hosts_own_process_has_a_place_beside_all_others() {
     host.shutdown_gracefully().await;
 }
 
-/// Opens a route of `root` on `client`.
-async fn route_of(client: &Client, root: &str) -> Result<(), String> {
+/// Opens a route of `root` on `client`, as a command-line client does.
+async fn route_of(client: &Client, root: &str) -> Result<ClientRoute, String> {
     let target = RouteTarget {
         module_id: support::LINKED_MODULE_ID.to_owned(),
         kind: TargetKind::ToolProvider,
     };
     let identity = RouteIdentity {
         project_root: PathBuf::from(root),
-        harness: "failure-mode".to_owned(),
+        harness: "cli".to_owned(),
         session: "of a holder".to_owned(),
         principal: None,
         consumer_module_id: None,
@@ -353,13 +353,31 @@ async fn route_of(client: &Client, root: &str) -> Result<(), String> {
         provider_addresses: Default::default(),
     };
     let opened = client.open_route(target, identity).await;
-    opened.map(drop).map_err(|error| error.code().to_owned())
+    opened.map_err(|error| error.code().to_owned())
 }
 
-/// Two of four connections are the most that one holder has. A third of its own is told so at its first route, and the
-/// host closes it, so that it takes no place of the others: another holder gets its two. A connection counts for the first
-/// holder that a route of it names, whatever it opens behind that. An operator's command for the same holder counts for
-/// none. One that waits gets the place that another of its holder gives back.
+/// What the host answers a route of a holder that has as many connections as one may have.
+const HOLDER_FULL: &str = "host.connections_full";
+
+/// Waits until a route of `root` opens on a connection of its own, as where another one has just ended.
+async fn next_of(path: &Path, root: &str) -> Client {
+    let begun = Instant::now();
+    loop {
+        let client = Client::connect(path).await.expect("a place among all");
+        match route_of(&client, root).await {
+            Ok(_) => return client,
+            Err(code) => assert_eq!(code, HOLDER_FULL),
+        }
+        client.close().await.expect("the refused one closes");
+        assert!(begun.elapsed() < BUDGET, "no place of {root} came back");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// Two of four connections are the most that one holder has. A third of its own is told so at its first route, opens no
+/// other one behind that, and is closed by the host, so that it takes no place of the others: another holder gets its two.
+/// A connection counts for the holder of the first route that stands on it, whatever it opens beside that one, and still
+/// does once it has closed them all. An operator's command for the same holder counts for none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn one_holder_has_half_of_the_connections() {
     let _serial = serial_failure_test().await;
@@ -368,52 +386,97 @@ async fn one_holder_has_half_of_the_connections() {
         config.limits.command_connections = 1;
     })
     .await;
-    let client = async || {
-        let client = Client::connect(host.publication_path()).await;
-        client.expect("a place among all")
-    };
-    let (first, second) = (client().await, client().await);
-    for held in [&first, &second] {
-        assert_eq!(route_of(held, "/one").await, Ok(()));
-        assert_eq!(route_of(held, "/two").await, Ok(()));
-    }
-    let operators = command(&host.publication_path(), Duration::ZERO).await;
-    let operators = operators.expect("the place of a command");
-    assert_eq!(route_of(&operators, "/one").await, Ok(()));
-    let third = client().await;
-    let full = Err("host.connections_full".to_owned());
-    assert_eq!(route_of(&third, "/one").await, full);
+    let path = host.publication_path();
+    let (first, second) = (next_of(&path, "/one").await, next_of(&path, "/one").await);
+    let beside = route_of(&first, "/two").await.expect("a route beside it");
+    first.close_route(beside).await.expect("it closes");
+    let operators = command(&path).await.expect("the place of a command");
+    route_of(&operators, "/one").await.expect("no client's");
+    let third = Client::connect(&path).await.expect("a place among all");
+    let asked = tokio::join!(route_of(&third, "/one"), route_of(&third, "/two"));
+    assert_eq!(asked.0.expect_err("the third of two"), HOLDER_FULL);
+    assert_eq!(asked.1.expect_err("behind a refusal"), HOLDER_FULL);
     let closed = Instant::now();
     while third.is_live() {
         assert!(closed.elapsed() < BUDGET, "the host keeps the connection");
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    let others = [client().await, client().await];
-    for other in &others {
-        assert_eq!(route_of(other, "/two").await, Ok(()));
-    }
-    let [other, last] = others;
-    other.close().await.unwrap();
-    let next = client().await;
-    let (opened, ()) = tokio::join!(route_of(&next, "/one"), async {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        second.close().await.unwrap();
-    });
-    assert_eq!(opened, Ok(()));
-    for client in [first, next, last, third, operators] {
+    let others = (next_of(&path, "/two").await, next_of(&path, "/two").await);
+    others.0.close().await.unwrap();
+    let last = Client::connect(&path).await.expect("a place among all");
+    assert_eq!(route_of(&last, "/one").await.unwrap_err(), HOLDER_FULL);
+    second.close().await.unwrap();
+    let next = next_of(&path, "/one").await;
+    for client in [first, next, others.1, last, third, operators] {
         let _ = client.close().await;
     }
     host.shutdown_gracefully().await;
 }
 
-/// Connects as an operator's command, which asks again for `wait` where its place is taken.
-async fn command(path: &Path, wait: Duration) -> Result<Client, host_runtime::ClientError> {
-    Client::connect_command(path, |_| true, wait).await
+/// A connection whose routes have all closed counts for the holder that it had, and the first route that it opens behind that
+/// decides anew: a look at a folder ahead of the project that holds it does not settle whose the connection is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connection_without_a_route_counts_until_its_next_one_decides() {
+    let _serial = serial_failure_test().await;
+    let host = TestHost::start_with(|config| config.limits.max_connections = 3).await;
+    let path = host.publication_path();
+    let is_taken = async |root: &str| {
+        let other = Client::connect(&path).await.expect("a place among all");
+        let opened = route_of(&other, root).await;
+        other.close().await.expect("it closes");
+        opened.is_err_and(|code| code == HOLDER_FULL)
+    };
+    let client = Client::connect(&path).await.expect("a place among all");
+    let folder = route_of(&client, "/one/folder").await.expect("its route");
+    client.close_route(folder).await.expect("it closes");
+    let begun = Instant::now();
+    while host.handler.route_gones().is_empty() {
+        assert!(begun.elapsed() < BUDGET, "the route stays");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(is_taken("/one/folder").await, "the connection still counts");
+    route_of(&client, "/one").await.expect("the next route");
+    assert!(is_taken("/one").await, "it counts for the next holder");
+    assert!(!is_taken("/one/folder").await, "and for the first no more");
+    client.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+/// Connects as an operator's command, once.
+async fn command(path: &Path) -> Result<Client, host_runtime::ClientError> {
+    Client::connect_command(path, |_| true).await
+}
+
+/// Connects as an operator's command as soon as a place that another one gave back is free.
+async fn next_command(path: &Path) -> Client {
+    let begun = Instant::now();
+    loop {
+        match command(path).await {
+            Ok(client) => return client,
+            Err(error) => assert!(begun.elapsed() < BUDGET, "no place came back: {error}"),
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// How long the host of `path` takes to tell a command that it is full: the least of three asks, so that one stall of this
+/// process does not count for the host.
+async fn told_full_in(path: &Path) -> Duration {
+    let mut least = Duration::MAX;
+    for _ in 0..3 {
+        let begun = Instant::now();
+        let refused = command(path)
+            .await
+            .expect_err("each place of a command is taken");
+        assert!(refused.is_daemon_full(), "{refused}");
+        least = least.min(begun.elapsed());
+    }
+    least
 }
 
 /// An operator's command has a place where the one of the clients is taken, and takes none of theirs where its own is
 /// taken. No client gets its place. One that finds it taken is told so at once, where a client would wait for 1.9
-/// seconds in the host; it asks again for as long as it may, and gets the place when the other command ends.
+/// seconds in the host, and the next one gets it once the first has ended.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_has_a_place_beside_all_clients_and_takes_none_of_theirs() {
     let _serial = serial_failure_test().await;
@@ -425,30 +488,44 @@ async fn a_command_has_a_place_beside_all_clients_and_takes_none_of_theirs() {
     })
     .await;
     let path = host.publication_path();
-    let first = command(&path, Duration::ZERO).await.expect("its own place");
-    let begun = Instant::now();
-    let refused = command(&path, Duration::ZERO).await.expect_err("taken");
-    assert!(refused.is_daemon_full(), "{refused}");
-    assert!(begun.elapsed() < wait / 2, "{:?}", begun.elapsed());
+    let first = command(&path).await.expect("its own place");
+    let told = told_full_in(&path).await;
+    assert!(told < wait / 2, "{told:?}");
     let client = Client::connect(&path).await.expect("the client's place");
-
-    let begun = Instant::now();
-    let asked = Duration::from_millis(300);
-    let refused = command(&path, asked).await.expect_err("taken still");
-    assert!(refused.is_daemon_full(), "{refused}");
-    assert!(begun.elapsed() >= asked, "{:?}", begun.elapsed());
-    let next = {
-        let path = path.clone();
-        tokio::spawn(async move { command(&path, BUDGET).await })
-    };
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!next.is_finished(), "the next command waits");
     first.close().await.unwrap();
-    let next = next.await.unwrap().expect("the place of the first");
-    next.close().await.unwrap();
+    next_command(&path).await.close().await.unwrap();
     let refused = Client::connect(&path).await.expect_err("it is kept");
     assert!(refused.is_daemon_full(), "{refused}");
     client.close().await.unwrap();
+    host.shutdown_gracefully().await;
+}
+
+/// A command that is gone and whose process still holds its rings keeps their memory and no permit. The next command is
+/// told at once all the same, and gets the place once they are let go of.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_command_does_not_wait_in_the_host_for_the_rings_of_one_that_is_gone() {
+    let _serial = serial_failure_test().await;
+    let wait = Duration::from_millis(1_900);
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 1;
+        config.limits.command_connections = 1;
+        config.timing.place_wait = wait;
+    })
+    .await;
+    let said = serde_json::json!({"role": "client", "command": true});
+    let gone = support::raw_client::RawClient::connect_setup_only_saying(&host.info, said).await;
+    let mut setup = gone.expect("the proof exchange").into_stream();
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let rings = host_runtime::setup_socket::activate_client(&mut setup, deadline).await;
+    let rings = rings.expect("the grant");
+    drop(setup);
+    // Long enough for the host to see the close, which gives the permit back.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let path = host.publication_path();
+    let told = told_full_in(&path).await;
+    assert!(told < wait / 2, "{told:?}");
+    drop(rings);
+    next_command(&path).await.close().await.unwrap();
     host.shutdown_gracefully().await;
 }
 
@@ -462,7 +539,7 @@ async fn a_host_that_keeps_no_place_for_commands_counts_one_among_its_clients() 
     })
     .await;
     let path = host.publication_path();
-    let only = command(&path, Duration::ZERO).await.expect("the one place");
+    let only = command(&path).await.expect("the one place");
     let refused = Client::connect(&path).await.expect_err("it is taken");
     assert!(refused.is_daemon_full(), "{refused}");
     only.close().await.unwrap();
@@ -629,12 +706,9 @@ async fn thirty_two_connections_serve_side_by_side_and_one_more_is_refused() {
     }
     let mut commands = Vec::new();
     for index in 0..2 {
-        let connected = command(&host.publication, Duration::ZERO).await;
+        let connected = command(&host.publication).await;
         let connected = connected.unwrap_or_else(|error| panic!("command {index}: {error}"));
-        let route = echo_route(&connected, &format!("command-{index}")).await;
-        let body = support::mode_body(serde_json::json!({"mode": "echo", "command": index}));
-        let answer = connected.request(route, body.clone(), RequestOptions::default());
-        assert_eq!(answer.await.expect("a command is served").body, body);
+        connected.host_status().await.expect("a command is served");
         commands.push(connected);
     }
     let refused = Client::connect(&host.publication)
@@ -652,7 +726,7 @@ async fn thirty_two_connections_serve_side_by_side_and_one_more_is_refused() {
             .unwrap_or_else(|error| panic!("request {index}: {error}"));
         assert_eq!(response.body, body, "connection {index}");
     }
-    let third = command(&host.publication, Duration::ZERO).await;
+    let third = command(&host.publication).await;
     assert!(third.expect_err("both are taken").is_daemon_full());
     for command in commands {
         command.close().await.unwrap();

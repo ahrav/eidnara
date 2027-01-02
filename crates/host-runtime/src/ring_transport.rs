@@ -210,6 +210,8 @@ pub struct RingTransport {
 }
 
 pub(crate) struct PreparedRing {
+    /// The memory of the two rings, which is counted until this no longer upgrades.
+    pub(crate) seat: crate::places::Seat,
     pub(crate) descriptor: serde_json::Value,
     pub(crate) descriptors: [OwnedFd; RING_DESCRIPTOR_COUNT],
     pub(crate) sender: crate::frame_channel::FrameSender,
@@ -690,6 +692,7 @@ impl RingTransport {
         // last owned lease of either direction, or moves to quarantine.
         let (worker_admission, backing_admission) = admission.split();
         let backing_admission = Arc::new(backing_admission);
+        let seat = Arc::downgrade(&backing_admission);
         let root = CancellationToken::new();
         let read_cancel = root.child_token();
         let budget_wait = held
@@ -861,6 +864,7 @@ impl RingTransport {
             let _ = done_rx.await;
         });
         Ok(PreparedRing {
+            seat,
             descriptor,
             descriptors,
             sender,
@@ -4603,6 +4607,7 @@ mod tests {
     async fn cancellation_reports_after_one_ring_depth_under_sustained_inbound() {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
         let PreparedRing {
+            seat: _,
             descriptor,
             descriptors,
             sender,
@@ -5314,8 +5319,8 @@ mod tests {
         assert!(StdInstant::now() >= room_by, "and not ahead of it");
     }
 
-    /// Rejects one room for two kinds: a client would take that of the host's own process or of an operator's command, behind connections that have
-    /// ended and whose peers still hold their rings.
+    /// Rejects one room for two kinds: a client would take that of the host's own process or of an operator's command,
+    /// behind connections that have ended and whose peers still hold their rings.
     #[tokio::test]
     async fn no_other_client_takes_the_room_of_the_hosts_own_process() {
         let transport = RingTransport::for_host(1, 1, 1).expect("three fit");
@@ -6708,6 +6713,7 @@ mod tests {
         let transport = RingTransport::for_ring_profile(per_connection_limits());
         // The outbound sender keeps the endpoint thread, and with it both backings, alive.
         let PreparedRing {
+            seat: _,
             descriptor,
             descriptors,
             sender,

@@ -123,6 +123,8 @@ pub enum Terminal {
 /// `MAX_TERMINAL_CODE_LEN` and `MAX_TERMINAL_MESSAGE_LEN` bound diagnostics held across egress waits without budget charge.
 const MAX_TERMINAL_CODE_LEN: usize = 128;
 const MAX_TERMINAL_MESSAGE_LEN: usize = 4096;
+/// How long a client has to read that its holder's connections are all taken and to close, ahead of the host.
+const REFUSED_CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn bounded_terminal_error(code: String, message: String, retry_after_ms: Option<u64>) -> Terminal {
     if code.len() > MAX_TERMINAL_CODE_LEN || message.len() > MAX_TERMINAL_MESSAGE_LEN {
@@ -1402,7 +1404,8 @@ pub async fn open_route<H: HostHandler>(
     };
 
     let handler = Arc::clone(&shared.handler);
-    let place = generation.place.clone();
+    let alone = shared.registry.stands_alone(generation.id, handle);
+    let place = generation.place.of_route(alone);
     let bind_deadline = shared.timing.lifecycle_callback_deadline;
     let bind_watchdog = Arc::clone(&shared);
     let bind_task = shared.spawn_lifecycle(async move {
@@ -1495,11 +1498,14 @@ pub async fn open_route<H: HostHandler>(
                 &message,
             )
             .await;
-            // Left open, the connection would keep a place of the other holders. Its client has the time of a wait for a
-            // place to read the answer and to close.
-            if code == crate::control::CODE_CONNECTIONS_FULL {
-                let _ = timeout(shared.timing.place_wait, generation.read_cancel.cancelled()).await;
-                generation.read_cancel.cancel();
+            // Left open, the connection would keep a place of the other holders. The stop of the host ends its reader too,
+            // and has its own order for what is still to be sent.
+            if generation.place.is_refused() {
+                let closed = generation.read_cancel.cancelled();
+                if timeout(REFUSED_CLOSE_GRACE, closed).await.is_err() {
+                    generation.token.cancel();
+                    generation.read_cancel.cancel();
+                }
             }
         }
     }

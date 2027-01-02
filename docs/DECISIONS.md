@@ -1238,7 +1238,7 @@ repository.
   it is closed: 62 seconds in place of 30, two for each of sixteen others, the daemon's own among them, and the 30 that a
   frame's own peer has. Behind fifteen stalled terminals a healthy one could reach the 30 seconds and lose its
   connection. One shared budget does grow with the number of connections, the one in which errors and other short final
-  answers are encoded: from 8,136,320 to 27,663,488 bytes. It is a limit, and no memory is taken for it at the start.
+  answers are encoded: from 8,136,320 to 30,918,016 bytes. It is a limit, and no memory is taken for it at the start.
 - Not raised at all: the daemon takes sixteen passes at a time, four that run and twelve that wait, and refuses the next
   one at once. It writes the use records of four passes at a time, and the named files of four. A fifth writer drops its
   record, and no request waits for either.
@@ -1262,13 +1262,18 @@ repository.
   memory, since sixteen terminals of one workspace had each `workspace` command on every other one refused. The ceiling
   was 3,136 MiB until then. Two and not one: a delete can wait 25 seconds on a reader and an import runs for as long as
   its file has lines, and with one place another workspace's command would wait behind it, which on a daemon with free
-  connections it did not before. A command takes none of the sixteen, so no number of them shuts a terminal out, and it
-  waits for its turn in its own process: 32 commands that waited in the host would hold each slot in which a terminal
-  signs in. In a debug build fifteen lines at once take 0.4 seconds, in place of 0.03 to 0.09 at a daemon with free ones.
-  A connection that says it is a command has no session's route and three methods, so the member is no way around the
-  sixteen for anything else. It is out of the sum by which an answer waits for its bytes, which stays at 62 seconds. Not
-  cured: a command that is stopped with Ctrl-Z keeps its place, since the daemon pings no client and a stopped process
-  keeps the memory of its rings anyway, and `stop`, `restart` and `status` still need one of the sixteen.
+  connections it did not before. A command takes none of the sixteen, and it waits for its turn in its own process: 32
+  commands that waited in the host would hold each slot in which a terminal signs in. Each ask of a waiting one takes
+  such a slot for its sign-in all the same, so it asks the more seldom the longer it waits. In a debug build 3 of 1,000
+  connects of a client failed beside 400 commands that each asked every 50 ms, and none of 1,000 beside 400 or beside
+  1,000 since; no bound rules a burst out. Fifteen lines at once take 0.4 seconds there, in place of 0.03 to 0.09 at a
+  daemon with free connections. A connection that says it is a command opens no harness's route and has an operator's
+  methods alone, so the member is no way around the sixteen for a session. It is out of the sum by which an answer waits
+  for its bytes, which stays at 62 seconds. Not cured: a third command behind two that run for more than a minute is
+  refused, also where terminals leave places free (an import of 400 memories takes two seconds in a debug build, so
+  that takes two files of many thousands, or two stopped commands); a command that is stopped with Ctrl-Z keeps
+  its place, since the daemon pings no client and a stopped process keeps the memory of its rings anyway; and `stop`,
+  `restart` and `status` still need one of the sixteen.
 - Open files: a connection holds fourteen descriptors in the daemon and twenty while it is set up, so sixteen take up to
   320. At its start the daemon raises its own soft limit to the 864 that it needs with everything else, as far as the
   hard limit lets it. Where that is too low it still admits sixteen, and its log and `eidnara doctor` give both numbers.
@@ -1286,7 +1291,7 @@ repository.
   `the_daemons_runs_share_one_connection_beside_all_those_of_its_clients` there, the three tests in
   `crates/daemon/src/history_summarizer_producer/host_tests.rs`, and
   `no_other_client_takes_the_room_of_the_hosts_own_process` in `crates/host-runtime/src/ring_transport.rs`. For an
-  operator's commands, the three tests in `crates/daemon/tests/workspace_lifecycle/full.rs`,
+  operator's commands, the tests in `crates/daemon/tests/workspace_lifecycle/full.rs`,
   `a_command_has_a_place_beside_all_clients_and_takes_none_of_theirs` in
   `crates/host-runtime/tests/shm_failure_modes.rs`, and V58 and V59 in
   `crates/host-runtime/tests/protocol_vectors.rs`.

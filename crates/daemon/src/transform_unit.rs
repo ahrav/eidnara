@@ -34,6 +34,11 @@ pub(crate) trait UnitRunner: Send + Sync {
 
     /// The request's cancellation, for a unit to read at its head before it does any work.
     fn cancel_signal(&self) -> CancelSignal;
+
+    /// Whether an operator's command sent the request, by the hello of its connection.
+    fn is_command(&self) -> bool {
+        false
+    }
 }
 
 impl UnitRunner for RequestCtx {
@@ -47,6 +52,10 @@ impl UnitRunner for RequestCtx {
 
     fn cancel_signal(&self) -> CancelSignal {
         RequestCtx::cancel_signal(self)
+    }
+
+    fn is_command(&self) -> bool {
+        RequestCtx::is_command(self)
     }
 }
 

@@ -163,8 +163,8 @@
 //! attempt that started inside the window and is given a connection goes on to the route's open, also where it
 //! ends behind the window. An operator's act, as [`MemoryOrder`] is, and [`SeedLine::seed`] take none of those
 //! connections: the daemon keeps places for such commands, and one that finds them taken waits up to a minute for its
-//! turn. [`SeedLine::seed`] makes one such connect: one that fails before the publication it read
-//! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
+//! turn. [`SeedLine::seed`] reads the publication anew for each connect: one that fails ahead of its dial, where the
+//! discovery fails or the publication names another setup socket, is rejected with
 //! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
 //!
 //! # Identity
@@ -317,7 +317,9 @@ pub struct GatewayConfig {
     home: Option<PathBuf>,
     data_root: Option<String>,
     /// What an operator's command calls where it waits for a place at the daemon for longer than a moment.
-    told_of_a_wait: fn(),
+    told_of_a_wait: fn(bool),
+    /// How long such a command waits before it calls that, and how long in all.
+    command_waits: [std::time::Duration; 2],
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
     #[cfg(feature = "test-support")]
@@ -345,7 +347,8 @@ impl GatewayConfig {
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
             data_root: None,
-            told_of_a_wait: || (),
+            told_of_a_wait: |_| (),
+            command_waits: route::COMMAND_WAITS,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
@@ -360,11 +363,20 @@ impl GatewayConfig {
         Self { data_root, ..self }
     }
 
-    /// The same configuration with `tell`, which an operator's command calls once where it has waited two seconds for a
-    /// place at the daemon and waits on, for up to a minute in all.
-    pub fn with_told_of_a_wait(self, tell: fn()) -> Self {
+    /// The same configuration with `tell`, which an operator's command calls with `true` where it has waited two seconds
+    /// for a place at the daemon and waits on, for up to a minute in all, and then with `false` as that wait ends.
+    pub fn with_told_of_a_wait(self, tell: fn(bool)) -> Self {
         Self {
             told_of_a_wait: tell,
+            ..self
+        }
+    }
+
+    /// The same configuration with `waits` in place of the two seconds and the minute, so that a test sees the end of them.
+    #[cfg(feature = "test-support")]
+    pub fn with_command_waits(self, waits: [std::time::Duration; 2]) -> Self {
+        Self {
+            command_waits: waits,
             ..self
         }
     }
