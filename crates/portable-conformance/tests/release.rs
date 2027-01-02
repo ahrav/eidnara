@@ -1,16 +1,20 @@
-//! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout it stands in, and
+//! CF2: the manifest of the contract's release, `release/contract-release.json`, against the checkout the run stands in, and
 //! its pinned build against the suite, against the versions and the program that the manifest names, and against what the
 //! contract says of its connections and of a data root it refuses. Nothing is rebuilt.
 
+use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use portable_conformance::{ScriptedProvider, fixtures_dir, run_dir};
+use portable_conformance::{ScriptedProvider, run_dir};
 use portable_contract::CONTRACT_VERSION;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const MANIFEST: &str = "release/contract-release.json";
+const PACKAGE: &str = "crates/portable-conformance";
 const HOST_REVISION: &str = "release-check";
 
 /// The SHA-256 of the pinned build's own `eidnara-host`, as this line prints it at the repository's root:
@@ -18,9 +22,21 @@ const HOST_REVISION: &str = "release-check";
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 const PROGRAM: &str = "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0";
 
+/// The root of the checkout that the run stands in, the nearest directory from the working one up that holds this crate,
+/// which the run names once on its standard error, a passing one too. Cargo runs a test in its package's directory, and
+/// it takes one that another checkout compiled for fresh, so a path fixed at the build can name that other checkout.
 fn repository() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::fs::canonicalize(root).expect("the repository's root")
+    static NAMED: Once = Once::new();
+    let from = std::env::current_dir().expect("the working directory");
+    let holds = |root: &&Path| root.join(PACKAGE).join("Cargo.toml").is_file();
+    let root = from.ancestors().find(holds).unwrap_or_else(|| {
+        let from = from.display();
+        panic!("{from} stands in no checkout of the release: run the check in one")
+    });
+    let root = root.canonicalize().expect("the repository's root");
+    let named = format!("the release check reads the checkout {}\n", root.display());
+    NAMED.call_once(|| drop(std::io::stderr().write_all(named.as_bytes())));
+    root
 }
 
 fn manifest(root: &Path) -> Value {
@@ -49,9 +65,14 @@ impl Scratch {
     }
 }
 
+/// Removes the directory, but where a daemon may still run on the data root in it, which the tests of the pinned build lay
+/// at one of these two places: there a provider's drop leaves its own directory, and names both on standard error.
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let left = |data: &str| self.0.join(data).join("portable-conformance").try_exists();
+        if !["", "p/d"].iter().any(|data| left(data).unwrap_or(true)) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }
 
@@ -173,19 +194,82 @@ fn faults(root: &Path) -> Vec<String> {
 fn the_release_manifest_names_what_the_checkout_holds() {
     let root = repository();
     assert_eq!(faults(&root), Vec::<String>::new());
-    let own = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let own = root.join(PACKAGE);
     let manifest = manifest(&root);
     for (name, path) in [
         ("contract", root.join("docs/portable-contract.md")),
-        ("fixtures", fixtures_dir()),
+        ("fixtures", own.join("fixtures")),
         ("reference_client", own.join("examples/reference_client.rs")),
-        ("conformance_tests", own.to_owned()),
+        ("conformance_tests", own),
     ] {
         let path = path.canonicalize().map_err(|cause| cause.to_string());
         assert_eq!(part(&root, &manifest[name]), path, "{name}");
     }
     let install = "README.md#the-contract-releases-pinned-build";
     assert_eq!(manifest["install"], install);
+}
+
+/// A copy at `root` of what the manifest names, whose build file holds `build` and has its sum in the manifest.
+fn plant(root: &Path, build: &[u8]) {
+    let from = repository();
+    let mut manifest = manifest(&from);
+    manifest["build"]["sha256"] = json!(format!("{:x}", Sha256::digest(build)));
+    let own = Path::new(PACKAGE);
+    let mut files = vec!["README.md".into(), "docs/portable-contract.md".into()];
+    files.extend(["Cargo.toml", "examples/reference_client.rs"].map(|file| own.join(file)));
+    let cases = std::fs::read_dir(from.join(own).join("fixtures")).expect("the case files");
+    files.extend(cases.map(|case| own.join("fixtures").join(case.expect("a file").file_name())));
+    for file in files {
+        let copy = root.join(&file);
+        std::fs::create_dir_all(copy.parent().expect("a directory")).expect("a directory");
+        std::fs::copy(from.join(&file), copy).expect("a file's copy");
+    }
+    std::fs::create_dir(root.join("release")).expect("a directory");
+    std::fs::write(root.join(MANIFEST), manifest.to_string()).expect("the manifest");
+    std::fs::write(build_file(root), build).expect("the build file");
+}
+
+/// The build file of the planted checkout at `root`.
+fn build_file(root: &Path) -> PathBuf {
+    root.join(manifest(root)["build"]["path"].as_str().expect("a path"))
+}
+
+/// Whether the tests of this file that `named` names pass where they run in `directory`, and what they say.
+fn checked(directory: &Path, named: &str, scratch: &Scratch) -> (bool, String) {
+    let mut run = Command::new(std::env::current_exe().expect("this program"));
+    run.arg(named).current_dir(directory);
+    let ran = run.env("TMPDIR", &scratch.0).output();
+    let ran = ran.expect("the check runs");
+    let said = [ran.stdout, ran.stderr].concat();
+    let said = String::from_utf8_lossy(&said).into_owned();
+    (ran.status.success(), said)
+}
+
+/// The check judges the checkout that it is run in and names it, sound or not, also inside another checkout, and fails
+/// outside of each. Rejects a root fixed at the build, as it was, which says `ok` of the copy whose build file has another
+/// sum; one that falls back to it in no checkout; the outermost checkout; and an answer that names none.
+#[test]
+fn the_check_reads_the_checkout_that_it_is_run_in_and_names_it() {
+    let check = "the_release_manifest_names_what_the_checkout_holds";
+    let scratch = Scratch::new("run");
+    let outer = scratch.0.canonicalize().expect("the scratch directory");
+    let root = outer.join("inner");
+    for root in [&outer, &root] {
+        plant(root, b"MFRGG");
+    }
+    let named = format!("reads the checkout {}\n", root.display());
+    let (passed, said) = checked(&root.join(PACKAGE), check, &scratch);
+    assert!(passed && said.contains(&named), "{said}");
+    std::fs::write(build_file(&root), b"MFRGH").expect("a changed byte");
+    let (passed, said) = checked(&root.join(PACKAGE), check, &scratch);
+    let fault = "build has another SHA-256";
+    assert!(
+        !passed && said.contains(fault) && said.contains(&named),
+        "{said}"
+    );
+    let nowhere = outer.ancestors().last().expect("the root directory");
+    let (passed, said) = checked(nowhere, check, &scratch);
+    assert!(!passed && said.contains("stands in no checkout"), "{said}");
 }
 
 /// Each planted fault of a manifest over a small checkout is named, and the checkout without one has none.
@@ -199,7 +283,8 @@ fn a_manifest_with_one_fault_fails_the_check() {
         std::fs::create_dir_all(root.join(directory)).expect("a directory");
     }
     let root = root.canonicalize().expect("the checkout's real path");
-    for case in std::fs::read_dir(fixtures_dir()).expect("the case files") {
+    let cases = repository().join(PACKAGE).join("fixtures");
+    for case in std::fs::read_dir(cases).expect("the case files") {
         let case = case.expect("a case file");
         let copy = root.join("fixtures").join(case.file_name());
         std::fs::copy(case.path(), copy).expect("a case file's copy");
@@ -380,6 +465,27 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     assert_eq!(report.build, manifest["build"]["sha256"]);
     assert_eq!(report.program.as_deref(), Some(PROGRAM));
     assert_eq!(json!(report.program), manifest["build"]["program_sha256"]);
+}
+
+/// Where no `stop` of the run ends the daemon, each test of the pinned build fails and leaves its data root, which the
+/// answer names. The planted build's launcher fails each command, so a start can have left a daemon and no stop ends it.
+/// Rejects a drop that removes the data root under that daemon, as it was, and one that knows one of the two places.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_whose_daemon_did_not_stop_stays_and_is_named() {
+    let scratch = Scratch::new("stop");
+    let pack = "mkdir -p build/payload/bin && cd build && echo {} > payload-manifest.json && cd payload/bin && \
+                printf '#!/bin/sh\nexit 1\n' > eidnara-host && chmod 700 eidnara-host && cd ../../.. && \
+                tar -cJ build | base32";
+    let mut packed = Command::new("sh");
+    let packed = packed.args(["-c", pack]).current_dir(&scratch.0).output();
+    let root = scratch.0.join("checkout");
+    plant(&root, &packed.expect("a build file").stdout);
+    let (passed, said) = checked(&root.join(PACKAGE), "the_pinned_build_", &scratch);
+    let named = said.split("the daemon under ").skip(1);
+    let named = named.map(|root| root.split(" may still run").next().unwrap_or_default());
+    let stand: Vec<bool> = named.map(|root| Path::new(root).is_dir()).collect();
+    assert!(!passed && stand == [true; 2], "{stand:?} {said}");
 }
 
 /// The members of the manifest's `build` that differ from the build itself, a line for each with its right value:
