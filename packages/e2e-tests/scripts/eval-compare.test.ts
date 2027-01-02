@@ -23,7 +23,13 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { CommandArm } from "../src/ab-eval/command-arm";
-import { type ArmReport, armPlace, type Comparison, type RecordHead } from "../src/ab-eval/compare";
+import {
+    type ArmReport,
+    armPlace,
+    type Comparison,
+    type RecordHead,
+    type RunStated,
+} from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
     inventedArguments,
@@ -62,6 +68,10 @@ describe("eval:compare", () => {
     let asked = 0;
     let built = 0;
     let scorers = 0;
+    /** What the planted record of a case says of its one probe where that is no `same`, by the case's number. */
+    let reported: Record<number, object> = {};
+    /** The pauses ahead of a task, which the tests do not wait for. */
+    let pauses = 0;
     const heard: string[] = [];
     const spies: { mockRestore(): void }[] = [];
 
@@ -78,8 +88,7 @@ describe("eval:compare", () => {
             const daemon = env.PORTABLE_ISOLATION_DAEMON as string;
             for (const [i, name] of CASES.entries()) {
                 if (!argv.at(-1)?.includes(name)) continue;
-                const isOpen = daemon === "build" && [0, 3].includes(i);
-                const probe = isOpen ? { not_run: "an invented reason" } : "same";
+                const probe = reported[i + 1] ?? "same";
                 const record = { case: i + 1, daemon, probes: { [`${i + 1}.8`]: probe } };
                 writeFileSync(
                     join(records, `case-${i + 1}-${daemon}.json`),
@@ -110,7 +119,11 @@ describe("eval:compare", () => {
             ...change,
         });
     /** The arguments of a run of record. */
-    const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.payload];
+    const ofRecord = () =>
+        ["--kind", "development", "--payload-manifest", given.files.payload].concat(
+            "--cause",
+            "an invented cause",
+        );
     /** The Pi plugin of an earlier release as its build leaves it, of which the command asks for the entry alone. */
     const releasePlugin = () => {
         const plugin = join(root, "release-plugin");
@@ -130,7 +143,15 @@ describe("eval:compare", () => {
         asked = 0;
         built = 0;
         scorers = 0;
+        reported = {};
+        pauses = 0;
         heard.length = 0;
+        const sleep = Bun.sleep.bind(Bun);
+        const pause = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
+            if (ms !== 10_000) return sleep(ms as number);
+            pauses++;
+        });
+        spies.push(pause);
         for (const name of ["log", "error"] as const)
             spies.push(
                 spyOn(console, name).mockImplementation((text) => void heard.push(String(text))),
@@ -186,8 +207,63 @@ describe("eval:compare", () => {
         expect(manifest.fixed.time.value.task_deadline_ms).toBe(120_000);
         expect(manifest.fixed.model.value.harness.identifier).toBe("invented.scripted-model-v1");
         expect("kind" in manifest).toBe(false);
-        // Nothing of the run changes it.
-        expect(readFileSync(join(out, "records/manifest.json"), "utf8")).toBe(atFirstArm);
+        // Nothing of the run changes it but the end of its own start.
+        const { started_at } = manifest;
+        const begun = { started_at, cause: "the first start" };
+        expect(manifest.starts).toEqual([begun]);
+        const behind = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(behind).toEqual({ ...manifest, starts: [{ ...begun, end: "whole" }] });
+    });
+
+    it("names each start of the workflow with its cause and its end, and starts none of record again without a cause", async () => {
+        const startsOf = (run: string) =>
+            JSON.parse(readFileSync(join(run, "records/manifest.json"), "utf8")).starts;
+        const live = async (of: Comparison) => {
+            const { kind, started_at, starts } = of.stated as RunStated;
+            mkdirSync(join(out, "records"), { recursive: true });
+            writeFileSync(join(out, "records/manifest.json"), JSON.stringify({ starts }));
+            of.onManifest?.();
+            return [report("eidnara", { stored: kind === undefined && started_at !== "" })];
+        };
+        const uncaused = ofRecord().slice(0, -2);
+        // The first stores nothing and is thrown away, and nothing but the command's own journal tells of it then.
+        expect(await command(uncaused, { live })).toBe(1);
+        const lacks = "outside-aged-eidnara: Eidnara stored no memory";
+        const [first] = startsOf(out);
+        expect(first).toEqual({
+            started_at: expect.stringMatching(/Z$/),
+            kind: "development",
+            cause: "the first start",
+            end: lacks,
+        });
+        const thrown = out;
+        rmSync(thrown, { recursive: true });
+        out = join(root, "runs/two");
+        [started, heard.length, scorers] = [[], 0, 0];
+        expect(await command(uncaused, { live })).toBe(1);
+        // The journal holds the run's last word of its end: behind the report it lacks its gate object too.
+        const ended = { ...first, end: `${lacks}; the run has no gate object` };
+        expect(heard).toEqual([
+            `eval:compare: a run of record needs \`--cause\`: this workflow was started 1 times before, last at ${first.started_at}, and that start ended so: ${ended.end}. Nothing was started.`,
+        ]);
+        expectUntouched();
+        // One that is stopped from outside leaves no end, and a trial needs no cause.
+        const stop = (of: Start) => {
+            if (of.env?.PORTABLE_ISOLATION_RECORD) throw new Error("an invented stop");
+            return planting(of);
+        };
+        expect(await command([], { live, start: stop })).toBe(1);
+        out = join(root, "runs/three");
+        expect(await command(ofRecord(), { live })).toBe(1);
+        const [one, two, three, ...more] = startsOf(out);
+        expect(more).toEqual([]);
+        expect(one).toEqual(ended);
+        expect(two).toMatchObject({
+            cause: "not stated",
+            end: "no end was written: it was stopped from outside, or it still runs",
+        });
+        expect("kind" in two).toBe(false);
+        expect(three).toMatchObject({ cause: "an invented cause", end: lacks });
     });
 
     it("says that a checkout with a change was not clean, and runs the trial", async () => {
@@ -198,9 +274,17 @@ describe("eval:compare", () => {
         expect(manifest.fixed.permissions.value.sandbox).toBe("off");
     });
 
-    it("runs the isolation target's six case tests on a real build, and the open ones on the fixture daemon", async () => {
-        expect(await command()).toBe(0);
-        const [first, build, fixture, score, report, ...more] = started;
+    it("runs the isolation target's six case tests on a real build and on no other daemon, and ends as not whole where a probe did not run", async () => {
+        reported = {
+            1: { not_run: "it has no model" },
+            5: { not_run: "it has one user" },
+        };
+        expect(await command()).toBe(1);
+        expect(heard).toEqual([
+            'the isolation set is not whole, case-1-build.json: "1.8":{"not_run":"it has no model"}',
+            'the isolation set is not whole, case-5-build.json: "5.8":{"not_run":"it has one user"}',
+        ]);
+        const [first, build, score, report, ...more] = started;
         expect(more).toEqual([]);
         const filter = (names: (string | undefined)[]) =>
             names.map((name) => `test(=${name})`).join(" | ");
@@ -210,11 +294,6 @@ describe("eval:compare", () => {
         expect(build).toEqual({
             argv: [...words.split(" "), filter(CASES)],
             env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "build" },
-        });
-        // The planted records of the real build say of the cases 1 and 4 that a probe did not run.
-        expect(fixture).toEqual({
-            argv: [...words.split(" "), filter([CASES[0], CASES[3]])],
-            env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "fixture" },
         });
         const { labels } = given.files;
         const scores = join(out, "scores.json");
@@ -427,6 +506,9 @@ describe("eval:compare", () => {
             name: "payload_manifest",
             digest: { kind: "present", sha256: digestOf(given.files.payload) },
         });
+        // Each of the four arms, whose one task is asked in the second session, paused once ahead of it.
+        expect(pauses).toBe(4);
+        expect(manifest.fixed.time.value.index_pause_ms).toBe(10_000);
         // Each launch keeps of the run its own arm's root alone.
         const keptOf = (isInRun: boolean) =>
             launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
@@ -465,6 +547,8 @@ describe("eval:compare", () => {
                 const record = join(out, `records/outside-${age}-${means}.jsonl`);
                 const [head] = readJsonl<RecordHead>(record);
                 expect(head?.run?.sandbox).toBe("on");
+                expect(head?.run?.sessions).toMatchObject({ count: 2, paused_ms: 10_000 });
+                expect(head?.run?.sessions.open_ms).toBeGreaterThan(0);
                 expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
                 // A mark for each turn of history and for the task, in the file and in the arm's report.
                 const counts = { cutAttempts: 2, lateEvents: 1 };
@@ -492,6 +576,7 @@ describe("eval:compare", () => {
         stored: null,
         searchAdmission: null,
         fusedSearches: [],
+        sessions: { count: 0, open_ms: 0, paused_ms: 0 },
         workTurns: [],
         marks: [],
         ...change,
@@ -532,7 +617,7 @@ describe("eval:compare", () => {
         expect(await command(ofRecord(), { live, start })).toBe(1);
         expect(heard).toEqual([`outside-aged-none: 1 of 1 probes got no answer; ${reason}`]);
         expect(existsSync(join(out, "report/gate.json"))).toBe(true);
-        expect(readdirSync(join(out, "isolation")).length).toBe(8);
+        expect(readdirSync(join(out, "isolation")).length).toBe(6);
     });
 
     it("hands the driver the route of a payload's manifest, and the sandbox for a run of record alone", async () => {
@@ -561,35 +646,29 @@ describe("eval:compare", () => {
     it("names a run of the isolation target that failed, and writes the report", async () => {
         const start = (of: Start) => planting(of) || (of.argv[0] === "cargo" ? 100 : 0);
         expect(await command([], { start })).toBe(1);
-        expect(heard).toEqual([
-            "the isolation target ended with 100 on build",
-            "the isolation target ended with 100 on fixture",
-        ]);
+        expect(heard).toEqual(["the isolation target ended with 100"]);
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
         // A trial has no gate object, and keeps its records where its report reads them.
-        expect(readdirSync(join(out, "isolation")).length).toBe(8);
+        expect(readdirSync(join(out, "isolation")).length).toBe(6);
     });
 
-    it.each([
-        ["build", 1],
-        ["fixture", 101],
-    ])("leaves no gate object of a run of record whose isolation target failed on %s", async (daemon, status) => {
+    it("leaves no gate object of a run of record whose isolation target failed", async () => {
         const start = (of: Start) => {
             planting(of);
             // The target's records are whole, and the report's step gives an object to a directory that holds them.
             if (of.argv[1] === "compare-report" && existsSync(join(out, "isolation")))
                 writeFileSync(join(out, "report/gate.json"), "{}");
-            return of.env?.PORTABLE_ISOLATION_DAEMON === daemon ? status : 0;
+            return of.env?.PORTABLE_ISOLATION_RECORD ? 101 : 0;
         };
         await withoutNamespaces(root, async () => {
             expect(await command(ofRecord(), { start })).toBe(1);
         });
         expect(heard).toEqual([
-            `the isolation target ended with ${status} on ${daemon}`,
+            "the isolation target ended with 101",
             "the run has no gate object",
         ]);
         expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
-        expect(readdirSync(join(out, "isolation-of-a-failed-target")).length).toBe(8);
+        expect(readdirSync(join(out, "isolation-of-a-failed-target")).length).toBe(6);
         expect(existsSync(join(out, "isolation"))).toBe(false);
     });
 
@@ -611,7 +690,7 @@ describe("eval:compare", () => {
         });
         expect(heard.join("\n")).toContain("an invented stop");
         expect(existsSync(join(out, "isolation"))).toBe(false);
-        expect(readdirSync(join(out, "isolation-unchecked")).length).toBe(8);
+        expect(readdirSync(join(out, "isolation-unchecked")).length).toBe(6);
     });
 
     it("moves the records once where the isolation target failed and the checkout changed", async () => {
@@ -625,13 +704,12 @@ describe("eval:compare", () => {
             expect(await command(ofRecord(), { start })).toBe(1);
         });
         expect(heard).toEqual([
-            "the isolation target ended with 1 on build",
-            "the isolation target ended with 1 on fixture",
+            "the isolation target ended with 1",
             "the checkout changed while the run was made",
             "the run has no gate object",
         ]);
         expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
-        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(8);
+        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(6);
     });
 
     it("runs the older-store test over an earlier release, and names its digest and its failure", async () => {
@@ -749,7 +827,7 @@ describe("eval:compare", () => {
         const { binaries } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
         expect(binaries.filter(({ name }: { name: string }) => name.includes("/"))).toEqual(built);
         expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
-        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(8);
+        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(6);
     });
 
     it("takes the directory of a trial for no change of the checkout that it stands in", async () => {
@@ -780,7 +858,7 @@ describe("eval:compare", () => {
             process.env.PATH = before.PATH;
             delete process.env.PORTABLE_ISOLATION_DAEMON;
         }
-        expect(heard).toEqual(["the isolation target ended with 1 on build"]);
+        expect(heard).toEqual(["the isolation target ended with 1"]);
         expect(readFileSync(said, "utf8")).toBe(`build ${join(out, "isolation")}\n`);
     });
 
@@ -794,7 +872,7 @@ describe("eval:compare", () => {
             planting(of) || (of.argv.at(-1) === join(out, "scores.json") ? 2 : 0);
         expect(await command([], { start })).toBe(2);
         const steps = started.map(({ argv }) => argv[1]).join(" ");
-        expect(steps).toBe("compare-score +1.98 +1.98 compare-score");
+        expect(steps).toBe("compare-score +1.98 compare-score");
         expect(existsSync(join(out, "report"))).toBe(false);
     });
 
@@ -837,6 +915,7 @@ describe("eval:compare", () => {
         let found: unknown;
         const live = async ({ onManifest }: Comparison) => {
             mkdirSync(join(out, "records"), { recursive: true });
+            writeFileSync(join(out, "records/manifest.json"), "{}");
             onManifest?.();
             found = { started: started.length, left: readdirSync(out) };
             return [];
@@ -848,6 +927,7 @@ describe("eval:compare", () => {
     /** A driver whose first arm breaks behind what `then` does. */
     const breaking = (then: () => void) => async (of: Comparison) => {
         mkdirSync(join(out, "records"), { recursive: true });
+        writeFileSync(join(out, "records/manifest.json"), "{}");
         of.onManifest?.();
         then();
         throw new Error("an invented end");
@@ -1044,9 +1124,7 @@ describe("eval:compare", () => {
         };
         expect(await command([], { start })).toBe(0);
         const steps = started.map(({ argv }) => argv[1]).join(" ");
-        expect(steps).toBe("compare-score +1.98 +1.98 compare-score compare-report");
-        // What the record says cannot be known, so its case is not run on the fixture daemon either.
-        expect(started[2]?.argv.at(-1)).not.toContain("case3");
+        expect(steps).toBe("compare-score +1.98 compare-score compare-report");
     });
 
     /**

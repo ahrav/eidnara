@@ -51,6 +51,9 @@ pub struct ComparisonManifest {
     /// A UTC instant as text, whose form no reader checks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<String>,
+    /// Each start of the run's workflow, this run's own the last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<Vec<ComparedStart>>,
     pub build: BinaryDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binaries: Option<Vec<ComparedBinary>>,
@@ -72,6 +75,19 @@ pub struct ComparisonManifest {
 pub enum ComparisonKind {
     Development,
     HeldOut,
+}
+
+/// A start of a comparison, kept or thrown away.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedStart {
+    pub started_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ComparisonKind>,
+    pub cause: String,
+    /// Left out while the run is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +226,8 @@ pub struct LivedRun {
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub fused_searches: Option<Vec<bool>>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<LivedSessions>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub stored_memories: Option<StoredMemories>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub work_turns: Option<WorkTurns>,
@@ -227,6 +245,15 @@ pub enum LivedSandbox {
 pub enum LivedSearchRoute {
     Production,
     FixtureScan,
+}
+
+/// The arm's sessions, with how long they stood open together and how much of that the driver's own pauses took.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LivedSessions {
+    pub count: u64,
+    pub open_ms: u64,
+    pub paused_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -281,6 +308,9 @@ pub struct ComparisonRow {
     pub answer: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub censored: Option<CensorReason>,
+    /// Whose call would have passed the budget that censored the task, which then ended ahead of that call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<CallOwner>,
     pub elapsed_ms: u64,
     pub model_calls: Vec<ComparedModelCall>,
     pub tool_calls: Vec<ComparedToolCall>,
@@ -481,6 +511,8 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let row: ComparisonRow = parse_row(index + 1, line)?;
         let before = &rows.last().unwrap_or(&row).upkeep;
         let at_deadline = row.censored == Some(CensorReason::HardDeadlineMs);
+        // No call was refused where nothing ended the task, or where its deadline did.
+        let unasked = row.refused.is_some() && (at_deadline || row.censored.is_none());
         let falls = matches!(
             (before, &row.upkeep),
             (Upkeep::Index { processor_ms: earlier, .. }, Upkeep::Index { processor_ms, .. })
@@ -498,6 +530,7 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let faults = [
             ("task", !tasks.insert(row.task.clone())),
             ("elapsed_ms", at_deadline && row.elapsed_ms != deadline_ms),
+            ("refused", unasked),
             ("upkeep", !fits),
             ("processor_ms", falls),
             ("product_calls", miscounted),

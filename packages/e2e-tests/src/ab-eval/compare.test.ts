@@ -57,6 +57,7 @@ describe("recordText", () => {
         const told = {
             searchAdmission: { waiting: 0, state: "invented" },
             fusedSearches: [true, false],
+            sessions: { count: 2, open_ms: 9_000, paused_ms: 4_000 },
             workTurns: [turn("0:0", 2, 2048, 512), turn("1:4", 1, 4096, 1024)],
             marks: [{ task: "task-1", cutAttempts: 1 }],
         };
@@ -72,6 +73,7 @@ describe("recordText", () => {
         expect("search_admission" in bare || "stored_memories" in bare).toBe(false);
         expect(livedRun(arm("keyed", ""), { storedCount: undefined, told: unread })).toEqual({
             sandbox: "off",
+            sessions: told.sessions,
             work_turns: lived.work_turns,
         });
     });

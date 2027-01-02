@@ -24,6 +24,7 @@ import {
     textEvents,
     toolUseEvents,
 } from "../bedrock-peer/eventstream";
+import type { TaskBudget } from "./budget";
 import { carries, type Turn, textOf } from "./world";
 
 export type Caller =
@@ -47,6 +48,10 @@ const OF_PRODUCT: Record<Exclude<PeerCaller, "conversation">, true> = {
     context_researcher: true,
 };
 export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
+
+/** Whose model call one is: the daemon's own all come to the closure gateway, and the plugin's to the main one. */
+export const ownerOf = ({ role, caller }: Pick<CallRecord, "role" | "caller">) =>
+    role === "closure" || PRODUCT_CALLERS.includes(caller) ? "product" : "harness";
 
 export interface CallRecord {
     ts: number;
@@ -111,6 +116,16 @@ interface Sink {
     end(): void;
     signal: AbortSignal;
 }
+
+/** Answers a request that goes to no provider, in the form of the provider's own refusal. */
+function refuse(sink: Sink, status: number, errorType: string, message: string): void {
+    sink.status(status, { "content-type": "application/json", "x-amzn-errortype": errorType });
+    sink.write(Buffer.from(JSON.stringify({ message })));
+    sink.end();
+}
+
+/** What the harness is told of a task that has passed its budget. No harness reads it as a full window or a busy model. */
+const spentBy = ({ spent }: TaskBudget) => `the comparison ended this task at its ${spent?.limit}`;
 
 export interface ConverseBody {
     system?: Array<Record<string, unknown>>;
@@ -345,6 +360,8 @@ export interface TurnScope {
     probe: { answer: string; stale?: string } | null;
     /** Epoch milliseconds when the harness stops waiting for this turn; `Infinity` for closure work. */
     deadlineAt: number;
+    /** What the turn may spend at both gateways. No turn of history has one. */
+    budget?: TaskBudget;
 }
 
 export const REQUEST_DEADLINE_MS = 900_000;
@@ -558,12 +575,7 @@ export class BedrockGateway {
         // A request the gateway refuses is still a model call the harness made, and the record
         // keeps the run's call totals and stall diagnosis complete.
         const reject = (status: number, errorType: string, message: string) => {
-            sink.status(status, {
-                "content-type": "application/json",
-                "x-amzn-errortype": errorType,
-            });
-            sink.write(Buffer.from(JSON.stringify({ message })));
-            sink.end();
+            refuse(sink, status, errorType, message);
             this.record({
                 ts: Date.now(),
                 arm: this.options.arm,
@@ -630,12 +642,7 @@ export class BedrockGateway {
         const projected = base.estimatedInputTokens;
         if (window !== undefined && projected > window) {
             const message = `prompt is too long: ${projected} tokens > ${window} maximum`;
-            sink.status(400, {
-                "content-type": "application/json",
-                "x-amzn-errortype": "ValidationException",
-            });
-            sink.write(Buffer.from(JSON.stringify({ message })));
-            sink.end();
+            refuse(sink, 400, "ValidationException", message);
             this.record({
                 ...base,
                 status: 400,
@@ -649,6 +656,10 @@ export class BedrockGateway {
             });
             return;
         }
+        const budget = scope?.budget;
+        // The model is not asked, so this is no call of the task: no record holds it.
+        if (budget && !budget.takes(projected, ownerOf(base)))
+            return refuse(sink, 400, "ValidationException", spentBy(budget));
         // A subagent offers other tools than the agent, and its request lacks the prompt too.
         const isAgent = start >= 0 || toolsOffered.join() === this.newest.offered.join();
         if (caller === "main" && isAgent && base.turn !== this.abandonedTurn) {
@@ -698,7 +709,7 @@ export class BedrockGateway {
             scope?.deadlineAt ?? Number.POSITIVE_INFINITY,
             Date.now() + REQUEST_DEADLINE_MS,
         );
-        await this.forward(modelId, streaming, body, sink, base, started, deadlineAt);
+        await this.forward(modelId, streaming, body, sink, base, started, deadlineAt, budget);
     }
 
     /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */
@@ -767,6 +778,7 @@ export class BedrockGateway {
         base: CallBase,
         started: number,
         deadlineAt: number,
+        budget?: TaskBudget,
     ): Promise<void> {
         let firstByteMs: number | null = null;
         let stopped = false;
@@ -774,17 +786,23 @@ export class BedrockGateway {
         let status = 200;
         let error: string | undefined;
         let headersSent = false;
+        let isEnded = false;
         const extra = body.additionalModelRequestFields as
             | { thinking?: { type?: string } }
             | undefined;
         // Every arm forwards without an `enabled` thinking field, which the model refuses, and with an
         // `adaptive` one as it came, so the `on` and `onraw` arms differ by the temperature alone.
         if (extra?.thinking?.type === "enabled") delete extra.thinking;
-        const inference = body.inferenceConfig as { temperature?: number } | undefined;
+        const inference = body.inferenceConfig as Record<string, number> | undefined;
         if (this.options.stripTemperature && inference?.temperature !== undefined) {
             delete inference.temperature;
             this.temperatureStripped++;
         }
+        // An answer that ends at a limit which the budget lowered would have passed the budget.
+        const maxTokens = budget?.outputLeft ?? Number.POSITIVE_INFINITY;
+        const isLowered = maxTokens < (inference?.maxTokens ?? Number.POSITIVE_INFINITY);
+        if (isLowered) body.inferenceConfig = { ...inference, maxTokens };
+        let isCut = false;
         const open = new AbortController();
         const isHarness = !PRODUCT_CALLERS.includes(base.caller);
         if (isHarness) this.openCalls.add(open);
@@ -826,7 +844,19 @@ export class BedrockGateway {
                         if (type === "metadata")
                             reported = (member as { usage?: ReportedUsage }).usage;
                         // A complete stream carries both `messageStop` and the `metadata` after it.
-                        if (type === "messageStop") stopped = true;
+                        if (type === "messageStop") {
+                            stopped = true;
+                            isCut = (member as { stopReason?: string }).stopReason === "max_tokens";
+                        }
+                        const isTool = (member as ToolEvent).start?.toolUse !== undefined;
+                        if (isTool && budget && !isEnded && !budget.takesTool(ownerOf(base))) {
+                            // The harness makes no call of an answer that broke off. The rest is read for its usage.
+                            status = 400;
+                            error = spentBy(budget);
+                            sink.write(encodeEvent("validationException", { message: error }));
+                            sink.end();
+                            isEnded = true;
+                        }
                         const asked = this.readToolUse(uses, base.turn, type, member as ToolEvent);
                         if (asked) askedTools.push(asked);
                         if (type === "metadata") metadata = true;
@@ -837,7 +867,7 @@ export class BedrockGateway {
                             status = STREAM_EXCEPTION_STATUS[type] ?? 500;
                             error = `${type}: ${(member as { message?: string }).message ?? ""}`;
                         }
-                        sink.write(encodeEvent(type, member));
+                        if (!isEnded) sink.write(encodeEvent(type, member));
                     }
                 }
                 // A Converse stream ends with messageStop and its usage metadata; one that stops
@@ -852,8 +882,13 @@ export class BedrockGateway {
             } else {
                 const response = await send(new ConverseCommand({ ...body, modelId } as never));
                 reported = response.usage;
-                for (const { toolUse: use } of response.output?.message?.content ?? [])
-                    if (use) askedTools.push({ turn: base.turn, name: use.name, input: use.input });
+                isCut = response.stopReason === "max_tokens";
+                for (const { toolUse: use } of response.output?.message?.content ?? []) {
+                    if (!use) continue;
+                    if (budget && !budget.takesTool(ownerOf(base)))
+                        throw new Error(spentBy(budget));
+                    askedTools.push({ turn: base.turn, name: use.name, input: use.input });
+                }
                 const { $metadata: _metadata, ...rest } = response;
                 sink.status(200, { "content-type": "application/json" });
                 headersSent = true;
@@ -879,7 +914,9 @@ export class BedrockGateway {
         }
         this.openCalls.delete(open);
         if (isHarness && (status === 200 || signal.aborted)) this.toolCalls.push(...askedTools);
-        sink.end();
+        budget?.took(base.estimatedInputTokens, reported ?? {}, isLowered && isCut, ownerOf(base));
+        if (isHarness && status === 200) budget?.answered(askedTools);
+        if (!isEnded) sink.end();
         // A provider refusal of the request's shape (400) is the evidence a harness or Eidnara
         // defect leaves, so the first few of each class are kept with their bodies.
         if (status >= 400 && status !== 429 && this.dumped < 8) {

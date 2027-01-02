@@ -101,6 +101,11 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         );
         const platform = () => ({ ok: true, target: "linux-x64-gnu" }) as const;
         const { repo } = given;
+        // No arm here has an index, so nobody waits for the pause ahead of a task.
+        const sleep = Bun.sleep.bind(Bun);
+        const pause = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
+            if (ms !== 10_000) return sleep(ms as number);
+        });
         try {
             const argv = ["--harnesses", harnesses.join(), ...given.argv.slice(2)];
             const status = await main([...argv, "--out", out, ...more], {
@@ -110,7 +115,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             });
             return { status, out, printed, heard, said };
         } finally {
-            for (const spy of spies) spy.mockRestore();
+            for (const spy of [...spies, pause]) spy.mockRestore();
         }
     }
 
@@ -119,18 +124,13 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             join(records, `case-${number}-${daemon}.json`),
             JSON.stringify({ case: number, daemon, probes }),
         );
-    const NOT_RUN = { not_run: "an invented reason" };
-    /** Six cases: a count of its own for each class, and a probe that the real build did not run and the fixture did. */
+    /** Six cases with a count of its own for each class. */
     const planted = (records: string, daemon: string) => {
-        if (daemon === "fixture")
-            return record(records, 1, daemon, {
-                "1.1": "same",
-                "1.8": { registered: "duplicate_effect" },
-            });
         const [hidden, kept] = ["unauthorized_disclosure", "prohibited_retention"];
         for (const [place, registered] of [hidden, hidden, hidden, kept, kept].entries())
             record(records, place + 2, daemon, { [`${place + 2}.1`]: { registered } });
-        record(records, 1, daemon, { "1.1": "same", "1.8": NOT_RUN });
+        const registered = "duplicate_effect";
+        record(records, 1, daemon, { "1.1": "same", "1.8": { registered } });
     };
 
     it(
@@ -148,7 +148,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             expect(readdirSync(join(out, "records")).sort()).toEqual(
                 [...names, "manifest.json"].sort(),
             );
-            expect(readdirSync(join(out, "isolation")).length).toBe(7);
+            expect(readdirSync(join(out, "isolation")).length).toBe(6);
             expect(readFileSync(join(out, "fault-cases.tsv"), "utf8")).toBe(
                 readFileSync(join(given.repo, "crates/eval-core/fault-cases.tsv"), "utf8"),
             );
@@ -171,7 +171,11 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     );
 
     /** The arguments of a run of record. No arm of this harness starts a daemon, so no payload is read. */
-    const ofRecord = () => ["--kind", "held_out", "--payload-manifest", given.files.payload];
+    const ofRecord = () =>
+        ["--kind", "held_out", "--payload-manifest", given.files.payload].concat(
+            "--cause",
+            "an invented cause",
+        );
 
     it(
         "leaves the gate's object of a run of record, and none where an input is absent or a case is short",
@@ -188,7 +192,18 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     duplicate_effects: 1,
                 });
                 expect(gate.cases.length).toBe(6);
-                const lacking: [string, string, Asked["plant"]][] = [
+                // The report names the start ahead of this one, a trial, beside this one.
+                const starts = readFileSync(join(out, "report/report.md"), "utf8")
+                    .split("\n")
+                    .filter((line) => line.startsWith("- start "))
+                    .map((line) => line.replace(/ [\d-]{10}T[\d:.]+Z,/, ""));
+                expect(starts.slice(-2)).toEqual([
+                    "- start 1 of 2 of this workflow: kind not stated; cause: the first start; end: whole",
+                    "- start 2 of 2 of this workflow: kind held_out; cause: an invented cause; end: whole",
+                ]);
+                const NOT_RUN = { not_run: "an invented reason" };
+                const short = `the isolation set is not whole, case-1-build.json: "1.8":${JSON.stringify(NOT_RUN)}`;
+                const lacking: [string, string, Asked["plant"], string?][] = [
                     ["absent", '"records":[]', () => {}],
                     // Only the fixture daemon's records stand, a whole set of them.
                     [
@@ -199,20 +214,24 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                                 record(records, number, "fixture", { [`${number}.1`]: "same" });
                         },
                     ],
+                    // A record of the fixture daemon, as one of another day, stands for no probe that the build left out.
                     [
                         "short",
-                        "1.8",
+                        '"not_run":["1.8"]',
                         (records, daemon) => {
-                            if (daemon === "build") planted(records, daemon);
+                            planted(records, daemon);
+                            record(records, 1, daemon, { "1.1": "same", "1.8": NOT_RUN });
+                            record(records, 1, "fixture", { "1.1": "same", "1.8": "same" });
                         },
+                        short,
                     ],
                 ];
-                for (const [name, named, plant] of lacking) {
+                for (const [name, named, plant, line] of lacking) {
                     const none = await run(name, { more: ofRecord(), plant });
                     expect({ name, status: none.status, heard: none.heard }).toEqual({
                         name,
                         status: 1,
-                        heard: ["the run has no gate object"],
+                        heard: [...(line ? [line] : []), "the run has no gate object"],
                     });
                     expect(readdirSync(join(none.out, "report"))).toEqual(["report.md"]);
                     const { no_gate } = JSON.parse(none.printed.at(-1) ?? "");
@@ -587,6 +606,7 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                     const told = {
                         searchAdmission: null,
                         fusedSearches: [],
+                        sessions: { count: 0, open_ms: 0, paused_ms: 0 },
                         workTurns: [],
                         marks: [],
                     };

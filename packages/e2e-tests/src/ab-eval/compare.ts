@@ -15,13 +15,14 @@ import { ROOT_LIMIT } from "../rust-runner/data-root";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
+import { TaskBudget } from "./budget";
 import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
     type CallRecord,
     type ConverseBody,
     converseRequest,
-    PRODUCT_CALLERS,
+    ownerOf,
     promptAt,
     type ReportedUsage,
     requestText,
@@ -36,6 +37,7 @@ import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
 import { checkRunRoot, runsEidnara, sharedKeep } from "./sandbox";
+import type { RunStart } from "./starts";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
@@ -61,7 +63,7 @@ export interface GivenInputs {
     };
     /** The model of the harness's calls and of the product's own, whose output limits the daemon sets itself. */
     model: { identifier: string; output_tokens: number };
-    /** The records state these. The gateways refuse a request past the window; the driver stops a turn by none of the others. */
+    /** The gateways refuse a request past the window. By the others a task's row ends: see `TaskBudget`. */
     budget: {
         max_model_calls: number;
         max_tool_calls: number;
@@ -103,6 +105,8 @@ export interface RunStated {
     /** A run with a kind is a run of record. */
     kind?: (typeof KINDS)[number];
     started_at: string;
+    /** Each start of this workflow, this run's the last. */
+    starts?: RunStart[];
     binaries: { name: string; digest: BinaryDigest }[];
     host_revision?: string;
     contract_version?: number;
@@ -130,6 +134,8 @@ export interface LivedRun {
     search_route?: "production" | "fixture_scan";
     search_admission?: unknown;
     fused_searches?: boolean[];
+    /** The arm's sessions: how long they stood open together, and how much of that the driver's own pauses took. */
+    sessions: { count: number; open_ms: number; paused_ms: number };
     /** The distinct texts among the statements that memory serves to a search behind the last task. */
     stored_memories?: { count: number };
     work_turns: {
@@ -165,7 +171,9 @@ export interface RecordRow {
     task: string;
     prompt_digest: string;
     answer: string | null;
-    censored: "hard_deadline_ms" | null;
+    censored: "hard_deadline_ms" | NonNullable<TaskBudget["spent"]>["limit"] | null;
+    /** Whose call would have passed the budget that ended the row. */
+    refused?: ModelCall["owner"];
     elapsed_ms: number;
     model_calls: ModelCall[];
     tool_calls: { name: string; key: string }[];
@@ -191,9 +199,10 @@ const ORDER = `
     fixed time permissions evidence model budget digest value
     task_budgets max_model_calls max_tool_calls max_tokens_in max_tokens_out hard_deadline_ms
     max_no_progress_iterations context_window_tokens
-    run sandbox search_route search_admission fused_searches stored_memories count
+    run sandbox search_route search_admission fused_searches sessions stored_memories count
+    open_ms paused_ms
     work_turns basis turns turn requests request_bytes input_tokens tasks
-    task prompt_digest answer censored
+    task prompt_digest answer censored refused
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input final_action text unseen
     log bytes index store file wal shm processor_ms product_calls`.split(/\s+/);
@@ -244,7 +253,8 @@ interface Cell {
 }
 
 /** The five fixed inputs, of one cell for a record's head and of them all for the manifest. */
-function fixedInputs({ workflow, inputs, sandbox }: Comparison, cell?: Cell): FixedInputs {
+function fixedInputs(comparison: Comparison, cell?: Cell): FixedInputs {
+    const { workflow, inputs, sandbox } = comparison;
     const { harness, age } = cell ?? {};
     const { tools } = inputs.permissions;
     const { context_window_tokens, ...budgets } = inputs.budget;
@@ -253,7 +263,11 @@ function fixedInputs({ workflow, inputs, sandbox }: Comparison, cell?: Cell): Fi
     const { projects } = digestsOf(workflow);
     const { identifier } = inputs.model;
     return {
-        time: digest({ commit_date: age ? dates[age] : dates, ...inputs.time }),
+        time: digest({
+            commit_date: age ? dates[age] : dates,
+            ...inputs.time,
+            index_pause_ms: indexPauseMs(comparison),
+        }),
         permissions: digest({
             workspace: "a directory of the arm's own, which holds the project's files",
             principal: "the user that runs the driver",
@@ -282,6 +296,10 @@ export type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
+    /** What the open turn may spend. A turn of history has no budget. */
+    budget?: TaskBudget;
+    /** How many messages the product's capture still holds whose call a budget refused. It asks again when it will. */
+    held: number;
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -308,11 +326,13 @@ async function captured(arm: Arm): Promise<{ done: number; pending: number }> {
     return { done: completed + failed, pending };
 }
 
-/** Whether nothing of the daemon's work is under way and its capture has done with `awaited` messages. */
-async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
-    const { host } = daemonOf(arm);
-    const { done, pending } = await captured(arm);
-    if (pending !== 0 || done < awaited) return false;
+/** Whether nothing of the daemon's work is under way and its capture has done with `awaited` messages and all it can read. */
+async function isIdle(living: LivingArm, awaited: number): Promise<boolean> {
+    const { host } = daemonOf(living.arm);
+    const { done, pending } = await captured(living.arm);
+    const isSpent = living.budget?.spent !== undefined;
+    living.held = isSpent ? pending : Math.min(living.held, pending);
+    if (pending > living.held || (done < awaited && !isSpent)) return false;
     return !(await host.historySummarizerLive()) && !(await host.blockOrderJudgingLive());
 }
 
@@ -321,7 +341,8 @@ async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
  * A run of the daemon can start just behind the capture queue's end, so two looks in a row have to find nothing, with
  * no call recorded between them. Work that starts later still is not waited for, since the daemon tells of no end.
  */
-async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void> {
+async function settled(living: LivingArm, awaited: number): Promise<void> {
+    const { arm, calls } = living;
     let quiet = 0;
     let heard = calls.length;
     const isOpen = () => arm.main.inFlight + arm.closure.inFlight > 0;
@@ -329,7 +350,8 @@ async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void
         "the end of the work that a turn left",
         async () => {
             if (!runsEidnara(arm.spec)) return isOpen() ? undefined : true;
-            const isQuiet = (await isIdle(arm, awaited)) && !isOpen() && calls.length === heard;
+            const isDone = await isIdle(living, awaited);
+            const isQuiet = isDone && !isOpen() && calls.length === heard;
             quiet = isQuiet ? quiet + 1 : 0;
             heard = calls.length;
             return quiet >= 2 ? true : undefined;
@@ -339,12 +361,16 @@ async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void
     );
 }
 
-/** An allowance for the embedding of a memory, of whose end the daemon tells nothing. */
-const EMBEDDING_MS = 10_000;
+/**
+ * The pause ahead of each task, the same in every arm: an allowance for the embedding of a memory, of whose end the daemon
+ * tells nothing. A script answers a turn of history, whatever its request shows, so the index is needed nowhere else.
+ */
+const indexPauseMs = (of: Pick<Comparison, "productionSearchManifest">) =>
+    of.productionSearchManifest ? 10_000 : 0;
 
 /**
  * Waits, with the arm's session open, for what a search on the production route reads: an index that trails the store by
- * its texts and then by their vectors. The first is seen. The second is given a pause, which is no proof, and the look
+ * its texts and then by their vectors. The first is seen. The second is given the pause, which is no proof, and the look
  * behind it sees a text that was published during the pause. A look that finds nothing in its time ends the run.
  */
 async function indexed(arm: Arm): Promise<void> {
@@ -354,25 +380,23 @@ async function indexed(arm: Arm): Promise<void> {
         const body = { method: "search.lifecycle.status", session_id, project_root };
         return isSearchCaughtUp(await host.contextRequest(identity, body)) || undefined;
     };
-    const caughtUp = () => waitFor("the search index's end", look, SETTLE_MS, () => host.hostLog());
-    await caughtUp();
-    await Bun.sleep(EMBEDDING_MS);
-    await caughtUp();
+    await waitFor("the search index's end", look, SETTLE_MS, () => host.hostLog());
 }
 
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
-async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
+async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: number) {
+    const { arm, calls, budget } = living;
     const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
     calls.length = 0;
-    arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
+    arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
     const result = await arm.prompt(turn.user, deadlineMs);
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
-    await settled({ arm, calls }, isQueued ? done + 1 : 0);
-    if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
+    await settled(living, isQueued ? done + 1 : 0);
+    living.budget = undefined;
     return result;
 }
 
@@ -565,11 +589,10 @@ export async function memoryStages(
 }
 
 function modelCall({ role, caller, status, ms, reported }: Heard): ModelCall {
-    const isProduct = role === "closure" || PRODUCT_CALLERS.includes(caller);
     // A finished call whose answer leaves out a cache figure read or wrote none.
     const cached = status === 200 && reported ? 0 : null;
     return {
-        owner: isProduct ? "product" : "harness",
+        owner: ownerOf({ role, caller }),
         tokens_in: reported?.inputTokens ?? null,
         cache_read: reported?.cacheReadInputTokens ?? cached,
         cache_write: reported?.cacheWriteInputTokens ?? cached,
@@ -603,7 +626,7 @@ async function taskRow(
     living: LivingArm,
     at: { id: string; session: number; turn: number },
     task: Workflow["tasks"][number],
-    { time, permissions }: GivenInputs,
+    { time, permissions, ...inputs }: GivenInputs,
     harness: string,
 ): Promise<{ row: RecordRow; stored?: number; marks: TurnMark[] }> {
     const { arm, calls } = living;
@@ -616,8 +639,13 @@ async function taskRow(
         steps: [],
         factIds: [],
     };
+    const budget = new TaskBudget(inputs.budget);
+    living.budget = budget;
     const result = await live(living, at.id, turn, time.task_deadline_ms);
     const { answer, error, ms, timedOut } = result;
+    const { limit, refused } = budget.spent ?? {};
+    const budgetEnd = limit && `stopped at ${limit} by a call of the ${refused}: ${error}`;
+    const stopped = timedOut ? "stopped at the deadline" : budgetEnd;
     const offered = main.mainTurn(at.id)?.offered.sort().join();
     // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
     if (spec.harness === "command" && error === undefined && offered === undefined)
@@ -635,7 +663,8 @@ async function taskRow(
         task: task.id,
         prompt_digest: sha256(task.prompt),
         answer: isAnswered ? answer : null,
-        censored: timedOut ? "hard_deadline_ms" : null,
+        censored: timedOut ? "hard_deadline_ms" : (limit ?? null),
+        ...(!timedOut && refused && { refused }),
         elapsed_ms: timedOut ? time.task_deadline_ms : Math.round(ms),
         model_calls: modelCalls,
         tool_calls: main.toolCalls
@@ -644,10 +673,7 @@ async function taskRow(
         stages: {
             ...stages,
             model_input: request ? { text: requestText(request) } : NO_REQUEST,
-            final_action:
-                error === undefined
-                    ? { text: answer }
-                    : { unseen: timedOut ? "stopped at the deadline" : error },
+            final_action: error === undefined ? { text: answer } : { unseen: stopped ?? error },
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
@@ -705,6 +731,7 @@ export interface ArmReport {
     searchAdmission: unknown;
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
+    sessions: LivedRun["sessions"];
     workTurns: WorkTurn[];
     /**
      * One for each task and each turn of history that has one, as `marks.json` in the arm's directory under `results/`
@@ -737,18 +764,19 @@ export function productBehind(
 
 /** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
-    { arm, calls }: LivingArm,
+    living: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
     marks: TurnMark[],
 ): Promise<WorkTurn> {
+    const { arm, calls } = living;
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live(living, id, turn, deadlineMs);
     marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
@@ -789,13 +817,21 @@ async function livedSessions(
     const marks: TurnMark[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
+    const sessions = { count: 0, open_ms: 0, paused_ms: 0 };
+    const pauseMs = indexPauseMs(arm.ctx);
+    const isIndexed = pauseMs > 0 && arm.spec.memory === "eidnara";
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
         await arm.openSession(session);
+        const opened = performance.now();
         for (const [index, turn] of turns.entries()) {
             const at = { id: `${session}:${index}`, session, turn: index };
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
+                if (isIndexed) await indexed(arm);
+                await Bun.sleep(pauseMs);
+                if (isIndexed) await indexed(arm);
+                sessions.paused_ms += pauseMs;
                 const asked = await taskRow(living, at, task, inputs, harness.name);
                 const { row, stored } = asked;
                 storedCount = stored;
@@ -807,15 +843,19 @@ async function livedSessions(
                 workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
             }
             await Bun.sleep(time.pace_ms);
+            sessions.paused_ms += time.pace_ms;
         }
         if (runsEidnara(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
         }
         arm.setTurn(null);
+        sessions.count += 1;
+        sessions.open_ms += Math.round(performance.now() - opened);
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns, marks } };
+    const told = { searchAdmission, fusedSearches, sessions, workTurns, marks };
+    return { rows, storedCount, told };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
@@ -823,9 +863,10 @@ export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
     { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
 ): LivedRun {
-    const { searchAdmission, fusedSearches, workTurns } = told;
+    const { searchAdmission, fusedSearches, sessions, workTurns } = told;
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
+        sessions,
         ...(runsEidnara(spec) && {
             search_route: ctx.productionSearchManifest ? "production" : "fixture_scan",
             ...(searchAdmission !== null && { search_admission: searchAdmission }),
@@ -923,7 +964,7 @@ async function runArm(
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
             throw new Error("the daemon runs another build than the manifest states");
         }
-        lived = await livedSessions({ arm, calls }, comparison, cell);
+        lived = await livedSessions({ arm, calls, held: 0 }, comparison, cell);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });

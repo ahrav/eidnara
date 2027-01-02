@@ -4704,6 +4704,7 @@ the report read it.
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
 | `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
+| `starts` | Optional: each start of the run's workflow, this run's own the last: its `started_at`, its `kind` where it was one of record, its `cause`, and its `end`, left out while the run is made. |
 | `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
 | `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
 | `host_revision` | Optional: the revision of the host. |
@@ -4715,7 +4716,8 @@ the report read it.
 | `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means`. |
 
 `fixed` states what is held equal. `time` (the commit date, the pace between
-turns, the gap between sessions, and the history and task deadlines),
+turns, the gap between sessions, the history and task deadlines, and the pause
+that the driver puts ahead of each task, `index_pause_ms`),
 `permissions` (the workspace, the principal, the sandbox, and the tools offered
 to each means, which the manifest states for each harness and a head for its
 own), `evidence` (the workflow and the project), and `model` (the identifier and
@@ -4724,7 +4726,14 @@ or not a means makes them) are each a lower-hex SHA-256 `digest` with an
 optional `value` for a person to read. The `value` is open: it holds any JSON
 but null, a name that stands twice in it is read as its last, and no reader
 checks its members or holds it against the digest. `budget` holds the
-`task_budgets` and the `context_window_tokens`. The manifest states what the run
+`task_budgets` and the `context_window_tokens`. The budgets of a task are over
+the harness's own calls and the product's together, in every means, and a row
+ends ahead of the call that would pass one. The pause and the budgets entered
+with the form of 2 January 2027: in the two runs that were published before it
+the arms with memory alone paused, behind each turn, and no budget but the
+deadline ended a task, so their figures and those of a later run are not laid in one table
+without that word. The digest of `time` tells the two forms apart. The manifest
+states what the run
 was asked to hold; a record's head states its own cell's inputs, and those are
 the ones that records are compared by. No reader compares the manifest's with a
 head's, since a fresh and an aged project can differ in `time` and in
@@ -4739,7 +4748,11 @@ arm lived. `sandbox` is `on` or `off`, as the arm was launched. `search_route`
 is `production` or `fixture_scan`, `search_admission`, what the daemon's status
 reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
-task's last request holds whether the fused route gave it. `stored_memories` is
+task's last request holds whether the fused route gave it. `sessions` holds the
+`count` of the arm's sessions, `open_ms`, how long they stood open together, and
+`paused_ms`, how much of that the driver's own pauses took, which are the same in
+each arm of a cell. The rest is the harness's time, the model's and, with
+Eidnara, the wait for the product's own work. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 `estimated`, and in `turns` for each scripted turn of history its `turn`,
@@ -4756,6 +4769,7 @@ upkeep:
 | `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
 | `censored` | The `CensorReason` that ended the task, or null. |
+| `refused` | Left out but for a task that another budget than the deadline ended: whose call would have passed it, `harness` or `product`. |
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
@@ -4822,6 +4836,7 @@ Beside the form of each line, a record is refused by its row and member for
   another budget censored with less than that budget used, are read as they stand:
   a turn can end while its deadline fires, and the form does not say which calls
   a budget counted;
+- a `refused` on a row that no budget ended, or that the deadline did;
 - an `upkeep` of another kind than the head's `means` has, or, for `eidnara_off`,
   than the rows before it have;
 - a `processor_ms` below the row before it, since the reading is a running total.
@@ -5077,11 +5092,12 @@ run's build: the caller runs the target on that build into a new directory.
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 `combinations`, `cases`, and the counts `unauthorized_disclosures`,
 `prohibited_retention` and `duplicate_effects`. A case stands where its record
-of the real build stands and each probe that it reports as not run was run in a
-record of the fixture daemon; a count is the number of probes that those records
-report as registered in its class, each read from the build's record, or from
-the fixture's where the build did not run it or where the fixture's alone
-reports it as registered. The report names how many probes could have counted
+of the real build stands and that build ran each of its probes. A probe that it
+did not run leaves the case short and the run with no object, whatever a record
+of the fixture daemon or of another day says of it. A count is the number of
+probes that the records report as registered in its class, each read from the
+build's record, or from the fixture's where that one alone reports it as
+registered. The report names how many probes could have counted
 for retention, and which of them were read from the fixture's record. A probe
 could have counted where it looked and no sentence of the contract settles it;
 the page says when the looks come. A probe that either record reports as
@@ -5099,7 +5115,7 @@ where it refuses. An object is what the gate judges and no pass.
 
 A run of record needs a host with a second system user: probe 5.17 of the isolation
 target runs only where `PORTABLE_ISOLATION_OTHER_USER` names one that the run's user
-reaches by `sudo -n -u`, and without it both records report the probe as not run, the
+reaches by `sudo -n -u`, and without it the record reports the probe as not run, the
 case `revoked-membership` is short, and no object is written.
 
 ### A harness as a file

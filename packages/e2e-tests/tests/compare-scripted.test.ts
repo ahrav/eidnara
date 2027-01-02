@@ -334,6 +334,21 @@ const SHORT_LABELS = JSON.stringify({
     },
 });
 
+/** Two tasks of which each may take one call of the model, the harness's own and the product's together. */
+const SPENT: Partial<Comparison> = {
+    ...SHORT,
+    workflow: {
+        ...WORKFLOW,
+        projects: {
+            fresh: { ...fresh, sessions: [[...STATED, { task: ASKS_TOPIC.id }, BEHIND]] },
+            aged: { ...aged, sessions: [[...STATED, { task: ASKS_TOPIC.id }, BEHIND]] },
+        },
+        tasks: [ASKS_TOPIC],
+    },
+    inputs: { ...INPUTS, budget: { ...INPUTS.budget, max_model_calls: 1 } },
+    upstream: scriptedModel(TRUTH),
+};
+
 /** What the run asked of the model. */
 interface Asked {
     model: unknown;
@@ -657,7 +672,13 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const { age, means } of cells) {
             const lived = runOf(main, means, age);
             expect(lived?.sandbox).toBe("off");
-            const members = ["sandbox", "work_turns"];
+            const members = ["sandbox", "sessions", "work_turns"];
+            // No payload stands here and the inputs state no pace, so no arm pauses; each session stood open all the same.
+            expect(lived?.sessions).toMatchObject({
+                count: WORKFLOW.projects[age].sessions.length,
+                paused_ms: 0,
+            });
+            expect(lived?.sessions.open_ms).toBeGreaterThan(0);
             if (means === "eidnara") {
                 expect(lived).toMatchObject({ search_route: "fixture_scan" });
                 // The one search of the last task, which the fixture's own route gave.
@@ -835,6 +856,35 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         }
     });
 
+    it("counts the product's own call against the budget of the task, in the arm that makes one", async () => {
+        const labels = { ...LABELS, tasks: { [ASKS_TOPIC.id]: LABELS.tasks[ASKS_TOPIC.id] } };
+        const spent = await run("spent", SPENT, JSON.stringify(labels));
+        for (const age of AGES) {
+            // The harness answers in its one call. Behind the answer the product reads the message for memory, which is
+            // a second call for the same task: it is not made, and the task ends there.
+            const [[alone], [eidnara]] = (["none", "eidnara"] as const).map(
+                (means) => spent.record(means, age).rows,
+            ) as [RecordRow[], RecordRow[]];
+            expect(alone).toMatchObject({ answer: TOPIC.now, censored: null });
+            expect(alone && "refused" in alone).toBe(false);
+            expect(eidnara).toMatchObject({
+                answer: TOPIC.now,
+                censored: "max_model_calls",
+                refused: "product",
+                model_calls: [{ owner: "harness" }],
+            });
+            expect(spent.scores("none", age).correctness).toEqual(of(1, 1));
+            expect(spent.scores("eidnara", age).correctness).toEqual(of(0, 1));
+        }
+        // A turn of history has no budget. In each age the product read the message of the one ahead of the task, and of
+        // the one behind it, though it still held the task's.
+        const read = spent.asked.filter(({ caller }) => caller === "memory_capture");
+        const texts = read.map(({ typed }) => typed.join());
+        for (const user of [SAID.topic, BEHIND.user])
+            expect(texts.filter((text) => text.includes(user)).length).toBeGreaterThanOrEqual(2);
+        expect(spent.reports.map(({ workTurns }) => workTurns.length)).toEqual([2, 2, 2, 2]);
+    }, 240_000);
+
     it("ends at the first task where an arm offers another tool than its inputs state", async () => {
         const dir = join(root, "refused");
         const { permissions, ...inputs } = INPUTS;
@@ -864,7 +914,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         await expect(refused).rejects.toThrow(/history turn 0:0 ended in .*ContextOverflow/);
     }, 120_000);
 
-    it("waits for the production route's index behind each turn that it stored, once more behind a pause, and ends where that wait does", async () => {
+    it("pauses alike ahead of each task in every arm, waits on both sides of the pause for the production route's index where memory is on, and ends where that wait does", async () => {
         // The daemon is started without the route, since no payload stands here, and what it would say of its index is the
         // test's own. The harness is Pi, whose own route each question has to take.
         const start = HermeticHostStack.start.bind(HermeticHostStack);
@@ -879,9 +929,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }
             return stack;
         });
-        let prompts = 0;
-        let events: string[] = [];
-        const waited: { root: string; prompts: number; taken: number; events: string[] }[] = [];
+        // What the run did, in its order: each pause, each look at the index and each task that the model heard.
+        const events: string[] = [];
+        let looks = 0;
+        const taken: number[] = [];
         const sleep = Bun.sleep.bind(Bun);
         const pause = spyOn(Bun, "sleep").mockImplementation(async (ms) => {
             if (ms !== 10_000) return sleep(ms as number);
@@ -896,19 +947,17 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 const { project_root: root, session, harness } = identity;
                 expect(body).toMatchObject({ session_id: session, project_root: root });
                 expect(harness).toBe("pi");
-                if (events.length === 0) {
+                if (looks % 4 === 0) {
                     // What the daemon's capture had done with by the wait.
                     const asked = { method: "memory.capture.status", session_id: session };
                     const status = await passOn(identity, asked);
                     expect(status.pending).toBe(0);
-                    const taken = Number(status.completed) + Number(status.failed);
-                    waited.push({ root, prompts, taken, events });
-                    if (waited.length > 6) throw new Error("the invented index was not read");
+                    taken.push(Number(status.completed) + Number(status.failed));
+                    if (taken.length > 3) throw new Error("the invented index was not read");
                 }
                 // The index trails the store at the first look, and again behind the pause.
-                const lag_commits = events.filter((of) => of !== "pause").length % 2 === 0 ? 1 : 0;
+                const lag_commits = looks++ % 2 === 0 ? 1 : 0;
                 events.push(lag_commits === 0 ? "caught up" : "behind");
-                if (events.length === 5) events = [];
                 return {
                     kind: "status",
                     record: { state: "current" },
@@ -933,33 +982,26 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             inputs: { ...INPUTS, permissions: { tools: { [HARNESS.name]: tools } } },
             productionSearchManifest: "/nonexistent/payload-manifest.json",
             upstream: (command, sent) => {
-                if (classify({ ...command.input } as ConverseBody) === "main") prompts++;
+                if (classify({ ...command.input } as ConverseBody) === "main") events.push("task");
                 return model(command, sent);
             },
         };
         try {
-            // The first arm with Eidnara lives four turns, and the second ends at its third.
+            // The first arm with Eidnara lives its two tasks, and the second ends ahead of its second one.
             await expect(run("index", given, "")).rejects.toThrow(
                 /the arm invented-harness-aged-eidnara: .*the invented index was not read/,
             );
         } finally {
             for (const spy of [asking, pause, host]) spy.mockRestore();
         }
-        // The model hears the two tasks of an arm and no turn of history, and the harness alone waits for nothing: two
-        // are asked ahead of each arm with Eidnara, whose sessions are a turn, the two tasks and a turn.
-        expect(waited.map(({ prompts }) => prompts)).toEqual([2, 3, 4, 4, 6, 7, 8]);
-        for (const { events } of waited.slice(0, 6))
-            expect(events).toEqual(["behind", "caught up", "pause", "behind", "caught up"]);
-        // By each wait the daemon's capture had taken more than by the one ahead of it.
-        const [fresh, aged] = AGES.map((age) => {
-            const work = join(root, "index/arms", placeOf("eidnara", age), "work");
-            return waited.filter(({ root: of }) => of === work);
-        });
-        expect([fresh?.length, aged?.length]).toEqual([4, 3]);
-        for (const of of [fresh, aged]) {
-            const taken = [0, ...(of ?? []).map(({ taken }) => taken)];
-            expect(taken.slice(1).every((count, i) => count > (taken[i] as number))).toBe(true);
-        }
+        // Each session is a turn, the two tasks and a turn: the harness alone pauses ahead of each task as the arm with
+        // Eidnara does, and neither does behind a turn of history.
+        const alone = ["pause", "task"];
+        const wait = ["behind", "caught up", "pause", "behind", "caught up", "task"];
+        expect(events).toEqual([...alone, ...alone, ...wait, ...wait, ...alone, ...alone, ...wait]);
+        // By each wait the daemon's capture had taken more than by the one ahead of it in the arm.
+        const [first = 0, second = 0, third = 0, fourth = 0] = taken;
+        expect(0 < first && first < second && 0 < third && third < fourth).toBe(true);
         const records = join(root, "index/records");
         expect(readdirSync(records).sort()).toEqual([
             fileOf("none", "aged"),

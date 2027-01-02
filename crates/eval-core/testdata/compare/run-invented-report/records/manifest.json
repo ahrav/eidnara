@@ -2,6 +2,20 @@
   "schema": "eval-compare-manifest/v1",
   "kind": "held_out",
   "started_at": "2026-01-02T03:04:05Z",
+  "starts": [
+    {
+      "started_at": "2026-01-01T02:03:04Z",
+      "kind": "held_out",
+      "cause": "the first start",
+      "end": "an invented arm stored no memory"
+    },
+    {
+      "started_at": "2026-01-02T03:04:05Z",
+      "kind": "held_out",
+      "cause": "the arm of the first start stored no memory",
+      "end": "whole"
+    }
+  ],
   "build": {
     "kind": "present",
     "sha256": "6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e"

@@ -236,8 +236,8 @@ Eidnara stored a memory, the state of the daemon's fused search route, and what 
 product's calls behind it, with their tokens. It names each arm's directory under `arms/` as `place` too: a harness prints
 its working directory into its requests, so that directory's name states neither the arm's age nor its means.
 An OpenCode arm runs with npm offline for its whole life: its first start fetches nothing from the registry and can install only what npm's cache already holds, and a task's own `npm` or `npx` command reads npm's cache alone, which a Pi arm's does not. The member is npm's own setting: a command's own word on it overrides it, and where the caller's npm user and global configuration name one file it does nothing.
-A task's turn is stopped at its deadline and recorded as censored. Of the
-other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
+A task's turn is stopped at its deadline and recorded as censored, and it ends ahead of a call that would pass another of
+its budgets, whoever's call it is. The test removes what the driver leaves.
 A comparison of record is run by `eval:compare`, below.
 
 ## Prerequisites and skipping
@@ -620,7 +620,8 @@ and seed and starts nothing. Run reports stay outside the repository.
 
 `bun run eval:compare` makes one run of the comparison of memory means: for each harness file and each age of a workflow's
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
-`records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
+`records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set
+on a real build,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `docs/evaluator.md` defines
 each score and says how a miss is counted by its stage under "Comparison of memory means".
@@ -649,6 +650,21 @@ harness is Pi. Every run, a trial too, needs the release `direct_host_fixture`:
 record, build it at the commit that the manifest will name. Ahead of
 `bun run payload:release`, which makes the payload and its manifest, build the program that it packs:
 `cargo build -p daemon --bin eidnara-host --locked --release`.
+The command keeps a journal beside the workflow's file (`<workflow>.starts.jsonl`), a line at each start ahead of the first
+arm and one at its end. The manifest lists every start of that workflow with its cause and its end, so a run that was thrown
+away and made again is named in the one that is kept. A run of record of a workflow that was started before is refused
+without `--cause`, which says why it is started again. Keep the journal with the workflow: a copy of the file alone begins a
+list of its own.
+
+Each arm is held to the same inputs. Ahead of each task every arm pauses for the same ten seconds where the run has the
+production search route, with its session open, and the report says of each arm how long its sessions stood open and how
+much of that were the driver's pauses. The budgets of a task (`budget` in the inputs) are over the calls of the harness and
+those of the product together: the gateways refuse the call that would pass one, the task ends there, is not correct, and its
+row and the report say which budget it was and whose call. A call counts by an estimate from its bytes until its usage
+arrives, and the estimate lies above the provider's count as a rule. In the two runs published ahead of 2 January 2027 the
+arms with memory alone paused, behind each turn, and no budget but the deadline ended a task, so lay their figures beside
+those of a later run only with that word.
+
 A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
 without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
 
@@ -656,7 +672,8 @@ The command ends nonzero, and names the state, where a task got no answer or an 
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
 where the isolation target failed, where the checkout or a binary changed during the run, where the isolation records are of
-the fixture daemon alone, where a case is short, or where two records of a cell differ in a fixed input; the scoring step
+another daemon, where a case is short, as where one probe did not run on the build, or where two records of a cell differ in a
+fixed input; the scoring step
 refuses such records, and the command ends there with that step's line and status. But for the name of the directory in
 which a run of record sets their records aside, the report does not name a failed target or test: a case that left no record
 reads there as one that was never started, and the command's last lines name the failure.

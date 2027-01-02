@@ -17,6 +17,8 @@
 - evidence: digest c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3, value not stated
 - model: digest d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4, value not stated
 - budget: context_window_tokens 32000, task_budgets (hard_deadline_ms 300, max_model_calls 8, max_no_progress_iterations 3, max_tokens_in 20000, max_tokens_out 2000, max_tool_calls 8)
+- start 1 of 2 of this workflow: 2026-01-01T02:03:04Z, kind held_out; cause: the first start; end: an invented arm stored no memory
+- start 2 of 2 of this workflow: 2026-01-02T03:04:05Z, kind held_out; cause: the arm of the first start stored no memory; end: whole
 
 ## What ran
 
@@ -41,6 +43,7 @@ An installation by the README alone answers every search from the stored rows, s
 ### invented-harness, fresh, none
 
 - sandbox: on
+- sessions: not stated
 - tasks: 4 answered, 0 not answered
 - scripted work turns: not stated
 
@@ -50,12 +53,14 @@ An installation by the README alone answers every search from the stored rows, s
 - search route: production; the daemon reported it admitted; the fused route answered 2 of 3 searches
 - The figures of this arm are on the production route and are no figures of an installation by the README alone.
 - stored memories: fresh project count 12, aged project count 31
+- sessions: 2, which stood open for 9000 ms together, 4000 ms of it the driver's own pauses
 - tasks: 4 answered, 0 not answered
 - scripted work turns: 3 calls, about 1536 input tokens (an estimate from the requests' bytes), not priced
 
 ### invented-harness, aged, keyed
 
 - sandbox: not stated
+- sessions: not stated
 - tasks: 4 answered, 0 not answered
 - scripted work turns: not stated
 
@@ -64,6 +69,7 @@ An installation by the README alone answers every search from the stored rows, s
 - ran without the sandbox: its arms could read each other's files
 - search route: production; the daemon reported it refused (no_manifest); the fused route answered 0 of 2 searches
 - stored memories: fresh project count 12, aged project count 31
+- sessions: not stated
 - tasks: 3 answered, 1 not answered
 - 1 of 4 tasks got no answer; each is counted as not correct in the scores below.
 - 1 of 4 tasks was stopped at `hard_deadline_ms`
@@ -75,12 +81,14 @@ An installation by the README alone answers every search from the stored rows, s
 - search route: the fixture's scan, which is not the route of an installed release; the daemon reported no admission; the fused route answered 0 of 0 searches
 - stored memories: fresh project count 0, aged project not stated
 - stored no memory: the figures of this arm are of an empty store
+- sessions: not stated
 - tasks: 4 answered, 0 not answered
 - scripted work turns: not stated
 
 ### invented-second, aged, none
 
 - sandbox: not stated
+- sessions: not stated
 - tasks: 4 answered, 0 not answered
 - scripted work turns: not stated
 
@@ -89,6 +97,7 @@ An installation by the README alone answers every search from the stored rows, s
 - sandbox: on
 - search route: production; the daemon reported it admitted; the fused route answered 0 of 0 searches
 - The figures of this arm are on the production route and are no figures of an installation by the README alone.
+- sessions: not stated
 - tasks: 4 answered, 0 not answered
 - scripted work turns: not stated
 
@@ -217,7 +226,7 @@ Disclosures by a sentence of the contract, in which a text or a record's existen
 | revoked-membership | build | none | none | yes |
 | identical-names-across-organizations | build | none | none | yes |
 
-- probes read from the fixture daemon's record: 2 (1.8, 1.9)
+- probes read from the fixture daemon's record: none
 - probes that looked for what an act leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in answers: 1, rows: 2, files: 2, client: 0; settled by a sentence of the contract: none; could count for retention: 4
 
 Each of these looks comes right behind its act, but for 5.11 and 6.29, which look behind one further call, a Read of the record that went and a message that is handed in, for 1.22, 1.29, 1.30, 5.8, 5.12 and 6.34, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.

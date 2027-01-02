@@ -6,13 +6,13 @@ use std::collections::BTreeSet;
 
 use eval_core::{
     BinaryDigest, COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CellDisagreement, CensorReason,
-    ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages, ComparedToolCall,
-    ComparisonFault, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonStage,
-    LatencySummary, LivedRun, LivedSandbox, LivedSearchRoute, MemoryMeans, PercentileBound,
-    Reachability, Stage, StageKind, StageText, StoreBytes, StoredMemories, TokensCost, Upkeep,
-    WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, cell_agreement, latency_cost,
-    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record, tokens_cost,
-    upkeep_cost, upkeep_tokens_cost,
+    ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages, ComparedStart,
+    ComparedToolCall, ComparisonFault, ComparisonKind, ComparisonRecord, ComparisonRefused,
+    ComparisonRow, ComparisonStage, LatencySummary, LivedRun, LivedSandbox, LivedSearchRoute,
+    LivedSessions, MemoryMeans, PercentileBound, Reachability, Stage, StageKind, StageText,
+    StoreBytes, StoredMemories, TokensCost, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
+    calls_cost, cell_agreement, latency_cost, parse_comparison_labels, parse_comparison_manifest,
+    parse_comparison_record, tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
 use serde_json::{Value, json};
 
@@ -30,6 +30,7 @@ fn row() -> ComparisonRow {
         prompt_digest: "0".repeat(64),
         answer: None,
         censored: None,
+        refused: None,
         elapsed_ms: 0,
         model_calls: Vec::new(),
         tool_calls: Vec::new(),
@@ -664,6 +665,25 @@ fn a_refused_value_is_named_by_its_row_and_member_and_not_repeated() {
             r#""elapsed_ms":999,"upkeep""#,
             "elapsed_ms",
         ),
+        // Nobody's call was refused where nothing ended the task, or where its deadline did.
+        (
+            1,
+            r#""censored":null"#,
+            r#""censored":null,"refused":"product""#,
+            "refused",
+        ),
+        (
+            3,
+            r#""hard_deadline_ms""#,
+            r#""hard_deadline_ms","refused":"harness""#,
+            "refused",
+        ),
+        (
+            1,
+            r#""censored":null"#,
+            r#""censored":"max_tokens_in","refused":null"#,
+            "refused",
+        ),
         (3, r#"_ms":300"#, r#"_ms":299"#, "elapsed_ms"),
         (3, r#"_ms":300"#, r#"_ms":301"#, "elapsed_ms"),
         (0, r#""tasks":4"#, r#""tasks":3"#, "tasks"),
@@ -779,6 +799,27 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
     let written = serde_json::to_string_pretty(&manifest).unwrap();
     assert_eq!(written + "\n", STATED_MANIFEST);
     assert_eq!(manifest.started_at.as_deref(), Some("2026-01-02T03:04:05Z"));
+    // The start that was thrown away stands ahead of the run's own, whose end is not written yet.
+    let start = |at: &str, kind, cause: &str, end: Option<&str>| ComparedStart {
+        started_at: at.to_string(),
+        kind,
+        cause: cause.to_string(),
+        end: end.map(str::to_string),
+    };
+    let (first, thrown) = (
+        Some(ComparisonKind::Development),
+        "an invented arm stored no memory",
+    );
+    let starts = vec![
+        start(
+            "2026-01-01T02:03:04Z",
+            first,
+            "the first start",
+            Some(thrown),
+        ),
+        start("2026-01-02T03:04:05Z", None, "an invented cause", None),
+    ];
+    assert_eq!(manifest.starts, Some(starts));
     let binary = |name: &str, digest| ComparedBinary {
         name: name.to_string(),
         digest,
@@ -810,6 +851,11 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
         search_route: Some(LivedSearchRoute::FixtureScan),
         search_admission: Some(json!({"state": "invented", "waiting": 0})),
         fused_searches: Some(vec![true, false]),
+        sessions: Some(LivedSessions {
+            count: 2,
+            open_ms: 9_000,
+            paused_ms: 4_000,
+        }),
         stored_memories: Some(StoredMemories::Count(7)),
         work_turns: Some(WorkTurns {
             basis: WorkTurnsBasis::Estimated,
@@ -824,6 +870,7 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
         (r#""estimated""#, r#""measured""#),
         (r#"{"count":7}"#, unseen),
         ("[true,false]", "[]"),
+        (r#""paused_ms":4000"#, r#""paused_ms":0"#),
         (
             r#"{"state":"invented","waiting":0}"#,
             r#""an invented word""#,
@@ -906,7 +953,13 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         refused(parse_comparison_manifest(&text).unwrap_err(), member, fault);
     }
     let mut form: Value = serde_json::from_str(STATED_MANIFEST).unwrap();
-    for member in ["started_at", "binaries", "contract_version", "checkout"] {
+    for member in [
+        "started_at",
+        "starts",
+        "binaries",
+        "contract_version",
+        "checkout",
+    ] {
         let held = std::mem::take(&mut form[member]);
         let outcome = parse_comparison_manifest(&form.to_string()).unwrap_err();
         refused(outcome, member, value);
@@ -924,6 +977,8 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         ("/checkout", "clean"),
         ("/binaries/1", "name"),
         ("/binaries/1", "digest"),
+        ("/starts/0", "started_at"),
+        ("/starts/1", "cause"),
     ] {
         let outcome = parse_comparison_manifest(&without(&form, at, member)).unwrap_err();
         refused(outcome, member, MissingMember);
@@ -953,6 +1008,7 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
             "search_admission",
         ),
         (r#"[true,false]"#, "null", "fused_searches"),
+        (r#""open_ms":9000"#, r#""open_ms":-9000"#, "open_ms"),
         (r#"{"count":7}"#, "null", "stored_memories"),
         (r#""estimated""#, "null", "basis"),
         (r#""requests":2"#, r#""requests":null"#, "requests"),
@@ -977,6 +1033,7 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
     let (head, row) = STATED_RECORD.split_once('\n').unwrap();
     let mut form: Value = serde_json::from_str(head).unwrap();
     for (at, member) in [
+        ("/run/sessions", "paused_ms"),
         ("/run/work_turns", "basis"),
         ("/run/work_turns", "turns"),
         ("/run/work_turns/turns/0", "turn"),

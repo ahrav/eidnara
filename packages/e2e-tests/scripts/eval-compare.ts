@@ -22,9 +22,10 @@ import * as files from "../src/ab-eval/harness-file";
 import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
 import { isUsedRunDir } from "../src/ab-eval/run-dir";
 import * as sandbox from "../src/ab-eval/sandbox";
+import { addStart, type RunStart, startsIn } from "../src/ab-eval/starts";
 import * as usage from "../src/ab-eval/usage";
 import { readWorkflow } from "../src/ab-eval/workflow";
-import { realDirectory } from "../src/atomic-publish";
+import { publishJsonAtomically, realDirectory } from "../src/atomic-publish";
 import * as runtime from "../src/bedrock-peer/harness-runtime";
 import * as examples from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample } from "../src/rust-runner/hermetic-host";
@@ -98,6 +99,7 @@ function parseCompareArgs(argv: readonly string[]) {
             .map((word) => oneOf("means", files.MEANS, word)),
         thresholds: path("thresholds"),
         kind: get("kind") ? oneOf("kind", driver.KINDS, get("kind")) : undefined,
+        cause: get("cause"),
         payloadManifest: path("payload-manifest"),
         bound: version
             ? { host_revision: get("host-revision"), contract_version: Number(version) }
@@ -264,6 +266,14 @@ async function run(asked: Asked, given: Given): Promise<number> {
         if (path) accessSync(path, constants.R_OK);
         return path && realpathSync(path);
     });
+    const journal = `${realpathSync(asked.workflow)}.starts.jsonl`;
+    accessSync(dirname(journal), constants.W_OK);
+    const earlier = startsIn(journal);
+    const last = earlier.at(-1);
+    if (kind && last && !asked.cause)
+        refuse(
+            `\`--cause\`: this workflow was started ${earlier.length} times before, last at ${last.started_at}, and that start ended so: ${last.end}`,
+        );
     const checkout = checkoutOf(repo);
     if (isUsedRunDir(out))
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
@@ -344,18 +354,26 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // The status of the scoring beside the manifest alone, known once its file is gone and ahead of the first arm.
     let first: number | undefined;
     let broken = "";
+    const begun: RunStart = {
+        started_at: new Date().toISOString(),
+        kind,
+        cause: asked.cause || (last ? "not stated" : "the first start"),
+    };
+    const { started_at } = begun;
     const onManifest = () => {
         const scratch = mkdtempSync(join(out, "first-scoring-"));
         const status = score(join(scratch, "scores.json"));
         rmSync(scratch, { recursive: true });
         first = status;
         if (first) fail("the scoring step refused");
+        addStart(journal, begun);
     };
     const reports = await live({
         ...comparison,
         stated: {
             kind,
-            started_at: new Date().toISOString(),
+            started_at,
+            starts: [...earlier, begun],
             binaries: stated,
             ...asked.bound,
             checkout,
@@ -394,8 +412,9 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // The report's step reads `isolation/` alone. A run of record leaves its records under another name until the target has
     // passed and nothing has changed, so a run that stops ahead of that gives no later report a gate object.
     const pending = kind ? "isolation-unchecked" : "isolation";
-    const failed = broken ? [] : runIsolation(out, pending, start);
-    if (!broken) lacks.push(...failed, ...runOlderStore(asked, start));
+    const isolated = broken ? undefined : runIsolation(out, pending, start);
+    const { failed = [], short = [] } = isolated ?? {};
+    if (!broken) lacks.push(...failed, ...short, ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
@@ -409,6 +428,13 @@ async function run(asked: Asked, given: Given): Promise<number> {
         settled = "isolation-of-a-changed-checkout";
     }
     if (isHeld) renameSync(join(out, pending), join(out, settled));
+    const how = () => [broken, ...lacks].filter(Boolean).join("; ") || "whole";
+    // A run that has not passed the first scoring has no line in the journal.
+    if (first === 0) {
+        const path = join(out, "records/manifest.json");
+        const starts = [...earlier, { ...begun, end: how() }];
+        publishJsonAtomically({ ...JSON.parse(readFileSync(path, "utf8")), starts }, path);
+    }
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
     const status =
         score(scores) ||
@@ -418,6 +444,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // The report's step has said why on its own line.
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");
+    const end = status ? `a step ended with ${status}` : how();
+    if (first === 0) addStart(journal, { started_at, end });
     for (const line of lacks) console.log(line);
     if (broken) console.error(broken);
     return status || Number(lacks.length > 0 || broken !== "");

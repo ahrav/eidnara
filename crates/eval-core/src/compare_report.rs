@@ -376,9 +376,10 @@ fn read_case<'a>(
 }
 
 impl Case<'_> {
-    /// The probes with no report that counts.
+    /// The probes that did not run on the build. What the fixture daemon reports of one stands for no probe of the build.
     fn not_run(&self) -> Vec<&str> {
-        let not_run = self.probes.iter().filter(|(_, reads)| reads.is_empty());
+        let on_build = |read: &Read| read.1.daemon == IsolationDaemon::Build;
+        let not_run = (self.probes.iter()).filter(|(_, reads)| !reads.iter().any(on_build));
         not_run.map(|(name, _)| *name).collect()
     }
 
@@ -518,7 +519,22 @@ fn what_the_run_was(manifest: &ComparisonManifest, workflow: &str) -> String {
         ("budget", flat(&fixed.budget)),
     ];
     let lines = lines.map(|(name, text)| format!("- {name}: {text}\n"));
-    String::from("# Report of a comparison run\n\n## What the run was\n\n") + &lines.concat()
+    String::from("# Report of a comparison run\n\n## What the run was\n\n")
+        + &lines.concat()
+        + &the_starts(manifest)
+}
+
+/// A line for each start of the workflow, so that a run which was thrown away stands beside the one that is kept.
+fn the_starts(manifest: &ComparisonManifest) -> String {
+    let Some(starts) = &manifest.starts else {
+        return format!("- starts of this workflow: {NOT_STATED}\n");
+    };
+    let lines = (1..).zip(starts).map(|(number, at)| {
+        let (of, kind, end) = (starts.len(), stated(at.kind), stated(at.end.as_ref()));
+        let (at, cause) = (plain(&at.started_at), plain(&at.cause));
+        format!("- start {number} of {of} of this workflow: {at}, kind {kind}; cause: {cause}; end: {end}\n")
+    });
+    lines.collect()
 }
 
 fn what_ran(cells: &[Cell]) -> String {
@@ -634,6 +650,11 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
             text += "- stored no memory: the figures of this arm are of an empty store\n";
         }
     }
+    let sessions = run.sessions.as_ref().map(|at| {
+        let (count, open, paused) = (at.count, at.open_ms, at.paused_ms);
+        format!("{count}, which stood open for {open} ms together, {paused} ms of it the driver's own pauses")
+    });
+    text += &format!("- sessions: {}\n", stated(sessions));
     let answers = record.rows.iter().filter_map(|row| row.answer.as_ref());
     let answered = answers.count();
     let unanswered = tasks - answered;
@@ -645,12 +666,14 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
         );
     }
     let mut stopped = BTreeMap::new();
-    for limit in record.rows.iter().filter_map(|row| row.censored) {
-        *stopped.entry(limit).or_insert(0_usize) += 1;
+    for row in record.rows.iter().filter(|row| row.censored.is_some()) {
+        let end = (row.censored, row.refused.map(flat));
+        *stopped.entry(end).or_insert(0_usize) += 1;
     }
-    for (limit, count) in stopped {
+    for ((limit, refused), count) in stopped {
         let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
-        text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`\n");
+        let by = refused.map_or_else(String::new, |of| format!(", ahead of a call of the {of}"));
+        text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`{by}\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));
     text + &format!("- scripted work turns: {work}\n")

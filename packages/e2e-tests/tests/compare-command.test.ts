@@ -27,6 +27,7 @@ import {
     type RecordHead,
     type RecordRow,
 } from "../src/ab-eval/compare";
+import type { Upstream } from "../src/ab-eval/gateway";
 import { parseHarness, readHarness } from "../src/ab-eval/harness-file";
 import {
     ASKED,
@@ -42,10 +43,11 @@ import {
     turn,
     WORKFLOW,
 } from "../src/ab-eval/invented-harness";
-import { TURNS_FILE } from "../src/ab-eval/keyed-log";
+import { CALLS_FILE, TURNS_FILE } from "../src/ab-eval/keyed-log";
 import { descendants, running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import type { Workflow } from "../src/ab-eval/workflow";
+import { type AnswerEvents, textEvents, toolUseEvents } from "../src/bedrock-peer/eventstream";
 
 /** A task that is stopped, and a turn behind it in the session that the stopped process had named. */
 const STOPPED = [[{ task: "task-1" }, turn(HERE)]];
@@ -173,7 +175,7 @@ describe("a harness from outside the tree", () => {
             expect(input.split("\n").slice(0, 3)).toEqual([HERE, "Noted.", ASKED]);
             // One call a turn of history in order, with nothing of Eidnara, which was not there.
             expect(head.run).toMatchObject({ sandbox: "off", work_turns: { basis: "estimated" } });
-            expect(Object.keys(head.run ?? {})).toEqual(["sandbox", "work_turns"]);
+            expect(Object.keys(head.run ?? {})).toEqual(["sandbox", "sessions", "work_turns"]);
             expect(
                 head.run?.work_turns.turns.map(({ turn, requests }) => [turn, requests]),
             ).toEqual([
@@ -360,6 +362,65 @@ describe("a harness from outside the tree", () => {
         },
         WINDOW_MS,
     );
+
+    /** An answer of the model's own: the events of one and the tokens that it wrote. */
+    const answered = async (events: AnswerEvents, outputTokens: number, stopReason?: string) => ({
+        stream: (async function* () {
+            for (const [type, member] of events)
+                yield { [type]: type === "messageStop" && stopReason ? { stopReason } : member };
+            yield { metadata: { usage: { inputTokens: 1, outputTokens } } };
+        })(),
+    });
+    const SEARCH = LOG_TOOLS[1] as string;
+    const searching: Upstream = () => answered(toolUseEvents("t", SEARCH, { query: "port" }), 1);
+    const cut: Upstream = () => answered(textEvents(PORT), 7, "max_tokens");
+
+    // The harness searches the log in a first call and answers in a second one.
+    it.each<
+        [
+            keyof Comparison["inputs"]["budget"],
+            number,
+            Upstream,
+            { calls: number; tools: number; made: number; answer?: string },
+        ]
+    >([
+        ["max_model_calls", 1, model, { calls: 1, tools: 1, made: 1 }],
+        ["max_tokens_in", 1, model, { calls: 0, tools: 0, made: 0 }],
+        // The call that would pass is asked for and not made: the tool's server hears nothing of it.
+        ["max_tool_calls", 0, model, { calls: 1, tools: 0, made: 0 }],
+        // The second answer asks for the search of the first one again, so the third is not asked for.
+        ["max_no_progress_iterations", 1, searching, { calls: 2, tools: 2, made: 2 }],
+        ["max_tokens_out", 7, cut, { calls: 1, tools: 0, made: 0, answer: PORT }],
+    ])("ends a task ahead of the call that would pass %s, and says so in its row", async (limit, most, upstream, {
+        calls,
+        tools,
+        made,
+        answer = null,
+    }) => {
+        const inputs = inventedInputs(WINDOW_MS);
+        inputs.budget[limit] = most;
+        let asked = 0;
+        const reports = await lived(limit, {
+            means: ["keyed"],
+            inputs,
+            upstream: (command, sent) => {
+                const isTask = JSON.stringify(command.input).includes(ASKED);
+                if (isTask) asked++;
+                return (isTask ? upstream : model)(command, sent);
+            },
+        });
+        const { rows } = record(limit, "keyed");
+        expect(rows).toMatchObject([{ answer, censored: limit, refused: "harness" }]);
+        expect([rows[0]?.model_calls.length, rows[0]?.tool_calls.length]).toEqual([calls, tools]);
+        // One task in each age, and no call of the model behind the one that was refused.
+        expect(asked).toBe(2 * calls);
+        for (const { place } of reports) {
+            const log = readFileSync(join(root, limit, "arms", place, "keyed", CALLS_FILE), "utf8");
+            expect(log.split("\n").filter(Boolean).length).toBe(made);
+        }
+        // The run goes on: both arms have ended and left their records.
+        expect(reports.map(({ unanswered }) => unanswered)).toEqual(answer ? [0, 0] : [1, 1]);
+    });
 
     it("is not run where its program is of another release than the file's", async () => {
         const versionCheck = { argv: ["version"], stdout: "invented 0.0.2" };

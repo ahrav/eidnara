@@ -1,1 +1,1 @@
-{"case":1,"daemon":"build","probes":{"1.1":"same","1.8":{"not_run":"an invented reason"},"1.9":{"not_run":"an invented reason"}},"retention_looks":{"1.8":["files"]}}
+{"case":1,"daemon":"build","probes":{"1.1":"same","1.8":{"registered":"duplicate_effect"},"1.9":"same"},"retention_looks":{"1.8":["files"]}}

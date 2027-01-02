@@ -26,13 +26,9 @@ export interface Start {
 /** Runs a command to its end and returns its exit status. */
 export type Starter = (start: Start) => number;
 
-/** The target's own command over `cases` on a real build's daemon or on the fixture daemon. */
-function isolationStart(
-    records: string,
-    daemon: "build" | "fixture",
-    cases: readonly string[] = CASES,
-): Start {
-    const tests = cases.map((name) => `test(=${name.split("_")[0]}::${name})`);
+/** The target's own command over the six cases on a real build's daemon. */
+function isolationStart(records: string): Start {
+    const tests = CASES.map((name) => `test(=${name.split("_")[0]}::${name})`);
     const target = ["-p", "daemon", "--all-features", "--locked", "--test", "portable_isolation"];
     return {
         argv: ["cargo", "+1.98", "nextest", "run", "--profile", "ci", ...target].concat(
@@ -41,39 +37,27 @@ function isolationStart(
             "-E",
             tests.join(" | "),
         ),
-        env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: daemon },
+        env: { PORTABLE_ISOLATION_RECORD: records, PORTABLE_ISOLATION_DAEMON: "build" },
     };
 }
 
-/** The cases of which a record of the real build in `records` says that a probe did not run. */
-function openCases(records: string): string[] {
-    const texts = readdirSync(records)
-        .filter((name) => name.endsWith(".json"))
-        .map((name) => readFileSync(join(records, name), "utf8"));
-    const open = texts.flatMap((text) => {
-        try {
-            const { case: number, daemon } = JSON.parse(text);
-            return daemon === "build" && text.includes('"not_run"') ? [Number(number)] : [];
-        } catch {
-            // The report's step refuses a record that was cut short, and names its file.
-            return [];
-        }
+/** A line for each record in `records` in which a probe did not run, with the probes and their reasons as it holds them. */
+function shortCases(records: string): string[] {
+    const names = readdirSync(records).sort();
+    return names.flatMap((name) => {
+        const text = readFileSync(join(records, name), "utf8");
+        const open = text.match(/"[^"]+":\{"not_run":"(\\.|[^"\\])*"\}/g);
+        return open ? [`the isolation set is not whole, ${name}: ${open.join(", ")}`] : [];
     });
-    return CASES.filter((_, i) => open.includes(i + 1));
 }
 
 /**
- * Leaves the directory `name` in the run's directory `dir`: a record of each case on the real build, and one on the fixture
- * daemon of each case with a probe that the build did not run. It returns a line for each run that failed.
+ * Leaves the directory `name` in the run's directory `dir` with a record of each case on the real build. It returns a line
+ * where the target `failed`, and one for each case that is `short`: no other record stands for a probe that did not run.
  */
-export function runIsolation(dir: string, name: string, start: Starter): string[] {
+export function runIsolation(dir: string, name: string, start: Starter) {
     const records = armRoot(dir, name);
-    const runOn = (daemon: "build" | "fixture", cases?: string[]) => {
-        const status = start(isolationStart(records, daemon, cases));
-        return status === 0 ? [] : [`the isolation target ended with ${status} on ${daemon}`];
-    };
-    const lines = runOn("build");
-    const open = openCases(records);
-    if (open.length > 0) lines.push(...runOn("fixture", open));
-    return lines;
+    const status = start(isolationStart(records));
+    const failed = status === 0 ? [] : [`the isolation target ended with ${status}`];
+    return { failed, short: shortCases(records) };
 }

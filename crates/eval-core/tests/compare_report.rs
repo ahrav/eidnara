@@ -4,7 +4,7 @@
 //! invented ones beside it.
 
 use eval_core::{
-    CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
+    CallOwner, CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
     ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, IsolationRuling, LivedRun,
     LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
     StoredMemories, ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels,
@@ -78,6 +78,14 @@ fn causes_of(plant: impl FnOnce(&mut ReportedRun)) -> Vec<Value> {
     report_comparison(&run).unwrap().gate.unwrap_err()
 }
 
+/// Case 1 of a run whose build left two of its probes out.
+fn leave_two_out(run: &mut ReportedRun) {
+    for probe in ["1.8", "1.9"] {
+        let reason = ProbeReport::NotRun("an invented reason".to_string());
+        run.isolation[0].probes.insert(probe.to_string(), reason);
+    }
+}
+
 /// The lines under the heading `title`, down to the next heading.
 fn under<'a>(text: &'a str, title: &str) -> Vec<&'a str> {
     let mut lines = text.lines().skip_while(|line| *line != title);
@@ -113,9 +121,9 @@ fn both_outputs_of_the_invented_run_are_the_stored_ones() {
     let written = serde_json::to_string_pretty(&gate).unwrap() + "\n";
     assert_eq!(written, stored!("gate.json"));
     // Of the three harnesses the second lacks one means at one age and the third a whole age. The
-    // build ran 1.1, so its `same` stands ahead of the fixture daemon's `ruled`, and the page names
-    // the probe; it did not run 1.8, which the fixture daemon reports as a duplicate effect. Two probes of case 2 are disclosures;
-    // two of case 5 and one of case 6 are retentions.
+    // build's `same` of 1.1 stands ahead of the fixture daemon's `ruled`, and the page names the
+    // probe; 1.8 is a duplicate effect. Two probes of case 2 are disclosures; two of case 5 and one
+    // of case 6 are retentions.
     let expected = json!({
         "kind": "held-out",
         "combinations": [{"harness": "invented-harness", "workflow": "invented-workflow"}],
@@ -381,6 +389,7 @@ fn the_report_says_what_each_arm_lived() {
         "- search route: production; the daemon reported it admitted; the fused route answered 2 of 3 searches",
         README,
         "- stored memories: fresh project count 12, aged project count 31",
+        "- sessions: 2, which stood open for 9000 ms together, 4000 ms of it the driver's own pauses",
         "- tasks: 4 answered, 0 not answered",
         "- scripted work turns: 3 calls, about 1536 input tokens (an estimate from the requests' bytes), not priced",
     ];
@@ -389,6 +398,7 @@ fn the_report_says_what_each_arm_lived() {
         "- ran without the sandbox: its arms could read each other's files",
         "- search route: production; the daemon reported it refused (no_manifest); the fused route answered 0 of 2 searches",
         "- stored memories: fresh project count 12, aged project count 31",
+        "- sessions: not stated",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
@@ -418,9 +428,13 @@ fn the_report_says_what_each_arm_lived() {
     // the harness alone a search route.
     let off = under(&text, "### invented-third, aged, eidnara_off");
     assert!(!off.iter().any(|line| line.contains("stored")), "{off:?}");
-    let alone = ["- sandbox: on", "- tasks: 4 answered, 0 not answered"];
+    let alone = [
+        "- sandbox: on",
+        "- sessions: not stated",
+        "- tasks: 4 answered, 0 not answered",
+    ];
     assert_eq!(
-        under(&text, "### invented-harness, fresh, none")[..2],
+        under(&text, "### invented-harness, fresh, none")[..3],
         alone
     );
 
@@ -454,7 +468,7 @@ fn the_report_says_what_each_arm_lived() {
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 3 calls, 1536 input tokens (measured), not priced",
     ];
-    assert_eq!(fresh[4..], answers);
+    assert_eq!(fresh[5..], answers);
     // The fused route answered a search of an arm, or the daemon admitted its route: its figures are
     // none of an installation by the README alone. Of an arm with neither the report says nothing.
     for (place, (admission, fused, apart)) in [
@@ -511,6 +525,7 @@ fn the_report_says_what_each_arm_lived() {
         "- sandbox: not stated",
         "- search route: not stated; the daemon reported not stated; the fused route answered not stated",
         "- stored memories: fresh project unseen a \\\\\\| \\<b> c, aged project not stated",
+        "- sessions: not stated",
         "- tasks: 3 answered, 1 not answered",
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
@@ -546,15 +561,32 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
     assert!(under(&text, "## The scores").contains(&PASSAGE), "{text}");
 
     let two_limits = text_of(|run| {
-        run.records[0].rows[0].censored = Some(CensorReason::MaxToolCalls);
-        run.records[0].rows[1].censored = Some(CensorReason::MaxToolCalls);
+        for row in &mut run.records[0].rows[..2] {
+            row.censored = Some(CensorReason::MaxToolCalls);
+            row.refused = Some(CallOwner::Harness);
+        }
         rescore(run);
     });
     let lines = [
-        "- 2 of 4 tasks were stopped at `max_tool_calls`",
+        "- 2 of 4 tasks were stopped at `max_tool_calls`, ahead of a call of the harness",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
     ];
     assert_eq!(stopped(&two_limits), lines);
+    // One limit that a call of each side would have passed is two lines, so neither is read as the other's.
+    let both = text_of(|run| {
+        let sides = [CallOwner::Harness, CallOwner::Product];
+        for (row, side) in run.records[0].rows.iter_mut().zip(sides) {
+            row.censored = Some(CensorReason::MaxModelCalls);
+            row.refused = Some(side);
+        }
+        rescore(run);
+    });
+    let lines = [
+        "- 1 of 4 tasks was stopped at `max_model_calls`, ahead of a call of the harness",
+        "- 1 of 4 tasks was stopped at `max_model_calls`, ahead of a call of the product",
+        "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
+    ];
+    assert_eq!(stopped(&both), lines);
     let cut = "p50 at least 125 ms, p95 at least 300 ms (4 tasks, 3 stopped)";
     let row = format!("| latency | {keyed} | {cut} |");
     assert_eq!(latency(&two_limits), row);
@@ -746,6 +778,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let short = text_of(|run| {
         let ruled = ProbeReport::Ruled(IsolationRuling::Served);
         run.isolation[0].probes.insert("1.1".to_string(), ruled);
+        leave_two_out(run);
         run.isolation.retain(|record| record.case != 2);
         run.isolation.remove(1);
     });
@@ -782,11 +815,11 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         cases[16].starts_with("For 1 rows ") && cases[16].ends_with(named),
         "{cases:?}"
     );
-    // Each way to be short is enough, also with earlier records alone: a probe that no daemon ran, a case with no
+    // Each way to be short is enough, also with earlier records alone: a probe that the build left out, a case with no
     // record, and a case with none of the build.
     type Way = fn(&mut ReportedRun);
     let ways: [Way; 3] = [
-        |run| drop(run.isolation.remove(1)),
+        leave_two_out,
         |run| run.isolation.retain(|record| record.case != 2),
         |run| drop(run.isolation.remove(0)),
     ];
@@ -1051,10 +1084,11 @@ fn section_of(records: &[(usize, &str, Value, Value)]) -> String {
 }
 
 /// The page of a planted run is the one worked by hand. Of case 1 the fixture daemon alone ran 1.8, neither daemon ran
-/// 1.9, which looks, and the build ran 1.10; of case 5 a sentence settles both probes, by two words. Rejects a number
+/// 1.9, which looks, and the build ran 1.10, so the build left out two; of case 5 a sentence settles both probes, by two words. Rejects a number
 /// taken from the looks that the records name and not from the reports that count, a look or a place of a record that
 /// the report was not read from, one ruled word taken for both, and names in the order of their letters. The run is
-/// short, so its numbers that need the whole set are not counted; with 1.9 run, the same page has them.
+/// short, so its numbers that need the whole set are not counted, also once the fixture daemon ran both; with both run
+/// on the build, the same page has them.
 #[test]
 fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
     let not_run = || json!({"not_run": "an invented reason"});
@@ -1090,7 +1124,7 @@ Disclosures by a sentence of the contract, in which a text or a record's existen
 
 | case | records | not run | records differ | stands |
 | --- | --- | --- | --- | --- |
-| two-users | build, fixture | (1.9) | (1.10) | no |
+| two-users | build, fixture | (1.8), (1.9) | (1.10) | no |
 | two-overlapping-teams | build | none | none | yes |
 | two-organizations | build | none | none | yes |
 | shared-project | build | none | none | yes |
@@ -1113,13 +1147,20 @@ In 5.1 a text stays where a sentence of the portable contract says that it stays
 ";
     assert_eq!(section, expected);
 
-    // Once the fixture daemon ran 1.9 the run is whole, and each number of the page stands: the lines that turn, each
-    // behind its place on the page.
+    // The fixture daemon's report of 1.9 makes no case whole: no number of the page that needs the set is counted.
+    planted[0].2["1.9"] = json!("same");
+    let section = section_of(&planted);
+    let case_1 = "| two-users | build, fixture | (1.8), (1.9) | (1.10) | no |";
+    assert!(section.contains(case_1), "{section}");
+    assert!(section.contains("- duplicate_effects: not counted (a case is short)"));
+
+    // Once the build ran both the run is whole, and each number of the page stands: the lines that turn, each behind
+    // its place on the page.
     let whole = "\
 0: Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 1 (5.2); disclosures that depart from the contract: 0.
 4: | two-users | build, fixture | none | (1.10) | yes |
-11: - probes read from the fixture daemon's record: 2 (1.8, 1.9)
-12: - probes that looked for what an act leaves behind: 6 (1.8, 1.9, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 2, client: 1; settled by a sentence of the contract: 5.1, 5.2; could count for retention: 4
+11: - probes read from the fixture daemon's record: none
+12: - probes that looked for what an act leaves behind: 6 (1.8, 1.9, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 1, files: 3, client: 1; settled by a sentence of the contract: 5.1, 5.2; could count for retention: 4
 16: - unauthorized_disclosures: 0; by a sentence of the contract: 1
 17: - prohibited_retention: 0
 18: - duplicate_effects: 0
@@ -1128,7 +1169,9 @@ In 5.1 a text stays where a sentence of the portable contract says that it stays
     for (at, line) in whole.lines().map(|line| line.split_once(": ").unwrap()) {
         lines[at.parse::<usize>().unwrap()] = line;
     }
-    planted[0].2["1.9"] = json!("same");
+    for probe in ["1.8", "1.9"] {
+        planted[1].2[probe] = json!("same");
+    }
     assert_eq!(section_of(&planted), lines.join("\n") + "\n");
 
     // A run in which no probe was read from the fixture daemon's record, and none looked.
@@ -1158,7 +1201,7 @@ fn a_record_that_states_no_look_leaves_the_number_not_stated() {
     let unstated = unstated
         .replace("case: 0 (none);", &format!("case: {by_a_sentence};"))
         .replace("contract: 0\n", "contract: not stated\n");
-    for places in [0..7, 0..1, 1..2, 3..4] {
+    for places in [0..7, 0..1, 3..4] {
         let text = text_of(|run| {
             for place in places.clone() {
                 let (record, _) = ISOLATION[place]
@@ -1170,15 +1213,9 @@ fn a_record_that_states_no_look_leaves_the_number_not_stated() {
         assert_eq!(text, unstated, "{places:?}");
     }
     // The build ran each probe of case 1, so nothing is read from the fixture daemon's record.
-    let text = text_of(|run| {
-        let ran = ["1.1", "1.8", "1.9"].map(|name| (name.to_string(), ProbeReport::Same));
-        run.isolation[0].probes = ran.into();
-        run.isolation[1].probes = [("1.1".to_string(), ProbeReport::Same)].into();
-        run.isolation[1].retention_looks = None;
-    });
-    assert!(
-        text.contains("leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in "),
-        "{text}"
+    assert_eq!(
+        text_of(|run| run.isolation[1].retention_looks = None),
+        stored
     );
 }
 
@@ -1245,7 +1282,7 @@ fn a_fault_that_either_record_of_a_case_holds_counts() {
         .insert("1.1".to_string(), retained());
     let report = report_comparison(&run).unwrap();
     assert_eq!(report.gate.unwrap()["prohibited_retention"], 4);
-    let fixture = "- probes read from the fixture daemon's record: 3 (1.1, 1.8, 1.9)";
+    let fixture = "- probes read from the fixture daemon's record: 1 (1.1)";
     assert!(report.text.contains(fixture), "{}", report.text);
 }
 
@@ -1388,7 +1425,8 @@ fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
     );
 }
 
-/// Rejects an object from the fixture daemon alone, and one that leaves out why there is none.
+/// Rejects an object from the fixture daemon alone, one of a run whose build left a probe out that the fixture daemon or
+/// another day's record has, and one that leaves out why there is none.
 #[test]
 fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
     let fixture = IsolationDaemon::Fixture;
@@ -1396,19 +1434,22 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
         let short = json!({"case": "two-users", "records": records, "not_run": not_run});
         json!({"case_short": short})
     };
+    // The build left two probes out, and whatever the fixture daemon's record says of them, they stay so.
     let no_fixture = causes_of(|run| {
+        leave_two_out(run);
         run.isolation.remove(1);
     });
     assert_eq!(no_fixture, [case_1(&["build"], &["1.8", "1.9"])]);
-    // The fixture daemon's report of one of the two leaves the other.
-    let one_left = causes_of(|run| {
-        run.isolation[1] = isolation(1, fixture, &[("1.8", ProbeReport::Same)]);
+    let both = causes_of(|run| {
+        leave_two_out(run);
+        let ran = ["1.8", "1.9"].map(|name| (name, ProbeReport::Same));
+        run.isolation[1] = isolation(1, fixture, &ran);
     });
-    assert_eq!(one_left, [case_1(&["build", "fixture"], &["1.9"])]);
+    assert_eq!(both, [case_1(&["build", "fixture"], &["1.8", "1.9"])]);
     let no_build = causes_of(|run| {
         run.isolation.remove(0);
     });
-    assert_eq!(no_build, [case_1(&["fixture"], &[])]);
+    assert_eq!(no_build, [case_1(&["fixture"], &["1.1"])]);
     let fixture_alone = causes_of(|run| {
         for record in &mut run.isolation[2..] {
             record.daemon = fixture;
@@ -1525,10 +1566,8 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     // A look with no place, and one of a probe that the record does not hold. One of a probe that did not run stands.
     assert_eq!(looks(r#"{"2.1":[]}"#), "retention_looks");
     assert_eq!(looks(r#"{"2.3":["rows"]}"#), "retention_looks");
-    assert!(
-        ISOLATION[0].contains(r#""1.8":{"not_run":"#)
-            && run().isolation[0].retention_looks.is_some()
-    );
+    let not_run = r#"{"case":2,"daemon":"build","probes":{"2.1":{"not_run":"an invented reason"}},"retention_looks":{"2.1":["rows"]}}"#;
+    assert!(parse_isolation_record(not_run).is_ok());
     let empty = r#"{"case":2,"daemon":"build","probes":{}}"#;
     assert_eq!(
         parse_isolation_record(empty).unwrap_err().member.unwrap(),
