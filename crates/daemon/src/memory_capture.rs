@@ -8465,11 +8465,8 @@ fn start_of(text: &str) -> Option<String> {
 fn replaced_start(row: &kernel::DecisionRow) -> Option<String> {
     let stored = redact_durable_text(&row.payload.summary).text;
     let is_capture = capture_rationale(row).source.as_deref() == Some(CAPTURE_SOURCE_ID);
-    start_of(if is_capture {
-        unattributed(&stored)
-    } else {
-        &stored
-    })
+    let own = is_capture.then(|| unattributed(&stored));
+    start_of(own.unwrap_or(&stored))
 }
 
 /// How the quotation of `record`, the rationale of a capture row, starts in the store. The Kernel redacts the whole
