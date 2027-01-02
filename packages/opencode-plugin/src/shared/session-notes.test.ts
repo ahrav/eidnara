@@ -80,7 +80,16 @@ const noted = () =>
         .map((file) => JSON.parse(readFileSync(file, "utf8")).id)
         .sort();
 
-/** Ends the process, with its hold of OpenCode's database and what it knows to have noted. */
+/** Each note whole, by the name of its file. */
+const notes = () =>
+    Object.fromEntries(
+        filesIn("sessions").map((name) => [
+            name,
+            readFileSync(join(getEidnaraStorageDir(), "sessions", name), "utf8"),
+        ]),
+    );
+
+/** Ends the process, with its hold of OpenCode's database, what it knows to have noted and what it told the log. */
 function endProcess(): void {
     sessionDb.closeReadOnlySessionDb();
     __sessionNotesTest.endProcess();
@@ -420,13 +429,14 @@ describe("a session that was not deleted", () => {
         openCode(adds("ses_gone") + adds("ses_kept"));
         for (const id of ["ses_gone", "ses_kept"]) note(aProcess({ person: "ana" }), id);
         endProcess();
-        const before = noted();
+        const before = notes();
+        expect(Object.keys(before)).toHaveLength(2);
         spyOn(log, "warn").mockImplementation(() => {});
         const restore = lay();
         const asked = await atTheReturn({ person });
         expect([asked, filesIn("deletions")]).toEqual([[], []]);
         // A later process can note what another database holds beside them.
-        expect(noted()).toEqual(expect.arrayContaining(before));
+        expect(notes()).toMatchObject(before);
 
         restore();
         openCode(deletesSession("ses_gone"));
@@ -612,9 +622,14 @@ describe("a session that was not deleted", () => {
         restore();
         await resendDeletions(running);
         expect(isDeletionOpen(running, at("code"))).toBe(false);
-        openCode("DELETE FROM migration;");
+        // With no first migration nothing tells the database from another one, so nothing is noted for it either.
+        openCode(`DELETE FROM migration; ${adds("ses_new")}`);
         await resendDeletions(running);
-        expect(isDeletionOpen(running, at("code"))).toBe(false);
+        note(running, "ses_new");
+        expect([isDeletionOpen(running, at("code")), noted()]).toEqual([false, []]);
+        openCode(`INSERT INTO migration VALUES ('first', ${BORN});`);
+        note(running, "ses_new");
+        expect(noted()).toEqual(["ses_new"]);
         openCode("ALTER TABLE session RENAME TO sessions;");
         await resendDeletions(running);
         expect(isDeletionOpen(running, at("code"))).toBe(false);

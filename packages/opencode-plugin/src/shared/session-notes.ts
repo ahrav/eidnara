@@ -16,7 +16,12 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
 import { log } from "./logger";
-import { type HeldSession, readHeldSessions, warnOnce } from "./opencode-sessions";
+import {
+    __openCodeSessionsTest,
+    type HeldSession,
+    readHeldSessions,
+    warnOnce,
+} from "./opencode-sessions";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
 
@@ -40,7 +45,12 @@ const nameOf = (sessionId: string, owner: string): string => `${digest(sessionId
 
 /** The owners whose sessions this process has noted whole. */
 const notedWhole = new Set<string>();
-export const __sessionNotesTest = { endProcess: () => notedWhole.clear() };
+export const __sessionNotesTest = {
+    endProcess: () => {
+        notedWhole.clear();
+        __openCodeSessionsTest.endProcess();
+    },
+};
 
 /** The names of all notes, and none where nothing was noted. */
 function noteNames(): string[] {
