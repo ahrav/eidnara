@@ -1956,7 +1956,7 @@ fn a_family_that_no_cut_first_open_left_keeps_its_bytes_and_its_journal() {
         let root = dir.path().join("kernel");
         lay(&root, family, journal);
         let (error, kept) = open_over(&root);
-        if !kept || error != Some(KernelError::Inconclusive) {
+        if !kept || error != Some(KernelError::Unread) {
             changed.push(format!("{name}: kept {kept}, answered {error:?}"));
         }
     }
@@ -2105,7 +2105,7 @@ fn a_store_beside_the_journal_of_a_cut_schema_keeps_its_bytes() {
         let counter = fs::read(core_path(&root)).unwrap()[24..28].to_vec();
         assert_eq!(counter == [0, 0, 0, 1], first_change, "{name}: {counter:?}");
         let (error, kept) = open_over(&root);
-        if !kept || error != Some(KernelError::Inconclusive) {
+        if !kept || error != Some(KernelError::Unread) {
             changed.push(format!("{name}: kept {kept}, answered {error:?}"));
         }
     }
@@ -2181,25 +2181,27 @@ fn a_cut_first_open_beside_another_entry_keeps_its_bytes_and_its_journal() {
     let second_journal_link: Lay = |root| {
         fs::hard_link(family_path(root, "-journal"), root.with_file_name("other")).unwrap();
     };
+    // A journal that is no file is refused ahead of SQLite, which is not asked then.
+    let (unread, unasked) = (KernelError::Unread, KernelError::Inconclusive);
     let cases = [
-        ("a file named as the log", log),
-        ("a file named as the index", index),
-        ("a linked journal", link),
-        ("a directory as journal", directory),
-        ("a FIFO as journal", fifo),
-        ("a main file others read", readable),
-        ("a main file of two names", second_link),
-        ("a journal others read", readable_journal),
-        ("a journal of two names", second_journal_link),
+        ("a file named as the log", log, unread),
+        ("a file named as the index", index, unread),
+        ("a linked journal", link, unasked),
+        ("a directory as journal", directory, unasked),
+        ("a FIFO as journal", fifo, unasked),
+        ("a main file others read", readable, unread),
+        ("a main file of two names", second_link, unread),
+        ("a journal others read", readable_journal, unread),
+        ("a journal of two names", second_journal_link, unread),
     ];
     let mut changed = Vec::new();
-    for (name, change) in cases {
+    for (name, change, refusal) in cases {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("kernel");
         lay(&root, first_open_schema, no_page);
         change(&root);
         let (error, kept) = open_over(&root);
-        if !kept || error != Some(KernelError::Inconclusive) {
+        if !kept || error != Some(refusal) {
             changed.push(format!("{name}: kept {kept}, answered {error:?}"));
         }
     }
@@ -2260,7 +2262,7 @@ fn a_journal_that_names_another_file_is_not_rolled_back() {
 
         let answer = open_over(&root);
         assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"kept"[..]));
-        assert_eq!(answer, (Some(KernelError::Inconclusive), true));
+        assert_eq!(answer, (Some(KernelError::Unread), true));
     }
 
     // Inside the switch's record: page 1 ends in the name's record up to the first half of the magic, in a free
@@ -2320,7 +2322,7 @@ fn a_journal_that_names_another_file_is_not_rolled_back() {
 
     let answer = open_over(&root);
     assert_eq!(fs::read(&outside).ok().as_deref(), Some(&b"kept"[..]));
-    assert_eq!(answer, (Some(KernelError::Inconclusive), true));
+    assert_eq!(answer, (Some(KernelError::Unread), true));
 }
 
 /// The rollback writes to the main file, so it runs under the writer's lease: behind another holder's lease the
@@ -2694,8 +2696,9 @@ fn a_store_refused_behind_its_log_beside_a_read_only_sidecar_keeps_every_commit(
     }
 }
 
-/// Classification refuses a linked log. In rollback mode classification succeeds, and the open that follows refuses a
-/// symbolic link, a hard link or a directory at `-shm`. The outside file keeps its mode and its bytes.
+/// Classification refuses a linked log, and tells one that the system refuses to read from a damaged store. In rollback
+/// mode classification succeeds, and the open that follows refuses a symbolic link, a hard link or a directory at
+/// `-shm`. The outside file keeps its mode and its bytes.
 #[test]
 fn a_store_beside_a_sidecar_that_is_a_link_leaves_the_file_behind_it_alone() {
     if rustix::process::geteuid().is_root() {
@@ -2705,14 +2708,15 @@ fn a_store_beside_a_sidecar_that_is_a_link_leaves_the_file_behind_it_alone() {
     let link: LayBeside = |to, name| std::os::unix::fs::symlink(to, name);
     let second_name: LayBeside = |to, name| fs::hard_link(to, name);
     let directory: LayBeside = |_, name| fs::create_dir(name);
-    let (unknown, mismatch, io) = (
-        KernelError::Inconclusive,
-        KernelError::IdentityMismatch,
-        KernelError::Io,
-    );
-    let rows: [(&str, Lay, &str, LayBeside, KernelError, bool); 4] = [
-        ("a linked log", opened, "-wal", link, unknown, false),
-        ("a linked index", committed, "-shm", link, mismatch, true),
+    let closed: LayBeside = |_, name| {
+        fs::write(name, [7; 64])?;
+        fs::set_permissions(name, fs::Permissions::from_mode(0o000))
+    };
+    let (unread, io) = (KernelError::Unread, KernelError::Io);
+    let rows: [(&str, Lay, &str, LayBeside, KernelError, bool); 5] = [
+        ("a linked log", opened, "-wal", link, unread, false),
+        ("a closed log", opened, "-wal", closed, io, false),
+        ("a linked index", committed, "-shm", link, io, true),
         ("a second name", committed, "-shm", second_name, io, true),
         ("a directory", committed, "-shm", directory, io, true),
     ];

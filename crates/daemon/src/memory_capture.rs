@@ -3979,6 +3979,7 @@ fn unpublished(error: kernel::KernelError) -> Unpublished {
         | Kernel::EngineUnsupported
         | Kernel::Foreign
         | Kernel::Inconclusive
+        | Kernel::Unread
         | Kernel::Io
         | Kernel::Busy
         | Kernel::IdentityMismatch

@@ -366,7 +366,7 @@ impl KernelOpenCoordinator {
     }
 
     /// Opens the kernel store under `root`, waiting through a held lease and trying again
-    /// behind an I/O failure or a lock as the cache store does, and publishes the result. An I/O
+    /// where [`open_failure_may_pass`] says so, as the cache store does, and publishes the result. An I/O
     /// failure behind which [`directories_of_another_mode`] finds one is terminal. Terminal open
     /// failures classify through the same mapping routes use, so the health
     /// surface and a route caller name the same reason. `before_ready` takes each project's
@@ -384,6 +384,7 @@ impl KernelOpenCoordinator {
         let mut backoff = policy.initial_backoff;
         let mut attempt = 0usize;
         let mut waiting = false;
+        let mut unread_told = false;
         loop {
             if cancel.is_cancelled() {
                 self.mark_unavailable(UnavailableKind::Store);
@@ -418,7 +419,11 @@ impl KernelOpenCoordinator {
                         && open_failure_may_pass(error)
                         && started.elapsed() < policy.wait_window =>
                 {
-                    if error != KernelError::Held && attempt == 0 {
+                    // A store that SQLite cannot read costs the start the whole window where it is damaged, so its first
+                    // such attempt is told behind a wait for a lease as well.
+                    let unread = error == KernelError::Unread && !unread_told;
+                    unread_told |= unread;
+                    if unread || (error != KernelError::Held && attempt == 0) {
                         let line = open_attempt_line(&root, policy.wait_window, error).await;
                         reportln!("{line}");
                     }
@@ -479,11 +484,12 @@ impl KernelOpenCoordinator {
 }
 
 /// Whether a later attempt may open the store behind `error`: another process holds its lease or a lock on it, or a call
-/// on its files failed. [`KernelError::is_retryable`] leaves the last out: it speaks of a request to an open store.
+/// on its files or of the engine failed. The engine fails on a damaged store too, and alike at each attempt.
+/// [`KernelError::is_retryable`] leaves the failed calls out: it speaks of a request to an open store.
 fn open_failure_may_pass(error: KernelError) -> bool {
     matches!(
         error,
-        KernelError::Held | KernelError::Io | KernelError::Busy
+        KernelError::Held | KernelError::Io | KernelError::Busy | KernelError::Unread
     )
 }
 
@@ -616,10 +622,13 @@ fn open_failure_line(
     let remedy = match error {
         KernelError::Foreign
         | KernelError::Inconclusive
+        | KernelError::Unread
         | KernelError::IdentityMismatch
         | KernelError::CorruptCanonicalRow => {
-            "; to run without it, close every harness, stop the daemon, move the kernel directory aside, then open a \
-             harness again, or start the daemon where no harness does; the store then starts empty"
+            "; the file may still hold every row, so keep the kernel directory, and restore a backup where there is one \
+             (docs/memory-reviewer-operations.md, section 5); to run without it, close every harness, stop the daemon, \
+             move the kernel directory aside, then open a harness again, or start the daemon where no harness does; \
+             the store then starts empty"
         }
         _ => "",
     };
@@ -986,7 +995,8 @@ mod tests {
         };
         let error = "daemon: kernel store open failed after 1.25s: \
                      kernel store identity could not be established safely";
-        let unrefused = format!("{error}: \"/k/kernel.sqlite\"; to run without it, ");
+        let unrefused =
+            format!("{error}: \"/k/kernel.sqlite\"; the file may still hold every row, so keep ");
         assert!(line(None).starts_with(&unrefused), "{}", line(None));
         assert_eq!(
             line(Some(["/k/kernel.sqlite", "/k/record"].map(PathBuf::from))),
@@ -1011,21 +1021,23 @@ mod tests {
     }
 
     /// The line of a failed open keeps its first words and names the store's file on one line, whatever the data root's
-    /// path holds. It says what the operator can do for the four errors that an empty store would not meet, and for no
-    /// other error.
+    /// path holds. It says what the operator can do for the five errors that an empty store would not meet, the backup
+    /// ahead of the empty store, and for no other error.
     #[test]
     fn the_line_of_a_failed_open_names_the_store_and_a_remedy_where_one_is_known() {
         let line = |root: &str, error| {
             open_failure_line(Path::new(root), Duration::from_millis(1_250), error, None)
         };
-        let remedy = "; to run without it, close every harness, stop the daemon, move the kernel directory aside, \
-                      then open a harness again, or start the daemon where no harness does; the store then starts \
+        let remedy = "; the file may still hold every row, so keep the kernel directory, and restore a backup where \
+                      there is one (docs/memory-reviewer-operations.md, section 5); to run without it, close every \
+                      harness, stop the daemon, move the kernel directory aside, then open a harness again, or start the daemon where no harness does; the store then starts \
                       empty";
         for error in KernelError::ALL.iter().copied() {
             let remedied = matches!(
                 error,
                 KernelError::Foreign
                     | KernelError::Inconclusive
+                    | KernelError::Unread
                     | KernelError::IdentityMismatch
                     | KernelError::CorruptCanonicalRow
             );
@@ -1441,6 +1453,128 @@ mod tests {
         );
     }
 
+    /// Overwrites `length` bytes of the store's file under `root` from `at`, and answers what the file held.
+    fn overwrite(root: &Path, at: u32, length: usize) -> Vec<u8> {
+        use std::os::unix::fs::FileExt as _;
+        let store = root.join("kernel.sqlite");
+        let whole = std::fs::read(&store).unwrap();
+        let file = std::fs::File::options().write(true).open(&store).unwrap();
+        file.write_all_at(&vec![0x5a; length], at.into()).unwrap();
+        whole
+    }
+
+    /// SQLite's words for a damaged store are its words for some failed reads of a whole one, so an open that meets them
+    /// is tried for its whole window. The log says at the first such attempt, here behind one that met another cause,
+    /// that it tries again, and the last line of a store that stays so has the remedy of one that this build cannot
+    /// use. Fails an open that ends at those words, and one that tells of its first failed attempt alone.
+    #[tokio::test(start_paused = true)]
+    async fn a_store_that_sqlite_fails_to_read_is_tried_for_the_whole_window_and_told_at_its_first_attempt()
+     {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (dir, parent, root) = root_below_a_parent();
+        // The schema's page, behind the file's own header.
+        overwrite(&root, 100, 3_996);
+        let log = dir.path().join("log");
+        let standard_error = crate::tests::StandardErrorIn::file(&log);
+        let unreadable = Duration::from_millis(1);
+        assert_eq!(
+            open_behind_a_parent_unreadable_for(parent, root.clone(), unreadable).await,
+            (
+                Duration::from_secs(60),
+                KernelState::Unavailable,
+                UnavailableReason::StoreUnsupported
+            )
+        );
+        let words = "kernel store identity could not be established safely (SQLite failed to read the store, as it does \
+                     where the file is damaged or a read of the disk fails)";
+        let told = standard_error.lines(2, "SQLite failed to read").await;
+        let [attempt, ended] = told.as_slice() else {
+            panic!("two lines: {told:?}");
+        };
+        assert_eq!(
+            *attempt,
+            format!(
+                "daemon: kernel store open attempt failed: {words}; trying again for up to 60s"
+            )
+        );
+        let store = root.join("kernel.sqlite");
+        let failed =
+            format!("daemon: kernel store open failed after 60.00s: {words}: {store:?}; the file");
+        assert!(ended.starts_with(&failed), "{ended}");
+        assert!(ended.ends_with("the store then starts empty"), "{ended}");
+    }
+
+    /// The store opens however late in the window its reads pass, and until then a request is answered as one that came
+    /// while the store starts. Fails an open that tries once more and no further.
+    #[tokio::test(start_paused = true)]
+    async fn a_store_that_sqlite_fails_to_read_for_half_the_window_opens_behind_it() {
+        let (dir, _parent, root) = root_below_a_parent();
+        let whole = overwrite(&root, 100, 3_996);
+        let log = dir.path().join("log");
+        let standard_error = crate::tests::StandardErrorIn::file(&log);
+        let coordinator = Arc::new(KernelOpenCoordinator::new());
+        let (opener, opened) = (Arc::clone(&coordinator), root.clone());
+        let task = tokio::spawn(async move {
+            let window = policy(Duration::from_secs(60));
+            opener.open(opened, window, CancellationToken::new()).await
+        });
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        assert_eq!(coordinator.state(), KernelState::Starting);
+        std::fs::write(root.join("kernel.sqlite"), whole).unwrap();
+        task.await.unwrap();
+        assert_eq!(coordinator.state(), KernelState::Ready);
+        let told = standard_error.lines(1, "SQLite failed to read").await;
+        assert_eq!(told.len(), 1, "{told:?}");
+    }
+
+    /// A verdict on what was read ends the open at its first attempt with the line of a store that this build cannot
+    /// use: the schema of another baseline, and a page that SQLite's check read and found damaged.
+    #[tokio::test(start_paused = true)]
+    async fn a_store_of_another_baseline_and_one_with_a_damaged_page_end_the_open_at_its_first_attempt()
+     {
+        let another_baseline = |root: &Path| {
+            let store = rusqlite::Connection::open(root.join("kernel.sqlite")).unwrap();
+            store.execute_batch("CREATE TABLE later(id)").unwrap();
+        };
+        let damaged_page = |root: &Path| {
+            let store = rusqlite::Connection::open(root.join("kernel.sqlite")).unwrap();
+            let of = "SELECT rootpage FROM sqlite_schema WHERE name='commit_log'";
+            let page: u32 = store.query_row(of, [], |row| row.get(0)).unwrap();
+            drop(store);
+            overwrite(root, (page - 1) * 4_096, 4_096);
+        };
+        type Change = fn(&Path);
+        let cases: [(Change, KernelError); 2] = [
+            (another_baseline, KernelError::IdentityMismatch),
+            (damaged_page, KernelError::Inconclusive),
+        ];
+        for (change, error) in cases {
+            let (dir, _parent, root) = root_below_a_parent();
+            change(&root);
+            let log = dir.path().join("log");
+            let standard_error = crate::tests::StandardErrorIn::file(&log);
+            let coordinator = KernelOpenCoordinator::new();
+            let started = tokio::time::Instant::now();
+            let window = policy(Duration::from_secs(60));
+            coordinator
+                .open(root.clone(), window, CancellationToken::new())
+                .await;
+            assert_eq!(started.elapsed(), Duration::ZERO, "{error}");
+            assert_eq!(
+                coordinator.unavailable_reason(),
+                UnavailableReason::StoreUnsupported
+            );
+            let store = format!("{:?}", root.join("kernel.sqlite"));
+            let line = standard_error.lines(1, &store).await.remove(0);
+            let failed =
+                format!("daemon: kernel store open failed after 0.00s: {error}: {store}; ");
+            assert!(line.starts_with(&failed), "{line}");
+            assert!(line.ends_with("the store then starts empty"), "{line}");
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_foreign_file_ends_the_open_at_its_first_attempt() {
         let dir = tempfile::tempdir().unwrap();
@@ -1760,6 +1894,7 @@ mod tests {
             KernelError::EngineUnsupported,
             KernelError::Foreign,
             KernelError::Inconclusive,
+            KernelError::Unread,
             KernelError::IdentityMismatch,
             KernelError::CorruptCanonicalRow,
         ];
@@ -1777,8 +1912,13 @@ mod tests {
     }
 
     #[test]
-    fn an_open_tries_again_for_exactly_a_held_lease_an_io_failure_and_a_lock() {
-        let may_pass = [KernelError::Held, KernelError::Io, KernelError::Busy];
+    fn an_open_tries_again_for_exactly_a_held_lease_a_failed_call_and_a_lock() {
+        let may_pass = [
+            KernelError::Held,
+            KernelError::Io,
+            KernelError::Busy,
+            KernelError::Unread,
+        ];
         for error in KernelError::ALL {
             assert_eq!(
                 open_failure_may_pass(*error),

@@ -64,6 +64,13 @@ pub enum KernelError {
     Foreign,
     #[error("kernel store identity could not be established safely")]
     Inconclusive,
+    /// SQLite failed a call of the identity check, and with another word than an I/O failure, a lack of memory or a lock.
+    /// It says so of a damaged store, and behind some failed reads of a whole one too.
+    #[error(
+        "kernel store identity could not be established safely (SQLite failed to read the store, as it does where the \
+         file is damaged or a read of the disk fails)"
+    )]
+    Unread,
     #[error("kernel store I/O failed")]
     Io,
     #[error("kernel store lock was not acquired before the busy timeout")]
@@ -113,6 +120,7 @@ impl KernelError {
         Self::EngineUnsupported,
         Self::Foreign,
         Self::Inconclusive,
+        Self::Unread,
         Self::Io,
         Self::Busy,
         Self::IdentityMismatch,
@@ -485,8 +493,9 @@ impl KernelStore {
                             let _ = protect_file(&sidecar);
                         }
                     }
-                    let conn = open_writer(&db_path).map_err(map_unread_identity)?;
-                    apply_preclassification_profile(&conn).map_err(map_unread_identity)?;
+                    // The store is known by here to be this build's, so a failed call is no verdict on it.
+                    let conn = open_writer(&db_path).map_err(|_| KernelError::Io)?;
+                    apply_preclassification_profile(&conn).map_err(|_| KernelError::Io)?;
                     conn
                 }
                 OpenIdentity::Mismatch => return Err(KernelError::IdentityMismatch),
@@ -1277,15 +1286,17 @@ fn map_unread_header(error: std::io::Error) -> KernelError {
 }
 
 /// The answer of the identity check to a failed call of the engine. An I/O failure, a lack of memory and a lock are
-/// failures of the call and no verdict on the store, which can open once they are gone; every other leaves the
-/// identity not established. SQLite hands out some failed reads as a corrupt store, an `EIO` that ends a running
-/// statement among them, and those are not told apart here.
+/// failures of the call and no verdict on the store, which can open once they are gone. SQLite hands out some failed
+/// reads as a corrupt store, an `EIO` that ends a running statement among them, so every other failure of the engine is
+/// [`KernelError::Unread`], which a later open tells apart. An error that the engine did not give, as a value of
+/// another type than the column's, is a verdict on what was read.
 fn map_unread_identity(error: rusqlite::Error) -> KernelError {
     use rusqlite::ffi::ErrorCode;
     match error.sqlite_error_code() {
         Some(ErrorCode::SystemIoFailure | ErrorCode::OutOfMemory) => KernelError::Io,
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => KernelError::Busy,
-        _ => KernelError::Inconclusive,
+        Some(_) => KernelError::Unread,
+        None => KernelError::Inconclusive,
     }
 }
 
@@ -1610,7 +1621,7 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 
 /// Classification must leave the database and its `-wal` byte-identical.
 ///
-/// The `Foreign` and `Inconclusive` outcomes promise untouched durable content.
+/// The `Foreign`, `Inconclusive` and `Unread` outcomes promise untouched durable content.
 /// Journal recovery and WAL checkpointing would both break that promise.
 ///
 /// A read-only open may recreate a missing `-shm`; it contains no durable data.
@@ -1626,8 +1637,9 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 ///
 /// `read_ahead` reads the main file through ahead of the check. It runs behind that refusal, so a refused family costs
 /// no read, and ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on
-/// it. A read that fails changes no answer: the check opens the path for itself and answers for the file it finds
-/// there.
+/// it. A read that fails changes no verdict: the check opens the path for itself and answers for the file it finds
+/// there. Where the check answers [`KernelError::Unread`], a failed read of the main file here, or of the log behind
+/// the check, says that the disk and not the store is at fault, and the answer is [`KernelError::Io`].
 fn classify_existing_family(
     path: &Path,
     read_ahead: impl FnOnce(&Path) -> std::io::Result<Sink>,
@@ -1637,17 +1649,31 @@ fn classify_existing_family(
     if irregular(&journal) {
         return Err(KernelError::Inconclusive);
     }
-    let _ = read_ahead(path);
+    let read = read_ahead(path);
     // The read of a file out of the page cache can take seconds, and SQLite opens both names anew.
     if irregular(path) || irregular(&journal) {
         return Err(KernelError::Inconclusive);
     }
-    let mut conn = open_for_classification(path, OpenFlags::empty())?;
-    #[cfg(feature = "test-support")]
-    if let Some(prepare) = BEFORE_CLASSIFICATION.take() {
-        prepare(&conn);
+    let identity = open_for_classification(path, OpenFlags::empty()).and_then(|mut conn| {
+        #[cfg(feature = "test-support")]
+        if let Some(prepare) = BEFORE_CLASSIFICATION.take() {
+            prepare(&conn);
+        }
+        classify_open_kernel(&mut conn, expected_identity()?)
+    });
+    let failed = |read: std::io::Result<Sink>| {
+        read.is_err_and(|error| {
+            error.kind() != ErrorKind::NotFound && map_unread_header(error) == KernelError::Io
+        })
+    };
+    let read_log = || {
+        let mut log = open_main_file(&suffix_path(path, "-wal"))?;
+        std::io::copy(&mut log, &mut sink()).map(|_| sink())
+    };
+    match identity {
+        Err(KernelError::Unread) if failed(read) || failed(read_log()) => Err(KernelError::Io),
+        identity => identity,
     }
-    classify_open_kernel(&mut conn, expected_identity()?)
 }
 
 #[cfg(feature = "test-support")]
@@ -1982,7 +2008,7 @@ pub(super) fn activate_wal(conn: &Connection) -> Result<(), KernelError> {
 /// Atomically stamps `epoch` into the singleton writer-fence row.
 ///
 /// Values outside SQLite's signed integer range or a missing singleton row
-/// return `IdentityMismatch`.
+/// return `IdentityMismatch`, and a failed call of the engine `Io`.
 /// The writer epoch the database carries; `0` for a database no writer has
 /// fenced yet, so any acquired lease epoch exceeds it.
 fn durable_fence_epoch(conn: &Connection) -> Result<u64, KernelError> {
@@ -1992,7 +2018,10 @@ fn durable_fence_epoch(conn: &Connection) -> Result<u64, KernelError> {
             [],
             |row| row.get(0),
         )
-        .map_err(|_| KernelError::IdentityMismatch)?;
+        .map_err(|error| match error.sqlite_error_code() {
+            Some(_) => KernelError::Io,
+            None => KernelError::IdentityMismatch,
+        })?;
     Ok(u64::try_from(durable).unwrap_or(0))
 }
 
@@ -2506,7 +2535,11 @@ mod tests {
             fs::write(&store, [0x5a; 8192]).map(|()| sink())
         };
         let refused = classify_existing_family(&store, replaced);
-        assert!(matches!(refused, Err(KernelError::Inconclusive)));
+        assert!(matches!(refused, Err(KernelError::Unread)));
+        // The same words of SQLite's behind a read that the system refused are those of the disk.
+        let unreadable = |_: &Path| Err(rustix::io::Errno::IO.into());
+        let refused = classify_existing_family(&store, unreadable);
+        assert!(matches!(refused, Err(KernelError::Io)));
         fs::rename(&aside, &store).unwrap();
 
         // An entry put in either name's place during the read is refused as one that stood there before it.
@@ -2548,10 +2581,10 @@ mod tests {
             (ffi::SQLITE_BUSY, KernelError::Busy),
             (ffi::SQLITE_BUSY_RECOVERY, KernelError::Busy),
             (ffi::SQLITE_LOCKED, KernelError::Busy),
-            (ffi::SQLITE_CORRUPT, KernelError::Inconclusive),
-            (ffi::SQLITE_NOTADB, KernelError::Inconclusive),
-            (ffi::SQLITE_CANTOPEN, KernelError::Inconclusive),
-            (ffi::SQLITE_ERROR, KernelError::Inconclusive),
+            (ffi::SQLITE_CORRUPT, KernelError::Unread),
+            (ffi::SQLITE_NOTADB, KernelError::Unread),
+            (ffi::SQLITE_CANTOPEN, KernelError::Unread),
+            (ffi::SQLITE_ERROR, KernelError::Unread),
         ] {
             let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
             assert_eq!(map_unread_identity(error), answer, "code {code}");
@@ -2601,7 +2634,7 @@ mod tests {
             ),
             (
                 row("Tree 193 page 193: unable to get the page. error code=11"),
-                Some(KernelError::Inconclusive),
+                Some(KernelError::Unread),
             ),
             (row("Tree 5 page 210 cell 3: invalid page number 900"), None),
             (
@@ -2652,7 +2685,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             classify_open_kernel(&mut conn, expected).map(drop),
-            Err(KernelError::Inconclusive)
+            Err(KernelError::Unread)
         );
     }
 
@@ -2695,6 +2728,7 @@ mod tests {
                 | KernelError::EngineUnsupported
                 | KernelError::Foreign
                 | KernelError::Inconclusive
+                | KernelError::Unread
                 | KernelError::Io
                 | KernelError::Busy
                 | KernelError::IdentityMismatch

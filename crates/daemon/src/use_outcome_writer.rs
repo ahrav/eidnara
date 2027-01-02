@@ -66,6 +66,7 @@ impl UseOutcomeWrite {
             | KernelError::EngineUnsupported
             | KernelError::Foreign
             | KernelError::Inconclusive
+            | KernelError::Unread
             | KernelError::Io
             | KernelError::IdentityMismatch
             | KernelError::FenceLost

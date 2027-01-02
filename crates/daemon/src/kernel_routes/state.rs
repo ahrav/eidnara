@@ -276,6 +276,7 @@ impl From<KernelError> for KernelOutcome {
             KernelError::EngineUnsupported
             | KernelError::Foreign
             | KernelError::Inconclusive
+            | KernelError::Unread
             | KernelError::IdentityMismatch
             | KernelError::CorruptCanonicalRow => {
                 Self::unavailable(UnavailableReason::StoreUnsupported)
@@ -354,6 +355,7 @@ mod tests {
             E::EngineUnsupported
             | E::Foreign
             | E::Inconclusive
+            | E::Unread
             | E::IdentityMismatch
             | E::CorruptCanonicalRow => {
                 KernelOutcome::unavailable(UnavailableReason::StoreUnsupported)

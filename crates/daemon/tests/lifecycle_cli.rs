@@ -7147,9 +7147,9 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
     assert!(family() == before, "the refused store's files changed");
 }
 
-/// A data root whose `eidnara/context/store.db` the engine reads as malformed: the open refuses the store at its first
-/// attempt, as the log's first line of it says, and the `status` behind it fails on `readiness.storage` with
-/// `storage_unavailable`. A daemon that tries such a store again writes the attempt's line, which has other first words.
+/// A data root whose `eidnara/context/store.db` the engine reads as malformed: the log says so at the open's first
+/// attempt, and that it tries again, since a failed read of a whole store has the same words. Once its sixty seconds are
+/// over the open refuses the store, and the `status` behind it fails on `readiness.storage` with `storage_unavailable`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
@@ -7173,12 +7173,20 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
     let payload_arg = payload.to_str().expect("payload path");
     let out = run(&data, &["start", "--payload-dir", payload_arg]);
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
-    let line = wait_for_log_line(&data, "daemon: store open ");
+    let attempt = wait_for_log_line(&data, "daemon: store open ");
+    let words = "daemon: store open attempt failed: store: storage backend: database disk image is malformed; trying \
+                 again for up to 60s\n";
+    assert!(attempt.ends_with(words), "{attempt}");
+    std::thread::sleep(Duration::from_secs(60));
+    let refused = wait_for_log_line(&data, "store open failed: ");
+    let (_, after) = refused
+        .split_once("daemon: store open expired after ")
+        .expect("the end of a window");
+    let (seconds, rest) = after.split_once("s; ").expect("the open's length");
+    let seconds: f64 = seconds.parse().expect("seconds");
     assert!(
-        line.contains("daemon: store open failed: ")
-            && line.contains("database disk image is malformed")
-            && line.contains(store.to_str().expect("the store's path")),
-        "{line}"
+        seconds >= 60.0 && rest.contains(store.to_str().expect("the store's path")),
+        "{refused}"
     );
     assert_status_fails(&data, "readiness.storage", "storage_unavailable");
     let stopped = run(&data, &["stop"]);

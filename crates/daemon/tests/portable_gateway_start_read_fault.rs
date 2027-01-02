@@ -7,7 +7,8 @@
 //! in `crates/daemon/src/lib.rs` and `KernelOpenCoordinator::open` in `crates/daemon/src/kernel_routes/mod.rs`). Each
 //! faulted test here fails one read of one of the two files with `EIO` and lifts the fault. Three hold the daemon to a
 //! Find that answers `complete` within [`RECOVERY`] and to the two lines its log then has of the open; one holds the
-//! word `search status` has for the kernel store.
+//! word `search status` has for the kernel store. Four more take the first reads of a file in turn, a start for each,
+//! behind a daemon that was stopped or killed.
 //!
 //! The last five tests need no `strace`. Four take the cache store's directory its permission bits for a while, so
 //! every call of a try fails there with `EACCES`, and hold the log's lines of an open that met more than one cause.
@@ -201,6 +202,44 @@ impl Host {
         self.running = false;
     }
 
+    /// Ends the daemon that the lifecycle record names with SIGKILL, so that it leaves the logs of its stores, and waits
+    /// until its process is gone.
+    fn kill(&mut self) {
+        let record = std::fs::read(self.data.join("eidnara/run/host-lifecycle.json"));
+        let record: Value =
+            serde_json::from_slice(&record.expect("the lifecycle record")).expect("JSON");
+        let pid = record["pid"].as_i64().expect("the daemon's pid");
+        let log = std::fs::read_link(format!("/proc/{pid}/fd/2")).expect("its standard error");
+        let own = self.data.join(".eidnara-coordination/eidnara.log");
+        assert_eq!(log, own, "the record names another process");
+        let daemon = rustix::process::Pid::from_raw(pid.try_into().expect("a pid"));
+        let signal = rustix::process::Signal::KILL;
+        rustix::process::kill_process(daemon.expect("a pid"), signal).expect("the signal");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Path::new(&format!("/proc/{pid}")).exists() {
+            assert!(Instant::now() < deadline, "the daemon outlived SIGKILL");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.running = false;
+    }
+
+    /// A start under `strace`, which watches the calls `call` on `file` under the data root, writes them to `trace`, and
+    /// does to them what `inject` says.
+    fn traced_start(&self, file: &str, call: &str, inject: Option<&str>, trace: &Path) -> Command {
+        let mut command = Command::new(strace());
+        // With `-I 2` a fatal signal ends `strace` between two calls, so ending it detaches every process it follows.
+        command.args(["-I", "2", "-f", "-qq", "-o"]).arg(trace);
+        command.arg("-e").arg(format!("trace={call}"));
+        if let Some(inject) = inject {
+            command.arg("-e").arg(format!("inject={call}:{inject}"));
+        }
+        command.arg("-P").arg(self.data.join(file));
+        command.arg(BIN).args(self.start_args());
+        self.environment(&mut command);
+        command.stdin(Stdio::null()).stdout(Stdio::null());
+        command
+    }
+
     /// Takes the cache store's lease, as a daemon that has not yet ended holds it.
     fn hold_cache_lease(&self) -> std::fs::File {
         let entries = std::fs::read_dir(self.data.join(CONTEXT)).expect("the store's directory");
@@ -289,6 +328,14 @@ impl Drop for Tracer {
     }
 }
 
+/// How many calls `strace` failed by what it wrote to `trace`.
+fn failed_in(trace: &Path) -> usize {
+    let lines = std::fs::read(trace).unwrap_or_default();
+    String::from_utf8_lossy(&lines)
+        .matches("(INJECTED)")
+        .count()
+}
+
 /// What one start of a seeded host gave.
 struct Started {
     /// How many reads `strace` failed.
@@ -319,30 +366,14 @@ fn started(file: &str, call: &str, fail: bool) -> Started {
     host.stop();
 
     let trace = host.scratch.path().join("trace");
-    let mut command = Command::new(strace());
-    // With `-I 2` a fatal signal ends `strace` between two calls, so ending it detaches every process it follows.
-    command.args(["-I", "2", "-f", "-qq", "-o"]).arg(&trace);
-    command.arg("-e").arg(format!("trace={call}"));
-    if fail {
-        // The open reads the kernel file's header by one `pread64` of its own ahead of the engine's and passes a
-        // failure there over, so the engine's first is the thread's second.
-        let which = if file == KERNEL_FILE { 2 } else { 1 };
-        command.args([
-            "-e",
-            &format!("inject={call}:error=EIO:delay_enter={HELD_UP}:when={which}"),
-        ]);
-    }
-    command.arg("-P").arg(host.data.join(file));
-    command.arg(BIN).args(host.start_args());
-    host.environment(&mut command);
-    command.stdin(Stdio::null()).stdout(Stdio::null());
+    // The open reads the kernel file's header by one `pread64` of its own ahead of the engine's and passes a failure there
+    // over, so the engine's first is the thread's second.
+    let which = if file == KERNEL_FILE { 2 } else { 1 };
+    let inject = format!("error=EIO:delay_enter={HELD_UP}:when={which}");
+    let mut command = host.traced_start(file, call, fail.then_some(&inject), &trace);
     let mut tracer = Some(Tracer(command.spawn().expect("strace starts")));
     host.running = true;
-    let failures = || {
-        let lines = std::fs::read(&trace).unwrap_or_default();
-        let lines = String::from_utf8_lossy(&lines).into_owned();
-        lines.matches("(INJECTED)").count()
-    };
+    let failures = || failed_in(&trace);
     let deadline = Instant::now() + Duration::from_secs(60);
     // The end of `strace` also ends the `start` it runs, so the daemon runs first; the failed read is held up meanwhile.
     while fail && (host.run(&["status"])["state"] != "running" || failures() == 0) {
@@ -483,6 +514,70 @@ fn a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_canno
         started.search,
         started.log
     );
+}
+
+/// How many places of a failed read each of the four tests below takes.
+const PLACES: usize = 16;
+
+/// Holds a host to one answer for each of the first [`PLACES`] reads of `file` in a thread: a start in which that read
+/// fails once with `EIO` serves the memory, in the same life of the daemon, and no answer of `search status` on the way
+/// is that of a store this build cannot use. SQLite hands a failed read that ends a running statement out as a
+/// damaged store, and which reads those are depends on whether the daemon before was stopped, which leaves the
+/// stores without a log, or `killed`.
+fn serves_behind_each_failed_read(file: &str, killed: bool) {
+    let mut host = Host::new();
+    host.start();
+    host.seed("harbor", "the harbor opens at six");
+    for place in 1..=PLACES {
+        if killed {
+            host.kill();
+        } else {
+            host.stop();
+        }
+        let told = host.log_of_stores().len();
+        let trace = host.scratch.path().join(format!("trace-{place}"));
+        let inject = format!("error=EIO:when={place}");
+        let mut command = host.traced_start(file, "pread64", Some(&inject), &trace);
+        let tracer = Tracer(command.spawn().expect("strace starts"));
+        host.running = true;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (mut search, mut found) = (host.search_status(), String::new());
+        while found != "complete, 1 results" {
+            let log = || host.log_of_stores().split_off(told).join(" | ");
+            assert!(
+                search != "unavailable/store_unsupported" && Instant::now() < deadline,
+                "read {place} of {file} failed: {search}; a Find: {found}; the daemon's log: {}",
+                log()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+            search = host.search_status();
+            if search == "open" {
+                found = host.found("harbor");
+            }
+        }
+        assert!(failed_in(&trace) > 0, "no read {place} of {file} failed");
+        drop(tracer);
+    }
+}
+
+#[test]
+fn a_start_behind_a_stop_serves_whichever_read_of_the_kernel_store_fails_once() {
+    serves_behind_each_failed_read(KERNEL_FILE, false);
+}
+
+#[test]
+fn a_start_behind_a_killed_daemon_serves_whichever_read_of_the_kernel_store_fails_once() {
+    serves_behind_each_failed_read(KERNEL_FILE, true);
+}
+
+#[test]
+fn a_start_behind_a_stop_serves_whichever_read_of_the_cache_store_fails_once() {
+    serves_behind_each_failed_read(CACHE_FILE, false);
+}
+
+#[test]
+fn a_start_behind_a_killed_daemon_serves_whichever_read_of_the_cache_store_fails_once() {
+    serves_behind_each_failed_read(CACHE_FILE, true);
 }
 
 /// The first try's line of an open that met the closed directory, ahead of the path that the line names and behind it,
@@ -638,10 +733,11 @@ fn an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_relea
     );
 }
 
-/// The engine quotes a name that the store's file holds, and a name can hold a line break or an escape. The line of the
-/// open that ended there prints each such character as `?`, so it is one line of the log.
+/// A store that reads as damaged is tried for the open's whole window, so the log says so at the first try that meets it,
+/// here behind a wait for the lease. The engine quotes a name that the store's file holds, and a name can hold a line
+/// break or an escape: the line prints each such character as `?`, so it is one line of the log.
 #[test]
-fn the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes() {
+fn the_line_of_a_malformed_store_met_behind_a_lease_is_one_line_whatever_the_engine_quotes() {
     let mut host = Host::with_stores();
     let file = host.data.join(CONTEXT).join("store.db");
     let store = rusqlite::Connection::open(&file);
@@ -651,13 +747,13 @@ fn the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes() {
     let store = store.expect("the store's file");
     store.execute_batch(unreadable_schema).expect("a row");
     drop(store);
+    let lease = host.hold_cache_lease();
     host.start();
-    let ended = format!(
-        "daemon: store open failed: store: storage backend: malformed database schema (a?b?[2J); SQLite reads the \
-         memory store {file:?} as damaged, and it is not served. A copy taken while a daemon ran is a likely cause; a \
-         failed read of the disk can look the same, so check the disk first. Close every harness, stop the daemon, move \
-         that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory away, and put a whole \
-         copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
-    );
-    assert_eq!(host.told(1), [ended]);
+    assert_eq!(host.told(1), [LEASE_HELD]);
+    drop(lease);
+    let attempt = "daemon: store open attempt failed: store: storage backend: malformed database schema (a?b?[2J); \
+                   trying again for up to 60s";
+    assert_eq!(host.told(2), [LEASE_HELD, attempt]);
+    std::thread::sleep(TWO_PAUSES);
+    assert_eq!(host.told(2), [LEASE_HELD, attempt], "told once");
 }

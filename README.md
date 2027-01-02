@@ -2801,10 +2801,10 @@ store (one of another baseline, or a foreign or corrupt one), or that store coul
 `kernel.sqlite` that the daemon may not read, or one that stays locked); context management keeps running. The first
 request that goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported` in the first
 case and `kernel_unavailable: store_unavailable` in the second: in the OpenCode TUI at once, one for each reason and
-plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. In the second
-case, where the store did not open, that is once the daemon has stopped trying the open, which can be a minute or more
-behind its first try. The plugin log has it too, and a headless run has it there alone; with
-`memory.auto_inject.enabled` off there is no notice.
+plugin instance, and in Pi with a UI at the end of the turn, one for each reason per load of the plugin. Where the store
+did not open, that is once the daemon has stopped trying the open, which can be a minute or more behind its first try.
+The plugin log has it too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no
+notice.
 `eidnara daemon doctor` shows the store's state. Where the store did not open, the `kernel store open failed` line of
 the daemon log, `$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, or `eidnara.log.1` beside it where a later start
 found that log full, names the store's file and the kind of failure, unless the daemon lost that line. For
@@ -2813,11 +2813,13 @@ and that no other process holds the store, and then run `eidnara daemon restart`
 trying the open. Both commands and that path follow your shell's data home: a daemon that `host.connection_file` names
 is inspected and restarted where it was started. A single failed
 read of an open store can bring the same notice, writes no such line, and can pass by the next request. For
-`store_unsupported`, where that line ends with "the store then starts empty", the Kernel reset in section 5 of
-[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md), which describes backup and restore too, has
-the steps for it. A new session then lists, finds and is given none of the statements saved before. Their text stays in
-the Kernel root that you moved aside, and the Memory Store can hold it too, in the messages and the prompt text of
-earlier sessions.
+`store_unsupported`, run `eidnara daemon restart` once ahead of anything else: a failed read of the disk can look the
+same as a store that this build cannot use, and the store then opens at the next start. Where the reason stays, keep the
+`kernel` directory, whose file may still hold every row, and restore a backup where you have one, by section 5 of
+[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md). Without one, and where that line ends with
+"the store then starts empty", the Kernel reset in that section has the steps for an empty store. A new session then
+lists, finds and is given none of the statements saved before. Their text stays in the Kernel root that you moved aside,
+and the Memory Store can hold it too, in the messages and the prompt text of earlier sessions.
 
 A whole request can be counted over the model's usable input, in a long session or at a first message beside a large
 document; Eidnara counts by the provider's own count of the latest answered request and the text added since, and by 3.5
