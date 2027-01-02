@@ -69,6 +69,9 @@ PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --t
 | `seam_house_count.ts` | the count that a person of another workspace reads from her own answers |
 | `seam_twin_names.ts` | identical names across organizations: one workspace id, principal and host session at two projects |
 | `seam_twin_lockout.ts` | the same, with the first's hand-ins before and behind the second's, a `write` of each and the logs |
+| `seam_same_id.ts` | the form filled twice by one hand: one part id with two texts |
+| `seam_connections.ts` | the house's doors: how many gateways one person binds, and what another person's Bind is answered then |
+| `seam_doors.ts` | the house's doors: the operator's commands and the daemon's stop behind one person's sixteen idle gateways |
 
 On the default branch at `efa303331b` the second project of `seam_twin_names.ts` is answered `unavailable`; on this
 branch, whose gateway names its session by the project too, it is answered `accepted`.
