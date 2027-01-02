@@ -302,11 +302,12 @@ pub(crate) fn stored_terms(
 
 /// Answers whether a row's scope names the bound project, remembering each
 /// scope's verdict for the duration of one request: a scope with an `entity`
-/// term does so for the principal of that term alone. The decision itself is
-/// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
-/// own eligibility judgement cannot disagree about a scope that loads.
+/// term does so for the principal of that term alone. The decision is the
+/// kernel's [`ProjectScope::names_project`], narrowed by [`Self::id_admits`]: a route and the kernel's own eligibility
+/// judgement disagree about no scope that loads but a principal's that has lost its `entity` term.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
+    reader_id: String,
     verdicts: HashMap<String, bool>,
 }
 
@@ -314,6 +315,7 @@ impl ScopeFilter {
     pub(crate) fn new(project: &ProjectBinding) -> Self {
         Self {
             project: project.scope.clone(),
+            reader_id: project.reader_id(),
             verdicts: HashMap::new(),
         }
     }
@@ -337,8 +339,20 @@ impl ScopeFilter {
     pub(crate) fn for_digest(project_digest: &str) -> Option<Self> {
         Some(Self {
             project: ProjectScope::new(project_digest).ok()?,
+            reader_id: scope_id_of(project_digest),
             verdicts: HashMap::new(),
         })
+    }
+
+    /// Whether the id of a scope lets the scope serve this reader. An id in the form of a principal's scope is that of
+    /// the rows that one principal alone reads: it serves the reader whose [`ProjectBinding::reader_id`] it is and no
+    /// other, whatever terms the store still holds for it. The id only restricts; any other scope goes by its terms.
+    fn id_admits(&self, scope_id: &str) -> bool {
+        let key = scope_id.strip_prefix(SCOPE_ID_PREFIX);
+        let is_a_principals = key
+            .and_then(|key| key.split_once(':'))
+            .is_some_and(|(_, term)| term.starts_with(PRINCIPAL_TERM));
+        !is_a_principals || scope_id == self.reader_id
     }
 
     pub(crate) fn matches(
@@ -352,7 +366,8 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_project(terms(scope_id)?.as_deref());
+        let verdict =
+            self.project.names_project(terms(scope_id)?.as_deref()) && self.id_admits(scope_id);
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
@@ -371,7 +386,7 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_stored(envelope, scope_id)?;
+        let verdict = self.project.names_stored(envelope, scope_id)? && self.id_admits(scope_id);
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
@@ -486,5 +501,49 @@ pub(crate) mod tests {
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
+    }
+
+    /// A principal's scope names the reader whose id it is and no other, also once the store has lost the scope's
+    /// `entity` term and holds its project term alone, by the row's test and by the walk's. Its id grants nothing:
+    /// with another project's digest for its project value it names not even her. Rejects a filter that goes by the
+    /// stored terms alone, and one that takes her id for her scope's terms.
+    #[test]
+    fn a_principals_scope_names_its_own_reader_alone_whatever_terms_it_has_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        lay_shared_and_hers(&kernel, &project, "Keep the public contract.");
+        let reader = |name| project.clone().read_by(name);
+        let (shared, hers) = (project.scope_id(), reader(Some("alice")).reader_id());
+        let names = |reader: &ProjectBinding| {
+            let scopes = [&shared, &hers];
+            let mut filter = ScopeFilter::new(reader);
+            let rows = scopes.map(|scope| filter.matches(Some(scope), &mut stored_terms(&kernel)));
+            let soon = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let walked = kernel.preview(soon, |preview| {
+                let mut filter = ScopeFilter::new(reader);
+                Ok(scopes.map(|scope| filter.matches_in(preview, Some(scope))))
+            });
+            let rows = rows.map(Result::unwrap);
+            assert_eq!(walked.unwrap().1.map(Result::unwrap), rows);
+            rows
+        };
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let lose = "DELETE FROM scope_term WHERE dimension='entity' AND scope_id=?1";
+        let move_away =
+            "UPDATE scope_term SET exact_value=?2 WHERE dimension='project' AND scope_id=?1";
+        for state in ["whole", "no entity term"] {
+            if state != "whole" {
+                assert_eq!(db.execute(lose, [&hers]), Ok(1));
+            }
+            assert_eq!(names(&reader(Some("alice"))), [true, true], "{state}");
+            assert_eq!(names(&reader(Some("bob"))), [true, false], "{state}");
+            assert_eq!(names(&reader(None)), [true, false], "{state}");
+            let mut swept = ScopeFilter::for_digest(project.digest()).unwrap();
+            let named = swept.matches(Some(&hers), &mut stored_terms(&kernel));
+            assert!(!named.unwrap(), "{state}");
+        }
+        assert_eq!(db.execute(move_away, [&hers, &"b".repeat(64)]), Ok(1));
+        assert_eq!(names(&reader(Some("alice"))), [true, false]);
     }
 }
