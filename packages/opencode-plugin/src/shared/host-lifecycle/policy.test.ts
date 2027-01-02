@@ -26,7 +26,7 @@ import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package
 import type { CatalogEntry } from "../host-client";
 import { log } from "../logger";
 import { shellQuote } from "../shell-quote";
-import type { PlatformReaders } from "./bootstrap";
+import type { PlatformReaders, StagingFault } from "./bootstrap";
 import { WIRE_DIGEST } from "./compatibility";
 import { parseDaemonResult } from "./contract";
 import * as hostLifecycle from "./index";
@@ -435,9 +435,9 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
                 bootstrapFailure: "native_payload_invalid",
             });
             expect(damaged.obstacle(await damaged.status())).toBeUndefined();
-            const run = path.join(root, "eidnara", "run");
-            leaveLink(run, path.join(root, "disk"));
-            expect(policy.obstacle(await policy.status())).toBe(linkedSentence(run));
+            leaveLink(path.join(root, "eidnara", "run"), path.join(root, "disk"));
+            const said = linkedSentence(fs.realpathSync(root), "eidnara/run");
+            expect(policy.obstacle(await policy.status())).toBe(said);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -605,26 +605,156 @@ describe("native invocation mapping", () => {
     });
 
     test("a link is not named in the place of a cause that no link brings about", () => {
-        const root = tempDir("eidnara-policy-own-cause-");
-        try {
-            leaveLink(path.join(root, "eidnara", "context"), path.join(root, "disk"));
-            const policy = policyFor({ env: { XDG_DATA_HOME: root } });
-            const told = (reason: string) =>
-                policy.obstacle({ ...JSON.parse(startResultJson("start")), ok: false, reason });
-            expect(told("wedged")).toBe(linkedSentence(path.join(root, "eidnara", "context")));
-            expect(told("data_dir_too_long")).toContain("Set XDG_DATA_HOME to a shorter");
-            expect(told("unsupported_filesystem")).toContain("runs no program or is unsupported");
-            for (const reason of [
-                "data_dir_too_long",
-                "unsupported_filesystem",
-                "unsupported_platform",
-                "unsupported_install_layout",
-                "incompatible_daemon",
-            ])
-                expect(told(reason) ?? "").not.toContain("symbolic link");
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-        }
+        const root = fs.realpathSync(tempDir("eidnara-policy-own-cause-"));
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const bootstrap = path.join(root, "eidnara", "host-bootstrap");
+        const context = linkedSentence(root, "eidnara/context");
+        leaveLink(path.join(root, "eidnara", "context"), path.join(root, "disk"));
+        const env = { XDG_DATA_HOME: root };
+        const told = (reason: string, stagingFault?: StagingFault) =>
+            policyFor({ env, stagingFault }).obstacle({
+                ...JSON.parse(startResultJson("start")),
+                ok: false,
+                reason,
+            });
+        expect(told("wedged")).toBe(context);
+        expect(told("data_dir_too_long")).toContain("Set XDG_DATA_HOME to a shorter");
+        expect(told("unsupported_filesystem")).toContain("runs no program or is unsupported");
+        for (const reason of [
+            "data_dir_too_long",
+            "unsupported_filesystem",
+            "unsupported_platform",
+            "unsupported_install_layout",
+            "insufficient_storage",
+            "connections_full",
+            "incompatible_daemon",
+            "incompatible_module",
+            "incompatible_epochs",
+            "local_embeddings_degraded",
+        ])
+            expect(told(reason) ?? "").not.toContain("symbolic link");
+
+        // A command with a path that is not shown as it is spelled would name another one.
+        const unshown = path.join(root, "da\u00a0ta");
+        leaveLink(path.join(unshown, "eidnara", "context"), path.join(root, "disk"));
+        const wedged = { ...JSON.parse(startResultJson("start")), ok: false, reason: "wedged" };
+        expect(policyFor({ env: { XDG_DATA_HOME: unshown } }).obstacle(wedged)).toBe(
+            linkedSentence(unshown, "eidnara/context", { isShown: false }),
+        );
+
+        // The launcher never came to the link where it recorded a directory ahead of it. Where the reason is another one,
+        // that directory is not told, and the link is.
+        const open = { directory: bootstrap, fault: "it is open to other users" };
+        expect(told("native_payload_invalid", open)).toContain(
+            `${bootstrap}': it is open to other`,
+        );
+        expect(told("not_running", open)).toBe(context);
+        const above = { directory: path.dirname(root), fault: "it cannot be read" };
+        expect(told("data_dir_insecure", above)).toContain(
+            `${above.directory}': it cannot be read`,
+        );
+        // A link at the directory that it recorded is the cause.
+        fs.symlinkSync(path.join(root, "disk"), bootstrap);
+        const linked = { directory: bootstrap, fault: "ENOTDIR: not a directory" };
+        const said = linkedSentence(root, "eidnara/host-bootstrap");
+        expect(told("native_payload_invalid", linked)).toBe(said);
+        // A file in the place of a directory ahead of the link is what stands in the way.
+        rmSync(bootstrap);
+        fs.writeFileSync(path.join(root, "eidnara", "harness-closures"), "no directory");
+        expect(told("wedged")).toContain("A daemon hangs, or one of Eidnara's own directories");
+    });
+
+    test("a store that did not open names a link that can keep it from opening, and no other", () => {
+        const root = fs.realpathSync(tempDir("eidnara-policy-of-store-"));
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const told = (reason: string) =>
+            policyFor({ env: { XDG_DATA_HOME: root } }).obstacle({
+                ...JSON.parse(startResultJson("start")),
+                ok: false,
+                reason,
+            });
+        const ofStore = [
+            "storage_starting",
+            "storage_unavailable",
+            "kernel_starting",
+            "kernel_unavailable",
+        ];
+        // A model's run alone opens that one.
+        leaveLink(path.join(root, "eidnara", "model_execution", "cwd"), path.join(root, "disk"));
+        expect(ofStore.map(told)).toEqual(Array(4).fill(undefined));
+        expect(told("not_running")).toBe(linkedSentence(root, "eidnara/model_execution/cwd"));
+        leaveLink(path.join(root, "eidnara", "context", "kernel"), path.join(root, "disk"));
+        const kernel = linkedSentence(root, "eidnara/context/kernel");
+        expect(ofStore.map(told)).toEqual([undefined, undefined, kernel, kernel]);
+        rmSync(path.join(root, "eidnara", "context"), { recursive: true });
+        leaveLink(path.join(root, "eidnara", "context"), path.join(root, "disk"));
+        const context = linkedSentence(root, "eidnara/context");
+        expect([...ofStore, "not_running"].map(told)).toEqual(Array(5).fill(context));
+    });
+
+    // Each stands for a daemon: the name of its program, and its data root's log for its output. None is asked for by a name.
+    test("where a link keeps the stop from a daemon, the one of this data root is named by its number", async () => {
+        const scratch = fs.realpathSync(tempDir("eidnara-policy-ends-"));
+        onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
+        const daemonOf = (root: string) => {
+            const coordination = path.join(root, ".eidnara-coordination");
+            mkdirSync(coordination, { recursive: true });
+            const log = fs.openSync(path.join(coordination, "eidnara.log"), "a");
+            const child = childProcess.spawn("sleep", ["300"], {
+                argv0: "eidnara-host",
+                stdio: ["ignore", log, log],
+            });
+            fs.closeSync(log);
+            const ended = new Promise((resolve) => child.once("exit", resolve));
+            const end = () => {
+                child.kill();
+                return ended;
+            };
+            onTestFinished(() => void end());
+            return { pid: child.pid, end };
+        };
+        const [root, other] = [path.join(scratch, "data"), path.join(scratch, "other")];
+        const answer = { ...JSON.parse(startResultJson("stop")), ok: false, reason: "wedged" };
+        const policy = policyFor({ env: { XDG_DATA_HOME: root } });
+        const own = daemonOf(root);
+        daemonOf(other);
+        leaveLink(path.join(root, "eidnara"), path.join(scratch, "disk"));
+        const said = (place: string, pid?: number) => linkedSentence(root, place, { daemon: pid });
+        expect(policy.obstacle(answer)).toBe(said("eidnara", own.pid));
+        // A notice can be read when the number is another process's.
+        const isNotice = true;
+        const notice = linkedSentence(root, "eidnara", { isNotice });
+        expect(policy.obstacle(answer, isNotice)).toBe(notice);
+
+        // The log goes with its directory: on the same disk it stays the file that the daemon holds, and elsewhere that
+        // file is gone and another stands there.
+        const coordination = path.join(root, ".eidnara-coordination");
+        const moved = path.join(scratch, "coordination");
+        fs.renameSync(coordination, moved);
+        fs.symlinkSync(moved, coordination);
+        expect(policy.obstacle(answer)).toBe(said(".eidnara-coordination", own.pid));
+        rmSync(coordination);
+        fs.renameSync(moved, coordination);
+        rmSync(coordination, { recursive: true });
+        mkdirSync(moved);
+        fs.writeFileSync(path.join(moved, "eidnara.log"), "a copy");
+        fs.symlinkSync(moved, coordination);
+        expect(policy.obstacle(answer)).toBe(said(".eidnara-coordination", own.pid));
+
+        // Two that fit, or none, and no number stands there.
+        rmSync(coordination);
+        const second = daemonOf(root);
+        expect(policy.obstacle(answer)).toBe(said("eidnara"));
+        await own.end();
+        expect(policy.obstacle(answer)).toBe(said("eidnara", second.pid));
+        await second.end();
+        expect(policy.obstacle(answer)).toBe(said("eidnara"));
+        // The log of a daemon in a container can have the same name, and is another file.
+        const log = path.join(root, ".eidnara-coordination", "eidnara.log");
+        const named = spyOn(fs, "readlinkSync").mockReturnValue(log as never);
+        onTestFinished(() => named.mockRestore());
+        expect(policy.obstacle(answer)).toBe(said("eidnara"));
+        expect(named).toHaveBeenCalled();
     });
 
     // The daemon serves its report while it tries a store behind a link again and again, until its time for that is up.
@@ -661,11 +791,10 @@ describe("native invocation mapping", () => {
             "inspect_storage",
         ],
     ] as const)("a link at %s is named beside a %s that is %s", async (place, component, state, reason, remediation) => {
-        const root = tempDir("eidnara-policy-linked-");
+        const root = fs.realpathSync(tempDir("eidnara-policy-linked-"));
         try {
-            const at = path.join(root, "data", place);
             const moved = path.join(root, "disk");
-            leaveLink(at, moved);
+            leaveLink(path.join(root, "data", place), moved);
             const { binary } = fakeBinary(root);
             const ready = { state: "ready", reason: "healthy" } as const;
             const readiness = { transport: ready, storage: ready, kernel: ready };
@@ -679,7 +808,8 @@ describe("native invocation mapping", () => {
             });
             for (const result of [await policy.status(), await policy.doctor()]) {
                 expect(result).toMatchObject({ ok: false, state: "running", reason, remediation });
-                expect(policy.obstacle(result)).toBe(linkedSentence(at));
+                const said = linkedSentence(path.join(root, "data"), place);
+                expect(policy.obstacle(result)).toBe(said);
                 expect(JSON.stringify(result)).not.toContain(root);
             }
             expect(fs.readdirSync(moved)).toEqual([]);

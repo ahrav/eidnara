@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadUserTierConfigText } from "@eidnara/opencode/config";
@@ -43,13 +43,17 @@ it("looks under the data root that a managed daemon takes, and under no other", 
 });
 
 it("names a link at each directory that a plugin makes, and none at what stands beside them", () => {
-    process.env.XDG_DATA_HOME = root;
-    const context = join(root, "eidnara", "context");
+    const dataRoot = realpathSync(root);
+    process.env.XDG_DATA_HOME = dataRoot;
+    const context = join(dataRoot, "eidnara", "context");
     leaveLink(join(context, "another"), join(root, "disk"));
+    leaveLink(join(context, "rpc", "archive"), join(root, "disk"));
     expect(pluginLinkText()).toBeUndefined();
+    rmSync(join(context, "rpc"), { recursive: true });
     for (const name of [
         "opened-pi",
         "deletions",
+        "deletions-here",
         "model-context-limits",
         "notices",
         "rpc",
@@ -57,10 +61,17 @@ it("names a link at each directory that a plugin makes, and none at what stands 
     ]) {
         const at = join(context, name);
         leaveLink(at, join(root, "disk"));
-        expect(pluginLinkText()).toBe(linkedSentence(at));
+        const said = linkedSentence(dataRoot, `eidnara/context/${name}`);
+        expect(pluginLinkText()).toBe(said);
+        expect(pluginLinkText(`Daemon running. ${said}`)).toBeUndefined();
         rmSync(at);
         expect(pluginLinkText()).toBeUndefined();
     }
+    // A daemon that was there ahead of the link is well and says nothing of it, and the plugins refuse it all the same.
+    const moved = join(root, "moved");
+    renameSync(context, moved);
+    symlinkSync(moved, context);
+    expect(pluginLinkText()).toBe(linkedSentence(dataRoot, "eidnara/context"));
 });
 
 it("names the day of the reader's own zone", () => {

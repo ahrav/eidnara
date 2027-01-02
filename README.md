@@ -520,9 +520,10 @@ To take the memory to another machine:
 3. On both run `eidnara daemon status` with the same two, and go on only when it says `stopped (not_running)`. A harness
    that you open now starts the daemon again, and so does the next message in a session that is still open, of any
    project of this data root, so leave them all closed until the copy is in its place.
-4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
-   be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
-   its place, made with `cp -a` or the like. `context` and `context/kernel` must be directories and no links: `cp -a`
+4. On the new machine remove `$XDG_DATA_HOME/eidnara/context` (`.local/share` in the harness's `HOME` stands for
+   `$XDG_DATA_HOME` where that is not an absolute path), or move it out of `eidnara` to keep it: two stores cannot be
+   joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in its
+   place, made with `cp -a` or the like. `context` and `context/kernel` must be directories and no links: `cp -a`
    copies a link as a link. A file of the former store that stays beside the copy can damage it. Where
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
@@ -547,14 +548,15 @@ profile and open the harness from a new terminal.
 
 To keep the data on another disk under the same name, close every harness, run `eidnara daemon stop` with the `HOME` and
 `XDG_DATA_HOME` that the harness has, and wait until `eidnara daemon status` with the same two says
-`stopped (not_running)`. Then move the data home that the harness has, which is its `XDG_DATA_HOME` or, without one,
-`~/.local/share`, and leave a link of your own in its place; the data of other programs in it moves too. The directory
-that holds the link, as `~/.local`, must not be writable by its group: `chmod g-w` with its path takes that away. A link
-at `eidnara` or at `eidnara/context` is refused, and Eidnara is off until the directory is back in its place. Close
-every harness and run `eidnara daemon stop` with the same two before you move it back, then open the harness again. On a
-day when that disk is not mounted, Eidnara does not start where it cannot make or write the directory there. Where it
-can, it looks whether a store stands there: it opens one that does and says nothing of it, and where none does it begins
-an empty one and says so. What you type then is not in the other store.
+`stopped (not_running)`. Then move the data home that the harness has, which is its `XDG_DATA_HOME` where that is an
+absolute path, and `.local/share` in its `HOME` otherwise, and leave a link of your own in its place; the data of other
+programs in it moves too. The directory that holds the link, as `~/.local`, must not be writable by its group:
+`chmod g-w` with its path takes that away. A link at `eidnara` or at `eidnara/context` is refused, and Eidnara is off
+until the directory is back in its place. `eidnara daemon status` with the same two names the link and says how to end
+the daemon and put the directory back. Then open the harness again. On a day when that disk is not mounted, Eidnara does
+not start where it cannot make or write the directory there. Where it can, it looks whether a store stands there: it
+opens one that does and says nothing of it, and where none does it begins an empty one and says so. What you type then is
+not in the other store.
 
 ### What to look at before the first session
 

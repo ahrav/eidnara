@@ -50,11 +50,12 @@ export function copiedRelease(
     }
 }
 
-/** What doctor says of a link at a directory that a plugin makes: it is refused there, and no daemon or session says so. */
-export function pluginLinkText(): string | undefined {
+/** What doctor says of a link at a directory that a plugin uses, where its line on the daemon has not `told` it: a daemon that is well says nothing of it. */
+export function pluginLinkText(told = ""): string | undefined {
     const data = resolveLifecycleDataRoot();
     const link = data.ok ? pluginLink(data.root) : undefined;
-    return link && shownPlainText(link, Number.POSITIVE_INFINITY);
+    const shown = link && shownPlainText(link, Number.POSITIVE_INFINITY);
+    return shown && !told.includes(shown) ? shown : undefined;
 }
 
 /**

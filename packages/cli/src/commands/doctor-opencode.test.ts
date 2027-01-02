@@ -1469,16 +1469,16 @@ describe("doctor OpenCode read-only checks", () => {
         expect(refused).toEqual([
             "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
         ]);
-        const record = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context", "deletions");
+        const dataRoot = realpathSync(process.env.XDG_DATA_HOME ?? "");
+        const place = "eidnara/context/deletions";
         const warned = spyOn(log, "warn").mockImplementation(() => undefined);
         await run();
         const before = warned.mock.calls.length;
-        leaveLink(record, join(configDir, "disk"));
+        leaveLink(join(dataRoot, place), join(configDir, "disk"));
+        const said = [`WARN ${linkedSentence(dataRoot, place)}`];
         await run();
-        expect(warned.mock.calls.slice(before)).toContainEqual([`WARN ${linkedSentence(record)}`]);
-        expect(warned.mock.calls.slice(0, before)).not.toContainEqual([
-            `WARN ${linkedSentence(record)}`,
-        ]);
+        expect(warned.mock.calls.slice(before)).toContainEqual(said);
+        expect(warned.mock.calls.slice(0, before)).not.toContainEqual(said);
         warned.mockRestore();
         const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeJsonc(userConfig, { host: { connection_file: "/srv/x/connection.json" } });

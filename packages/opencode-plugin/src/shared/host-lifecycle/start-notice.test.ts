@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,7 +13,7 @@ import { MAX_NOTICE_WORDS, wordsIn } from "../notice-limit";
 import connections from "./__fixtures__/connections.json";
 import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
-import { startObstacle } from "./policy";
+import { linkObstacle, startObstacle } from "./policy";
 import {
     adviceBeside,
     CONNECTIONS_FULL_NOTICE,
@@ -29,7 +29,7 @@ import { setSessionOutdated } from "./unconfirmed-daemon";
 
 const roots: string[] = [];
 const root = (): string => {
-    const dir = mkdtempSync(join(tmpdir(), "eidnara-start-notice-"));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-start-notice-")));
     roots.push(dir);
     return dir;
 };
@@ -626,21 +626,32 @@ describe("managed start notice", () => {
 
     it("points at a link and not at a reset where a store did not open, and logs no path", () => {
         const dataRoot = join(root(), "da\u00a0ta");
-        const at = join(dataRoot, "eidnara", "context");
         const env = { XDG_DATA_HOME: dataRoot };
-        const announcer = createStartRefusalAnnouncer(() => env, "pi");
+        let looks = 0;
+        const environment = () => {
+            looks += 1;
+            return env;
+        };
+        const announcer = createStartRefusalAnnouncer(environment, "pi");
         const seen: string[] = [];
         const logged: string[] = [];
         announcer.listen((notice, line) => {
             seen.push(notice);
             logged.push(line);
         });
-        leaveLink(at, join(root(), "disk"));
+        const place = "eidnara/context";
+        leaveLink(join(dataRoot, place), join(root(), "disk"));
         announcer.storageUnavailable();
         announcer.kernelRefused("store_unavailable");
         announcer.kernelRefused("store_unsupported");
-        // The path is escaped as it is shown, so no command stands beside it.
-        const link = linkedSentence(at.replace("\u00a0", "\\u00a0"), false);
+        // Each pass of a session raises it again, and nothing is looked at for one that is told.
+        const before = looks;
+        announcer.storageUnavailable();
+        announcer.kernelRefused("store_unavailable");
+        expect(looks).toBe(before);
+        // The path is escaped as it is shown, so no command holds it.
+        const shown = dataRoot.replace("\u00a0", "\\u00a0");
+        const link = linkedSentence(shown, place, { isShown: false, isNotice: true });
         expect(seen).toEqual([
             "Eidnara is off in this process: its daemon is running, but its memory store did not open " +
                 `(storage_unavailable). ${link} Then open the harness again.`,
@@ -648,15 +659,6 @@ describe("managed start notice", () => {
                 `(kernel_unavailable: store_unavailable). ${link} Then open the harness again.`,
             KERNEL_UNSUPPORTED_NOTICE,
         ]);
-        // Where the link refuses the stop too, the sentence is the longest.
-        const moved = { XDG_DATA_HOME: join(root(), "data") };
-        leaveLink(join(moved.XDG_DATA_HOME, "eidnara"), join(root(), "disk"));
-        const longest = createStartRefusalAnnouncer(() => moved, "pi");
-        longest.listen((notice) => void seen.push(notice));
-        longest.storageUnavailable();
-        expect(seen.at(-1)).toContain("pkill");
-        for (const notice of [...seen.slice(0, 2), seen.at(-1) ?? ""])
-            expect(wordsIn(notice)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
         // The directories of a daemon that `host.connection_file` names are not these.
         const named = createStartRefusalAnnouncer(() => env, "pi");
         named.listen((notice) => void seen.push(notice));
@@ -669,8 +671,57 @@ describe("managed start notice", () => {
         ]);
     });
 
+    // OpenCode clips at 512 characters what stands behind the doctor's sentence, and a data root has 84 bytes at the most.
+    it("fits the steps for a link into each notice, whatever the length of the data root", () => {
+        const notices = (dataRoot: string, place: string): string[] => {
+            leaveLink(join(dataRoot, place), join(dataRoot, "disk"));
+            const isNotice = true;
+            const link = linkObstacle(dataRoot, undefined, isNotice);
+            const seen: string[] = [];
+            const announcer = createStartRefusalAnnouncer(
+                () => ({ XDG_DATA_HOME: dataRoot }),
+                "pi",
+            );
+            announcer.listen((notice) => void seen.push(notice));
+            announcer.storageUnavailable();
+            announcer.kernelRefused("store_unavailable");
+            for (const reason of ["wedged", ...Array(3).fill("startup_timeout")])
+                announcer.refused(reason, null, undefined, "stopped", link);
+            return seen;
+        };
+        const LINKED = "it is a symbolic link";
+        const base = root();
+        const long = join(base, "d".repeat(Math.max(1, 84 - base.length - 1)));
+        for (const dataRoot of [join(base, "data"), long, join(base, "it's here")])
+            for (const place of [
+                "eidnara",
+                "eidnara/context",
+                "eidnara/context/kernel/artifacts/objects",
+                "eidnara/model_execution/runs",
+            ]) {
+                const seen = notices(dataRoot, place);
+                rmSync(dataRoot, { recursive: true });
+                expect(seen).toHaveLength(4);
+                // The Memory Store's notice names no link of the Kernel's, and neither one of a model's runs.
+                const keeps = [/^eidnara(\/context)?$/, /^eidnara(\/context.*)?$/].map((of) =>
+                    of.test(place),
+                );
+                expect(seen.slice(0, 2).map((notice) => notice.includes(LINKED))).toEqual(keeps);
+                const steps = place === "eidnara" ? "put the directory back." : "if you moved it.";
+                for (const notice of seen) {
+                    const clipped = notice.replace(
+                        " Run `eidnara doctor --harness pi` for details.",
+                        "",
+                    );
+                    const fits = [wordsIn(notice) <= MAX_NOTICE_WORDS, clipped.length <= 512];
+                    expect([place, ...fits]).toEqual([place, true, true]);
+                    if (notice.includes("did not start")) expect(notice).toContain(steps);
+                }
+            }
+    });
+
     it("names a link to a session whose start was refused, with no advice beside it and ahead of an update", () => {
-        const link = linkedSentence("/srv/data/eidnara");
+        const link = linkedSentence("/srv/data", "eidnara", { isNotice: true });
         const aws = awsEnv("[profile corp]\ncredential_process = /bin/true\n", "corp");
         const ofAws = managedStartNotice("harness_unavailable", null, aws, "pi");
         expect(ofAws).toContain("credential_process");
@@ -679,10 +730,9 @@ describe("managed start notice", () => {
             for (const [state, reason, env] of [
                 ["wedged", "wedged", aws],
                 ["stopped", "native_payload_invalid", aws],
-                ["running", "incompatible_daemon", aws],
+                ["running", "native_payload_invalid", aws],
                 ["stopped", "harness_unavailable", aws],
                 ["unavailable", "harness_unavailable", aws],
-                ["stopped", "unsupported_install_layout", aws],
             ] as const) {
                 const announcer = createStartRefusalAnnouncer(() => env, "pi");
                 const seen: string[] = [];
@@ -707,13 +757,19 @@ describe("managed start notice", () => {
         }
     });
 
-    it("keeps the advice beside a path that holds the words of a link's sentence", () => {
-        const root =
-            "/srv/it is a symbolic link, and Eidnara needs the directory itself here./data";
+    it("keeps the advice beside a path that holds the words of a link's sentence, and not beside a link", () => {
+        const words = "it is a symbolic link, and Eidnara needs the directory itself here.";
         const advice = "set_data_directory";
         for (const reason of ["data_dir_too_long", "unsupported_filesystem"])
-            expect(adviceBeside(reason, advice, startObstacle(reason, root))).toBe(advice);
-        const link = linkedSentence(`${root}/eidnara`);
+            expect(adviceBeside(reason, advice, startObstacle(reason, `/srv/${words}/data`))).toBe(
+                advice,
+            );
+        const dataRoot = join(root(), `it's here: ${words}`);
+        leaveLink(join(dataRoot, "eidnara/context"), join(root(), "disk"));
+        const link = linkObstacle(dataRoot) ?? "";
+        expect(link).toStartWith("Eidnara cannot use '/");
+        expect(link).toContain("/it'\\''s here: it is a symbolic");
+        expect(link).toContain("run `eidnara daemon stop` with its HOME and XDG_DATA_HOME, then");
         expect(adviceBeside("wedged", "inspect_daemon_process", link)).toBeNull();
     });
 
@@ -919,6 +975,33 @@ describe("managed start notice", () => {
             if (saved === undefined) delete process.env.XDG_DATA_HOME;
             else process.env.XDG_DATA_HOME = saved;
         }
+    });
+
+    it("hands on a link of a refused managed start in the form of a notice", async () => {
+        const env = { XDG_DATA_HOME: join(root(), "data") };
+        leaveLink(join(env.XDG_DATA_HOME, "eidnara/context"), join(root(), "disk"));
+        const refusing = new hostLifecycle.HostLifecyclePolicy({
+            env,
+            launchTarget: null,
+            bootstrapFailure: "native_payload_invalid",
+        });
+        const made = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(refusing);
+        const known: (string | undefined)[] = [];
+        try {
+            const start = createLazyManagedDemandStart({
+                declaringModuleUrl: import.meta.url,
+                parentPackageName: "@eidnara/opencode",
+                startedEnvironment: () => ({}),
+                onRefusal: (_reason, _remediation, _attempt, _state, obstacle) =>
+                    known.push(obstacle),
+            });
+            await start({ origin: "managed-default", capability: "context" });
+        } finally {
+            made.mockRestore();
+        }
+        const isNotice = true;
+        const link = linkedSentence(env.XDG_DATA_HOME, "eidnara/context", { isNotice });
+        expect(known).toEqual([link]);
     });
 
     it("reports an inadmissible selector that refuses the startup envelope", async () => {

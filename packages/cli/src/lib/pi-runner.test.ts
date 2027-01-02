@@ -407,12 +407,14 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
             mkdirSync(own, { mode: 0o700 });
             expect(runnerRoot()).toEqual({ root: data });
             chmodSync(own, 0o770);
-            expect(runnerRoot()).toEqual({
-                refused: expect.stringContaining("open to other users"),
-            });
+            const openToOthers = { refused: expect.stringContaining("open to other users") };
+            expect(runnerRoot()).toEqual(openToOthers);
+            // Setup opens nothing below that directory, so a link there did not refuse it.
+            leaveLink(join(own, "context"), join(data, "elsewhere"));
+            expect(runnerRoot()).toEqual(openToOthers);
             rmSync(own, { recursive: true });
             leaveLink(own, join(data, "elsewhere"));
-            expect(runnerRoot()).toEqual({ refused: linkedSentence(own) });
+            expect(runnerRoot()).toEqual({ refused: linkedSentence(data, "eidnara") });
             expect(readdirSync(join(data, "elsewhere"))).toEqual([]);
         });
 

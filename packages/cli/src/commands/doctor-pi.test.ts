@@ -446,10 +446,11 @@ describe("Pi doctor", () => {
         expect(await run(told("fail"))).toEqual([]);
         expect(output).toContain(FAILING_STORAGE_LINE);
         expect(output).not.toContain("symbolic link");
-        const record = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context", "opened-pi");
-        leaveLink(record, join(root, "disk"));
+        const dataRoot = realpathSync(process.env.XDG_DATA_HOME ?? "");
+        const place = "eidnara/context/opened-pi";
+        leaveLink(join(dataRoot, place), join(root, "disk"));
         await run();
-        expect(output).toContain(`WARN ${linkedSentence(record)}`);
+        expect(output).toContain(`WARN ${linkedSentence(dataRoot, place)}`);
         const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeFileSync(
             user,

@@ -12,7 +12,7 @@ import { NEW_STORE_TITLE, REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
 import { resolveLifecycleDataRoot } from "./paths";
-import { linkObstacle, namesLink, stopOf } from "./policy";
+import { linkObstacle, namesLink, PLACES_OF, stopOf } from "./policy";
 import {
     OTHER_INSTALL_REMEDY,
     SESSION_OUTDATED,
@@ -245,13 +245,15 @@ export const KERNEL_NOTICES: Readonly<Record<KernelStoreRefusal, string>> = {
 };
 
 /**
- * `notice`, which tells of a store that did not open. Where one of Eidnara's directories below the data root of `env` is a
+ * `notice`, which tells of a store that did not open. Where one of that store's directories below the data root of `env` is a
  * link, its first sentence stays, and the link is named in the place of the log and the reset. That form holds a path, so
  * the log gets `notice`.
  */
 function storeNotice(notice: string, env: Readonly<Record<string, string | undefined>>): string {
     const data = resolveLifecycleDataRoot(env);
-    const link = data.ok ? linkObstacle(data.root) : undefined;
+    const isOfMemory = notice === STORAGE_UNAVAILABLE_NOTICE;
+    const places = PLACES_OF[isOfMemory ? "storage_unavailable" : "kernel_unavailable"];
+    const link = data.ok ? linkObstacle(data.root, places, true) : undefined;
     if (link === undefined) return notice;
     const isOff = notice.slice(0, notice.indexOf(").") + 2);
     return `${isOff} ${shownPlainText(link, Number.POSITIVE_INFINITY)} Then open the harness again.`;
@@ -372,6 +374,7 @@ export function createStartRefusalAnnouncer(
             emit(told, logged, isPersistentStartRefusal(reason));
         },
         storageUnavailable(): void {
+            if (told.has("storage")) return;
             const notice = STORAGE_UNAVAILABLE_NOTICE;
             once("storage", storeNotice(notice, env()), true, notice);
         },
@@ -387,6 +390,7 @@ export function createStartRefusalAnnouncer(
         newStore: (directory: string) =>
             once("new store", newStoreNotice(directory), false, NEW_STORE_LOGGED),
         kernelRefused(refusal: KernelStoreRefusal, isNamedDaemon = false): void {
+            if (told.has(`kernel ${refusal}`)) return;
             const shown = kernelNotice(refusal, isNamedDaemon ? undefined : env());
             once(`kernel ${refusal}`, shown, false, KERNEL_NOTICES[refusal]);
         },
