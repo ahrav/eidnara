@@ -670,6 +670,48 @@ fn a_truncation_that_could_not_be_shown_stays_owed() {
     }
 }
 
+/// Another empty file stands under the log's name, and the log itself beside it. Each pass truncates the log all the same, so
+/// a name that a commit overwrote stands neither there nor in the store's file, also once a pass has met that file before.
+/// Rejects a pass that takes the empty file for a log with nothing to do.
+#[cfg(feature = "test-support")]
+#[test]
+fn another_empty_file_under_the_logs_name_keeps_no_pass_from_the_log() {
+    use std::time::{Duration, Instant};
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let later = || Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.checkpoint_truncate(later()), Ok(true));
+    assert!(!store.owes_log_truncation());
+    let aside = root.path().join("aside");
+    fs::rename(wal_path(root.path()), &aside).unwrap();
+    fs::write(wal_path(root.path()), b"").unwrap();
+    for word in ["lanternquay", "cobaltmooring"] {
+        let name = format!("name-{word}");
+        let holds = || {
+            [&core_path(root.path()), &aside].map(|file| {
+                let bytes = fs::read(file).unwrap();
+                (bytes.windows(name.len())).any(|held| held == name.as_bytes())
+            })
+        };
+        commit_domain(&store, word).unwrap();
+        let object_id = format!("object-{word}");
+        let overwrite = domain_intent(&format!("overwrite-{word}"));
+        let overwritten = store.commit(overwrite, |envelope| {
+            let target = kernel::RemediationTarget::CanonicalDomainName { object_id };
+            envelope.remediate_text(target, "operator", 1)?;
+            Ok(String::new())
+        });
+        overwritten.unwrap();
+        assert!(holds()[1], "{word}");
+        // One pass makes one try, whose wait a loaded machine can miss.
+        let until = later();
+        while holds() != [false; 2] && Instant::now() < until {
+            store.run_staging_maintenance(0).unwrap();
+        }
+        assert_eq!(holds(), [false; 2], "{word}");
+    }
+}
+
 /// A2 and A3: behind a writer that ended with no close, a store that lost an acknowledged commit with a part of its
 /// log is refused and left as it is, and the store with its log whole opens. Once on a store whose log was never
 /// checkpointed, and once on one whose log started over behind a checkpoint, so that frames of the log before stand

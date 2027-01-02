@@ -1320,4 +1320,34 @@ mod tests {
         let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
         assert_eq!(settled, Ok(json!({"state": "done", "joined": []})));
     }
+
+    /// A batch that stands can answer an error, here as the record of the answered commits refuses its write. The delete
+    /// ends there with that error. Rejects a delete that takes the error for an empty batch or a good one.
+    #[test]
+    fn a_batch_that_stands_can_end_the_delete_with_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let noted = kernel.commit(intent("note"), |envelope| {
+            ensure_domain(envelope, "memory")?;
+            let scope = ensure_route_scope(envelope, dir.path())?.1;
+            envelope.insert_decision(memory_decision_spec("note", &scope, "DECISION", "noted"))?;
+            Ok(String::new())
+        });
+        let by = ("operator", noted.unwrap().commit_seq);
+        let soon = Instant::now() + Duration::from_secs(20);
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+            routes: Arc::default(),
+        };
+        let idle = CancelSignal::observing(CancellationToken::new());
+        let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
+        kernel.fail_commit_record_writes_for_test(true);
+        let ended = erase_project(&kernel, &project, by, &waiting, None, budget.shared());
+        assert_eq!(ended, Err(KernelError::Io));
+        let taken = kernel.preview(soon, |read| read.remediated_decisions(project.scope()));
+        assert_eq!(taken.unwrap().1.len(), 1, "the batch stands");
+    }
 }

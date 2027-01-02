@@ -20,10 +20,10 @@ pub use storage_types::{
     sqlite_store_path,
 };
 
-pub use lease::FileIdentity;
 use lease::LeaseError;
 #[cfg(feature = "sqlite")]
 use lease::LeaseKey;
+pub use lease::{FileIdentity, FileStamp, stamp_of};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

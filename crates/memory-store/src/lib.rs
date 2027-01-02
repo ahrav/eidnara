@@ -8622,8 +8622,8 @@ pub struct MemoryStore {
     log: std::path::PathBuf,
     /// The file that stood there behind the open, which the connection holds from then on.
     log_file: Option<storage::FileIdentity>,
-    /// Whether the log was truncated and could not be shown synced and empty then. Written under the store's connection.
-    log_unsynced: std::sync::atomic::AtomicBool,
+    /// The log as the last truncation left it, synced and empty; none ahead of the first and behind one that failed.
+    log_left: Mutex<Option<storage::FileStamp>>,
     connection_profile: ConnectionProfile,
     // Distinguishes independent stores in the process-local tail hygiene memo. Production
     // opens one store for the module lifetime; tests and embedded callers may open several.
@@ -9123,7 +9123,7 @@ impl MemoryStore {
             inner,
             log_file: storage::FileIdentity::of_path(log.as_ref()).ok(),
             log: log.into(),
-            log_unsynced: std::sync::atomic::AtomicBool::new(false),
+            log_left: Mutex::new(None),
             connection_profile,
             tag_cache_namespace: NEXT_TAG_CACHE_NAMESPACE.fetch_add(1, Ordering::Relaxed),
             note_caller_project,
@@ -10324,11 +10324,10 @@ impl MemoryStore {
             // log's name since the open is not the one that was truncated.
             let left = storage::open_no_follow(&self.log).and_then(|log| {
                 log.sync_all()?;
-                let is_held = Some(storage::FileIdentity::of_file(&log)?) == self.log_file;
-                Ok((is_held, log.metadata()?.len()))
+                storage::stamp_of(&log)
             });
-            let is_shown = matches!(left, Ok((true, 0)));
-            self.log_unsynced.store(!is_shown, Ordering::Relaxed);
+            let is_shown = matches!(left, Ok((file, 0, _)) if Some(file) == self.log_file);
+            *self.lock_log_left() = left.as_ref().ok().copied().filter(|_| is_shown);
             if !is_shown {
                 let unproven = "the truncated write-ahead log is not synced and empty";
                 return Err(failed(format!("{unproven}: {left:?}")));
@@ -10342,8 +10341,8 @@ impl MemoryStore {
         .map_err(Into::into)
     }
 
-    /// [`Self::truncate_log`] within `within`, where the log holds anything or was not synced, and whether it ran. Each
-    /// write lengthens the log, so none has to say that it took a text: until this goes through, the log or an older
+    /// [`Self::truncate_log`] within `within`, unless the log stands as the last truncation left it, and whether it ran. A
+    /// write changes the log, so none has to say that it took a text: until this goes through, the log or an older
     /// version of a row's page in the database file can hold what the row no longer does. The copies that outlast it stand
     /// at `secure_delete` in the comment of `ConnectionProfile::apply`.
     ///
@@ -10351,14 +10350,17 @@ impl MemoryStore {
     ///
     /// As [`Self::truncate_log`].
     pub fn truncate_written_log(&self, within: Duration) -> Result<bool, MemoryStoreError> {
-        let is_held = storage::FileIdentity::of_path(&self.log).ok() == self.log_file;
-        let log = std::fs::symlink_metadata(&self.log);
-        let is_empty = is_held && log.is_ok_and(|log| log.len() == 0);
-        let is_written = !is_empty || self.log_unsynced.load(Ordering::Relaxed);
+        let log = storage::open_no_follow(&self.log).and_then(|log| storage::stamp_of(&log));
+        let left = *self.lock_log_left();
+        let is_written = left.is_none() || log.ok() != left;
         if is_written {
             self.truncate_log(Some(Instant::now() + within))?;
         }
         Ok(is_written)
+    }
+
+    fn lock_log_left(&self) -> std::sync::MutexGuard<'_, Option<storage::FileStamp>> {
+        (self.log_left.lock()).unwrap_or_else(|held| held.into_inner())
     }
 
     /// Returns an empty core and default metadata when the session has never been

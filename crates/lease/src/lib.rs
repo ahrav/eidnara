@@ -386,6 +386,20 @@ fn require_symlink_components_owned(
     Ok(())
 }
 
+/// What tells that an opened file was written to or cut between two looks: its identity, its length and the time of its
+/// last write, which the system keeps no finer than a few milliseconds.
+pub type FileStamp = (FileIdentity, u64, std::time::SystemTime);
+
+/// The stamp of `file`, whatever stands under its name by now.
+///
+/// # Errors
+///
+/// Returns the I/O error from querying the handle, or `Unsupported` where the target has none of the three.
+pub fn stamp_of(file: &File) -> std::io::Result<FileStamp> {
+    let found = file.metadata()?;
+    Ok((FileIdentity::of_file(file)?, found.len(), found.modified()?))
+}
+
 /// The identity of a file independent of its name: device and inode on Unix, volume serial
 /// number and file index on Windows. Two readings are equal only while they name the same
 /// file, so comparing the identity of an opened handle with the identity the path now has

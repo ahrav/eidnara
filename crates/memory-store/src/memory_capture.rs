@@ -9581,8 +9581,9 @@ mod tests {
         ] {
             let id = queue(code);
             let row = store.capture_row_for_test("/project", &id);
-            for _ in 0..MAX_CAPTURE_ATTEMPTS {
-                store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+            for failure in 1..=MAX_CAPTURE_ATTEMPTS {
+                let is_given_up = store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                assert_eq!(is_given_up, failure == MAX_CAPTURE_ATTEMPTS, "{code}");
             }
             count += 1;
             assert_eq!(given_up(), count, "{code}");

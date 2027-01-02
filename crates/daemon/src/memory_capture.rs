@@ -2549,9 +2549,9 @@ const DROP_WAITS: Duration = Duration::from_secs(10);
 /// half a second.
 pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
 
-/// Takes the texts that a write took from a row out of the store's database file and its log. A failure, as behind a
-/// reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries
-/// again.
+/// Takes what a row no longer holds out of the store's log and out of the older versions of its page. A failure, as behind
+/// a reader that holds the truncation off, is a line of the log: the rows are as they are in any case, and the next pass
+/// tries again.
 pub(crate) fn truncate_written_log(store: &MemoryStore, within: Duration) {
     if let Err(error) = store.truncate_written_log(within) {
         reportln!(

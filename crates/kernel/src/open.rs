@@ -1,5 +1,8 @@
 use context_core::canonical_json::is_lower_hex;
-use lease::{FileLeaseStore, HeldFileLease, LeaseError, LeaseKey, protect_file};
+use lease::{
+    FileIdentity, FileLeaseStore, FileStamp, HeldFileLease, LeaseError, LeaseKey, protect_file,
+    stamp_of,
+};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 use rustix::fs::{Advice, OFlags};
 use std::fmt;
@@ -9,7 +12,7 @@ use std::num::NonZeroU64;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex, PoisonError, TryLockError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use super::schema::{
@@ -234,9 +237,10 @@ pub struct KernelStore {
     /// Advances when a restore installs a different database under this handle, so a
     /// `CommitReadRequest` captured against the displaced history is refused.
     pub(super) restore_generation: AtomicU64,
-    /// Whether a truncation is owed of a log that may be empty: from the open on, since the build before this one can have
-    /// ended with one unpaid, and from a checkpoint whose log was not shown synced and empty, until one leaves it so.
-    truncation_owed: AtomicBool,
+    /// The file that SQLite was seen to empty as the log, and the log as the last truncation left it, synced and empty: none
+    /// from the open on, since the build before this one can have ended with a truncation unpaid, and none behind one that
+    /// was not shown.
+    log_left: Mutex<(Option<FileIdentity>, Option<FileStamp>)>,
     /// Outbox payload rows selected by this store's `read_complete_commits` calls.
     #[cfg(feature = "test-support")]
     pub(super) materialized_outbox_rows: AtomicUsize,
@@ -596,7 +600,7 @@ impl KernelStore {
             classification_generation: AtomicU64::new(0),
             open_nonce,
             restore_generation: AtomicU64::new(0),
-            truncation_owed: AtomicBool::new(true),
+            log_left: Mutex::default(),
             #[cfg(feature = "test-support")]
             materialized_outbox_rows: AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
@@ -907,11 +911,20 @@ impl KernelStore {
         self.truncate_log(deadline, None)
     }
 
-    /// Whether a truncation of the log is owed. Each commit lengthens the log, so none has to say that it overwrote a text,
-    /// which the log or the store's file can hold until [`Self::run_staging_maintenance`] has truncated it.
+    /// Whether a truncation of the log is owed: unless the log stands as the last one left it. Each commit changes the log,
+    /// so none has to say that it overwrote a text, which the log or the store's file can hold until
+    /// [`Self::run_staging_maintenance`] has truncated it.
     pub fn owes_log_truncation(&self) -> bool {
-        let log = self.open_log().and_then(|log| log.metadata());
-        self.truncation_owed.load(Ordering::Acquire) || !log.is_ok_and(|log| log.len() == 0)
+        let left = self.lock_log_left().1;
+        left.is_none() || self.log_stamp() != left
+    }
+
+    fn lock_log_left(&self) -> MutexGuard<'_, (Option<FileIdentity>, Option<FileStamp>)> {
+        (self.log_left.lock()).unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn log_stamp(&self) -> Option<FileStamp> {
+        self.open_log().and_then(|log| stamp_of(&log)).ok()
     }
 
     fn open_log(&self) -> std::io::Result<File> {
@@ -942,6 +955,7 @@ impl KernelStore {
             Ok(Duration::from_millis(u64::try_from(read).unwrap_or(0)))
         });
         let saved = saved.transpose().map_err(super::map_sqlite)?;
+        let ahead = self.log_stamp();
         let held_back = writer.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0));
         // By the engine's own setter, which prepares no statement, and ahead of the checkpoint's answer.
         let restored = saved.map_or(Ok(()), |saved| writer.busy_timeout(saved));
@@ -953,15 +967,22 @@ impl KernelStore {
         // held root's entry, whatever stands under the root's name by now. The writer holds the log open, so an entry
         // that is gone or is no regular file is not the file it truncated. The length is read ahead of the writer's
         // release, so no later commit of this store stands in the log.
-        self.truncation_owed.store(true, Ordering::Release);
-        let log = (self.open_log()).and_then(|log| log.sync_all().and_then(|()| log.metadata()));
-        let emptied = log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)?;
+        self.lock_log_left().1 = None;
+        let log = (self.open_log()).and_then(|log| log.sync_all().and_then(|()| stamp_of(&log)));
+        let log = log.map_err(|_| KernelError::Io)?;
+        let emptied = log.1 == 0;
         if emptied {
             // A root that stands in the held one's place answers `Io` and pays nothing. An entry of the log's name
             // that alone was replaced inside the held root is not told from the log.
             self.assert_held_store_file()?;
-            // Ahead of the writer's release, as it is set: of two tries the later one's answer stands.
-            self.truncation_owed.store(false, Ordering::Release);
+            // Ahead of the writer's release, as it is taken: of two tries the later one's answer stands. Another empty file
+            // under the log's name is not taken for the log, and the pass goes on to ask SQLite.
+            let mut left = self.lock_log_left();
+            if ahead.is_some_and(|(file, length, _)| file == log.0 && length > 0) {
+                left.0 = Some(log.0);
+            }
+            left.1 = (left.0 == Some(log.0)).then_some(log);
+            drop(left);
             #[cfg(feature = "test-support")]
             self.storage_step(crate::ArtifactStorageStep::LogTruncated)
                 .map_err(|_| KernelError::Io)?;

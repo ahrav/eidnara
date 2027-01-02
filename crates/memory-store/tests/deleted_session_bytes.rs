@@ -221,6 +221,23 @@ fn a_text_that_a_write_replaced_leaves_the_files() {
     assert!(!truncates(&store), "nothing wrote since");
 }
 
+/// Another connection cuts the log to nothing behind a write, and SQLite syncs no such cut. The pass truncates and syncs
+/// that empty log too, and then leaves it. It fails a pass that goes by the log's length.
+#[test]
+fn a_log_that_another_connection_cut_is_truncated_anew() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "cut-by-another");
+    assert!(truncates(&store));
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let other = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+    let cut = "PRAGMA wal_checkpoint(TRUNCATE)";
+    let held_off: bool = other.query_row(cut, [], |row| row.get(0)).unwrap();
+    let log = std::fs::metadata(dir.path().join("memory.sqlite-wal")).unwrap();
+    assert_eq!((held_off, log.len()), (false, 0));
+    assert!(truncates(&store), "nobody synced that cut");
+    assert!(!truncates(&store));
+}
+
 /// A checkpoint that did not run is an error too. SQLite refuses one inside an open transaction of
 /// the same connection, and the method hands the refusal on. It fails a method that reports a
 /// held-off truncation alone and takes every other failure for done.
@@ -360,6 +377,29 @@ fn a_dropped_plan_leaves_the_files() {
         .retain_memory_capture_plan(row, (&plan, 1), "kernel_write_failed", 0)
         .unwrap();
     assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+/// A text that an earlier release stored beside its summaries, here in a stored block of DEFLATE, so that the search reads
+/// it. Its deletion and the next truncation leave none of its bytes. It fails a deletion of the row that keeps them.
+#[test]
+fn an_old_text_beside_the_summaries_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "old-text");
+    let insert = "INSERT INTO chunk_transcripts(session_id,history_segment_seq,start_ordinal,end_ordinal,transcript_deflate,created_at_ms)
+                  VALUES ('old',1,1,1,?1,1)";
+    let length = u16::try_from(DELETED.len()).unwrap();
+    let mut stored = vec![1];
+    stored.extend(length.to_le_bytes());
+    stored.extend((!length).to_le_bytes());
+    stored.extend(DELETED.as_bytes());
+    let planted = store.with_fenced_conn_for_test(|tx| tx.execute(insert, [&stored]));
+    assert_eq!(planted.unwrap(), 1);
+    assert!(truncates(&store));
+    assert_eq!(store.delete_some_old_texts().unwrap(), 1);
+    assert!(family_counts(dir.path(), DELETED).0 > 0);
+    assert!(truncates(&store));
+    assert_text_gone(dir.path(), "behind the deletion and its truncation");
+    assert_eq!(store.delete_some_old_texts().unwrap(), 0);
 }
 
 fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
