@@ -29,7 +29,10 @@ within `CLAIM_ANCHOR_MAX_BYTES`, and contained in the segment's trimmed
 when the value is non-empty, the value lies inside the cited span within one
 of the alias's `user_text` ranges, and the anchor is a whole `Lifted` line of
 that `p1` (`lifted_line_of`); otherwise the claim is dropped, as is a claim
-whose anchor reads as such a line and fails the bound or the containment. A
+whose anchor reads as such a line and fails the bound or the containment, or is
+the line of another key than the claim's, also where the claim's value is right. A
+claim on the whole line of another key whose value a line of that `p1` that is no
+`Lifted` line holds too, not within a longer word, is kept and stores no anchor. A
 claim under the key of a `Lifted` line of that `p1` is dropped too unless its
 kept anchor reads as the `Lifted` line of its key, whatever anchor it offers
 or none, so the claim of a refused lift stores no value for its key. Of two
@@ -55,7 +58,9 @@ stands in a text mark, `[not typed: "…"]`. Of a block with the mark
 nothing stood behind them, so the text behind the line has no range and closes
 no tag or fence the line opens. Of a user's text that holds a transient given file
 (`WireBlock::given_file`) it gives the text with the file's size in the file's place,
-and counts the typed line by that text.
+and counts the typed line by that text. Where such a file of Pi's is kept and holds more than blanks, the presented text has the mark around it and the
+native text has none: `text_parts` says where the words behind the file begin, the ranges are laid along the part's end,
+and none lies ahead of those words.
 `is_typed_text` rejects two forms of native text. The
 first is the form `crates/daemon/src/codec/pi.rs#bash_execution`
 writes, read by
@@ -147,6 +152,7 @@ a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing,
 a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline,
 a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
 `crates/daemon/src/history_open_items_tests.rs#a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does`,
+`crates/daemon/src/history_open_items_tests.rs#a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim`,
 `crates/daemon/src/codec/mod.rs::tests::a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash`,
 `crates/daemon/src/codec/pi.rs#the_typed_line_is_read_on_the_rows_first_text_block`,
 `crates/daemon/src/chunk_text.rs::tests::{the_users_words_are_the_prose_outside_the_layouts_filled_runs,

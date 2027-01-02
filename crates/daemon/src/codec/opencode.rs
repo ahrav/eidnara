@@ -217,10 +217,11 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
 }
 
 /// The place in `text`, that of a given `part`, of what was read: all of it, but for the line with the name that stands above
-/// what an editor attached.
+/// what an editor attached. An address that holds the content is no name.
 fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
     let is_attached = |_: &usize| is_editor_attachment(part.get("metadata"));
-    (text.find('\n').filter(is_attached)).map_or(0, |end| end + 1)..text.len()
+    let name = text.find('\n').filter(|_| !text.starts_with("[data:"));
+    (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
 /// `message`, a native row, with the size of each given file in its text's place and nothing of it in its address, or `None`
@@ -1219,6 +1220,10 @@ fn update_part_from_block(part: &mut Value, block: &WireBlock) {
         BlockKind::Text { text } => {
             set_string(part, "type", "text");
             set_string(part, "text", text);
+            // A text that stands for reasoning takes its part's place and none of its words.
+            if let Some(fields) = part.as_object_mut() {
+                fields.retain(|key, _| !["thinking", "redacted", "data"].contains(&&**key));
+            }
             if let Some(metadata) = block
                 .provider_extras
                 .get(HARNESS)
@@ -1789,6 +1794,40 @@ pub(crate) mod tests {
                     "{role} {letters}"
                 );
             }
+        }
+    }
+
+    /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
+    /// what stands below it.
+    #[test]
+    fn the_name_of_an_attachment_is_kept_and_no_address_that_holds_it() {
+        for (text, shown) in [
+            ("[/w/a:4]\nten", "[/w/a:4]\n[output withheld; bytes=3]"),
+            (
+                "[https://example.com/a]\nten",
+                "[https://example.com/a]\n[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\nten",
+                "[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\n",
+                "[output withheld; bytes=0]",
+            ),
+            ("[/w/a]\n", "[/w/a]\n"),
+        ] {
+            let part =
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
+            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+            assert_eq!(
+                without_given_files(&row).unwrap()["parts"][0]["text"],
+                shown
+            );
+            let message = decode_opencode(&[row]).messages.remove(0);
+            let block = &message.ck.content()[0];
+            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+            assert_eq!(cut.as_deref(), Some(shown));
         }
     }
 
@@ -2855,6 +2894,31 @@ pub(crate) mod tests {
         assert_eq!(parts[1]["text"], "§3§ Queue is x.");
         assert_eq!(parts[1]["time"], raw[0]["parts"][1]["time"]);
         assert_eq!(parts[2]["state"]["output"], "§4§ out");
+    }
+
+    /// Thinking that was stripped to an empty text, a call that was taken out and a tagged text stand side by side. Each of the
+    /// two texts takes its own part's place, and nothing of the thinking is served.
+    #[test]
+    fn a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place() {
+        let tool = |id: &str| json!({ "id": id, "type": "tool", "callID": id, "tool": "read", "state": { "status": "completed", "input": {}, "output": "out" } });
+        let raw = vec![
+            json!({ "info": { "id": "m", "role": "assistant" }, "parts": [
+            { "id": "p1", "type": "thinking", "thinking": "an old trace" }, tool("c1"),
+            { "id": "p2", "type": "text", "text": "I read on." }, tool("c2"),
+        ] }),
+        ];
+        let decoded = decode_opencode(&raw);
+        let mut message = decoded.messages[0].ck.clone();
+        message.content_mut().drain(1..3);
+        for (index, text) in [(0, ""), (1, "§3§ I read on.")] {
+            *message.content_mut()[index].kind_mut() = BlockKind::Text { text: text.into() };
+        }
+        let served = encode_opencode(&[message], &decoded.sidecar, None);
+        let texts = [
+            json!({ "id": "p1", "type": "text", "text": "" }),
+            json!({ "id": "p2", "type": "text", "text": "§3§ I read on." }),
+        ];
+        assert_eq!(served[0]["parts"], json!([texts[0], texts[1], tool("c2")]));
     }
 
     #[test]

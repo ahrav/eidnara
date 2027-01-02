@@ -14601,6 +14601,16 @@ fn build_output_with_tags(
                             exempt: reasoning_mutation_exempt,
                         },
                     );
+                    // The overlay finds each block by its index, so it goes ahead of the removal that moves them up.
+                    apply_tag_overlay_to_message(
+                        &mut rebuilt,
+                        msg,
+                        req.is_synthetic(msg),
+                        blocks,
+                        tag_overlay,
+                        |block| reduced.contains_key(&block.block_index),
+                        false,
+                    );
                     let drop_indexes: HashSet<usize> = blocks
                         .iter()
                         .filter(|block| match block.wire.kind() {
@@ -14622,15 +14632,6 @@ fn build_output_with_tags(
                             })
                             .collect();
                     }
-                    apply_tag_overlay_to_message(
-                        &mut rebuilt,
-                        msg,
-                        req.is_synthetic(msg),
-                        blocks,
-                        tag_overlay,
-                        |block| reduced.contains_key(&block.block_index),
-                        false,
-                    );
                 }
                 rebuilt
             };
@@ -26190,7 +26191,8 @@ pub(crate) mod tests {
         // that stays as it is: a run that was shown nothing typed there finds another identity at its commit.
         assert_eq!(pass(vec![answer(1, false), answer(2, false)], none), served);
         let mut typed = answer(1, true);
-        typed.ck.content_mut()[2].typed_answers = Some(Box::new(vec![0..5]));
+        let place = 0..5;
+        typed.ck.content_mut()[2].typed_answers = Some(Box::new(vec![place]));
         assert_eq!(pass(vec![typed, answer(2, false)], none), served);
         let identity = &s.all_block_identities_for_test("ses")["a1"];
         assert_eq!((identity.len(), identity[2].typed.is_some()), (3, true));

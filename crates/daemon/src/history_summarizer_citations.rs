@@ -240,9 +240,11 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
 /// claim whose value is the user's words in the span it cites
 /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
 /// dropped, and so is the claim of a refused lift, which stores no value for
-/// its key: a claim whose anchor reads as a `Lifted` status line and is not
-/// kept, and a claim under the key of a `Lifted` line of its segment's `p1`
-/// that does not keep that key's `Lifted` line as its anchor. Of two lifts of
+/// its key: a claim that offers a `Lifted` status line as its anchor, and one
+/// under the key of a `Lifted` line of its segment's `p1`, unless it keeps
+/// the `Lifted` line of its own key as its anchor. A claim on another key's
+/// line stays, without that anchor, where a line of `p1` that is no `Lifted`
+/// line states its value too. Of two lifts of
 /// one key in a segment, the one that cites the later message is kept, and of
 /// two that cite one message the one on the earlier `Lifted` line. Each
 /// segment then keeps the last claim per key and the first
@@ -306,20 +308,32 @@ pub fn check_claim_set(
                     && user_words()
                     && crate::history_open_items::lifted_line_of(p1, anchor).is_some())
         });
-        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line and does
-        // not keep it, and one under the key of a `Lifted` line of `p1` that is not that lift's
-        // evidence. Stored, it would list the words it cites, a tool's output among them, as the
-        // current value of the constraint's key.
+        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line, of another
+        // key too, and one under the key of a `Lifted` line of `p1`, unless it keeps its own key's
+        // line. Stored, it would list the words it cites, a tool's output among them, as the
+        // current value of the constraint's key. A claim on another key's line loses the anchor and
+        // stays where a further line states its value. A right value that none states goes with it.
         let lifts_key = |line: &str| {
             let lifted = crate::history_open_items::Status::Lifted;
             crate::history_open_items::status_line(line) == Some((lifted, candidate.key.as_str()))
         };
         let offered = candidate.anchor.as_deref();
-        if (anchor.is_none() && offered.is_some_and(crate::history_open_items::is_lifted_line))
-            || (p1.lines().any(lifts_key) && !anchor.as_deref().is_some_and(lifts_key))
-        {
+        let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
+        // Within a longer word or number, as `80` in `8080` or in `80.5`, the value is not stated.
+        let states_value = |line: &str| {
+            !crate::history_open_items::is_lifted_line(line)
+                && line.match_indices(value).any(|(at, _)| {
+                    let behind = line[at + value.len()..].trim_start_matches(['.', '-']);
+                    !line[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
+                        && !behind.starts_with(char::is_alphanumeric)
+                })
+        };
+        let is_restated = || anchor.is_some() && p1.lines().any(states_value);
+        let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);
+        if !keeps_own_lift && (p1.lines().any(lifts_key) || (offers_lift && !is_restated())) {
             continue;
         }
+        let anchor = anchor.filter(|_| keeps_own_lift || !offers_lift);
         // Of two lifts of one key in a segment, the one that cites the later message stays, and of
         // two that cite one message the one on the earlier `Lifted` line of `p1`, whichever came
         // first: the words of one lift do not prove a second line. A line's place is its own, also

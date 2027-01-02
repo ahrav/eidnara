@@ -1907,9 +1907,10 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. While the daemon is not up, the notice about the
-  project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
-  fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, or where it gave no
+  answer, the notice about the project's memory takes its place, at the first one. The reasons are a daemon that is
+  gone, a look that fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that
+  starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
   begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
   of the daemon to this process has named the summary, or the last one said that it does not know the boundary, and
@@ -2631,18 +2632,23 @@ serve versions 1 and 2 already.
 
 ### D115. While the daemon is not up, the plugins say so by what a failed call says of it
 
-- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105.
+- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105. Since #2344 its limit of one
+  notice a session holds no longer: an outage is told anew once the end of the one before it was told.
 - Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
   session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
   first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
-  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent.
+  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent. A
+  pass that got no answer, also one lost so, has notices of its own: on the request, and on the first that is served.
+- In OpenCode a request that has the daemon's last output once more is told so where that output holds the memory of
+  then, and as one without the memory where it holds none.
 - A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
   that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
 - Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
   is up then, and the checkpoint that failed is still not accepted.
 - In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
   the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
-  and the second comes only behind a first that was shown.
+  and the second comes only behind a first that was shown. Where none of Eidnara's terminals that show the session
+  takes one of these words, OpenCode's own toast has it, which every terminal draws.
 - Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
   went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
 - Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
@@ -2650,14 +2656,15 @@ serve versions 1 and 2 already.
   minutes behind the latest failure at the most, a route that the daemon answers makes it again whenever that happens
   but for one minute behind such a round that left a session waiting, and a close makes it once more. The toast
   promises nothing of it.
-- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
-  and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
-  a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
-  silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
-  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
-  and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
-  not those of a start.
+- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file`
+  names and that was stopped, and of one that refuses a session without a route as busy. The first status of a session
+  beside a daemon that needs more than two seconds is not waited for. Where toasts are turned off, a terminal that has
+  the status's answer and is slow to handle it can still open its dialog late: the frame carries no deadline. The toast
+  on capture is worded from the failure that began the outage and from whether the session has a route at the toast's
+  turn. So a toast that waits can name a start that has ended; and where the failure said only that nothing answered
+  and a route stands by its turn, it has the general words and not those of a start. Where a start is refused for a
+  reason that stays, the daemon's last output goes out without the memory, and none of these words says so beside the
+  one on that start. A notice can be missed; `/eidnara-status` and the doctor say the same at any time.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
 
@@ -3087,15 +3094,18 @@ serve versions 1 and 2 already.
     who runs the daemon and for neither file. A project's no is a pause: a session review that is under way goes on, and
     what is said behind the no, in a session that keeps its text, can be reviewed once the no is taken out.
   - **A newer plan supersedes the plan that it names, as a corrected rule does,** where the Kernel accepts the newer
-    plan's approval. A further plan that it names is retired with no successor where it is of the first one's category,
-    and stays live where it is of another. A remark that the work is finished, and a newer plan whose approval the
-    Kernel refuses, end the older plan instead, which then stays in explicit search as ended.
+    plan's approval. A further plan that it names is retired with no successor only where it is of the first one's
+    category and holds at least half of that one's content words, and stays live where either is missing. A remark that
+    the work is finished, and a newer plan whose approval the Kernel refuses, end the older plan instead, which then
+    stays in explicit search as ended.
   - **An approval that cites evidence supports nothing once a project that its scope names has given the same bytes a
     sensitivity above `normal`.** The scope names a project by an exact value or as one of a set; a scope that covers
-    its projects by a range is not asked, and the approval stands. The sensitivity is asked when a memory is served or
-    admitted, and the ingest that raised it writes nothing on the approval. What any other project gives the bytes
-    changes nothing. Whether a provider may be sent the bytes is a second part of their class, and this rule does not
-    ask it.
+    its projects by a range is not asked, and the approval stands, unless the cited evidence row takes the
+    sensitivity itself, as the project's own does. The sensitivity is asked when a memory is served or admitted, and
+    the ingest that raised it writes nothing on the approval. What any other project gives the bytes changes nothing,
+    unless the cited row is that project's own, the store cannot tell whose that project's row is, or a repeated ingest
+    finds a secret in the stored bytes. Whether a provider may be sent the bytes is a second part of their class, and
+    this rule does not ask it.
   - **A delete of a session cancels the model's run on its summary where this process holds that run, and leaving the
     session does not.** For a run that this process began, the delete waits for its end for a bounded time and goes on
     without it; where the runner gives no answer, the log says so. A run that an earlier process began is cancelled
@@ -3117,8 +3127,9 @@ serve versions 1 and 2 already.
   `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_projects_no`,
   `crates/daemon/src/memory_reviewer_switch_tests.rs#the_switched_pass_leaves_a_fact_set_job_for_the_owners_record` and
   `crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`. The plan
-  (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_retires_a_further_plan_it_names` and
-  `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names`. The
+  (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_retires_a_further_plan_it_names`,
+  `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names` and, for
+  the half, `crates/daemon/src/memory_capture.rs#a_further_target_without_spaces_is_retired_at_half_of_the_rules_pairs`. The
   approval (#2606): `crates/kernel/tests/kernel_admission.rs#an_approval_over_evidence_tightened_since_grants_nothing`.
   The summary's run (#2143): `crates/daemon/src/lib.rs#a_session_delete_cancels_the_run_of_a_start_under_way`,
   `crates/daemon/src/lib.rs#a_withdrawn_pass_ends_no_run_that_it_began` and
@@ -3241,7 +3252,9 @@ serve versions 1 and 2 already.
 
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 116 on the same day, the newest of the
   three that closed since D138: 92, 113 and 116, in the order in which their last pull requests were merged (#2697,
-  #2676, #2723). `main` stood at 6925c2742. The campaign runs on. Three entries were brought up to date by their own
+  #2676, #2723). `main` stood at 6925c2742. The campaign runs on; its words on a rejected approach that is stored each
+  time with no look have given way to D143 since #2780, and since #2782 a note of an earlier build, which stays the
+  project's, is listed in the sessions that name nobody alone. Three entries were brought up to date by their own
   pull requests and are not repeated here: D10 by #2713, on where the install is described; D78 by #2661, on a
   provider's error that can be about the content of a request; and D133 by #2715 and #2741, on a session that was
   deleted in Pi.
@@ -3379,3 +3392,149 @@ serve versions 1 and 2 already.
     `crates/host-runtime/tests/model_execution_subprocess.rs#pi_argv_privacy_contract`,
     `crates/daemon/src/refused_review_tests.rs#a_memory_review_waits_out_two_refusals_in_either_stage` and
     `crates/daemon/src/refused_review_tests.rs#a_further_send_asks_the_gate_and_stands_inside_the_first_ones_deadline`.
+
+### D143. What the portable memory interface campaign decided since the close of its cycle 116
+
+- State: in force. Written on 2027-01-02 for the close of the campaign's cycle 112 on the same day, the newest of the
+  six that closed since D140: 85, 87, 115, 89, 97 and 112, in the order in which their last pull requests were merged
+  (#2759, #2769, #2740, #2781, #2789, #2770). `main` stood at a5dcd7c42. The campaign runs on. Four entries were
+  brought up to date by their own pull requests and are not repeated here: D29 by #2739, on an answer to the host's
+  question tool; D87 by #2746, on the switch of OpenCode's own configuration for `eidnara_reduce`; D136 by #2786, on a
+  summary's run behind a session that somebody left; and D138 by #2740 and #2789, on a method's second question and on
+  the comparison's published report.
+- Choice, beyond D24, D135, D136, D138 and D140, each with its reason and its evidence:
+  - **What a pass withheld stays withheld in its session, whatever the list of transient tools names later (#2664).**
+    Before, once the list named no tool any more, the next pass kept, summarized and captured a result that an earlier
+    one had withheld. One mark in the session's stored state says that a pass has withheld something, so a session that
+    withheld nothing stores nothing more. What was withheld for want of a readable list alone has a mark of its own and
+    is taken up again behind the repair, where the repaired list does not name its tool. The output of a `!` line in Pi,
+    a file given with a message and an answer typed into OpenCode's `question` go by the list alone, and a fork does not
+    know its first session's mark. Evidence:
+    `crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names` and
+    `crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`.
+  - **While a tool is listed, a summary that Pi or OpenCode made itself is withheld whole, also where no listed tool ran
+    (#2781).** The same holds where the list cannot be read and in a session that has withheld something. Such a summary
+    can repeat a listed result in any words, and nothing tells whether it does, so its text is not searched. The model
+    still gets it. Once Eidnara has folded past it, Eidnara's own history holds none of its content, and that takes in
+    the summary of Eidnara's own history with which a Pi fork can open. Evidence:
+    `crates/daemon/src/transient_tests.rs#a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed`.
+  - **A file that a person gives with her message counts as a result of `read` (#2770).** In Pi nothing but the text
+    shows the file, and nothing in it tells which of two closing lines ends it. The first one counts: what stands behind
+    such a line within the file is then kept, where the last one could take words that she typed. For the same reason a
+    message that she types in Pi's form is read as a given file. Evidence:
+    `crates/daemon/src/transient_tests.rs#a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone` and
+    `crates/daemon/src/codec/pi.rs#the_place_of_given_files_ends_ahead_of_what_was_typed`.
+  - **Of the holds on a captured message, a memory review's alone keeps it past its 30 days (#2758).** The search index
+    and a backup need the file alone, and the collector keeps that while either names it. The index takes a new hold at
+    each start of the daemon, so with its hold counted a message that no memory cites did not end. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`
+    and `crates/kernel/src/local_file.rs#a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`.
+  - **A text that was overwritten while a reader held the log of the Kernel's store is taken out by a later maintenance
+    pass of the daemon, once no reader holds the log (#2768, #2796).** Before, no pass tried again, and the text stood
+    there until something else emptied the log, as the same erase sent again did. A checkpoint copies the log into the
+    store's file without reading it, so a pass tries none where it ended ahead of the try, or where its walk over the
+    artifacts failed or counted one that failed. A fault that repeats there at each pass keeps the passes from taking
+    the text for as long as it lasts. Of the two logs that an erase asks (D138) this is the Kernel's alone: one that was
+    held back at the other is settled by the same command again. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/references.rs#a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_erased_memory`
+    and
+    `crates/daemon/tests/workspace_lifecycle/references.rs#a_pass_whose_artifact_walk_fails_leaves_the_truncation_owed`.
+  - **A Find tests no text of a decision that its own newest admission hides on every surface, though a word that no
+    such decision holds then takes longer (#2769).** Its time had told whether a hidden record holds a word of the
+    query. It still tells how many there are: by the figures of #2769, taken on one host, 5,000 quarantined records
+    added 3.1 ms to a Find for a word that none of them holds and 35.7 ms for one that they hold, and add 16.9 and 17.2
+    ms now. Evidence:
+    `crates/kernel/tests/kernel_matching.rs#a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is_not_tested`.
+  - **The daemon leaves an expired rejected approach out of a search ahead of the cut of its ranking, and the index
+    keeps the row (#2766).** The plugins had dropped such a row behind the cut, so 40 expired ones took all 32 places of
+    the answer from two live memories. A read by its id answers the text as before, and one instant judges the whole
+    request. Evidence:
+    `crates/daemon/tests/query_route.rs#forty_expired_records_hide_neither_live_one_at_the_production_limits` and
+    `crates/daemon/tests/query_route.rs#every_validation_batch_judges_expiry_at_the_requests_instant`.
+  - **A rejected approach that the agent stores again is compared field by field, and words with a masked value are not
+    compared (#2780).** A stored one is the same memory where its fields are the same and its expiry is the one that the
+    call states or, where it states none, one that the tool can have given. A memory whose words hold a value that
+    Eidnara masks is still stored at each new call, unless the call states the mask itself: the plugin cannot tell which
+    words the daemon would mask, and a guess had held back words that the daemon would have kept. A memory that is
+    stored twice is no loss, and a person's words lost are one. Evidence: "a rejected approach is the same memory under
+    the expiry that its call states, or under one that the tool can have given where it states none" and "a memory whose
+    stored words are masked is stored again at each new call" in
+    `packages/opencode-plugin/src/tools/eidnara-memory/execute.test.ts`.
+  - **`/eidnara-memory-mark drop-waiting` also takes a message that a model has read and whose memory is not saved yet
+    (#2755).** It was passed over: the person was told that what waits is dropped, and the next claim saved the memory.
+    The drop now holds the gate under which a memory is saved. Where it does not get that gate within five seconds it
+    drops nothing and says that it failed, since a drop beside a save would call a message gone whose memory then
+    stands. Evidence:
+    `crates/daemon/src/memory_auto_delivery_tests.rs#a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves_it`
+    and
+    `crates/daemon/src/memory_auto_delivery_tests.rs#a_drop_beside_a_held_capture_gate_fails_and_leaves_the_message_to_the_next_drop`.
+  - **A session that names a person lists the files of that name alone (#2782).** A note with no person is listed in the
+    sessions that name nobody: an earlier build wrote such notes for every session, so one can be of another named
+    person's message. The price is that a person who sets a name no longer sees the files of her own unnamed sessions.
+    Evidence: `crates/daemon/src/named_files_tests.rs#two_people_and_a_session_with_no_name_each_list_their_own_file`
+    and `crates/daemon/src/named_files_tests.rs#a_record_from_before_stays_with_no_person_beside_a_named_persons_own`.
+  - **A lift of a constraint that the daemon refuses stays in the summary as `Unconfirmed lift (key): …`, and where the
+    fullest tier holds that line, no claim of that segment under its key is stored but one that keeps another lift of it
+    (#2735).** Stored without its anchor, as before, a refused lift's claim became the key's newest value: a tool's
+    words read as the current value of what the person had typed, and they undid a lift that she had typed. A claim
+    shows who wrote the words that it cites and not which line they mean, so beside a tool's `Lifted` line of the same
+    key her own line can be the one that reads as unconfirmed. Evidence:
+    `crates/daemon/src/history_open_items_tests.rs#the_request_behind_a_refused_lift_tells_of_no_lift` and
+    `crates/daemon/src/history_open_items_tests.rs#a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key`.
+  - **Which text in a user's message nobody typed is told to the summarizer by the record of its origin, and never by
+    its words (#2737).** Such a text stands in a mark, `[not typed: "…"]`, with its own double quotes and the brackets
+    `«` and `»` turned into single quotes, so that it cannot close the mark. One with no record, as a plugin's text in
+    OpenCode with neither flag nor marker, has no mark and reads as typed. Evidence:
+    `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words`
+    and `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_cannot_leave_its_mark`.
+  - **Once a `reach` has mapped a binding, a host states where its assistant's words come from (#2742).** A part of
+    `assistant` with no `source` was kept as `memory`, so a restated record of another workspace became the reader's own
+    memory and stood behind the `end` of the access. Now the whole `offer` is refused with `unsupported_use`, or answers
+    `denied` where another part names an alias or a source that the binding does not list. The provider decides by the
+    binding, the part's `by` and the source's name and reads no text, so a host that states `memory` for such a text is
+    believed. Evidence: the case file
+    `crates/portable-conformance/fixtures-version-2/capture-by-the-assistant-behind-a-reach.json`, and
+    `crates/daemon/tests/portable_gateway/leases.rs#an_offer_sent_again_behind_a_reach_states_its_sources_and_queues_each_part_once`.
+  - **The gateway tells ended work and a replaced statement by the record that capture wrote in them, and labels them
+    `outdated` (#2759).** They read `inferred`, the label of a claim that nobody verified, so a finished plan read as
+    open. No word, no stored member and no call to the daemon was added. A row of that form that capture did not write
+    reads so too: a writer can only lower the standing of its own text by it. Evidence:
+    `crates/daemon/tests/portable_gateway/captured.rs#an_ended_plan_is_found_and_read_outdated` and
+    `crates/daemon/tests/portable_gateway/scripted.rs#what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record`.
+  - **An import that would store a memory of the workspace without the author that its file gives is refused ahead of
+    the first write (#2790).** With a name left out or mistyped it stored such a memory with no author and ended as
+    done, and no later import gives an author back. `--drop-unnamed-authors` stores it so by the operator's word. No
+    name is asked for where the daemon would store none. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/import.rs#an_import_stores_a_line_with_no_author_only_where_it_is_told_to`.
+  - **The name `project:` and a digest, by which `eidnara projects` prints a project whose path the store does not keep,
+    is refused where it stands alone as a workspace's id, and is not taken for the project (#2791).** Of such a row the
+    list knows no folder, and it does not tell a project from a workspace that a host keeps under an id of its own. Read
+    as such an id, the name had a delete print `done` while the project's memories stood. The price is that no
+    `workspace` command reaches a workspace whose host gave it an id of that very spelling and no folder. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/show.rs#each_act_refuses_the_listed_name_and_the_six_memories_stand`.
+  - **Each message that the daemon writes for OpenCode has an id made of its role and its parts, and the creation time 0
+    (#2776).** Without the two, a plugin behind Eidnara that asks for both took the summary out of the request. The id
+    is the same in each answer while the content is, and begins with `eidnara_`: by that alone Eidnara's plugin takes
+    such a message out of what OpenCode hands over, so one that another plugin puts back does not stand twice. Evidence:
+    `crates/daemon/src/codec/mod.rs#each_message_of_the_daemons_own_has_an_id_of_its_content_and_a_creation_time`, and
+    "has one summary in each request with a plugin that puts the daemon's messages back" in
+    `packages/e2e-tests/tests/opencode-another-plugin.test.ts`.
+  - **Pi's own totals get of Eidnara's summaries what the session's file lacks (#2794).** The daemon counts a session's
+    summaries by model, and Pi's plugin adds what each count has above the entries that the file already holds, so an
+    opening adds nothing that an earlier run or another Pi has added. It adds nothing to a file that does not end in the
+    last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
+    Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
+    `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
