@@ -2313,7 +2313,8 @@ pub(super) fn queued_messages(store: &MemoryStore) -> String {
         .unwrap()
 }
 
-/// Two projects each have a waiting message under one session id, and the first deletes its session. Where nothing proves
+/// Two projects each have a waiting message under one session id, and the first deletes its session. Where an earlier build
+/// queued both and nothing proves
 /// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
 /// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
 /// the second's message has a prepared answer. A delete that is stopped there ends both messages: each row stands with
@@ -2340,15 +2341,6 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             };
             handler.bind_route(test_route(route), binding);
         }
-        let row = format!(
-            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',1);",
-            canonical_root(&project).display()
-        );
-        store.execute_tag_sql_for_test(&row).unwrap();
-        if is_proven {
-            let commit = store.commit(SESSION, None, &CoreState::empty(), &ModuleMeta::default());
-            commit.unwrap();
-        }
         let offer = async |route: u16, id: &str, text: &str| {
             let request = json!({"method": "memory.capture", "session_id": SESSION,
                 "messages": [{"id": id, "role": "user", "text": text}]});
@@ -2356,7 +2348,20 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             tool_body(taken.await)["jobs"].as_array().map(Vec::len)
         };
         assert_eq!(offer(8, "theirs", THEIRS).await, Some(1));
+        let row = format!(
+            "DELETE FROM transform_session_roots;
+             INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',1);",
+            canonical_root(&project).display()
+        );
+        store.execute_tag_sql_for_test(&row).unwrap();
         assert_eq!(offer(7, "own", "Staging listens on 4321.").await, Some(1));
+        if is_proven {
+            let commit = store.commit(SESSION, None, &CoreState::empty(), &ModuleMeta::default());
+            commit.unwrap();
+        } else {
+            let earlier = "DELETE FROM transform_session_roots";
+            store.execute_tag_sql_for_test(earlier).unwrap();
+        }
         let waiting = || {
             [&project, &other].map(|root| {
                 let waiting = store.pending_memory_captures(&capture_key(root), "pi", now_ms());

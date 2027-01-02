@@ -38,12 +38,15 @@ pub(super) struct Offered {
     pub(super) message: CaptureMessage,
     pub(super) beside: OfferedBeside,
     pub(super) charge: Option<ByteCharge>,
+    /// Stands for as long as the message is held, where the queue refuses it.
+    pub(super) refusal: Option<memory_store::memory_capture::HeldRefusal>,
 }
 
 impl Offered {
     pub(super) fn enqueue(
         &self,
         store: &MemoryStore,
+        route: Option<&CaptureRoute<'_>>,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
         store.enqueue_memory_capture_fragment(
             CaptureSource {
@@ -62,6 +65,7 @@ impl Offered {
                 tail: &self.beside.tail,
             },
             self.beside.said_at_ms,
+            route,
             now_ms(),
         )
     }
@@ -104,6 +108,8 @@ pub(super) struct Queue {
     pub(super) project: String,
     /// [`capture_queues`] of the route: `project`, and behind its directory's removal the queue of the directory's own name.
     pub(super) queues: Vec<String>,
+    /// The route's project and person, by which the store asks the lineage rule for a source.
+    pub(super) reader: ProjectBinding,
     pub(super) harness: String,
     pub(super) session: String,
     pub(super) consent: UserConsent<CaptureWord>,
@@ -223,24 +229,41 @@ impl Hold {
             if asks && id.starts_with(QUESTION_ANSWER_ID) {
                 continue;
             }
-            let needs_a_pass = match fragment.message.role {
-                CaptureRole::Assistant => true,
-                CaptureRole::User => asks && cite::is_hashed_source_id(id),
-            };
-            match self.shown.is_transient(id) {
-                Some(true) => {}
-                None if needs_a_pass => self.take(fragment, route, budget),
-                _ => ready.push(fragment),
+            if self.waits(tools, &fragment) {
+                self.take(fragment, route, budget);
+            } else if self.shown.is_transient(id) != Some(true) {
+                ready.push(fragment);
             }
         }
         ready
+    }
+
+    /// Whether `offered` needs a pass on a route that lists `tools`, and none has shown what it is.
+    pub(super) fn waits(&self, tools: &TransientTools, offered: &Offered) -> bool {
+        let id = offered.message.id.as_str();
+        let needs_a_pass = match offered.message.role {
+            CaptureRole::Assistant => true,
+            CaptureRole::User => tools.matches(QUESTION_TOOL) && cite::is_hashed_source_id(id),
+        };
+        needs_a_pass && self.shown.is_transient(id).is_none()
+    }
+
+    /// Whether a pass has shown the message to be no transient answer.
+    pub(super) fn has_shown(&self, id: &str) -> bool {
+        self.shown.is_transient(id) == Some(false)
     }
 
     /// Takes in what a committed pass has shown, and gives what is held and can be queued now.
     fn show(&mut self, shown: &Arc<Shown>) -> Vec<Arc<Offered>> {
         self.shown = Arc::clone(shown);
         let is_transient = |held: &Arc<Offered>| shown.is_transient(&held.message.id);
-        (self.fragments).retain(|held| is_transient(held) != Some(true));
+        (self.fragments).retain(|held| {
+            let ends = is_transient(held) == Some(true);
+            if ends && let Some(refusal) = &held.refusal {
+                refusal.end_as_transient();
+            }
+            !ends
+        });
         let ready = self.fragments.iter();
         ready
             .filter(|held| is_transient(held) == Some(false))
@@ -286,7 +309,9 @@ impl Hold {
 impl Queue {
     fn bytes(&self) -> usize {
         let keys = self.project.len() + self.queues.iter().map(String::len).sum::<usize>();
-        keys + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
+        // The reader has the project's digest by itself and in its scope, and the person beside it.
+        let reader = self.reader.root().as_os_str().len() + 3 * self.project.len();
+        keys + reader + self.harness.len() + self.session.len() + std::mem::size_of::<Self>()
     }
 }
 
@@ -345,15 +370,19 @@ impl HandlerCore {
         };
         let gate = Arc::clone(&self.capture_commit_gate);
         let routes = Arc::clone(&self.bindings);
+        let roots = Arc::clone(&self.transform_session_roots);
         let _ = self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
-            let ready: Vec<_> = ready
-                .into_iter()
-                .map(|(hold, shown)| (shown[0].queue.consent.word(), hold, shown))
+            let ready: Vec<_> = (ready.iter())
+                .map(|(hold, shown)| {
+                    let queue = &shown[0].queue;
+                    let route = capture_route(&store, &session, &queue.reader, Some(&roots));
+                    (queue.consent.word(), route, hold, shown)
+                })
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            for (word, hold, shown) in ready {
+            for (word, route, hold, shown) in ready {
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } => Some(read_from),
                     CaptureWord::No { .. } => None,
@@ -367,6 +396,11 @@ impl HandlerCore {
                     digest: digest.to_owned(),
                 };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
+                // A hold whose session's lineage could not be read waits for the next pass, but for one that a no ends.
+                if read_from.is_some() && route.is_err() {
+                    continue;
+                }
+                let route = route.ok();
                 // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
                 let queues = &shown[0].queue.queues;
                 let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));
@@ -375,23 +409,23 @@ impl HandlerCore {
                     continue;
                 };
                 for fragment in shown {
-                    let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
+                    let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
-                    if !lock_hold(&hold).fragments.iter().any(is_it) {
+                    if !lock_hold(hold).fragments.iter().any(is_it) {
                         continue;
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
                     let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
                     let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
                     let is_done = match is_read && !is_kept_out {
-                        true => match fragment.enqueue(&store) {
+                        true => match fragment.enqueue(&store, route.as_ref()) {
                             Ok(CaptureEnqueue::Full) => return,
                             enqueued => enqueued.is_ok(),
                         },
                         false => true,
                     };
                     if is_done {
-                        lock_hold(&hold).fragments.retain(|held| !is_it(held));
+                        lock_hold(hold).fragments.retain(|held| !is_it(held));
                     }
                 }
             }

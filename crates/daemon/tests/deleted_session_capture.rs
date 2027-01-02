@@ -164,7 +164,8 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     assert_eq!(counts(first.call(status.clone()).await), [1, 0, 1, 0]);
 
     let deleted = first.call(json!({"method": "session.delete", "session_id": SESSION}));
-    assert_eq!(deleted.await, json!({"ok": true, "deleted_rows": 2}));
+    // The two messages, and the lineage row that the first one gave the session.
+    assert_eq!(deleted.await, json!({"ok": true, "deleted_rows": 3}));
     assert_eq!(counts(first.call(status.clone()).await), [0; 4]);
     let store = first.memory_store().unwrap();
     let marked = store.session_deleted_at(SESSION, &[first.project_digest()]);

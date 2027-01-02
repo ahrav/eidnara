@@ -2946,7 +2946,7 @@ async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
 }
 
 /// The marks are asked under the gate that orders the writes, and a read of them that fails is a no: a record that waits
-/// there is not written once another person's mark stands beside the reader's own, or once a row of the session cannot be
+/// there is not written once another person's mark stands beside the reader's own, or once the rows of the session cannot be
 /// read, and is written with neither. Rejects a look at the marks on the pass, ahead of the job, a look at the first mark
 /// alone, and a failed read that is taken for no mark.
 #[tokio::test]
@@ -2960,15 +2960,19 @@ async fn a_record_that_waits_for_the_gate_asks_the_marks_behind_it() {
         let observed = observed_on(&handler, &his);
         let gate = handler.capture_commit_gate.lock().unwrap();
         handler.keep_named_files(&his, &observed, USED_MS);
-        // On one root his mark is read ahead of hers: the term of his name is the lesser. A value that is no text
-        // fails the read of the rows.
+        // On one root his mark is read ahead of hers: the term of his name is the lesser. Rows that are out of reach fail
+        // the read: one that is no text is another root and fails none.
         let value = match stored {
             "hers" => root_values(&project, &[ALICES_TERM])
                 .pop()
                 .map(String::into_bytes),
-            "unread" => Some(vec![0xff]),
             _ => None,
         };
+        if stored == "unread" {
+            let away = "ALTER TABLE transform_session_roots RENAME TO away";
+            let store = handler.store().unwrap();
+            store.execute_tag_sql_for_test(away).unwrap();
+        }
         if let Some(value) = value {
             let insert =
                 "INSERT INTO transform_session_roots(session_id, project_root, observed_at)

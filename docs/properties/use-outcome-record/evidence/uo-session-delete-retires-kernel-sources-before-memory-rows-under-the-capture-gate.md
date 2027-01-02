@@ -83,9 +83,10 @@ which resolve in the current tree.
   step, and once more in the Memory Store's own transaction
   (`crates/memory-store/src/memory_capture.rs#refuses_deletion`). A pass takes no
   gate, so another project's or another person's first pass for the session id
-  can commit between the two. The lineage check's proof of the root lifts the first
+  can commit between the two; the first message that one of them typed under it takes the gate, and can land ahead of the
+  first of the two. The lineage check's proof of the root lifts the first
   refusal alone, and a person's mark that it saw on the route's root lifts the second alone, each where
-  the store held a cache row of the session then and no other deletion of it has
+  a lineage row in the store proved the session then and no other deletion of it has
   ended since. A mark of theirs that the store holds now, on any root of the
   session, lifts the second as well. A delete that these rows refuse behind the Kernel step answers
   `session_unresolved` and writes nothing itself: the step's own earlier write has
@@ -96,7 +97,7 @@ which resolve in the current tree.
   on another root and none on the route's own, or, where the route names a person,
   holds marks and none of that person's on any root.
   Where the route names a person and the proof carried into the deletion did not
-  establish an accepted transform of theirs on the route's root, another person's
+  establish a mark of theirs on the route's root, another person's
   first pass can still have the deletion refused, unless a mark of theirs stands on
   a root of the session. The write ahead of the Kernel
   step then ends only the messages of the route's own project and person and those
@@ -150,7 +151,8 @@ another session of the project and harness.
 ## Timing windows and dependencies
 
 Between the lineage check and the read under the gate, and between that read and
-the memory delete, where a pass can commit lineage of the session id. Between the
+the memory delete, where a pass can commit lineage of the session id, and in the first of the two a typed message as
+well. Between the
 Kernel step and the memory delete; between two pages; between a
 page's commit and the hand-over, where a stop of the daemon
 leaves the artifacts to the maintenance pass, which looks at them again from the

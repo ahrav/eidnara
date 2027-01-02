@@ -318,7 +318,9 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             });
             const { text } = answered.mock.calls[0]?.[1] as { text: string };
             expect(text).toContain("has no memory to list.");
-            expect(text.includes("To save memory here, fork this session.")).toBe(auto_capture);
+            expect(
+                text.includes("To save memory here, fork this session and type it again there."),
+            ).toBe(auto_capture);
             expect(text.includes("To store a rule, state it")).toBe(!auto_capture);
         } finally {
             call.mockRestore();
@@ -8045,7 +8047,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             );
             expect(told).toEqual([
                 [
-                    "Eidnara took what was said in this session earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session.",
+                    "Eidnara keeps this session for another folder, or under another name than the one it has now, or under none. So what you type in it, your last message included, is not kept for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session and type it again there.",
                     "warning",
                 ],
             ]);

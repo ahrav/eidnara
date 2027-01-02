@@ -1695,7 +1695,8 @@ async fn a_pass_at_a_second_root_is_refused_in_its_place_and_as_a_whole_series()
     let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
     let runner = JoinedUnitRunner::default();
     let call = |route: u16, input: Value| {
-        watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
+        let pass = handler.handle_transform_with_runner(test_route(route), input, &runner);
+        watchdog(Box::pin(pass))
     };
     let staged = || {
         let pages = handler.transform_pages.lock().unwrap();

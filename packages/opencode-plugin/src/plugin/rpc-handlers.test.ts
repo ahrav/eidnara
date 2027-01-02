@@ -858,7 +858,7 @@ describe("registerRpcHandlers", () => {
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     const REFUSED =
-        "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
+        "Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, start a new session and type it again there.";
     const PROJECT_OFF =
         "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
     test.each<[string, string | undefined, string[], string[]]>([

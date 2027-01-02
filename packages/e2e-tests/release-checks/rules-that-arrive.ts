@@ -275,7 +275,7 @@ class Case {
     async refused(
         text: string,
         session: string,
-        notice?: string,
+        notice?: RegExp,
         isFork?: boolean,
     ): Promise<string> {
         this.at = "the message that is not taken: the opening";
@@ -287,7 +287,7 @@ class Case {
         this.at = "the message that is not taken: it was taken";
         if (this.queue(terminal.sessionId).queued > queued) throw new Error(this.at);
         this.at = "the message that is not taken: the notice of it";
-        if (notice !== undefined && !terminal.told.some((told) => told.includes(notice)))
+        if (notice !== undefined && !terminal.told.some((told) => notice.test(told)))
             throw new Error(this.at);
         return terminal.session;
     }
@@ -359,7 +359,11 @@ export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Pr
         renameSync(own.user.workdir, `${own.user.workdir}-moved`);
         symlinkSync(`${own.user.workdir}-moved`, own.user.workdir);
         // The script runs on a build with a change and on one without, so the words stand in the notice of both.
-        await own.refused(text, parent, "are not queued for new memory here");
+        await own.refused(
+            text,
+            parent,
+            /not (?:queued|kept) for new memory here\. Eidnara can still keep other records of the session for this folder/,
+        );
         await own.sitting("the fork", undefined, parent, true);
     },
     "fork-lost-parent": async (own, text) => {

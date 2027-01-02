@@ -1040,7 +1040,7 @@ describe("what a status says of memory", () => {
             _resetHarnessForTesting();
             setHarness(harness);
             expect(captureStatusText({ capture: "refused" }, true, false)).toBe(
-                `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
+                `Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, ${remedy} and type it again there.`,
             );
         });
     });

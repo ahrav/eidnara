@@ -987,7 +987,9 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
             _ if is_descent => {
                 assert_eq!(answer.action, "PASSTHROUGH", "{case}");
                 // As the handler does behind an answer that committed nothing.
-                let marks = s.store.mark_transform_session_root(SESSION, &b, "x", 2);
+                let marks = s
+                    .store
+                    .mark_transform_session_root(SESSION, &b, "x", 2, None);
                 assert!(marks.unwrap(), "{case}");
             }
             "PASSTHROUGH" => assert_eq!(answer.action, first, "{case}"),

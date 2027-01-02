@@ -9,11 +9,13 @@
 //! A released text leaves its row and not yet the store's files: [`MemoryStore::truncate_cleared_captures`] takes it out
 //! of the write-ahead log and of the older version of its page.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{MutexGuard, PoisonError, TryLockError};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
@@ -22,8 +24,10 @@ use sha2::{Digest, Sha256};
 use storage::{GuardedConn, StoreError};
 
 use crate::{
-    DurableWriteFamily, JsonScanPolicy, MemoryStore, MemoryStoreError, PreparedWrite,
-    RedactionErrorKind, WriteDisposition, retire_active_scan_domain_owner,
+    ActiveWriteTransaction, CACHE_STATE_RETAINED_OWNER_KEY, DurableWriteFamily, JsonScanPolicy,
+    MemoryStore, MemoryStoreError, PreparedWrite, RedactionErrorKind, RouteLineage,
+    WriteDisposition, canonical_root, lineage_root, lineage_says, marked_root, refuses_person,
+    retire_active_scan_domain_owner,
 };
 
 pub const MAX_CAPTURE_SOURCE_BYTES: usize = 64 * 1024;
@@ -490,10 +494,13 @@ pub enum CaptureEnqueue {
         replayed: bool,
     },
     Full,
-    /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
+    /// The session has another owner. Its lineage is on another project's root alone, or holds the marks of other persons and
+    /// none of the route's, as it refuses the route a pass; or a row of the session stands in the queue, waiting or finished:
+    /// of this project under another principal or none, or
     /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
     /// switched conversation then copies no new text into this project's memory. Under each other key of this project
-    /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
+    /// that holds the session, and where marks refuse the route under each marked person's, a record of the message stays,
+    /// without its text, and a later offer of it there by the same
     /// harness is a replay.
     ProjectMismatch,
 }
@@ -735,6 +742,98 @@ const FRAGMENT_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-fragment-v1";
 /// The same of the builds before that release, whose ids are looked up and given to no new job.
 const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
 
+/// The messages that were refused for the person whose route offered them, before any pass had shown whether they are the
+/// answer to a transient result: the session and the [`message_key`], with each queue that the refusal is for. Nothing of
+/// them is stored. A queue stands here until an enqueue of its person
+/// meets it, which is refused and, where no queue of that person is held, leaves the record; until such a record stands; until a
+/// pass has shown the one route that holds it for a transient answer; or until the session
+/// or the project is deleted or the store is closed.
+pub(crate) type UnseenRefusals = HashMap<(String, String), HashMap<String, UnseenRefusal>>;
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct UnseenRefusal {
+    /// How many routes hold the message for a pass ([`HeldRefusal`]).
+    holds: usize,
+    /// A route that holds it no more, or never did, offered it, and no pass has shown it that.
+    is_open: bool,
+}
+
+/// A route's hold of a message that the queue refuses it, for as long as this stands.
+#[derive(Debug)]
+pub struct HeldRefusal {
+    unseen: Arc<Mutex<UnseenRefusals>>,
+    message: (String, String),
+    queues: Vec<String>,
+    is_transient: AtomicBool,
+}
+
+impl HeldRefusal {
+    /// A pass has shown the route that the message is a transient answer: with this hold ends what it alone refused.
+    pub fn end_as_transient(&self) {
+        self.is_transient.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Drop for HeldRefusal {
+    fn drop(&mut self) {
+        let mut unseen = self.unseen.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(kept) = unseen.get_mut(&self.message) else {
+            return;
+        };
+        for queue in &self.queues {
+            if let Some(refusal) = kept.get_mut(queue) {
+                refusal.holds = refusal.holds.saturating_sub(1);
+                refusal.is_open |= !*self.is_transient.get_mut();
+            }
+        }
+        kept.retain(|_, refusal| refusal.holds > 0 || refusal.is_open);
+        if kept.is_empty() {
+            unseen.remove(&self.message);
+        }
+    }
+}
+
+/// How many messages [`UnseenRefusals`] keeps. One more is not taken, since nothing is written of what no pass has shown.
+const MAX_UNSEEN_REFUSALS: usize = 4_096;
+
+/// The person's part of a queue's key, and nothing for a queue that names nobody.
+pub fn queue_person(project: &str) -> &str {
+    project.split_once(':').map_or("", |(_, person)| person)
+}
+
+/// What names the message that the wire id `id` is of: the SHA-256 of the message's own id, with which the id of each part
+/// begins.
+fn message_key(id: &str) -> String {
+    match id.split_once(':') {
+        Some((key, at))
+            if key.len() == 64
+                && key
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+                && at
+                    .parse::<u64>()
+                    .is_ok_and(|number| number.to_string() == at) =>
+        {
+            key.to_owned()
+        }
+        _ => format!("{:x}", Sha256::digest(id)),
+    }
+}
+
+/// The id of the record that `source` was refused for the person of the queue `project`. It goes by the message and by no
+/// text: that can be the answer to a transient result.
+fn record_id(source: &CaptureSource<'_>, project: &str) -> String {
+    let key = message_key(source.message_id);
+    let message = CaptureSource {
+        project,
+        message_id: &key,
+        role: "user",
+        harness: "",
+        ..*source
+    };
+    job_id(JOB_ID_DOMAIN, &message, "")
+}
+
 /// A raw-text digest stored beside the redacted row would confirm guesses
 /// about a redacted secret; hashing redacted text preserves replay identity.
 fn job_id(domain: &[u8], source: &CaptureSource<'_>, redacted_text: &str) -> String {
@@ -850,7 +949,7 @@ fn retire_prepared_output_scans(
 fn valid_error_code(code: &str) -> Result<(), MemoryStoreError> {
     if code.is_empty()
         || code.len() > 64
-        || code == "reconciliation_conflict"
+        || matches!(code, "reconciliation_conflict" | CAPTURE_REFUSED)
         || !code.bytes().all(|c| c.is_ascii_lowercase() || c == b'_')
     {
         return Err(MemoryStoreError::Serde("invalid capture error code".into()));
@@ -899,6 +998,96 @@ fn is_marked_by_others(
     Ok(is_marked)
 }
 
+/// A route that hands in what was typed in one session, with what the lineage rule asks of the file system for it
+/// ([`MemoryStore::capture_route`]).
+pub struct CaptureRoute<'a> {
+    lineage: RouteLineage<'a>,
+    /// [`MemoryStore::names_of`] the route's root; none where it has come to name another directory than at its bind.
+    own: Vec<PathBuf>,
+    /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
+    is_elsewhere: Box<dyn Fn() -> bool + 'a>,
+    /// No pass has shown the route what it offers: the store takes nothing of it, and answers as if it had but for what
+    /// another person's mark refuses. Of what it would refuse for the route's person it keeps the message's id in memory, but
+    /// not for these persons ([`queue_person`]): a pass of theirs has shown them the message already.
+    pub unseen: Option<Vec<String>>,
+}
+
+/// `None` where `rows` leave the session to a route whose root goes by the names `own` and that names `person`. Else, as they
+/// refuse it a pass, the session's marks where it is another person's, on whatever root: none for a refusal by the root alone.
+/// The roots are compared as
+/// they stand, and no file system is asked: a row that was written since the names were asked for holds its root as a bind
+/// resolved it.
+fn refusal(rows: &[String], own: &[PathBuf], person: Option<&str>) -> Option<Vec<PathBuf>> {
+    let (proven, mut marks) = lineage_says(rows, own, |root| root.into());
+    let is_anothers = refuses_person(&marks, person);
+    marks.retain(|_| is_anothers);
+    (is_anothers || proven == Some(false)).then_some(marks)
+}
+
+/// Whether lineage refuses a write on a route whose root goes by the names `own`. Its call asked the lineage rule ahead of its
+/// work, and what another route stored since can have given the session lineage without a row in `cache_state`, whose
+/// version is all that the write compares. `None` asks nothing.
+pub(crate) fn refuses_first_state(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    own: Option<Vec<PathBuf>>,
+    person: Option<&str>,
+) -> rusqlite::Result<bool> {
+    let Some(own) = own else {
+        return Ok(false);
+    };
+    Ok(refusal(&lineage_rows(tx, session_id)?, &own, person).is_some())
+}
+
+/// The lineage rows of `session_id`. A root that is no text is an empty one, which is of no route.
+pub(crate) fn lineage_rows(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1")?
+        .query_map([session_id], |row| {
+            Ok(match String::from_utf8_lossy(row.get_ref(0)?.as_bytes()?) {
+                Cow::Owned(root) if !root.contains(super::MARK) => String::new(),
+                row => row.into_owned(),
+            })
+        })?
+        .collect()
+}
+
+/// Gives a session with neither lineage nor stored state that of the route whose source or session note is its first: the root's row and the person's mark, both
+/// dated `now_ms`. With no stored state beside it a mark that is dated 0, as a pass writes it, would go at the next opening
+/// of the store. The receipt is of the kind and owner that an accepted pass gives a root. A root that the scan takes for a
+/// credential is not stored; no pass on it is accepted either. `first_marks` moves by one for each row.
+pub(crate) fn give_lineage(
+    tx: &GuardedConn<'_>,
+    first_marks: &AtomicU64,
+    session_id: &str,
+    route: RouteLineage<'_>,
+    now_ms: i64,
+) -> rusqlite::Result<()> {
+    let is_known: bool =
+        tx.query_row_cached(super::KNOWS_SESSION, [session_id], |row| row.get(0))?;
+    if is_known {
+        return Ok(());
+    }
+    let mut receipt = PreparedWrite::new(DurableWriteFamily::CacheState);
+    receipt.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
+    if receipt.identity("project_root", route.root).is_err() {
+        return Ok(());
+    }
+    let prepared = receipt.into();
+    ActiveWriteTransaction { tx, prepared }.persist_audit()?;
+    let mark = route.person.map(|person| marked_root(route.root, person));
+    for value in [Some(route.root.into()), mark].into_iter().flatten() {
+        tx.execute_cached(
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES (?1,?2,?3)",
+            params![session_id, value.to_string_lossy(), now_ms],
+        )?;
+        first_marks.fetch_add(1, Ordering::SeqCst);
+    }
+    Ok(())
+}
+
 /// What the host's lineage rule said of a session on the route that deletes it, for as long as no other deletion of the
 /// session has ended since.
 #[derive(Debug, Clone, Copy)]
@@ -913,9 +1102,8 @@ pub struct AskedLineage {
 /// session has lineage on another root and none on the route's own, and is not proven there, or the route names a person
 /// and the session holds another person's mark and none of theirs, on whatever root. The stored values are compared as they
 /// stand, and no file system is asked. Without a proof each row was written behind the rule's answer, with its root as that
-/// pass's commit resolved it: under a link that has moved since the bind this is another root, and the deletion is refused.
-/// A mark counts without its root's own row too, as it does for the rule. Here the rows count also of a session with no
-/// cache row, of which the rule reads none: the deletion is refused then, and nothing is taken for the rows' silence.
+/// pass's commit, or the bind of a message's route, resolved it: under a link that has moved since the bind this is another
+/// root, and the deletion is refused. A mark counts without its root's own row too, as it does for the rule.
 pub(crate) fn refuses_deletion(
     tx: &GuardedConn<'_>,
     session_id: &str,
@@ -938,12 +1126,15 @@ pub(crate) fn refuses_deletion(
 
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
 /// the same project under another principal, or none, does. One of another project does where the session has lineage on
-/// that project, or on none: then nothing shows that the two are not one conversation. The mark of a deletion keeps none out.
+/// that project, or on none: then nothing shows that the two are not one conversation. The mark of a deletion keeps none out,
+/// nor does another project's record of a refusal, which is of no conversation there.
 fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusqlite::Result<bool> {
     let mut statement = tx.prepare_cached(&format!(
-        "SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}"
+        "SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}
+            AND (last_error IS NOT ?3 OR abandoned_at_ms IS NULL OR substr(project||':',1,length(?4)+1)=?4||':')"
     ))?;
-    let others = statement.query_map([session_id, key], |row| row.get(0))?;
+    let own = queue_project(key);
+    let others = statement.query_map([session_id, key, CAPTURE_REFUSED, own], |row| row.get(0))?;
     let others: Vec<String> = others.collect::<rusqlite::Result<_>>()?;
     if others.is_empty() {
         return Ok(false);
@@ -953,11 +1144,61 @@ fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusql
     Ok(others.any(|p| p == queue_project(key) || lineage.is_empty() || lineage.contains(p)))
 }
 
+/// The queues in which a refusal of `source` leaves its record: each other key of the same project that holds the session, and
+/// that of each person whose mark is one of `marks`, which refuse it, in this project and in that of the mark's root, since
+/// that person can go on with the session in either folder. There is none where the route's root alone refuses it. A key that
+/// holds the mark of a deletion alone holds no session, as to the refusal itself ([`is_held_elsewhere`]).
+fn refusing_queues(
+    tx: &GuardedConn<'_>,
+    source: &CaptureSource<'_>,
+    marks: &[PathBuf],
+) -> rusqlite::Result<Vec<String>> {
+    let mut statement = tx.prepare_cached(
+        &format!("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}"),
+    )?;
+    let others = statement.query_map([source.session_id, source.project], |row| row.get(0))?;
+    let mut others: Vec<String> = others.collect::<rusqlite::Result<_>>()?;
+    let own = queue_project(source.project);
+    others.retain(|other| queue_project(other) == own);
+    for (root, person) in marks
+        .iter()
+        .filter_map(|mark| mark.to_str()?.split_once(super::MARK))
+    {
+        let of_the_root = format!("{:x}", Sha256::digest(root));
+        others.extend([own, &of_the_root].map(|project| format!("{project}:{person}")));
+    }
+    others.retain(|other| other != source.project);
+    Ok(others)
+}
+
+/// The jobs that whole messages, each an id, a role and a text that holds nothing to mask, have in the queue `project`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn job_ids_for_test(
+    project: &str,
+    harness: &str,
+    session_id: &str,
+    messages: &[(&str, &str, &str)],
+) -> Vec<String> {
+    let of = |&(message_id, role, text): &(&str, &str, &str)| {
+        let source = CaptureSource {
+            project,
+            harness,
+            session_id,
+            message_id,
+            role,
+            text,
+        };
+        job_id(JOB_ID_DOMAIN, &source, text)
+    };
+    messages.iter().map(of).collect()
+}
+
 /// What a deletion of a session takes from the queue.
 pub(crate) struct DeletedCaptures {
-    /// The queue and the job of each row, and whether it is a pending source.
-    pub(crate) rows: Vec<(String, String, bool)>,
-    /// How many of them are of the route's own queues, or of the same project and name nobody.
+    /// The queue and the job of each row, whether it is a source of the session and no record, and whether it is pending.
+    pub(crate) rows: Vec<(String, String, bool, bool)>,
+    /// How many of them are of the route's own queues, or of the same project and name nobody. A record of what was refused for
+    /// somebody else is none: the route's person is told of no such message.
     pub(crate) own: usize,
     /// The projects that the deletion is for: the route's own, and where the session is proven each on which it has
     /// lineage and each whose pending sources it takes.
@@ -977,17 +1218,17 @@ pub(crate) fn captures_of_deletion(
     own: &[String],
     is_proven: bool,
 ) -> rusqlite::Result<DeletedCaptures> {
-    let is_own = |(queue, ..): &(String, String, bool)| {
+    let is_own = |(queue, ..): &(String, String, bool, bool)| {
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
     let mut rows: Vec<_> = tx
-        .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
-        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .prepare_cached(&format!("SELECT project,job_id,last_error IS NOT '{CAPTURE_REFUSED}' OR abandoned_at_ms IS NULL,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
+        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
     rows.retain(|row| !projects.is_empty() || is_own(row));
-    let own_rows = rows.iter().filter(|row| is_own(row)).count();
+    let own_rows = rows.iter().filter(|row| row.2 && is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
     projects.extend(queues.map(|key| queue_project(key).to_owned()));
@@ -1002,7 +1243,7 @@ pub(crate) fn captures_of_deletion(
 /// A row that an index misses, or that a trigger keeps, still has its text, so it fails the deletion. Their typed times are
 /// the caller's to take out, behind the commit ([`retire_capture_scans`]).
 pub(crate) fn delete_taken(tx: &GuardedConn<'_>, taken: &DeletedCaptures) -> rusqlite::Result<()> {
-    for (queue, job, _) in &taken.rows {
+    for (queue, job, ..) in &taken.rows {
         retire_capture_scans(tx, queue, job)?;
         let gone = tx.execute_cached("DELETE FROM memory_capture_jobs WHERE job_id=?1", [job])?;
         if gone != 1 {
@@ -1168,13 +1409,110 @@ impl MemoryStore {
         Some(prune)
     }
 
-    /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split.
+    /// What [`Self::enqueue_memory_capture_fragment`] needs of the route that `lineage` is of, for the sources of
+    /// `session_id`. It resolves roots, whose file system can take long to answer: a caller asks ahead of the locks that
+    /// others wait for.
+    pub fn capture_route<'a>(
+        &self,
+        session_id: &str,
+        lineage: RouteLineage<'a>,
+        is_elsewhere: impl Fn() -> bool + 'a,
+    ) -> Result<CaptureRoute<'a>, MemoryStoreError> {
+        let root = Path::new(lineage.root);
+        let mut own = self.names_of(session_id, [lineage.bound, root])?;
+        if lineage_root(lineage.bound) != root {
+            own.clear();
+        }
+        Ok(CaptureRoute {
+            lineage,
+            own,
+            is_elsewhere: Box::new(is_elsewhere),
+            unseen: None,
+        })
+    }
+
+    /// The names that `roots`, resolved already, go by for [`refusal`]: each as it stands, and the root of each lineage row of
+    /// the session that is one of them under another spelling, as of a directory that has moved and left a link. Asks the
+    /// file system with the store's connection released, up to the first such row, and not at all where a row stands by one of
+    /// `roots`.
+    pub(crate) fn names_of(
+        &self,
+        session_id: &str,
+        roots: [&Path; 2],
+    ) -> Result<Vec<PathBuf>, MemoryStoreError> {
+        let (mut own, mut spelled) = (roots.map(PathBuf::from).to_vec(), None);
+        let rows = (self.inner).with_conn(|conn| lineage_rows(conn, session_id))?;
+        lineage_says(&rows, &own, |root| {
+            let named = canonical_root(root);
+            spelled = own.contains(&named).then(|| root.into());
+            named
+        });
+        own.extend(spelled);
+        Ok(own)
+    }
+
+    /// [`Self::enqueue_memory_capture_fragment`] of a message that is not split, for no route.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn enqueue_memory_capture(
         &self,
         source: CaptureSource<'_>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.enqueue_memory_capture_fragment(source, BesideFragment::default(), None, now_ms)
+        self.enqueue_memory_capture_fragment(source, BesideFragment::default(), None, None, now_ms)
+    }
+
+    /// Fills the room for the ids of messages that were refused unseen with those of a session that no test opens, each for
+    /// `queue`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fill_unseen_refusals_for_test(&self, queue: &str) {
+        let queues = HashMap::from([(queue.to_owned(), UnseenRefusal::default())]);
+        let kept = |at: usize| (("filled".to_owned(), at.to_string()), queues.clone());
+        self.unseen_refusals()
+            .extend((0..MAX_UNSEEN_REFUSALS).map(kept));
+    }
+
+    /// The hold of a message on a route of `project`, where what was refused unseen has it for a queue of that project.
+    pub fn hold_unseen_refusal(
+        &self,
+        session_id: &str,
+        message_id: &str,
+        project: &str,
+    ) -> Option<HeldRefusal> {
+        let message = (session_id.to_owned(), message_key(message_id));
+        let mut unseen = self.unseen_refusals();
+        let mut queues = Vec::new();
+        for (queue, refusal) in unseen.get_mut(&message)? {
+            if queue_project(queue) == queue_project(project) {
+                refusal.holds += 1;
+                queues.push(queue.clone());
+            }
+        }
+        (!queues.is_empty()).then(|| HeldRefusal {
+            unseen: Arc::clone(&self.memory_capture_unseen),
+            message,
+            queues,
+            is_transient: AtomicBool::new(false),
+        })
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn count_unseen_refusals_for_test(&self) -> usize {
+        self.unseen_refusals().len()
+    }
+
+    pub(crate) fn unseen_refusals(&self) -> MutexGuard<'_, UnseenRefusals> {
+        (self.memory_capture_unseen.lock()).unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets go of what was refused unseen for the queues of `projects`, in `session` alone where one is given.
+    pub fn forget_unseen_refusals(&self, session: Option<&str>, projects: &BTreeSet<String>) {
+        self.unseen_refusals().retain(|(of, _), queues| {
+            queues.retain(|queue, _| {
+                session.is_some_and(|session| session != of)
+                    || !projects.contains(queue_project(queue))
+            });
+            !queues.is_empty()
+        });
     }
 
     pub(crate) fn said_times(&self) -> MutexGuard<'_, SaidTimes> {
@@ -1379,6 +1717,11 @@ impl MemoryStore {
     /// redacts more of the same text. So is one that a later build queued, where the rules of this
     /// one redact the same of it.
     ///
+    /// A session has one owner for its passes and its sources. A `route` whose pass the session's lineage refuses, by its root
+    /// or for its person, is refused here too. For no route neither is asked nor given.
+    /// The first source that this takes from a session with neither lineage nor stored state gives it the route's, but not where the route's root
+    /// has come to name another directory: that lineage would refuse the route itself.
+    ///
     /// `said_at_ms` is the time that the harness gave the message. A new row holds it in memory until it leaves the
     /// queue ([`CaptureJob::said_at_ms`]), and no later than `now_ms`: no message is typed behind its arrival. A replay
     /// changes nothing of it, and a further row of a message that has one gets none.
@@ -1387,6 +1730,7 @@ impl MemoryStore {
         source: CaptureSource<'_>,
         beside: BesideFragment<'_>,
         said_at_ms: Option<i64>,
+        route: Option<&CaptureRoute<'_>>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
         if !(CAPTURE_HARNESSES.contains(&source.harness)
@@ -1419,6 +1763,9 @@ impl MemoryStore {
         let earlier = earlier_job_id(&source, &text);
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
+        let unseen = route.and_then(|route| route.unseen.as_ref());
+        let message = (source.session_id.to_owned(), message_key(source.message_id));
+        let mut ended = Vec::new();
         let mut pruned = None;
         let mut said = None;
         let enqueued = write.execute(&self.inner, |tx| {
@@ -1432,9 +1779,72 @@ impl MemoryStore {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
                 }
             }
-            if is_held_elsewhere(tx, source.session_id, source.project)? {
-                self.record_refused(tx, &source, domain, &text, now_ms)?;
-                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
+            let mut gives_lineage = false;
+            let refusal = match route {
+                Some(route) => {
+                    let rows = lineage_rows(tx, source.session_id)?;
+                    let has_no_root = rows.iter().all(|row| row.contains(super::MARK));
+                    // Ahead of the look at what the process holds: a pass that leaves its root there compares the count behind it.
+                    // One with stored state gets no lineage from a source, and a pass asked again would be let in, so its count stands.
+                    gives_lineage = has_no_root && unseen.is_none() && !tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get::<_, bool>(0))?;
+                    self.first_marks.fetch_add(u64::from(gives_lineage), Ordering::SeqCst);
+                    // A root that is no text is none here, and refuses nothing by itself.
+                    let by_root = !route.lineage.root.is_empty();
+                    refusal(&rows, &route.own, route.lineage.person).filter(|marks| by_root || !marks.is_empty()).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
+                }
+                None => None,
+            };
+            if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
+                let marks = refusal.unwrap_or_default();
+                // Where no person's mark refuses the route a pass is still open to it, so what it offers waits for that.
+                let is_open = unseen.is_some() && marks.is_empty();
+                let mut queues = Vec::new();
+                for queue in refusing_queues(tx, &source, &marks)? {
+                    let theirs = CaptureSource { project: &queue, ..source };
+                    let alone = alone.is_some().then(|| alone_job_id(&theirs, &text));
+                    let jobs = [Some(job_id(domain, &theirs, &text)), Some(earlier_job_id(&theirs, &text)), alone];
+                    let has_it = jobs.iter().flatten().try_fold(false, |has_it, id| {
+                        Ok::<_, rusqlite::Error>(has_it || tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?)
+                    })?;
+                    if !has_it && !unseen.is_some_and(|shown| shown.iter().any(|person| person == queue_person(&queue))) {
+                        queues.push(queue);
+                    }
+                }
+                // Kept ahead of the commit, which writes nothing else then: an enqueue that comes next finds them.
+                let mut kept = self.unseen_refusals();
+                if unseen.is_some() && !queues.is_empty() && (kept.len() < MAX_UNSEEN_REFUSALS || kept.contains_key(&message)) {
+                    let kept = kept.entry(message.clone()).or_default();
+                    queues.drain(..).for_each(|queue| kept.entry(queue).or_default().is_open |= !is_open);
+                }
+                drop(kept);
+                if unseen.is_some() && !queues.is_empty() { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full))); }
+                for queue in &queues {
+                    self.record_refused(tx, &source, queue, now_ms)?;
+                }
+                ended = queues;
+                if !is_open { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
+            }
+            if unseen.is_some() { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))); }
+            // A record of this message in a queue of the same person, in whatever folder, makes it a replay here, whatever part
+            // and text is offered. The answer names the job that the source would have. A record of #2560 has the message's id
+            // alone, or that of the part.
+            let mut refused = tx.prepare_cached("SELECT project,MAX(message_id=?4) FROM memory_capture_jobs WHERE session_id=?1 AND last_error=?2 AND abandoned_at_ms IS NOT NULL
+                AND substr(project,instr(project||':',':'))=substr(?3,instr(?3||':',':')) GROUP BY project")?;
+            let refused = refused.query_map([source.session_id, CAPTURE_REFUSED, source.project, source.message_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            for (queue, has_its_id) in refused.collect::<rusqlite::Result<Vec<(String, bool)>>>()? {
+                if has_its_id || tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [record_id(&source, &queue)], |row| row.get(0))? {
+                    ended = self.unseen_queues_of(&message, source.project).0;
+                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true })));
+                }
+            }
+            let (hers, is_held) = self.unseen_queues_of(&message, source.project);
+            if !hers.is_empty() {
+                // While one of them is held no pass has shown the message to that route, so all of them wait for it.
+                if !is_held {
+                    self.record_refused(tx, &source, source.project, now_ms)?;
+                    ended = hers;
+                }
+                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true })));
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
             // a source that has its row, or that is refused, writes no text.
@@ -1444,8 +1854,7 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
             }
             // An edited message is offered under its own id with the time of its first words, which says nothing of the
-            // edit. The record of a refusal is a row of its message here: the same words were a replay of it above, so
-            // what finds it is an edit.
+            // edit.
             let is_edit = said_at_ms.is_some() && tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3)",
                 params![source.session_id, source.project, source.message_id], |row| row.get(0),
@@ -1453,11 +1862,23 @@ impl MemoryStore {
             let rowid = self.next_capture_rowid(tx)?;
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
                 params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
+            if let Some(route) = route.filter(|route| gives_lineage && !route.own.is_empty()) {
+                give_lineage(tx, &self.first_marks, source.session_id, route.lineage, now_ms)?;
+            }
             // Taken ahead of the commit and written behind it, as the plan counts are: no reader finds the row without
             // its time, and a write that does not commit leaves none.
             said = said_at_ms.filter(|_| !is_edit).map(|said_at_ms| (self.said_times(), said_at_ms.min(now_ms)));
             Ok(WriteDisposition::Applied(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false })))
         })?;
+        if !ended.is_empty() {
+            let mut kept = self.unseen_refusals();
+            if let Some(queues) = kept.get_mut(&message) {
+                queues.retain(|queue, _| !ended.contains(queue));
+                if queues.is_empty() {
+                    kept.remove(&message);
+                }
+            }
+        }
         if let Some((mut times, said_at_ms)) = said {
             times.insert(job, said_at_ms);
         }
@@ -1473,6 +1894,20 @@ impl MemoryStore {
         })
     }
 
+    /// The queues of the person of `project` for which `message` was refused unseen, and whether a route holds it for one.
+    fn unseen_queues_of(&self, message: &(String, String), project: &str) -> (Vec<String>, bool) {
+        let kept = self.unseen_refusals();
+        let hers = kept.get(message).into_iter().flatten();
+        let hers = hers.filter(|(queue, _)| queue_person(queue) == queue_person(project));
+        hers.fold(
+            (Vec::new(), false),
+            |(mut queues, is_held), (queue, refusal)| {
+                queues.push(queue.clone());
+                (queues, is_held || refusal.holds > 0)
+            },
+        )
+    }
+
     /// Takes the number of the next row. Left to itself SQLite gives the row one past the table's highest, which
     /// after a deletion of the newest row is that row's own number again.
     fn next_capture_rowid(&self, tx: &GuardedConn<'_>) -> rusqlite::Result<i64> {
@@ -1486,30 +1921,19 @@ impl MemoryStore {
         Ok(rowid)
     }
 
-    /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session:
-    /// an abandoned row without text, under the id that the source has there. What a person typed under another name is then
-    /// a replay there to the same harness once the earlier name is back. A row that stands under the id stays as it is. A key
-    /// that holds the mark of a deletion alone holds no session, as to the refusal itself ([`is_held_elsewhere`]).
+    /// Leaves the record in `queue` that the message of `source` was refused for its person ([`refusing_queues`]). It is an
+    /// abandoned row without text, one for the whole message ([`record_id`]). Each part of the message is a replay for that
+    /// person from then on, whatever its text. A job that the queue holds of it is found ahead of the record.
     fn record_refused(
         &self,
         tx: &GuardedConn<'_>,
         source: &CaptureSource<'_>,
-        domain: &[u8],
-        redacted_text: &str,
+        queue: &str,
         now_ms: i64,
     ) -> rusqlite::Result<()> {
-        let mut statement = tx.prepare_cached(
-            &format!("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}"),
-        )?;
-        let others = statement.query_map([source.session_id, source.project], |row| row.get(0))?;
-        let mut others: Vec<String> = others.collect::<rusqlite::Result<_>>()?;
-        others.retain(|other| queue_project(other) == queue_project(source.project));
-        for project in &others {
-            let held = CaptureSource { project, ..*source };
-            let rowid = self.next_capture_rowid(tx)?;
-            tx.execute_cached("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,'',?7,?8,?8,?9) ON CONFLICT(job_id) DO NOTHING",
-                params![job_id(domain, &held, redacted_text),project,held.harness,held.session_id,held.message_id,held.role,CAPTURE_REFUSED,now_ms,rowid])?;
-        }
+        let rowid = self.next_capture_rowid(tx)?;
+        tx.execute_cached("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,'',?7,?8,?8,?9) ON CONFLICT(job_id) DO NOTHING",
+            params![record_id(source, queue),queue,source.harness,source.session_id,source.message_id,source.role,CAPTURE_REFUSED,now_ms,rowid])?;
         Ok(())
     }
 
@@ -2417,7 +2841,7 @@ impl MemoryStore {
             let taken = captures_of_deletion(tx, session_id, own, is_proven)?;
             projects = taken.projects;
             Ok((taken.rows.into_iter())
-                .filter_map(|(project, job, is_pending)| is_pending.then_some((project, job)))
+                .filter_map(|(project, job, _, is_pending)| is_pending.then_some((project, job)))
                 .collect())
         })?;
         self.memory_capture_since_open.ended_with_session(ended);
@@ -2454,7 +2878,8 @@ impl MemoryStore {
         Ok(ended.len() as u64)
     }
 
-    /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
+    /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`] by the queue's own rows. The
+    /// enqueue refuses by the session's lineage as well, and this asks nothing of it. The enqueue expires old
     /// rows ahead of its question and this read expires none, so it can still say yes where the last such row is due to go.
     pub fn refuses_capture_of(
         &self,
@@ -3706,6 +4131,7 @@ mod tests {
         accepted(store.enqueue_memory_capture(source("A fact."), 3).unwrap());
         let named = CaptureSource {
             project: "/project:principal:alice",
+            message_id: "grows",
             ..source(&raw)
         };
         let refused = store.enqueue_memory_capture(named, 3).unwrap();
@@ -3780,7 +4206,7 @@ mod tests {
             let beside = BesideFragment::of(text, range);
             accepted(
                 store
-                    .enqueue_memory_capture_fragment(fragment, beside, None, 2)
+                    .enqueue_memory_capture_fragment(fragment, beside, None, None, 2)
                     .unwrap(),
             )
         })
@@ -5755,8 +6181,14 @@ mod tests {
             let store = MemoryStore::open_for_test(dir.path(), "capture");
             let offer = |source, said_at_ms, now_ms| {
                 let beside = BesideFragment::default();
-                (store.enqueue_memory_capture_fragment(source, beside, Some(said_at_ms), now_ms))
-                    .unwrap()
+                (store.enqueue_memory_capture_fragment(
+                    source,
+                    beside,
+                    Some(said_at_ms),
+                    None,
+                    now_ms,
+                ))
+                .unwrap()
             };
             let elsewhere = CaptureSource {
                 project: "/elsewhere",
@@ -5802,8 +6234,13 @@ mod tests {
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let offer = |text, said_at_ms, now_ms| {
             let beside = BesideFragment::default();
-            let offered =
-                store.enqueue_memory_capture_fragment(source(text), beside, said_at_ms, now_ms);
+            let offered = store.enqueue_memory_capture_fragment(
+                source(text),
+                beside,
+                said_at_ms,
+                None,
+                now_ms,
+            );
             accepted(offered.unwrap())
         };
         let said_of = |id: &String| store.said_times().get(id).copied();
@@ -5887,7 +6324,9 @@ mod tests {
             .unwrap();
         for (index, (end, ends)) in ENDS_OF_SEVERAL.into_iter().enumerate() {
             let (typed, beside) = (numbered_source(index, "Use yarn."), Default::default());
-            accepted((store.enqueue_memory_capture_fragment(typed, beside, Some(5), 10)).unwrap());
+            accepted(
+                (store.enqueue_memory_capture_fragment(typed, beside, Some(5), None, 10)).unwrap(),
+            );
             assert!(ends(&store));
             assert_eq!(in_hand.try_iter().collect::<Vec<_>>(), [true; 2], "{end}");
         }
@@ -7033,7 +7472,7 @@ mod tests {
                 );
                 let typed_at_ms = Some(typed_at_ms);
                 let offered =
-                    store.enqueue_memory_capture_fragment(source, beside, typed_at_ms, 10);
+                    store.enqueue_memory_capture_fragment(source, beside, typed_at_ms, None, 10);
                 let id = accepted(offered.unwrap());
                 let row = store.capture_row_for_test("/project", &id);
                 assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
@@ -7092,7 +7531,7 @@ mod tests {
                 let (source, beside) = (numbered_source(index, "A fact."), Default::default());
                 let typed_at_ms = Some(typed_at_ms);
                 let offered =
-                    store.enqueue_memory_capture_fragment(source, beside, typed_at_ms, 10);
+                    store.enqueue_memory_capture_fragment(source, beside, typed_at_ms, None, 10);
                 accepted(offered.unwrap())
             });
             let keeps = "CREATE TRIGGER keeps BEFORE DELETE ON scan_domain_owners
@@ -8282,7 +8721,8 @@ mod tests {
         }
     }
 
-    /// A row of another project keeps a source out where the session has lineage on that project or on none. A rule that
+    /// A row of another project keeps a source out where the session has lineage on that project or on none, and lineage on
+    /// another root alone keeps it out whichever project's row stands there. A rule that
     /// goes by the lineage of the source's own project alone fails at the session with lineage on both, one by the id
     /// alone at the first case, one that takes a row for its whole key's project at those that name a principal, and one
     /// that asks the waiting rows alone at the finished one. A refusal leaves a record on each queue of the source's own
@@ -8296,10 +8736,15 @@ mod tests {
         for (roots, held, offered, records) in [
             (&["/acme"][..], &[(GLOBEX, true)][..], ACME, None),
             (&["/acme"], &[(&globex_bob, true)], &acme_alice, None),
-            (&["/initech"], &[(GLOBEX, true)], ACME, None),
-            (&["/globex"], &[(GLOBEX, true)], ACME, Some(&[] as &[&str])),
-            (&["/globex"], &[(GLOBEX, false)], ACME, Some(&[])),
-            (&["/globex"], &[(&globex_bob, true)], ACME, Some(&[])),
+            (&["/initech"], &[(GLOBEX, true)], ACME, Some(&[] as &[&str])),
+            (&["/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
+            (&["/acme", "/globex"], &[(GLOBEX, false)], ACME, Some(&[])),
+            (
+                &["/acme", "/globex"],
+                &[(&globex_bob, true)],
+                ACME,
+                Some(&[]),
+            ),
             (&["/acme", "/globex"], &[(GLOBEX, true)], ACME, Some(&[])),
             (&[], &[(GLOBEX, true)], ACME, Some(&[])),
             // The same project under another principal, or under none, wherever the lineage is.
@@ -8333,11 +8778,8 @@ mod tests {
         ] {
             let case = format!("lineage on {roots:?}, rows of {held:?}, a source of {offered}");
             let (_dir, store) = session_of(roots, held);
-            let offer = CaptureSource {
-                project: offered,
-                ..source("Run the linter before each commit.")
-            };
-            let answer = store.enqueue_memory_capture(offer, 2).unwrap();
+            let person = offered.split_once(':').map(|(_, person)| person);
+            let answer = hand_in(&store, route_of("/acme", person), "typed");
             match answer {
                 CaptureEnqueue::Accepted { replayed, .. } => {
                     assert!(records.is_none() && !replayed, "{case}")
@@ -8358,6 +8800,849 @@ mod tests {
                 queues,
                 "{case}: the rows behind the offer"
             );
+        }
+    }
+
+    /// Offers the message `id` on the route that `lineage` is of, as the daemon does: the queue is the bound root's, and the
+    /// person's in it. `ahead` runs behind the look at the roots and ahead of the enqueue.
+    fn hand_in_on(
+        store: &MemoryStore,
+        lineage: RouteLineage<'_>,
+        id: &str,
+        now_ms: i64,
+        ahead: impl FnOnce(),
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        let digest = format!("{:x}", Sha256::digest(lineage.bound.to_str().unwrap()));
+        let person = lineage.person.map(|person| format!(":{person}"));
+        let route = store.capture_route("session", lineage, || false).unwrap();
+        ahead();
+        let offer = CaptureSource {
+            project: &(digest + &person.unwrap_or_default()),
+            message_id: id,
+            ..source("Run the linter before each commit.")
+        };
+        let beside = BesideFragment::default();
+        store.enqueue_memory_capture_fragment(offer, beside, None, Some(&route), now_ms)
+    }
+
+    /// Offers the message `id` of the model on a route that no pass has shown it, and has shown it to `shown`.
+    fn offer_unseen(
+        store: &MemoryStore,
+        lineage: RouteLineage<'_>,
+        id: &str,
+        text: &str,
+        shown: &[&str],
+    ) -> Result<CaptureEnqueue, MemoryStoreError> {
+        let digest = format!("{:x}", Sha256::digest(lineage.bound.to_str().unwrap()));
+        let person = lineage.person.map(|person| format!(":{person}"));
+        let mut route = store.capture_route("session", lineage, || false).unwrap();
+        route.unseen = Some(shown.iter().map(|person| person.to_string()).collect());
+        let offer = CaptureSource {
+            project: &(digest + &person.unwrap_or_default()),
+            message_id: id,
+            ..source(text)
+        };
+        store.enqueue_memory_capture_fragment(offer, Default::default(), None, Some(&route), 5)
+    }
+
+    const ALICE: Option<&str> = Some("principal:alice");
+    const BOB: Option<&str> = Some("principal:bob");
+
+    /// A route of `root` whose directory stood at its bind.
+    fn route_of<'a>(root: &'a str, person: Option<&'a str>) -> RouteLineage<'a> {
+        RouteLineage {
+            asked: None,
+            bound: Path::new(root),
+            root,
+            person,
+        }
+    }
+
+    fn hand_in(store: &MemoryStore, lineage: RouteLineage<'_>, id: &str) -> CaptureEnqueue {
+        hand_in_on(store, lineage, id, 5, || {}).unwrap()
+    }
+
+    /// The lineage rows of the session `session`, each with its date.
+    fn lineage_of(store: &MemoryStore) -> Vec<(String, i64)> {
+        let rows = "SELECT project_root,observed_at FROM transform_session_roots
+                    WHERE session_id='session' ORDER BY project_root";
+        let read = |conn: &GuardedConn<'_>| {
+            conn.prepare(rows)?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        };
+        store.with_conn_for_test(read).unwrap()
+    }
+
+    /// The queue asks of a hand-in what the lineage rule asks of a pass on the same route, with no row of the session in the
+    /// queue. Fails for a question by the queue's rows alone, for one that takes a mark for a root or holds it against a
+    /// route that names nobody, for a mark that counts on the route's root alone, for a record at every refusal or at none,
+    /// for one in the source's project alone, and for one under the queues that hold the session or under those of the marks
+    /// alone.
+    #[test]
+    fn a_hand_in_is_refused_where_the_lineage_refuses_its_routes_pass() {
+        let (acme, globex) = ("/acme", "/globex");
+        let carol = Some("principal:carol");
+        // The last member is `None` where the source is taken, and else whose queues keep a record of it, in this project and
+        // in that of each other root with a mark.
+        for (roots, marks, who, records) in [
+            (&[acme][..], &[][..], None, None),
+            (&[acme], &[], ALICE, None),
+            (&[globex], &[], None, Some(&[][..])),
+            (&[globex], &[(globex, ALICE)], ALICE, Some(&[])),
+            (&[acme, globex], &[], None, None),
+            (&[acme], &[(acme, ALICE)], ALICE, None),
+            (&[acme], &[(acme, ALICE)], None, None),
+            (&[acme], &[(acme, ALICE)], BOB, Some(&[ALICE])),
+            (&[acme], &[(acme, ALICE), (acme, BOB)], BOB, None),
+            (
+                &[acme],
+                &[(acme, ALICE), (acme, carol)],
+                BOB,
+                Some(&[ALICE, carol]),
+            ),
+            (&[acme, globex], &[(globex, ALICE)], BOB, Some(&[ALICE])),
+            (&[globex], &[(globex, ALICE)], BOB, Some(&[ALICE])),
+            (&[acme, globex], &[(globex, BOB)], BOB, None),
+            (&[], &[(acme, ALICE)], BOB, Some(&[ALICE])),
+        ] {
+            let case = format!("lineage on {roots:?}, marks {marks:?}, a route of {who:?}");
+            let (_dir, store) = session_of(roots, &[]);
+            for (root, person) in marks {
+                let mark = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session','{root}'||char(0)||'{}',0);",
+                    person.unwrap()
+                );
+                store.execute_tag_sql_for_test(&mark).unwrap();
+            }
+            let ahead = lineage_of(&store);
+            let answer = hand_in(&store, route_of(acme, who), "typed");
+            let is_refused = answer == CaptureEnqueue::ProjectMismatch;
+            assert_eq!(is_refused, records.is_some(), "{case}");
+            let key = |who: &str| format!("{ACME}:{who}");
+            let rows = records.unwrap_or(std::slice::from_ref(&who)).iter();
+            let mut rows: Vec<String> = rows.map(|who| who.map_or(ACME.to_owned(), key)).collect();
+            let of_the_root = |(root, person): &(&str, Option<&str>)| {
+                let is_recorded =
+                    *root == globex && records.is_some_and(|who| who.contains(person));
+                is_recorded.then(|| format!("{GLOBEX}:{}", person.unwrap()))
+            };
+            rows.extend(marks.iter().filter_map(of_the_root));
+            assert_eq!(queues_of(&store), rows, "{case}");
+            let texts = "SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>''";
+            let texts = |conn: &GuardedConn<'_>| conn.query_row(texts, [], |row| row.get(0));
+            let texts: i64 = store.with_conn_for_test(texts).unwrap();
+            assert_eq!(texts, i64::from(!is_refused), "{case}");
+            assert_eq!(lineage_of(&store), ahead, "{case}: the lineage stands");
+        }
+
+        let key = |who: &str| format!("{ACME}:principal:{who}");
+        let (_dir, store) = session_of(&[acme], &[(&key("alice"), true)]);
+        let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                    VALUES ('session','/acme'||char(0)||'principal:bob',0);";
+        store.execute_tag_sql_for_test(mark).unwrap();
+        let answer = hand_in(&store, route_of(acme, carol), "typed");
+        assert_eq!(answer, CaptureEnqueue::ProjectMismatch);
+        let records = "SELECT project FROM memory_capture_jobs WHERE message_id='typed' AND text='' ORDER BY project";
+        let records = |conn: &GuardedConn<'_>| -> rusqlite::Result<Vec<String>> {
+            let mut records = conn.prepare(records)?;
+            records.query_map([], |row| row.get(0))?.collect()
+        };
+        let records = store.with_conn_for_test(records).unwrap();
+        assert_eq!(records, ["alice", "bob"].map(key), "both sets of queues");
+        assert_eq!(queues_of(&store), ["alice", "alice", "bob"].map(key));
+    }
+
+    /// The first source of a session gives it its route's root and person, in the write of its row, with one receipt of the
+    /// root and no stored state; a later one gives nothing. Fails for lineage in a write of its own, ahead of the row's or
+    /// behind it, for one that a refused source leaves, for one at every source, for a mark with the date
+    /// that a pass gives it, which the next opening of the store takes ahead of the root's row, and for a route of no name
+    /// that leaves a mark.
+    #[test]
+    fn the_first_source_of_a_session_gives_it_its_routes_lineage_with_its_row_or_neither() {
+        let hers = route_of("/acme", ALICE);
+        let given = ["/acme", "/acme\0principal:alice"].map(|row| (row.to_owned(), 5));
+        let (_dir, store) = session_of(&[], &[]);
+        let receipts = || {
+            let copies = "SELECT COUNT(*) FROM scan_owner_copies WHERE field_id='project_root'";
+            let read = |conn: &GuardedConn<'_>| conn.query_row(copies, [], |row| row.get(0));
+            store.with_conn_for_test(read).unwrap()
+        };
+        // A source that a full queue refuses is no row of the session.
+        let full = format!(
+            "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<1024)
+             INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+             SELECT 'job-'||at,'{ACME}:principal:alice','pi','another','m-'||at,'user','A fact.',1 FROM n;"
+        );
+        store.execute_tag_sql_for_test(&full).unwrap();
+        assert_eq!(hand_in(&store, hers, "typed"), CaptureEnqueue::Full);
+        assert_eq!((lineage_of(&store), receipts()), (vec![], 0));
+        let emptied = "DELETE FROM memory_capture_jobs;";
+        store.execute_tag_sql_for_test(emptied).unwrap();
+        for fails in ["=0", ">0"] {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
+                     WHEN instr(NEW.project_root,char(0)){fails} BEGIN SELECT RAISE(ABORT,'made'); END;"
+                ))
+                .unwrap();
+            let failed = hand_in_on(&store, hers, "typed", 5, || {});
+            assert!(failed.is_err(), "{fails}");
+            assert_eq!(queues_of(&store), Vec::<String>::new(), "{fails}");
+            assert_eq!(lineage_of(&store), [], "{fails}");
+            let drop = "DROP TRIGGER fails;";
+            store.execute_tag_sql_for_test(drop).unwrap();
+        }
+        let counted = store.first_marks();
+        accepted(hand_in(&store, hers, "typed"));
+        let moved = store.first_marks() - counted;
+        assert_eq!(moved, 3, "the look ahead, her root and her mark");
+        assert_eq!(lineage_of(&store), given);
+        assert_eq!(store.load("session").unwrap().row_version, None);
+        assert!(store.knows_session("session").unwrap());
+        accepted(hand_in_on(&store, hers, "later", 9, || {}).unwrap());
+        assert_eq!(lineage_of(&store), given);
+        assert_eq!(receipts(), 1);
+
+        // A day ahead of the end of retention both rows stand, and a day behind it neither does.
+        const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+        for (days, left) in [(29, &given[..]), (31, &[])] {
+            let now_ms = 5 + days * DAY_MS;
+            let recent = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                 VALUES ('recent','/{days}',{now_ms});"
+            );
+            store.execute_tag_sql_for_test(&recent).unwrap();
+            store.prune_transform_session_roots(Some(now_ms)).unwrap();
+            assert_eq!(lineage_of(&store), left, "{days}");
+        }
+        // Both stand for as long as a note of the session does: another person would read it behind them.
+        let (_dir, store) = session_of(&[], &[]);
+        accepted(hand_in(&store, hers, "typed"));
+        let recent = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('recent','/acme',99999999999);";
+        store.execute_tag_sql_for_test(recent).unwrap();
+        let note = crate::NoteInput {
+            project_path: "/acme",
+            route_project_root: None,
+            session_id: "session",
+            content: "A note.",
+            surface_condition: None,
+            anchor_block_id: None,
+            now_ms: 5,
+        };
+        store.insert_note(note).unwrap();
+        store
+            .prune_transform_session_roots(Some(99_999_999_999))
+            .unwrap();
+        assert_eq!(lineage_of(&store), given);
+
+        let (_dir, store) = session_of(&[], &[]);
+        accepted(hand_in(&store, route_of("/acme", None), "typed"));
+        assert_eq!(lineage_of(&store), given[..1]);
+        store.delete_session("session", "/notes").unwrap();
+        assert_eq!(lineage_of(&store), []);
+
+        // A root that reads as a credential is no durable text, so its session stays with none.
+        accepted(hand_in(
+            &store,
+            route_of("/password=root-secret", None),
+            "typed",
+        ));
+        assert_eq!(lineage_of(&store), []);
+    }
+
+    /// An earlier build leaves a session with stored state and a waiting source and with no lineage. No source gives it one: a
+    /// pass alone does, whose writes then meet no owner that came between two of them. Fails for lineage that goes by the
+    /// lineage rows alone, and for a source that moves the count there, by which each read beside it runs anew.
+    #[test]
+    fn a_session_of_an_earlier_build_gets_no_lineage_from_a_source() {
+        let hers = route_of("/acme", ALICE);
+        let (_dir, store) = session_of(&[], &[]);
+        let first = accepted(hand_in(&store, hers, "typed"));
+        let earlier = "DELETE FROM transform_session_roots WHERE session_id='session';
+                       INSERT INTO cache_state(session_id,row_version,core_state,meta) VALUES ('session',1,'{}','{}');";
+        store.execute_tag_sql_for_test(earlier).unwrap();
+        let again = CaptureEnqueue::Accepted {
+            job_id: first,
+            replayed: true,
+        };
+        assert_eq!(hand_in(&store, hers, "typed"), again);
+        assert_eq!(lineage_of(&store), []);
+        let counted = store.first_marks();
+        accepted(hand_in(&store, hers, "later"));
+        assert_eq!(lineage_of(&store), []);
+        assert_eq!(store.first_marks(), counted);
+    }
+
+    /// The word of a refusal is no code that a failure of a job can carry, and a job that waits and has it all the same still
+    /// keeps the session out of another project's queue, and is counted where the session is deleted. Fails for a record that is
+    /// told by its word alone.
+    #[test]
+    fn a_waiting_job_is_no_record_of_a_refusal() {
+        assert!(valid_error_code("model_failed").is_ok());
+        assert!(valid_error_code(CAPTURE_REFUSED).is_err());
+        let (_dir, store) = session_of(&[], &[(ACME, true)]);
+        let word = format!("UPDATE memory_capture_jobs SET last_error='{CAPTURE_REFUSED}';");
+        store.execute_tag_sql_for_test(&word).unwrap();
+        let refused = hand_in(&store, route_of("/globex", None), "typed");
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        let counted = store.with_conn_for_test(|conn| {
+            Ok(captures_of_deletion(conn, "session", &[ACME.to_owned()], false)?.own)
+        });
+        assert_eq!(counted.unwrap(), 1);
+    }
+
+    /// At the bound of what is kept in memory a message that no pass has shown is not taken, and nothing is written of it. One
+    /// that is kept already needs no room. Fails for a bound that lets go of the message in silence, for a record that stands
+    /// for a message which nobody was shown, and for a bound that counts a repeat.
+    #[test]
+    fn an_unseen_refusal_past_the_bound_is_not_taken() {
+        let (_dir, store) = session_of(&[], &[]);
+        accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
+        let kept = |at: usize| (("another".to_owned(), at.to_string()), HashMap::new());
+        store
+            .unseen_refusals()
+            .extend((1..MAX_UNSEEN_REFUSALS).map(kept));
+        for (person, id, answer) in [
+            (BOB, "last", CaptureEnqueue::ProjectMismatch),
+            (BOB, "past", CaptureEnqueue::Full),
+            (BOB, "last", CaptureEnqueue::ProjectMismatch),
+            (None, "past", CaptureEnqueue::Full),
+        ] {
+            let offered = offer_unseen(&store, route_of("/acme", person), id, "Said.", &[]);
+            assert_eq!(offered.unwrap(), answer, "{person:?}, {id}");
+            assert_eq!(queues_of(&store).len(), 1);
+        }
+        assert!(is_replay(hand_in(&store, route_of("/acme", ALICE), "last")));
+        assert_eq!(store.unseen_refusals().len(), MAX_UNSEEN_REFUSALS - 1);
+    }
+
+    /// What is kept in memory of a refusal ahead of a pass goes by its queues. In a session of alice in one project and of carol
+    /// in another bob's message is kept out for each, and for none whom a pass had shown it already, whose word takes no
+    /// earlier refusal back. A deletion for another project leaves it. The same words that wait in her queue, under whatever id
+    /// a build gave their job, keep no edit of hers out. A message that its route still holds is refused with no record, and
+    /// one whose record stands takes no room. It rejects an entry for one person, one that the next pass takes back, one that a
+    /// deletion takes by the session alone, one beside her own job, and one that stays behind its record.
+    #[test]
+    fn a_refusal_ahead_of_a_pass_is_kept_for_each_queue_that_it_is_for() {
+        const CAROL: Option<&str> = Some("principal:carol");
+        let marks = [("/acme", ALICE), ("/globex", CAROL)];
+        let (_dir, store) = session_of(&["/acme", "/globex"], &[]);
+        for (root, person) in marks {
+            let person = person.unwrap();
+            let mark = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                 VALUES ('session','{root}'||char(0)||'{person}',0);"
+            );
+            store.execute_tag_sql_for_test(&mark).unwrap();
+        }
+        let text = "Run the linter before each commit.";
+        let bobs = |id, shown: &[&str]| {
+            let offered = offer_unseen(&store, route_of("/acme", BOB), id, text, shown);
+            assert_eq!(offered.unwrap(), CaptureEnqueue::ProjectMismatch);
+        };
+        bobs("hers", &["principal:alice", "principal:carol"]);
+        assert!(store.unseen_refusals().is_empty());
+        bobs("his", &[]);
+        bobs("his", &["principal:alice"]);
+        let globex = format!("{:x}", Sha256::digest("/globex"));
+        store.forget_unseen_refusals(Some("another"), &[ACME.to_owned(), globex].into());
+        store.forget_unseen_refusals(Some("session"), &["elsewhere".to_owned()].into());
+        for (root, person) in marks {
+            assert!(
+                is_replay(hand_in(&store, route_of(root, person), "his")),
+                "{root}"
+            );
+        }
+        accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
+        assert!(store.unseen_refusals().is_empty());
+
+        // A route that names nobody holds what the queue alone refuses it.
+        let held = offer_unseen(&store, route_of("/acme", None), "held", text, &[]);
+        accepted(held.unwrap());
+        let rows = queues_of(&store);
+        let of_the_route = store.hold_unseen_refusal("session", "held", ACME);
+        assert!(is_replay(hand_in(&store, route_of("/acme", ALICE), "held")));
+        assert_eq!(
+            (queues_of(&store), store.unseen_refusals().len()),
+            (rows.clone(), 1)
+        );
+        // Its release leaves the record, and with that the id goes.
+        assert_eq!(
+            hand_in(&store, route_of("/acme", None), "held"),
+            CaptureEnqueue::ProjectMismatch
+        );
+        assert_eq!(queues_of(&store).len(), rows.len() + 1);
+        assert!(store.unseen_refusals().is_empty());
+        drop(of_the_route);
+        assert!(is_replay(hand_in(&store, route_of("/acme", ALICE), "held")));
+        assert!(store.unseen_refusals().is_empty());
+
+        // Her own job keeps the id away, under this build's id and under an earlier one's.
+        let alices = format!("{ACME}:principal:alice");
+        let hers = CaptureSource {
+            project: &alices,
+            message_id: "hers",
+            ..source(text)
+        };
+        let earlier = format!(
+            "UPDATE memory_capture_jobs SET job_id='{}' WHERE message_id='hers' AND project='{alices}'",
+            earlier_job_id(&hers, text)
+        );
+        for earlier in [None, Some(&earlier)] {
+            if let Some(earlier) = earlier {
+                store.execute_tag_sql_for_test(earlier).unwrap();
+            }
+            for is_seen in [false, true] {
+                if is_seen {
+                    hand_in(&store, route_of("/acme", BOB), "hers");
+                } else {
+                    bobs("hers", &["principal:carol"]);
+                }
+                assert!(store.unseen_refusals().is_empty());
+                let in_hers = queues_of(&store)
+                    .into_iter()
+                    .filter(|queue| *queue == alices);
+                assert_eq!(in_hers.count(), 3);
+            }
+        }
+
+        bobs("deleted", &[]);
+        deletes(&store, &[alices], false, 9).unwrap();
+        let left = store.unseen_refusals().clone();
+        let left: Vec<_> = left.into_values().flat_map(HashMap::into_keys).collect();
+        assert!(
+            !left.is_empty() && left.iter().all(|queue| queue.ends_with("carol")),
+            "{left:?}"
+        );
+    }
+
+    /// A message of alice's is refused in two folders, and a route holds it for a pass in the first alone. Her own offer meets
+    /// it ahead of that pass: she is refused, no record is written and both stand as they were. A pass that shows the route a
+    /// transient answer ends what it held and writes nothing, and her next offer leaves the record of the other folder's. A
+    /// pass that shows it durable leaves the record in the held folder. A route that ends with no pass leaves none, and her next
+    /// offer does. Where the held one stands alone a transient answer leaves nothing, and she is taken, but not where bob has
+    /// offered the message into the same queue. It rejects a hold that
+    /// counts only where each queue is held, one that her offer ends, one that no end of the route's hold ends, and a
+    /// transient answer that ends what another route offered.
+    #[test]
+    fn a_refusal_that_one_route_holds_waits_for_its_pass_whatever_else_was_refused() {
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        enum End {
+            Transient,
+            Durable,
+            NoPass,
+        }
+        for (is_mixed, is_bobs, end, behind_end, behind_hers) in [
+            (true, false, End::Transient, 0, 1),
+            (true, false, End::Durable, 1, 1),
+            (true, false, End::NoPass, 0, 1),
+            (false, false, End::Transient, 0, 0),
+            (false, true, End::Transient, 0, 1),
+            (false, false, End::NoPass, 0, 1),
+        ] {
+            let case = format!("mixed {is_mixed}, bob's {is_bobs}, {end:?}");
+            let (_dir, store) = session_of(&["/acme", "/globex"], &[]);
+            accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
+            let held = offer_unseen(&store, route_of("/acme", None), "m", "Said.", &[]);
+            accepted(held.unwrap());
+            let hold = store.hold_unseen_refusal("session", "m", ACME).unwrap();
+            if is_bobs {
+                // Her mark refuses him, so his offer of it is held nowhere.
+                let mark =
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                            VALUES ('session','/acme'||char(0)||'principal:alice',0);";
+                store.execute_tag_sql_for_test(mark).unwrap();
+                let bobs = offer_unseen(&store, route_of("/acme", BOB), "m", "Said.", &[]);
+                assert_eq!(bobs.unwrap(), CaptureEnqueue::ProjectMismatch);
+            }
+            let in_globex = format!("{:x}:principal:alice", Sha256::digest("/globex"));
+            if is_mixed {
+                let message = ("session".to_owned(), message_key("m"));
+                let refused = UnseenRefusal {
+                    holds: 0,
+                    is_open: true,
+                };
+                let mut unseen = store.unseen_refusals();
+                unseen.get_mut(&message).unwrap().insert(in_globex, refused);
+            }
+            let records = || -> i64 {
+                let records = "SELECT count(*) FROM memory_capture_jobs WHERE last_error='refused_for_principal'";
+                store
+                    .with_conn_for_test(|conn| conn.query_row(records, [], |row| row.get(0)))
+                    .unwrap()
+            };
+            let kept = || {
+                store
+                    .unseen_refusals()
+                    .values()
+                    .map(HashMap::len)
+                    .sum::<usize>()
+            };
+            for _ in 0..2 {
+                assert!(
+                    is_replay(hand_in(&store, route_of("/acme", ALICE), "m")),
+                    "{case}"
+                );
+                assert_eq!(
+                    (records(), kept()),
+                    (0, 1 + usize::from(is_mixed)),
+                    "{case}"
+                );
+            }
+            match end {
+                End::Transient => hold.end_as_transient(),
+                End::Durable => {
+                    let released = hand_in(&store, route_of("/acme", None), "m");
+                    assert_eq!(released, CaptureEnqueue::ProjectMismatch);
+                }
+                End::NoPass => {}
+            }
+            drop(hold);
+            assert_eq!(records(), behind_end, "{case}");
+            let is_refused = is_replay(hand_in(&store, route_of("/acme", ALICE), "m"));
+            assert_eq!(is_refused, behind_hers == 1, "{case}");
+            assert_eq!((records(), kept()), (behind_hers, 0), "{case}");
+        }
+    }
+
+    /// Two whole messages whose own ids look like parts are two messages, a message is the same for each harness, and a record
+    /// that #2560 left in another folder, by its text, keeps the message out too. Fails for a looser form of a part's id, for a
+    /// record by the harness, and for a look that knows the new records alone.
+    #[test]
+    fn a_record_is_of_one_message_for_each_harness_and_of_an_earlier_build_too() {
+        let (_dir, store) = session_of(&[], &[]);
+        accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
+        let looks_like_parts = ["z", "A", "0"].map(|letter| letter.repeat(64));
+        let [no_hex, upper, digits] = &looks_like_parts;
+        for [refused, other] in [
+            [format!("{no_hex}:1"), format!("{no_hex}:2")],
+            [format!("{upper}:1"), format!("{upper}:2")],
+            [format!("{digits}:01"), format!("{digits}:02")],
+        ] {
+            let answer = hand_in(&store, route_of("/acme", BOB), &refused);
+            assert_eq!(answer, CaptureEnqueue::ProjectMismatch);
+            assert!(is_replay(hand_in(
+                &store,
+                route_of("/acme", ALICE),
+                &refused
+            )));
+            assert!(
+                !is_replay(hand_in(&store, route_of("/acme", ALICE), &other)),
+                "{other}"
+            );
+        }
+        assert_eq!(
+            hand_in(&store, route_of("/acme", BOB), "his"),
+            CaptureEnqueue::ProjectMismatch
+        );
+        let earlier = format!(
+            "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms)
+             VALUES ('by-a-text','{GLOBEX}:principal:alice','pi','session','earlier','user','','{CAPTURE_REFUSED}',5,5);"
+        );
+        store.execute_tag_sql_for_test(&earlier).unwrap();
+        let hers = format!("{ACME}:principal:alice");
+        let part_of_his = format!("{:x}:0", Sha256::digest("his"));
+        for message_id in ["his", &part_of_his, "earlier"] {
+            let offer = CaptureSource {
+                project: &hers,
+                harness: "opencode",
+                message_id,
+                ..source("Said.")
+            };
+            assert!(
+                is_replay(store.enqueue_memory_capture(offer, 6).unwrap()),
+                "{message_id}"
+            );
+        }
+    }
+
+    /// Lineage rows that cannot be read end the look with an error. Fails for a look that goes on with no names: the enqueue
+    /// then reads the rows and refuses an owner whose root is stored under another spelling.
+    #[test]
+    fn a_look_at_the_roots_that_cannot_read_them_is_a_failure() {
+        let (_dir, store) = session_of(&["/acme"], &[]);
+        let gone = "ALTER TABLE transform_session_roots RENAME TO away;";
+        store.execute_tag_sql_for_test(gone).unwrap();
+        let route = store.capture_route("session", route_of("/acme", None), || false);
+        assert!(route.is_err());
+    }
+
+    /// Bob's message that was refused in Alice's session stays out under her name in each folder that the session goes on in,
+    /// while her own next message is taken there. Under his own name it is taken once the session is his too. Fails for a
+    /// look under the offering queue alone, for one that keeps out each message, for one that goes by no person, and for a
+    /// record without a digest that is not known there.
+    #[test]
+    fn a_refused_message_stays_out_in_each_later_folder_of_the_session() {
+        let (_dir, store) = session_of(&[], &[]);
+        accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
+        let refused = hand_in(&store, route_of("/acme", BOB), "his");
+        assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        // Each message leaves one record, whatever its text. What no pass has shown leaves none: its id stands in memory.
+        let his_queue = format!("{ACME}:principal:bob");
+        let mut his_route = store
+            .capture_route("session", route_of("/acme", BOB), || false)
+            .unwrap();
+        let long = format!("{:x}:16384", Sha256::digest("long"));
+        for (id, role, is_unseen) in [
+            ("answer", "assistant", false),
+            ("held", "user", true),
+            (&long, "assistant", true),
+        ] {
+            his_route.unseen = is_unseen.then(Vec::new);
+            for text in ["One text.", "Another text."] {
+                let offer = CaptureSource {
+                    project: &his_queue,
+                    message_id: id,
+                    role,
+                    ..source(text)
+                };
+                let refused = store.enqueue_memory_capture_fragment(
+                    offer,
+                    Default::default(),
+                    None,
+                    Some(&his_route),
+                    5,
+                );
+                assert_eq!(refused.unwrap(), CaptureEnqueue::ProjectMismatch);
+            }
+        }
+        let records = || -> Vec<String> {
+            let records = "SELECT message_id FROM memory_capture_jobs WHERE last_error IS NOT NULL ORDER BY rowid";
+            let read = |conn: &GuardedConn<'_>| {
+                let mut records = conn.prepare(records)?;
+                records.query_map([], |row| row.get(0))?.collect()
+            };
+            store.with_conn_for_test(read).unwrap()
+        };
+        assert_eq!(records(), ["his", "answer"]);
+        assert_eq!(store.unseen_refusals().len(), 2);
+        let moved = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session','/globex',5),('session','/globex'||char(0)||'principal:bob',0);";
+        store.execute_tag_sql_for_test(moved).unwrap();
+        store
+            .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs WHERE message_id='hers';")
+            .unwrap();
+        // The message is the same in each folder, whole or as a part of whatever cut.
+        let part = |id: &str, at: u64| format!("{:x}:{at}", Sha256::digest(id));
+        for root in ["/acme", "/globex"] {
+            for id in ["his", "held", "answer"]
+                .map(|id| [id.to_owned(), part(id, 0), part(id, 16_384)])
+                .concat()
+            {
+                let again = hand_in(&store, route_of(root, ALICE), &id);
+                assert!(is_replay(again), "{root}: {id}");
+            }
+            assert!(
+                is_replay(hand_in(&store, route_of(root, ALICE), "long")),
+                "{root}"
+            );
+        }
+        // Her own enqueue left the record of the two, and each is one row in her queue.
+        assert_eq!(records(), ["his", "answer", "held", "long"]);
+        assert!(store.unseen_refusals().is_empty());
+        assert_eq!(
+            queues_of(&store),
+            [(); 4].map(|()| format!("{ACME}:principal:alice"))
+        );
+        accepted(hand_in(&store, route_of("/globex", ALICE), "hers-too"));
+        store
+            .execute_tag_sql_for_test(
+                "DELETE FROM memory_capture_jobs WHERE message_id='hers-too';",
+            )
+            .unwrap();
+        let his_own = hand_in(&store, route_of("/globex", BOB), "his");
+        assert!(!is_replay(his_own));
+        let refused = UnseenRefusal {
+            holds: 0,
+            is_open: true,
+        };
+        let hers = HashMap::from([(format!("{ACME}:principal:alice"), refused)]);
+        let unseen = (("session".to_owned(), message_key("both")), hers);
+        store.unseen_refusals().extend([unseen]);
+        assert!(!is_replay(hand_in(
+            &store,
+            route_of("/globex", BOB),
+            "both"
+        )));
+
+        // A job that waits in the earlier folder with the refusal's word is no record, so the message is hers to send.
+        let (_dir, store) = session_of(&["/acme"], &[]);
+        accepted(hand_in(&store, route_of("/acme", ALICE), "typed"));
+        let waits = format!(
+            "UPDATE memory_capture_jobs SET last_error='{CAPTURE_REFUSED}';
+             DELETE FROM transform_session_roots;
+             INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','/globex',1);"
+        );
+        store.execute_tag_sql_for_test(&waits).unwrap();
+        let hers = hand_in(&store, route_of("/globex", ALICE), "typed");
+        assert!(!is_replay(hers));
+    }
+
+    /// Where a person's mark stands without a root's row, what the daemon's process holds says whose the session is: on
+    /// another root alone it refuses the marked person too. Fails for a mark that is taken for a root's row.
+    #[test]
+    fn a_mark_alone_leaves_the_root_to_what_the_process_holds() {
+        for is_elsewhere in [true, false] {
+            let (_dir, store) = session_of(&[], &[]);
+            let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                        VALUES ('session','/acme'||char(0)||'principal:alice',0);";
+            store.execute_tag_sql_for_test(mark).unwrap();
+            let route =
+                store.capture_route("session", route_of("/acme", ALICE), move || is_elsewhere);
+            let offer = CaptureSource {
+                project: &format!("{ACME}:principal:alice"),
+                ..source("Run the linter before each commit.")
+            };
+            let beside = BesideFragment::default();
+            let answer = store
+                .enqueue_memory_capture_fragment(offer, beside, None, Some(&route.unwrap()), 5)
+                .unwrap();
+            let is_refused = answer == CaptureEnqueue::ProjectMismatch;
+            assert_eq!(is_refused, is_elsewhere);
+            assert_eq!(queues_of(&store).len(), usize::from(!is_elsewhere));
+        }
+    }
+
+    /// What lands between the look at the roots and the enqueue counts: the question is asked in the enqueue's own
+    /// transaction. Fails for an answer that is kept from the look.
+    #[test]
+    fn lineage_that_lands_behind_the_look_at_the_roots_still_refuses() {
+        let (_dir, store) = session_of(&[], &[]);
+        let pass = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','/globex',1);";
+        let first = || store.execute_tag_sql_for_test(pass).unwrap();
+        let answer = hand_in_on(&store, route_of("/acme", None), "typed", 5, first);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
+        assert_eq!(queues_of(&store), Vec::<String>::new());
+
+        let (_dir, store) = session_of(&[], &[]);
+        let first = || drop(accepted(hand_in(&store, route_of("/acme", ALICE), "hers")));
+        let answer = hand_in_on(&store, route_of("/acme", BOB), "his", 5, first);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
+        let hers = format!("{ACME}:principal:alice");
+        assert_eq!(queues_of(&store), [hers.clone(), hers], "hers and a record");
+    }
+
+    /// The look at the roots resolves each with the store's connection released, and the enqueue behind it resolves none: it
+    /// runs under the capture gate, where a file system that does not answer would hold every other session. Fails for a
+    /// question that asks the file system in the transaction.
+    #[test]
+    fn an_enqueue_asks_no_file_system() {
+        let (_dir, store) = session_of(&["/acme/link", "/globex"], &[]);
+        let store = std::rc::Rc::new(store);
+        let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (asked, seen) = (store.clone(), resolved.clone());
+        crate::BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |_: &Path| {
+            seen.borrow_mut()
+                .push(asked.knows_session("session").is_ok());
+        })));
+        let mut looked = 0;
+        let ahead = || looked = resolved.borrow().len();
+        let answer = hand_in_on(&store, route_of("/acme", ALICE), "typed", 5, ahead);
+        crate::BEFORE_ROOT_RESOLUTION.set(None);
+        assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch);
+        let resolved = resolved.borrow();
+        assert!(resolved.iter().all(|is_free| *is_free), "{resolved:?}");
+        assert_eq!(resolved.len(), looked);
+        assert_eq!(looked, 3, "the route's root and both stored ones");
+    }
+
+    /// A root goes by what it names. A session that an earlier build stored under a link's spelling is the project's own;
+    /// one of a directory that a link has replaced since the bind is not the route's, whichever project the link leads to;
+    /// and a route that was bound through a link above a removed directory has what was stored under either name. Fails for
+    /// a comparison of the spellings, and for one that asks the file system for the route's root anew.
+    #[cfg(unix)]
+    #[test]
+    fn a_hand_in_compares_the_roots_that_the_spellings_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let above = canonical_root(dir.path());
+        let at = |name: &str| above.join(name).to_str().unwrap().to_owned();
+        let [app, other, link, up] = ["app", "other", "link", "up"].map(at);
+        std::fs::create_dir(&app).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&app, &link).unwrap();
+        std::os::unix::fs::symlink(&above, &up).unwrap();
+
+        let (_dir, store) = session_of(&[&link], &[]);
+        accepted(hand_in(&store, route_of(&app, None), "typed"));
+        let [bound, gone] = ["up/gone", "gone"].map(at);
+        let route = RouteLineage {
+            asked: None,
+            bound: Path::new(&bound),
+            ..route_of(&gone, None)
+        };
+        for stored in [&bound, &gone] {
+            let (_dir, store) = session_of(&[stored], &[]);
+            accepted(hand_in(&store, route, "typed"));
+        }
+
+        std::fs::remove_dir(&app).unwrap();
+        std::os::unix::fs::symlink(&other, &app).unwrap();
+        for stored in [&app, &other] {
+            let (_dir, store) = session_of(&[stored], &[]);
+            let refused = hand_in(&store, route_of(&app, None), "typed");
+            assert_eq!(refused, CaptureEnqueue::ProjectMismatch, "{stored}");
+        }
+        // Nor does the route give a new session a lineage by which each of its own calls behind that is refused.
+        let (_dir, store) = session_of(&[], &[]);
+        for id in ["typed", "later"] {
+            accepted(hand_in(&store, route_of(&app, None), id));
+        }
+        assert_eq!(lineage_of(&store), []);
+    }
+
+    /// The route's own root is compared by the name that its bind gave it and never asked for anew, also where a link to
+    /// another project's directory stands there as the look begins and is gone at a question of that name. Fails for a
+    /// look that resolves the route's root by the names it is bound by: these are the other project's then, and the root is
+    /// itself again as the look ends.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_another_ones_for_a_part_of_the_look_leaves_the_session_to_its_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let above = canonical_root(dir.path());
+        let at = |name: &str| above.join(name).to_str().unwrap().to_owned();
+        let [app, other] = ["app", "other"].map(at);
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&other, &app).unwrap();
+        let swapped = std::rc::Rc::new(std::cell::Cell::new(0));
+        for at in 1..=3 {
+            let (_dir, store) = session_of(&[&other], &[]);
+            let (root, mut asked, count) = (app.clone(), 0, swapped.clone());
+            crate::BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |path: &Path| {
+                asked += usize::from(path == Path::new(&root));
+                if asked == at {
+                    std::fs::remove_file(&root).unwrap();
+                    std::fs::create_dir(&root).unwrap();
+                    (asked, _) = (4, count.set(count.get() + 1));
+                }
+            })));
+            let answer = hand_in_on(&store, route_of(&app, None), "typed", 5, || {});
+            crate::BEFORE_ROOT_RESOLUTION.set(None);
+            assert_eq!(answer.unwrap(), CaptureEnqueue::ProjectMismatch, "{at}");
+            if swapped.get() == at {
+                std::fs::remove_dir(&app).unwrap();
+                std::os::unix::fs::symlink(&other, &app).unwrap();
+            }
+        }
+        assert!(
+            swapped.get() > 0,
+            "the look asks the root once at the least"
+        );
+    }
+
+    /// A refusal by a row of another project leaves no record under a person's name, also where that person has a mark on the
+    /// root: she is no party to it, and would lose the message once she offers it herself. Fails for a record at each mark.
+    #[test]
+    fn a_refusal_for_another_projects_row_leaves_no_record_under_a_mark() {
+        let (_dir, store) = session_of(&["/acme", "/globex"], &[(GLOBEX, true)]);
+        let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                    VALUES ('session','/acme'||char(0)||'principal:alice',0);";
+        store.execute_tag_sql_for_test(mark).unwrap();
+        for person in [None, ALICE] {
+            let refused = hand_in(&store, route_of("/acme", person), "typed");
+            assert_eq!(refused, CaptureEnqueue::ProjectMismatch, "{person:?}");
+            assert_eq!(queues_of(&store), [GLOBEX], "{person:?}");
         }
     }
 
@@ -8393,7 +9678,8 @@ mod tests {
     }
 
     /// The record of a refused message holds no text and no plan, waits for nothing, and is counted nowhere. A source that
-    /// waits under the refused message's id stays as it is, and an edit of the message is a new one.
+    /// waits under the refused message's id stays as it is, and there is no record beside the same words. Words that were
+    /// refused under that id are kept out of the queue, whose own job is still a replay.
     #[test]
     fn the_record_of_a_refused_message_holds_nothing_and_counts_nowhere() {
         let dir = tempfile::tempdir().unwrap();
@@ -8423,7 +9709,7 @@ mod tests {
         let before = reads();
         assert_eq!(before.0[0].pending, 1);
         let text = "Run the linter before each commit.".to_owned();
-        assert_eq!(before.2, [(waiting, text)]);
+        assert_eq!(before.2, [(waiting.clone(), text)]);
         let typed = "Indent my drafts with two spaces.";
         for (message_id, text) in [
             ("waits", "Run the linter before each commit."),
@@ -8442,17 +9728,22 @@ mod tests {
             format!(r#"["{ACME}","pi","session","user","",null,"refused_for_principal",null,5,5]"#);
         assert_eq!(record, holds);
 
-        // One below its bound of 1,024 the queue takes one more.
+        // At its bound of 1,024 the queue still knows its own job and what it refused.
         store
             .execute_tag_sql_for_test(&format!(
-                "WITH RECURSIVE n(at) AS (SELECT 1022 UNION ALL SELECT at-1 FROM n WHERE at>1)
+                "WITH RECURSIVE n(at) AS (SELECT 1023 UNION ALL SELECT at-1 FROM n WHERE at>1)
                  INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
                  SELECT 'job-'||at,'{ACME}','pi','session','native-'||at,'user','A project fact.',5 FROM n"
             ))
             .unwrap();
         assert!(is_replay(offer(ACME, "typed", typed, 6)));
-        let edit = offer(ACME, "typed", "Indent my drafts with tabs.", 6);
-        assert!(!is_replay(edit));
+        let edit = |id| is_replay(offer(ACME, id, "Indent my drafts with tabs.", 6));
+        assert!(edit("typed"));
+        let edited = offer(&alices, "waits", "Indent my drafts with tabs.", 6);
+        assert_eq!(edited, CaptureEnqueue::ProjectMismatch);
+        assert!(edit("waits"));
+        let own = offer(ACME, "waits", "Run the linter before each commit.", 6);
+        assert_eq!(accepted(own), waiting);
         assert_eq!(offer(ACME, "more", typed, 6), CaptureEnqueue::Full);
 
         // With every other row of the session gone the record alone keeps the session with its queue.
@@ -8479,7 +9770,7 @@ mod tests {
                 ..source(text)
             };
             let beside = BesideFragment::default();
-            (store.enqueue_memory_capture_fragment(typed, beside, Some(4), now_ms)).unwrap()
+            (store.enqueue_memory_capture_fragment(typed, beside, Some(4), None, now_ms)).unwrap()
         };
         let first_words = "Indent my drafts with two spaces.";
         let refused = offer("/project:principal:alice", first_words, 5);
@@ -8489,13 +9780,12 @@ mod tests {
         (is_replay, times)
     }
 
-    /// A refused message that is edited is offered under its id with the time of its first words, as every edited message
-    /// is. The edit is a new source and holds no typed time, so its arrival places it. Fails where the record of the
-    /// refusal is no row of its message for the enqueue, which then holds the time of the first words for the edit.
+    /// A refused message that is edited is offered under its id. It is the message of the other name still, so it queues
+    /// nothing. Fails for a record that goes by the text.
     #[test]
-    fn an_edit_of_a_refused_message_holds_no_typed_time() {
+    fn an_edit_of_a_refused_message_queues_nothing() {
         let edit = offered_behind_its_refusal("Indent my drafts with tabs.");
-        assert_eq!(edit, (false, vec![]));
+        assert_eq!(edit, (true, vec![]));
     }
 
     /// The same words offered again with their typed time are a replay of the record and queue nothing, so no time of
@@ -8506,9 +9796,9 @@ mod tests {
         assert_eq!(again, (true, vec![]));
     }
 
-    /// The record of a refused fragment stands under the id of the text as it would be stored, so a later offer finds it
-    /// where the fragment's cut runs through a token. Fails for an id of the raw text, of a whole
-    /// message's domain, or of the fragment scanned alone.
+    /// A refused fragment is a replay where its cut runs through a token, and the answer names the job that its text as it
+    /// would be stored has. It is one with other text beside it too. Fails for an answer by the id of the raw text, and for a
+    /// record that goes by a text.
     #[test]
     fn a_refused_fragment_is_a_replay_where_its_cut_runs_through_a_token() {
         let dir = tempfile::tempdir().unwrap();
@@ -8523,7 +9813,7 @@ mod tests {
                 ..source(&text[cut..])
             };
             let beside = BesideFragment::of(&text, cut..text.len());
-            (store.enqueue_memory_capture_fragment(fragment, beside, None, 2)).unwrap()
+            (store.enqueue_memory_capture_fragment(fragment, beside, None, None, 2)).unwrap()
         };
         let refused = offer("/project:principal:alice");
         assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
@@ -8538,7 +9828,7 @@ mod tests {
         };
         assert_eq!(offer("/project"), replay);
 
-        // Offered with other text ahead of it the same part is masked otherwise, so it is a new source. The record stays.
+        // Offered with other text ahead of it the same part is masked otherwise.
         let part = CaptureSource {
             message_id: "part-1",
             ..source(&text[cut..])
@@ -8547,8 +9837,8 @@ mod tests {
             lead: "Another line. ",
             tail: "",
         };
-        let changed = store.enqueue_memory_capture_fragment(part, beside, None, 3);
-        assert!(!is_replay(changed.unwrap()));
+        let changed = store.enqueue_memory_capture_fragment(part, beside, None, None, 3);
+        assert!(is_replay(changed.unwrap()));
         assert_eq!(offer("/project"), replay);
     }
 
@@ -8626,6 +9916,29 @@ mod tests {
         assert_eq!(new, CaptureEnqueue::ProjectMismatch);
     }
 
+    /// A message offered again names its job, also once the session's lineage is another root's alone. Fails for the lineage
+    /// asked ahead of the look for the job.
+    #[test]
+    fn a_replay_is_answered_beside_lineage_that_refuses_a_new_source() {
+        let (_dir, store) = session_of(&[], &[]);
+        let route = route_of("/acme", None);
+        let first = accepted(hand_in(&store, route, "typed"));
+        let moved =
+            "UPDATE transform_session_roots SET project_root='/globex' WHERE session_id='session';";
+        store.execute_tag_sql_for_test(moved).unwrap();
+        let again = CaptureEnqueue::Accepted {
+            job_id: first,
+            replayed: true,
+        };
+        assert_eq!(hand_in(&store, route, "typed"), again);
+        assert_eq!(
+            hand_in(&store, route, "new"),
+            CaptureEnqueue::ProjectMismatch
+        );
+        assert_eq!(queues_of(&store), [ACME]);
+        assert_eq!(lineage_of(&store), [("/globex".to_owned(), 5)]);
+    }
+
     /// A dropped source has no text and still names its message. It refuses another project's source as a waiting one
     /// does, a deletion takes it by the same rule, and a deletion is for no project on its account. Fails for a rule that
     /// asks for waiting or stored rows alone.
@@ -8698,9 +10011,9 @@ mod tests {
         }
     }
 
-    /// A lineage root that is stored as bytes and is no text keeps no session from its deletion or its hand-ins, and it
-    /// counts as lineage that is on neither project: beside it a source is taken, and alone it lets a proven deletion take
-    /// every queue. Fails for a rule that reads the roots as text.
+    /// A lineage root that is stored as bytes and is no text keeps no session from its deletion, and it counts as lineage
+    /// that is on neither project: beside the route's own root a source is taken, and alone it refuses one and lets a proven
+    /// deletion take every queue. Fails for a rule that reads the roots as text.
     #[test]
     fn a_root_that_is_no_text_keeps_no_session_from_its_deletion() {
         // `printf '\x2f\xff' | sha256sum`
@@ -8709,16 +10022,19 @@ mod tests {
             let (_dir, store) = session_of(roots, &[(ACME, true), (GLOBEX, true)]);
             let root = "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session',X'2FFF',1);";
             store.execute_tag_sql_for_test(root).unwrap();
-            let offer = CaptureSource {
-                project: ACME,
-                ..source("Run the linter before each commit.")
-            };
-            accepted(store.enqueue_memory_capture(offer, 2).unwrap());
+            let answer = hand_in(&store, route_of("/acme", None), "typed");
+            let is_refused = answer == CaptureEnqueue::ProjectMismatch;
+            assert_eq!(is_refused, roots.is_empty(), "{roots:?}");
             let deleted = deletes(&store, &[ACME.to_owned()], true, 5);
-            assert_eq!(deleted.unwrap().rows, 3 + roots.len(), "{roots:?}");
+            assert_eq!(deleted.unwrap().rows, 2 + 2 * roots.len(), "{roots:?}");
             let marks = [ACME, GLOBEX, NO_TEXT];
             assert_eq!(queues_of(&store), marks, "{roots:?}: the marks");
         }
+        // Nor is it the directory whose name is the text that stands for it.
+        let (_dir, store) = session_of(&[], &[]);
+        store.execute_tag_sql_for_test("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session',X'2FFF',1);").unwrap();
+        let named = hand_in(&store, route_of("/\u{fffd}", None), "typed");
+        assert_eq!(named, CaptureEnqueue::ProjectMismatch);
     }
 
     /// A mark is no message: no status and no count of what was given up holds it, also by the statement of a build that

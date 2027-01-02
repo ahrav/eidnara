@@ -52,11 +52,11 @@ use context_core::redaction::{
 };
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
-use memory_store::MemoryStore;
 use memory_store::memory_capture::{
-    BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
-    QueuedMessages, ToldGivenUp, queue_project,
+    BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
+    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, queue_project,
 };
+use memory_store::{MemoryStore, MemoryStoreError, RouteLineage};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -2525,7 +2525,7 @@ fn job_settlement(settlements: &JobSettlements, job: &CaptureJob) -> SettlementO
 /// differ only in bytes a lossy string would fold together stay distinct. A
 /// source stands in the queue of the route that queued it, and a route of
 /// that queue alone leases, extracts and publishes it.
-fn capture_project(binding: &SessionBinding) -> String {
+pub(crate) fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
@@ -2536,6 +2536,33 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
     let mut queues = vec![capture_project(binding)];
     queues.extend(named.map(|named| named.read_by(binding.principal.as_deref()).reader_key()));
     queues
+}
+
+/// The route of `reader` as the capture queue asks the lineage rule for it. For a root that is not UTF-8 it asks for the person
+/// alone, and gives no lineage. This can wait for a file system, so it stands ahead of the gate that a deletion waits for.
+///
+/// The enqueue looks in `roots`, what this process holds of each session: an accepted pass can have left the session there on
+/// another root, and none on this one, with nothing stored, and a pass on this root is refused behind it.
+fn capture_route<'a>(
+    store: &MemoryStore,
+    session: &'a str,
+    reader: &'a ProjectBinding,
+    roots: Option<&'a crate::SessionRoots>,
+) -> Result<CaptureRoute<'a>, MemoryStoreError> {
+    let lineage = crate::route_lineage(reader, None);
+    let roots = roots.filter(|_| lineage.is_some());
+    let lineage = lineage.unwrap_or(RouteLineage {
+        bound: reader.root(),
+        root: "",
+        person: reader.principal_term(),
+        asked: None,
+    });
+    let is_elsewhere = move || {
+        let roots = roots.map(|roots| roots.lock().expect("transform session roots mutex"));
+        let held = roots.as_ref().and_then(|roots| roots.get(session));
+        held.is_some_and(|held| !held.is_empty() && !held.contains(reader.root()))
+    };
+    store.capture_route(session, lineage, is_elsewhere)
 }
 
 /// How long a user's drop waits at most for the truncation behind it, for the connection and for a reader of another process
@@ -2576,6 +2603,7 @@ pub(crate) struct CaptureCheckpoint {
     commit_gate: Arc<CommitGate>,
     project: String,
     queues: Vec<String>,
+    reader: ProjectBinding,
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
@@ -2592,6 +2620,7 @@ impl CaptureCheckpoint {
             commit_gate,
             project,
             queues,
+            reader,
             harness,
             pin,
             fragments,
@@ -2609,6 +2638,10 @@ impl CaptureCheckpoint {
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let kept = session_in(&project, &session);
+            // The pass that handed the fragments over has shown what this process holds of the session.
+            let Ok(route) = capture_route(&store, &session, &reader, None) else {
+                return 0;
+            };
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion.
             let is_current = (memo.lock().expect("capture memo mutex")).matches(&kept, epoch);
@@ -2647,6 +2680,7 @@ impl CaptureCheckpoint {
                     },
                     BesideFragment::of(&fragment.source.text, fragment.range.clone()),
                     fragment.said_at_ms,
+                    Some(&route),
                     now_ms(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
@@ -2809,6 +2843,7 @@ impl HandlerCore {
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
             queues: capture_queues(binding),
+            reader: binding.reader(),
             harness: binding.harness.clone(),
             pin: MemoPin {
                 memo: Arc::clone(&self.capture_memo),
@@ -2929,6 +2964,7 @@ impl HandlerCore {
         let queue = Arc::new(Queue {
             project: capture_project(&binding),
             queues: capture_queues(&binding),
+            reader: binding.reader(),
             harness: binding.harness.clone(),
             session,
             consent: (self.capture_consent).for_session(&binding.config.session_keys),
@@ -2941,27 +2977,28 @@ impl HandlerCore {
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
             && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
-        let budget = self.hold_budget.clone();
+        let (budget, routes) = (self.hold_budget.clone(), Arc::clone(&self.bindings));
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
         // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
         // opened once more.
+        let roots = Arc::clone(&self.transform_session_roots);
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
+            let route = capture_route(&store, &queue.session, &queue.reader, Some(&roots));
             // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session, one list and one person share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
             let is_own = || {
                 let lineage = crate::lineage_of(&store, &queue.session, &reader);
                 lineage.is_ok_and(|(proven, mut marks)| {
                     marks.extend(held_marks);
-                    let person = reader.principal_term();
                     proven.unwrap_or(!is_elsewhere)
-                        && !person.is_some_and(|term| crate::refuses_person(&marks, term))
+                        && !crate::refuses_person(&marks, reader.principal_term())
                 })
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
@@ -2996,6 +3033,7 @@ impl HandlerCore {
                     message,
                     beside,
                     charge: None,
+                    refusal: None,
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
@@ -3005,14 +3043,45 @@ impl HandlerCore {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
+            let Ok(mut route) = route else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
+            // What could not be asked about is not held, and is told behind the rest.
+            let mut failed = None;
             if withholds {
+                // No pass can have taken what another person's mark refuses, so nothing of it is held: the store keeps the
+                // message's id in memory. So it does of what the queue alone refuses, which is held too, since a pass is open
+                // to the route. One that a pass has shown already to the person whom it would be refused for is theirs.
+                let others = routes
+                    .lock()
+                    .expect("bindings mutex")
+                    .holds_of_others(&binding);
+                offered.retain_mut(|offered| {
+                    if !lock_hold(&hold).waits(&tools, offered) {
+                        return true;
+                    }
+                    let id = &offered.message.id;
+                    let shown = (others.iter()).filter(|(_, hold)| lock_hold(hold).has_shown(id));
+                    route.unseen = Some(shown.map(|(person, _)| person.clone()).collect());
+                    let asked = offered.enqueue(&store, Some(&route));
+                    match &asked {
+                        Ok(CaptureEnqueue::Full) => failed = Some("queue_full"),
+                        Err(_) => failed = Some("store_failed"),
+                        _ => {}
+                    }
+                    let waits = matches!(asked, Ok(CaptureEnqueue::Accepted { .. }));
+                    let hold = || store.hold_unseen_refusal(&queue.session, id, &queue.project);
+                    offered.refusal = waits.then(hold).flatten();
+                    waits
+                });
+                route.unseen = None;
                 offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
-                match offered.enqueue(&store) {
+                match offered.enqueue(&store, Some(&route)) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -3021,7 +3090,7 @@ impl HandlerCore {
                         // Each further message goes to the store as well, which keeps a record of what it refuses. What it
                         // says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store);
+                            let _ = further.enqueue(&store, Some(&route));
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
@@ -3029,6 +3098,9 @@ impl HandlerCore {
                         return respond(json!({"state":"store_failed","accepted":accepted}));
                     }
                 }
+            }
+            if let Some(state) = failed {
+                return respond(json!({"state":state,"accepted":accepted}));
             }
             let mut answer = json!({"state":"accepted","jobs":accepted});
             if let Some(since_ms) = read_from.untold_since() {

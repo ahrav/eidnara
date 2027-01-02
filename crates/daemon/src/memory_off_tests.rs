@@ -873,7 +873,7 @@ async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
             open.set(&records);
             let before = (open == Open::BothStores).then(|| (records.stored(), records.readers()));
             records.store.start_statement_work_ledger();
-            let mut found = records.withheld(open).await;
+            let mut found = Box::pin(records.withheld(open)).await;
             let (readers, read) = (records.readers(), records.store.take_statement_work());
             if let Some((stored, taken)) = before {
                 if readers != taken || !read.is_empty() {
@@ -897,10 +897,10 @@ async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
         }
 
         let records = Records::with_memory_off(harness, text).await;
-        records.withheld(Open::BothStores).await;
+        Box::pin(records.withheld(Open::BothStores)).await;
         records.bind("pi").await;
         let run = |row| format!("over {text:?}, {harness}, then with memory on: {row}");
-        wrong.extend(records.reached().await.into_iter().map(run));
+        wrong.extend(Box::pin(records.reached()).await.into_iter().map(run));
     }
     let records = Records::with_memory_off("pi", OFF).await;
     let run = |row| format!("with a lifecycle owner: {row}");

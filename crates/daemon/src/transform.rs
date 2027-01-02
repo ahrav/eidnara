@@ -648,7 +648,8 @@ pub struct ProducerContext<'a> {
     pub execute_threshold_percentage: f64,
     pub fold_authority: FoldAuthorityIntent,
     pub sibling_fence: &'a dyn fold_authority::SiblingFence,
-    /// What the pass's descent carries as [`LineageDescentRequest::first_marks`].
+    /// [`MemoryStore::first_marks`] as it stood ahead of the pass's last lineage question: each attempt compares it, and the
+    /// pass's descent carries it.
     pub first_marks: Option<u64>,
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD on the additive path, and on the folding one an m0 composed for the answer.
@@ -1263,6 +1264,12 @@ impl TransformRequest {
             || self.prior_conversation_key.is_empty()
             || self.constituents.len() > 5
             || (self.constituents.last()).is_some_and(|(_, new_key, _)| *new_key != self.session_id)
+    }
+
+    /// The window as it was sent, with the messages that its coverage cut.
+    pub(crate) fn submitted_messages(&self) -> wire::IngressMessages {
+        let cut = (self.coverage.iter()).flat_map(|coverage| &coverage.cut_prefix);
+        wire::IngressMessages(cut.chain(self.messages.iter()).cloned().collect())
     }
 
     /// The conversations that the pass's descent can copy from; none where the pass descends from nothing. A key past the
@@ -2524,6 +2531,7 @@ pub(crate) fn transform_with_projection(
         _ => ctx,
     };
     let mut pass = transform_with_projection_cached(store, &window, ctx)?;
+    record_stable_pass_trace(store, &window, &pass);
     tests::retain_derived(store, &req.session_id, &mut pass);
     pass.finished()
 }
@@ -2541,22 +2549,21 @@ pub(crate) fn transform_with_projection_cached(
         // A failed pass sends no composed block, so it leaves no documents for any response that could carry a capture.
         crate::project_docs::clear_reads(ctx.document_reads);
     }
-    record_stable_pass_trace(store, req, &result);
     result
 }
 
-/// A successful stable pass records its scheduler observation through `trace_pass_stable`.
-fn record_stable_pass_trace(
+/// A successful stable pass records its scheduler observation through `trace_pass_stable`. The caller runs this once nothing
+/// refuses the pass any more: the entry is the session's, and a refused pass is of another one.
+pub(crate) fn record_stable_pass_trace(
     store: &MemoryStore,
     req: &TransformRequest,
-    result: &Result<TransformWithProjection, TransformError>,
+    pass: &TransformWithProjection,
 ) {
-    if let Some(pass) = result.as_ref().ok().filter(|pass| {
-        pass.response.status == TransformStatus::Ok
-            && pass.response.messages.is_some()
-            && !pass.response.committed
-            && pass.boundary_read_error.is_none()
-    }) {
+    if pass.response.status == TransformStatus::Ok
+        && pass.response.messages.is_some()
+        && !pass.response.committed
+        && pass.boundary_read_error.is_none()
+    {
         let first_divergence = pass
             .response
             .first_divergence
@@ -2625,6 +2632,7 @@ fn pass_record(
         supersession: Default::default(),
         applied_reductions: false,
         person: ctx.memory_reader.clone(),
+        first_marks: ctx.first_marks,
     }
 }
 
@@ -2726,6 +2734,14 @@ fn apply_once_with_estimator(
         // An attempt the loop retries discards its composition, and with it the documents that composition read.
         crate::project_docs::clear_reads(ctx.document_reads);
         let record = store.load_fold_authority(&req.session_id)?;
+        // What another writer stored since the lineage question, ahead of this read or behind it where a commit then met it, can
+        // have made the session another route's. So the caller asks the question again, as it does for a descent.
+        if ctx
+            .first_marks
+            .is_some_and(|asked| asked != store.first_marks())
+        {
+            return Err(MemoryStoreError::DescentOvertaken.into());
+        }
         let mut authority = fold_authority::plan(record, ctx.fold_authority);
         #[cfg(test)]
         run_transform_attempt_hook(&format!("fold_authority:{}", req.session_id));

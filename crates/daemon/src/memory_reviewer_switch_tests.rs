@@ -978,9 +978,9 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
     assert!(counted["model_usage"].get("session").is_none());
     assert_eq!(counted["recorded_review_usage_excluded"], true);
     let other = rig.project.join("other-project");
-    let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s1");
+    let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s9");
     rig.handler.bind_route(test_route(9), unrelated);
-    let request = json!({"method": "session.status", "session_id": "s1"});
+    let request = json!({"method": "session.status", "session_id": "s9"});
     let elsewhere = rig
         .handler
         .handle_session_status_value(test_route(9), &request);

@@ -836,6 +836,41 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    // Rejects a refused person who is told of the request alone, and words that leave out what she typed or the way on.
+    it("tells a person whose request and message are both refused, in the one turn, that what she typed is not kept", async () => {
+        writeUserConfig({ ...CHAIN, memory: { auto_capture: true } });
+        const { call } = daemon(additive);
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        const handed: unknown[] = [];
+        call.mockImplementation((async (input: Json) => {
+            const method = String(input.method);
+            if (method.startsWith("transform"))
+                throw new HostCallError("terminal", "start anew.", "session_unresolved");
+            if (method !== "memory.capture") return answers(input);
+            handed.push(...((input.body as Json).messages as unknown[]));
+            return { state: "project_mismatch", accepted: [] };
+        }) as never);
+        const notices: string[] = [];
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+            });
+            await harness.session.prompt("Run the linter before each commit.");
+            const typed = { role: "user", text: "Run the linter before each commit." };
+            expect(handed).toContainEqual(expect.objectContaining(typed));
+            const told = notices.join("\n");
+            expect(told).toContain(`${SESSION_UNRESOLVED_NOTICE} start anew.`);
+            expect(told).toContain(
+                "So what you type in it, your last message included, is not kept for new memory here.",
+            );
+            expect(told).toContain("fork this session and type it again there.");
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
         writeUserConfig(CHAIN);
         let failure: string | undefined;

@@ -977,7 +977,7 @@ describe("Pi /eidnara-status", () => {
             ["unanswered", "Eidnara cannot tell now whether capture is on"],
             [
                 "refused",
-                "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, fork this session.",
+                "Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, fork this session and type it again there.",
             ],
         ] as const)
             for (const offersCapture of [true, false]) {

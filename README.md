@@ -2514,14 +2514,16 @@ captured under. A name that cannot be read turns
 Eidnara off in that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session
 that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;
-`/eidnara-status` says so. What you type in it under the other
+`/eidnara-status` says so. One that Eidnara served under a name is not captured under another name, also where nothing of
+it was captured, once Eidnara has stored something of the session. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
-under one name is refused under another, in whatever folder, and so is its deletion: set the earlier name, or none, to go
-on with it. In OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next
-OpenCode on that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is
-given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
-is sent under a name.
+under one name, or in which you have only typed under it with capture on, or the agent has only written a note, is
+refused under another, in whatever folder, and so is its deletion: set the earlier name, or none, to go on with it. In
+OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next OpenCode on
+that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is given up where
+that one is refused too. A session of an earlier release is kept apart only from the first message on that is sent under
+a name.
 
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
 its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,

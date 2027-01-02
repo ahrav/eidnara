@@ -1790,7 +1790,7 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
                     anchor_block_id: None,
                     now_ms: 1,
                 };
-                txn.insert_note_once(note, true)
+                txn.insert_note_once(note, true, None)
                     .map(|(note_id, _)| note_id.to_string().into_bytes())
             },
         )
@@ -2222,7 +2222,7 @@ fn refused_note_fields_append_no_audit_after_earlier_fields_prepared() {
             "insert",
             Some(&format!("insert-{case}")),
             |txn| {
-                txn.insert_note_once(note("clean content", condition, anchor), true)
+                txn.insert_note_once(note("clean content", condition, anchor), true, None)
                     .map(|(note_id, _)| note_id.to_string().into_bytes())
             },
         );

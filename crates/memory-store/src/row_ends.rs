@@ -389,6 +389,7 @@ impl DurableWriteFamily {
                 All("user_memories", Words, &[StoreRemoval("no call uses it")]),
             ],
             Self::FacadeMutationLedger => &[
+                SESSION_ROOTS,
                 NOTE_ANSWERS,
                 SESSION_NOTES,
                 PROJECT_NOTES,
@@ -587,6 +588,7 @@ impl DurableWriteFamily {
                     Neither,
                     &[StoreRemoval("one row: it says when capture was last off")],
                 ),
+                SESSION_ROOTS,
             ],
             Self::ContradictionCandidates => contradiction_candidates::FAMILY_ROWS,
         }

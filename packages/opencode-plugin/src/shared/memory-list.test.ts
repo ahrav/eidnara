@@ -1990,7 +1990,7 @@ describe("renderMemoryList", () => {
         // Fails where a person is told to state a rule that is then not queued, and where a process that hands nothing in
         // speaks of the refusal.
         const refusal =
-            "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
+            "Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, start a new session and type it again there.";
         for (const [capture, offersCapture, isTold] of [
             ["refused", true, true],
             ["refused", false, false],

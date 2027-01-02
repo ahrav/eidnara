@@ -2648,7 +2648,7 @@ describe("eidnara hook", () => {
         const UNANSWERED =
             "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
         const REFUSED =
-            "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
+            "Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, start a new session and type it again there.";
         const PROJECT_OFF =
             "Automatic capture is off for this project (eidnara.jsonc). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
         it.each<[string, string | undefined, string | undefined, string | undefined]>([
@@ -4051,7 +4051,7 @@ describe("eidnara hook", () => {
                 await turns();
                 expect(received).toEqual([]);
                 const beside =
-                    "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
+                    "Another session goes on that Eidnara keeps for another folder, or under another name or none, so what is typed in it, the last message included, is not kept for new memory. To save memory there, start a new session there and type it again.";
                 expect(client.tui.showToast.mock.calls as unknown).toEqual([
                     [{ body: { ...toast, message: beside } }],
                 ]);
@@ -4059,11 +4059,59 @@ describe("eidnara hook", () => {
                 disconnects.push(shows(SESSION));
                 await turns();
                 const message =
-                    "Eidnara took what was said in this session earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, start a new session.";
+                    "Eidnara keeps this session for another folder, or under another name than the one it has now, or under none. So what you type in it, your last message included, is not kept for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, start a new session and type it again there.";
                 expect(received).toEqual([[SESSION, "toast", { ...toast, message }]]);
                 expect(client.tui.showToast).toHaveBeenCalledTimes(1);
             } finally {
                 for (const disconnect of disconnects) disconnect();
+            }
+        });
+
+        // Rejects a refused person who is told of the request alone, and words that leave out what she typed or the way on.
+        it("tells a person whose request and message are both refused, in the one turn, that what she typed is not kept", async () => {
+            useTempDataHome("capture-refused-turn-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "project_mismatch",
+            }));
+            const { call } = fake.client;
+            fake.client.call = async (request) => {
+                if (!request.method.startsWith("transform")) return call(request);
+                throw new HostCallError("terminal", "start anew.", "session_unresolved");
+            };
+            const typed = assistantMessage("m-1", [{ type: "text", text: "hello" }]);
+            const { hook, client } = createCaptureHook(fake, [
+                { ...typed, info: { ...(typed.info as object), role: "user" } },
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const told: string[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION,
+                protocol: 2,
+                send: ({ payload }) =>
+                    told.push((payload as { message?: string } | undefined)?.message ?? ""),
+            });
+            try {
+                const messages = installOneRawMessage(SESSION);
+                await hook["experimental.chat.messages.transform"]({}, { messages } as never);
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(capturedMessages(fake).map(withoutTime)).toContainEqual({
+                    id: "m-1",
+                    role: "user",
+                    text: "hello",
+                });
+                // The refusal of the request is a toast of the server, and that of the message goes to the terminal.
+                const toasts = JSON.stringify(client.tui.showToast.mock.calls);
+                const notices = [toasts, ...told].join("\n");
+                expect(notices).toContain("session_unresolved");
+                expect(notices).toContain(
+                    "So what you type in it, your last message included, is not kept for new memory here.",
+                );
+                expect(notices).toContain("start a new session and type it again there.");
+            } finally {
+                disconnect();
             }
         });
 

@@ -655,13 +655,14 @@ and the hand-over leaves, laid with no stop of a process; a capture under a live
 twin, a pin and a reservation; a consumer that lags; and a hold that a rebuild
 ends. Unexercised: a waiting message where a page's commit or a later inventory
 read fails transiently, and one behind a daemon that was killed inside the
-delete and started again; a hand-over behind a lock of another process, and a
+delete and started again; a first typed message of another project or person that
+lands while the delete waits for the gate; a hand-over behind a lock of another process, and a
 panic: under the gate it makes no hand-over, and behind the gated block the
 hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
 waiting messages in the Memory Store ahead of whatever the Kernel step commits
 first, with one exception: where the route names a person and the proof carried
-into the deletion did not establish an accepted transform of theirs on the
+into the deletion did not establish a mark of theirs on the
 route's root, that write ends only the messages of the route's own project and
 person and those of that project that name nobody, and the others that the
 deletion takes go with the Memory Store rows. It then retires the session's Kernel sources in pages, each source with its
@@ -689,13 +690,15 @@ a message that the write ahead of the Kernel step ended, no answer
 that was out stores anything of such a message, one that it spared can still be
 handed out and stored, and another session's own
 messages wait as before. A delete whose lineage check did not prove the root, or
-proved it with no cache row of the session in the store, or whose proof another
+proved it where no lineage row in the store did, or whose proof another
 deletion of the session has followed, answers `session_unresolved` where another
-project's first pass for the session id has committed meanwhile and the session
+project's first pass for the session id, or ahead of the gate its first typed
+message, has committed meanwhile and the session
 has no lineage on the route's root. A delete on a route that names a person whose
 mark the lineage check had not seen on that root, or saw under the same two
-conditions, answers it where another person's first pass has marked the session,
-on whatever root, and no mark of the person's own is on any. Ahead of the Kernel step nothing has changed
+conditions, answers it where another person's first pass or first typed message
+has marked the session, on whatever root, and no mark of the person's own is on
+any. Ahead of the Kernel step nothing has changed
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
 own earlier write has ended the waiting messages that it took, with the scan rows of their
 text and prepared answers, the sources are retired and the use-outcome records

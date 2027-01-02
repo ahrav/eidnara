@@ -425,6 +425,7 @@ impl WaitingMessages {
             let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
             routes.drop_held_of(project);
             drop(routes);
+            store.forget_unseen_refusals(None, &[project.to_owned()].into());
             self.abandon_by(&gate, OperatorAct::Delete, project, budget)?
         };
         (!budget.is_exhausted()).then(|| (found, store.truncate_write_ahead_log().is_ok()))

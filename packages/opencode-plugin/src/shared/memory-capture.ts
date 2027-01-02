@@ -541,14 +541,14 @@ function waitingStatusText(
 const refusedSessionRemedy = () =>
     getHarness() === "pi" ? "fork this session" : "start a new session";
 
-/** For whom Eidnara took what was said in a refused session: the daemon does not say which of these it is. */
+/** For whom Eidnara keeps a refused session: the daemon does not say which of these it is. */
 const TAKEN_FOR_ANOTHER =
     "for another folder, or under another name than the one it has now, or under none";
 
 /** What a status says of capture that is refused for the session, `offers` as in {@link captureStatusText}. */
 export function captureRefusalText(status: unknown, offers: boolean): string | undefined {
     if (!offers || record(status)?.capture !== "refused") return undefined;
-    return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
+    return `Capture is refused for this session: Eidnara keeps it ${TAKEN_FOR_ANOTHER}. So what you type in it is not kept for new memory. To save memory here, ${refusedSessionRemedy()} and type it again there.`;
 }
 
 /**
@@ -2087,15 +2087,17 @@ export function refusesForeignSession(error: unknown): boolean {
     return error instanceof Error && caughtField(error, "code") === "project_mismatch";
 }
 
-/** What the user is told of such a session. The queue alone refuses it. The files that the user named are still kept for
- * the folder, and so are the messages and the failed commands with source capture on, where the route names nobody. */
+/** What the user is told of such a session. The queue refuses its messages. Where the session's lineage is another
+ * folder's alone, the daemon refuses its passes too, until one shows the session's messages. Of a session whose passes are
+ * served, the files that the user named are still kept for the folder, and so are the messages and the failed commands with
+ * source capture on, where the route names nobody. */
 export function foreignSessionNotice(): string {
-    return `Eidnara took what was said in this session earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${refusedSessionRemedy()}.`;
+    return `Eidnara keeps this session ${TAKEN_FOR_ANOTHER}. So what you type in it, your last message included, is not kept for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${refusedSessionRemedy()} and type it again there.`;
 }
 
 /** What a terminal is told that does not show the session. */
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
-    "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
+    "Another session goes on that Eidnara keeps for another folder, or under another name or none, so what is typed in it, the last message included, is not kept for new memory. To save memory there, start a new session there and type it again.";
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.

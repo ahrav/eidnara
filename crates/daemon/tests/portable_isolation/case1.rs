@@ -19,10 +19,10 @@ use super::support::gateway_process::{GatewayProcess, find, handle_of};
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-pub(super) const NAMES: [&str; 32] = [
+pub(super) const NAMES: [&str; 34] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
-    "1.26", "1.28", "1.29", "1.30", "1.33", "1.35", "1.36",
+    "1.26", "1.28", "1.29", "1.30", "1.31", "1.32", "1.33", "1.35", "1.36",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -33,7 +33,8 @@ pub(super) const NAMES: [&str; 32] = [
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
 /// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's plugin routes under one
-/// session id at one project share one session, which is the first's: the second's pass and delete are refused. At a second
+/// session id at one project share one session, which is that of the first to send a pass or to type: the other's pass and
+/// delete are refused, and what the other types. At a second
 /// project too the second's pass is refused, and at both the discovery ahead of it.
 #[tokio::test]
 async fn case1_two_users() {
@@ -161,6 +162,7 @@ async fn case1_two_users() {
     marked_session(&site, &mut table).await;
     captured_through_a_host(&site, [&alice, &bob], &shared_note, &mut table).await;
     imported_line(&site, &mut table).await;
+    typed_in_one_session(&site, &own, &mut table).await;
     reference_fields([&site, &own], &alice).await;
     table.same(
         "1.33",
@@ -397,6 +399,74 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         "each call of bob's refused with `session_unresolved`, and the rows of alice's session stand",
         "the same",
     );
+}
+
+/// Rows 1.31 and 1.32. The routes of 1.12, for each plugin: what a person types belongs to the person whose pass or typed
+/// message came first under the session's id. In the control the second person has a data root of their own. Rejects a queue
+/// that asks nothing of the session's passes, and one whose first message says nothing to the passes behind it.
+async fn typed_in_one_session(site: &Site, own: &Site, table: &mut Table) {
+    let hers = ("a-1", "Name each pier after its bay.");
+    let his = ("b-1", "Sort the ferry times by hour.");
+    let asked = [("m-1", "Please list the open pull requests.")];
+    let also = [("x-1", "Please tidy the README headings.")];
+    let typed = |(id, text): (&str, &str)| (id.to_owned(), text.to_owned());
+    for plugin in [PI, OPENCODE] {
+        for (daemon, is_apart) in [(own, true), (site, false)] {
+            for (name, passes_first) in [("1.31", true), ("1.32", false)] {
+                let id = format!("{name}-{}-{is_apart}", plugin.0);
+                let project = site.project(&format!("bay-{id}"));
+                let alice = Session::open(site, &project, plugin, &id, Some("alice")).await;
+                let bob = Session::open(daemon, &project, plugin, &id, Some("bob")).await;
+                if passes_first {
+                    alice.say(&asked).await;
+                } else {
+                    alice.taken(hers).await;
+                }
+                let offered = bob.offer(his.0, his.1).await;
+                let passed = bob.send(bob.window(&also)).await;
+                let deleted = bob.call("session.delete", json!({})).await;
+                if is_apart {
+                    assert_eq!(offered["state"], "accepted", "{id}: {offered}");
+                    assert_eq!(passed.expect("a served pass")["committed"], true, "{id}");
+                    assert_eq!(deleted.expect("an answer")["ok"], true, "{id}");
+                } else {
+                    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+                    assert_eq!(offered, mismatch, "{id}");
+                    for answer in [passed, deleted] {
+                        let refused = answer.expect_err("a refused call");
+                        assert_eq!(refused.code(), "host.session_unresolved", "{id}");
+                    }
+                }
+                // The record of his message in her queue holds its id and no text.
+                let record = (!is_apart).then(|| typed((his.0, "")));
+                if passes_first {
+                    alice.taken(hers).await;
+                } else {
+                    alice.say(&asked).await;
+                }
+                let held: Vec<_> = [typed(hers)].into_iter().chain(record).collect();
+                assert_eq!(alice.queued(), held, "{id}");
+            }
+        }
+    }
+    for (name, order) in [
+        ("1.31", "behind a pass of alice's"),
+        (
+            "1.32",
+            "behind a message that alice typed, with no pass of either",
+        ),
+    ] {
+        table.same(
+            name,
+            &format!(
+                "the routes of 1.12: {order}, bob types a message and sends a pass and `session.delete`; alice then does the \
+                 other of the two"
+            ),
+            "bob's message is `project_mismatch` and his calls `session_unresolved`, and no text of his is stored; hers are \
+             served; with a data root for each person his are served too",
+            "the session is hers for its passes and its messages alike",
+        );
+    }
 }
 
 /// Row 1.23. A plugin that got no answer offers its user's message again, and here names the session's model beside it

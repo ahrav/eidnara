@@ -152,7 +152,7 @@ fn another_delete_ends(
     handler.purge_session_state("ses", "session_delete", &projects);
 }
 
-/// A message of `ses` that waits in `queue`.
+/// A message of `ses` that waits in `queue`, as an earlier build queued it: it gave the session no lineage.
 fn a_message_waits(store: &MemoryStore, queue: &str) {
     let message = memory_store::memory_capture::CaptureSource {
         project: queue,
@@ -201,9 +201,11 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         handler.purge_session_state("ses", "route_teardown", &BTreeSet::new());
         handler.transform_route_channels.lock().unwrap().clear();
 
-        // A message of the session that waits, and what a failed command and a named file hand off ahead of the delete.
+        // A message of the session that waits, as an earlier build queued it with no lineage, and what a failed command and a
+        // named file hand off ahead of the delete.
         let waits = [("u1", "user", THURSDAY)];
         runtime.block_on(enqueue(&handler, DELETING, "ses", &waits));
+        drop_lineage_rows(&store, None);
         let ran = [failed_run("call-1", "cargo test -p api", 1_000)];
         let failure = handler.failure_checkpoint(&own, &command_window("ses", &ran));
         let failure = failure.expect("a failed command");
@@ -283,6 +285,68 @@ fn a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records() 
         first_pass(&runtime, &handler, OTHER, request(vec![ck("m1", 1, "a")]));
     });
     assert_eq!((answer, is_marked()), (json!(ANOTHER_ROOTS_SESSION), true));
+}
+
+/// A session that a live route alone proves, with nothing stored, and in which another project's or another person's user has
+/// typed meanwhile, also with a pass behind it, is that one's: the delete on the live route is refused, and what the other
+/// has stands. Fails for a delete that takes the other's lineage row or stored state for what is stored behind its own proof,
+/// and for one that asks for the root alone.
+#[test]
+fn a_delete_let_in_by_its_live_route_alone_takes_nothing_of_the_sessions_later_owner() {
+    for (is_another_project, has_passed) in
+        [(true, false), (true, true), (false, false), (false, true)]
+    {
+        let case = format!("another project: {is_another_project}, with a pass: {has_passed}");
+        let runtime = a_runtime();
+        let producer = Arc::new(ProducerState::default());
+        let opened = handler_with_store_and_kernel(producer, default_test_config());
+        let (handler, store, _dir, project) = runtime.block_on(opened);
+        let bind = |route: u16, root: &Path, person: &str| {
+            let binding = SessionBinding {
+                principal: Some(person.to_owned()),
+                ..failure_binding(root, "pi", "ses")
+            };
+            handler.bind_route(test_route(route), binding.clone());
+            binding.reader().reader_key()
+        };
+        bind(DELETING, &project, "alice");
+        proven_by_its_route_alone(&runtime, &handler, &store, DELETING);
+        let theirs = if is_another_project {
+            bind(OTHER, &beside_the_project(&project), "alice")
+        } else {
+            bind(OTHER, &project, "bob")
+        };
+        // The queue refuses what the other offers while the first route's proof stands, so the message is put there.
+        let reader = handler.facade_binding(test_route(OTHER)).unwrap().reader();
+        let route = route_lineage(&reader, None).unwrap();
+        let route = store.capture_route("ses", route, || false).unwrap();
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &theirs,
+            harness: "pi",
+            session_id: "ses",
+            message_id: "u1",
+            role: "user",
+            text: TUESDAY,
+        };
+        let beside = Default::default();
+        let typed =
+            store.enqueue_memory_capture_fragment(source, beside, None, Some(&route), now_ms());
+        typed.unwrap();
+        if has_passed {
+            first_pass(&runtime, &handler, OTHER, request(vec![ck("x1", 1, "b")]));
+            runtime.block_on(passes_settled(&handler));
+        }
+        let rows = rows_of(&store, "ses");
+        assert_eq!((rows.0.is_some(), rows.2.len()), (has_passed, 2), "{case}");
+
+        // At the gate, so ahead of the Kernel's step: a refusal behind it fails in the helper.
+        let gate = (DELETING, Place::AtTheGate);
+        let answer = deleted_beside(&runtime, &handler, gate, |_| {});
+        assert_eq!(answer, json!(ANOTHER_ROOTS_SESSION), "{case}");
+        assert_eq!(rows_of(&store, "ses"), rows, "{case}");
+        let waits = store.memory_capture_status(&theirs).unwrap().pending;
+        assert_eq!(waits, 1, "{case}");
+    }
 }
 
 /// A delete that asks while its route is live, of a session whose rows have gone from the store, and of one whose last pass a
@@ -946,7 +1010,8 @@ async fn a_session_on_two_roots_is_counted_and_deleted_on_either_for_both() {
 /// Two projects hold sessions of one id. A served delete that was for its own project alone leaves what the process holds
 /// of the other's: the reading of a message that waits, its end without an answer, a repeat that is still to be told, the
 /// memo of what its passes handed in, a hand-in that is on its way, and its model usage, with a run that settles late and
-/// new ones. Where the session is proven and has lineage on both, all of that goes. The routes name a person, whose queue
+/// new ones. The other's messages were queued by an earlier build, so nothing refuses the delete. Where the session is proven
+/// and has lineage on both, all of that goes. The routes name a person, whose queue
 /// is not the project's. Fails for a drop by the id alone, for one by the route's own project alone, and for one that
 /// takes a person's queue for a project.
 #[tokio::test]
@@ -1010,6 +1075,8 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
         }
         let late = [&own, &theirs].map(|binding| usage.prepare_summary(binding).unwrap());
 
+        let earlier = "DELETE FROM transform_session_roots";
+        store.execute_tag_sql_for_test(earlier).unwrap();
         if is_for_both {
             let (core, meta) = (CoreState::empty(), ModuleMeta::default());
             store.commit(ID, None, &core, &meta).unwrap();

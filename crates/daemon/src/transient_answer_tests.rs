@@ -2158,7 +2158,8 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         assert_eq!(held(&handler, 8), ["m5"], "{tools:?}, {broken}");
         assert_eq!(queued(&dir), [""; 0], "{tools:?}, {broken}");
     }
-    // Nor does it on the session's own root for another person than the one whose route made the session.
+    // Nor does it on the session's own root for another person than the one whose route made the session, whose offer is held
+    // nowhere: no pass of that person could have it taken.
     for (tools, person, is_held) in [
         (&[][..], "bob", true),
         (&[VAULT], "bob", true),
@@ -2180,7 +2181,7 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         assert_eq!(jobs, usize::from(!is_held), "{tools:?}, {person}");
         assert_eq!(
             held(&handler, 8).len(),
-            usize::from(is_held),
+            usize::from(is_held && person == "alice"),
             "{tools:?}, {person}"
         );
     }
@@ -2207,7 +2208,7 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         offer_on(&handler, 8, json!([assistant("m5", "say")])).await;
         assert_eq!(
             held(&handler, 8).len(),
-            usize::from(is_held),
+            usize::from(is_held && person == "alice"),
             "{tools:?}, {person}"
         );
     }
@@ -2293,23 +2294,28 @@ async fn what_one_persons_pass_has_shown_is_told_to_no_other_person() {
             answers(route, "m9").await,
             "{route}"
         );
-        assert_eq!(held(&handler, route), ["a3", "m9"]);
+        assert_eq!(held(&handler, route), [""; 0]);
     }
     for route in [7, 10] {
         assert_ne!(
             answers(route, "a3").await,
-            answers(route, "m9").await,
+            answers(route, "h9").await,
             "{route}"
         );
-        assert_eq!(held(&handler, route), ["m9"]);
+        assert_eq!(held(&handler, route), ["h9"]);
     }
     let before = queued(&dir);
-    let later = [&turn[..], &[("u3", "ask"), ("m9", "say")]].concat();
+    let later = [&turn[..], &[("u3", "ask"), ("m9", "say"), ("h9", "say")]].concat();
     pass(&handler, shown_as("pi", &later)).await;
     assert_eq!([7, 10].map(|route| held(&handler, route)), [[""; 0]; 2]);
-    assert_eq!([8, 9].map(|route| held(&handler, route)), [["a3", "m9"]; 2]);
-    let count = |ids: Vec<String>| ids.iter().filter(|id| *id == "m9").count();
+
+    let count = |ids: Vec<String>| ids.iter().filter(|id| *id == "h9").count();
     assert_eq!((count(before), count(queued(&dir))), (0, 1));
+    assert_eq!(
+        live_rows(&dir, "m9"),
+        0,
+        "what he offered is captured as hers no more"
+    );
 }
 
 /// A root whose directory is gone is the session's by the name that it had at the bind, over a route through a link above it,
@@ -2992,9 +2998,11 @@ async fn a_fragment_is_on_its_way_until_its_write() {
 /// is held waits on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_holds_of_all_routes_share_one_budget() {
-    let (mut handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let (mut handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let core = Arc::get_mut(&mut handler.core).unwrap();
-    core.hold_budget = host_runtime::wire::ByteBudget::new(1_100);
+    // A fragment's charge has the length of the project's path in it.
+    let room = 2_600 + project.as_os_str().len() as u64;
+    core.hold_budget = host_runtime::wire::ByteBudget::new(room);
     for id in ["m0", "m1"] {
         assert_eq!(
             offer(&handler, json!([assistant(id, &"say ".repeat(120))])).await,
@@ -3002,7 +3010,7 @@ async fn the_holds_of_all_routes_share_one_budget() {
         );
     }
     assert_eq!(held(&handler, 7), ["m0"]);
-    let shown: Vec<_> = (0..20).map(|number| format!("m{number}")).collect();
+    let shown: Vec<_> = (0..40).map(|number| format!("m{number}")).collect();
     let shown: Vec<_> = shown.iter().map(|id| (id.as_str(), "step, say")).collect();
     pass(&handler, shown_as("opencode", &shown)).await;
     assert_eq!(queued(&dir), [""; 0]);
@@ -3133,7 +3141,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                 };
                 let beside = memory_store::memory_capture::BesideFragment { lead: "", tail: "" };
                 store
-                    .enqueue_memory_capture_fragment(source, beside, None, now_ms())
+                    .enqueue_memory_capture_fragment(source, beside, None, None, now_ms())
                     .unwrap();
             }
         };
@@ -3248,6 +3256,388 @@ async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refus
     settled(&handler).await;
     assert_eq!(queued(&dir), ["w0", "u0"]);
     assert_eq!(text_of(&dir, "u0"), "");
+}
+
+/// What a route of another project holds is not stored where a pass of the session's own project shows it, and the same
+/// fragment on that project's route is. What another person's route offers is held nowhere and written nowhere, until her own
+/// offer of the message meets its id: that leaves the record. The hand-ins
+/// themselves were `accepted` with no job. Fails for a release that asks the lineage rule for no route.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    for (route, id, waits) in [(8, "m1", vec![]), (7, "m0", vec!["m0"])] {
+        assert_eq!(
+            offer_on(&handler, route, json!([assistant(id, "say")])).await,
+            0
+        );
+        assert_eq!(held(&handler, route), [id]);
+        // The first pass gives the session its project ahead of the release, and no row of the queue stands yet.
+        let shown = shown_as("opencode", &[(id, "step, say"), ("u0", "ask")]);
+        pass(&handler, shown).await;
+        assert_eq!(queued(&dir), waits, "{id}");
+        assert_eq!(held(&handler, route), [""; 0], "{id}");
+    }
+
+    let (handler, store, dir, project) = {
+        drop((handler, dir, project));
+        bound(Arc::default(), "opencode", &[VAULT]).await
+    };
+    let [hers, his] = ["alice", "bob"].map(|name| {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(listed(&[VAULT]));
+        bound.principal = Some(name.to_owned());
+        bound
+    });
+    let her_queue = hers.reader().reader_key();
+    handler.bind_route(test_route(7), hers);
+    handler.bind_route(test_route(8), his);
+    pass(
+        &handler,
+        shown_as("opencode", &[("u0", "ask"), ("a3", "step, say")]),
+    )
+    .await;
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
+        0
+    );
+    let shown = [("u0", "ask"), ("a3", "step, say"), ("m0", "step, say")];
+    pass(&handler, shown_as("opencode", &shown)).await;
+    // Her pass shows it behind his offer, and his plugin offers it again.
+    offer_on(&handler, 8, json!([assistant("m0", "say")])).await;
+    assert_eq!(
+        (queued(&dir), held(&handler, 8)),
+        (Vec::<String>::new(), Vec::<String>::new())
+    );
+    offer_on(&handler, 7, json!([assistant("m0", "say")])).await;
+    let record = "SELECT group_concat(project||' '||message_id||' '||text||last_error) FROM memory_capture_jobs";
+    let record: String = store
+        .with_conn_for_test(|conn| conn.query_row(record, [], |row| row.get(0)))
+        .unwrap();
+    assert_eq!(record, format!("{her_queue} m0 refused_for_principal"));
+
+    // What her pass had shown ahead of his offer is hers.
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("a3", "say")])).await,
+        0
+    );
+    offer_on(&handler, 7, json!([assistant("a3", "say")])).await;
+    assert_eq!(live_rows(&dir, "a3"), 1);
+
+    // What a route that names nobody has shown is not shown to her, so his offer is refused for her still.
+    bind(&handler, 9, &project, "opencode", &[VAULT]);
+    let shown = [&shown[..], &[("m7", "step, say")]].concat();
+    source_capture_tests::pass_on(&handler, test_route(9), shown_as("opencode", &shown)).await;
+    offer_on(&handler, 8, json!([assistant("m7", "say")])).await;
+    pass(&handler, shown_as("opencode", &shown)).await;
+    offer_on(&handler, 7, json!([assistant("m7", "say")])).await;
+    assert_eq!(live_rows(&dir, "m7"), 0);
+
+    // What a route that names nobody holds is refused her and leaves no record, and its own pass shows a transient answer:
+    // that ends the refusal and writes nothing, so her offer is taken.
+    offer_on(&handler, 9, json!([assistant("m6", "say")])).await;
+    assert_eq!(held(&handler, 9), ["m6"]);
+    let later = [&shown[..], &[("m6", "step, say")]].concat();
+    pass(&handler, shown_as("opencode", &later)).await;
+    let ahead = queued(&dir);
+    offer_on(&handler, 7, json!([assistant("m6", "say")])).await;
+    assert_eq!(queued(&dir), ahead);
+    let answer = [
+        &shown[..],
+        &[("m5", "step, call vault"), ("m6", "step, say")],
+    ]
+    .concat();
+    source_capture_tests::pass_on(&handler, test_route(9), shown_as("opencode", &answer)).await;
+    settled(&handler).await;
+    assert_eq!((held(&handler, 9), queued(&dir)), (vec![], ahead));
+    offer_on(&handler, 7, json!([assistant("m6", "say")])).await;
+    assert_eq!(live_rows(&dir, "m6"), 1);
+
+    // What the store cannot be asked about is told, and what is beside it is taken.
+    let like_a_key = ["glpat-", "q8Zt3Kp1Lm9Xw2Vb7Ny4"].concat();
+    let typed = json!({ "id": "u8", "role": "user", "text": "her words" });
+    let messages = json!([assistant(&like_a_key, "say"), typed]);
+    let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages });
+    let failed = tool_body(handler.handle_memory_capture(test_route(7), &offer).await);
+    let taken = failed["accepted"].as_array().unwrap().len();
+    assert_eq!((&failed["state"], taken), (&json!("store_failed"), 1));
+    assert_eq!(live_rows(&dir, "u8"), 1);
+
+    // With no room for the id his offer is not taken, and what he typed beside it is refused as ever.
+    offer_on(&handler, 8, json!([assistant("m8", "say")])).await;
+    store.fill_unseen_refusals_for_test("");
+    let typed = json!({ "id": "u9", "role": "user", "text": "his words" });
+    for (messages, state) in [
+        (json!([assistant("m9", "say")]), "queue_full"),
+        (json!([assistant("m9", "say"), typed]), "project_mismatch"),
+    ] {
+        let offer =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages });
+        let full = handler.handle_memory_capture(test_route(8), &offer).await;
+        assert_eq!(tool_body(full), json!({ "state": state, "accepted": [] }));
+        assert_eq!(live_rows(&dir, "m9"), 0);
+    }
+
+    // An erase of the project takes what is kept for its queues, and no other.
+    let kept = store.count_unseen_refusals_for_test();
+    erase_the_project(&handler, &project).await;
+    assert_eq!(store.count_unseen_refusals_for_test(), kept - 1);
+}
+
+/// Bob goes on in alice's session, and his plugin offers the model's answer to him: his answer has no job, nothing of it is
+/// held, and nothing is written. His route closes, and alice goes on. Her plugin offers the message and a later one, and her
+/// pass shows both: the later one is captured, and his leaves one record, under a list of his, in a session that has withheld
+/// something, and with neither. So it is of what he typed, whether his list could have had his route hold it or not. What a
+/// route that names nobody offers is held, since a pass is open to it and her queue is not: that pass leaves the record, and
+/// what the route held to its end is refused as his is. Fails for a record that is written at his
+/// offer, for an offer of hers that is taken, and for a question that goes by what the process serves.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_the_model_answered_another_person_is_not_captured_once_the_first_goes_on() {
+    let typed = format!("{}:0", sha256_hex(b"typed"));
+    let (bob, asks) = (Some("bob"), &[VAULT, "question"][..]);
+    for (his_list, hers, his) in [
+        (asks, &[][..], bob),
+        (&[], &[VAULT], bob),
+        (&[], &[], bob),
+        (asks, &[], None),
+    ] {
+        let (handler, store, _dir, project) = bound(Arc::default(), "pi", &[]).await;
+        let bind = |route: u16, tools: &[&str], person: Option<&str>| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(listed(tools));
+            bound.principal = person.map(str::to_owned);
+            handler.bind_route(test_route(route), bound);
+        };
+        let rows = |of: &str| -> Vec<String> {
+            let rows = format!("SELECT {of} FROM memory_capture_jobs ORDER BY rowid");
+            store
+                .with_conn_for_test(|conn| {
+                    conn.prepare(&rows)?
+                        .query_map([], |row| row.get(0))?
+                        .collect()
+                })
+                .unwrap()
+        };
+        let turn = [
+            ("u1", "ask"),
+            ("a1", "call vault"),
+            ("r1", "result vault"),
+            ("a2", "say"),
+            ("u2", "ask"),
+        ];
+        bind(7, hers, Some("alice"));
+        pass(&handler, shown_as("pi", &turn)).await;
+        bind(7, &[], Some("alice"));
+        pass(&handler, shown_as("pi", &turn)).await;
+        offer_on(
+            &handler,
+            7,
+            json!([{ "id": "u2", "role": "user", "text": "ask" }]),
+        )
+        .await;
+        bind(8, his_list, his);
+        for text in ["say", "other words"] {
+            assert_eq!(
+                offer_on(&handler, 8, json!([assistant("m5", text)])).await,
+                0
+            );
+        }
+        // A pass is open to a route that names nobody, so what it offers waits for one.
+        let waits: &[&str] = if his.is_none() { &["m5"] } else { &[] };
+        assert_eq!(held(&handler, 8), waits);
+        let of_his = |id: &str| {
+            let mut rows = rows("message_id||' '||text||coalesce(last_error,'')");
+            rows.retain(|row| row.starts_with(id));
+            rows
+        };
+        assert_eq!(of_his("m5"), [""; 0]);
+        let typed_as = |text: &str| json!({ "id": typed, "role": "user", "text": text });
+        let his = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed_as("his words")] });
+        handler.handle_memory_capture(test_route(8), &his).await;
+        if !waits.is_empty() {
+            let shown = [&turn[..], &[("m5", "say")]].concat();
+            source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &shown)).await;
+            settled(&handler).await;
+            assert_eq!(of_his("m5"), ["m5 refused_for_principal"]);
+        }
+        handler.unbind_route(test_route(8));
+        offer_on(&handler, 7, json!([typed_as("her own words")])).await;
+        let later = [&turn[..], &[("m5", "say"), ("u3", "ask"), ("m6", "say")]].concat();
+        let offers = json!([assistant("m5", "say"), assistant("m6", "say")]);
+        offer_on(&handler, 7, offers.clone()).await;
+        pass(&handler, shown_as("pi", &later)).await;
+        offer_on(&handler, 7, offers).await;
+        settled(&handler).await;
+        let case = format!(
+            "{his_list:?}, {hers:?}: {:?}",
+            rows("message_id||' '||text")
+        );
+        assert_eq!(of_his("m5"), ["m5 refused_for_principal"], "{case}");
+        assert_eq!(
+            of_his(&typed),
+            [format!("{typed} refused_for_principal")],
+            "{case}"
+        );
+        assert_eq!(of_his("m6"), ["m6 say"], "{case}");
+    }
+}
+
+/// What he offers is the answer to a transient result of her pass: her pass shows it so, and nothing of it is ever written.
+/// Fails for a record that is written with no enqueue of hers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_her_pass_shows_transient_leaves_nothing_of_another_persons_offer() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[]).await;
+    for (route, tools, person) in [(7, &[VAULT][..], "alice"), (8, &[], "bob")] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(tools));
+        bound.principal = Some(person.to_owned());
+        handler.bind_route(test_route(route), bound);
+    }
+    let turn = [
+        ("u1", "ask"),
+        ("a1", "call vault"),
+        ("r1", "result vault"),
+        ("a2", "say"),
+        ("u2", "ask"),
+    ];
+    pass(&handler, shown_as("pi", &turn[..1])).await;
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("a2", "say")])).await,
+        0
+    );
+    pass(&handler, shown_as("pi", &turn)).await;
+    assert_eq!(
+        offer_on(&handler, 7, json!([assistant("a2", "say")])).await,
+        0
+    );
+    assert!(!queued(&dir).contains(&"a2".to_owned()));
+}
+
+/// Her deletion answers the same whether or not messages of another person were refused in her session, a typed one and one of
+/// the model, and takes their records too. Fails for a count that holds them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn her_deletion_tells_nothing_of_what_was_refused_for_her() {
+    let mut answers = Vec::new();
+    for is_refused in [false, true] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[]).await;
+        let bind = |route: u16, person: &str| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(listed(&[]));
+            bound.principal = Some(person.to_owned());
+            handler.bind_route(test_route(route), bound);
+        };
+        bind(7, "alice");
+        pass(&handler, shown_as("pi", &[("u1", "ask")])).await;
+        bind(8, "bob");
+        if is_refused {
+            let typed = |id: &str| json!({ "id": id, "role": "user", "text": "his words" });
+            let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed("m5"), typed("his")] });
+            handler.handle_memory_capture(test_route(8), &offer).await;
+            let one_of_the_model =
+                "UPDATE memory_capture_jobs SET role='assistant' WHERE message_id='m5'";
+            store.execute_tag_sql_for_test(one_of_the_model).unwrap();
+        }
+        assert_eq!(
+            queued(&dir)
+                .iter()
+                .filter(|id| ["m5", "his"].contains(&&***id))
+                .count(),
+            2 * usize::from(is_refused)
+        );
+        let delete = json!({ "method": "session.delete", "session_id": SESSION });
+        let deleted = handler
+            .core
+            .handle_session_delete_value(test_route(7), &delete)
+            .await;
+        answers.push(tool_body(deleted));
+        assert!(!queued(&dir).iter().any(|id| ["m5", "his"].contains(&&**id)));
+    }
+    assert_eq!(answers[0], answers[1]);
+}
+
+/// How many messages wait or were read under the ids that are `like` this.
+fn live_rows(dir: &tempfile::TempDir, like: &str) -> i64 {
+    let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
+    let live =
+        "SELECT count(*) FROM memory_capture_jobs WHERE message_id LIKE ?1 AND last_error IS NULL";
+    store.query_row(live, [like], |row| row.get(0)).unwrap()
+}
+
+/// What another project's route holds is refused at its release also where the session's project stands in this process alone:
+/// its pass was accepted and the store holds nothing of it. Fails for a release that asks the store's rows alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_beside_a_proof_of_this_process_alone_is_not_stored_at_its_release() {
+    // The control: with that proof gone too, the fragment is queued.
+    for is_held in [true, false] {
+        release_beside_a_proof(is_held).await;
+    }
+}
+
+async fn release_beside_a_proof(is_held: bool) {
+    let (mut handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let is_silent = super::capture_consent_tests::holds_the_file(&mut handler);
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind(&handler, 8, &other, "opencode", &[VAULT]);
+    let offered = offer_on(&handler, 8, json!([assistant("m1", "say")]));
+    assert_eq!(offered.await, 0);
+    is_silent.store(true, Ordering::SeqCst);
+    let shown = shown_as("opencode", &[("m1", "step, say"), ("u0", "ask")]);
+    pass(&handler, shown).await;
+    settled(&handler).await;
+    assert_eq!(
+        held(&handler, 8),
+        ["m1"],
+        "nobody answers for the user's word"
+    );
+    let gone = "DELETE FROM transform_session_roots; DELETE FROM cache_state";
+    store.execute_tag_sql_for_test(gone).unwrap();
+    is_silent.store(false, Ordering::SeqCst);
+    if !is_held {
+        handler.transform_session_roots.lock().unwrap().clear();
+    }
+    let passing = handler.facade_binding(test_route(7)).unwrap();
+    handler.queue_shown_fragments(&passing, None);
+    settled(&handler).await;
+    let waits = if is_held { vec![] } else { vec!["m1"] };
+    assert_eq!(queued(&dir), waits);
+    assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// Where the session's lineage cannot be read as a held answer is released, a no still ends it, and behind a yes it waits for
+/// a pass that can. Fails for a release that waits whatever the user has said.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_no_ends_what_is_held_where_the_lineage_cannot_be_read() {
+    for is_yes in [true, false] {
+        let (mut handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        let is_silent = super::capture_consent_tests::holds_the_file(&mut handler);
+        let offered = offer(&handler, json!([assistant("m1", "say")]));
+        assert_eq!(offered.await, 0);
+        is_silent.store(true, Ordering::SeqCst);
+        let shown = shown_as("opencode", &[("m1", "step, say"), ("u0", "ask")]);
+        pass(&handler, shown).await;
+        settled(&handler).await;
+        assert_eq!(held(&handler, 7), ["m1"]);
+        is_silent.store(false, Ordering::SeqCst);
+        if !is_yes {
+            handler.capture_yeses.store(0, Ordering::SeqCst);
+        }
+        let passing = handler.facade_binding(test_route(7)).unwrap();
+        let rename = |from: &str, to: &str| {
+            let rename = format!("ALTER TABLE {from} RENAME TO {to}");
+            store.execute_tag_sql_for_test(&rename).unwrap();
+        };
+        rename("transform_session_roots", "unread");
+        handler.queue_shown_fragments(&passing, None);
+        settled(&handler).await;
+        rename("unread", "transform_session_roots");
+        assert_eq!(held(&handler, 7).len(), usize::from(is_yes));
+        handler.queue_shown_fragments(&passing, None);
+        settled(&handler).await;
+        assert_eq!(queued(&dir).len(), usize::from(is_yes));
+    }
 }
 
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
@@ -3474,7 +3864,8 @@ async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
     assert_eq!(of_a_mark, waits, "{logged}");
 }
 
-/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
+/// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. The session
+/// has moved from the one to the other. A held
 /// fragment goes by the last restore of its own project. Where that project was archived and restored behind the message,
 /// a pass on the other project's route queues nothing; where the project of the pass was, and the fragment's own never,
 /// the fragment is queued, and no hold keeps it. Rejects a pass that takes the last restore of its own route for all that
@@ -3489,6 +3880,14 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
         let other = dir.path().join("other");
         std::fs::create_dir(&other).unwrap();
         bind(&handler, 8, &other, "opencode", &[VAULT]);
+        for root in [&project, &other] {
+            let row = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',{});",
+                canonical_root(root).display(),
+                now_ms()
+            );
+            store.execute_tag_sql_for_test(&row).unwrap();
+        }
         let mut said = assistant("m0", "say");
         said["created_at_ms"] = json!(now_ms());
         assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);

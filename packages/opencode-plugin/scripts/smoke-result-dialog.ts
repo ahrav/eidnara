@@ -364,7 +364,7 @@ for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
 const PERSON = "Name: alice (from /home/a/.config/eidnara/eidnara.jsonc, read at noon)";
 const READS_AS = memoryReadsAs("bob");
 const REFUSED =
-    "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
+    "Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, start a new session and type it again there.";
 const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],

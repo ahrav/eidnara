@@ -1672,14 +1672,25 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(refused, mismatch, "{case}");
 
         let offered = rig.offer_all(first, &session).await;
-        let jobs: Vec<String> = (session.iter())
-            .map(|(id, ..)| rig.stored(first, id, "job_id"))
-            .collect();
+        // The answer names the job that each would have, and none of the two is a row that she could find.
+        let jobs = memory_store::memory_capture::job_ids_for_test(
+            &rig.reader(first).reader_key(),
+            "pi",
+            first.1,
+            &session,
+        );
         assert_eq!(
             offered,
             json!({"state": "accepted", "jobs": jobs}),
             "{case}"
         );
+        let has_its_row = |((id, ..), job): (&(&str, &str, &str), &String)| {
+            *job == rig.stored::<String>(first, id, "job_id")
+        };
+        let has_its_row: Vec<_> = session.iter().zip(&jobs).map(has_its_row).collect();
+        assert_eq!(has_its_row, [true, false, false, true], "{case}");
+        let rows = rig.queue_rows();
+        assert!(!rows.concat().contains("Juniper"), "{case}: {rows:?}");
         let work = rig.next(first).await;
         assert_eq!(work["state"], "work", "{case}: {work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -1706,6 +1717,423 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
             assert_eq!(block.contains(PNPM), is_served, "{case}: {reader:?}");
             assert!(!block.contains("Juniper"), "{case}: {reader:?}: {block}");
         }
+    }
+}
+
+impl Rig {
+    /// Opens `route` at `root` in the place of the rig's project.
+    fn open_at(&self, route: Route, root: &Path) {
+        let binding = binding_at(root, route, capture_config());
+        self.handler.bind_route(test_route(route.0), binding);
+    }
+
+    fn beside_the_project(&self) -> PathBuf {
+        let other = self.project.with_file_name("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        other
+    }
+
+    /// The answers of `session.status`, a note, a pass and `session.delete`, where each is refused.
+    async fn refusals(&self, (channel, session, _): Route) -> Vec<String> {
+        let call = |method: &str| json!({"method": method, "session_id": session});
+        let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
+        pass["session_id"] = json!(session);
+        let status = answer_on(&self.handler, channel, call("session.status")).await;
+        let note = json!({"name": "eidnara_note", "arguments": note_write()});
+        let note = answer_on(&self.handler, channel, note).await;
+        let passed = (self.handler)
+            .handle_transform_for_test(test_route(channel), pass)
+            .await;
+        let (code, message) = error_frame(passed);
+        let deleted = answer_on(&self.handler, channel, call("session.delete")).await;
+        vec![status, note, format!("{code}: {message}"), deleted]
+    }
+
+    /// Each row of capture's queue: whose it is, its message, its text and its error.
+    fn queue_rows(&self) -> Vec<String> {
+        let rows = "SELECT project||' '||message_id||' '||text||' '||coalesce(last_error,'') FROM memory_capture_jobs ORDER BY rowid";
+        let read = |conn: &storage::GuardedConn<'_>| {
+            conn.prepare(rows)?
+                .query_map([], |row| row.get(0))?
+                .collect()
+        };
+        self.store.with_conn_for_test(read).unwrap()
+    }
+
+    /// Takes the lineage that capture gave: the queue's rows are then as an earlier build leaves them.
+    fn forget_lineage(&self) {
+        let rows = "DELETE FROM transform_session_roots";
+        self.store.execute_tag_sql_for_test(rows).unwrap();
+    }
+
+    /// A row of [`Self::queue_rows`] in the queue of `route`.
+    fn row(&self, route: Route, rest: &str) -> String {
+        format!("{} {rest}", self.reader(route).reader_key())
+    }
+}
+
+/// Behind her pass and nothing in the queue: what she types is taken, also on a route that is bound by a link's spelling of
+/// the root. What is typed at another project under her session's id is refused with nothing stored and no record, and what
+/// another person of the project types is refused and leaves a record in her queue. Fails for a question by the rows of the
+/// queue alone, by which both are taken; for one that compares the root's spellings; and for a record at every refusal.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_hand_in_goes_by_the_pass_that_made_the_session() {
+    let rig = Rig::new().await;
+    rig.block(ALICE).await;
+    let elsewhere = (41, ALICE.1, ALICE.2);
+    rig.open_at(elsewhere, &rig.beside_the_project());
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    assert_eq!(rig.offer(elsewhere, "theirs", PNPM).await, mismatch);
+    assert_eq!(rig.queue_rows(), [""; 0]);
+
+    let bob = (42, ALICE.1, BOB.2);
+    rig.open(bob);
+    assert_eq!(rig.offer(bob, "his", PNPM).await, mismatch);
+    let record = rig.row(ALICE, "his  refused_for_principal");
+    assert_eq!(rig.queue_rows(), std::slice::from_ref(&record));
+
+    let link = rig.project.with_file_name("link");
+    std::os::unix::fs::symlink(&rig.project, &link).unwrap();
+    let spelled = (43, ALICE.1, ALICE.2);
+    rig.open_at(spelled, &link);
+    assert_eq!(rig.offer(spelled, "hers", RULE).await["state"], "accepted");
+    let hers = rig.row(ALICE, &format!("hers {RULE} "));
+    assert_eq!(rig.queue_rows(), [record, hers]);
+}
+
+/// A session that nobody's pass made is that of the route that typed first, also where the harness goes ahead of the answer.
+/// Another project's status, note, pass and delete of the id are refused, and another person's; the first's own note and pass
+/// are served.
+/// Capture makes no stored state. Fails for lineage that no reader asks, for a stored state of capture's own making, and
+/// for a lineage question that stands ahead of the work which outlives its request.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_was_typed_first_gives_the_session_its_owner_ahead_of_any_pass() {
+    for is_dropped in [false, true] {
+        let rig = Rig::new().await;
+        if is_dropped {
+            let gate = rig.handler.capture_commit_gate.lock().unwrap();
+            let mut call = Box::pin(rig.offer(ALICE, "m1", RULE));
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(call.as_mut().poll(&mut context).is_pending());
+            drop((call, gate));
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while rig.queue_rows().is_empty() {
+                assert!(Instant::now() < deadline, "the hand-in was never stored");
+                tokio::task::yield_now().await;
+            }
+        }
+        // Offered again, the message that was stored is a replay.
+        assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+        let hers = [rig.row(ALICE, &format!("m1 {RULE} "))];
+        assert_eq!(rig.queue_rows(), hers, "{is_dropped}");
+        assert_eq!(rig.store.load(ALICE.1).unwrap().row_version, None);
+
+        let elsewhere = (41, ALICE.1, ALICE.2);
+        rig.open_at(elsewhere, &rig.beside_the_project());
+        let bob = (42, ALICE.1, BOB.2);
+        rig.open(bob);
+        let refused = [ANOTHER_ROOTS_SESSION; 4];
+        for other in [elsewhere, bob] {
+            assert_eq!(rig.refusals(other).await, refused, "{other:?}");
+        }
+        let note = json!({"name": "eidnara_note", "arguments": note_write()});
+        let noted = answer_on(&rig.handler, ALICE.0, note).await;
+        assert!(noted.contains("Saved session note"), "{noted}");
+        assert_eq!(rig.queue_rows(), hers, "{is_dropped}");
+        assert_eq!(rig.store.load(ALICE.1).unwrap().row_version, None);
+        let served = serve(&rig.handler, ALICE.0, ALICE.1).await;
+        assert_eq!(served["committed"], true, "{served}");
+        for other in [elsewhere, bob] {
+            assert_eq!(rig.refusals(other).await, refused, "{other:?}");
+        }
+    }
+}
+
+/// Her session goes on under his name and then under hers again, with her messages in the queue and with her mark alone, as
+/// where a prune took them. What was typed under his name is refused then and stores nothing once her name is back, and what
+/// is typed behind it is captured. Fails for a refusal ahead of the record, by which his line becomes a memory of hers.
+#[tokio::test]
+async fn what_was_typed_under_his_name_is_not_captured_where_her_mark_alone_holds_the_session() {
+    for has_rows in [true, false] {
+        let rig = Rig::new().await;
+        assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+        if !has_rows {
+            let pruned = "DELETE FROM memory_capture_jobs";
+            rig.store.execute_tag_sql_for_test(pruned).unwrap();
+        }
+        let bob = (42, ALICE.1, BOB.2);
+        rig.open(bob);
+        let mismatch = json!({"state": "project_mismatch", "accepted": []});
+        let typed = [("m2", "user", PNPM), ("m3", "assistant", ASSISTANT_NOTE)];
+        assert_eq!(rig.offer_all(bob, &typed).await, mismatch, "{has_rows}");
+        let again = [typed[0], typed[1], ("m4", "user", THURSDAY)];
+        let taken = rig.offer_all(ALICE, &again).await;
+        assert_eq!(taken["jobs"].as_array().unwrap().len(), 3, "{taken}");
+        let hers = has_rows.then(|| format!("m1 {RULE} "));
+        let refused = ["m2", "m3"].map(|id| format!("{id}  refused_for_principal"));
+        let rows = hers.into_iter().chain(refused);
+        let rows = rows.chain([format!("m4 {THURSDAY} ")]);
+        let rows: Vec<_> = rows.map(|rest| rig.row(ALICE, &rest)).collect();
+        assert_eq!(rig.queue_rows(), rows, "{has_rows}");
+    }
+}
+
+/// Her session has moved to another folder, and somebody types there under another name and is refused. The words stand in
+/// the session's file, so she offers them with her own once she goes on, in the one folder or the other: they are queued
+/// nowhere, and hers is, also in the new folder beside the record that the old one holds. Fails for a record in the folder
+/// of the refusal alone, by which his words are queued as hers in the other, and for a record of another folder that keeps
+/// her own words out.
+#[tokio::test]
+async fn what_was_typed_under_his_name_in_the_moved_folder_is_captured_in_neither() {
+    for goes_on_in_the_new_one in [false, true] {
+        let rig = Rig::new().await;
+        rig.block(ALICE).await;
+        let moved = rig.beside_the_project();
+        let bob = (41, ALICE.1, BOB.2);
+        rig.open_at(bob, &moved);
+        let refused = rig.offer(bob, "his", PNPM).await;
+        assert_eq!(refused["state"], "project_mismatch", "{refused}");
+        let hers = if goes_on_in_the_new_one {
+            let there = (42, ALICE.1, ALICE.2);
+            rig.open_at(there, &moved);
+            there
+        } else {
+            ALICE
+        };
+        let served = serve(&rig.handler, hers.0, hers.1).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        let typed = [("his", "user", PNPM), ("hers", "user", RULE)];
+        let taken = rig.offer_all(hers, &typed).await;
+        assert_eq!(
+            taken["state"], "accepted",
+            "{goes_on_in_the_new_one}: {taken}"
+        );
+        let rows = rig.queue_rows().into_iter();
+        let with_text: Vec<_> = rows
+            .filter(|row| !row.contains("refused_for_principal"))
+            .collect();
+        let folder = if goes_on_in_the_new_one {
+            &moved
+        } else {
+            &rig.project
+        };
+        let queue = kernel_routes::ProjectBinding::new(folder)
+            .read_by(hers.2)
+            .reader_key();
+        assert_eq!(with_text, [format!("{queue} hers {RULE} ")]);
+    }
+}
+
+/// What a person types while a pass of another route runs its first transform under the same id, behind the pass's lineage
+/// question: the session is that person's. The pass is refused with nothing stored, and so is the next one, and the
+/// owner's is served; beside the owner's own pass the message costs it nothing. Fails for a commit that
+/// goes by the version of the session's stored row alone: both routes are then served the one conversation.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owner() {
+    // The hook stands under the session's name for the whole process.
+    for (session, passes) in [
+        ("typed-beside-another-project", "another project"),
+        ("typed-beside-another-person", "another person"),
+        ("typed-beside-her-own-pass", "her own"),
+    ] {
+        let rig = Rig::new().await;
+        let hers = (41, session, ALICE.2);
+        rig.open(hers);
+        let passing = match passes {
+            "another person" => (42, session, BOB.2),
+            _ => (42, session, ALICE.2),
+        };
+        match passes {
+            "another project" => rig.open_at(passing, &rig.beside_the_project()),
+            _ => rig.open(passing),
+        }
+        let (store, reader) = (Arc::clone(&rig.store), rig.reader(hers));
+        crate::transform::install_transform_attempt_hook(
+            &format!("fold_authority:{session}"),
+            move || {
+                let route = store
+                    .capture_route(session, route_lineage(&reader, None).unwrap(), || false)
+                    .unwrap();
+                let source = CaptureSource {
+                    project: &reader.reader_key(),
+                    harness: "pi",
+                    session_id: session,
+                    message_id: "m1",
+                    role: "user",
+                    text: RULE,
+                };
+                let beside = Default::default();
+                let typed = store.enqueue_memory_capture_fragment(
+                    source,
+                    beside,
+                    None,
+                    Some(&route),
+                    now_ms(),
+                );
+                assert!(matches!(typed.unwrap(), CaptureEnqueue::Accepted { .. }));
+            },
+        );
+        let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
+        pass["session_id"] = json!(session);
+        let first = (rig.handler)
+            .handle_transform_for_test(test_route(passing.0), pass)
+            .await;
+        if passes == "her own" {
+            assert_eq!(tool_body(first)["committed"], true);
+        } else {
+            let (code, message) = error_frame(first);
+            assert_eq!(format!("{code}: {message}"), ANOTHER_ROOTS_SESSION);
+            assert_eq!(rig.store.load(session).unwrap().row_version, None);
+            assert_eq!(rig.refusals(passing).await, [ANOTHER_ROOTS_SESSION; 4]);
+        }
+        let served = serve(&rig.handler, hers.0, session).await;
+        assert_eq!(served["status"], "ok", "{passes}: {served}");
+        assert_eq!(rig.queue_rows(), [rig.row(hers, &format!("m1 {RULE} "))]);
+    }
+}
+
+/// Another route's first to-do list or note lands behind a pass's lineage question: the session is the other's. It stands ahead
+/// of the pass's first read of the session, which finds that row, or behind it, where the pass's commit meets the row. The
+/// pass is asked about again in both and refused. Nothing of it is stored, and the owner is served; a pass of her own beside
+/// her list commits. Fails for a pass that goes on from the row it finds at either place: the session then has two owners.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
+    // The hook stands under the session's name for the whole process.
+    for (session, passes, is_read) in [
+        ("overtaken-by-a-note", "another person, a note", true),
+        ("a-note-ahead-of-the-read", "another person, a note", false),
+        ("overtaken-by-another-project", "another project", true),
+        ("overtaken-by-another-person", "another person", true),
+        ("overtaken-by-her-own-list", "her own", true),
+        (
+            "another-project-ahead-of-the-read",
+            "another project",
+            false,
+        ),
+        ("another-person-ahead-of-the-read", "another person", false),
+        ("her-own-list-ahead-of-the-read", "her own", false),
+    ] {
+        let rig = Rig::new().await;
+        let hers = (41, session, ALICE.2);
+        rig.open(hers);
+        let person = if passes.starts_with("another person") {
+            BOB.2
+        } else {
+            ALICE.2
+        };
+        let passing = (42, session, person);
+        match passes {
+            "another project" => rig.open_at(passing, &rig.beside_the_project()),
+            _ => rig.open(passing),
+        }
+        let (store, reader) = (Arc::clone(&rig.store), rig.reader(hers));
+        let (is_a_note, root) = (passes.ends_with("a note"), rig.project.clone());
+        let owned = Arc::new(Mutex::new(None));
+        let (saw, stored) = (Arc::clone(&owned), Arc::clone(&rig.store));
+        let first_row = move || {
+            let root = root.to_str().unwrap();
+            let note = memory_store::NoteInput {
+                project_path: root,
+                route_project_root: Some(root),
+                session_id: session,
+                content: RULE,
+                surface_condition: None,
+                anchor_block_id: None,
+                now_ms: now_ms(),
+            };
+            // The tool refuses a note while a pass of another route runs, so this is one whose question stood ahead of it.
+            if is_a_note {
+                let noted = store.with_facade_command(
+                    root,
+                    root,
+                    "notes",
+                    session,
+                    "eidnara_note",
+                    "write",
+                    None,
+                    |tx| {
+                        tx.insert_note_once(note, true, route_lineage(&reader, None))
+                            .map(|_| b"{}".to_vec())
+                    },
+                );
+                noted.unwrap();
+            } else {
+                let route = route_lineage(&reader, None);
+                let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", route);
+                set.unwrap();
+            }
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
+        };
+        if is_read {
+            let behind_the_read = format!("fold_authority:{session}");
+            crate::transform::install_transform_attempt_hook(&behind_the_read, first_row);
+        } else {
+            let ahead_of_it = format!("transform_run:{session}");
+            let mut hooks = rig.handler.step_hooks.lock().unwrap();
+            hooks.insert(ahead_of_it, Box::new(first_row));
+        }
+        let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
+        pass["session_id"] = json!(session);
+        let first = (rig.handler)
+            .handle_transform_for_test(test_route(passing.0), pass)
+            .await;
+        if passes == "her own" {
+            assert_eq!(tool_body(first)["committed"], true);
+        } else {
+            let (code, message) = error_frame(first);
+            let refused = format!("{code}: {message}");
+            assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{session}");
+            let owned = owned.lock().unwrap().take();
+            assert_eq!(Some(rows_of_each_table(&rig.store)), owned, "{session}");
+            let refusals = rig.refusals(passing).await;
+            assert_eq!(refusals, [ANOTHER_ROOTS_SESSION; 4], "{session}");
+        }
+        let served = serve(&rig.handler, hers.0, session).await;
+        assert_eq!(served["status"], "ok", "{passes}: {served}");
+    }
+}
+
+/// A session in which she alone has typed is proven on the root as one with her pass is. So a route of the root that names
+/// nobody, which no mark refuses, deletes it whole with what waits of hers, and so does her own route once the directory has
+/// moved and left a link. Fails for a deletion that takes such a proof for one with nothing stored behind it: it leaves her
+/// message and takes the session's owner, and refuses her where the directory moved.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_session_that_was_only_typed_in_is_deleted_whole_on_its_own_root() {
+    for has_moved in [false, true] {
+        let rig = Rig::new().await;
+        assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+        let deleting = (41, ALICE.1, if has_moved { ALICE.2 } else { None });
+        let project = rig.reader((0, ALICE.1, None)).reader_key();
+        let her_term = rig.reader(ALICE).principal_term().unwrap().to_owned();
+        if has_moved {
+            let moved = rig.project.with_file_name("moved");
+            std::fs::rename(&rig.project, &moved).unwrap();
+            std::os::unix::fs::symlink(&moved, &rig.project).unwrap();
+            rig.open_at(deleting, &moved);
+        } else {
+            rig.open(deleting);
+        }
+        let delete = json!({"method": "session.delete", "session_id": ALICE.1});
+        let deleted = answer_on(&rig.handler, deleting.0, delete).await;
+        assert!(deleted.contains("\"ok\":true"), "{has_moved}: {deleted}");
+        // A mark for her and for nobody in each folder of the session, and for nobody alone where nobody's route deletes it.
+        let mut folders = vec![project];
+        if has_moved {
+            let moved = rig.project.with_file_name("moved");
+            folders.push(kernel_routes::ProjectBinding::new(&moved).reader_key());
+        }
+        let hers = has_moved.then_some(format!(":{her_term}"));
+        let people: Vec<_> = [String::new()].into_iter().chain(hers).collect();
+        let marks = folders.iter().flat_map(|folder| {
+            (people.iter()).map(move |person| format!("{folder}{person}   dropped_by_user"))
+        });
+        let (mut marks, mut rows) = (marks.collect::<Vec<_>>(), rig.queue_rows());
+        marks.sort();
+        rows.sort();
+        assert_eq!(rows, marks, "{has_moved}");
+        assert!(!rig.store.knows_session(ALICE.1).unwrap(), "{has_moved}");
     }
 }
 
@@ -1776,6 +2204,7 @@ async fn a_refused_session_says_so_from_its_first_status() {
         bind(&restarted, true);
         let mut before = whole_status(&rig.handler, resumed, false).await;
         assert_eq!(rig.offer(kept, "m1", RULE).await["state"], "accepted");
+        rig.forget_lineage();
         let mut behind = whole_status(&rig.handler, resumed, false).await;
         let told = behind.as_object_mut().unwrap().remove("capture");
         assert_eq!(told, Some(json!("refused")), "{resumed:?}");
@@ -1843,6 +2272,7 @@ async fn a_session_that_shares_its_id_with_another_projects_is_not_called_refuse
     // Fails where the status asks for any row of another project, and not by the queue's own rule.
     let rig = Rig::new().await;
     assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    rig.forget_lineage();
     let elsewhere = rig._dir.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     let other = (41, NOBODY.1, None);
@@ -2066,8 +2496,8 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
     let full = json!({"state": "queue_full", "accepted": []});
     assert_eq!(rig.offer(ALICE_LATER, "m1", PNPM).await, full);
     let both = [("typed", "user", PNPM), ("new", "user", PNPM)];
-    let record: String = rig.stored(ALICE, "typed", "job_id");
-    let full = json!({"state": "queue_full", "accepted": [record]});
+    let named = memory_store::memory_capture::job_ids_for_test(&project, "pi", ALICE.1, &both[..1]);
+    let full = json!({"state": "queue_full", "accepted": named});
     assert_eq!(rig.offer_all(ALICE, &both).await, full);
     for other in [BOB, NOBODY] {
         let taken = rig.offer(other, "m1", PNPM).await;
@@ -2077,7 +2507,8 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
 
 /// With no route of its queue, a source that no model has read expires, though another queue's enqueue brings the prune.
 /// One with a frozen plan stays, and no other queue's claim publishes it. A claim of its own queue does, once a route
-/// of it opens, and the deletion of its session on a route of that queue removes one that stands. The session had no pass,
+/// of it opens, and the deletion of its session on a route of that queue removes one that stands. An earlier build queued the
+/// session's messages and gave it no lineage,
 /// so a deletion on a route that names nobody takes the row that names nobody and leaves hers. Fails for a deletion that
 /// takes each person's rows of the project.
 #[tokio::test]
@@ -2092,6 +2523,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     for (id, text) in [("m1", RULE), ("m2", PNPM)] {
         assert_eq!(rig.offer(ALICE, id, text).await["state"], "accepted");
     }
+    rig.forget_lineage();
     for (channel, ..) in [ALICE, ALICE_LATER, ALICE_LAST] {
         rig.handler.unbind_route(test_route(channel));
     }
@@ -2484,7 +2916,7 @@ async fn a_named_status_counts_the_parts_that_wait_beside_older_sources_that_do_
         };
         let beside = BesideFragment::of(&long, range);
         let at_ms = begun_ms + 10 + part;
-        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, None, at_ms);
+        let taken = (rig.store).enqueue_memory_capture_fragment(source, beside, None, None, at_ms);
         assert!(matches!(taken.unwrap(), CaptureEnqueue::Accepted { .. }));
     }
     let told = json!({"count": 2, "oldest_at_ms": begun_ms + 10});
