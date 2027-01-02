@@ -60,9 +60,9 @@ afterAll(() => {
 // whatever an instance of another test file left registered. Nor does a file with a list that cannot be read, which an
 // instance holds to for the life of its process, count for the next test.
 const { _resetAddressesForTesting, watchAddresses } = await import("./src/shared/provider-address");
-const { configureUnreadList } = await import("./src/hooks/context/module-transport");
+const { _resetUnreadListForTesting } = await import("./src/hooks/context/module-transport");
 beforeEach(() => {
-    configureUnreadList(undefined, () => undefined);
+    _resetUnreadListForTesting();
     _resetAddressesForTesting();
     watchAddresses("a test", { current: () => ({}) });
 });

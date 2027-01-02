@@ -314,7 +314,7 @@ export function createStartRefusalAnnouncer(
         /** `line` is the loader's on the user's list of transient tools, and `theirs` the daemon's file, where its status names one. */
         otherUserFile: (line: string, theirs: string | undefined) => {
             const notice = `Eidnara is off in this process: your list of transient tools cannot be read, and the daemon goes by another file, so nothing of this session is handed to it. Repair your file, then restart ${harness === "pi" ? "Pi" : "OpenCode"}.`;
-            const [fault] = line.split(", so retention.transient_tools");
+            const fault = line.slice(0, line.lastIndexOf(", so retention.transient_tools"));
             const files = `Your file: ${fault}. The daemon's: ${theirs === undefined ? "its status does not name it" : shownFilePath(theirs)}.`;
             once("other user file", `${notice} ${files}`, true, notice);
         },

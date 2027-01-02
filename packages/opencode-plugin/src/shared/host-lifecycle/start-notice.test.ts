@@ -654,9 +654,19 @@ describe("managed start notice", () => {
             expect(logged).not.toContain("/");
             expect(isWithoutDaemon).toBe(true);
         }
+        // A directory can hold the words that the line has behind its cause.
+        const odd = line.replace("/own/", "/own, so retention.transient_tools x/");
         const unnamed = createStartRefusalAnnouncer(() => ({}), "pi");
-        unnamed.otherUserFile(line, undefined);
-        unnamed.listen((notice) => expect(notice).toEndWith("its status does not name it."));
+        const told: string[] = [];
+        unnamed.otherUserFile(odd, undefined);
+        unnamed.listen((notice) => told.push(notice));
+        const fault = odd.slice(0, odd.lastIndexOf(", so retention.transient_tools"));
+        expect(fault).toEndWith("/retention is not an object");
+        expect(told).toEqual([
+            expect.stringContaining(
+                `Your file: ${fault}. The daemon's: its status does not name it.`,
+            ),
+        ]);
     });
 
     it("tells a damaged package behind the daemon of another install, though both have one reason", () => {

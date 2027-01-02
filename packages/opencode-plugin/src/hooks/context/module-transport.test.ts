@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
-import { otherUserConfig } from "../../shared/fold-authority-status";
+import { otherFile } from "../../shared/fold-authority-status";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import { anyRelease } from "../../shared/harness-closure-fit";
 import {
@@ -66,6 +66,7 @@ import { createEidnaraCommandHandler } from "./command-handler";
 import { createKernelTransport } from "./kernel-transport";
 import {
     __moduleTransportTest,
+    _resetUnreadListForTesting,
     answersLater,
     buildManagedStartupEnvelope,
     configureManagedDemandStart,
@@ -618,14 +619,18 @@ describe("the connection of one process", () => {
         mkdirSync(join(home, "eidnara"));
         writeFileSync(join(home, "eidnara", "eidnara.jsonc"), "{");
         // Another directory, whose file is a link to this one, and one with a file of its own.
-        for (const name of ["linked", "other"]) mkdirSync(join(home, name));
+        for (const name of ["linked", "other", "below/child", "below/eidnara"])
+            mkdirSync(join(home, name), { recursive: true });
+        writeFileSync(join(home, "below", "eidnara", "eidnara.jsonc"), "{}");
+        symlinkSync("below/child", join(home, "up"));
         symlinkSync("../eidnara/eidnara.jsonc", join(home, "linked", "eidnara.jsonc"));
         writeFileSync(join(home, "other", "eidnara.jsonc"), "{");
         const origXdg = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = home;
         const line = `${home}/eidnara/eidnara.jsonc: /retention is not an object, so `;
         const by = (path: string) => ({
-            summary: `fold authority native; user config ${path}; session s (last active never): 0`,
+            // As the daemon writes it, whose path can hold a blank.
+            summary: `fold authority native; user config encoded:${path.replaceAll(" ", "%20")}; session s (last active never): 0`,
         });
         const starting = new HostCallError("terminal", "the store opens", "store_unavailable");
         const unresolved = new HostCallError("terminal", "another root", "session_unresolved");
@@ -640,12 +645,27 @@ describe("the connection of one process", () => {
                     [by(`${home}/other/eidnara.jsonc`)],
                     ["status", `${home}/other/eidnara.jsonc`],
                 ],
+                // The system follows the link ahead of the `..`, so this is the file in `below`.
+                [
+                    line,
+                    [by(`${home}/up/../eidnara/eidnara.jsonc`)],
+                    ["status", `${home}/up/../eidnara/eidnara.jsonc`],
+                ],
                 [
                     line,
                     [by("/elsewhere/eidnara/eidnara.jsonc")],
                     ["status", "/elsewhere/eidnara/eidnara.jsonc"],
                 ],
-                [line, [by("none")], ["status", undefined]],
+                [
+                    line,
+                    [
+                        {
+                            summary:
+                                "fold authority native; user config none; session s (last active never): 0",
+                        },
+                    ],
+                    ["status", undefined],
+                ],
                 [line, [{ summary: "another form" }], ["status", undefined]],
                 [
                     line,
@@ -657,6 +677,7 @@ describe("the connection of one process", () => {
                     const seen: unknown[] = [];
                     const left = [...answers] as unknown[];
                     const closed: unknown[] = [];
+                    const sessions: string[] = [];
                     const { client } = servingClient({
                         request: async (
                             _route: unknown,
@@ -671,6 +692,10 @@ describe("the connection of one process", () => {
                             return answer;
                         },
                         closeRoute: async (route: unknown) => void closed.push(route),
+                        routeOpen: async (_target: unknown, { session }: { session: string }) => {
+                            sessions.push(session);
+                            return new RouteHandle(6 + sessions.length, 1);
+                        },
                     });
                     bring(asClient(client), asClient(client));
                     const { demandStart } = startCheck();
@@ -683,7 +708,11 @@ describe("the connection of one process", () => {
                         },
                     });
                     demandStart.reportOtherUserFile = reportOtherUserFile;
-                    configureUnreadList(unread, otherUserConfig);
+                    _resetUnreadListForTesting();
+                    process.env.XDG_CONFIG_HOME = home;
+                    configureUnreadList(unread, otherFile());
+                    // The file is the one that was read, wherever the variable leads by the time of a request.
+                    process.env.XDG_CONFIG_HOME = join(home, "other");
                     const opened = transport(demandStart);
                     const call = () =>
                         opened.call({
@@ -704,18 +733,49 @@ describe("the connection of one process", () => {
                         expect(answersLater(again)).toBe("failed");
                     }
                     expect(seen).toEqual([...outcome]);
-                    // Each question closes its own route, and each refusal the one of the session beside it.
+                    // Each question closes its own route, and the session's is asked for behind it alone.
                     const questions = outcome.filter((what) => what === "status").length;
-                    expect(closed).toHaveLength(goes ? Math.max(0, questions * 2 - 1) : 2);
+                    expect(closed).toHaveLength(questions);
+                    const asked = sessions.map((id) => id.replace(/:.*/, ""));
+                    const own = Array.from({ length: questions }, () => "eidnara-user-file");
+                    expect(asked).toEqual(goes ? [...own, "s"] : own);
                 });
             }
         } finally {
-            configureUnreadList(undefined, otherUserConfig);
+            _resetUnreadListForTesting();
             if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = origXdg;
             rmSync(link);
             rmSync(home, { recursive: true });
         }
+    });
+
+    // Rejects a transport that asks for new routes alone, by which a session of another instance goes on to the other file, and
+    // one that lets the hold go where a later load reads the list.
+    test("a route that stands from before the list could not be read is asked for anew, and the hold stays", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const seen: string[] = [];
+            const { client } = servingClient({
+                request: async (_route: unknown, { method }: { method: string }) => {
+                    seen.push(method);
+                    return { summary: "fold authority native; user config /theirs; session s" };
+                },
+            });
+            bring(asClient(client), asClient(client));
+            const opened = transport(startCheck().demandStart);
+            const call = (sessionId: string) =>
+                opened.call({
+                    sessionId,
+                    projectRoot: tmpdir(),
+                    method: "transform",
+                    body: { method: "transform" },
+                });
+            await call("s");
+            configureUnreadList("the loader's line", otherFile());
+            configureUnreadList(undefined, otherFile());
+            await expect(call("s")).rejects.toMatchObject({ code: "transient_tools_unread" });
+            expect(seen).toEqual(["transform", "session.status"]);
+        });
     });
 
     test("the client that both harnesses are given asks its transport for the session's person", () => {

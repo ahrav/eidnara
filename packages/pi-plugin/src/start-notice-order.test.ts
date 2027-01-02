@@ -486,16 +486,20 @@ describe("Pi start notice delivery order", () => {
             expect(principalSpy.mock.calls).toEqual([named, named]);
 
             // With the name taken out of the file, the next load of the extension, as at a reload, names nobody.
-            // It gives its transport the line on the list of transient tools, and so does a subagent.
-            writeFileSync(file, '{ "retention": { "transient_tools": "bash" } }');
+            writeFileSync(file, "{}");
             activeTest.clearPiEidnaraActive();
             await module.default(orderedPi().pi);
             expect(principalSpy.mock.calls).toEqual([named, named, [undefined]]);
+            // A load gives its transport the line on the list of transient tools, and so does a subagent.
+            writeFileSync(file, '{ "retention": { "transient_tools": "bash" } }');
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
             for (const start of handlers.get("session_start") ?? []) await start({}, {});
             const line = expect.stringContaining(
                 `${file}: /retention/transient_tools is not an array`,
             );
             expect(unreadListSpy.mock.calls.map(([given]) => given)).toEqual([
+                undefined,
                 undefined,
                 undefined,
                 line,
@@ -506,7 +510,7 @@ describe("Pi start notice delivery order", () => {
             unreadListSpy.mockRestore();
             cwd.mockRestore();
             moduleTransport.configurePrincipal(undefined);
-            moduleTransport.configureUnreadList(undefined, () => undefined);
+            moduleTransport._resetUnreadListForTesting();
         }
     });
 

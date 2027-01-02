@@ -34,7 +34,7 @@ import {
     configureUnreadList,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { otherUserConfig } from "@eidnara/opencode/shared/fold-authority-status";
+import { otherFile } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
 import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
@@ -75,7 +75,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 unreadTransientTools,
             } = loadPiConfig({ cwd: startRoot });
             configurePrincipal(person);
-            configureUnreadList(unreadTransientTools?.shown, otherUserConfig);
+            configureUnreadList(unreadTransientTools?.shown, otherFile());
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(

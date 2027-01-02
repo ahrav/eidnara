@@ -59,11 +59,7 @@ import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
-import {
-    otherUserConfig,
-    pluginFoldAuthority,
-    publishOnChange,
-} from "./shared/fold-authority-status";
+import { otherFile, pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
@@ -240,6 +236,7 @@ const server: Plugin = async (ctx) => {
     } catch (error) {
         if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
+        configureUnreadList(error.unreadTransientTools, otherFile());
         return {};
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
@@ -258,7 +255,8 @@ const server: Plugin = async (ctx) => {
         const isShown = showLong(toast);
         if (saysNoDaemon) isRefusalShown = isShown;
         // A start that only ran out of its time says less than the refusal that waits.
-        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        // The word on another user's file goes with no good start, and so with no notice of one.
+        else if (!isShown && (!isOfGoodStart || isOfOtherFile) && heldRefusal?.saysNoDaemon) return;
         heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
@@ -266,9 +264,7 @@ const server: Plugin = async (ctx) => {
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
         configurePrincipal(loadedPluginConfig.person);
-    // It holds until OpenCode is started again, as the line says, also where a later instance reads a repaired file.
-    const unreadList = loadedPluginConfig.unreadTransientTools;
-    if (unreadList) configureUnreadList(unreadList, otherUserConfig);
+    configureUnreadList(loadedPluginConfig.unreadTransientTools, otherFile());
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

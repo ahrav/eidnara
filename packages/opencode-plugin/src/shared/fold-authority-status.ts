@@ -1,7 +1,7 @@
-import { dirname, normalize } from "node:path";
+import { basename, dirname, join, normalize } from "node:path";
 import { inspectPluginConfig, loadSessionAdmission, sessionConfigRoot } from "../config";
 import { COMPACTION_ENABLED_PATH, isEditsAlone } from "../config/agent-disable";
-import { resolveEidnaraUserConfigPath } from "../config/config-paths";
+import { homeFault, resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     describeFoldAuthority,
     type FoldAuthority,
@@ -196,13 +196,15 @@ function configRoot(path: string): string {
     return physicalIdentityPath(root) ?? root;
 }
 
-/** What a daemon's status says of another user's file than this process's own, and `undefined` where the two go by one: a file in the same directory, however each is spelled, or a link to the same file. One that is not named is another one. */
-export function otherUserConfig(summary: unknown): { path: string | undefined } | undefined {
-    const { userConfigPath: path } = parseDaemonFoldAuthority(summary);
-    const own = resolveEidnaraUserConfigPath();
-    const file = (of: string) => physicalIdentityPath(of) ?? of;
-    const isOwn = !!path && !!own && [configRoot, file].some((at) => at(path) === at(own));
-    return isOwn ? undefined : { path };
+/** What a daemon's status says of another user's file than the one that this process goes by now, and `undefined` where the two go by one: a file in the same directory, however each is spelled, or a link to the same file. One that is not named is another one, and under a home that no file is read under each is. */
+export function otherFile(): (summary: unknown) => { path: string | undefined } | undefined {
+    const own = homeFault() ? undefined : resolveEidnaraUserConfigPath();
+    const file = (of: string) => join(configRoot(of), basename(of));
+    const places = [configRoot, (of: string) => physicalIdentityPath(file(of)) ?? file(of)];
+    return (summary) => {
+        const { userConfigPath: path } = parseDaemonFoldAuthority(summary);
+        return path && own && places.some((at) => at(path) === at(own)) ? undefined : { path };
+    };
 }
 
 function pendingStep(reason: string): string {

@@ -199,10 +199,17 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         expect(onList(await start({ cwd: later }))).toEqual([
             [`Eidnara config warning: ${line}`, "warning"],
         ]);
-        // What the person is told there the transport holds to.
-        expect(held.mock.calls.map(([given]) => given)).toEqual([line]);
+        // What the person is told there the transport holds to, also where that checkout's own file is refused.
+        const given = () => held.mock.calls.splice(0).map(([told]) => told);
+        expect(given()).toEqual([line]);
+        const refused = newCheckout();
+        mkdirSync(join(refused, ".eidnara"));
+        writeFileSync(join(refused, ".eidnara", "eidnara.jsonc"), '{ "no_such_key": 1 }');
+        __test.resetUnreadListNotice();
+        expect(onList(await start({ cwd: refused }))).toHaveLength(1);
+        expect(given()).toEqual([line]);
         held.mockRestore();
-        moduleTransport.configureUnreadList(undefined, () => undefined);
+        moduleTransport._resetUnreadListForTesting();
         expect((await status(later)).member).toBe(unreadList("eidnara.jsonc", NO_ARRAY));
         expect((await status(checkout)).member).toBeFalsy();
     });
