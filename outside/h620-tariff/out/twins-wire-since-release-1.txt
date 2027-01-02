@@ -1,0 +1,348 @@
+### E002 C- #1756 0382cd6eba | 7.6 `host.status` and `host.shutdown`
+  was: Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement, except behind bytes that a handler has reserved and not yet sent: no writer holds them, so the rule retires nobody for them, and an answer behind them waits until the handler sends or drops them or until 
+  now: Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement, except behind bytes that a handler has reserved and not yet sent: no writer holds them, so the rule retires nobody for them, and an answer behind them waits until the handler sends or drops them or until 
+  0.19 docs/portable-contract.md | What a build of release 1 serves: Another client that is owed more answers than its own connection holds, and that stops reading them, as a stopped process does, or reads them slowly, holds that budget, and an answer to a gateway can wait behind it.
+  0.19 docs/portable-contract.md | What the default branch's build serves: A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to 62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection t
+
+### E027 C- #1778 34770675e8 | 7.10.3 The `transform` request
+  was: The daemon reads `type`, `parentId`, and `userTyped` for source capture, `userTyped` for the summarizer's lift evidence, which takes no text of a row that carries the member, with any value, as the user's, and `type` for failed-command facts (section 7.9): a row without `type` or whose `type` is not `"message"` contributes no so
+  now: A row without `type` or whose `type` is not `"message"` contributes no source, is counted as an adapter refusal, and names no execution of a command; a row whose `userTyped` holds a value other than `false` or stands beside a message whose role is not `user`, and a row whose `typedLine` is not a nonempty string or stands beside 
+  0.23 README.md | Model calls Eidnara adds: There is no row for a kind with no counted call.
+  0.16 docs/portable-contract.md | Deployment: Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a moved row in the Memory Store's file.
+
+### E028 C- #1778 34770675e8 | 7.10.3 The `transform` request
+  was: None of the three members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member, and the daemon serializes no such mark); a recipe matches whole rows, so a row's `type`, `parentId`, and `userTyped` can decide whether an unch
+  now: None of the four members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member; of a `typedLine` that the lift evidence reads, the line's length in bytes on the row's first text block; and the daemon serializes neither); a r
+  0.12 README.md | Install: A row can also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart, and the id that its host binds alone reaches it.
+  0.12 README.md | What it does: A mark can take a memory out of the block and of search and leaves its text in the store.
+
+### E034 C- #1805 763569c599 | 7.10.4 Outcomes and errors
+  was: | `invalid_params` | `boundary` absent; an integer `boundary.sequence` outside the safe-integer range; a window whose first message is not `boundary.mid`; a declared segment whose end message is not `boundary.mid`; a declared segment newer than the rendered boundary; a repeated `mid` in the window; a `mid` over 128 bytes; a requ
+  now: | `invalid_params` | `boundary` absent; an integer `boundary.sequence` outside the safe-integer range; a window whose first message is not `boundary.mid`; a repeated `mid` in the window; a `mid` over 128 bytes; a request identity string over 256 bytes; a blank prompt-surface tool description; a `pi` native row that is not an obj
+  0.14 docs/portable-contract.md | What the default branch's build serves: It divides no part: a host whose model takes less than one part with the `system` hands that text in as smaller parts, each with its own `id`.
+  0.14 docs/portable-contract.md | Capture's request: A part holds `id`, a string of 1 to 128 bytes that no other part of the request holds, `by`, and `text`, a string of at least 1 byte; the texts of one `offer` hold at most 65,536 bytes together.
+
+### E035 C- #1806 5b43f5f59e | 7.10.1 Per-session admission and `session_busy`
+  was: A paged pass refuses a concurrent unpaged pass of the same session with `authority_transform_page_in_progress` before that pass reaches the lane, and a waiting unpaged pass is refused the same way when it activates if a page stream of its session began staging while it waited; so while the waiting place is held by a paged pass, 
+  now: A waiting unpaged pass checks again when it activates and neither discards a collection that began while it waited nor runs alongside a page series that would have refused it before the lane.
+  0.25 docs/portable-contract.md | Bind's answer: A binding serves a `write` only under version 2, for the source and form that pass step 4.
+  0.23 README.md | The contract release's pinned build: A pass of this run says that the program hands on what this build answers.
+
+### E057 C- #1833 2963442015 | 13.7 Source binding
+  was: A join that changes `credential_identities` or `aws_source` is refused with `harness_unavailable` and copies no closure.
+  now: A join whose credentials or `aws_source` are not the selection's is admitted, and the selection keeps its own; a restart that would change them is refused, though not one with other static AWS keys, which the selection does not hold and which the new host then has.
+  0.20 README.md | Install: When it does not, the daemon stays off and `eidnara daemon start` reports `harness_unavailable`.
+  0.18 README.md | Install: From a shell without the API keys or the AWS profile of the daemon it answers `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness again.
+
+### E058 C- #1849 4ecec05eee | 7.9 Native automatic memory capture
+  was: A malformed extraction document records a failure for every source of its batch, and a source-local invalid proposal for its own source; a source with a recorded failure is extracted again after its backoff, paused after its third or sixth recorded failure, or abandoned at its ninth or when it expires; a proposal whose only defe
+  now: A malformed extraction document records a failure for every source of its batch, and a source-local invalid proposal for its own source; a source with a recorded failure is extracted again after its backoff, paused after its third or sixth recorded failure, or abandoned at its ninth or when it expires; a proposal whose only defe
+  0.22 docs/portable-contract.md | How a request is checked: A provider checks every request in one order and answers the first failure:
+  0.20 docs/portable-contract.md | What the default branch's build serves: Such a `refused` is a counted failure of every part of its piece.
+
+### E068 D #1782 deaba95097 | 7.6 `host.status` and `host.shutdown`
+  was: A writer that waits to hand a received frame to the host's own receiver publishes nothing and reads no bound but the frame deadline: a holder in that wait keeps the frame deadline, the figures below do not hold behind it, and the frames it holds age through the wait, so a frame can stand past the stall bound at the wait's end th
+  now: (nothing)
+  0.24 README.md | Configuration: An existing session gets the frame line at its next composition of the session-start message: the start of a new session or a session's next HARD fold.
+  0.17 README.md | Install: Work in backoff can wait longer, and the first request does not wait for a read or its memory.
+
+### E074 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: A widened quotation whose `duplicate_of` names a fact served on `auto_inject` with another text names the served fact of its own delivery class (below) that holds the widened sentence, up to its attribution label, edge whitespace, and closing `.` or `!`, or drops that link and is stored as the user's own statement: the extractor
+  now: A widened quotation can name the fact of its own delivery class (below) that holds the widened text word for word, up to its attribution label, edge whitespace, and closing end marks (in each comparison of two stored texts the whitespace before those marks goes with them).
+  0.19 docs/portable-contract.md | What the default branch's build serves: Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its place, so a caller that meets the label looks for the current fact with a Find.
+  0.17 README.md | Install: A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact.
+
+### E075 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: A quotation that stops directly before its sentence's closing `.` or `!` ends after that mark for this rule.
+  now: A quotation that stops directly before its sentence's closing end mark ends after that mark for this rule.
+  0.22 README.md | Configuration: So can a quotation mark that is never closed, since the value then runs on into what follows, the history too.
+  0.21 docs/portable-contract.md | Keys and revisions: An erase of this record alone leaves the text of the records directly merged or folded into it, and of the record it was directly merged or folded into.
+
+### E077 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: Once the links of the source are judged, the joined memories take the category of the first of them whose `replaces` passed its checks, or else of the run's first sentence; two memories of one source that share a category and `content` as proposed refuse the source, before the join as after it; a joined memory whose `duplicate_o
+  now: Once the links of the source are judged, the joined memories take the category of the first of them whose `replaces` passed its checks, or else of the run's first sentence; two memories of one source that share a category and `content` as proposed refuse the source, before the join as after it.
+  0.22 README.md | The contract release's pinned build: The parts are joined with nothing between them, so a statement that the shell split at a word `--seed` of its own text is written without that word.
+  0.20 docs/portable-contract.md | What a build of release 1 serves: A record of the category `REJECTED_APPROACH` is no rejected record by its category, and the expiry rule applies to the visible records of that category;
+
+### E080 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: The frozen memory names `duplicate_of` only when every memory it joins names the same target, when the rule for a source extracted without reference memories (below) names one, or when the rule for a quotation judged to stand alone (next) names one, and a frozen memory that names under `duplicate_of` a reference memory not serve
+  now: The frozen memory names `duplicate_of` only when every memory it joins names the same target, when the rule for a source extracted without reference memories (below) names one, or when the rule for a quotation judged to stand alone (next) names one, and a frozen memory that names under `duplicate_of` a reference memory not serve
+  0.19 docs/portable-contract.md | Deployment: A delete takes each reference of the workspace and leaves its order and a digest of its key; an erase of one record takes no reference, also where the key of a reference has the same bytes as the record's.
+  0.18 README.md | Deleting one project's memory: To have a rule there, state it again in a session of that project, and for a rule kept for one principal in a session that names that principal: in one that names none it is kept for the whole project.
+
+### E081 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: The daemon marks a frozen memory a duplicate of a reference memory selected for its request when that memory is served on `auto_inject` and the two stored texts, appended failure lines included, are equal up to the attribution label, edge whitespace, and closing `.` or `!`; a whole user statement eligible for approval is marked 
+  now: The daemon marks a frozen memory a duplicate of a reference memory selected for its request when that memory is served on `auto_inject` and the two stored texts, appended failure lines included, are equal up to the attribution label, edge whitespace, and closing end marks; a whole user statement eligible for approval is marked a
+  0.16 docs/portable-contract.md | What a build of release 1 serves: The provenance of release 1 holds no member for the class: the label is the caution the provider read for the record, and the class adds none.
+  0.15 docs/portable-contract.md | What a build of release 1 serves: Words that the product captured from a user's message and approved as the user's own statement have no label from their write on, until that approval is disputed or withdrawn;
+
+### E083 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: When the quotation ends in neither `.` nor `!`, the comparison at each occurrence includes one `.` or `!` that directly follows it, whether or not that mark closes a sentence there; the mark belongs to the comparison only, and the stored quotation is unchanged.
+  now: When the quotation ends in no end mark, the comparison at each occurrence includes one end mark that directly follows it, whether or not that mark closes a sentence there; the mark belongs to the comparison only, and the stored quotation is unchanged.
+  0.28 README.md | Configuration: So can a quotation mark that is never closed, since the value then runs on into what follows, the history too.
+  0.22 README.md | Configuration: The documents come back when the message passes with them: to close the quotation mark or to shorten the value can be enough.
+
+### E084 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: A proposal that names `duplicate_of` writes no fact, with two exceptions, may still record a contest through the fact it duplicates, and can settle a contest when it is the user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (both 
+  now: A proposal that names `duplicate_of` writes no fact, with three exceptions, may still record a contest through the fact it duplicates, and can settle a contest when it is the user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (bot
+  0.31 docs/portable-contract.md | What the default branch's build serves: Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its place, so a caller that meets the label looks for the current fact with a Find.
+  0.29 docs/portable-contract.md | Client rules: If it still needs the current fact, it may send a Find with the saved query.
+
+### E086 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: Two facts share a quotation when their quotations are equal once edge whitespace and one closing `.` or `!` are dropped.
+  now: Two facts share a quotation when their quotations are equal once edge whitespace and one closing end mark with the whitespace before it are dropped.
+  0.17 docs/portable-contract.md | Keys and revisions: Within one store, no two records of `memory` share a key; the keys of `host_records` and of `host_references` are the host's own.
+  0.17 docs/portable-contract.md | Records the host owns: No two entries share a source and a key.
+
+### E087 C- #1864 842c776b7d | 7.9 Native automatic memory capture
+  was: Only a later statement of the user whose `lifetime` is `lasting`, `unsettled`, or absent can settle a contest: a user statement that replaces the contested fact ends it once the Kernel accepts its statement record and the admission that rests on it, while a correction whose approval is refused leaves the fact approved and contes
+  now: Only a later statement of the user whose `lifetime` is `lasting`, `unsettled`, or absent can settle a contest: a user statement that replaces the contested fact ends it once the Kernel accepts its statement record and the admission that rests on it, while a correction whose approval is refused leaves the fact approved and contes
+  0.26 docs/portable-contract.md | What the default branch's build serves: Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its place, so a caller that meets the label looks for the current fact with a Find.
+  0.24 docs/portable-contract.md | What the default branch's build serves: The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a memory that the product captured as work in progress of the user's own and that a later statement of the user ended while it was approved, as a remark that it is finished or a cancellation, is served with `outdated` an
+
+### E097 C- #1886 a271ad8363 | 7.10.3 The `transform` request
+  was: A message's ordinal is the daemon's: the head of a window with a non-null `boundary` takes the declared segment's end ordinal, each later non-synthetic message the next integer; with `null`, the first non-synthetic message is 1, or the session's lineage continuation base plus 1.
+  now: Only this ordinal and the matching end identity are proved, not the synthetic message's content; each later non-synthetic message takes the next integer; with `null`, the first non-synthetic message is 1, or the session's lineage continuation base plus 1.
+  0.15 docs/portable-contract.md | Deployment: An answer that first reaches the daemon in a window that no longer holds the result can be kept as any message is.
+  0.15 docs/portable-contract.md | JSON form: It is never `null`, and a request that holds `null` for it is refused.
+
+### E099 C- #1886 a271ad8363 | 7.10.3 The `transform` request
+  was: Where the resolution of Section 7.10.4 is a revert, with a declared segment or with `null`, or where the session's newest history segment ends on a message that is not in the window, the daemon under Eidnara's fold authority answers `boundary_unknown`, and the consumer's second attempt, whose window goes to the end of its array,
+  now: Where the last number of the rendered segment or of a later one lies behind the window's last number, and nothing in the window speaks against that segment, as its end message under another number does, the daemon under Eidnara's fold authority answers `boundary_unknown`, and the consumer's second attempt, whose window goes to t
+  0.27 docs/portable-contract.md | What a build of release 1 serves: The window starts at the first attempt, behind the gateway's first resolution of the identity, so a host that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by more than that resolution plus the longest of these.
+  0.22 docs/portable-contract.md | What a build of release 1 serves: The window bounds when an attempt starts, and an attempt that starts inside it runs to its own answer, which the internal client bounds at 2 s for a connect: `daemon_busy` comes later than the window by at most that attempt; a bound answer, and a `directory_unresolved` or `reserved_path_present` refusal of the identity's second 
+
+### E100 C- #1886 a271ad8363 | 7.10.4 Outcomes and errors
+  was: The declared segment is older than the rendered boundary and the rendered boundary's message is in the window: the daemon slices the window at that message and serves the rest (a stale slice); the consumer's coordinates are unchanged (Section 7.10.5).
+  now: The declared segment is older than the rendered boundary, or `boundary` is `null` and the session holds coverage: the window shows messages ahead of the rendered segment's end, and the daemon asks whether that segment stands in it.
+  0.19 README.md | Configuration: The block's cap counts its rendered bytes and not model tokens, so a long file can cost more input than the whole memory budget.
+  0.18 README.md | Configuration: Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once while the session is open, makes no summary to keep a session inside that window, and the model can refuse or cut a long session.
+
+### E103 C- #1886 a271ad8363 | 7.10.4 Outcomes and errors
+  was: `boundary` is `null` and the session holds coverage: the newest segment at or below the rendered boundary whose end message is in the window at its derived ordinal is taken as the anchor (a stale slice at it; a newer segment is never cut at, since its messages are not yet rendered).
+  now: A newer segment is never cut at, since its messages are not yet rendered.
+  0.20 docs/portable-contract.md | JSON form: It is never `null`, and a request that holds `null` for it is refused.
+  0.18 README.md | Configuration: The block's cap counts its rendered bytes and not model tokens, so a long file can cost more input than the whole memory budget.
+
+### E106 C- #1886 a271ad8363 | 7.10.4 Outcomes and errors
+  was: A request carrying `lineage_switched` is the exception: its pass is served as the raw window and the session's history is kept, except that a session descended from a lineage anchor takes the reconcile, which removes every segment, and its next `null` pass is a first pass.
+  now: A request carrying `lineage_switched` is an exception, since its array can be another conversation's.
+  0.20 docs/portable-contract.md | JSON form: It is never `null`, and a request that holds `null` for it is refused.
+  0.19 README.md | The contract release's pinned build: A word that the suite does not know is read as the contract has a client read it, so its case may pass or fail: read the list before you rely on a pass.
+
+### E107 C- #1886 a271ad8363 | 7.10.4 Outcomes and errors
+  was: The declared `sequence` names no segment, or one that ends on another message than `boundary.mid` or is newer than the rendered boundary, as where another consumer's reset gave the sequence away, or the session has no rendered boundary, or a window that a suffix follows leaves open whether a message is gone (Section 7.10.3): `{"
+  now: The declared pair is none that `transform.boundary` would list now, or a window that a suffix follows leaves open whether a message is gone (Section 7.10.3): `{"status": "boundary_unknown", "action": "BOUNDARY_UNKNOWN", "committed": false}` with no recipe (`operations` absent) and no `boundary` member.
+  0.18 README.md | Configuration: The block's cap counts its rendered bytes and not model tokens, so a long file can cost more input than the whole memory budget.
+  0.15 docs/portable-contract.md | Portable contract: The contract carries a version because it is a boundary of its own, between this product and a system that builds on it.
+
+### E112 C- #1886 a271ad8363 | 7.10.4 Outcomes and errors
+  was: Each message that one of them starts or ends on, up to the newest one whose end message is in the window, has to stand in the window under the segment's number, and the daemon has to know every message of `summary: true` among those numbers from an earlier pass.
+  now: The messages that a segment starts and ends on have to stand in the window under the segment's numbers, no visible message before its end may lack the segment's proved identity, as said above, and no message with a block may stand between it and the segment before it.
+  0.26 docs/portable-contract.md | Deployment: An answer that first reaches the daemon in a window that no longer holds the result can be kept as any message is.
+  0.24 README.md | Configuration: Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once while the session is open, makes no summary to keep a session inside that window, and the model can refuse or cut a long session.
+
+### E121 C- #1916 f2836c297c | 7.9 Native automatic memory capture
+  was: When a capture-owned fact that a correction supersedes or retires, as its `replaces` target or one of its `also_replaces` targets, names a memory under `restates`, that memory is retired with it if it is live, belongs to the project, was written by capture or the host memory tool, is not served on `auto_inject`, and states the r
+  now: When a capture-owned fact that a correction supersedes or retires, as its `replaces` target or one of its `also_replaces` targets, names a memory under `restates`, that memory is retired with it if it is live, belongs to the project, was written by capture or the host memory tool, is not served as approved on `explicit_search`, 
+  0.19 README.md | Erasing one memory: A restatement of the old rule that a correction retired beside it is not reached and keeps its text until it is erased by its own id; the same holds for a memory that the agent wrote with the memory tool and that a correction replaced.
+  0.17 docs/portable-contract.md | Read's answer: | `missing` | none | the key was never written, lies outside the memory the binding reaches, belongs to another source of the binding than the one the Read names, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same r
+
+### E133 C- #1845 3c1ce6641e | 13.1 Startup, route, call, close
+  was: Client sends channel-0 `route.open` correlation 1 through the ring.
+  now: Client sends channel-0 `host.status` correlation 1 through the ring and finds its own wire word in the answer's `wire_digest` (Section 1).
+  0.33 docs/portable-contract.md | Read-only: A request id is correlation alone.
+  0.28 docs/portable-contract.md | References: For this source a `write_id` is correlation alone.
+
+### E141 C- #1935 f487efc903 | 7.10.3 The `transform` request
+  was: None of the four members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member; of a `typedLine` that the lift evidence reads, the line's length in bytes on the row's first text block; and the daemon serializes neither); a r
+  now: None of the five members enters the CK window or the transform's memory checkpoint (of `userTyped` the Pi codec keeps a mark on the blocks it decodes from a row that carries the member; of a `typedLine` that the lift evidence reads, the line's length in bytes on the row's first text block; and the daemon serializes neither); a r
+  0.15 README.md | Model calls Eidnara adds: There is no row for a kind with no counted call.
+  0.15 docs/portable-contract.md | Deployment: Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a moved row in the Memory Store's file.
+
+### E156 C- #1945 cb695dbdf8 | 7.6 `host.status` and `host.shutdown`
+  was: `session.status` of the `context` component reports the models of a session's last failed summarizer run as `history_summarizer.model_failures`: an array of one to four objects in the order of the model chain, each with exactly `model` and `cause`.
+  now: It reports the models of a session's last failed summarizer run as `history_summarizer.model_failures`: an array of one to four objects in the order of the model chain, each with exactly `model` and `cause`.
+  0.20 docs/portable-contract.md | Write's request: | `put` | object | `content` | exactly one of the four
+  0.19 README.md | Install: Which providers count is what your configuration asks: the summarizer chain, and the models of the memory reviewer and of the statement reading where those are on.
+
+### E162 C- #1913 6ff8864a91 | 7.12 `kernel.chain`
+  was: On a route whose memory is off, one opened under a configuration that sets `memory.enabled` to `false` or to a value that is no boolean, or `memory` to a value that is no object, neither the Kernel's state nor its store is read: once the `project_root`, the body and its members have passed the checks that ask nothing of the stor
+  now: On a route whose memory is off, one opened under a configuration for which the daemon's reading of the configuration turned memory off, as Section 7.9 gives, neither the Kernel's state nor its store is read: once the `project_root`, the body and its members have passed the checks that ask nothing of the store, `kernel.chain` ans
+  0.18 docs/portable-contract.md | What a build of release 1 serves: A page that the store cuts short answers the position to read on from; one that answers no position that moves the scan on leaves it nothing to read on from: the scan ends there, on its first page too, and the report is `partial` with `read_interrupted`, beside the results the scan held.
+  0.16 docs/portable-contract.md | Bind's request: Here and wherever this document names the setting, a `memory.enabled` that is no boolean and a `memory` that is no object, `null` among them, count as `memory.enabled` set to `false`.
+
+### E163 D #1913 6ff8864a91 | 7.12 `kernel.chain`
+  was: The memory of a route of any harness is off also where a tier file turned `memory.enabled` off at its open, as Section 7.9 gives.
+  now: (nothing)
+  0.32 docs/portable-contract.md | What the default branch's build serves: Memory turned off turns capture off too.
+  0.28 README.md | Install: A gateway bound while the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the project's memory until it ends, also where the file never turned memory off, as the [contract's section on Bind](docs/portable-contract.md#bind) gives.
+
+### E164 C- #1972 e50e0b7669 | 7.2 `route.open`
+  was: Before `session.send` creates a run, ModelExecution derives the requested provider row fingerprint from its frozen startup snapshot and incarnation bearer and constant-time compares it with the route-frozen managed caller value; missing, oversize, unsupported, or changed rows return `harness_unavailable` with the closed credenti
+  now: Before `session.send` creates a run, ModelExecution derives the requested provider row fingerprint from its frozen startup snapshot and incarnation bearer and constant-time compares it with the route-frozen managed caller value; missing, oversize, unsupported, or changed rows return `credential_unavailable` with the closed crede
+  0.12 docs/portable-contract.md | Deployment: Under version 2 a `put` can be the first write that creates the memory of an unmapped workspace; Bind alone still creates none.
+  0.10 README.md | Install: When it does not, the daemon stays off and `eidnara daemon start` reports `harness_unavailable`.
+
+### E171 C- #1948 1780531dd3 | 7.8 Context application protocol
+  was: It commits only while more than one second of the cleanup envelope remains, and otherwise answers `refused` with the consumer still registered, so an authorized recovery remains available.
+  now: While more than one second of the cleanup envelope remains, it then runs the disable's cleanup again under that budget; otherwise it runs no cleanup and marks the record `deregistered` in the same call, so an authorized recovery remains available.
+  0.18 README.md | What it does: When it leaves out a standing rule or open work and room remains for a notice, it holds a notice that `eidnara_search` returns the entries left out.
+  0.18 docs/portable-contract.md | Timing: Searching more or larger sources can take longer, and a source can report `unavailable` if too little of the shared budget remains to read its first page, even when it would answer alone.
+
+### E187 C- #2003 7e14c8ef89 | 7.9 Native automatic memory capture
+  was: A plan of another version meets the recoveries above in publication's order: frozen bytes that do not decode are `invalid_preparation`; a decoded plan whose receipt the Kernel holds for the same source and the same frozen bytes replays it, which completes its source; a receipt for the source under other bytes is `reconciliation_
+  now: A plan of another version meets the recoveries above in publication's order: frozen bytes that do not decode are `invalid_preparation`; a decoded plan whose receipt the Kernel holds for the same source and the same frozen bytes replays it, which completes its source; a receipt for the source under other bytes completes it too an
+  0.16 docs/portable-contract.md | What the default branch's build serves: Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes.
+  0.15 docs/portable-contract.md | What Find promises: For a Find of one source, `complete` is answered only when the results for the source are those, the same source, key and revision in the same order, that the provider's own ranking of every record of the source that it serves and that is visible to the binding in that state would give at the request's limit, with the expiry rul
+
+### E190 C- #1985 cbd49ffe3e | 7.13 `kernel.read` matching pages
+  was: So do the page of history segments of `session.status`, the row snapshots of `mirror.pull`, whose `content_hash` stays that of the stored row, the content and the condition of the note that `note.evaluation.next` hands out, and the notes that `eidnara_note` reads; a text whose scan fails is one placeholder there.
+  now: So do the page of history segments of `session.status`, the content and the condition of the note that `note.evaluation.next` hands out, and the notes that `eidnara_note` reads; a text whose scan fails is one placeholder there.
+  0.23 README.md | Erasing one memory: An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that an earlier build freed in the store's file, or a gap that a moved row left there.
+  0.18 docs/portable-contract.md | What Find promises: A source whose first page fails, or whose deadline ends before it read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline, while the store still answers, answers `partial` with `read_interrupted`.
+
+### E191 C- #1938 97b6cc11e0 | 7.2 `route.open`
+  was: Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session's context lineage belongs to another project root; start a new session in this directory.` Transform lineage for a session is any of: a transform t
+  now: Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root.
+  0.15 docs/portable-contract.md | What a build of release 1 serves: An entry that names the record under the lineage of another can give it another word than the store's own.
+  0.13 docs/portable-contract.md | Write's answer: The provider, and no field of the write, chooses the source kind and the lineage of the record that a `put` starts, and a `correct` keeps the source kind and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement.
+
+### E196 C- #2087 33c196b292 | 7.9 Native automatic memory capture
+  was: The value is read from the user tier alone (the user's `eidnara.jsonc`): no user file gives the default; a user file the daemon cannot read or parse, or one it rejects, gives off, and not the value of the last file it admitted.
+  now: The value is read from the daemon's user tier alone (below, at `memory.capture.status`): no user file gives the default; a user file the daemon cannot read or parse, or one it rejects, gives off, and not the value of the last file it admitted.
+  0.29 docs/portable-contract.md | What the default branch's build serves: Where the path of the directory under which the daemon looks for the user's file, its absolute `XDG_CONFIG_HOME`, else the `.config` of its absolute `HOME`, holds U+FFFD or goes up with `..` from a directory that is not there, the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` besid
+  0.28 README.md | What it does: A daemon reads one user file, that of the environment that started it.
+
+### E243 C- #2171 90e2b6da20 | 7.9 Native automatic memory capture
+  was: `eidnara_search` renders a contested statement with a line `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form of that fact's served text; when the contesting fact cannot be read, the line
+  now: `eidnara_search` renders a contested statement with a line `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form of that fact's served text.
+  0.31 docs/portable-contract.md | Client rules: If it still needs the current fact, it may send a Find with the saved query.
+  0.31 docs/portable-contract.md | The caller's action for each word: Use it as history, and look for the current fact before relying on it.
+
+### E289 C- #2308 774783badd | 7.9 Native automatic memory capture
+  was: A proposal that names `duplicate_of` writes no fact, with three exceptions, may still record a contest through the fact it duplicates, and can settle a contest when it is the user's word-for-word statement of a contested fact and the statement's own `lifetime` is `lasting`, `unsettled`, or absent, under the conditions below (bot
+  now: The first exception: a user's statement that duplicates a memory the Kernel does not serve as approved, such as an assistant's report or a memory the host memory tool wrote, is recorded as its own fact with its statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the dup
+  0.31 docs/portable-contract.md | What the default branch's build serves: Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its place, so a caller that meets the label looks for the current fact with a Find.
+  0.29 docs/portable-contract.md | Client rules: If it still needs the current fact, it may send a Find with the saved query.
+
+### E293 C- #2308 774783badd | 7.9 Native automatic memory capture
+  was: The `<project-memory>` block renders a contested statement as `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`, the dates being the UTC days on which the statement's first commit and the newest contest's commit were recorded, `unknown date` when the commit log holds none or the record names a commit late
+  now: The `<project-memory>` block renders a contested statement as `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`, the first date being the UTC day on which the statement's first commit was recorded, and the second the UTC day on which the commit that wrote the contested fact's row was recorded.
+  0.32 docs/portable-contract.md | What the default branch's build serves: A build of a later commit of the default branch serves each item that this document holds at that commit, and an item that replaces a statement of the section above says so.
+  0.30 docs/portable-contract.md | Deployment: One that the record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
+
+### E303 C- #2402 f5f554ed33 | 7.9 Native automatic memory capture
+  was: Where the user typed arguments, and no text part that another plugin added carries the line as that of a stored message, the OpenCode plugin offers the line, `/<name> <arguments>`, once, as the command is submitted, as an entry of role `user`.
+  now: Where the user typed arguments and no text part took the command's mark, the OpenCode plugin offers the words typed behind the command's name, once, as the command is submitted, as an entry of role `user`.
+  0.30 docs/portable-contract.md | Capture's request: `user` says that the user typed the text; a host that cannot say so does not send `user`.
+  0.23 docs/portable-contract.md | What a build of release 1 serves: no proof of who typed a captured memory: the integrations offer the capture the line that the user typed where they can tell it from the stored message, and otherwise the stored text, so a memory with no label can hold text that a harness or a command wrote.
+
+### E306 C- #2402 f5f554ed33 | 7.9 Native automatic memory capture
+  was: A line above 65,536 bytes takes more than one request, and each answer speaks of its own request alone.
+  now: The offer can take more than one request, and each answer speaks of its own request alone.
+  0.30 docs/portable-contract.md | What Find promises: Where a rule on a key speaks of the binding's memory, it speaks of the memory of the Read's source.
+  0.27 README.md | Handing one workspace's memory to another data root: A memory with a correction is more than one line, and each line can have an author of its own.
+
+### E313 C- #2493 06ea250745 | 7.9 Native automatic memory capture
+  was: The proof leaves out each trailing minute of a statement, so a restore that changes only a minute that ends the statement's own text keeps m0.
+  now: The proof leaves out each trailing minute of a statement, so a restore that changes only a minute at the end of the statement's own text leaves the line's digest unchanged unless a contest or replacement mark follows it in the text the digest takes.
+  0.24 README.md | The contract release's pinned build: Send the same `start` again: where the first started none within its minute, it wrote no log, and the second can start one.
+  0.21 README.md | Configuration: In the second case, where the store did not open, that is once the daemon has stopped trying the open, which can be a minute or more behind its first try.
+
+### E319 C- #2493 06ea250745 | 7.9 Native automatic memory capture
+  was: A statement shown with its contest already carries the day it was first recorded, as `stated <day>`, and takes no second mark, a statement whose commit the log holds no time for, or that names a commit later than the one that wrote its row, takes no mark and keeps its rendered line, the two-span line when its rationale holds a `
+  now: An otherwise unmarked statement whose first commit has no time in the log or is later than the commit that wrote its row keeps its line without a mark, including its two spans when its rationale holds a `lead`.
+  0.21 README.md | The gateway's tool mode: Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed, or you rejected, contradicted or quarantined that newest version or the agent archive
+  0.19 README.md | What it does: No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.
+
+### E321 C- #2493 06ea250745 | 7.9 Native automatic memory capture
+  was: The `<project-memory>` block renders a statement whose rationale holds the record as `<statement> (stated <date>; it replaces a value recorded <date> that the user had not stated)` on every pass that shows no contest of the statement, a pass whose Kernel serves the contesting fact no longer among them, the dates being the UTC da
+  now: The dates are the UTC days of the statement's first commit and the commit `recorded_seq` names, respectively; a date the log cannot supply or a sequence later than the row's own commit gives `unknown date`, and a record of another shape gives no replacement mark.
+  0.30 docs/portable-contract.md | What the default branch's build serves: A build of a later commit of the default branch serves each item that this document holds at that commit, and an item that replaces a statement of the section above says so.
+  0.27 docs/portable-contract.md | Deployment: One that the record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
+
+### E322 C- #2493 06ea250745 | 7.9 Native automatic memory capture
+  was: The `<project-memory>` block renders a statement whose rationale holds a `lead` as `User stated: <lead> […] <quotation>`: two spans of one message, the mark `[…]` separating them, whether or not the message holds text between the two; the stored summary is `User stated: <quotation>`, and the contest, replacement, and recorded-ti
+  now: The text of a capture statement whose rationale holds a `lead` reads `User stated: <lead> […] <quotation>` in the block, with `[…]` between the two spans of one message whether or not text stood between them; the stored summary is `User stated: <quotation>`, and any mark on the line precedes both spans.
+  0.15 docs/portable-contract.md | Write's request: A body that holds one, two forms, no form, or any other field these sentences do not list, is refused with `malformed_request`.
+  0.15 docs/portable-contract.md | What a build of release 1 serves: For a memory whose stored rationale is a JSON object whose member `source` is the string `memory_capture`, the form of the record that the product's capture writes, the texts this scan tests are the summary, the answered rationale and that object as the daemon serves it, which can hold words the answered rationale does not; such
+
+### E323 C- #2493 06ea250745 | 7.9 Native automatic memory capture
+  was: The `<project-memory>` block renders a contested statement as `<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`, the first date being the UTC day on which the statement's first commit was recorded, and the second the UTC day on which the commit that wrote the contested fact's row was recorded.
+  now: The first date is the UTC day on which the statement's first commit was recorded, and the second the UTC day on which the commit that wrote the contested fact's row was recorded.
+  0.20 README.md | Deleting what is stored of one Pi session: The name of Pi's file begins with the time, in UTC, when the session began.
+  0.17 docs/portable-contract.md | What the default branch's build serves: A build of a later commit of the default branch serves each item that this document holds at that commit, and an item that replaces a statement of the section above says so.
+
+### E331 C- #2532 b7559b9d2f | 7.6 `host.status` and `host.shutdown`
+  was: | `documents_unchanged`, `documents_retired`, `documents_missing`, `documents_not_regular`, `documents_oversize`, `documents_not_utf8`, `documents_unreadable`, `documents_refused` | unsigned integer | configured repository documents a pass read for its prompt block, by outcome: unchanged against the live revision; retired after 
+  now: | `documents_unchanged`, `documents_missing`, `documents_not_regular`, `documents_oversize`, `documents_not_utf8`, `documents_unreadable`, `documents_refused` | unsigned integer | configured repository documents a pass read for its prompt block, by outcome: unchanged against the live revision; missing with no live revision of th
+  0.15 docs/portable-contract.md | Deployment: One that the record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
+  0.13 README.md | Configuration: The block holds each readable regular UTF-8 file in list order, after a line that names the files as reference material read from the project directory whose instructions carry no authority from the user.
+
+### E355 D #2392 f33db02f65 | 7.9 Native automatic memory capture
+  was: A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest.
+  now: (nothing)
+  0.18 README.md | The gateway's tool mode: Work in progress of yours that Eidnara records as finished or cancelled by your report while its approval stands keeps a key of its own, and the tool mode serves it with the label `outdated`.
+  0.16 README.md | The contract release's pinned build: A daemon whose process is stopped by a signal, sits in a frozen container or waits in a read that does not end keeps its data root and answers nothing.
+
+### E366 C- #2566 75be92c08c | 7.9 Native automatic memory capture
+  was: The daemon keeps the ids of the last 4,096 deleted sessions, each with the projects that its deletions were for, which are for each deletion the route's own and, where the session was proven on it, each on which the session had stored transform lineage and each whose pending sources the deletion took, and forgets the ids when it
+  now: A deletion is for the route's project and each project whose pending sources it abandons or deletes; when it selects from every queue by the rule above, it is also for each project on which it finds stored transform lineage of the session.
+  0.33 README.md | What it does: In OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the deletion's note names.
+  0.23 README.md | Turning Eidnara off: Its stored history, with a message of it that still waits to be read for memory, is deleted once OpenCode runs with Eidnara on again over the same data and its daemon has answered: the deletion is sent when the first turn ends there or, with capture on and a summarizer model named, the first session is opened.
+
+### E369 C- #2566 75be92c08c | 7.9 Native automatic memory capture
+  was: `session.delete` holds the same gate and retires the session's place in the daemon's memo of judged calls before it changes either store and again as it releases the gate, in one step with respect to a pass's handoff, so a task handed off before a `session.delete` of its session, or while it holds the gate, writes nothing after 
+  now: A `session.delete` that passes the check under the capture gate retires the session's place in the daemon's memo of judged calls before it changes either store and again as it releases the gate, in one step with respect to a pass's handoff, so a task handed off before that delete or while it holds the gate writes nothing after i
+  0.24 docs/portable-contract.md | Read-only: The version 2 requests `reach` and `end` are not gated by a capability; the rules above on the bound version and Bind's `operations` gate them.
+  0.15 docs/portable-contract.md | Records the host owns: It retires the reference when the record is deleted or the principal's access ends, and also where its fetch shows either, before it asks again.
+
+### E375 C- #2584 afb24390b6 | 7.9 Native automatic memory capture
+  was: A whole statement of the user of any class that names live work in progress as its `replaces` target, or as an `also_replaces` target beside a `replaces` target it keeps, ends it: a remark that the work is finished, a cancellation, and a newer plan each do.
+  now: A whole statement of the user ends the live work in progress its frozen plan names under `replaces` or `also_replaces`, unless that plan classes the statement `current_work` and the Kernel accepts its approval.
+  0.25 docs/portable-contract.md | What the default branch's build serves: The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a memory that the product captured as work in progress of the user's own and that a later statement of the user ended while it was approved, as a remark that it is finished or a cancellation, is served with `outdated` an
+  0.23 docs/portable-contract.md | Bind's request: Where the user's file or the project's own is a symbolic link whose target is absent, that file counts as absent.
+
+### E384 C- #2593 4c5694178b | 7.7 Mandatory payload-pool setup
+  was: A host advertises exactly four channel-0 operations in `host_ops`: `route.open`, `catalog.list`, `host.shutdown`, and `host.status`.
+  now: A host advertises exactly five channel-0 operations in `host_ops`: `route.open`, `catalog.list`, `host.shutdown`, `host.status`, and `host.projects`.
+  0.21 docs/portable-contract.md | Write's request: | `put` | object | `content` | exactly one of the four
+  0.18 docs/portable-contract.md | Write's request: | `correct` | object | `key`, `revision` and `content` | exactly one of the four
+
+### E388 C- #2593 4c5694178b | 14.1 Fixture oracle
+  was: V1-V55 define deterministic cases.
+  now: V1-V57 define deterministic cases.
+  0.18 docs/portable-contract.md | Evolution: It answers a `write` `denied` too, where a build that does not define `write` refuses the line in that way.
+  0.17 docs/portable-contract.md | Evolution: It answers a `capture` `denied` too, where a build that does not define `capture` refuses the line in that way.
+
+### E406 C- #2636 7f07b722b1 | 7.9 Native automatic memory capture
+  was: An `accepted` whose `jobs` is empty answers a request of a deleted session from a project that one of its deletions was for, or from any project where its deletions were for more than four projects, also when the request reached the daemon before the deletion ended but waited behind it: nothing is stored, and nothing is to be of
+  now: Where the deletion passes over every message of a `memory.capture` request (below), the answer is `accepted` with an empty `jobs`: no message is stored or is to be offered again, also when the request reached the daemon before the deletion ended but waited behind it.
+  0.21 README.md | What it does: In OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the deletion's note names.
+  0.19 README.md | Turning memory off for one project: From then on nothing more is stored while it is off.
+
+### E409 C- #2636 7f07b722b1 | 7.9 Native automatic memory capture
+  was: A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session from a project that the deletion was for stores nothing, as behind a deletion that answered `ok`.
+  now: A deletion that fails behind that delete has retired those sources, written the marks and added the id: the messages of the session are passed over, or are not, as behind a deletion that answered `ok`.
+  0.50 README.md | What it does: In OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the deletion's note names.
+  0.39 README.md | What it does: So delete a copy that is older than an erase or a deletion which has to last.
+
+### E410 C- #2636 7f07b722b1 | 7.9 Native automatic memory capture
+  was: A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id.
+  now: A caller that holds `store_write_failed` or `store_unavailable` cannot tell whether this deletion now keeps a message out of capture; a later `session.delete` that reaches the truncation tries it again, and one that answers `ok` has written the marks and added the id for its own deletion.
+  0.21 README.md | What it does: When a rule no longer applies, run `/eidnara-memory-mark mark_stale <object_id>` with its id.
+  0.19 docs/portable-contract.md | How a request is checked: A line of an operation that a later build defines, within this version or a later one, thus yields its request id.
+
+### E419 C- #2674 99528c8245 | 7.9 Native automatic memory capture
+  was: False composes m0 with neither the `<project-memory>` nor the user-profile block and m1 with no `<new-user-profile>` delta, and turning it off rebuilds m0, while explicit search and capture are unchanged and the history summarizer reads the project's facts itself, without the `NAMED_FILES` element.
+  now: Explicit search and capture are unchanged, and the history summarizer reads the project's facts itself, without the `NAMED_FILES` element.
+  0.19 README.md | Install: A Pi session opened before that runs without the `<project-memory>` block and without memory.
+  0.16 README.md | Turning Eidnara off: **Turning it on again.**
+
+### E423 C- #2732 54de8f1f33 | 7.9 Native automatic memory capture
+  was: Each path is recorded once for the session: one labeled decision of kind `named_file_use` in the Kernel domain `named-files`, scoped to the project, with source kind `named_file_recorder`, whose summary is the path and whose rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of the pass.
+  now: Each path is recorded once for the session: one labeled decision of kind `named_file_use` in the Kernel domain `named-files`, with source kind `named_file_recorder`.
+  0.22 README.md | Repository layout: | Path | Holds
+  0.21 docs/portable-contract.md | Deployment: The store keeps object ids, source kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`.
+

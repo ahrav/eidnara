@@ -18,3 +18,9 @@ E064 twin agrees                (README, the tool mode: what is said of a gatewa
 E070 E081 twin agrees           (README, the tool mode: no source that takes candidates)
 E101 twin agrees                (README: known for at least 30 days)
 # Together: 66 events, a twin among the nearest two for 20 of them, none shown to say the old.
+# out/twins-wire-since-release-1.txt: the 58 events of the wire page's run with release 1 on file that take a fact or
+# a sentence away (C-, D), each with the two nearest units of the README and the contract page at the tip.
+# wire since release 1
+E057 twin agrees                (README, Install: a restart from a shell without the daemon's keys answers harness_unavailable; the wire now admits a join and refuses such a restart)
+E196 twin agrees                (README: a daemon reads one user file, that of the environment that started it)
+# The other 56: neither of the two nearest units speaks of the same thing. None of the 58 was shown to say the old.
