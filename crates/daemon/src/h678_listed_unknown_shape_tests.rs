@@ -187,3 +187,22 @@ async fn h678_a_refused_pass_of_opencode_without_the_tool_writes_no_row() {
         }
     }
 }
+
+/// The same row beside a write of the note tool on a route that lists a tool. The write is refused, as beside any state
+/// that cannot be read there, and the daemon's log line names the store's error. This test prints what the tool is
+/// told; the line itself stands in the run's error output.
+#[tokio::test(flavor = "current_thread")]
+async fn h678_a_refused_write_beside_a_row_that_holds_a_text_for_a_number() {
+    let a_text: &'static str = format!(r#""newest_live_ordinal":"{STORED_WORDS}""#).leak();
+    let road = changing_authority();
+    let (handler, store, _dir, _body) = on_a_route_that_lists(&road, &["vault"]);
+    damage(
+        &store,
+        "ses",
+        ("meta", r#""newest_live_ordinal":3"#, a_text),
+    );
+    let write = json!({ "action": "write", "content": "a note" });
+    let told = tool_body(call_facade(&handler, "eidnara_note", write).await);
+    println!("the note tool is told: {told}");
+    assert!(!told.to_string().contains(STORED_WORDS), "{told}");
+}
