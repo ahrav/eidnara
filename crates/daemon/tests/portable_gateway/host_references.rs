@@ -877,11 +877,11 @@ async fn a_find_reads_no_row_of_a_page_behind_its_deadline() {
     let daemon = Daemon::start().await;
     let left = Arc::new(AtomicUsize::new(usize::MAX));
     let readings = Arc::clone(&left);
-    let clock = move || {
-        let less = |left: usize| left.checked_sub(1);
-        match readings.fetch_update(Ordering::SeqCst, Ordering::SeqCst, less) {
-            Ok(_) => start(),
-            Err(_) => start() + Duration::from_secs(1),
+    let clock = move || match readings.load(Ordering::SeqCst) {
+        0 => start() + Duration::from_secs(1),
+        left => {
+            readings.store(left - 1, Ordering::SeqCst);
+            start()
         }
     };
     let host = Host::of(daemon.unhurried().with_clock(clock), "s-1").await;
