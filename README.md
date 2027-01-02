@@ -650,9 +650,10 @@ done
 daemon's embedding lane reports ready. CI runs it on every change to the native packages.
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
-absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. The two `overrides` entries
-make the plugins resolve the shared-memory addon and
-the native payload from the tarballs, so both have to stay:
+absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. It is the same file on x64 and
+on ARM64: npm takes the daemon's package of your machine and passes over the other one, whose tarball need not be there.
+The `overrides` entries make the plugins resolve the shared-memory addon and the native payload from the tarballs, and
+keep npm from asking its registry for a package of these names, so all three have to stay:
 
 ```json
 {
@@ -663,9 +664,14 @@ the native payload from the tarballs, so both have to stay:
     "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
     "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz"
   },
+  "optionalDependencies": {
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
+    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
+  },
   "overrides": {
     "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
-    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz"
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
+    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
   }
 }
 ```

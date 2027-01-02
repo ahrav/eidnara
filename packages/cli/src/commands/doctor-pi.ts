@@ -243,7 +243,7 @@ function addPiRunner(
         return;
     }
     const torn =
-        "what setup fetched for them is damaged, or of a release that this Eidnara does not take";
+        "what setup fetched for them is damaged, for another machine, or of a release that this Eidnara does not take";
     const cause = `this one does not bring them: ${why}${fetched === undefined ? "" : `, and ${torn}`}`;
     const copied = copiedRelease("pi", undefined);
     if (copied === undefined)

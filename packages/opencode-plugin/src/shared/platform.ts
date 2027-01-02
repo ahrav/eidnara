@@ -18,6 +18,12 @@ interface LockedPlatform {
     >;
     /** The npm package with the Node.js of the Pi that setup fetches. */
     readonly node_package: string;
+    /** That Pi with its Node.js: npm's archives, what they hold, and the files of it that the daemon copies. */
+    readonly pi_runner_bytes: {
+        readonly archives: number;
+        readonly unpacked: number;
+        readonly copied: number;
+    };
 }
 
 /** Declared, since the type that the compiler reads from the lock has the platforms of today as its only keys. */

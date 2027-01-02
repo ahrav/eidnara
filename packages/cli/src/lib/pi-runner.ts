@@ -254,8 +254,6 @@ type Settings = Parameters<typeof daemonJobs>[0] & {
 };
 
 const MB = 1_000_000;
-/** The archives, which npm keeps in its cache; what they hold; and the files of it that the daemon copies. */
-const [LOADED, FETCHED, COPIED] = [62_552_414, 220_388_430, 142_875_120];
 const megabytes = (bytes: number): string => `${Math.ceil(bytes / MB)} MB`;
 const AGAIN = "run `eidnara setup --harness pi` again";
 
@@ -273,7 +271,9 @@ export async function offerPi(
 ): Promise<void> {
     if (settings.enabled === false || settings.host?.connection_file !== undefined) return;
     const jobs = daemonJobs(settings);
-    if (jobs.length === 0 || !isRunnersPlatform()) return;
+    const sizes = lockedPlatform()?.pi_runner_bytes;
+    if (jobs.length === 0 || !isRunnersPlatform() || sizes === undefined) return;
+    const { archives, unpacked, copied } = sizes;
     const place = steps.root();
     if ("root" in place && !isDry) steps.settle(place.root, pi);
     if ("root" in place && steps.hasPi(place.root, pi)) return;
@@ -287,7 +287,7 @@ export async function offerPi(
         );
         return;
     }
-    const [free, needed] = [steps.freeBytes(place.root), LOADED + FETCHED + COPIED];
+    const [free, needed] = [steps.freeBytes(place.root), archives + unpacked + copied];
     if (free !== undefined && free < needed) {
         prompts.log.warn(
             `Eidnara can fetch a Pi for its own calls, which needs ${megabytes(needed)} free below ${shown(place.root)}, and ${Math.floor(free / MB)} MB are. ${without} Once there is room, ${AGAIN}.`,
@@ -300,8 +300,8 @@ export async function offerPi(
     }
     const goesOn = await prompts.confirm(
         `To ${jobs.join(" and ")} for your Pi sessions, Eidnara runs a Pi of its own, so an update of yours does not stop that. ` +
-            `Fetch ${both} from the registry of your npm? ${megabytes(LOADED)} to load, and ${megabytes(FETCHED + COPIED)} of the disk for good: ` +
-            `${megabytes(FETCHED)} as fetched and ${megabytes(COPIED)} for the daemon's copy, beside what npm keeps in its cache. ` +
+            `Fetch ${both} from the registry of your npm? ${megabytes(archives)} to load, and ${megabytes(unpacked + copied)} of the disk for good: ` +
+            `${megabytes(unpacked)} as fetched and ${megabytes(copied)} for the daemon's copy, beside what npm keeps in its cache. ` +
             "Your own Pi, your Node.js and your PATH stay as they are.",
         false,
     );
@@ -435,6 +435,27 @@ export function publish(
     }
 }
 
+/**
+ * Our two files for npm with the Node.js of one platform. npm ends with an error at a package for another processor, and
+ * passes over an optional one in silence that the user's registry does not have.
+ */
+export function npmFiles(own = lockedPlatform()?.node_package) {
+    const others = Object.values(productionInputs.platforms)
+        .map(({ node_package }) => node_package)
+        .filter((name) => name !== own);
+    const without = <Value>(all: Record<string, Value>): Record<string, Value> =>
+        Object.fromEntries(Object.entries(all).filter(([at]) => !others.includes(basename(at))));
+    const dependencies = without(npmPackage.dependencies);
+    const { "": top, ...packages } = npmLock.packages;
+    return {
+        "package.json": { ...npmPackage, dependencies },
+        "package-lock.json": {
+            ...npmLock,
+            packages: { "": { ...top, dependencies }, ...without<object>(packages) },
+        },
+    };
+}
+
 const clear = (path: string): void => rmSync(path, { recursive: true, force: true, maxRetries: 3 });
 
 /**
@@ -456,8 +477,8 @@ export async function fetchPi(
     for (const path of [part, ...giveBack(root)]) clear(path);
     try {
         mkdirSync(part, { recursive: true, mode: 0o700 });
-        writeFileSync(join(part, "package.json"), JSON.stringify(npmPackage));
-        writeFileSync(join(part, "package-lock.json"), JSON.stringify(npmLock));
+        for (const [name, content] of Object.entries(npmFiles()))
+            writeFileSync(join(part, name), JSON.stringify(content));
         noteUnfit(part, pi, manifest);
         const { status, said } = await npmCi([npm, ...script], part);
         if (status === 0 && stands(part) === NEWEST) {
