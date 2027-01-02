@@ -2573,8 +2573,8 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 // A message has asked for its five seconds ahead of the third poll, which so asks in both of its resolutions.
                 if (polls === 3) askRootAgain(live, "ses-not-up");
                 expect(await poll()).toHaveProperty("error");
-                // The three questions of one try, and each poll of a daemon that stays away waits briefly, the first too.
-                expect([polls, folder.limits.length]).toEqual([polls, polls === 3 ? 6 : 3]);
+                // The two questions of one try, and each poll of a daemon that stays away waits briefly, the first too.
+                expect([polls, folder.limits.length]).toEqual([polls, polls === 3 ? 4 : 2]);
                 for (const waits of folder.limits) expect(waits).toBeWithin(1, 1_001);
             }
             await poll("ses-away");

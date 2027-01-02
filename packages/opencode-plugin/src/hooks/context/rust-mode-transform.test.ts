@@ -538,7 +538,7 @@ describe("Rust mode transform request", () => {
         const { client, bodies, calls } = recordingClient((request) =>
             recipeResponse(request, native),
         );
-        const deps = { ...makeDeps(), memoryEnabled: false };
+        const deps = { ...makeDeps(), memoryEnabled: () => false };
         const transform = createRustModeTransform(deps, {
             moduleClient: client,
         });
