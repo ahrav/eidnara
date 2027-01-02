@@ -136,7 +136,7 @@ export async function searchThroughRoute(args: {
     }
     if (ranking.length === 0) return { kind: "ranked", results: [], notes };
 
-    // The limit counts memory decisions the read's store state holds. A ranked decision of another domain, such as the statement record that approves a memory and repeats its text, takes no place. A ranked decision whose row the read does not return takes no place either: that store state no longer serves it, its domain is unknown, and the search reports it as changed after ranking. Each read names as many of the next ranked decisions as places remain, and every read after the first reads the store state the first one answered at, so a commit between two reads changes nothing the search renders.
+    // The limit counts memory decisions the read's store state holds. A ranked decision of another domain, such as the statement record that approves a memory and repeats its text, takes no place. A ranked decision whose row the read does not return takes no place either: that store state no longer serves it, its domain is unknown, and the search reports it as changed after ranking. A warning that has expired by the read takes none, since no note tells of it. Each read names as many of the next ranked decisions as places remain, and every read after the first reads the store state the first one answered at, so a commit between two reads changes nothing the search renders.
     const results: KernelMemorySearchResult[] = [];
     const stale: string[] = [];
     const unresolvedObjectIds: string[] = [];
@@ -181,13 +181,13 @@ export async function searchThroughRoute(args: {
                 continue;
             }
             if (!isMemoryDecisionRow(row)) continue;
+            const antiMemory = antiMemoryPayloadOfRow(row);
+            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
             places -= 1;
             if (decision.conflicting || !servesRevision(row, decision.revision)) {
                 stale.push(decision.objectId);
                 continue;
             }
-            const antiMemory = antiMemoryPayloadOfRow(row);
-            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
             const result = memoryResultFromRow(row, 1 / (results.length + 1), "fused", antiMemory);
             results.push({
                 ...result,

@@ -748,6 +748,32 @@ describe("eidnara_search through the fused route", () => {
         );
     });
 
+    // Fails a search that answers "No results found" here, with a live memory ranked behind the warning.
+    it("gives a warning that expired between the ranking and its read no result place", async () => {
+        const { kernel, run } = harness();
+        kernel.seedDecision({
+            object_id: id(1),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "cache",
+                rejectedStrategy: "Use Redis",
+                rejectionReason: "offline",
+                saferAlternative: null,
+                expiresAt: 1,
+            }),
+        });
+        kernel.seedDecision({
+            object_id: id(2),
+            decision_kind: "NAMING",
+            summary: "Still current.",
+        });
+        kernel.routeReply = () => fused([{ object: id(1) }, { object: id(2) }]);
+        const execution = await run({ query: "anything", limit: 1 });
+        if (execution.status !== "complete") throw new Error(execution.text);
+        expect(execution.prePack.map((result) => result.objectId)).toEqual([id(2)]);
+        expect(execution.text).toStartWith('Found 1 result for "anything":');
+    });
+
     it("gives a ranked memory whose row is present a place, whatever became of it", async () => {
         const { kernel, transport, run } = harness();
         kernel.seedDecision({
