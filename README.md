@@ -2253,7 +2253,8 @@ requests the daemon refuses, or does not answer because it is away, stopped or s
 answer from before the erase that held the erased memory: it goes on with its summaries and without the project's
 rules until the daemon serves it
 again. That holds as well for a rule that you
-corrected or marked, and for the memory of a project that you deleted.
+corrected or marked, and for the memory of a project that you deleted. A request goes out without the project's rules as
+well where the daemon's answer says that its store could not be written or is damaged.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
 and your configuration file in order removes that history, once OpenCode runs with Eidnara on again over the same data
