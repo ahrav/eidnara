@@ -83,6 +83,15 @@ function isByHost(row: ReadRow): boolean {
     return typeof session === "string" && HOST_SESSION.test(session);
 }
 
+/** Where the time is that an answer on `rows` does not say. Of a row that is not capture's nothing tells whether a session wrote it or a gateway. */
+function timeLine(rows: readonly ReadRow[]): string {
+    const others = rows.filter((row) => !isByHost(row));
+    if (others.length === 0) return "This answer says no time.";
+    const isCaptured = others.some(isCaptureRow);
+    const lead = isCaptured ? "" : "where a session of Pi or of OpenCode wrote it, ";
+    return `This answer says no time; ${lead}the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`;
+}
+
 function sourceLines(row: ReadRow): string[] {
     const line = captureRecordOf(row);
     if (line === undefined) {
@@ -250,9 +259,7 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              isByHost(memory.row) && (!earlier || isByHost(earlier.row))
-                  ? "This answer says no time."
-                  : "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+              timeLine(earlier ? [earlier.row, memory.row] : [memory.row]),
           ]
         : (earlier?.lines ?? [noMemoryText(projectRoot, markableId(objectId))]);
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };

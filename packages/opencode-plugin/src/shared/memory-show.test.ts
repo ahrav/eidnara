@@ -11,6 +11,9 @@ import { renderMemoryShow } from "./memory-show";
 const PROJECT = "/repo/project";
 const TIME =
     "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.";
+/** The same of a memory that a session or a gateway can have written. */
+const TIME_UNSURE =
+    "This answer says no time; where a session of Pi or of OpenCode wrote it, the harness has it: Pi in the session's file, OpenCode in `opencode export`.";
 const NOT_APPROVED =
     'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 const BY_TOOL = "No source is kept: the memory tool or a gateway wrote this memory.";
@@ -60,8 +63,9 @@ function harness() {
     /** The sentences of the block, which stand between the source and the line on the time. */
     const block = async (n: number, autoInject?: boolean) => {
         const [, , said = ""] = (await show(id(n), undefined, autoInject)).split("\n\n");
-        expect(said).toEndWith(`\n${TIME}`);
-        return said.slice(0, -TIME.length - 1);
+        const lines = said.split("\n");
+        expect([TIME, TIME_UNSURE]).toContain(lines.at(-1) ?? "");
+        return lines.slice(0, -1).join("\n");
     };
     return { client, kernel, transport, seed, capture, show, list, block };
 }
@@ -94,6 +98,7 @@ describe("the source", () => {
     test.each([
         ["Pi", "01a2d54a-eb47-769f-90fa-42bbd02692f7", "0f18f9e0", [], TIME],
         ["OpenCode", "ses_d2ab55153ffePU2cUeNkeREhsJ", "msg_2d54abaaa0019bnvVf8DVJmNob", [], TIME],
+        ["a session whose name only begins as a gateway's", "gw-mine", "1", [], TIME],
         [
             "a host of the portable contract",
             `gw-${"0123456789abcdef".repeat(4)}`,
@@ -114,6 +119,13 @@ describe("the source", () => {
             ...more,
         ]);
         expect(lines.at(-1)).toBe(time);
+    });
+
+    // The memory tool and a gateway's `put` leave the same row, so the two places are named for the case that holds them.
+    test("of a memory that nobody's capture took says where its time can be", async () => {
+        const h = harness();
+        h.seed(1, { source_id: "eidnara_memory", labeled: true });
+        expect(await h.show(id(1))).toEndWith(`\n${TIME_UNSURE}`);
     });
 
     test("of two versions from a host and from a harness says of each where it is from", async () => {
