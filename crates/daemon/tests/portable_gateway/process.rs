@@ -161,7 +161,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     assert_eq!(keys, expected, "the default scan bound reads past one row");
     assert_eq!(
         found["sources"],
-        json!([{"source": "memory", "outcome": "complete", "freshness": "current"}])
+        json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}])
     );
     let content = process.exchange(&read("r-1", &handle, &key, 1));
     assert_eq!(content["request_id"], "r-1");
@@ -497,7 +497,7 @@ async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
         find("f-2", &handle, "term")
     );
     process.send(pair.as_bytes());
-    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     assert_eq!(process.answer(), nothing_found("f-1", complete.clone()));
     assert_eq!(process.answer(), nothing_found("f-2", complete));
     assert_eq!(process.answer(), json!({"refusal": "malformed_request"}));
@@ -574,7 +574,7 @@ async fn a_handle_of_one_process_is_denied_by_another() {
         first.exchange(&find("f-2", &first_handle, "term")),
         nothing_found(
             "f-2",
-            json!({"source": "memory", "outcome": "complete", "freshness": "current"})
+            json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}})
         )
     );
     let (first, second) = (first.finish(), second.finish());
@@ -839,7 +839,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     );
     assert_eq!(
         found["sources"],
-        json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}])
+        json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current", "waiting": {"outcome": "none"}}])
     );
     let big_key = big_written["object_id"].as_str().unwrap();
     let content = process.exchange(&read("r-4", &handle, big_key, 1));

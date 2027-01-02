@@ -491,7 +491,7 @@ fn the_memory_is_served_behind_the_daemons_end(cut: Cut) {
         read["content"]["summary"], summary,
         "the Read {read}; {said}"
     );
-    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
     assert_eq!(found["sources"], complete, "the Find {found}; {said}");
     let results = found["results"].as_array().cloned().unwrap_or_default();
     assert!(

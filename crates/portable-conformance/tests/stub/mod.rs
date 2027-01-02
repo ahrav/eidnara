@@ -800,7 +800,11 @@ impl Provider for Stub {
                 _ => Coverage::Denied,
             };
             let source = source.clone();
-            sources.push(SourceReport { source, coverage });
+            sources.push(SourceReport {
+                source,
+                coverage,
+                waiting: None,
+            });
         }
         ranked
             .sort_by_key(|&(matched, row, _)| (std::cmp::Reverse(matched), std::cmp::Reverse(row)));
@@ -856,6 +860,7 @@ impl Provider for Stub {
         let answer = |body| ReadAnswer {
             request_id: request_id.clone(),
             body,
+            waiting: None,
         };
         if (malformed && !self.is(Fault::ServesMalformedRead)) || self.is(Fault::RefusesRead) {
             let refusal = if self.is(Fault::OtherReadRefusal) {

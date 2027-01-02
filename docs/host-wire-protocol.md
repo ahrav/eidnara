@@ -2459,7 +2459,12 @@ ends this way changes no queue row. No model tool sends this call; both plugins 
 `/eidnara-memory-mark drop-waiting`.
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
-of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
+of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. Beside them `typed_waits` is `true` where a source of
+role `user` is pending in the project, of whatever harness, from a route that names the same principal or from one that
+names none, whose memories the calling route would both read. It is read ahead of the counts, and a source is pending
+until the Kernel holds its memories, so a `kernel.read` or a `kernel.chain` that is sent behind a `false` reads what each
+message that had been queued by then gave. The portable contract's gateway asks it so, ahead of each Find and Read. On a
+route whose memory is off (Section 7.12) the operation reads no store and returns `available` with `typed_waits` `false` and
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
 restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message

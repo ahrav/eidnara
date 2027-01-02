@@ -45,7 +45,9 @@ pub(super) fn hosted(key: &str) -> Value {
 pub(super) fn answer(results: Vec<Value>) -> Value {
     let complete =
         |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
-    json!({"request_id": "f-1", "results": results, "sources": [complete("memory"), complete("host_records")]})
+    let mut memory = complete("memory");
+    memory["waiting"] = json!({"outcome": "none"});
+    json!({"request_id": "f-1", "results": results, "sources": [memory, complete("host_records")]})
 }
 
 /// Another workspace's newer rows, more than the first page of a scan asks for and each with more of the words than any

@@ -26,7 +26,7 @@ use portable_contract::{
     Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
     HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_CANDIDATE_FIELDS, MAX_QUERY_BYTES,
     MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, NAME_BYTES, ScannedRow, Scope, TermMatcher,
-    expired, query_terms, rank_counted,
+    Waiting, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -1087,6 +1087,44 @@ impl<R> Source<'_, R> {
     }
 }
 
+/// The share of the time left that [`waiting`] takes at most: a queue that does not answer costs the records no more.
+const WAITING_SHARE: u32 = 4;
+
+/// Whether a message waits to become memory in each of `sources`, asked ahead of the first record that a Find or a Read
+/// reads. The daemon takes a message out of its queue once what it gave is stored, so where none waits the records hold
+/// what each message gave that had arrived by then. Asked behind them, a message could leave the queue between the two
+/// reads, and the answer would tell neither of it nor of its memory. A call that fails or outlasts the share tells
+/// nothing. [`Lost`] is the daemon's loss alone; the source's own is found again by the read behind this.
+pub(crate) async fn waiting<D: Daemon>(
+    daemon: &D,
+    sources: &[Source<'_, D::Route>],
+    budget: &Budget<'_>,
+) -> Result<Vec<Waiting>, Lost> {
+    #[derive(Deserialize)]
+    struct Status {
+        typed_waits: bool,
+    }
+    let share = Budget {
+        deadline: budget.deadline - budget.left() / WAITING_SHARE * (WAITING_SHARE - 1),
+        ..*budget
+    };
+    let mut told = vec![Waiting::Unknown; sources.len()];
+    for (source, told) in sources.iter().zip(&mut told) {
+        let left = share.left();
+        if left.is_zero() {
+            break;
+        }
+        let answer = daemon.waiting(source.route, left).await;
+        match decoded(&share, source.is_own, answer, |_: &Status| true) {
+            Ok(Some(Status { typed_waits: true })) => *told = Waiting::Some,
+            Ok(Some(_)) => *told = Waiting::None,
+            Ok(None) | Err(Lost::Source) => {}
+            Err(Lost::Daemon) => return Err(Lost::Daemon),
+        }
+    }
+    Ok(told)
+}
+
 /// What the scan of one source gives.
 enum Scan {
     /// The scan read no page it could use, or the budget ended behind one: the source has no row.
@@ -1116,6 +1154,8 @@ fn coverage(gap: Option<Gap>, spent: bool) -> Coverage {
 pub(crate) struct Searched {
     pub(crate) results: Vec<FindResult>,
     pub(crate) coverages: Vec<Coverage>,
+    /// What waited in each source of memory ahead of the search; empty where the daemon was lost.
+    pub(crate) waiting: Vec<Waiting>,
     pub(crate) of_candidates: Coverage,
     pub(crate) of_references: Coverage,
 }
@@ -1174,6 +1214,7 @@ pub(crate) async fn search<D: Daemon>(
     let unavailable = || Searched {
         results: Vec::new(),
         coverages: vec![Coverage::Unavailable; sources.len()],
+        waiting: Vec::new(),
         of_candidates: Coverage::Unavailable,
         of_references: Coverage::Unavailable,
     };
@@ -1184,6 +1225,14 @@ pub(crate) async fn search<D: Daemon>(
     let ranked = (query.candidates).and_then(|sent| candidates(query, &budget, sent));
     let of_candidates = (ranked.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let mut hosted = ranked.unwrap_or_default();
+    // A query with no term reads no record, and nothing is asked of the daemon for it.
+    let mut told = vec![Waiting::Unknown; sources.len()];
+    if !query.terms().1.is_empty() {
+        match waiting(daemon, sources, &budget).await {
+            Ok(asked) => told = asked,
+            Err(_) => return unavailable(),
+        }
+    }
     let mut referred = Referred::none(Coverage::Unavailable);
     if let Some(source) = references {
         let pin = &mut referred.snapshot;
@@ -1336,6 +1385,7 @@ pub(crate) async fn search<D: Daemon>(
     });
     Searched {
         coverages: coverages.collect(),
+        waiting: told,
         results: places.into_iter().flatten().collect(),
         of_candidates,
         of_references: referred.coverage(),

@@ -208,7 +208,7 @@ impl Host {
         let outcome = if over { "unavailable" } else { outcome };
         let said = if over { vec![OVER_BOUND] } else { vec![] };
         let expected = json!({"said": said, "results": results, "sources": [
-            {"source": "memory", "outcome": "complete", "freshness": "current"},
+            {"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}},
             {"source": "host_records", "outcome": outcome},
         ]});
         assert_eq!(self.ask(service, person).await, expected);
@@ -314,7 +314,7 @@ async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories()
     host.check_rows(rows).await;
     host.scan_bound = "1";
     let answer = host.ask(&Service::start(Held::new()), "ada").await;
-    let of_memory = json!({"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"});
+    let of_memory = json!({"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current", "waiting": {"outcome": "none"}});
     assert_eq!(answer["sources"][0], of_memory);
 }
 
@@ -392,13 +392,13 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     let ranked = |source, key| json!({"source": source, "key": key, "revision": 1});
     let found = |results: &[Value], sources| json!({"results": results, "sources": sources});
     let changed = |key| json!({"outcome": "changed", "key": key, "revision": 1});
-    let memory = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let memory = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     let with = |outcome| json!([memory, {"source": "host_records", "outcome": outcome}]);
     let denies: Change = |held| held.readers.clear();
     #[rustfmt::skip]
     let (searched, partial, content, read) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
-        json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current"}]),
+        json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current", "waiting": {"outcome": "none"}}]),
         json!({"outcome": "content", "revision": 1, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
             "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"}}),
         json!({"source": "memory", "key": "m", "revision": 1, "told": "changed", "text": "harbor"}),

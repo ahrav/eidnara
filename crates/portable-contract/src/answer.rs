@@ -456,15 +456,23 @@ fn source_report(
     unsearched: &mut u32,
     place: u32,
 ) -> Option<Option<SourceReport>> {
-    let names = ["source", "outcome", "gap", "freshness"];
-    let [source, outcome, gap, freshness] = strings(line, names, [ANY_LENGTH; 4])?;
-    let (Some(source), Some(outcome)) = (source.flatten().filter(is_name), outcome) else {
+    let (mut source, mut outcome, mut waiting) = (None, None, None);
+    let (mut gap, mut freshness) = (None, None);
+    let members = ["source", "outcome", "gap", "freshness", "waiting"];
+    line.object(&members, |line, member| {
+        match member {
+            0 => source = line.string()?.filter(is_name),
+            1 => outcome = Some(line.string()?),
+            2 => gap = line.string()?.and_then(named),
+            3 => freshness = line.string()?.and_then(named),
+            4 => waiting = Some(self::waiting(line)?),
+            _ => return None,
+        }
+        Some(())
+    })?;
+    let (Some(source), Some(outcome)) = (source, outcome) else {
         return Some(None);
     };
-    let (gap, freshness) = (
-        gap.flatten().and_then(named),
-        freshness.flatten().and_then(named),
-    );
     // An outcome that is no string reads as a word this crate does not know.
     let mut spelled = [0; WORD_BYTES.1];
     let word = outcome.map(|outcome| outcome.word(&mut spelled));
@@ -482,13 +490,34 @@ fn source_report(
     Some(coverage.map(|coverage| SourceReport {
         source: source.into_string(),
         coverage,
+        waiting: waiting.filter(|_| coverage.is_searched()),
     }))
+}
+
+/// Reads the value of `waiting`. A value of none of its forms reads as [`Waiting::Unknown`] and never as no message.
+fn waiting(line: &mut Reader) -> Option<Waiting> {
+    let [outcome] = strings(line, ["outcome"], [ANY_LENGTH])?;
+    let mut spelled = [0; WORD_BYTES.1];
+    let word = outcome.flatten().map(|outcome| outcome.word(&mut spelled));
+    Some(match word {
+        Some("some") => Waiting::Some,
+        Some("none") => Waiting::None,
+        _ => Waiting::Unknown,
+    })
+}
+
+impl Coverage {
+    /// Whether the source was searched: the report then carries a freshness, and a source of memory `waiting`.
+    pub fn is_searched(self) -> bool {
+        matches!(self, Self::Complete { .. } | Self::Partial { .. })
+    }
 }
 
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
         let (mut content, mut provenance) = ([None; 3], [None; 6]);
+        let mut waiting = None;
         let members = [
             "request_id",
             "outcome",
@@ -496,6 +525,7 @@ impl Sealed for ReadAnswer {
             "key",
             "content",
             "provenance",
+            "waiting",
             "refusal",
         ];
         line.object(&members, |line, member| {
@@ -527,6 +557,7 @@ impl Sealed for ReadAnswer {
                     ];
                     provenance = strings(line, names, bounds)?;
                 }
+                6 => waiting = Some(self::waiting(line)?),
                 _ => return None,
             }
             Some(())
@@ -582,9 +613,11 @@ impl Sealed for ReadAnswer {
             Some("denied") => ReadOutcome::Denied,
             _ => ReadOutcome::Unavailable,
         };
+        let is_content = matches!(outcome, ReadOutcome::Content { .. });
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: ReadBody::Answered(outcome),
+            waiting: waiting.filter(|_| is_content),
         })
     }
 
@@ -593,6 +626,7 @@ impl Sealed for ReadAnswer {
         Self {
             request_id,
             body: ReadBody::Refused { refusal },
+            waiting: None,
         }
     }
 }
@@ -1008,6 +1042,28 @@ pub struct SourceReport {
     pub source: String,
     #[serde(flatten, deserialize_with = "outcome_word")]
     pub coverage: Coverage,
+    /// Beside `complete` and `partial` of `memory` or of a mapped alias, and `None` from a build that knows no such
+    /// member, which says no more than [`Waiting::Unknown`] does.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub waiting: Option<Waiting>,
+}
+
+/// Whether a message that the binding's person typed in the source's workspace, or one that names nobody, waits to become
+/// memory there. Such a message can correct a record that is answered as current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Waiting {
+    Some,
+    /// The records beside it hold what each message that had arrived ahead of them gave.
+    None,
+    /// The provider could not tell. Decoded also from a value that this crate does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// A source's outcome word, carried in `outcome`.
@@ -1089,6 +1145,13 @@ pub struct ReadAnswer {
     pub request_id: Option<String>,
     #[serde(flatten, deserialize_with = "outcome_word")]
     pub body: ReadBody,
+    /// Beside `content` alone, and `None` from a build that knows no such member, as in a [`SourceReport`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub waiting: Option<Waiting>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1615,6 +1678,7 @@ mod tests {
                     sources: vec![SourceReport {
                         source: "memory".to_owned(),
                         coverage,
+                        waiting: None,
                     }],
                 },
             };
@@ -1658,6 +1722,7 @@ mod tests {
             let answer = ReadAnswer {
                 request_id: Some("r-1".to_owned()),
                 body: ReadBody::Answered(outcome),
+                waiting: None,
             };
             let line = serde_json::to_string(&answer).unwrap();
             assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");

@@ -50,7 +50,7 @@ pub use answer::{
     CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
     FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Provenance, ReachAnswer,
     ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention, Scope,
-    SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome,
+    SourceReport, Unsupported, UnsupportedReason, Waiting, WriteAnswer, WriteBody, WriteOutcome,
     decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};

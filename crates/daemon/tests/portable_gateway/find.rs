@@ -108,11 +108,11 @@ fn found(results: Vec<Value>, report: Value) -> Value {
 }
 
 fn complete() -> Value {
-    json!({"source": "memory", "outcome": "complete", "freshness": "current"})
+    json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}})
 }
 
 fn partial(gap: &str) -> Value {
-    json!({"source": "memory", "outcome": "partial", "gap": gap, "freshness": "current"})
+    json!({"source": "memory", "outcome": "partial", "gap": gap, "freshness": "current", "waiting": {"outcome": "none"}})
 }
 
 fn unavailable() -> Value {
@@ -357,6 +357,10 @@ impl Seam for Between<'_> {
             assert_eq!(page["ranked_at_most"], 9);
         }
         answer
+    }
+
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
     }
 
     async fn chain(
@@ -614,6 +618,10 @@ impl Seam for Shaped {
         })
     }
 
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
+    }
+
     async fn chain(
         &self,
         route: &Route,
@@ -758,6 +766,10 @@ impl Seam for Staged {
         };
         let limit = if starved { Duration::ZERO } else { limit };
         self.wire.read(route, whole_pages(rows), limit).await
+    }
+
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
     }
 
     async fn chain(

@@ -158,6 +158,7 @@ impl CaseClient for Faulty {
                 coverage: Coverage::Complete {
                     freshness: Freshness::Current,
                 },
+                waiting: None,
             };
             answer.body = FindBody::Found {
                 results: Vec::new(),

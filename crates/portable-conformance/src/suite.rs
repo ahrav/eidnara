@@ -1872,7 +1872,7 @@ impl Run<'_> {
             )?;
         }
         if let Some(earlier) = &find.expect.equal_to
-            && state.finds[earlier] != answer.body
+            && untold(&state.finds[earlier]) != untold(&answer.body)
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
         }
@@ -1951,6 +1951,15 @@ impl Run<'_> {
         }
         Ok(opens)
     }
+}
+
+/// `body` with no word of a waiting message: one can come or go between two Finds that are equal in all else.
+fn untold(body: &FindBody) -> FindBody {
+    let mut body = body.clone();
+    if let FindBody::Found { sources, .. } = &mut body {
+        sources.iter_mut().for_each(|report| report.waiting = None);
+    }
+    body
 }
 
 /// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer, as
@@ -2118,8 +2127,13 @@ fn found(
             }
         }
     }
+    // What a report says of a waiting message is compared where the case states it: an earlier build says nothing.
+    let is_stated = |(told, stated): (&SourceReport, &SourceReport)| {
+        let waiting = stated.waiting.is_none() || told.waiting == stated.waiting;
+        told.source == stated.source && told.coverage == stated.coverage && waiting
+    };
     if let Some(expected) = &expect.sources
-        && sources != expected
+        && !(sources.len() == expected.len() && sources.iter().zip(expected).all(is_stated))
     {
         return Err(format!("the reports are {sources:?}, not {expected:?}"));
     }

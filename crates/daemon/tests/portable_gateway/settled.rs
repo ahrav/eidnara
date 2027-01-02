@@ -290,7 +290,7 @@ async fn scan(
 }
 
 fn answer(results: Vec<Value>, outcome: &str, gap: Option<&str>) -> Value {
-    let mut report = json!({"source": "memory", "outcome": outcome, "freshness": "current"});
+    let mut report = json!({"source": "memory", "outcome": outcome, "freshness": "current", "waiting": {"outcome": "unknown"}});
     if let Some(gap) = gap {
         report["gap"] = json!(gap);
     }

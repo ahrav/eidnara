@@ -2308,6 +2308,7 @@ fn unavailable_find(id: &str) -> FindAnswer {
             sources: vec![portable_contract::SourceReport {
                 source: "memory".to_owned(),
                 coverage: portable_contract::Coverage::Unavailable,
+                waiting: None,
             }],
         },
     }
@@ -2343,6 +2344,7 @@ fn the_filter_answers_unavailable_behind_its_gateway_s_end_and_exits_with_1() {
     let unavailable = ReadAnswer {
         request_id: Some("r-3".to_owned()),
         body: ReadBody::Answered(ReadOutcome::Unavailable),
+        waiting: None,
     };
     assert_eq!(decode_answer::<ReadAnswer>(&answers[2]), Some(unavailable));
     assert_eq!(code, Some(1));

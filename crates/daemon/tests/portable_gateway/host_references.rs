@@ -584,7 +584,7 @@ async fn a_memory_written_behind_the_references_page_is_no_result() {
         let find = host.find(json!({"sources": ["memory", SOURCE], "limit": limit}));
         let answer = meanwhile(find, &waits, landing).await;
         assert_eq!(keys_of(&answer), [&[&*standing], left].concat());
-        let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+        let current = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
         assert_eq!(answer["sources"], json!([current, report]));
     }
 }
@@ -750,6 +750,10 @@ impl Seam for Paged {
             return Ok(page.to_string().into());
         }
         Ok(answer)
+    }
+
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
     }
 
     async fn chain(
@@ -956,6 +960,7 @@ async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
         let answer = meanwhile(find, &waits, landing).await;
         let of_memory = |mut report: Value| {
             (report["source"], report["freshness"]) = (json!("memory"), json!("current"));
+            report["waiting"] = json!({"outcome": "none"});
             report
         };
         let (keys, report) = match lands {
@@ -987,7 +992,7 @@ async fn a_restore_between_the_references_and_the_memory_is_told() {
     let landing = order(&daemon, MemoryAct::Restore);
     let answer = meanwhile(host.find(both.clone()), &waits, landing).await;
     assert_eq!(keys_of(&answer), [&*memory]);
-    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let current = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     let torn = partial("read_interrupted");
     assert_eq!(answer["sources"], json!([current, torn]));
     let answer = host.find(both).await;

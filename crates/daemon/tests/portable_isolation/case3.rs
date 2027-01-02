@@ -153,7 +153,7 @@ async fn case3_two_organizations() {
     assert_eq!(before, after);
     assert_eq!(
         after["sources"],
-        json!([{"source": "memory", "outcome": "complete", "freshness": "current"}])
+        json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}])
     );
     table.same(
         "3.6",

@@ -94,6 +94,8 @@ mod tool_writes;
 mod tools;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
+#[path = "portable_gateway/waiting.rs"]
+mod waiting;
 #[path = "portable_gateway/words.rs"]
 mod words;
 #[path = "portable_gateway/write_calls.rs"]
@@ -210,6 +212,10 @@ impl Seam for Unhurried {
 
     async fn chain(&self, on: &Route, ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
         self.0.chain(on, ids, WAIT).await
+    }
+
+    async fn waiting(&self, on: &Route, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.waiting(on, WAIT).await
     }
 
     async fn chain_saying_hidden(
@@ -1241,8 +1247,7 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
             // A seeded memory is the assistant's, which the store serves as inferred.
             let result = json!({"source": "memory", "key": memory.object_id, "revision": memory.revision, "label": "inferred"});
             assert_eq!(answer["results"], json!([result]), "{answer}");
-            let complete =
-                json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+            let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
             assert_eq!(answer["sources"], json!([complete]), "{answer}");
         }
     };
@@ -2502,6 +2507,7 @@ async fn a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logg
         assert_eq!(answer["sources"][0]["outcome"], "unavailable", "{answer}");
     }
     let asked: Vec<bool> = (host.script.requests.lock().unwrap().iter())
+        .filter(|request| request["method"] == "kernel.read")
         .map(|request| request.get("top").is_some())
         .collect();
     assert_eq!(

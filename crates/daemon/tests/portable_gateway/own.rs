@@ -230,7 +230,7 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
         }
     }
     // A scan that counted her six for bob would end at a bound of two with `scan_bound`, as hers does.
-    let ended = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let ended = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     let mut cut = ended.clone();
     cut["outcome"] = json!("partial");
     cut["gap"] = json!("scan_bound");
@@ -643,8 +643,8 @@ async fn a_record_with_a_stored_name_out_of_its_bounds_is_served_by_version_1_al
         }
         every.insert(id);
     }
-    let cut = json!({"source": "memory", "outcome": "partial", "gap": "read_interrupted", "freshness": "current"});
-    let whole = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let cut = json!({"source": "memory", "outcome": "partial", "gap": "read_interrupted", "freshness": "current", "waiting": {"outcome": "none"}});
+    let whole = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     for (version, served, report) in [(2, &fitting, cut), (1, &every, whole)] {
         let reader = Reader::bound(&daemon, "bob", version).await;
         let found = decoded(&reader.find("beacon", 8).await);
@@ -727,7 +727,7 @@ async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
         let retire = json!({"retire": {"memory": &second}});
         send(retire, taken_by).await.expect(lineage);
         let found = decoded(&bob.find("second", 4).await);
-        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
         assert_eq!((&found["results"], &found["sources"]), (&json!([]), &whole));
     }
     bob.gateway.close().await;

@@ -176,13 +176,18 @@ pub fn cut(step: &Step, exact: &Value, got: &Value) -> bool {
                 return false;
             };
             let allowed = |(whole, report): (&Value, &Value)| {
+                // A look for a waiting message that the deadline cut says that it could not tell.
+                let [mut whole, mut report] = [whole.clone(), report.clone()];
+                for report in [&mut whole, &mut report] {
+                    report.as_object_mut().map(|it| it.remove("waiting"));
+                }
                 let source = &whole["source"];
                 let searched = ["complete", "partial"]
                     .map(Value::from)
                     .contains(&whole["outcome"]);
                 let lost = json!({"source": source, "outcome": "unavailable"});
                 let late = json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"});
-                (searched && (*report == lost || (paged && *report == late)))
+                (searched && (report == lost || (paged && report == late)))
                     || (whole == report
                         && (exact["results"] == none || whole["outcome"] != "complete"))
             };

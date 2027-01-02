@@ -10,7 +10,7 @@ use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Client, Coverage, EndAnswer, EndBody, EndOutcome,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, HeldContent, ReachAnswer,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Reply, SourceReport,
+    ReadRequest, Reply, SourceReport, Waiting,
 };
 use portable_gateway::{
     CallFailed, Commit, Daemon, Gateway, Ingress, Route, Rows, SeedMemory, SeedStanding,
@@ -108,7 +108,7 @@ async fn case5_a_revoked_membership() {
     assert_content(&served, "c-text", rota.revision, said);
     let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"}});
-    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     for (id, line) in ids.iter().zip(&left) {
         let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
         let expected = json!({"request_id": id, "results": [result], "sources": [report]});
@@ -530,6 +530,10 @@ impl Daemon for HoldsAPage {
         page
     }
 
+    async fn waiting(&self, route: &Route, limit: Duration) -> Body {
+        self.wire.waiting(route, limit).await
+    }
+
     async fn chain(&self, route: &Route, ids: &[&str], limit: Duration) -> Body {
         self.wire.chain(route, ids, limit).await
     }
@@ -572,6 +576,7 @@ fn searched(client: &mut Client, handle: &str, [own, alias]: [Coverage; 2]) -> V
     let report = |source: &str, coverage| SourceReport {
         source: source.to_owned(),
         coverage,
+        waiting: coverage.is_searched().then_some(Waiting::None),
     };
     let expected = [report("memory", own), report("other_team", alias)];
     assert_eq!(reports, expected);
@@ -795,7 +800,7 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
     assert!(took < Duration::from_secs(5), "her own deadline");
 
     assert_eq!(next().0, "let go");
-    let current = |source| json!({"source": source, "outcome": "complete", "freshness": "current"});
+    let current = |source| json!({"source": source, "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     let whole = json!({"request_id": sent["find"]["request_id"], "results": results,
         "sources": sources.map(current)});
     assert_eq!(line(), whole, "the late answer");

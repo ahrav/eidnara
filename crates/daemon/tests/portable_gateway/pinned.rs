@@ -58,6 +58,10 @@ impl Seam for Swapping {
         self.wire.read(on, rows, limit).await
     }
 
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
+    }
+
     async fn chain(
         &self,
         on: &Route,

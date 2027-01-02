@@ -6,8 +6,8 @@ use portable_contract::{
     CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
     FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Provenance,
     ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request,
-    Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, choose_version, decode_answer,
+    Retention, Scope, SourceReport, Unsupported, UnsupportedReason, Waiting, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -183,10 +183,12 @@ fn find_answers_decode_and_encode_back() {
                         gap: Gap::ScanBound,
                         freshness: Freshness::Current,
                     },
+                    waiting: None
                 },
                 SourceReport {
                     source: "notes".to_owned(),
                     coverage: Coverage::Denied,
+                    waiting: None
                 },
             ],
         }
@@ -203,6 +205,7 @@ fn find_answers_decode_and_encode_back() {
                 coverage: Coverage::Complete {
                     freshness: Freshness::Stale
                 },
+                waiting: None
             }],
         }
     );
@@ -264,6 +267,7 @@ fn read_answers_decode_and_encode_back() {
                     applies_to: None,
                 },
             }),
+            waiting: None
         }
     );
     let changed = r#"{"request_id":"r-2","outcome":"changed","key":"k-other","revision":9}"#;
@@ -337,6 +341,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     coverage: Coverage::Complete {
                         freshness: Freshness::Current
                     },
+                    waiting: None
                 }],
             },
         }
@@ -2132,6 +2137,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                     gap: Gap::ReadInterrupted,
                     freshness: Freshness::Stale,
                 },
+                waiting: None,
             }],
         },
     };
@@ -2155,6 +2161,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 applies_to: None,
             },
         }),
+        waiting: None,
     };
     let changed = ReadAnswer {
         request_id: Some("r-3".to_owned()),
@@ -2162,12 +2169,14 @@ fn every_member_a_provider_encodes_decodes_back() {
             key: "k2".to_owned(),
             revision: 5,
         }),
+        waiting: None,
     };
     let read_refused = ReadAnswer {
         request_id: Some("r-4".to_owned()),
         body: ReadBody::Refused {
             refusal: Refusal::MalformedRequest,
         },
+        waiting: None,
     };
     for answer in [content, changed, read_refused] {
         let line = serde_json::to_string(&answer).unwrap();
@@ -2749,4 +2758,80 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
     let label = format!(r#""scope":"workspace","label":"{}""#, "x".repeat(65));
     let disputed = Some(r#""scope":"workspace","label":"disputed""#);
     reads(CONTENT, r#""scope":"workspace""#, &label, disputed);
+}
+
+/// A `waiting` beside a searched source and beside `content` reads as the word it holds, and each value of another form,
+/// like a word that this crate does not know, as `unknown`. It is never `none`, by which a host would take a decision for
+/// settled, and no such value costs the answer. An absent one stays absent, as from a build that knows no such member.
+/// Beside another outcome it is not read, and one that stands twice leaves no answer.
+#[test]
+fn a_waiting_reads_as_its_word_and_as_unknown_where_it_holds_none() {
+    let find = |rest: &str| {
+        format!(r#"{{"request_id":"r-1","results":[],"sources":[{{"source":"memory",{rest}}}]}}"#)
+    };
+    let content = r#""outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":""},"provenance":{"source_kind":"user","lineage":"l","scope":"workspace"}"#;
+    let read = |rest: &str| format!(r#"{{"request_id":"r-1",{rest}}}"#);
+    let of_find = |line: &str| match decoded::<FindAnswer>(line).body {
+        FindBody::Found { sources, .. } => sources[0].waiting,
+        body => panic!("{body:?}"),
+    };
+    let of_read = |line: &str| decoded::<ReadAnswer>(line).waiting;
+    let searched = [
+        r#""outcome":"complete","freshness":"current""#,
+        r#""outcome":"partial","gap":"deadline","freshness":"stale""#,
+    ];
+    #[rustfmt::skip]
+    let values = [
+        (r#"{"outcome":"some"}"#, Waiting::Some),
+        (r#"{"outcome":"none"}"#, Waiting::None),
+        (r#"{"outcome":"unknown"}"#, Waiting::Unknown),
+        (r#"{"more":[1],"outcome":"none"}"#, Waiting::None),
+        (r#"{"outcome":"later"}"#, Waiting::Unknown),
+        (r#"{"outcome":0}"#, Waiting::Unknown),
+        (r#"{"outcome":{"none":1}}"#, Waiting::Unknown),
+        (r#"{"messages":0}"#, Waiting::Unknown),
+        ("{}", Waiting::Unknown),
+        (r#""none""#, Waiting::Unknown),
+        (r#"["none"]"#, Waiting::Unknown),
+        ("null", Waiting::Unknown),
+        ("0", Waiting::Unknown),
+        ("false", Waiting::Unknown),
+    ];
+    for (value, expected) in values {
+        let member = format!(r#""waiting":{value}"#);
+        for report in searched {
+            let line = find(&format!("{report},{member}"));
+            assert_eq!(of_find(&line), Some(expected), "{line}");
+        }
+        let line = read(&format!("{content},{member}"));
+        assert_eq!(of_read(&line), Some(expected), "{line}");
+        for outcome in ["denied", "unavailable"] {
+            let line = find(&format!(r#""outcome":"{outcome}",{member}"#));
+            assert_eq!(of_find(&line), None, "{line}");
+        }
+        for outcome in [
+            r#""missing""#,
+            r#""denied""#,
+            r#""changed","key":"k","revision":2"#,
+        ] {
+            let line = read(&format!(r#""outcome":{outcome},{member}"#));
+            assert_eq!(of_read(&line), None, "{line}");
+        }
+    }
+    for word in ["some", "none", "unknown"] {
+        let member = format!(r#""waiting":{{"outcome":"{word}"}}"#);
+        round_trip::<FindAnswer>(&find(&format!("{},{member}", searched[0])));
+        round_trip::<ReadAnswer>(&read(&format!("{content},{member}")));
+        for twice in [
+            format!("{member},{member}"),
+            format!(r#""waiting":{{"outcome":"{word}","outcome":"{word}"}}"#),
+        ] {
+            let line = find(&format!("{},{twice}", searched[0]));
+            assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+            let line = read(&format!("{content},{twice}"));
+            assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+        }
+    }
+    assert_eq!(of_find(&find(searched[0])), None);
+    assert_eq!(of_read(&read(content)), None);
 }

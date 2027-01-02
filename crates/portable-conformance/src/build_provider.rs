@@ -1406,7 +1406,11 @@ impl Provider for BuildProvider {
             });
             let coverage = reached.then_some(Coverage::Unavailable);
             let (source, coverage) = (source.clone(), coverage.unwrap_or(Coverage::Denied));
-            SourceReport { source, coverage }
+            SourceReport {
+                source,
+                coverage,
+                waiting: None,
+            }
         };
         let sources = request.request.sources.iter().map(report).collect();
         self.answered_in_place += 1;
@@ -1445,6 +1449,7 @@ impl Provider for BuildProvider {
         Ok(ReadAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: ReadBody::Answered(outcome.unwrap_or(ReadOutcome::Denied)),
+            waiting: None,
         })
     }
 

@@ -224,6 +224,9 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// text, and each of these rows is only counted until the drop takes it ([`JOB_OF_ROW_SQL`]).
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,rowid FROM memory_capture_jobs NOT INDEXED WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const JOB_OF_ROW_SQL: &str = "SELECT job_id FROM memory_capture_jobs WHERE rowid=?1";
+/// Whether a pending source that a user typed stands in the queue `?1` or `?2`, with a frozen plan or without, whatever the
+/// harness. The role stands ahead of the text in the record, so no text is read.
+const TYPED_WAITS_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project IN (?1,?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND role='user')";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
 /// and a message id, with the clock of its enqueue and whether the queue holds a further row of the message: SQLite
@@ -2467,6 +2470,15 @@ impl MemoryStore {
     ) -> Result<bool, MemoryStoreError> {
         self.inner
             .with_conn(|conn| is_held_elsewhere(conn, session_id, project))
+            .map_err(Into::into)
+    }
+
+    /// Whether a message of a user's waits in the queue `project`, a [`CaptureSource::project`], or in the one of the same
+    /// project that names no principal. It waits until the memories that it gave are saved, or it is known to give none.
+    pub fn typed_message_waits(&self, project: &str) -> Result<bool, MemoryStoreError> {
+        let queues = [project, queue_project(project)];
+        self.inner
+            .with_conn(|conn| conn.query_row_cached(TYPED_WAITS_SQL, queues, |row| row.get(0)))
             .map_err(Into::into)
     }
 

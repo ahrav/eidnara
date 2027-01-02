@@ -1640,7 +1640,7 @@ impl Planted {
     /// The last three read a line as JavaScript's `JSON.parse` does, each in one of its readings alone.
     fn takes(self, line: &[u8], unpaired: &mut String) -> Vec<u8> {
         const DEFINED: &str = "request_id refusal versions version handle capabilities scope results sources \
-            outcome revision key content provenance";
+            outcome revision key content provenance waiting";
         let text = String::from_utf8_lossy(line);
         let object = serde_json::from_str::<HashMap<String, &RawValue>>(&text);
         let known = |name: &String| DEFINED.split(' ').any(|known| known == name);

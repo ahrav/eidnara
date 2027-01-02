@@ -359,7 +359,7 @@ describe.skipIf(!PAYLOAD_DIR)(
                     limit: 8,
                     deadline_ms: 5_000,
                 });
-                expect(found.sources).toEqual([
+                expect(found.sources).toMatchObject([
                     { source: "memory", outcome: "complete", freshness: "current" },
                 ]);
                 const results = found.results as {

@@ -1722,7 +1722,7 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
             [&[find("f-1", handle, "lantern0001")], &reads[..]].concat()
         });
         let answers = parsed(&asked);
-        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
         assert_eq!(answers[0]["sources"], whole, "{}", answers[0]);
         let results = answers[0]["results"].as_array().expect("results").iter();
         let found: Vec<Value> = results

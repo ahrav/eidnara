@@ -995,6 +995,7 @@ fn a_request_the_contract_refuses_is_refused_by_the_client_and_not_written() {
             body: ReadBody::Refused {
                 refusal: Refusal::MalformedRequest
             },
+            waiting: None,
         })
     ));
     let [put, ..] = write_forms();

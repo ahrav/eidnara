@@ -261,6 +261,9 @@ struct Script {
     failed: Option<(Option<Cursor>, Ask)>,
 }
 
+/// What a look for a waiting message answers, and the time it takes.
+type Look = (Duration, Result<Value, CallFailed>);
+
 #[derive(Clone)]
 pub(super) struct Scripted {
     script: Arc<Mutex<Script>>,
@@ -268,6 +271,10 @@ pub(super) struct Scripted {
     reserve_on_open: Arc<Mutex<Option<std::path::PathBuf>>>,
     /// Whether an open never answers.
     pends_on_open: Arc<AtomicBool>,
+    /// The answer of the next look. It is no step of the script: with none set, a look fails at once.
+    look: Arc<Mutex<Option<Look>>>,
+    /// The time limit of each look.
+    looks: Arc<Mutex<Vec<Duration>>>,
 }
 
 impl Scripted {
@@ -388,6 +395,17 @@ impl Daemon for Scripted {
         }
     }
 
+    async fn waiting(&self, _route: &(), limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.looks.lock().unwrap().push(limit);
+        let look = self.look.lock().unwrap().take();
+        let (took, answer) = look.unwrap_or((Duration::ZERO, Err(CallFailed::Answered)));
+        self.clock.pass(took.min(limit));
+        if took >= limit {
+            return Err(CallFailed::Answered);
+        }
+        answer.map(|body| serde_json::to_vec(&body).unwrap())
+    }
+
     async fn chain(
         &self,
         _route: &(),
@@ -424,6 +442,8 @@ impl Fixture {
             clock: clock.clone(),
             reserve_on_open: Arc::default(),
             pends_on_open: Arc::default(),
+            look: Arc::default(),
+            looks: Arc::default(),
         };
         let gateway = Gateway::with_daemon(config, double.clone()).with_clock(move || clock.now());
         Self {
@@ -647,11 +667,11 @@ fn result(id: &str) -> Value {
 }
 
 fn complete() -> Value {
-    json!({"source": "memory", "outcome": "complete", "freshness": "current"})
+    json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "unknown"}})
 }
 
 fn partial(gap: &str) -> Value {
-    json!({"source": "memory", "outcome": "partial", "gap": gap, "freshness": "current"})
+    json!({"source": "memory", "outcome": "partial", "gap": gap, "freshness": "current", "waiting": {"outcome": "unknown"}})
 }
 
 fn outcome(word: &str) -> Value {
@@ -3514,8 +3534,8 @@ async fn a_find_with_candidates_is_malformed() {
 /// PC5: the budget is read before each row is matched, so a page whose matching outlasts the budget stops
 /// within it with `deadline`. The clock here moves one millisecond at each reading, as matching takes time; a
 /// scan that read the clock only between calls would answer this page `complete`. The budget is read ahead of the
-/// query's terms too, which the page's time limit shows, and a query with no term answers on that reading and on
-/// its own. The budget is read again behind the keys, and for the gap of a kept row whose id the gateway does not
+/// query's terms too, and twice for the look for a waiting message, which the page's time limit shows, and a query with no
+/// term answers on the first of these readings and on its own. The budget is read again behind the keys, and for the gap of a kept row whose id the gateway does not
 /// name.
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
@@ -3535,23 +3555,23 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     assert_eq!(found, answer(vec![], partial("deadline")));
     assert_eq!(
         fixture.calls(),
-        [Call::Read(None, asks("alpha", 512), limit_ms(48))],
+        [Call::Read(None, asks("alpha", 512), limit_ms(46))],
         "no chain lookup past the deadline"
     );
     // If the budget expires during the final row's match check, `find` returns `partial("deadline")` even on the
-    // final page. The clock is read four times ahead of that check: at the receipt, before the query's terms are
-    // read, before the page is asked for and once its answer is in.
+    // final page. The clock is read six times ahead of that check: at the receipt, before the query's terms are
+    // read, twice for the look for a waiting message, before the page is asked for and once its answer is in.
     fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
-    let found = fixture.find(&find_request(&handle, "alpha", 2, 4)).await;
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 6)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
     assert_eq!(
         fixture.calls(),
         [Call::Read(None, asks("alpha", 512), limit_ms(2))]
     );
-    // The check behind the scan is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
-    // no term, and the check behind the scan finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
+    // The check behind the scan is the reading after that one, the eighth. At 7 ms the row is matched in time, matches
+    // no term, and the check behind the scan finds the budget spent: `partial` with `deadline`; at 8 ms the answer is
     // `complete` with no result.
-    for (deadline_ms, report) in [(5, partial("deadline")), (6, complete())] {
+    for (deadline_ms, report) in [(7, partial("deadline")), (8, complete())] {
         fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
         let found = fixture
             .find(&find_request(&handle, "alpha", 2, deadline_ms))
@@ -3561,21 +3581,21 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     }
     // A matching row whose id is longer than a key is dropped ahead of the lookup, and the gap for it comes from
     // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`. The gap is
-    // the eighth reading and the check behind the keys the ninth, so at 9 ms time is left at both.
-    // With an 8 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
+    // the tenth reading and the check behind the keys the eleventh, so at 11 ms time is left at both.
+    // With a 10 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
     // Where a named row stands below the unnamed one, each row's check is one more reading ahead of the gap's, the
-    // ninth: at 8 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 9 ms 1 ms is
+    // eleventh: at 10 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 11 ms 1 ms is
     // left there, and the named row's lookup, which the spent budget then keeps unsent, does not replace that first
     // cause.
     let unnamed = "u".repeat(513);
     let alone = vec![memory(1, &unnamed, "alpha")];
     let above_a_named_row = vec![memory(2, &unnamed, "alpha"), memory(1, "m-1", "alpha")];
     for (rows, deadline_ms, gap) in [
-        (&alone, 7, "deadline"),
-        (&alone, 8, "read_interrupted"),
-        (&alone, 9, "read_interrupted"),
-        (&above_a_named_row, 8, "deadline"),
-        (&above_a_named_row, 9, "read_interrupted"),
+        (&alone, 9, "deadline"),
+        (&alone, 10, "read_interrupted"),
+        (&alone, 11, "read_interrupted"),
+        (&above_a_named_row, 10, "deadline"),
+        (&above_a_named_row, 11, "read_interrupted"),
     ] {
         fixture.script(vec![read(0, page(rows.clone(), false))]);
         let found = fixture
@@ -4693,6 +4713,9 @@ fn read_outcome(outcome: Value) -> Value {
         .as_object_mut()
         .unwrap()
         .extend(outcome.as_object().unwrap().clone());
+    if answer["outcome"] == "content" {
+        answer["waiting"] = json!({"outcome": "unknown"});
+    }
     answer
 }
 
@@ -5345,8 +5368,8 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(read, unavailable, "a read that outlasts the budget");
     fixture.calls();
 
-    // The clock moves 1 ms at each reading, and Read reads it at its receipt, before each call and behind each
-    // answer. A head's answer that arrives inside its limit and leaves the clock at the deadline answers
+    // The clock moves 1 ms at each reading, and Read reads it at its receipt, twice for the look for a waiting message,
+    // before each call and behind each answer. A head's answer that arrives inside its limit and leaves the clock at the deadline answers
     // `unavailable`; one millisecond sooner it answers content, or `changed` for another revision. The calls'
     // limits show that each answer arrived in time, so the outcome is the final check's and not a failed call's.
     fixture
@@ -5355,10 +5378,10 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         .tick_ns
         .store(1_000_000, Ordering::SeqCst);
     let answers = [
-        (595, 1, "unavailable"),
-        (594, 1, "content"),
-        (595, 2, "unavailable"),
-        (594, 2, "changed"),
+        (593, 1, "unavailable"),
+        (592, 1, "content"),
+        (593, 2, "unavailable"),
+        (592, 2, "changed"),
     ];
     for (head_ms, requested, outcome) in answers {
         fixture.script(vec![
@@ -5377,14 +5400,14 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         assert_eq!(
             fixture.calls(),
             [
-                Call::Chain(vec!["k".to_owned()], limit_ms(999)),
-                Call::Heads(vec!["h-1".to_owned()], None, limit_ms(597)),
+                Call::Chain(vec!["k".to_owned()], limit_ms(997)),
+                Call::Heads(vec!["h-1".to_owned()], None, limit_ms(595)),
             ],
             "the head's answer arrived inside its limit"
         );
     }
     // The same holds for an answer the lookup alone decides: `missing` is no answer at the deadline.
-    for (lookup_ms, outcome) in [(997, "unavailable"), (996, "missing")] {
+    for (lookup_ms, outcome) in [(995, "unavailable"), (994, "missing")] {
         fixture.script(vec![chain(lookup_ms, chain_state("absent"))]);
         let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
         assert_eq!(
@@ -5394,7 +5417,7 @@ async fn a_read_that_cannot_answer_is_unavailable() {
         );
         assert_eq!(
             fixture.calls(),
-            [Call::Chain(vec!["k".to_owned()], limit_ms(999))],
+            [Call::Chain(vec!["k".to_owned()], limit_ms(997))],
             "the lookup's answer arrived inside its limit"
         );
     }
@@ -6251,6 +6274,7 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
         "revision": 3,
         "content": {"category": "PATTERN", "summary": summary, "rationale": rationale},
         "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
+        "waiting": {"outcome": "unknown"},
     });
     assert_eq!(replies.len(), 1);
     // A copy that differs is not printed: each holds more than a megabyte.
@@ -6352,4 +6376,75 @@ async fn a_tool_call_the_daemon_does_not_take_names_another_build_once() {
         ]
     );
     fixture.calls();
+}
+
+/// A look for a waiting message has a quarter of the time left and is made ahead of the first record. What it answers is
+/// told beside the records, which stand as they would without it: also where it fails, where it holds no count, and where it
+/// hangs, which leaves three quarters to them and says `unknown`. A daemon that is lost at it answers nothing. A query with
+/// no term and a source that is no memory make no look. It rejects a look with the whole budget as its limit, on which the
+/// Find of the hung queue is `unavailable`, one whose failure is the Find's, and one whose failure reads as `none`.
+#[tokio::test]
+async fn a_look_for_a_waiting_message_costs_the_records_a_quarter_of_the_time_at_most() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    let double = &fixture.double;
+    let told = |waits| Ok(json!({"state": "available", "pending": 3, "typed_waits": waits}));
+    #[rustfmt::skip]
+    let rows = [
+        (0, told(false), "none"),
+        (0, told(true), "some"),
+        (100, told(true), "some"),
+        (0, Ok(json!({"state": "available", "pending": 0})), "unknown"),
+        (0, Ok(json!({"state": "store_failed"})), "unknown"),
+        (0, Err(CallFailed::Answered), "unknown"),
+        (0, Err(CallFailed::InvalidParams), "unknown"),
+        (5_000, told(true), "unknown"),
+    ];
+    for (took_ms, look, word) in rows {
+        let at = format!("{took_ms} ms, {look:?}");
+        let set = || *double.look.lock().unwrap() = Some((limit_ms(took_ms), look.clone()));
+        let (took, waiting) = (took_ms.min(250), json!({"outcome": word}));
+        set();
+        fixture.script(vec![
+            read(0, page(vec![memory(80, "m-80", "alpha")], false)),
+            lookup(0, &["m-80"]),
+            heads(0, &["m-80"]),
+        ]);
+        let found = fixture.find(&find_request(&handle, "alpha", 4, 1000)).await;
+        let mut report = complete();
+        report["waiting"] = waiting.clone();
+        assert_eq!(found, answer(vec![result("m-80")], report), "{at}");
+        let calls = fixture.calls();
+        let first = calls.iter().find(|call| matches!(call, Call::Read(..)));
+        let asked = Call::Read(None, asks("alpha", 512), limit_ms(1000 - took));
+        assert_eq!(first, Some(&asked), "{at}");
+
+        set();
+        fixture.script(vec![
+            chain(0, chain_to("h-1", "current", 3, true)),
+            head_rows(vec![head("h-1", 3)]),
+        ]);
+        let content = fixture
+            .read(&read_request(&handle, "current", 3, 1000))
+            .await;
+        assert_eq!(content["outcome"], "content", "{at}: {content}");
+        assert_eq!(content["waiting"], waiting, "{at}");
+        fixture.calls();
+        let limits = std::mem::take(&mut *double.looks.lock().unwrap());
+        assert_eq!(limits, [limit_ms(250); 2], "{at}");
+    }
+    for lost in [CallFailed::Unanswered, CallFailed::RouteEnded] {
+        *double.look.lock().unwrap() = Some((Duration::ZERO, Err(lost)));
+        let found = fixture.find(&find_request(&handle, "alpha", 4, 1000)).await;
+        assert_eq!(found, answer(vec![], outcome("unavailable")), "{lost:?}");
+        *double.look.lock().unwrap() = Some((Duration::ZERO, Err(lost)));
+        let read = fixture
+            .read(&read_request(&handle, "current", 3, 1000))
+            .await;
+        assert_eq!(read, word("unavailable"), "{lost:?}");
+    }
+    assert_eq!(std::mem::take(&mut *double.looks.lock().unwrap()).len(), 4);
+    assert_eq!(fixture.calls(), []);
+    let found = fixture.find(&find_request(&handle, "", 4, 1000)).await;
+    assert_eq!(found, answer(vec![], complete()), "a query with no term");
+    assert!(double.looks.lock().unwrap().is_empty());
 }

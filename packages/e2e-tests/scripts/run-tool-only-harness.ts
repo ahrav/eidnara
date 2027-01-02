@@ -163,7 +163,7 @@ export function passes(verdict: ReturnType<typeof checks>): boolean {
 const ANSWER_MEMBERS = [
     ...["request_id", "refusal", "results", "source", "key", "revision", "label", "sources"],
     ...["outcome", "freshness", "gap", "content", "category", "summary", "rationale"],
-    ...["provenance", "source_kind", "lineage", "scope"],
+    ...["provenance", "source_kind", "lineage", "scope", "waiting"],
 ];
 
 /** An answer as the script prints it: the members above alone, in their order. */

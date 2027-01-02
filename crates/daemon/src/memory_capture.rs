@@ -3040,7 +3040,7 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed","accepted":[]})))
     }
 
-    pub(crate) fn handle_memory_capture_status(
+    pub(crate) async fn handle_memory_capture_status(
         &self,
         channel: RouteHandle,
         request: &Value,
@@ -3052,17 +3052,24 @@ impl HandlerCore {
             };
         if !binding.memory_on() {
             return respond(
-                json!({"state":"available","pending":0,"prepared":0,"completed":0,"failed":0}),
+                json!({"state":"available","pending":0,"prepared":0,"completed":0,"failed":0,"typed_waits":false}),
             );
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        match store.memory_capture_status(&capture_project(&binding)) {
-            Ok(status) => respond(
-                json!({"state":"available","pending":status.pending,"prepared":status.prepared,"completed":status.completed,"failed":status.failed}),
+        let queue = capture_project(&binding);
+        // A gateway asks this ahead of each Find and Read, so the wait for the store's connection holds no runtime thread.
+        let read = kernel_routes::blocking(move || {
+            let typed_waits = store.typed_message_waits(&queue)?;
+            let status = store.memory_capture_status(&queue)?;
+            Ok::<_, memory_store::MemoryStoreError>((status, typed_waits))
+        });
+        match read.await {
+            Ok(Ok((status, typed_waits))) => respond(
+                json!({"state":"available","pending":status.pending,"prepared":status.prepared,"completed":status.completed,"failed":status.failed,"typed_waits":typed_waits}),
             ),
-            Err(_) => respond(json!({"state":"store_failed"})),
+            _ => respond(json!({"state":"store_failed"})),
         }
     }
 

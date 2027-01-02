@@ -9548,7 +9548,11 @@ async fn a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves
     let dropped = drop_waiting(&handler, Some(&counted)).await;
     let again = drop_waiting(&handler, Some(&counted)).await;
     let status = json!({"method": "memory.capture.status", "session_id": "s1"});
-    let status = body(handler.handle_memory_capture_status(test_route(FIRST), &status));
+    let status = body(
+        handler
+            .handle_memory_capture_status(test_route(FIRST), &status)
+            .await,
+    );
     let (_, _, _, _, text, plan) = queue_row(&store, &job);
     let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
     let next = handler.handle_native_capture_next(test_route(SECOND), &next);

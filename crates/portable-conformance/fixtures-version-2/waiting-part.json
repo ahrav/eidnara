@@ -1,0 +1,23 @@
+{
+  "name": "a part that the user typed is told as waiting to the principal it was handed in for, in the workspace's memory and an alias of it, until its work was handed back, and an assistant's part and a find with no term tell of none",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "other", "workspace": "a", "principal": "q", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "beside", "workspace": "b", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "team"], "operations": ["find", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "beside", "sources": [{"source": "team", "workspace": "a"}], "expect": "reached"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "an-answer", "by": "assistant", "text": "kappa is taken down"}]}}, "expect": "accepted"}},
+    {"find": {"gateway": "g", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-word", "by": "user", "text": "kappa is the word for a river imp"}]}}, "expect": "accepted"}},
+    {"find": {"gateway": "g", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},
+    {"find": {"gateway": "other", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]}}},
+    {"find": {"gateway": "g", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "unknown"}}]}}},
+    {"find": {"gateway": "beside", "query": "kappa", "sources": ["memory", "team"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}, {"source": "team", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "imp"}}, "expect": "work"}},
+    {"find": {"gateway": "g", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "some"}}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "imp", "answer": [{"id": "a-word", "quote": "kappa is the word for a river imp", "speaker": "user"}]}}, "expect": "taken"}},
+    {"find": {"gateway": "g", "query": "kappa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]}}}
+  ]
+}

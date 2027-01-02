@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use portable_conformance::{Memory, Provider, ScriptedProvider, Statement, Stored};
 use portable_contract::{
     Coverage, DEADLINE_MS, FindBody, FindRequest, FindResult, Freshness, Gap, MemoryContent,
-    ReadBody, ReadOutcome, ReadRequest, SourceReport,
+    ReadBody, ReadOutcome, ReadRequest, SourceReport, Waiting,
 };
 
 use super::draws::{FAULT_SEEDS, Fault, SEEDS, Wrapped, passes_the_generated_sequences, taken};
@@ -283,6 +283,7 @@ fn interrupted() -> Vec<SourceReport> {
     vec![SourceReport {
         source: "memory".to_owned(),
         coverage: Coverage::Partial { gap, freshness },
+        waiting: Some(Waiting::None),
     }]
 }
 

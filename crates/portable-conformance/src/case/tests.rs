@@ -2456,6 +2456,12 @@ fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
         CaseResult::Pass,
         "a generated case runs"
     );
+    // No message waits in a generated case, so the word of it tells a query with a term from one without.
+    for (body, _) in &mut reference.answers {
+        if let FindBody::Found { sources, .. } = body {
+            sources.iter_mut().for_each(|report| report.waiting = None);
+        }
+    }
     let [longer, joined] = &reference.answers[..] else {
         panic!("a generated case makes two Finds");
     };

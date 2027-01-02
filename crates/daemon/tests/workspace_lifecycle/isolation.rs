@@ -420,7 +420,7 @@ impl Reader {
 
     /// The report of a Find that searched the whole of the current source.
     fn whole(&self) -> Value {
-        json!([{"source": self.source, "outcome": "complete", "freshness": "current"}])
+        json!([{"source": self.source, "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}])
     }
 
     /// What `look`, a look at `keys`, serves. Its Reads and its wide Find serve the same records, its narrow Find serves

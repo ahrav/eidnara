@@ -107,7 +107,7 @@ fn result(written: &Written, label: Option<&str>) -> Value {
 }
 
 fn found(results: Vec<Value>) -> Value {
-    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}});
     json!({"request_id": "f-1", "results": results, "sources": [complete]})
 }
 
@@ -314,6 +314,10 @@ impl Seam for DisputeAtTheLookup<'_> {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         self.wire.read(route, rows, limit).await
+    }
+
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
     }
 
     async fn chain(

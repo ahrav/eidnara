@@ -6452,7 +6452,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
         session.exchange(&find("f-1", &handle, "ledger window")),
         serde_json::json!({"request_id": "f-1", "results": [{"source": "memory", "key": key,
             "revision": revision, "label": "inferred"}], "sources": [{"source": "memory",
-            "outcome": "complete", "freshness": "current"}]})
+            "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]})
     );
     let content = session.exchange(&read("r-1", &handle, &key, revision));
     assert_eq!(content["outcome"], "content", "{content}");
@@ -6680,7 +6680,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
     let found = |request_id: &str| {
         serde_json::json!({"request_id": request_id, "results": [{"source": "memory", "key": key,
             "revision": revision, "label": "inferred"}], "sources": [{"source": "memory",
-            "outcome": "complete", "freshness": "current"}]})
+            "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]})
     };
 
     let mut waiting = GatewayProcess::start(&data, &[]);

@@ -468,14 +468,15 @@ impl<'a> Call<'a> {
     }
 }
 
-/// The result of a call of `tool` received `at` that Unix time in milliseconds. Its text blocks are the contract's answer,
-/// what its word, its results, its content's expiry or its fault ask of the caller, with a line behind it for the gap of
-/// a `partial` Find, and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks. The texts behind the first are the answer's one member more, `next_steps`, in
-/// the first block and in `structuredContent` alike, since a client can hand on one form of a result and drop the other.
-/// In the first block each byte of the answer's line stands ahead of that member, but for the brace that closes it.
-/// A `written` is told for whom the change is, by whether the call `puts`. `ends` is whether the call found the daemon
-/// lost, so that the server ends behind this result.
+/// The result of a call of `tool` received `at` that Unix time in milliseconds. Its text blocks are the contract's
+/// answer, what its word, its results, its content's expiry or its fault ask of the caller, with a line behind it for
+/// the gap of a `partial` Find, in a block where the answer carries a label, a line for each of its labels, in the
+/// order of [`label_step`], with what the label asks, and, in a last block where a typed message waits,
+/// [`WAITING_STEP`]. The texts behind the first are the answer's one member more, `next_steps`, in the first block and
+/// in `structuredContent` alike, since a client can hand on one form of a result and drop the other. In the first
+/// block each byte of the answer's line stands ahead of that member, but for the brace that closes it. A `written` is
+/// told for whom the change is, by whether the call `puts`. `ends` is whether the call found the daemon lost, so that
+/// the server ends behind this result.
 fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> io::Result<Value> {
     let mut answer: Value = serde_json::from_slice(&answered.line)?;
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -532,6 +533,10 @@ fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> 
             .collect();
         steps.push(lines.join("\n"));
     }
+    let reports = answer["sources"].as_array().into_iter().flatten();
+    if (reports.chain([&answer])).any(|it| it["waiting"]["outcome"] == "some") {
+        steps.push(WAITING_STEP.to_owned());
+    }
     answer["next_steps"] = json!(steps);
     let text = String::from_utf8_lossy(&answered.line);
     let text = text.strip_suffix('}').ok_or(io::ErrorKind::InvalidData)?;
@@ -547,6 +552,11 @@ fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> 
     }
     Ok(result)
 }
+
+/// What a `waiting` of `some` asks, in the terms of an agent: its own copy of the word's row in the contract's table.
+const WAITING_STEP: &str = "A message that the user typed in this workspace waits to be read for memory, and it can \
+    correct what a record says: before an act rests on a record, tell the user that it waits. It is read once the agent \
+    has ended the turn in which it was typed or, where that harness was closed, once it is opened in the project again.";
 
 /// The sentence of a Read's `content` whose rejected approach had expired when the call was received, in the place of
 /// the word's row, which calls the content current, and of [`OUTDATED_CONTENT`].
@@ -975,13 +985,45 @@ mod tests {
     use portable_contract::{Fault, REJECTED_APPROACH};
     use serde_json::json;
 
-    use super::{FIND, READ, WRITE, label_step, refused_step, result};
+    use super::{FIND, READ, WAITING_STEP, WRITE, label_step, refused_step, result};
     use crate::serve::refused;
 
     /// No process shows this row of the contract's table: the answer's own type reads an unknown label as `disputed`.
     #[test]
     fn a_label_without_a_row_reads_as_disputed() {
         assert_eq!(label_step("unlisted"), label_step("disputed"));
+    }
+
+    /// A Find's report and a Read's content that say `some` each hold one further block with what that asks, which
+    /// `next_steps` holds last, and every other word of `waiting`, and none at all, no block. A mode that hands the member
+    /// on and says nothing of it leaves an agent that reads the sentences to act on the old record.
+    #[test]
+    fn a_waiting_message_is_told_in_a_block_of_its_own() {
+        for (word, told) in [("some", true), ("none", false), ("unknown", false)] {
+            let waiting = json!({"outcome": word});
+            let report = json!({
+                "source": "memory", "outcome": "complete", "freshness": "current", "waiting": waiting,
+            });
+            let find = json!({"request_id": "call-1", "results": [], "sources": [report]});
+            let read = json!({"request_id": "call-1", "outcome": "content", "waiting": waiting});
+            for (tool, outcome, line) in [(&FIND, "complete", find), (&READ, "content", read)] {
+                let mut answered = refused(None, Fault::UNREAD).expect("a refusal");
+                answered.fault = None;
+                answered.outcome = outcome.to_owned();
+                answered.line = line.to_string().into_bytes();
+                let result = result(&answered, tool, false, 0, false).expect("a result");
+                let steps = &result["structuredContent"]["next_steps"];
+                let last = [&steps[1], &result["content"][2]["text"]];
+                let expected = if told {
+                    json!(WAITING_STEP)
+                } else {
+                    json!(null)
+                };
+                assert_eq!(last, [&expected; 2], "{result}");
+                let blocks = result["content"].as_array().map(Vec::len);
+                assert_eq!(blocks, Some(2 + usize::from(told)), "{result}");
+            }
+        }
     }
 
     /// No process of the tests shows the gaps but `scan_bound`: `deadline` needs a scan that outlasts its budget,

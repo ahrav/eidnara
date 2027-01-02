@@ -102,10 +102,20 @@ async fn asked(gateway: &Gateway, handle: &str, deadline_ms: u32) -> (Value, Str
 
 /// The Find's answer while the daemon serves the binding: the one record, with `complete` coverage.
 fn served() -> (Value, String) {
+    served_telling("none")
+}
+
+/// Whether `round` was served beside a stopped peer. Its look for a waiting message can stand in the stall for as long as
+/// it may take, which the answer then says.
+fn is_served(round: &(Value, String)) -> bool {
+    [served(), served_telling("unknown")].contains(round)
+}
+
+fn served_telling(waiting: &str) -> (Value, String) {
     let found = json!({
         "request_id": "f-1",
         "results": [{"source": "memory", "key": "mem-small", "revision": 1, "label": "inferred"}],
-        "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}],
+        "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": waiting}}],
     });
     (found, "content".to_owned())
 }
@@ -274,7 +284,7 @@ async fn beside_stopped_peers(peers: u32) {
         };
         longest = longest.max(at.elapsed());
         rounds += 1;
-        if answers != served() {
+        if !is_served(&answers) {
             unserved.push((at - begun, answers));
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -361,7 +371,7 @@ async fn a_binding_whose_requests_expire_inside_the_stall_is_served_behind_it() 
             let (a, b, c, d) = tokio::join!(round(), round(), round(), round());
             let missed = [a, b, c, d]
                 .iter()
-                .filter(|round| **round != served())
+                .filter(|round| !is_served(round))
                 .count();
             unserved += missed;
             assert!(

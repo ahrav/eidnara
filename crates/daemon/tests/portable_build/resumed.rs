@@ -89,7 +89,7 @@ fn the_reference_client_names_no_result_for_a_decision_of_a_mapped_project() {
     let (code, lines, said, _) = run_client(&client, &build.data_root(), "mapped", QUERY);
     assert_eq!(code, 1, "{lines:?}");
     assert_eq!(said, ["reference_client: the Find named no result"]);
-    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
     assert_eq!(lines[1]["results"], json!([]), "{lines:?}");
     assert_eq!(lines[1]["sources"], complete, "{lines:?}");
     provider.stop().expect("the daemon stops");

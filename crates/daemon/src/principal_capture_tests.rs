@@ -185,11 +185,12 @@ impl Rig {
         body(answer.await)
     }
 
-    fn status(&self, (channel, session, _): Route) -> Value {
+    async fn status(&self, (channel, session, _): Route) -> Value {
         let request = json!({"method": "memory.capture.status", "session_id": session});
         let answer = self
             .handler
-            .handle_memory_capture_status(test_route(channel), &request);
+            .handle_memory_capture_status(test_route(channel), &request)
+            .await;
         body(answer)
     }
 
@@ -354,9 +355,9 @@ async fn a_persons_statement_is_leased_by_and_delivered_to_that_persons_routes_a
     let empty = json!({"state": "ready", "pending": 0, "failed": 0, "completed": 0});
     for other in [BOB, NOBODY] {
         assert_eq!(rig.next(other).await, empty, "{other:?}");
-        assert_eq!(rig.status(other)["pending"], 0, "{other:?}");
+        assert_eq!(rig.status(other).await["pending"], 0, "{other:?}");
     }
-    assert_eq!(rig.status(ALICE_LATER)["pending"], 1);
+    assert_eq!(rig.status(ALICE_LATER).await["pending"], 1);
 
     for (route, text) in [(BOB, PNPM), (NOBODY, THURSDAY)] {
         assert_eq!(rig.offer(route, "m1", text).await["state"], "accepted");
@@ -739,7 +740,7 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
     for (_, scope, said) in rig.rows_of(TUESDAY) {
         assert_eq!((scope, said), (rig.reader(ALICE).reader_id(), by("alice")));
     }
-    let status = rig.status(ALICE);
+    let status = rig.status(ALICE).await;
     assert_eq!(
         (&status["pending"], &status["failed"]),
         (&json!(0), &json!(0))
@@ -945,7 +946,7 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
     })
     .await;
     assert_eq!(rig.block(ALICE_LAST).await, None);
-    let status = rig.status(ALICE);
+    let status = rig.status(ALICE).await;
     assert_eq!(
         (&status["pending"], &status["failed"]),
         (&json!(0), &json!(0))
@@ -1107,7 +1108,7 @@ async fn the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers(
         .await;
         let added = rows().zip(before).map(|(now, before)| now - before);
         assert_eq!(added.max(), Some(kept), "{case}");
-        let status = rig.status(ALICE);
+        let status = rig.status(ALICE).await;
         assert_eq!(
             (&status["pending"], &status["failed"]),
             (&json!(0), &json!(0)),
@@ -1423,7 +1424,7 @@ async fn a_row_that_no_capture_replaces_is_no_row_of_another_reader_to_a_route_t
         let old = rig.rows_of(THURSDAY);
         assert_eq!(old.len(), kept, "{route:?}: {old:?}");
         assert_eq!(rig.rows_of(TUESDAY).len(), 2, "{route:?}");
-        assert_eq!(rig.status(route)["failed"], 0, "{route:?}");
+        assert_eq!(rig.status(route).await["failed"], 0, "{route:?}");
     }
 }
 
@@ -1450,7 +1451,7 @@ async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
     }
     checkpoint.run().await;
     for (route, pending) in [(ALICE, 1), (BOB, 0), (NOBODY, 0)] {
-        assert_eq!(rig.status(route)["pending"], pending, "{route:?}");
+        assert_eq!(rig.status(route).await["pending"], pending, "{route:?}");
     }
     assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
 }
@@ -1471,11 +1472,13 @@ async fn a_persons_source_that_the_kernel_took_in_before_is_extracted_once_more_
     let output = json!({"version": 1, "decisions": [decision]}).to_string();
     submit_capture(&rig.handler, channel, session, &work, output).await;
     assert_eq!(rig.next(ALICE).await["state"], "ready");
-    assert_eq!(rig.status(ALICE)["completed"], 1);
+    assert_eq!(rig.status(ALICE).await["completed"], 1);
 }
 
 /// Alice has three messages in this project, one of them with a frozen plan, and one in another. A drop of every project on
-/// bob's route, and on one that names nobody, neither counts nor takes them, and hers takes all four.
+/// bob's route, and on one that names nobody, neither counts nor takes them, and hers takes all four. Behind each drop the
+/// status of its route says whether a message waits still that the route would be served: nobody's does to bob, hers to
+/// neither of the two, and none once it is dropped.
 #[tokio::test]
 async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
     let rig = Rig::new().await;
@@ -1509,13 +1512,19 @@ async fn a_drop_of_every_project_counts_and_takes_the_callers_name_alone() {
         assert_eq!(ask(route, false, true).await, json!(one), "{route:?}");
         assert_eq!(ask(route, true, true).await, json!([every, 0]), "{route:?}");
     }
-    for (route, taken, left) in [(BOB, 1, 3), (NOBODY, 1, 3), (ALICE, 4, 0)] {
+    for (route, taken, left, waits) in [
+        (BOB, 1, 3, true),
+        (NOBODY, 1, 3, false),
+        (ALICE, 4, 0, false),
+    ] {
+        assert_eq!(rig.status(route).await["typed_waits"], true, "{route:?}");
         assert_eq!(
             ask(route, true, false).await,
             json!([taken, 0]),
             "{route:?}"
         );
-        assert_eq!(rig.status(ALICE)["pending"], left, "{route:?}");
+        assert_eq!(rig.status(route).await["typed_waits"], waits, "{route:?}");
+        assert_eq!(rig.status(ALICE).await["pending"], left, "{route:?}");
         let planned = rig.stored::<Option<String>>(ALICE, "a1", "prepared_json");
         assert_eq!(planned.is_some(), route != ALICE, "{route:?}");
     }
@@ -1541,9 +1550,9 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
             }
         }
         assert_eq!(rig.offer(first, "m2", PNPM).await["state"], "accepted");
-        assert_eq!(rig.status(first)["pending"], 1, "m1 alone");
+        assert_eq!(rig.status(first).await["pending"], 1, "m1 alone");
     }
-    assert_eq!(rig.status(BOB)["pending"], 0);
+    assert_eq!(rig.status(BOB).await["pending"], 0);
 }
 
 /// A refused request names what was taken ahead of its first refusal, whatever the store says of a message behind that:
@@ -1613,7 +1622,7 @@ async fn a_refused_message_that_grows_past_the_bound_leaves_the_one_behind_it_it
         assert_eq!(rig.stored::<String>(ALICE, id, "text"), "", "{id}");
     }
     assert_eq!(rig.offer(ALICE, "m2", PNPM).await["state"], "accepted");
-    assert_eq!(rig.status(ALICE)["pending"], 1, "m1 alone");
+    assert_eq!(rig.status(ALICE).await["pending"], 1, "m1 alone");
 }
 
 /// An edit of an old message that is refused while its correction waits stands in no order with the two: the correction
@@ -1688,7 +1697,7 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(texts, [RULE, PNPM], "{case}: the extraction's request");
         let sent = work.to_string();
         assert!(!sent.contains("Juniper"), "{case}: {sent}");
-        assert_eq!(rig.status(first)["pending"], 2, "{case}");
+        assert_eq!(rig.status(first).await["pending"], 2, "{case}");
 
         let decisions: Vec<Value> = (read.iter())
             .map(|message| {
@@ -1868,8 +1877,8 @@ async fn a_session_with_no_waiting_message_is_still_refused() {
     assert_eq!(rig.drops(NOBODY, (false, false), None).await["count"], 1);
     rig.state(NOBODY_LATER, ("m1", "user", RULE), |_| fact(RULE))
         .await;
-    assert_eq!(rig.status(NOBODY)["pending"], 0);
-    assert_eq!(rig.status(NOBODY)["completed"], 1);
+    assert_eq!(rig.status(NOBODY).await["pending"], 0);
+    assert_eq!(rig.status(NOBODY).await["completed"], 1);
     let refused = [json!("refused"), json!("refused")];
     let resumed =
         [(41, NOBODY.1), (42, NOBODY_LATER.1)].map(|(at, session)| (at, session, Some("alice")));
@@ -1934,7 +1943,7 @@ async fn a_refused_sessions_message_that_capture_passes_over_is_no_mismatch() {
         let answer = rig.handler.handle_memory_capture(route, &request).await;
         assert_eq!(body(answer), answered);
         assert_eq!(capture_rows(&rig), rows);
-        assert_eq!(rig.status(NOBODY)["pending"], 1);
+        assert_eq!(rig.status(NOBODY).await["pending"], 1);
         let status = whole_status(&rig.handler, resumed, false).await;
         assert_eq!(status["capture"], "refused");
     }
@@ -2133,7 +2142,9 @@ async fn leave_a_frozen_plan(comes_back: bool) {
             status.completed,
         )
     };
-    assert_eq!(counts(), (1, 1, 1, 0));
+    // A message whose plan is frozen is no memory yet, and one that expired waits no more.
+    let waits = || rig.store.typed_message_waits(&project).unwrap();
+    assert_eq!((counts(), waits()), ((1, 1, 1, 0), true));
     for other in [BOB, NOBODY] {
         rig.next(other).await;
         assert_eq!(counts(), (1, 1, 1, 0), "{other:?}");
@@ -2142,7 +2153,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
     if comes_back {
         rig.open(ALICE_LATER);
         rig.next(ALICE_LATER).await;
-        assert_eq!(counts(), (0, 0, 1, 1));
+        assert_eq!((counts(), waits()), ((0, 0, 1, 1), false));
         // The plan's statement stands under her scope with her name, and under no other.
         let hers = rig.reader(ALICE).reader_id();
         let rows = rig.rows_of(RULE);
@@ -2682,7 +2693,7 @@ async fn a_yes_to_a_count_under_one_name_drops_nothing_under_another_or_none() {
         }
     }
     for route in [ALICE, BOB, NOBODY] {
-        assert_eq!(rig.status(route)["pending"], 1, "{route:?}");
+        assert_eq!(rig.status(route).await["pending"], 1, "{route:?}");
     }
 }
 

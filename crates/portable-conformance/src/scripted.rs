@@ -43,9 +43,9 @@ use portable_contract::{
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
     ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
-    WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_request, expired, has_host_prefix, query_terms, rank,
+    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, Waiting, WorkForm,
+    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, decode_request, expired, has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
 
@@ -391,6 +391,20 @@ impl ScriptedProvider {
             && !(binding.is_reached && parts.iter().any(is_silent));
         let refusal = Refusal::UnsupportedUse;
         (!is_kept).then_some(CaptureBody::Refused { refusal })
+    }
+
+    /// Whether a part of the user's waits in the memory that `source` reads, which an `offer` handed in under the
+    /// binding's principal. Every part names one, so a binding of version 1 is told of none.
+    fn waiting(&self, binding: &Binding, source: &str) -> Waiting {
+        let own = Owner::Workspace(binding.request.workspace.clone());
+        let owner = binding.aliases.get(source).unwrap_or(&own);
+        let waits = self.store.parts.iter().any(|(of, parts)| {
+            let worked = self.store.worked.get(of).copied().unwrap_or(0);
+            *owner == Owner::Workspace(of[0].clone())
+                && binding.reader() == Some(&of[1])
+                && parts[worked..].iter().any(|part| part.by == Author::User)
+        });
+        if waits { Waiting::Some } else { Waiting::None }
     }
 
     /// Leases the parts that wait under the three names as one piece, or as many of them, from the first, as a `prompt`
@@ -1358,8 +1372,21 @@ impl Provider for ScriptedProvider {
                     coverage
                 }
             };
+            let is_memory =
+                |it: &&Binding| source == MEMORY_SOURCE || it.aliases.contains_key(source);
+            let waiting = serving.filter(is_memory).map(|binding| {
+                if query_terms(&request.query).is_empty() {
+                    Waiting::Unknown
+                } else {
+                    self.waiting(binding, source)
+                }
+            });
             let source = source.clone();
-            sources.push(SourceReport { source, coverage });
+            sources.push(SourceReport {
+                source,
+                coverage,
+                waiting,
+            });
         }
         // A Find that saw the store lost answers nothing of any source it searched, the candidates among them. One that
         // met a paused store waits out its deadline, and a source that read no page stands as it was decided.
@@ -1381,6 +1408,9 @@ impl Provider for ScriptedProvider {
                     report.coverage = Coverage::Unavailable;
                 }
             }
+        }
+        for report in &mut sources {
+            report.waiting.take_if(|_| !report.coverage.is_searched());
         }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         scanned.retain(|(_, row)| {
@@ -1449,7 +1479,11 @@ impl Provider for ScriptedProvider {
             let body = ReadBody::Refused {
                 refusal: Refusal::MalformedRequest,
             };
-            return Ok(ReadAnswer { request_id, body });
+            return Ok(ReadAnswer {
+                request_id,
+                body,
+                waiting: None,
+            });
         }
         let request = &sent.request;
         // `denied` is decided from the binding alone, before any row is looked at.
@@ -1475,9 +1509,12 @@ impl Provider for ScriptedProvider {
         if outcome == ReadOutcome::Unavailable {
             self.waits_out(binding, request.deadline_ms);
         }
+        let is_content = matches!(outcome, ReadOutcome::Content { .. });
+        let waiting = (binding.filter(|_| is_content)).map(|it| self.waiting(it, &request.source));
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
+            waiting,
         })
     }
 

@@ -425,6 +425,16 @@ pub trait Daemon: Sync {
         self.chain(route, ids, limit)
     }
 
+    /// `memory.capture.status`, for what waits to become memory in the route's project. The default, for an
+    /// implementation that holds no queue, fails, which a Find and a Read answer as not known.
+    fn waiting(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::Answered) }
+    }
+
     /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. An error leaves open
     /// whether the commit took effect. The default, for an
     /// implementation whose callers send no `write` that their binding allows, panics.
@@ -569,6 +579,11 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         body["head_hidden"] = json!(true);
+        route.call(&body, limit).await
+    }
+
+    async fn waiting(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        let body = route.body("memory.capture.status");
         route.call(&body, limit).await
     }
 

@@ -2226,9 +2226,13 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
             .unwrap();
         (overview.ended_since_open, overview.given_up)
     };
-    let counts = || {
+    let counts = async || {
         let status = json!({"method": "memory.capture.status", "session_id": "ses_other"});
-        let status = tool_body(handler.handle_memory_capture_status(test_route(8), &status));
+        let status = tool_body(
+            handler
+                .handle_memory_capture_status(test_route(8), &status)
+                .await,
+        );
         ["pending", "prepared", "completed", "failed"].map(|count| status[count].as_u64().unwrap())
     };
     let clears = || {
@@ -2243,7 +2247,7 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
         "typed|Staging listens on port 4321.||waits\nprepared|Releases are cut on Mondays.|{plan}|waits\nfailed|The build cache lives in one place.||waits\nother|Keep each commit small.||waits"
     );
     assert_eq!(messages(), whole);
-    assert_eq!((counts(), ended()), ([4, 1, 0, 1], (0, 0)));
+    assert_eq!((counts().await, ended()), ([4, 1, 0, 1], (0, 0)));
     clears();
     assert!(
         !clears(),
@@ -2291,7 +2295,7 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
             "typed|||dropped_by_user\nprepared|||dropped_by_user\nfailed|||dropped_by_user\n{others}"
         )
     );
-    assert_eq!((counts(), ended()), ([1, 0, 0, 0], (3, 0)));
+    assert_eq!((counts().await, ended()), ([1, 0, 0, 0], (3, 0)));
     assert!(work.get("given_up").is_none(), "{work}");
 
     let deleted = delete_session(&handler, SESSION).await;

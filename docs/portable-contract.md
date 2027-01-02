@@ -786,6 +786,7 @@ Each source report is an object:
 | `outcome` | string | an outcome word, below | yes |
 | `gap` | string | a gap word, below | with `partial` |
 | `freshness` | string | `current` or `stale` | with `complete` and `partial` |
+| `waiting` | object | whether a typed message waits to become memory of the source, below; with `complete` and `partial` of `memory` or of a mapped alias alone, and left out by a build that does not tell | no |
 
 `gap` and `freshness` are required where the table gives them: a report of this version that lacks one makes the
 line undecodable, and the client discards it. A client that reads an answer of a later build, within this version
@@ -799,6 +800,25 @@ makes the line undecodable.
 | `partial` | `gap`, `freshness` | the provider does not vouch that its results equal a full read's, for the one reason `gap` names, so more records may match |
 | `denied` | none | a source that Bind's `sources` does not list, that the build does not serve, or that the build serves for another operation than Find, or, under version 2, an alias that no `reach` has mapped, or one that an `end` has ended |
 | `unavailable` | none | the source could not be searched; no cause is given |
+
+`waiting` is an object with one member, `outcome`, a word:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `some` | a message that a user typed in the source's workspace waits to become memory there |
+| `none` | no such message waited when the provider began to read for this answer |
+| `unknown` | the provider could not tell, or read no record for the Find, as for a query with no term |
+
+It speaks of the messages that the product's integrations or a host's `capture` handed in for the workspace as the user's
+own, in whatever harness, and of those alone that were handed in under the binding's principal or that name no principal;
+under version 1, whose bindings name no principal to the store, of those that name none. A message waits from the moment at
+which it was handed in, so also while an agent still works on the turn that it began. Of a message of another
+principal or of another workspace, and of one that the provider gave up or that the user dropped, it says nothing. Nor
+does it say how many wait, what one says, or what became of one that waits no more. The provider looks for such messages
+ahead of the first record that it reads for the answer, since one that became memory between the two reads would else be
+told neither as waiting nor as a record: so beside `none`, what each message that had arrived by then gave was stored
+ahead of the state that the records were read at. A binding that reaches no memory answers `none`, as a binding of a
+workspace that holds none does.
 
 The gaps:
 
@@ -1005,6 +1025,10 @@ The further fields, each required with its outcome:
 | `key` | string | 1 to 512 bytes: the record's current key |
 | `content` | object | the memory's three text fields, below |
 | `provenance` | object | where the memory comes from, below |
+
+Beside `content`, a Read's answer may hold `waiting` as well, the object that a Find's report of the source holds, by the
+rules given there. A message that waits can be the correction of the record that the Read answers. No other outcome
+carries the member, so a `missing` tells nothing by it.
 
 `content` holds three strings, each required and at most 512 KiB (524,288 bytes): `category`, `summary` and
 `rationale`. `provenance` is an object:
@@ -1371,6 +1395,9 @@ the item on a correction gives. Where the build protects a record that a `captur
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. For `host_references`, `stale` says the provider cannot vouch for the host's record; reread it through the host's own access for this reader instead of sending Read. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
+| `some` | `waiting` | The record beside it is current in the store, and a message that the user typed and that is no memory yet can correct it: do not take for settled what the record decided. Ask again once the message was read: a Read of the same pair then answers `changed` where the message corrected that record. |
+| `none` | `waiting` | No typed message waited ahead of this answer. |
+| `unknown`, or no `waiting` beside `content`, `complete` or `partial` | `waiting` | The provider could not tell, or its build does not: no sign that none waits. |
 | `content` of a rejected approach that has expired | Read | Use the content as history: by the expiry rule under what Find promises its time has run out, and a Find no longer names it. No member of the answer says so: the caller applies the rule to the `category` and the `summary` that it read. |
 | `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. Behind a `refer`, the reference that stands was handed in at the `order` sent or above it, also where the answer names the pair sent, and its fields stand: where the host wants what it sent, it hands the record in again at an `order` above every order that it can have sent for the key. |
 | `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. Behind a `refer`, the key stands retired, and its last order is the `order` sent or above it: where the host still wants the reference, it hands the record in again at an `order` above every order that it can have sent for the key. Where the binding reaches no memory, as one made while memory is turned off or one whose workspace is archived, a Read answers `missing` for a record that stands. Where memory was off, a Find names it again on a binding made while memory is on; where the workspace was archived, a Find names it again once a restore ends the archive, on the same binding too. |
@@ -1513,6 +1540,8 @@ A client keeps these rules whatever the provider does:
   label on the content it receives. A Read that answers `content` confirms the saved pair alone: it says nothing of a
   separate record that was stored or corrected since. A Find of the saved query can name such a record only where it
   matches a term of the query, makes the cut at the limit and is reached ahead of the scan bound and of any other gap.
+  Where `waiting` beside the `content` is `some` or `unknown`, the host does not take what the record decided for
+  settled: it says so with the record, keeps the saved pair, and sends the Read again once the message was read.
 
 ## Evolution
 
@@ -1531,7 +1560,8 @@ Requests are closed and answers are open.
   on references gives.
 - **Open answers.** A client ignores answer fields and capabilities it does not know, and reads each unknown word
   as its fallback: an unknown outcome as `unavailable`, an unknown gap as partial coverage, an unknown freshness
-  as not current, an unknown label as `disputed`, an unknown scope as no wider than the binding, an unknown
+  as not current, an unknown label as `disputed`, an unknown outcome of `waiting`, and a `waiting` that holds none, as
+  `unknown`, an unknown scope as no wider than the binding, an unknown
   operation word of a capability as one the build does not serve, and an unknown refusal as not retryable. An unknown
   reason of `unsupported` reads as not served. A client drops
   an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
@@ -2238,8 +2268,10 @@ says so.
   behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
   captured memory.
 - Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
-  for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
-  reports that a message is waiting to be read for memory.
+  for that message. Until capture writes that record, no Find or Read serves it. That such a message waits, a Find's
+  report of `memory` or of a mapped alias with `complete` or `partial` and a Read's `content` tell in `waiting`, on
+  both versions, and no other answer of this build's gateway does. The gateway gives the look for it a quarter of the time
+  that is left at most and answers `unknown` behind that.
 - A Read whose first lookup shows that there is no record, no live head, or a head hidden on explicit search sends the
   daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.

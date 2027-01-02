@@ -23,7 +23,7 @@ use portable_contract::{
     HOST_RECORDS_SOURCE, LIMIT, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    Scope, SourceReport, WriteBody, WriteOutcome, decode_request, query_terms,
+    Scope, SourceReport, Waiting, WriteBody, WriteOutcome, decode_request, query_terms,
 };
 use serde_json::{Map, Value, json};
 
@@ -687,7 +687,13 @@ fn a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_wa
         }
         assert_eq!(answers(&mut provider, &old), of_each(Coverage::Unavailable));
         let termless = sources.map(|source| found_on(&mut provider, &old, source, "", 5));
-        assert_eq!(termless, of_each(COMPLETE));
+        let unread = |source| {
+            (
+                Vec::new(),
+                reports_beside(Waiting::Unknown, &[(source, COMPLETE)]),
+            )
+        };
+        assert_eq!(termless, sources.map(unread));
         let answer = read(&mut provider, &old, &cautioned.key, cautioned.revision);
         assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
         let refused = BindBody::Refused {
@@ -1013,6 +1019,7 @@ fn the_handle_of_a_closed_binding_is_denied_and_the_next_bind_gives_another() {
         let report = SourceReport {
             source: "memory".into(),
             coverage: Coverage::Denied,
+            waiting: None,
         };
         let none = FindBody::Found {
             results: Vec::new(),
@@ -1343,7 +1350,14 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
-        (vec![result], vec![SourceReport { source, coverage }])
+        (
+            vec![result],
+            vec![SourceReport {
+                source,
+                coverage,
+                waiting: None,
+            }],
+        )
     };
     // The derived result reflects a caution applied after the copy falls behind, and the copy reports current.
     let mut provider = opened();
@@ -1434,7 +1448,14 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
-        (vec![result], vec![SourceReport { source, coverage }])
+        (
+            vec![result],
+            vec![SourceReport {
+                source,
+                coverage,
+                waiting: None,
+            }],
+        )
     };
     let refill = |provider: &mut ScriptedProvider| {
         found_on(provider, &handle, DERIVED_SOURCE, "romeo older", 1)
@@ -2111,7 +2132,11 @@ impl Provider for Broken {
                 Some(request.request_id.clone()),
                 ReadBody::Answered(outcome),
             );
-            return Ok(ReadAnswer { request_id, body });
+            return Ok(ReadAnswer {
+                request_id,
+                body,
+                waiting: None,
+            });
         }
         if let Some(&revision) = self.hidden.get(&request.key)
             && match self.rule {
@@ -2123,7 +2148,11 @@ impl Provider for Broken {
             let key = request.key.clone();
             let body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
             let request_id = Some(request.request_id.clone());
-            return Ok(ReadAnswer { request_id, body });
+            return Ok(ReadAnswer {
+                request_id,
+                body,
+                waiting: None,
+            });
         }
         let mut answer = self.inner.read(gateway, &sent)?;
         match &mut answer.body {
@@ -2773,11 +2802,18 @@ fn find_carrying(
     answer.expect("the call completes").body
 }
 
+/// A report of each source, where no message waits beside `memory`.
 fn reports(of: &[(&str, Coverage)]) -> Vec<SourceReport> {
+    reports_beside(Waiting::None, of)
+}
+
+fn reports_beside(waiting: Waiting, of: &[(&str, Coverage)]) -> Vec<SourceReport> {
+    let is_told = |source, coverage: Coverage| source == "memory" && coverage.is_searched();
     (of.iter())
         .map(|&(source, coverage)| SourceReport {
             source: source.into(),
             coverage,
+            waiting: is_told(source, coverage).then_some(waiting),
         })
         .collect()
 }
@@ -2894,10 +2930,14 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
             ("elsewhere", Coverage::Denied)
         ])
     );
-    assert_eq!(
-        found(&["memory", hosted], ""),
-        nothing(&[("memory", COMPLETE), (hosted, COMPLETE)])
-    );
+    let unread = FindBody::Found {
+        results: Vec::new(),
+        sources: reports_beside(
+            Waiting::Unknown,
+            &[("memory", COMPLETE), (hosted, COMPLETE)],
+        ),
+    };
+    assert_eq!(found(&["memory", hosted], ""), unread);
     let alone = FindBody::Found {
         results: vec![FindResult {
             source: hosted.into(),

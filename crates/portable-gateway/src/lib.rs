@@ -1304,6 +1304,7 @@ impl<D: Daemon> Gateway<D> {
         .await;
         let reports = (request.sources.iter()).map(|source| {
             let position = memories.iter().position(|memory| memory.name == source);
+            let waiting = position.and_then(|position| searched.waiting.get(position).copied());
             let coverage = match position {
                 Some(position) => searched.coverages[position],
                 None if asks_host_records && source == HOST_RECORDS_SOURCE => {
@@ -1315,7 +1316,11 @@ impl<D: Daemon> Gateway<D> {
                 None => Coverage::Denied,
             };
             let source = source.clone();
-            SourceReport { source, coverage }
+            SourceReport {
+                source,
+                coverage,
+                waiting: waiting.filter(|_| coverage.is_searched()),
+            }
         });
         let (results, sources) = (searched.results, reports.collect());
         FindAnswer {
@@ -1363,7 +1368,7 @@ impl<D: Daemon> Gateway<D> {
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
         let source = (self.binding(&request.handle).ok())
             .and_then(|binding| binding.source(&request.source, Operation::Read));
-        let outcome = match source {
+        let (outcome, waiting) = match source {
             Some(source) => {
                 read::read(
                     &self.daemon,
@@ -1375,11 +1380,12 @@ impl<D: Daemon> Gateway<D> {
                 )
                 .await
             }
-            None => ReadOutcome::Denied,
+            None => (ReadOutcome::Denied, None),
         };
         ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
+            waiting,
         }
     }
 }

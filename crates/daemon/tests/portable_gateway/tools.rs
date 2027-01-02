@@ -1845,10 +1845,13 @@ async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out()
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
-/// The result of a server's first call where that is a `complete` Find of `memory` with no result.
-fn nothing_found() -> Value {
-    let line = r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#;
-    answered(line, &[NOTHING_MATCHED.to_owned()])
+/// The result of a server's first call where that is a `complete` Find of `memory` with no result, whose look for a
+/// waiting message gave `waiting`.
+fn nothing_found(waiting: &str) -> Value {
+    let line = format!(
+        r#"{{"request_id":"call-1","results":[],"sources":[{{"source":"memory","outcome":"complete","freshness":"current","waiting":{{"outcome":"{waiting}"}}}}]}}"#
+    );
+    answered(&line, &[NOTHING_MATCHED.to_owned()])
 }
 
 /// O1.3, I2: an empty Find is one result, [`nothing_found`], whatever lies behind it: a workspace with no record, one
@@ -1954,7 +1957,10 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
     let of_version_2 = ["anchor", "harbor"].map(|query| (version_2.clone(), query));
     for (launch, query) in of_version_1.into_iter().chain(of_version_2) {
         let found = ask(launch.clone(), query).await;
-        assert_eq!(found, nothing_found(), "{query} under {launch}");
+        // A query with no term reads no record, and so looks for no message either.
+        let has_no_term = ["", " ?f! "].contains(&query);
+        let waiting = if has_no_term { "unknown" } else { "none" };
+        assert_eq!(found, nothing_found(waiting), "{query} under {launch}");
     }
 }
 
@@ -2291,7 +2297,7 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let tip = daemon.tip().await;
     let [found, read, wrote] = answers(&mut off);
     assert_eq!(daemon.tip().await, tip, "a denied write commits nothing");
-    assert_eq!(found, nothing_found());
+    assert_eq!(found, nothing_found("none"));
     assert_eq!(answer_in(&read)["outcome"], "missing", "{read}");
     assert_eq!(answer_in(&wrote)["outcome"], "denied", "{wrote}");
     let [found, read, wrote] = answers(&mut on);

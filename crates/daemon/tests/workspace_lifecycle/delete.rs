@@ -855,7 +855,7 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     );
 
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
-    let counts = |pending: i64| json!({"state": "available", "pending": pending, "prepared": 0, "completed": 0, "failed": 0});
+    let counts = |pending: i64| json!({"state": "available", "pending": pending, "prepared": 0, "completed": 0, "failed": 0, "typed_waits": pending > 0});
     assert_eq!(capture(&daemon, "m-planned", planned).await, jobs[0]);
     assert_eq!(daemon.call(status.clone()).await, counts(0));
     assert_eq!(rows_holding(&memory, "4321zq"), []);

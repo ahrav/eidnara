@@ -146,6 +146,10 @@ impl Seam for Arm<'_> {
         Ok(page)
     }
 
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
+    }
+
     async fn chain(
         &self,
         route: &Route,
@@ -230,11 +234,11 @@ fn answer(keys: impl IntoIterator<Item = usize>, report: Value) -> Value {
 }
 
 fn complete() -> Value {
-    json!({"source": "memory", "outcome": "complete", "freshness": "current"})
+    json!({"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}})
 }
 
 fn scan_bound() -> Value {
-    json!({"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"})
+    json!({"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current", "waiting": {"outcome": "none"}})
 }
 
 /// The object id of the memory `index`, which is its key.

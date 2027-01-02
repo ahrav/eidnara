@@ -53,6 +53,7 @@ pub(super) fn hosted(key: &str) -> Value {
 /// The report of `host_records` that holds what `report`, one of `memory`, holds.
 pub(super) fn of_host(mut report: Value) -> Value {
     report["source"] = json!("host_records");
+    report.as_object_mut().unwrap().remove("waiting");
     report
 }
 

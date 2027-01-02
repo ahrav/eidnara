@@ -72,8 +72,8 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, ReferForm, Refusal, Request, RetireForm, SourceReport, WriteForm, WriteRequest,
-    decode_request,
+    ReadRequest, ReferForm, Refusal, Request, RetireForm, SourceReport, Waiting, WriteForm,
+    WriteRequest, decode_request,
 };
 use sequences::sent;
 use serde_json::{Map, Value};
@@ -630,8 +630,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
     assert!(bound["handle"].is_string(), "{bound}");
     assert_eq!(found["results"][0]["key"], stored.key.as_str(), "{found}");
     assert_eq!(found["results"][0]["revision"], stored.revision, "{found}");
-    let complete =
-        serde_json::json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let complete = serde_json::json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
     assert_eq!(found["sources"], complete, "{found}");
     assert_eq!(read["outcome"], "content", "{read}");
     assert_eq!(read["revision"], stored.revision, "{read}");
@@ -1095,6 +1094,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
             coverage: Coverage::Complete {
                 freshness: Freshness::Current,
             },
+            waiting: Some(Waiting::None),
         };
         assert_eq!(sources, [complete], "{query:?}");
         let pair = |found: FindResult| (found.source, found.key, found.revision);
@@ -1181,6 +1181,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         sources: vec![SourceReport {
             source: "memory".to_owned(),
             coverage: Coverage::Unavailable,
+            waiting: None,
         }],
     };
     for _ in 0..2 {
@@ -1454,7 +1455,11 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
         } else {
             Coverage::Denied
         };
-        let report = |source| SourceReport { source, coverage };
+        let report = |source| SourceReport {
+            source,
+            coverage,
+            waiting: None,
+        };
         let found = FindBody::Found {
             results: Vec::new(),
             sources: words(&both).into_iter().map(report).collect(),
@@ -2738,7 +2743,11 @@ fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once()
     let source = "memory".to_owned();
     let expected = FindBody::Found {
         results: Vec::new(),
-        sources: vec![SourceReport { source, coverage }],
+        sources: vec![SourceReport {
+            source,
+            coverage,
+            waiting: None,
+        }],
     };
     assert_eq!(answer.body, expected);
     assert_eq!(provider.passed_over(), ["more", "sources[0].more"]);
@@ -4689,8 +4698,7 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     let [bound, found, read] = [&answers[0], &answers[1], &answers[2]];
     assert!(bound["handle"].is_string(), "{bound}");
     assert_eq!(bound["scope"]["workspace"], "ws-1", "{bound}");
-    let complete =
-        serde_json::json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let complete = serde_json::json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
     assert_eq!(found["sources"], complete, "{found}");
     assert_eq!(found["results"][0]["key"], written["object_id"], "{found}");
     assert_eq!(

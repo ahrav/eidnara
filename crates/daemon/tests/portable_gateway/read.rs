@@ -99,6 +99,7 @@ fn content_of(row: &Value, revision: u64) -> Value {
             "rationale": row["decision"]["payload"]["rationale"],
         },
         "provenance": provenance,
+        "waiting": {"outcome": "none"},
     })
 }
 
@@ -264,6 +265,10 @@ impl Seam for Racing<'_> {
             self.correct(predecessor, Lands::After).await;
         }
         answer
+    }
+
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
     }
 
     async fn chain(
@@ -635,6 +640,10 @@ impl Seam for Counting {
         self.wire.read(route, rows, limit).await
     }
 
+    async fn waiting(&self, on: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.waiting(on, limit).await
+    }
+
     async fn chain(
         &self,
         route: &Route,
@@ -776,6 +785,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
             "request_id": "r-1",
             "outcome": "content",
             "revision": 2,
+            "waiting": {"outcome": "unknown"},
             "content": {
                 "category": "PATTERN",
                 "summary": "sent by a scripted host",
@@ -797,11 +807,14 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     head["surface"] = json!("explicit_search");
     head["gated"] = json!(false);
     head["object_ids"] = json!(["h-1"]);
+    // Each Read looks for a waiting message ahead of its lookup, whatever it answers.
+    let look = on_route("memory.capture.status");
     // The first is the read behind the open, by which the gateway asks where the daemon resolved the route's root.
     assert_eq!(
         sent,
         [
             on_route("kernel.project.show"),
+            look.clone(),
             lookup.clone(),
             head.clone()
         ]
@@ -815,7 +828,10 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     let answer = read_at(&gateway, &handle, "k", 2).await;
     assert_eq!(answer, missing());
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent[3..], [lookup.clone(), head, lookup.clone()]);
+    assert_eq!(
+        sent[4..],
+        [look.clone(), lookup.clone(), head, lookup.clone()]
+    );
 
     // A head that the lookup reports as hidden is not read, though this host would serve its row: the one lookup
     // answers `missing`.
@@ -824,7 +840,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     host.answer(&body);
     assert_eq!(read_at(&gateway, &handle, "k", 2).await, missing());
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent[6..], [lookup]);
+    assert_eq!(sent[8..], [look, lookup]);
     gateway.close().await;
 }
 

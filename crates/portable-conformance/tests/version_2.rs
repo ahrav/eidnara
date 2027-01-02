@@ -21,8 +21,8 @@ use portable_contract::{
     FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, LeasedWork,
     MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
-    RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest,
+    RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, Waiting, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 100);
+    assert_eq!(own, 101);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -68,6 +68,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-second-lease", capture),
         ("capture-of-a-transient-source", capture),
         ("capture-of-an-alias", capture),
+        ("waiting-part", capture),
         (REACHED, capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
@@ -456,6 +457,12 @@ enum Fault {
     StoresTheParts(usize, usize),
     /// An `offer` that is to be denied is answered `accepted` where its parts were sent before, whichever answer they had.
     TellsAnEarlierOffer,
+    /// A report of memory says that no message waits, or that one does once the case handed in a part of the assistant's, or
+    /// one of the user's for whichever principal, or that none does once the case asked for work.
+    TellsOfNoWaitingPart,
+    TellsOfAnAssistantsPart,
+    TellsAPartToEveryPrincipal,
+    TakesALeaseForTheReading,
     /// An `offer` whose parts were accepted before is answered `denied`.
     DeniesAPartAgain,
     /// An `offer` is answered under its gateway's binding, whatever handle it holds.
@@ -924,6 +931,10 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AcceptsARefusedOffer(4), "capture-by-no-author", 7),
         (Fault::StoresTheParts(1, 0), "capture-by-no-author", 8),
         (Fault::StoresTheParts(4, 0), "capture-by-no-author", 8),
+        (Fault::TellsOfAnAssistantsPart, "waiting-part", 7),
+        (Fault::TellsOfNoWaitingPart, "waiting-part", 9),
+        (Fault::TellsAPartToEveryPrincipal, "waiting-part", 10),
+        (Fault::TakesALeaseForTheReading, "waiting-part", 14),
         (Fault::DeniesAPartAgain, "capture-offer-twice", 5),
         (Fault::StoresTheParts(1, 0), "capture-offer-twice", 6),
         (Fault::StoresTheParts(2, 0), "capture-offer-twice", 6),
@@ -4521,6 +4532,24 @@ impl Provider for Faulty {
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
             self.found.clone_from(results);
+            let handed_in = |by: &str| {
+                let parts = (self.captures.iter())
+                    .filter_map(|(_, sent)| sent.form.get("offer")?["parts"].as_array());
+                parts.flatten().any(|part| part["by"] == by)
+            };
+            let has_asked = || (self.captures.iter()).any(|(_, it)| it.form.contains_key("work"));
+            let told = match self.fault {
+                Some(Fault::TellsOfNoWaitingPart) => Some(Waiting::None),
+                Some(Fault::TellsOfAnAssistantsPart) if handed_in("assistant") => {
+                    Some(Waiting::Some)
+                }
+                Some(Fault::TellsAPartToEveryPrincipal) if handed_in("user") => Some(Waiting::Some),
+                Some(Fault::TakesALeaseForTheReading) if has_asked() => Some(Waiting::None),
+                _ => None,
+            };
+            for report in sources.iter_mut().filter(|report| report.waiting.is_some()) {
+                report.waiting = told.or(report.waiting);
+            }
             if self.has(Fault::BoundsAheadOfTheReader) {
                 for (other, (_, handle)) in &self.binds {
                     let mut theirs = sent.clone();

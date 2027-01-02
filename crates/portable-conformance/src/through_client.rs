@@ -1223,6 +1223,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             let unavailable = |source: &String| SourceReport {
                 source: source.clone(),
                 coverage: Coverage::Unavailable,
+                waiting: None,
             };
             FindAnswer {
                 request_id: Some(id.clone()),
@@ -1256,6 +1257,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             ReadAnswer {
                 request_id: Some(id.clone()),
                 body: ReadBody::Answered(ReadOutcome::Unavailable),
+                waiting: None,
             }
         }))
     }

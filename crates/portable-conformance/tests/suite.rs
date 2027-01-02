@@ -1474,7 +1474,11 @@ fn searched(source: &str, cut: bool, freshness: Freshness) -> SourceReport {
         Coverage::Complete { freshness }
     };
     let source = source.into();
-    SourceReport { source, coverage }
+    SourceReport {
+        source,
+        coverage,
+        waiting: None,
+    }
 }
 
 fn read_of(gateway: &str, source: &str, key: &str, rest: &str) -> String {
@@ -2827,7 +2831,14 @@ fn the_report_of_memory_by_its_name_tells_whether_a_result_may_be_of_the_copy_be
         assert_eq!(pairs, [pair(&stub, "memory", 1, 1)]);
         let coverage = Coverage::Partial { gap, freshness };
         let source = "memory".into();
-        assert_eq!(reports, [SourceReport { source, coverage }]);
+        assert_eq!(
+            reports,
+            [SourceReport {
+                source,
+                coverage,
+                waiting: None
+            }]
+        );
     }
     // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
     // `memory` no longer holds, also beside the stub's report of `memory` as `stale`. A run that lets a copy of any
@@ -3193,7 +3204,7 @@ fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_serve
     ];
     let of_version_1 = of_version_1.map(|file| version_2_case(file).name);
     cases.retain(|case| !of_version_1.contains(&case.name));
-    assert_eq!(cases.len(), 96);
+    assert_eq!(cases.len(), 97);
     for order in ["the files' order", "its reverse"] {
         let unserved: Vec<Value> = (cases.iter())
             .map(|case| json!({"case": case.name, "capability": {"version": 2}}))

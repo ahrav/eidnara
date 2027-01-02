@@ -313,7 +313,11 @@ impl<'a> Question<'a> {
                 let outcome = if all { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }
-            coverage => report(&SourceReport { source, coverage }),
+            coverage => report(&SourceReport {
+                source,
+                coverage,
+                waiting: None,
+            }),
         };
         Ok(json!({"results": shown, "sources": [report(&reports[0]), of_service]}).to_string())
     }

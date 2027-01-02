@@ -486,7 +486,7 @@ fn answered_without_the_store(records: &Records) -> Vec<Call> {
             json!({}),
             ("/pending", json!(1)),
             whole(
-                json!({"state": "available", "pending": 0, "prepared": 0, "completed": 0, "failed": 0}),
+                json!({"state": "available", "pending": 0, "prepared": 0, "completed": 0, "failed": 0, "typed_waits": false}),
             ),
         ),
         main(

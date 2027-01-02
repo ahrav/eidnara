@@ -332,6 +332,11 @@ impl Seam for Workspaces {
         Ok(self.answered(route, kind, answer))
     }
 
+    /// No message waits in any workspace, and the look for one is no call of those that the store lists.
+    async fn waiting(&self, _route: &Opened, _limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        Ok(br#"{"typed_waits":false}"#.to_vec())
+    }
+
     async fn chain(
         &self,
         route: &Opened,
@@ -545,16 +550,28 @@ pub(super) fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
     json!({"results": results.collect::<Vec<_>>(), "sources": reports})
 }
 
+/// `report` of a source that was searched: beside a source of memory it says that no message waits.
+fn searched(mut report: Value) -> Value {
+    if report["source"] != HOST {
+        report["waiting"] = json!({"outcome": "none"});
+    }
+    report
+}
+
 pub(super) fn complete(source: &str) -> Value {
-    json!({"source": source, "outcome": "complete", "freshness": "current"})
+    searched(json!({"source": source, "outcome": "complete", "freshness": "current"}))
 }
 
 fn late(source: &str) -> Value {
-    json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"})
+    searched(
+        json!({"source": source, "outcome": "partial", "gap": "deadline", "freshness": "current"}),
+    )
 }
 
 fn interrupted(source: &str) -> Value {
-    json!({"source": source, "outcome": "partial", "gap": "read_interrupted", "freshness": "current"})
+    searched(
+        json!({"source": source, "outcome": "partial", "gap": "read_interrupted", "freshness": "current"}),
+    )
 }
 
 pub(super) fn word(source: &str, outcome: &str) -> Value {
@@ -1458,21 +1475,23 @@ async fn an_answer_that_leaves_a_key_open_costs_its_source_alone() {
 }
 
 /// A deadline that ends while the last row is matched ends the scan: the memory takes no place in the cut, so a weaker
-/// candidate stands at limit 1 as a stronger one does, and no lookup is sent. The clock moves 150 ms at each reading, and the eighth, the
+/// candidate stands at limit 1 as a stronger one does, and no lookup is sent. The clock moves 120 ms at each reading, and the tenth, the
 /// one behind the row's own, is the first past 1000.
 #[tokio::test]
 async fn a_deadline_at_the_last_row_ranks_no_memory() {
     let double = Workspaces::default();
     double.write("ws-own", 1, "own", "alpha bravo");
     let mut bound = Bound::new(&double, &bind_of("ws-own", &[])).await;
-    double.store().tick = Duration::from_millis(150);
+    double.store().tick = Duration::from_millis(120);
     for text in ["alpha", "alpha bravo charlie"] {
         bound.candidates = vec![candidate("mine", text)];
         let answer = bound
             .find(&["memory", HOST], "alpha bravo charlie", 1)
             .await;
-        let reports = vec![late("memory"), complete(HOST)];
-        assert_eq!(answer, found(&[(HOST, "mine")], reports));
+        // The look for a waiting message has its answer past the quarter of the time that it may take.
+        let mut own = late("memory");
+        own["waiting"] = json!({"outcome": "unknown"});
+        assert_eq!(answer, found(&[(HOST, "mine")], vec![own, complete(HOST)]));
     }
     assert!(double.store().calls.iter().all(|(_, kind)| *kind == "page"));
 }

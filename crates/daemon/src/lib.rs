@@ -17582,7 +17582,9 @@ impl HandlerCore {
                 memory_reviewer::classifier_wire::SUBMIT => {
                     self.handle_review_classify_submit(channel, &request)
                 }
-                "memory.capture.status" => self.handle_memory_capture_status(channel, &request),
+                "memory.capture.status" => {
+                    self.handle_memory_capture_status(channel, &request).await
+                }
                 "memory.capture.drop" => self.handle_memory_capture_drop(channel, &request).await,
                 "memory_classifier.run_task" => {
                     self.handle_memory_classifier_run_task(channel, &request)
@@ -28761,7 +28763,11 @@ mod tests {
                             .handle_memory_capture_drop(test_route(7), &request)
                             .await
                     }
-                    _ => handler.handle_memory_capture_status(test_route(7), &request),
+                    _ => {
+                        handler
+                            .handle_memory_capture_status(test_route(7), &request)
+                            .await
+                    }
                 };
                 assert!(
                     matches!(outcome, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
@@ -28783,13 +28789,11 @@ mod tests {
                 .pending,
             0
         );
-        let status = handler.handle_memory_capture_status(
-            test_route(7),
-            &json!({
-                "method":"memory.capture.status","session_id":"ses","project_root":project,
-            }),
-        );
-        assert_eq!(tool_body(status)["state"], "available");
+        let status = json!({
+            "method":"memory.capture.status","session_id":"ses","project_root":project,
+        });
+        let status = handler.handle_memory_capture_status(test_route(7), &status);
+        assert_eq!(tool_body(status.await)["state"], "available");
     }
 
     #[tokio::test]
@@ -33105,7 +33109,11 @@ mod tests {
         );
         let status = json!({"method":"memory.capture.status","session_id":"ses"});
         assert_eq!(
-            tool_body(handler.handle_memory_capture_status(test_route(8), &status))["pending"],
+            tool_body(
+                handler
+                    .handle_memory_capture_status(test_route(8), &status)
+                    .await
+            )["pending"],
             1
         );
     }

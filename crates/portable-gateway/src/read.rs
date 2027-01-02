@@ -8,14 +8,15 @@ use std::time::Instant;
 
 use portable_contract::{
     Attribution, KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome,
-    ReadRequest,
+    ReadRequest, Waiting,
 };
 
-use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page};
+use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page, waiting};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` from `source`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
-/// at `received`. If the budget has ended when [`judged`] returns, `read` returns `ReadOutcome::Unavailable`.
+/// at `received`. If the budget has ended when [`judged`] returns, `read` returns `ReadOutcome::Unavailable`. Beside
+/// `content` it says what waited in the source ahead of the key's first lookup.
 pub(crate) async fn read<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -23,15 +24,20 @@ pub(crate) async fn read<D: Daemon>(
     met: &Met,
     request: &ReadRequest,
     received: Instant,
-) -> ReadOutcome {
+) -> (ReadOutcome, Option<Waiting>) {
+    const UNAVAILABLE: (ReadOutcome, Option<Waiting>) = (ReadOutcome::Unavailable, None);
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
-        return ReadOutcome::Unavailable;
+        return UNAVAILABLE;
     };
-    judged(daemon, source, &budget, (&request.key, request.revision))
-        .await
-        .map(|(outcome, _)| outcome)
-        .filter(|_| !budget.left().is_zero())
-        .unwrap_or(ReadOutcome::Unavailable)
+    let Ok(told) = waiting(daemon, std::slice::from_ref(source), &budget).await else {
+        return UNAVAILABLE;
+    };
+    let judged = judged(daemon, source, &budget, (&request.key, request.revision)).await;
+    match judged.filter(|_| !budget.left().is_zero()) {
+        Some((outcome @ ReadOutcome::Content { .. }, _)) => (outcome, told.first().copied()),
+        Some((outcome, _)) => (outcome, None),
+        None => UNAVAILABLE,
+    }
 }
 
 /// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a

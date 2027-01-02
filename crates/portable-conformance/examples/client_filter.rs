@@ -108,6 +108,7 @@ fn served(client: &mut Client, request: Request) -> bool {
                     let unavailable = |source| SourceReport {
                         source,
                         coverage: Coverage::Unavailable,
+                        waiting: None,
                     };
                     FindAnswer {
                         request_id: Some(id),
@@ -132,6 +133,7 @@ fn served(client: &mut Client, request: Request) -> bool {
                     ReadAnswer {
                         request_id: Some(id),
                         body: ReadBody::Answered(ReadOutcome::Unavailable),
+                        waiting: None,
                     }
                 }
             };

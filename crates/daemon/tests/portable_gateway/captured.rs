@@ -23,7 +23,7 @@ use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, 
 /// The keys of a `complete` Find for `query`, in rank order.
 pub(super) async fn found<D: Seam>(gateway: &Gateway<D>, handle: &str, query: &str) -> Vec<String> {
     let answer = decoded(&find(gateway, &find_request(handle, query, 32)).await);
-    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}]);
     assert_eq!(answer["sources"], complete, "{query:?}");
     let results = answer["results"].as_array().expect("a Find's results");
     let key = |result: &Value| result["key"].as_str().expect("a key").to_owned();
@@ -239,7 +239,7 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
     let (gateway, handle) = bound_on(daemon.gateway().with_scan_bound(1), "ws-alpha").await;
     let bounded = decoded(&find(&gateway, &find_request(&handle, "source", 32)).await);
     assert_eq!(bounded["results"], json!([]));
-    let stopped = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
+    let stopped = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current", "waiting": {"outcome": "none"}}]);
     assert_eq!(bounded["sources"], stopped);
     gateway.close().await;
 }

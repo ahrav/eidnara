@@ -2517,7 +2517,7 @@ fn searched(process: &mut Process, handle: &str, sources: &[&str], query: &str) 
     request["find"]["sources"] = json!(sources);
     let answer = process.exchange(&request);
     let reports = (sources.iter())
-        .map(|source| json!({"source": source, "outcome": "complete", "freshness": "current"}));
+        .map(|source| json!({"source": source, "outcome": "complete", "freshness": "current", "waiting": {"outcome": "none"}}));
     let reports: Vec<Value> = reports.collect();
     assert_eq!(
         (&answer["request_id"], &answer["sources"]),
