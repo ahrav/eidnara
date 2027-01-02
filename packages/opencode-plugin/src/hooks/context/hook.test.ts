@@ -8890,7 +8890,7 @@ describe("eidnara hook", () => {
         useTempDataHome("hook-over-limit-");
         const model = { providerID: "eidnara-test", modelID: "small-window" };
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
-        const client = createClientMock();
+        const client = createClientMock(undefined, "/project");
         const liveSessionState = createLiveSessionState();
         let failure: Error | undefined;
         let stops: string | undefined;
@@ -9027,6 +9027,28 @@ describe("eidnara hook", () => {
                 if (then === "whole") expect(stands(sessionId)).toBeUndefined();
                 else expect(stands(sessionId)).toMatch(NOTICE);
             }
+            // One with no pass brings back no word that a request between had taken back: that one got no answer, and what
+            // the session was served last is too large for the model as well.
+            const away = "ses-over-limit-away";
+            const sends = async (size: number) => {
+                limit.mockReturnValue(size);
+                const messages = installOneRawMessage(away);
+                Object.assign(messages[0]!.info!, { model });
+                await hook["experimental.chat.messages.transform"]({}, { messages });
+                await Bun.sleep(0);
+            };
+            failure = undefined;
+            await sends(1_000_000);
+            const held = screenHeld(client);
+            await sends(1_000);
+            failure = new HostCallError("outcome_unknown", "no answer", "request_deadline");
+            await sends(1_000);
+            const admit = spyOn(defaultTransformCaptureAdmission, "admit");
+            admit.mockReturnValue({ declined: "pass_count" });
+            await sends(200_000);
+            admit.mockRestore();
+            await held.leave();
+            expect(held.said().filter((message) => NOTICE.test(message))).toEqual([]);
         } finally {
             limit.mockRestore();
         }
@@ -9713,7 +9735,8 @@ describe("eidnara hook", () => {
         return { hook, send, goesUp };
     }
 
-    it("tells the terminals of the session of its request, and every terminal only where none names the session that it shows", async () => {
+    // Rejects any of the words that is kept from the user where no terminal of Eidnara's shows the session.
+    it("tells the terminals of the session of its request, and every terminal only where none of those took it", async () => {
         useTempDataHome("hook-not-up-terminals-");
         const client = createClientMock(undefined, "/project");
         const { send, goesUp } = startingHook(client);
@@ -9726,30 +9749,26 @@ describe("eidnara hook", () => {
             });
         const disconnects = [shows("ses-shown"), shows("ses-beside")];
         try {
-            await send("ses-shown");
-            await send("ses-hidden");
-            goesUp();
-            await send("ses-shown");
-            await send("ses-hidden");
+            for (const answers of ["not up", "block", "no answer", "block", "not up"] as const) {
+                goesUp(answers !== "not up", answers === "not up" ? undefined : answers);
+                await send("ses-shown");
+                await send("ses-hidden");
+            }
         } finally {
             for (const disconnect of disconnects) disconnect();
         }
+        const LAST_FORM =
+            "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon";
         const told = [
             "This request went out without the project's memory: Eidnara's daemon is not up yet.",
             "Eidnara's daemon is up: this request carries the project's memory again.",
+            `${LAST_FORM} gave no answer.`,
+            "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
+            `${LAST_FORM} is not up yet.`,
         ];
         expect(received).toEqual(told.map((message) => ["ses-shown", message]));
-        expect(client.tui.showToast).toHaveBeenCalledTimes(0);
-        // No terminal of Eidnara's is connected now, so OpenCode's own toast is the one way to the user.
-        goesUp(false);
-        await send("ses-hidden");
-        goesUp();
-        await send("ses-hidden");
         expect(client.tui.showToast.mock.calls as unknown).toMatchObject(
-            [
-                "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.",
-                told[1],
-            ].map((message) => [{ body: { message } }]),
+            told.map((message) => [{ body: { message } }]),
         );
     });
 
@@ -9810,6 +9829,46 @@ describe("eidnara hook", () => {
         expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
             [{ body: { message: BARE_NOTICE } }],
         ]);
+    });
+
+    // Rejects a word on a return that outlives a newer request of the session, which went out with no pass begun.
+    it("takes back a return that waits where the session's latest request went out as OpenCode made it", async () => {
+        useTempDataHome("hook-no-answer-unprepared-");
+        const client = createClientMock(undefined, "/project");
+        const { send, goesUp } = startingHook(client);
+        goesUp(true, "no answer");
+        await send("ses-unprepared");
+        const held = screenHeld(client);
+        goesUp();
+        await send("ses-unprepared");
+        const admit = spyOn(defaultTransformCaptureAdmission, "admit");
+        admit.mockReturnValue({ declined: "pass_count" });
+        await send("ses-unprepared");
+        admit.mockRestore();
+        expect(await held.leave()).toEqual([0, 0]);
+        await send("ses-unprepared");
+        expect(held.said()).toEqual([
+            "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
+        ]);
+    });
+
+    // Rejects a word on requests left whole for a session that turns out to be a subagent's while it waits.
+    it("tells no subagent's session of its requests left whole, by what OpenCode names it at the notice's turn", async () => {
+        useTempDataHome("hook-bare-adopted-");
+        const client = createClientMock(undefined, "/project");
+        client.session.get = mock(async () => {
+            throw new Error("the record cannot be read");
+        }) as never;
+        const { hook, send, goesUp } = startingHook(client);
+        goesUp(true, "a summary");
+        await send("ses-adopted");
+        goesUp(true, "no answer");
+        await send("ses-adopted");
+        const held = screenHeld(client);
+        await send("ses-adopted");
+        const info = hostSession("ses-adopted", "/project", { parentID: "p" });
+        await hook.event({ event: { type: "session.updated", properties: { info } } });
+        expect(await held.leave()).toEqual([0, 0]);
     });
 
     // Rejects a record of waiting notices that other sessions' requests empty.

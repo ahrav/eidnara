@@ -644,24 +644,28 @@ function errorCodeOf(error: unknown): string | undefined {
     return undefined;
 }
 
-/** The codes of a sent call whose time ran out, the client's own timer among them, or whose connection was lost. */
+/** What calls failed with ahead of their request, as where a route did not open: the daemon had the opening, and not the call. */
+const routeFailures = new WeakSet<object>();
+/** The codes of a sent call whose time ran out, the client's own timer among them, that a wait's end cut off, or whose
+ * connection was lost. */
 const UNANSWERED: ReadonlySet<string> = new Set([
     "request_deadline",
     "deadline_expired",
     "connection_dropped",
     "generation_retired",
     "write_failed",
+    "aborted",
 ]);
 /**
  * Whether the call that failed with `error` got no answer: nothing came back in the time of a call that was sent, its
  * connection was lost, or a start check met a running daemon that did not answer. It holds in the pause behind that too.
  */
-export function gotNoAnswer(error: unknown): boolean {
-    if (!isRecord(error)) return false;
-    if (error.code === CONNECTION_BACKOFF_CODE) return gotNoAnswer(error.behind);
-    if (error.isUnanswered === true) return true;
-    return wasSent(error) && UNANSWERED.has(String(error.code));
-}
+const gotNoAnswer = (error: unknown): boolean =>
+    isRecord(error) &&
+    (error.code === CONNECTION_BACKOFF_CODE
+        ? gotNoAnswer(error.behind)
+        : error.isUnanswered === true ||
+          (wasSent(error) && UNANSWERED.has(String(error.code)) && !routeFailures.has(error)));
 
 /**
  * The codes of a daemon that has no place or no time now, or whose store is not open yet, and of a call whose time ran out
@@ -734,13 +738,40 @@ export function answersLater(error: unknown): Later | undefined {
 }
 
 /**
+ * What a pass can have met of the daemon. Of all that it saw the first one here is the reason that it ended for. The word to
+ * the user, whether the last output keeps the project's memory and whether the request waits are read from that alone.
+ */
+const MET = [
+    // What stays until somebody acts: the start was refused for good, or there is no place.
+    "failed",
+    "full",
+    // What became of the call: no answer, a refusal of this one alone, or an answer that says nothing of it.
+    "silent",
+    "refused",
+    "answered",
+    // What a moment can change: a daemon on its way up, none that took the call, or no time for one.
+    "starting",
+    "absent",
+    "unasked",
+] as const;
+export type Met = (typeof MET)[number];
+/** The reason that a pass ended for, by the failures of its calls and the words that it has of them. */
+export function metOf(...seen: unknown[]): Met | undefined {
+    const met = seen.flatMap((one) => [
+        ...[one, answersLater(one), gotNoAnswer(one) && "silent", wasSent(one) && "answered"],
+        isHostCallError(one) && one.kind === "terminal" && !answersLater(one) && "refused",
+    ]);
+    return MET.find((one) => met.includes(one));
+}
+
+/**
  * Whether a failed call of the session, by what {@link answersLater} says of it, met a daemon that is not up yet. Where
  * a route of the session stands, only the word of a start says so. A client that cannot tell of routes says nothing.
  */
 export function isNotUp(
     client: { hasSessionRoute?(sessionId: string): boolean },
     sessionId: string,
-    later: Later | "unasked" | undefined,
+    later: Met | undefined,
 ): boolean {
     if (!client.hasSessionRoute) return false;
     return later === "starting" || (later === "absent" && !client.hasSessionRoute(sessionId));
@@ -1341,6 +1372,7 @@ export class HostModuleTransport {
                     }
                     return response;
                 } catch (error) {
+                    if (!requestInvoked && isRecord(error)) routeFailures.add(error);
                     const callerAborted = args.signal?.aborted === true;
                     // The caller's own reason comes ahead of the write. Whatever it looks like, it says nothing of the route or the connection.
                     if (callerAborted && error === args.signal?.reason) {
@@ -2041,9 +2073,7 @@ export class HostModuleTransport {
             const isUnanswered =
                 code === "startup_timeout" &&
                 state === "running" &&
-                checks?.some(
-                    ({ id, status }) => id === "lifecycle.publication" && status === "fail",
-                );
+                checks?.some((c) => c.id === "lifecycle.publication" && c.status === "fail");
             return Object.assign(new Error(said), { code, state, isUnanswered });
         };
         const onLateRefusal = (refused: RefusedDemand): void => {

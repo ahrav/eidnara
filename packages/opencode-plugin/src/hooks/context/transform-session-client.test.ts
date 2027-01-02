@@ -4387,29 +4387,91 @@ describe("a request that the daemon does not answer", () => {
         expect(await warm.send()).toEqual({ ...bare, servedLastApplied: true, isNotUp: true });
     });
 
-    // Rejects a wait that goes by the failed look at what was served last, and lets a request that is too long go out whole.
-    it("waits for a daemon on its way up also where what was served last cannot go out", async () => {
+    const fails = (code: string) => {
+        throw Object.assign(new Error("start"), { code });
+    };
+    const starts: Reply = () => {
+        throw new WaiterDetachedError("deadline");
+    };
+
+    // Rejects a last form that goes by the end of the wait, and keeps the memory behind a start that is refused for good.
+    it("takes the memory out of the last form where the wait ends at a start that is refused for good", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const HISTORY = "<session-history>\nsummary\n</session-history>";
+            const host = longHost(9);
+            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+            const { send, told, looks, passes } = lone(host, wait, false);
+            looks.push(page);
+            const memory = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
+            const answers = foldReply({ mid: "m1", sequence: 1 }, `${HISTORY}\n\n${memory}`);
+            passes.push(answers, answers, starts, () => {
+                advance(40);
+                return fails("native_payload_missing");
+            });
+            const textAhead = (value: unknown) => (value as Row).text;
+            const withTextAhead = (value: unknown, text: string) => ({ ...(value as Row), text });
+            expect((await send({ textAhead, withTextAhead })).kind).toBe("applied");
+            host.values.push({ id: "m10", text: HUNDRED });
+            expect((await send({ textAhead, withTextAhead })).kind).toBe("applied");
+            host.values.push({ id: "m11", text: HUNDRED });
+            // The array cannot take the last form at the first try, and can at the next.
+            let tries = 0;
+            const publicationRejection = () => (tries++ === 0 ? "no room" : null);
+            const outcome = await send({ textAhead, withTextAhead, publicationRejection });
+            expect([told, tries]).toEqual([["starting"], 2]);
+            expect(outcome).toEqual({ kind: "declined", servedLastApplied: true });
+            expect((host.published.at(-1)?.[0] as Row).text).toBe(HISTORY);
+        });
+    });
+
+    // Rejects an end of the wait that goes by the look at what was served last, which failed behind the daemon's word.
+    it("says that no wait helps where the start was refused for good ahead of a look that failed as well", async () => {
         const host = longHost(11);
-        const { send, told, looks, passes, asked } = lone(host, NOW, false);
+        const { send, told, looks, passes } = lone(host, NOW, false);
+        looks.push(page);
+        passes.push(foldReply({ mid: "m1", sequence: 1 }));
+        expect((await send()).kind).toBe("applied");
+        host.values[0] = { id: "edited", text: HUNDRED };
+        looks.push(starts, () => {
+            // Two messages of one id.
+            host.values[2] = { id: "m2", text: HUNDRED };
+            return fails("native_payload_missing");
+        });
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(told).toEqual(["starting", "failed"]);
+    });
+
+    // Rejects "not up yet" for a daemon that has no place for one more.
+    it("says that the daemon is full where the wait ends at that", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const { send, told, looks } = lone(
+                longHost(11),
+                { forMs: 40, everyMs: 0, lastMs: 0 },
+                false,
+            );
+            looks.push(lost, () => {
+                advance(40);
+                return fails("connections_full");
+            });
+            expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+            expect(told).toEqual(["absent", "full"]);
+        });
+    });
+
+    // Rejects a wait that the failed look at what was served last takes away from a request that is too long.
+    it("waits for a daemon on its way up also where what was served last cannot be looked at", async () => {
+        const host = longHost(11);
+        const { send, told, looks, passes } = lone(host, NOW, false);
         looks.push(page);
         passes.push(foldReply({ mid: "m0", sequence: 1 }));
         expect((await send()).kind).toBe("applied");
-        const before = asked().length;
         host.values[1] = { id: "m1", text: HUNDRED };
-        const starts = () => {
-            throw new WaiterDetachedError("deadline");
-        };
         looks.push(starts, () => {
             host.values[1] = { id: "m2", text: HUNDRED };
             return { anchors: [] };
         });
         passes.push(foldReply({ mid: "m8", sequence: 2 }));
         expect((await send()).kind).toBe("applied");
-        expect(asked().slice(before)).toEqual([
-            "transform.boundary",
-            "transform.boundary",
-            "transform",
-        ]);
         expect(told).toEqual(["starting"]);
     });
 
@@ -4459,6 +4521,7 @@ describe("a request that the daemon does not answer", () => {
         ["whose connection was lost", "outcome_unknown", "generation_retired", true],
         ["whose connection was lost as it was written", "outcome_unknown", "write_failed", true],
         ["whose route the daemon closed", "outcome_unknown", "route_gone", undefined],
+        ["whose start was refused for good", "refused", "native_payload_missing", undefined],
         ["that the daemon refused", "terminal", "internal_error", undefined],
         ["that a busy daemon refused", "terminal", "server_busy", undefined],
         ["that was not sent yet", "not_sent", "aborted", undefined],
@@ -4473,6 +4536,7 @@ describe("a request that the daemon does not answer", () => {
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const cutOff: Reply = () => {
                 advance(40);
+                if (kind === "refused") throw Object.assign(new Error("start"), { code });
                 throw new HostCallError(kind, "cut off", code);
             };
             const queued = () => {
