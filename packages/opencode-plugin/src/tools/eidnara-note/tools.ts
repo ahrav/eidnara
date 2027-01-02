@@ -8,7 +8,7 @@ import {
     type RustToolSessionDeletedError,
     toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
-import { answersOf } from "../../shared/request-answers";
+import type { Answers } from "../../shared/request-answers";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import { EIDNARA_NOTE_DESCRIPTION } from "./constants";
 import type { EidnaraNoteArgs } from "./types";
@@ -17,6 +17,8 @@ export { EIDNARA_NOTE_LIGHT_DESCRIPTION } from "../light-descriptions";
 
 export interface EidnaraNoteToolDeps {
     rustToolBackends: RustToolBackends;
+    /** What a write says that a call of the session makes, where the user lists a tool. */
+    answersAt?: (sessionId: string, callId: string | undefined) => Promise<Answers>;
 }
 
 /**
@@ -165,7 +167,6 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
             }
             // A string-only check would classify empty content as write and reject it.
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
-            const answers = action === "read" ? undefined : answersOf(sessionId);
             // The command id is the daemon ledger's replay key for a redelivered mutation, so
             // mutations require a host tool-call identity. `read` has no ledger entry.
             const callId = toolCallIdFromContext(toolContext);
@@ -175,6 +176,8 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
                 return `Error: eidnara_note ${action} requires a stable tool-call identity from the host; the note was not ${outcome}.`;
             }
             const commandId = callId ? boundedCommandId(callId) : undefined;
+            const answers =
+                action === "read" ? undefined : await deps.answersAt?.(sessionId, callId);
             // When `wakePlaneStatus()` returns `"present"`, scheduled wakes evaluate `surface_condition`.
             const wakePlaneActive =
                 (action === "write" || action === "update") &&

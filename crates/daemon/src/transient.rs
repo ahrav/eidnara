@@ -878,15 +878,14 @@ pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
 }
 
-/// What a memory or note write says of the step that makes it: the results that the step answers, each by the id of its
-/// message, its own tool and each tool that this called or whose saved output it read, and the sessions whose reports it
-/// answers (Section 7.21 of `docs/host-wire-protocol.md`).
+/// What a memory or note write says of the results that the step answers which makes it: their tools, each tool that one of
+/// them called or whose saved output it read, and the sessions of the subagents whose reports are among them (Section 7.21 of
+/// `docs/host-wire-protocol.md`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Answers {
-    results: Vec<String>,
-    tools: Vec<String>,
-    sessions: Vec<String>,
+    pub(crate) tools: Vec<String>,
+    pub(crate) sessions: Vec<String>,
 }
 
 /// Reads the member `answers` and holds it to its bounds.
@@ -896,29 +895,12 @@ pub(crate) fn read_answers<'de, D: Deserializer<'de>>(
     // By itself a struct is read from an array too.
     let member = Value::Object(Deserialize::deserialize(member)?);
     let answers: Answers = serde_json::from_value(member).map_err(D::Error::custom)?;
-    for list in [&answers.results, &answers.tools, &answers.sessions] {
+    for list in [&answers.tools, &answers.sessions] {
         if list.len() > MAX_ANSWERED || list.iter().any(|text| text.len() > MAX_ENTRY_BYTES) {
             return Err(D::Error::custom("answers is beyond its bounds"));
         }
     }
     Ok(Some(answers))
-}
-
-impl Answers {
-    /// Whether one of these results is kept out: a listed tool's, one that a pass has withheld, or the report of a subagent whose session waits for the answer to one. What cannot be read counts as one.
-    pub(crate) fn name_one(
-        &self,
-        tools: &TransientTools,
-        store: &MemoryStore,
-        session: &str,
-    ) -> bool {
-        let mids: Vec<_> = self.results.iter().map(String::as_str).collect();
-        let is_one = |at: &BlockIdentity| at.kind_tag == "tool_result" && is_held(at);
-        let known = || store.load_block_identities(session, &mids);
-        self.tools.iter().any(|tool| tools.matches(tool))
-            || (self.sessions.iter()).any(|one| store.load_transient_wait(one).unwrap_or(true))
-            || known().map_or(true, |known| known.values().flatten().any(is_one))
-    }
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.

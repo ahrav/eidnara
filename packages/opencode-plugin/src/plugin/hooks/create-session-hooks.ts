@@ -23,7 +23,6 @@ export async function createSessionHooksAsync(args: {
     ctx: PluginContext;
     pluginConfig: EidnaraPluginConfig;
     admission: ConfigAdmission;
-    withholdsResults: boolean;
     liveSessionState: LiveSessionState;
     rustModeModuleClient: RustModeModuleClient;
     lifetime?: AbortSignal;
@@ -52,7 +51,6 @@ export async function createSessionHooksAsync(args: {
         pluginUrl: args.pluginUrl,
         config: buildEidnaraHookConfig(pluginConfig),
         admission: args.admission,
-        withholdsResults: args.withholdsResults,
     });
 
     return {

@@ -851,9 +851,8 @@ const isFacade = (method: ModuleMethod): boolean =>
 export function isModuleCallBodyValid(method: ModuleMethod, body: unknown): boolean {
     if (!isRecord(body)) return false;
     if (isFacade(method)) {
-        const keys = Object.keys(body).filter(
-            (it) => it !== "answers" || method !== "eidnara_note",
-        );
+        const isMore = (key: string) => key === "answers" && method === "eidnara_note";
+        const keys = Object.keys(body).filter((key) => !isMore(key));
         return keys.length === 2 && body.name === method && isRecord(body.arguments);
     }
     return body.method === method;

@@ -75,6 +75,7 @@ import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
+import { normalizeSDKResponse } from "./shared/normalize-sdk-response";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
@@ -83,6 +84,7 @@ import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-no
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
+import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./shared/with-timeout";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
 /**
@@ -387,7 +389,6 @@ const server: Plugin = async (ctx) => {
         ctx,
         pluginConfig,
         admission,
-        withholdsResults: loadedPluginConfig.withholdsResults,
         liveSessionState,
         rustModeModuleClient: moduleClient,
         lifetime: lifetime.signal,
@@ -408,6 +409,11 @@ const server: Plugin = async (ctx) => {
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
         withholdsResults: loadedPluginConfig.withholdsResults,
+        messagesOf: async (id) => {
+            const read = ctx.client.session.messages({ path: { id } });
+            const answer = await withTimeout(read, HOST_SDK_READ_TIMEOUT_MS, "messages not read");
+            return normalizeSDKResponse(answer, undefined);
+        },
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.

@@ -12,7 +12,7 @@ import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } fr
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
-import { type Answers, answersOf } from "../request-answers";
+import type { Answers } from "../request-answers";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -432,9 +432,8 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly options: KernelClientOptions;
     /**
-     * What each commit and preview says of the results that its step answers: what stood as the client was made, unless a
-     * tool that waited ahead of that sets what stood as its call began. A client is made for one call of a tool: two that
-     * shared it would each say what the later one has set.
+     * What each commit and preview says of the results that its step answers, set by the tool whose call made the client.
+     * No two calls share a client.
      */
     answers: Answers | undefined;
     private readonly transport: KernelTransport;
@@ -475,7 +474,6 @@ export class KernelClient {
         this.tokens = options.tokens ?? new TokenCache();
         this.defaultDeadlineMs = options.defaultDeadlineMs ?? DEFAULT_DEADLINE_MS;
         this.clock = options.clock;
-        this.answers = answersOf(options.sessionId);
         this.options = { ...options, tokens: this.tokens };
     }
 

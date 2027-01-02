@@ -78,13 +78,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
-import {
-    forgetRequest,
-    noteRequestBegun,
-    noteRequestRead,
-    noteRequestSent,
-    noteRequestUnread,
-} from "../../shared/request-answers";
+import { noteRequest } from "../../shared/request-answers";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -143,7 +137,6 @@ import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
     noHistoryNotice,
-    openCodeHostView,
 } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
@@ -278,8 +271,6 @@ export interface EidnaraDeps {
     };
     /** The loader's word on the files that `config` came from. */
     admission: ConfigAdmission;
-    /** Whether the user's list of transient tools names one or cannot be read. */
-    withholdsResults: boolean;
     /** Registration owns `promptSurfaceRuntime` and shares it with the tool registry. */
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     foldAuthority: PluginFoldAuthority;
@@ -1610,7 +1601,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
-                    answers: answers,
+                    answers,
                 },
             });
         },
@@ -2036,16 +2027,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     ): Promise<void> => {
         const messages = readOwnDataProperty(output, "messages") as MessageLike[];
         const sessionId = resolveSessionId(messages);
-        if (!sessionId) return noteRequestUnread(deps.withholdsResults);
+        if (!sessionId) return;
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
-        // A held session's request goes out as well, and its writes wait for the answer on its deletion.
-        noteRequestBegun(sessionId, deps.withholdsResults);
-        noteRequestRead(sessionId, messages, openCodeHostView(messages).idAt);
-        const noteSent = noteRequestSent(sessionId);
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
-        noteSent(readOwnDataProperty(output, "messages") as MessageLike[]);
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
@@ -2148,7 +2134,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             markCheckpointsDeleted(sessionId);
             if (directory) namedDirectoryBySession.set(sessionId, directory);
             rustTransform.clearSession(sessionId);
-            forgetRequest(sessionId);
+            noteRequest(sessionId);
             foreignWarned.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
