@@ -266,6 +266,11 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                         await events("/eidnara-memory-mark drop-waiting"),
                         await events("/eidnara-memory-mark drop-waiting --yes"),
                     ];
+                    // Any further line that `H699_LINES` names, as a person would type it.
+                    const lines = (process.env.H699_LINES ?? "").split(";").filter(Boolean);
+                    const typed: Record<string, string[]> = {};
+                    for (const line of lines) typed[line] = await events(line);
+                    seen.lines = typed;
                 }
                 if (process.env.H699_NOBODY === "1")
                     seen.nobody = await (await begin("nobody")).handed(ids);
