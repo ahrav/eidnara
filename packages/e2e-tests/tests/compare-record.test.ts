@@ -880,8 +880,13 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const testdata = join(import.meta.dir, "../../../crates/eval-core/testdata/compare");
             copyFileSync(join(testdata, "thresholds.json"), thresholds);
             const ofLabels = readFileSync(labels, "utf8");
+            // The labels of this run with its task as a control, which bounds need; the test puts the file back.
+            const withControl = ofLabels.replace('"entry":"capture"', '"entry":"model_input"');
+            expect(withControl).not.toBe(ofLabels);
+            writeFileSync(labels, withControl);
             for (const [name, file, text] of [
-                ["workflow", labels, ofLabels.replace(WORKFLOW.id, "another-workflow")],
+                ["controls", labels, ofLabels],
+                ["workflow", labels, withControl.replace(WORKFLOW.id, "another-workflow")],
                 ["empty", labels, ""],
                 ["form", thresholds, ofLabels],
             ] as const) {
@@ -896,6 +901,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 const again = await run(name, { more });
                 expect([name, again.status, again.heard]).toEqual([name, 0, []]);
             }
+            writeFileSync(labels, ofLabels);
         },
         WINDOW_MS,
     );
