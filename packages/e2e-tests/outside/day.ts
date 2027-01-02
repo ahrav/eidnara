@@ -739,6 +739,27 @@ Object.assign(groups, {
     },
 });
 
+Object.assign(groups, {
+    /** Pi quits while the summary is under way, and the session is opened again thirty seconds later: the call goes on. */
+    async rejoin() {
+        const { session, line, hold } = await heldSummary("Rej");
+        const at = t();
+        await session.talk.close();
+        log(`pi of Rej closed in ${t() - at} ms`);
+        await sleep(30_000);
+        await session.talk.reopen(session.id);
+        log(`pi of Rej opened again ${t() - at} ms behind the quit`);
+        await watch(line, at, 170_000, "the session asked again 30 s behind the quit");
+        const let_go = t();
+        hold.open();
+        await watch(line, let_go, 15_000, "held answer let go behind the two minutes");
+        log(`segment Rej: ${await untilSegment(session, 60_000)}`);
+        await say(session, "a turn behind the summary");
+        await reading(session, "end");
+        await bill(session, "end");
+    },
+});
+
 const run = groups[group];
 if (!run) throw new Error(`no group ${group}`);
 try {
