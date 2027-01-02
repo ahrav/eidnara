@@ -656,15 +656,22 @@ fn refusal_of(answer: &BindAnswer) -> Refusal {
     }
 }
 
-/// PC1: Bind answers the highest version both sides list, what the build serves, a handle and the scope;
+/// PC1: Bind answers the highest version both sides list, what the build serves, a handle and the scope: a host that offers
+/// 2 and no 3 is bound at 2, and one that offers both at 3;
 /// a host that offers only versions the build does not serve is refused with the served versions and gets no
 /// handle, and the refused gateway stays open to another Bind.
 #[tokio::test]
 async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     let daemon = Daemon::start().await;
+    let mut later = daemon.gateway();
+    let of_both = bind_request("b-1", &[2, 4, 3], "ws-alpha", "p-1");
+    let bound = json!(later.bind(&of_both).await);
+    assert_eq!(bound["version"], 3);
+    assert_eq!(bound["capabilities"], served_under_version_3());
+    later.close().await;
     let mut gateway = daemon.gateway();
     let answer = gateway
-        .bind(&bind_request("b-1", &[3, 1, 2], "ws-alpha", "p-1"))
+        .bind(&bind_request("b-1", &[4, 1, 2], "ws-alpha", "p-1"))
         .await;
     let handle = handle_of(&answer);
     assert_eq!(
@@ -688,11 +695,11 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 
     let mut other = daemon.gateway();
     let refused = other
-        .bind(&bind_request("b-2", &[3, 7], "ws-alpha", "p-1"))
+        .bind(&bind_request("b-2", &[4, 7], "ws-alpha", "p-1"))
         .await;
     assert_eq!(
         serde_json::to_value(&refused).unwrap(),
-        json!({"request_id": "b-2", "refusal": "unsupported_version", "versions": [1, 2]})
+        json!({"request_id": "b-2", "refusal": "unsupported_version", "versions": [1, 2, 3]})
     );
     assert_eq!(other.binding(&handle).unwrap_err(), Denied);
     let rebound = other
@@ -710,23 +717,30 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 /// out as a word it does not know and a binding of version 1 is denied.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
-/// What the build lists at each Bind of version 2: the same, each with its retention class, and the references.
+/// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
         {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
-        {"source": "host_references", "operations": ["find", "write"], "retention": "reference"},
     ])
 }
 
-/// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
-fn served_to_tools(version: u32) -> Value {
-    let mut memory =
-        json!({"source": "memory", "operations": ["find", "read", "capture", "write"]});
-    if version == 2 {
-        memory["retention"] = json!("durable");
+/// What the build lists at each Bind of version 3: what it lists under version 2, and the references.
+fn served_under_version_3() -> Value {
+    let mut served = served_under_version_2();
+    let references = json!({"source": "host_references", "operations": ["find", "write"], "retention": "reference"});
+    served.as_array_mut().expect("a list").push(references);
+    served
+}
+
+/// What the build lists at each Bind of `version`, a launch of the tool mode among them, whatever sources it names.
+fn served_under(version: u32) -> Value {
+    match version {
+        1 => serde_json::from_str(SERVED).expect("the capabilities"),
+        2 => served_under_version_2(),
+        3 => served_under_version_3(),
+        _ => panic!("version {version} is served by no build"),
     }
-    json!([memory])
 }
 
 /// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an

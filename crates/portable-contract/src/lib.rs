@@ -75,24 +75,47 @@ pub const CONTRACT_VERSION: u32 = 1;
 /// and `unsupported`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
+/// The contract version that is version 2 with each [`Addition`].
+pub const CONTRACT_VERSION_3: u32 = 3;
+
 /// The versions a provider built on this crate serves.
-pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
+pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2, CONTRACT_VERSION_3];
+
+/// Whether `version` has the rules of version 2: that version, and version 3, which adds to it.
+#[must_use]
+pub const fn has_rules_of_2(version: u32) -> bool {
+    matches!(version, CONTRACT_VERSION_2 | CONTRACT_VERSION_3)
+}
+
+/// What a version behind the second adds to the one ahead of it: a source, an operation, or a member of a request or an
+/// answer. A later version keeps it. Under an earlier one a request that holds it is refused or denied, as the request's own
+/// check says, and no capability and no answer names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Addition {
+    /// The source [`HOST_REFERENCES_SOURCE`], a `write` of the form `refer` and the `order` of a `retire`.
+    References,
+}
+
+impl Addition {
+    /// Whether the contract's `version` has the addition.
+    #[must_use]
+    pub const fn is_in(self, version: u32) -> bool {
+        let first = match self {
+            Self::References => CONTRACT_VERSION_3,
+        };
+        first <= version && version <= CONTRACT_VERSION_3
+    }
+}
 
 /// The source of the records a host sends in a Find's `candidates`, one fixed name for every host. A build serves it
 /// only where its capabilities list it.
 pub const HOST_RECORDS_SOURCE: &str = "host_records";
 
 /// The source of the references that a host hands in to records of its own, by a `write` of the form `refer`, one fixed
-/// name for every host. Version 2 defines it, and a build serves it only where its capabilities list it.
+/// name for every host. Version 3 defines it, and a build serves it only where its capabilities list it: there a `reach`
+/// that names it is denied. Under version 2 it is an alias of the host's, as every source name but `memory` and
+/// [`HOST_RECORDS_SOURCE`] is.
 pub const HOST_REFERENCES_SOURCE: &str = "host_references";
-
-/// Whether the source name begins `host_`. Under version 2 the contract alone defines such a name: it is never an alias, and
-/// a build serves it only where its capabilities list it. A `reach` that names one is denied, but for `host_records`, which
-/// is out of an entry's range.
-#[must_use]
-pub fn has_host_prefix(source: &str) -> bool {
-    source.starts_with("host_")
-}
 
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
