@@ -455,10 +455,10 @@ async fn host_daemon(data: Option<tempfile::TempDir>) -> KernelDaemon {
     .await
 }
 
-/// An operator archives and restores a project while the clock runs 31 days ahead, and the clock is set right. What a
-/// contract host hands in from then on is queued, also behind a restart. What arrived ahead of the restore is not, by
-/// whichever clock its arrival was dated. A message of Pi bears its own time, by which nobody can tell one from the other,
-/// and it waits for the clock. Rejects a restore that holds a host back by its stamp alone, one whose stamp is lowered to
+/// An operator archives and restores a project while the clock runs ahead, and the clock is set right. What a contract host
+/// hands in from then on is queued, also behind a restart. What arrived ahead of the restore is not, by whichever clock
+/// its arrival was dated. A message of Pi bears its own time, by which nobody can tell one from the other, and it waits for
+/// the clock, as the status says. Rejects a restore that holds a host back by its stamp alone, one whose stamp is lowered to
 /// the clock for every harness, and one that holds nothing back once it is ahead of the clock.
 #[tokio::test]
 async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone() {
@@ -471,66 +471,73 @@ async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_a
         );
         return;
     }
-    let daemon = host_daemon(None).await;
-    let pi = daemon.bind_another(9, "pi").await;
-    assert_eq!(passed_over_for(&daemon, pi).await, None, "nothing is ahead");
-    let ahead_of_it = clock();
-    kernel::test_clock::step(31 * DAY_MS);
-    let ahead_of_it_by_the_fast_clock = clock();
-    for (key, archived) in [("archive", true), ("restore", false)] {
-        let act =
-            json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
-        daemon.commit(key, vec![act]).await;
+    for days in [1, 8, 31] {
+        let ahead_ms = days * DAY_MS;
+        let daemon = host_daemon(None).await;
+        let pi = daemon.bind_another(9, "pi").await;
+        assert_eq!(passed_over_for(&daemon, pi).await, None, "nothing is ahead");
+        let before = clock();
+        kernel::test_clock::step(ahead_ms);
+        let before_by_the_fast_clock = clock();
+        for (key, archived) in [("archive", true), ("restore", false)] {
+            let act =
+                json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
+            daemon.commit(key, vec![act]).await;
+        }
+        kernel::test_clock::step(-ahead_ms);
+
+        for (id, arrived_ms) in [
+            ("the archive", before),
+            ("the archive by the fast clock", before_by_the_fast_clock),
+        ] {
+            let queued = hand_in(&daemon, HOST, id, arrived_ms).await;
+            assert_eq!(queued, 0, "{id}, {days} days");
+        }
+        let queued = hand_in(&daemon, HOST, "the evening", clock()).await;
+        assert_eq!(queued, 1, "{days} days");
+        assert_eq!(hand_in(&daemon, pi, "Pi's evening", clock()).await, 0);
+        let waits_ms = passed_over_for(&daemon, pi).await.unwrap();
+        assert!((ahead_ms - HOUR_MS..=ahead_ms).contains(&waits_ms));
+        assert_eq!(passed_over_for(&daemon, HOST).await, None);
+
+        let daemon = host_daemon(Some(daemon.shutdown_keeping_data().await)).await;
+        let queued = hand_in(&daemon, HOST, "the next day", clock()).await;
+        assert_eq!(queued, 1, "{days} days, behind a restart");
+        assert_eq!(hand_in(&daemon, HOST, "the restart", before).await, 0);
+
+        // The clock passes the message that Pi dated ahead of the restore, and not the restore.
+        kernel::test_clock::step(ahead_ms - HOUR_MS);
+        let pi = daemon.bind_another(9, "pi").await;
+        let dated_ms = before_by_the_fast_clock - 2 * HOUR_MS;
+        assert_eq!(hand_in(&daemon, pi, "Pi's archive", dated_ms).await, 0);
+        kernel::test_clock::step(2 * HOUR_MS);
+        assert_eq!(hand_in(&daemon, pi, "Pi's next day", clock()).await, 1);
+        assert_eq!(passed_over_for(&daemon, pi).await, None);
+
+        // Nor can anybody tell what was typed ahead of a delete from what is typed behind it.
+        kernel::test_clock::step(ahead_ms);
+        let delete = json!({"method": "session.delete", "session_id": SESSION});
+        assert_eq!(daemon.call_on(pi, delete).await["ok"], true);
+        kernel::test_clock::step(-ahead_ms);
+        assert_eq!(hand_in(&daemon, pi, "Pi's delete", clock()).await, 0);
+        let waits_ms = passed_over_for(&daemon, pi).await.unwrap();
+        assert!((ahead_ms - HOUR_MS..=ahead_ms).contains(&waits_ms));
+        daemon.shutdown().await;
+        kernel::test_clock::step(-ahead_ms - HOUR_MS);
     }
-    kernel::test_clock::step(-31 * DAY_MS);
-
-    for (id, arrived_ms) in [
-        ("the archive", ahead_of_it),
-        (
-            "the archive by the fast clock",
-            ahead_of_it_by_the_fast_clock,
-        ),
-    ] {
-        assert_eq!(hand_in(&daemon, HOST, id, arrived_ms).await, 0, "{id}");
-    }
-    assert_eq!(hand_in(&daemon, HOST, "the evening", clock()).await, 1);
-    assert_eq!(hand_in(&daemon, pi, "Pi's evening", clock()).await, 0);
-    assert!((30 * DAY_MS..31 * DAY_MS).contains(&passed_over_for(&daemon, pi).await.unwrap()));
-    assert_eq!(passed_over_for(&daemon, HOST).await, None);
-
-    let daemon = host_daemon(Some(daemon.shutdown_keeping_data().await)).await;
-    assert_eq!(hand_in(&daemon, HOST, "the next day", clock()).await, 1);
-    let before = hand_in(&daemon, HOST, "the restart", ahead_of_it).await;
-    assert_eq!(before, 0);
-    // The clock passes the message that Pi dated ahead of the restore, and not the restore.
-    kernel::test_clock::step(31 * DAY_MS - HOUR_MS);
-    let pi = daemon.bind_another(9, "pi").await;
-    let dated_ahead_of_it = ahead_of_it_by_the_fast_clock - 2 * HOUR_MS;
-    let read = hand_in(&daemon, pi, "Pi's archive", dated_ahead_of_it).await;
-    assert_eq!(read, 0, "said two hours ahead of the restore");
-
-    // Nor can anybody tell what was typed ahead of a delete from what is typed behind it.
-    kernel::test_clock::step(2 * HOUR_MS);
-    assert_eq!(hand_in(&daemon, pi, "Pi's next day", clock()).await, 1);
-    assert_eq!(passed_over_for(&daemon, pi).await, None);
-    kernel::test_clock::step(DAY_MS);
-    let delete = json!({"method": "session.delete", "session_id": SESSION});
-    assert_eq!(daemon.call_on(pi, delete).await["ok"], true);
-    kernel::test_clock::step(-DAY_MS);
-    assert_eq!(hand_in(&daemon, pi, "Pi's delete", clock()).await, 0);
-    assert!((23 * HOUR_MS..=DAY_MS).contains(&passed_over_for(&daemon, pi).await.unwrap()));
-    daemon.shutdown().await;
 }
 
-/// The user's file was last changed while the clock ran eight days ahead. Where the daemon knew of that change, by its own
-/// start or by the bind of a session, what a host hands in behind it is queued. In a session that stays bound no look has
-/// met the change ahead of the first part, which can have come ahead of it, and that part is passed over. The next one is
-/// queued. Rejects a change that holds a host back by its stamp alone, a bind that takes no look, and a look that
-/// counts for what came ahead of it.
+/// The user turns capture off and on again while the clock runs ahead, and the clock is set right. Each change that the
+/// daemon knew of, by a look of an open session or by the bind of a new one, lets through what a host hands in behind it.
+/// Where no look of an open session has met a change ahead of the first part, that part can have come ahead of it and is
+/// passed over, and the next one is queued. Rejects a change and a settled time that hold a host back by their stamp
+/// alone, a bind that takes no look, and a look that counts for what came ahead of it.
 #[tokio::test]
 async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone() {
     const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_CHANGE_CHILD";
     const YES: &str = r#"{"history_summarizer": {"model": "test/model"}}"#;
+    const NO: &str =
+        r#"{"history_summarizer": {"model": "test/model"}, "memory": {"auto_capture": false}}"#;
     if std::env::var_os(CHILD).is_none() {
         support::user_tier_child::run_with_user_tier(
             stringify!(
@@ -542,22 +549,31 @@ async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_a
         return;
     }
     let config_home = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
-    let change = || std::fs::write(config_home.join("eidnara/eidnara.jsonc"), YES).unwrap();
+    let write = |text| std::fs::write(config_home.join("eidnara/eidnara.jsonc"), text).unwrap();
     // The file system stamps by the machine's clock, so here that is the one that ran ahead.
-    kernel::test_clock::step(-8 * DAY_MS);
-    let daemon = host_daemon(None).await;
-    assert_eq!(hand_in(&daemon, HOST, "the start", clock()).await, 1);
-    let pi = daemon.bind_another(9, "pi").await;
-    assert_eq!(hand_in(&daemon, pi, "Pi's start", clock()).await, 0);
+    for ahead_ms in [HOUR_MS, 8 * DAY_MS] {
+        let daemon = host_daemon(None).await;
+        let pi = daemon.bind_another(9, "pi").await;
+        write(NO);
+        assert_eq!(capture(&daemon, "the no").await, "disabled");
+        write(YES);
+        passed_over_for(&daemon, HOST).await;
+        kernel::test_clock::step(-ahead_ms);
+        let queued = hand_in(&daemon, HOST, "the yes", clock()).await;
+        assert_eq!(queued, 1, "{ahead_ms} ms");
+        assert_eq!(hand_in(&daemon, pi, "Pi's yes", clock()).await, 0);
+        let waits_ms = passed_over_for(&daemon, pi).await.unwrap();
+        assert!((ahead_ms / 2..=ahead_ms + 2_000).contains(&waits_ms));
 
-    assert!((7 * DAY_MS..=8 * DAY_MS).contains(&passed_over_for(&daemon, pi).await.unwrap()));
-
-    change();
-    assert_eq!(hand_in(&daemon, HOST, "the change", clock()).await, 0);
-    assert_eq!(hand_in(&daemon, HOST, "the change", clock()).await, 1);
-
-    change();
-    let host = (daemon.bind_another(11, daemon::OBSERVATIONAL_HARNESS)).await;
-    assert_eq!(hand_in(&daemon, host, "the new session", clock()).await, 1);
-    daemon.shutdown().await;
+        write(YES);
+        for (queued, which) in [(0, "first"), (1, "next")] {
+            let handed_in = hand_in(&daemon, HOST, "the change", clock()).await;
+            assert_eq!(handed_in, queued, "the {which} one");
+        }
+        write(YES);
+        let host = (daemon.bind_another(11, daemon::OBSERVATIONAL_HARNESS)).await;
+        assert_eq!(hand_in(&daemon, host, "the bind", clock()).await, 1);
+        daemon.shutdown().await;
+        kernel::test_clock::step(ahead_ms);
+    }
 }
