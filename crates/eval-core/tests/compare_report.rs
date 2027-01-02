@@ -487,7 +487,7 @@ fn the_report_says_what_each_arm_lived() {
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 3 calls, 1536 input tokens (measured), not priced",
-            "- answered right, of the tasks whose value stands in their own request: 1 of 1",
+        "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
     assert_eq!(fresh[5..], answers);
     // The fused route answered a search of an arm, or the daemon admitted its route: its figures are
