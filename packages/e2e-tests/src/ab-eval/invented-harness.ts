@@ -131,7 +131,12 @@ export const inventedFile = (executable: string, change: object = {}) => ({
     command: {
         executable,
         versionCheck: { argv: ["version"], stdout: "invented 0.0.1" },
-        env: { PATH: "{path}", HOME: "{home}", INVENTED_PROJECT: "{project}" },
+        env: {
+            PATH: "{path}",
+            HOME: "{home}",
+            INVENTED_PROJECT: "{project}",
+            INVENTED_LIMIT: "{output_tokens}",
+        },
         model: {
             api: "bedrock-converse-stream",
             baseUrlEnv: "INVENTED_URL",

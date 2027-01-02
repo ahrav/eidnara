@@ -117,6 +117,7 @@ export class CommandArm extends Arm {
             path: process.env.PATH ?? "",
             data_root: this.hostDataDir,
             model: this.model.id,
+            output_tokens: String(this.model.outputTokens),
             server: KEYED_SERVER,
             names: this.keyedTools().join(),
             ...more,

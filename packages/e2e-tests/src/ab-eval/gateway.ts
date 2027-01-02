@@ -25,6 +25,7 @@ import {
     toolUseEvents,
 } from "../bedrock-peer/eventstream";
 import { canonicalJson } from "../canonical-json";
+import { atDoor } from "./anthropic";
 import type { TaskBudget } from "./budget";
 import { carries, type Turn, textOf } from "./world";
 
@@ -92,7 +93,7 @@ type CallBase = Omit<
     | "cacheWriteTokens"
 >;
 
-interface Received {
+export interface Received {
     path: string;
     body: Buffer;
 }
@@ -103,7 +104,7 @@ export function deliveredToken(haystack: string, token: string | undefined): boo
 }
 
 /** HTTP status a ConverseStream exception member would have carried as a rejected request. */
-const STREAM_EXCEPTION_STATUS: Record<string, number> = {
+export const STREAM_EXCEPTION_STATUS: Record<string, number> = {
     throttlingException: 429,
     validationException: 400,
     serviceUnavailableException: 503,
@@ -111,7 +112,7 @@ const STREAM_EXCEPTION_STATUS: Record<string, number> = {
     modelStreamErrorException: 500,
 };
 
-interface Sink {
+export interface Sink {
     status(code: number, headers: Record<string, string>): void;
     write(chunk: Buffer): void;
     end(): void;
@@ -132,6 +133,7 @@ export interface ConverseBody {
     system?: Array<Record<string, unknown>>;
     messages?: Array<{ role: string; content: Array<Record<string, unknown>> }>;
     toolConfig?: {
+        toolChoice?: unknown;
         tools?: Array<{
             toolSpec?: {
                 name: string;
@@ -222,7 +224,7 @@ export function classify(body: ConverseBody): Caller {
     ) {
         return "native_compaction";
     }
-    if (tools.some((tool) => tool.toolSpec?.name === "bash")) return "main";
+    if (tools.some((tool) => tool.toolSpec?.name.toLowerCase() === "bash")) return "main";
     return "other";
 }
 
@@ -567,7 +569,7 @@ export class BedrockGateway {
     private async handle(received: Received, sink: Sink): Promise<void> {
         this.inFlight++;
         try {
-            await this.answer(received, sink);
+            await this.answer(...atDoor(received, sink));
         } finally {
             this.inFlight--;
         }
@@ -762,20 +764,21 @@ export class BedrockGateway {
         const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(
-            (tool) => tool.toolSpec?.name === step.tool,
+            (tool) => tool.toolSpec?.name.toLowerCase() === step.tool.toLowerCase(),
         )?.toolSpec;
         if (!spec) return null;
         const props = spec.inputSchema?.json?.properties ?? {};
         const input: Record<string, unknown> = {};
         if (step.tool === "read") {
-            if ("filePath" in props) input.filePath = join(this.options.workdir, step.path);
+            const whole = ["filePath", "file_path"].find((name) => name in props);
+            if (whole) input[whole] = join(this.options.workdir, step.path);
             else input.path = step.path;
         } else {
             input.command = step.command;
             if ("description" in props) input.description = step.description;
         }
         const toolUseId = `tooluse_ab${(++this.toolSeq).toString(36)}${Date.now().toString(36)}`;
-        return toolUseEvents(toolUseId, step.tool, input);
+        return toolUseEvents(toolUseId, spec.name, input);
     }
 
     private async forward(

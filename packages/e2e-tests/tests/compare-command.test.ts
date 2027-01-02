@@ -191,6 +191,7 @@ describe("a harness from outside the tree", () => {
             PATH: process.env.PATH,
             HOME: join(armDir("outside-fresh-none"), "home"),
             INVENTED_PROJECT: join(armDir("outside-fresh-none"), "work"),
+            INVENTED_LIMIT: "1024",
         });
         expect(INVENTED_URL).toStartWith("http://127.0.0.1:");
         expect(INVENTED_KEY).toMatch(/./);

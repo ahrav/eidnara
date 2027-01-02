@@ -1043,8 +1043,8 @@ async function askModel(modelId: string, abortSignal: AbortSignal, upstream: Ups
     }
 }
 
-/** The one interface to a model that an arm's gateways speak. */
-const API = "bedrock-converse-stream";
+/** The interfaces to a model that an arm's gateways speak. */
+const APIS = ["bedrock-converse-stream", "anthropic-messages"];
 
 /** What tells a file from another one that takes its name. */
 function fileMark(path: string): string {
@@ -1111,8 +1111,8 @@ export function checkHarness(
         if (!comparison.inputs.permissions.tools[name]?.[memory])
             throw new Error(`the inputs state no tools of ${name} with ${memory}`);
     }
-    if (command && command.model.api !== API)
-        throw new Error(`the harness ${name} calls the model by another interface than ${API}`);
+    if (command && !APIS.includes(command.model.api))
+        throw new Error(`the harness ${name} calls the model by another interface than ${APIS}`);
 }
 
 /**
