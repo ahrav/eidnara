@@ -2295,9 +2295,12 @@ place on a file system that has hard links, which FAT and exFAT have not, and ca
 carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A workspace that
 holds more is written as several such files, each with whole memories, under the name that you gave with `.1`, `.2`
 and so on behind it, and a list of them at the name itself, which is written last: a set with no list was cut off.
-An earlier build takes each of those files by itself and not the list. A set has 512 files at the most. A memory that alone has more
+An earlier build reads each of those files by itself and not the list, and stores one only while the workspace that
+receives it stays within the bound of one file, since its import reads that workspace whole. A set has 512 files at
+the most. A memory that alone has more
 than 8,192 revisions, or more than 8 MiB of them, goes into no file: the export of its workspace ends with nothing
-written, and nothing but an erase of that memory changes that today. Where the workspace changes while the command
+written. To hand the others over, restore the workspace, mark that memory as stale, which leaves it out and keeps it
+where it is, and archive and export again. Where the workspace changes while the command
 reads for a set, as by an erase, it begins again, up to three times; if that happens once more, it ends with nothing
 written: run it again when the changes have stopped. Where the workspace is restored meanwhile, archive it and run the
 command again. A command that was killed can leave files of a set with no list, and a file `.eidnara-export-...`
@@ -2355,8 +2358,7 @@ The rule then stands twice; mark or erase the imported one by its id as well, or
 command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
 mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
 name: one that gives the author of a memory that stands another name is refused, and so is one that names no author
-for a line of a memory of the workspace that stands live with one, where the file has it corrected or retired; a memory
-kept for a person whom it does not name is left behind as before. Where the line says that the daemon
+for a line whose memory stands live with one, where the file has it corrected or retired. Where the line says that the daemon
 refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in

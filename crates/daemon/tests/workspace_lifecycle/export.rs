@@ -498,12 +498,14 @@ async fn an_export_that_fails_leaves_no_file() {
     archive(&root);
     let stood = names(scratch.path());
     // The memory of two revisions and those behind it fill the first file, and the last memory stands in the second.
-    let told = |ended: Ended| -> Value { serde_json::from_str(&ended.1).expect(&ended.2) };
-    let more = told(export_in(&root, &place("more")));
-    assert_eq!(
-        (&more["records"], &more["revisions"], &more["files"]),
-        (&json!(BOUND), &json!(BOUND + 1), &json!(2))
-    );
+    let told = |records: usize, revisions: usize, hidden: u8| {
+        let line = format!(
+            "{{\"records\":{records},\"revisions\":{revisions},\"retired\":0,\"kept_for_one_person\":0,\"left_out\":{{\"hidden\":{hidden},\"disputed\":0,\"stale\":0,\"erased\":0,\"joined\":0,\"daemon_written\":0}},\"files\":2,\"state\":\"written\"}}\n"
+        );
+        (0, line, WRITTEN.to_owned())
+    };
+    let more = export_in(&root, &place("more"));
+    assert_eq!(more, told(BOUND, BOUND + 1, 1));
     let part = |name: &str| std::fs::read(place(name)).unwrap();
     let digest = |name: &str| format!("{:x}", Sha256::digest(part(name)));
     let list: Value = serde_json::from_slice(&part("more")).unwrap();
@@ -539,11 +541,8 @@ async fn an_export_that_fails_leaves_no_file() {
         "light", "more", "more.1", "more.2", "taken.2", "heavy", "heavy.1", "heavy.2",
     ];
     let stood = [stood, written.map(str::to_owned).to_vec()].concat();
-    let heavy = told(export_of(&root, &named, &place("heavy")));
-    assert_eq!(
-        (&heavy["records"], &heavy["files"]),
-        (&json!(19), &json!(2))
-    );
+    let heavy = export_of(&root, &named, &place("heavy"));
+    assert_eq!(heavy, told(19, 19, 0));
     assert_eq!((lines("heavy.1").len(), lines("heavy.2").len()), (18, 1));
     let mut past = past("bytes");
     past["archive"] = archived(&root);

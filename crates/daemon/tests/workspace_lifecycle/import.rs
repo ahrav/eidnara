@@ -962,7 +962,8 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
 /// is refused at the line's number with no row changed: so with no author in the file, and so with one whom the run
 /// does not name, another person there or the author herself. With another name for that author than the one that
 /// stands it is refused as another author's. With
-/// her own name the retirement goes through, and the memory is live no longer.
+/// her own name the retirement goes through, and the memory is live no longer. A memory that she keeps for herself is
+/// held alike: a file that has it retired is refused where nobody names her, though such a line is left behind.
 ///
 /// Rejects an import that retires or corrects a named person's memory by a file that does not know her or by a run that
 /// names nobody for it, one that refuses such a file where it changes nothing, and one that refuses a retirement whose
@@ -1010,6 +1011,15 @@ async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     assert_eq!(count(&roots.to, ended), 0);
     assert_eq!(import(&retired, &["bob=ada"]), done([1, 1, 0], 0));
     assert_eq!(count(&roots.to, ended), 1);
+    // A memory that ada keeps for herself stands live as well. A file that has it retired, beside a memory of the
+    // workspace, is refused where nobody names her, with nothing written; one that has it as it stands leaves it behind.
+    put_for(&daemon, &project, "ada", &["own".to_owned()]).await;
+    let before = stored(&roots.to);
+    let shared = line("shared", 1, "", "live", "");
+    let kept = import(&[line("own", 1, "", "retired", ADA), shared.clone()], &[]);
+    assert_eq!((kept, stored(&roots.to)), (unnamed, before));
+    let left = import(&[line("own", 1, "", "live", ADA), shared], &[]);
+    assert_eq!(left, done([1, 1, 0], 1));
     daemon.shutdown();
 }
 
@@ -1763,7 +1773,7 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
 async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let roots = roots();
     let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
-    let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}, "snapshot": "s"});
+    let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}, "snapshot": "0".repeat(64)});
     let host = Scripted::answering(nothing);
     let shown = json!({"state": {"kind": "available"}, "memories": 0, "kept_for_one_principal": 0, "archive": {"state": "open"}});
     let answer = |method, answer| host.answers.lock().unwrap().insert(method, answer);

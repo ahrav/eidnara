@@ -4,7 +4,7 @@
 //! `docs/host-wire-protocol.md` states the methods in Sections 7.23 and 7.25, and the module `memory_file` the file's
 //! form.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
@@ -130,12 +130,19 @@ impl WorkspaceExport {
             return Err("archive the workspace first; nothing was written".to_owned());
         }
         let mut line = told(&pages.rows, pages.left_out);
+        let parts = parted(pages.rows)?;
+        if let [only] = &parts[..] {
+            // What one file holds behind all, as where the memory shrank since the first answer, goes as one file.
+            let placed = place(written(&workspace, only).as_bytes(), &self.to)?;
+            return tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)));
+        }
         let (mut placed, mut digests) = (Vec::new(), Vec::new());
+        // What was placed last is taken back first: the list, so that none stands without its files.
         let back = |placed: &[(File, PathBuf)]| {
             let taken = |all, (file, to): &(File, PathBuf)| withdraw(file, to) && all;
-            placed.iter().fold(true, taken)
+            placed.iter().rev().fold(true, taken)
         };
-        for (nth, rows) in (1..).zip(parted(pages.rows)?) {
+        for (nth, rows) in (1..).zip(parts) {
             let (file, to) = (written(&workspace, &rows), numbered(&self.to, nth));
             digests.push(format!("{:x}", Sha256::digest(&file)));
             match place(file.as_bytes(), &to) {
@@ -276,13 +283,14 @@ async fn page_behind(route: &Route, after: &str, of: &str) -> Result<Paged, Stri
     let (Ok(rows), Ok(left_out), Some(snapshot)) = (rows, left_out, snapshot) else {
         return Err(UNRECOGNIZED.to_owned());
     };
-    // A page that goes on names its own last row, and a later page is of the state and behind the row that were asked.
+    // A page that goes on names its own last row, and a later page is of the state that was asked and holds a row, the
+    // last of them another than the one that it was asked behind.
     let last = rows.last().map(|row| row.object_id.as_str());
     let next = match answer.get("next").map(Value::as_str) {
         Some(next) if next.is_none() || next != last => return Err(UNRECOGNIZED.to_owned()),
         next => next.flatten().map(str::to_owned),
     };
-    if !of.is_empty() && (of != snapshot || Some(after) == last) {
+    if !of.is_empty() && (of != snapshot || last.is_none_or(|last| last == after)) {
         return Err(UNRECOGNIZED.to_owned());
     }
     let snapshot = snapshot.to_owned();
@@ -306,8 +314,13 @@ pub(crate) async fn pages_of(
 ) -> Result<Option<Paged>, String> {
     'anew: for _ in 0..BEGINNINGS {
         let mut page = page_behind(route, "", "").await?;
-        let mut rows = Vec::new();
+        let (mut rows, mut seen) = (Vec::new(), HashSet::new());
         loop {
+            // The rows carry no place in the export's order, so a row behind the pages ahead is one that none of them
+            // held: pages neither overlap nor turn back.
+            if !(page.rows.iter()).all(|row| seen.insert(row.object_id.clone())) {
+                return Err(UNRECOGNIZED.to_owned());
+            }
             rows.extend(page.rows.drain(..).filter(&keeps));
             let Some(next) = page.next.take().filter(|_| page.is_archived != until) else {
                 page.rows = rows;
