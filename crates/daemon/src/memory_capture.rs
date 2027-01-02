@@ -303,10 +303,6 @@ pub struct CapturedMemory {
     /// (`with_lead`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<String>,
-    /// The row of this statement where it stands stored, so that a commit writes its links alone
-    /// (`native::CaptureWork::links_plan`). No answer and no frozen plan holds it.
-    #[serde(skip)]
-    pub stands_as: Option<String>,
     /// The later statement that the proposal named under `replaces`, which the user stated behind this one
     /// (`ExistingCaptureMemory::is_later_statement_for`). Only the daemon sets it (`keep_for_search`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1688,11 +1684,6 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
     memory.contests.clear();
 }
 
-/// Whether `quote`, words of a message, shares a content word with the stored memory `previous`.
-fn same_fact(quote: &str, previous: &ExistingCaptureMemory) -> bool {
-    !quoted_words(quote).is_disjoint(&content_words(&previous.content))
-}
-
 /// Drops each link from a proposed memory to an existing one that fails the
 /// check [`validate_capture_memories`] applies to it, and returns how many it
 /// dropped. The memory itself is kept: its quotation is checked against the
@@ -1740,6 +1731,12 @@ fn release_unsupported_targets(
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
     let later = |target: &String| {
         provided(target).is_some_and(|previous| previous.is_later_statement_for(source))
+    };
+    let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
+        quoted_words(quote)
+            .intersection(&content_words(&previous.content))
+            .next()
+            .is_some()
     };
     let links = |memory: &CapturedMemory| {
         usize::from(memory.replaces.is_some())
@@ -3671,23 +3668,6 @@ impl CaptureWork {
         Ok(())
     }
 
-    /// The gate that a publication holds, or `None` where another holds it until `deadline`.
-    fn hold_commit_gate(
-        &self,
-        deadline: Instant,
-    ) -> Option<std::sync::MutexGuard<'_, DeletedSessions>> {
-        loop {
-            match self.commit_gate.try_lock() {
-                Ok(gate) => return Some(gate),
-                Err(std::sync::TryLockError::Poisoned(held)) => return Some(held.into_inner()),
-                Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= deadline => {
-                    return None;
-                }
-                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
-            }
-        }
-    }
-
     /// `settlement` is what the session's source publish reached when the
     /// submit took its citation lookup. The capture gate and the Kernel
     /// writer are awaited until `deadline`; a gate still held then leaves
@@ -3706,8 +3686,15 @@ impl CaptureWork {
         let unread = || (Unpublished::Retained, None);
         // Session deletion takes the same gate. No await occurs while it is
         // held, and deletion cannot race a post-check capture publication.
-        let Some(_gate) = self.hold_commit_gate(deadline) else {
-            return Ok(Published::Held);
+        let _gate = loop {
+            match self.commit_gate.try_lock() {
+                Ok(gate) => break gate,
+                Err(std::sync::TryLockError::Poisoned(held)) => break held.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= deadline => {
+                    return Ok(Published::Held);
+                }
+                Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
+            }
         };
         // The read writes nothing: a plan the queue released since the
         // caller read the job stays released.
@@ -8496,27 +8483,6 @@ enum Approval {
     Refused,
 }
 
-/// The id of the row that a commit writes of the memory at `index` of the plan of the job `job_id`.
-fn captured_row_id(job_id: &str, index: usize) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(format!("{job_id}:{index}").as_bytes());
-    format!("mem_{digest:x}")[..36].to_owned()
-}
-
-/// The statement that the capture row `decision` stores under the user's label, as a memory that stands as that row.
-fn stored_statement(decision: &kernel::DecisionRow) -> Option<CapturedMemory> {
-    let content = served(&decision.payload.summary).into_owned();
-    Some(CapturedMemory {
-        category: decision.decision_kind.clone(),
-        quote: after_user_label(&content)?.to_owned(),
-        lifetime: capture_rationale(decision).lifetime,
-        speaker: Some(Speaker::User),
-        stands_as: Some(decision.object_id.clone()),
-        content,
-        ..CapturedMemory::default()
-    })
-}
-
 /// One source's frozen plan and the facts its commit reads.
 struct Publication<'a> {
     project: &'a ProjectBinding,
@@ -8559,6 +8525,7 @@ fn write_captured_memories(
     plan: &Publication<'_>,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<String, kernel::KernelError> {
+    use sha2::{Digest, Sha256};
     let &Publication {
         project,
         job,
@@ -8743,9 +8710,6 @@ fn write_captured_memories(
                 }
                 continue;
             }
-            if memory.stands_as.is_some() {
-                continue;
-            }
         }
         let mut rejected = None;
         let mut unchecked = false;
@@ -8793,24 +8757,12 @@ fn write_captured_memories(
             }
             named.push((target, primary, work, live));
         }
-        // A statement that stands stored has to be served still, and takes no approved fact where it is not approved.
-        let stands_approved = match &memory.stands_as {
-            None => true,
-            Some(row) => {
-                let served = envelope.served_rows_for(&[row.as_str()], None)?;
-                let row = served.get(row).filter(|row| {
-                    row.visibility(kernel::Surface::ExplicitSearch)
-                        != kernel::SurfaceVisibility::Hidden
-                });
-                is_approved(row.ok_or(kernel::KernelError::Conflict)?)
-            }
-        };
         // A correction whose approval the Kernel refused is stored labeled.
-        let labeled = (attributed && approval == Approval::Refused) || !stands_approved;
+        let labeled = attributed && approval == Approval::Refused;
         // An approved statement classed `current_work` is a newer plan of the
         // work it names and replaces it as a correction replaces a rule, so
         // the earlier plan keeps no row that explicit search serves.
-        let newer_plan = states_plan && records_approval && stands_approved;
+        let newer_plan = states_plan && records_approval;
         // The approved targets a labeled correction leaves live. Each is
         // contested by the correction, so its line shows the user's newer
         // words.
@@ -8845,10 +8797,6 @@ fn write_captured_memories(
                 }
             }
         }
-        // It keeps its row, so what it takes the place of is retired, as a further target is.
-        if memory.stands_as.is_some() {
-            retired.extend(superseded.take());
-        }
         // The job's first written decision inserts the anchor every
         // decision of the job names and reads the message's descriptors.
         if let Some(spec) = anchor.take() {
@@ -8858,11 +8806,11 @@ fn write_captured_memories(
             Some(found) => &*found,
             slot => slot.insert(cite::Citation::lookup(envelope, job, settlement)?),
         };
-        let id = match &memory.stands_as {
-            Some(row) => row.clone(),
-            None => captured_row_id(&job.job_id, index),
-        };
-        let id = id.as_str();
+        let id = format!(
+            "mem_{:x}",
+            Sha256::digest(format!("{}:{index}", job.job_id).as_bytes())
+        );
+        let id = &id[..36];
         let decision_id = format!("dec_{}", &id[4..]);
         let mut rationale: serde_json::Map<String, Value> = [
             ("source", json!(CAPTURE_SOURCE_ID)),
@@ -8937,12 +8885,10 @@ fn write_captured_memories(
             source_revision,
             sensitivity: kernel::Sensitivity::Normal,
         };
-        if memory.stands_as.is_none() {
-            if superseded.is_some() {
-                refuse_occupied_successor(envelope, id)?;
-            }
-            write_row(envelope, project, superseded.map(String::as_str), spec)?;
+        if superseded.is_some() {
+            refuse_occupied_successor(envelope, id)?;
         }
+        write_row(envelope, project, superseded.map(String::as_str), spec)?;
         for target in &retired {
             envelope.retire_decision(target)?;
         }
@@ -9001,9 +8947,6 @@ fn write_captured_memories(
             if rejected.is_none() && owner(quote) == Some(index) {
                 tell("not_replaced", target, "", None);
             }
-        }
-        if memory.stands_as.is_some() {
-            continue;
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
@@ -17462,7 +17405,6 @@ mod tests {
             stands_alone: false,
             lead: None,
             typed_before: None,
-            stands_as: None,
         }
     }
 

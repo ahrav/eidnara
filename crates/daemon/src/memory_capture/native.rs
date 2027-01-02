@@ -47,12 +47,6 @@ type LeaseKey = (String, String);
 /// The ids held at most of each member of an answer, over all sessions, and the dropped links.
 const MAX_HELD_IDS: usize = 64;
 
-/// The statements that wait at most for a request of their links, over all queues. A drain of a harness takes 160 work items,
-/// and the readings of a full window with its extraction are 129 of them.
-const MAX_UNLINKED: usize = 24;
-/// The stored memories that such a request offers at most.
-const MAX_LINKED_ROWS: usize = 8;
-
 #[derive(Default)]
 pub(crate) struct NativeCaptureState {
     leases: HashMap<LeaseKey, NativeLease>,
@@ -67,8 +61,6 @@ pub(crate) struct NativeCaptureState {
     /// The links that the last parse of a source dropped, each behind the source's row and its session, given by
     /// [`session_in`], until it commits.
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
-    /// The statements that stand with no link since they were read behind two failures, oldest first.
-    beside: std::collections::VecDeque<UnlinkedStatement>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
     #[cfg(test)]
@@ -257,8 +249,6 @@ impl NativeCaptureState {
             self.readings.forget_session(&session);
             self.unanswered.forget_session(&session);
             self.unlinked.retain(|held| held.1 != session);
-            self.beside
-                .retain(|held| session_in(&held.job.project, &held.job.session_id) != session);
             self.held
                 .retain(|held| session_in(&held.key.0, &held.session) != session);
         }
@@ -437,19 +427,6 @@ impl NativeLease {
     }
 }
 
-/// A statement of the user that was read behind two failures, where no request offers a stored rule, so that it stands
-/// beside a rule that it can correct. One further request asks for its links ([`CaptureWork::links_plan`]). It is held
-/// in memory alone, without its text: a start of the daemon leaves the two beside each other.
-#[derive(Clone)]
-struct UnlinkedStatement {
-    /// The id of the source in the queue.
-    source: String,
-    /// The message's row of the queue, under the id of the statement's row and without a text.
-    job: CaptureJob,
-    /// Set once the request is issued. It is issued once, whatever becomes of it.
-    is_asked: bool,
-}
-
 struct Displaced {
     lease: Box<NativeLease>,
     /// Cancelled once the claim has ended, whatever it got.
@@ -476,8 +453,6 @@ struct NativePlan {
     /// ([`is_last_attempt`]): a model or output failure of it pauses the
     /// source or abandons it.
     last_attempt: Vec<bool>,
-    /// For a request of the links, the stored statement that the plan's one job stands for, whose row `withheld` holds.
-    stored: Option<CapturedMemory>,
     /// For an extraction plan, the statements read for each job: none for
     /// a job with no reading and while the statement reading is off.
     read: Vec<Vec<CapturedMemory>>,
@@ -499,8 +474,6 @@ impl NativePlan {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PlanKind {
     Extraction,
-    /// The links of a statement that stands stored ([`UnlinkedStatement`]), asked as an extraction is.
-    Links,
     /// The statement reading of one user message.
     Reading,
     /// The change reading of one user message; the plan's `existing`
@@ -513,7 +486,7 @@ impl PlanKind {
     fn permits(self, named: &CaptureModels, model: Option<&str>) -> bool {
         let (reads, reads_changes) = named.readings();
         match self {
-            Self::Extraction | Self::Links => {
+            Self::Extraction => {
                 model.map_or(named.permit_a_hosts_own(), |model| named.permits(model))
             }
             Self::Reading => reads && model.is_none_or(|model| named.permits_reading(model)),
@@ -931,7 +904,6 @@ impl HandlerCore {
                     Ok(false) => return respond(json!({"state":"pending"})),
                     Err(_) => return respond(json!({"state":"store_failed"})),
                 },
-                PlanKind::Links => {}
                 PlanKind::Reading | PlanKind::Changes => match work.awaits_extraction(&plan.jobs) {
                     Ok(true) => {}
                     Ok(false) => return respond(json!({"state":"pending"})),
@@ -947,7 +919,7 @@ impl HandlerCore {
                     super::reading::STATEMENT_CHANGE_SYSTEM_PROMPT,
                     super::reading::CHANGE_MAX_OUTPUT_TOKENS,
                 ),
-                PlanKind::Extraction | PlanKind::Links => (CAPTURE_SYSTEM_PROMPT, 8192),
+                PlanKind::Extraction => (CAPTURE_SYSTEM_PROMPT, 8192),
             };
             let mut response = json!({"state":"work", "lease":guard.token,
                 "system":system,"prompt":prompt,
@@ -969,16 +941,11 @@ impl HandlerCore {
                 // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
                 // back. The capture commit gate would do that too, but a publication or a deletion can hold it long.
                 let _issuing = work.store.hold_unread_captures();
-                let is_links = plan.kind == PlanKind::Links;
-                let awaits = is_permitted
-                    && (is_links || work.awaits_extraction(&plan.jobs).unwrap_or(false));
+                let awaits =
+                    is_permitted && work.awaits_extraction(&plan.jobs).unwrap_or(false);
                 is_open = !last_restore.is_archived();
                 let is_due = awaits && asked.elapsed() <= work.word_holds;
                 let mut state = state.lock().expect("native capture leases mutex");
-                // A deletion of the session can have given the links up meanwhile.
-                let of_plan = |held: &UnlinkedStatement| held.job.job_id == plan.jobs[0].job_id;
-                let beside = state.beside.iter().position(of_plan);
-                let is_due = is_due && (!is_links || beside.is_some());
                 let lease = (state.leases.get_mut(&guard.key)).filter(|lease| {
                     lease.token == guard.token && lease.expires > Instant::now()
                 });
@@ -994,11 +961,6 @@ impl HandlerCore {
                         match (kind, read) {
                             (PlanKind::Reading, Some(rowid)) => state.readings.issue(rowid),
                             (PlanKind::Changes, Some(rowid)) => state.readings.issue_changes(rowid),
-                            (PlanKind::Links, _) => {
-                                if let Some(at) = beside {
-                                    state.beside[at].is_asked = true;
-                                }
-                            }
                             (PlanKind::Extraction, _) | (_, None) => {}
                         }
                         None
@@ -1909,12 +1871,6 @@ impl CaptureWork {
                     Err(_) => json!({"state":"store_failed"}),
                 });
             }
-            PlanKind::Links => {
-                return respond(match self.record_links(plan, output, error, counted) {
-                    true => json!({"state":"processed"}),
-                    false => json!({"state":"pending"}),
-                });
-            }
             PlanKind::Extraction => {}
         }
         if let Some(error) = error {
@@ -2274,9 +2230,6 @@ impl CaptureWork {
                 self.publish_or_recover(&job, settlement, deadline)?;
             }
         }
-        if let Some(links) = self.links_plan(compact_references)? {
-            return Ok(Some(links));
-        }
         if unprepared.is_empty() {
             return nothing_new;
         }
@@ -2365,7 +2318,6 @@ impl CaptureWork {
                         model,
                         kind: PlanKind::Reading,
                         last_attempt: Vec::new(),
-                        stored: None,
                         read: Vec::new(),
                     },
                     prompt,
@@ -2413,7 +2365,6 @@ impl CaptureWork {
                             model,
                             kind: PlanKind::Changes,
                             last_attempt: Vec::new(),
-                            stored: None,
                             read: Vec::new(),
                         },
                         prompt,
@@ -2528,245 +2479,10 @@ impl CaptureWork {
                 model,
                 kind: PlanKind::Extraction,
                 last_attempt,
-                stored: None,
                 read,
             },
             prompt,
         )))
-    }
-
-    /// Holds each statement that the frozen plan `memories` of `job` writes for the request of [`Self::links_plan`]. Past
-    /// the bound the oldest go.
-    fn hold_unlinked_statements(&self, job: &CaptureJob, memories: &[CapturedMemory]) {
-        let mut state = self.native.lock().expect("native capture leases mutex");
-        for (index, memory) in memories.iter().enumerate() {
-            if memory.duplicate_of.is_none() && super::stores_the_quotation_alone(memory) {
-                let row = super::captured_row_id(&job.job_id, index);
-                state.beside.retain(|held| held.job.job_id != row);
-                state.beside.push_back(UnlinkedStatement {
-                    source: job.job_id.clone(),
-                    job: CaptureJob {
-                        job_id: row,
-                        text: String::new(),
-                        prepared: None,
-                        ..job.clone()
-                    },
-                    is_asked: false,
-                });
-            }
-        }
-        let over = state.beside.len().saturating_sub(MAX_UNLINKED);
-        state.beside.drain(..over);
-    }
-
-    /// The one further request for a statement that was read behind two failures ([`UnlinkedStatement`]): its words as
-    /// the message, and as the offered rows the first [`MAX_LINKED_ROWS`] of those selected for it that capture may
-    /// replace, that share a content word with it and that hold another text. A statement whose plan still waits for its
-    /// commit waits with it. One that is stored no more, or for which no such row is selected, is given up with no
-    /// request.
-    fn links_plan(
-        &self,
-        compact_references: bool,
-    ) -> Result<Option<(NativePlan, String)>, &'static str> {
-        // An observational route has no chain, and its work is made from its queued sources alone.
-        if self.models.is_empty() {
-            return Ok(None);
-        }
-        let (project, keeps_to) = (self.project(), self.binding.capture_keeps_to());
-        let is_open = |held: &&UnlinkedStatement| {
-            let job = &held.job;
-            !held.is_asked
-                && (&job.project, &job.harness) == (&project, &self.binding.harness)
-                && keeps_to.is_none_or(|session| session == job.session_id)
-        };
-        let state = self.native.lock().expect("native capture leases mutex");
-        let open: Vec<_> = state.beside.iter().filter(is_open).cloned().collect();
-        drop(state);
-        for UnlinkedStatement { source, job, .. } in open {
-            let source = memory_store::memory_capture::CaptureRow {
-                job_id: &source,
-                ..job.row()
-            };
-            let frozen = self.store.frozen_memory_capture(source);
-            if frozen.map_err(|_| "store_failed")?.is_some() {
-                continue;
-            }
-            let plan = self.links_plan_of(&job, compact_references)?;
-            if plan.is_some() {
-                return Ok(plan);
-            }
-            let mut state = self.native.lock().expect("native capture leases mutex");
-            state.beside.retain(|held| held.job.job_id != job.job_id);
-        }
-        Ok(None)
-    }
-
-    fn links_plan_of(
-        &self,
-        job: &CaptureJob,
-        compact_references: bool,
-    ) -> Result<Option<(NativePlan, String)>, &'static str> {
-        let kernel = self.kernel.kernel_store().map_err(|_| STORE_OPENING)?;
-        let row = (kernel.tip())
-            .and_then(|tip| {
-                kernel.decisions_for_objects_as_of(std::slice::from_ref(&job.job_id), tip)
-            })
-            .map_err(|_| "kernel_unavailable")?;
-        let Some(stored) = row.first().and_then(super::stored_statement) else {
-            return Ok(None);
-        };
-        let jobs = vec![CaptureJob {
-            text: stored.quote.clone(),
-            ..job.clone()
-        }];
-        let messages = messages_for(&jobs);
-        let (withheld, others): (Vec<_>, Vec<_>) = (self.existing_memories(&messages, &jobs)?)
-            .into_iter()
-            .partition(|row| row.id == job.job_id);
-        let existing: Vec<_> = (others.into_iter())
-            .filter(|row| {
-                row.can_replace
-                    && super::same_fact(&stored.quote, row)
-                    && super::statement_text(&row.content) != super::statement_text(&stored.content)
-            })
-            .take(MAX_LINKED_ROWS)
-            .collect();
-        if existing.is_empty() || withheld.is_empty() {
-            return Ok(None);
-        }
-        let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
-        let (reference_ids, prompt) =
-            ReferenceIds::offer(compact_references, &messages, &existing, prompt);
-        Ok(Some((
-            NativePlan {
-                reference_ids,
-                jobs,
-                messages,
-                existing,
-                withheld,
-                model: self.model_at(0)?,
-                kind: PlanKind::Links,
-                last_attempt: Vec::new(),
-                stored: Some(stored),
-                read: Vec::new(),
-            },
-            prompt,
-        )))
-    }
-
-    /// Commits the links that the answer of [`Self::links_plan`] gives the stored statement, under the checks of an
-    /// extraction's links. The statement keeps its row: a rule that it replaces is retired, live work that it finishes
-    /// ends, and a rule that it contradicts is contested by it. An answer that cannot be read, a link that fails a check
-    /// and a rule that moved meanwhile leave the two beside each other, and nothing is asked again. Returns whether the
-    /// harness goes on to its next work: an end that reached no provider ends its run.
-    fn record_links(
-        &self,
-        mut plan: NativePlan,
-        output: Option<&str>,
-        error: Option<&str>,
-        counted: Option<Call>,
-    ) -> bool {
-        let deadline = Instant::now() + self.commit_wait;
-        // A deletion of the session takes the gate too, so what it gave up is not found behind it.
-        let gate = self.hold_commit_gate(deadline);
-        let mut state = self.native.lock().expect("native capture leases mutex");
-        let (waiting, erases) = (state.beside.len(), state.erases);
-        (state.beside).retain(|held| held.job.job_id != plan.jobs[0].job_id);
-        let is_held = gate.is_some() && state.beside.len() < waiting;
-        drop(state);
-        let Some(output) = output.filter(|_| is_held) else {
-            return !matches!(error, Some("cancelled" | "provider_unavailable"));
-        };
-        let memories = self.links_in(&mut plan, output).inspect_err(|reason| {
-            refuse(counted);
-            reportln!("daemon: the links of a stored statement are rejected: {reason}");
-        });
-        let Some(memories) = memories.ok().filter(|memories| !memories.is_empty()) else {
-            return true;
-        };
-        let output = PreparedCapture {
-            version: super::CAPTURE_PLAN_VERSION,
-            model: plan.model.unwrap_or_default(),
-            existing: [plan.existing, plan.withheld].concat(),
-            memories,
-            beside: Vec::new(),
-            head: FrozenHead::default(),
-        };
-        let time = super::PublicationTime {
-            deadline,
-            statement_scan: self.statement_scan,
-        };
-        let written = (self
-            .kernel
-            .kernel_store()
-            .map_err(|_| kernel::KernelError::Busy))
-        .and_then(|kernel| {
-            super::publish_captured_memories(
-                &kernel,
-                &self.reader,
-                &plan.jobs[0],
-                output,
-                "links",
-                None,
-                SettlementOutcome::Off,
-                false,
-                time,
-                &mut Vec::new(),
-                &[],
-            )
-        });
-        match written {
-            Ok((_, told)) => {
-                let mut state = self.native.lock().expect("native capture leases mutex");
-                state.hold(&plan.jobs[0], told, erases);
-            }
-            Err(error) => {
-                reportln!("daemon: the links of a stored statement are not written: {error}");
-            }
-        }
-        true
-    }
-
-    /// The links that `output` gives the stored statement of `plan`, as memories that stand as its row.
-    fn links_in(
-        &self,
-        plan: &mut NativePlan,
-        output: &str,
-    ) -> Result<Vec<CapturedMemory>, &'static str> {
-        self.place_statements(&mut plan.existing, &plan.messages, &plan.jobs)?;
-        let prose = super::Prose::of(&plan.jobs[0].text);
-        let decision = (plan.reference_ids)
-            .parse(
-                output,
-                &plan.messages,
-                &plan.existing,
-                &|_, memory| super::states_whole_statements(true, &prose, memory),
-                &|_| Vec::new(),
-                &|_| true,
-            )?
-            .remove(0)?;
-        let linked = |memory: CapturedMemory| {
-            let mut linked = plan.stored.clone()?;
-            if let Some(later) = memory.typed_before {
-                // The user stated the named rule behind these words, so the rule contests them.
-                linked.contests = linked.stands_as.iter().cloned().collect();
-                linked.duplicate_of = Some(later);
-            } else if memory.category == linked.category {
-                linked.replaces = memory.replaces;
-                linked.also_replaces = memory.also_replaces;
-                linked.contests = memory.contests;
-            } else {
-                // A statement replaces no fact of another category than it was stored under, so it contests that one.
-                linked.contests = (memory.replaces.into_iter())
-                    .chain(memory.also_replaces)
-                    .chain(memory.contests)
-                    .collect();
-            }
-            (linked.replaces.is_some() || !linked.contests.is_empty()).then_some(linked)
-        };
-        let mut memories: Vec<_> = (decision.memories.into_iter()).filter_map(linked).collect();
-        settle_links(&mut memories);
-        Ok(memories)
     }
 
     /// Returns the rows of the sources that the answer could be read for.
@@ -3460,9 +3176,6 @@ impl CaptureWork {
                     .map(|plan| plan.memories)
                     .unwrap_or_default();
                 changed.extend(held.iter().flat_map(links).map(|row| (at, row)));
-                if !plan.withheld.is_empty() && states_whole {
-                    self.hold_unlinked_statements(&job, &held);
-                }
                 // The plan's copy of the job predates the dispatch that
                 // produced this output; the backoff counts that dispatch.
                 job.attempts += 1;
@@ -3846,7 +3559,6 @@ mod tests {
                 model: None,
                 kind: PlanKind::Extraction,
                 last_attempt: Vec::new(),
-                stored: None,
                 read: Vec::new(),
             };
             held_repeats(&plan, 0, [&[], &[]])

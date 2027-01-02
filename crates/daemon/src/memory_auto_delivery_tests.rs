@@ -8198,49 +8198,6 @@ async fn no_target_of_an_answer_behind_two_failures_is_kept() {
     }
 }
 
-/// A plan is live, and the user's word that it is done is read behind two failures, where it can end nothing, and waits
-/// for its commit. The further request for its links waits with it, and its answer then ends the plan by the row that
-/// the word is stored as. A daemon that gives the request up where the statement is not stored yet leaves the plan live.
-#[tokio::test]
-async fn the_links_of_a_statement_wait_for_its_commit() {
-    const DONE: &str = "The retry budget is in the client config now.";
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    let plan = ("m1", "user", RETRY_PLAN);
-    let current = |_: &str, _: &[Value]| vec![classed(RETRY_PLAN, "current_work")];
-    capture(&handler, FIRST, "s1", &[plan], current).await;
-    let message = ("m2", "user", DONE);
-    let job = enqueue_after_failures(&handler, &store, &project, (SECOND, "s2"), message, 2).await;
-    // A spent publication budget leaves the frozen plan in the queue.
-    waits(&handler, Duration::ZERO, Duration::ZERO);
-    drain(&handler, SECOND, "s2", &[message], |_, existing| {
-        assert!(existing.is_empty(), "{existing:?}");
-        vec![classed(DONE, "status")]
-    })
-    .await;
-    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    let waiting = handler.handle_native_capture_next(test_route(SECOND), &next);
-    assert_eq!(body(waiting.await)["state"], "pending");
-
-    production_waits(&handler);
-    set_retry_at(&store, &[&job], 0);
-    drain(&handler, SECOND, "s2", &[message], |_, existing| {
-        let plan = existing[0]["id"].as_str().unwrap().to_owned();
-        vec![Extracted {
-            replaces: vec![plan],
-            ..classed(DONE, "status")
-        }]
-    })
-    .await;
-    let rows = memory_rows(&handler, &project);
-    let ended = rows.iter().find(|row| row.1 == stated(RETRY_PLAN));
-    let by = json!({"memory": memory_id(&handler, &project, &stated(DONE)), "session": "s2"});
-    assert_eq!(
-        ended.expect("the plan is found by a search").3["ended_by"],
-        by
-    );
-    assert_eq!(rows.len(), 2, "{rows:?}");
-}
-
 /// Two approved rows hold the same words. A repeat behind two failures names the one that
 /// was selected first for its request.
 #[tokio::test]
@@ -10367,18 +10324,11 @@ async fn publish_frozen(
     production_waits(handler);
     set_retry_at(store, &[job], 0);
     let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    let next = body(
+    body(
         handler
             .handle_native_capture_next(test_route(SECOND), &next)
             .await,
     );
-    // The links of the statement can be asked for next (`UnlinkedStatement`), which a cut call ends.
-    if next["state"] == "work" {
-        let cut = json!({"method": "memory.capture.submit", "session_id": "s2", "lease": next["lease"],
-            "error": "cancelled"});
-        let ended = handler.handle_native_capture_submit(test_route(SECOND), &cut);
-        assert_eq!(body(ended.await), json!({"state": "pending"}));
-    }
     assert_eq!(
         queue_counts(store, project),
         (0, 0, completed + 1),
