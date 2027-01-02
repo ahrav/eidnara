@@ -35,7 +35,7 @@ export type ResearcherAnswer =
     | { readonly kind: "found"; readonly text: string }
     | { readonly kind: "nothing" | "failed"; readonly notice?: string };
 
-const UNSEARCHED = "did not search the memory";
+const UNSEARCHED = "got no answer from the memory";
 type ToolPart = { type?: string; tool?: string; state?: { output?: string } };
 const toolParts = (message: unknown): ToolPart[] => {
     const parts = caughtField(message, "parts");

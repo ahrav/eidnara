@@ -1171,7 +1171,7 @@ export function readAnswer(messages: readonly unknown[]): Answer {
     }
     if (!text.trim()) return { refused: "no_assistant", said: "pi assistant produced empty text" };
     if (!messages.some(isAnsweredSearch))
-        return { refused: "unsearched", said: "the researcher did not search the memory" };
+        return { refused: "unsearched", said: "the researcher got no answer from the memory" };
     return { said: text.trim() };
 }
 

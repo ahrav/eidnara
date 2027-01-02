@@ -283,7 +283,7 @@ describe("runContextResearcher", () => {
             ],
             ["one of another tool", searched(completed, "task")],
         ])("refuses a whole answer behind no search of the memory: %s", (_what, search) => {
-            expect(readAnswer([search, message({})]).refused).toBe("did not search the memory");
+            expect(readAnswer([search, message({})]).refused).toBe("got no answer from the memory");
         });
 
         it("reads the text and the end of one message, and an abort beside an end that cannot be read", () => {

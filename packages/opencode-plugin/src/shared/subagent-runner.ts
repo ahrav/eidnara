@@ -127,7 +127,7 @@ export type SubagentProgressEvent =
  * `"spawn_failed"`: subprocess could not start because the Pi binary is missing or permission was denied.
  *     - `"non_zero_exit"`: child exited unsuccessfully before a final answer
  *     - `"no_assistant"`: child completed without a final assistant message
- *     - `"unsearched"`: the context researcher answered without a search of the memory
+ *     - `"unsearched"`: the context researcher answered without an answer from the memory
  * `"parse_failed"`: Pi emitted malformed JSON or events in an unexpected order.
  * `error` contains human-readable failure detail.
  * `durationMs` measures wall-clock time from runner call to return.

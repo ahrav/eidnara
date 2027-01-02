@@ -2815,7 +2815,7 @@ describe("createEidnaraCommandHandler", () => {
             const UNSEARCHED = {
                 ...FAILED,
                 message:
-                    "Nothing was found in the project's memory, since context_researcher ended without a search of it. Your prompt went out without anything from it.",
+                    "Nothing was found in the project's memory, since context_researcher ended without an answer from it. Your prompt went out without anything from it.",
             };
             const NOTHING = "No relevant memories found.";
             for (const [found, toasts, namedProjectRoot, isUnsearched] of [

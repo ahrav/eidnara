@@ -240,7 +240,7 @@ describe("registerCtxAugCommand", () => {
         ],
         [
             "unsearched",
-            "/eidnara-aug: Nothing was found in the project's memory, since context_researcher ended without a search of it. Your prompt went out without anything from it.",
+            "/eidnara-aug: Nothing was found in the project's memory, since context_researcher ended without an answer from it. Your prompt went out without anything from it.",
         ],
     ])("sends the original prompt when the context_researcher fails: %s", async (reason, told) => {
         const runner = installRunner({ ok: false, reason, error: "no answer", durationMs: 5 });
