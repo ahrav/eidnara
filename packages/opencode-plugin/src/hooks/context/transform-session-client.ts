@@ -3486,7 +3486,7 @@ export function createTransformSessionClient(
                 isTooLong &&
                 !NO_WAIT_MENDS.includes(met) &&
                 // What the pass read of the messages is at fault, as two of one id, and no daemon mends that.
-                !doesNotFit(caught) &&
+                reason !== "unsupported_source" &&
                 state.hasWaitedInVain === undefined &&
                 hasTime
             ) {

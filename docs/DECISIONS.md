@@ -1876,11 +1876,10 @@ repository.
   until somebody acts comes first, since no wait mends it and nothing seen beside it takes it back. What became of the
   call comes ahead of what a moment can change, since it says more than that nobody took one. A failure of the plugin's
   own look at the last output says nothing of the daemon, and hides nothing. But where that look finds messages that no
-  daemon takes, as two of one id, or more than a pass can hold, no wait begins. A request that waits makes its pass
-  anew, and the last of these passes speaks, since it met the daemon last. Before, each place judged for itself, and
-  two faults came of it. Where that look failed behind a start that was refused for good, the user was told to send the
-  message again in a while. Where the end of the wait cut off such a start, the last output went out with its old
-  memory.
+  daemon takes, as two of one id, no wait begins. A request that waits makes its pass anew, and the last of these passes
+  speaks, since it met the daemon last. Before, each place judged for itself, and two faults came of it. Where that look
+  failed behind a start that was refused for good, the user was told to send the message again in a while. Where the end
+  of the wait cut off such a start, the last output went out with its old memory.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
   a session that has a summary, a notice says so, once in a session. While the daemon is not up, or where it gave no
   answer, the notice about the project's memory takes its place, at the first one. The reasons are a daemon that is

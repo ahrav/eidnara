@@ -4415,9 +4415,9 @@ describe("a request that the daemon does not answer", () => {
     it.each([
         ["the array moved", true],
         ["other sessions hold the room", true],
+        ["the array is more than a pass can hold", true],
         ["two messages have one id", false],
-        ["the array is more than a pass can hold", false],
-    ])("waits behind a failed look at what was served last only where the next try can be better: %s", async (what, waits) => {
+    ])("waits behind a failed look at what was served last but for messages that no daemon takes: %s", async (what, waits) => {
         await onStoppedClock({ jest, spyOn }, async () => {
             const host = longHost(11);
             const { send, told, looks, passes, asked } = lone(host, NOW, false);
