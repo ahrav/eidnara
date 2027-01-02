@@ -392,8 +392,11 @@ describe("git predicates", () => {
             const tags = join(repo, ".git", "refs", "tags");
             // Git also lists the tags of a directory that a link in the tags' directory leads to, and a link to a
             // tag's file as a tag.
-            const linked = await temporaryDirectory();
-            await writeFile(join(linked, "v2"), `${firstSha}\n`);
+            // The name of the linked directory holds a byte that is no text, which a resolved path does not keep.
+            const plain = join(await temporaryDirectory(), "tags");
+            const linked = Buffer.concat([Buffer.from(plain), Buffer.from([0xff])]);
+            await mkdir(linked);
+            await writeFile(Buffer.concat([linked, Buffer.from("/v2")]), `${firstSha}\n`);
             await symlink(linked, join(tags, "link"));
             await symlink(join(tags, "v1"), join(tags, "v3"));
             const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;

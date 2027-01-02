@@ -394,13 +394,16 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
     let entries = 0;
     for (let next = pending.pop(); next; next = pending.pop()) {
         try {
-            const directory = await pathAtUse(next);
-            if (read.has(directory)) continue;
-            read.add(directory);
-            for await (const entry of await opendir(directory)) {
+            // The fence judges the resolved path. The directory is opened as it stands, so that the system follows a
+            // link, also to a target whose bytes are no text.
+            const resolved = await pathAtUse(next);
+            if (read.has(resolved)) continue;
+            read.add(resolved);
+            for await (const entry of await opendir(next)) {
+                // Git passes over these names among its loose refs, so they count for nothing here.
+                if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
                 if (++entries > LOOSE_TAG_ENTRIES_MAX) throw new Error("too many entries");
-                const passedOver = entry.name.startsWith(".") || entry.name.endsWith(".lock");
-                if (!entry.isFile() && !passedOver) pending.push(join(directory, entry.name));
+                if (!entry.isFile()) pending.push(join(next, entry.name));
             }
         } catch (error) {
             // What is no directory is a link that leads to a tag's file or nowhere.
