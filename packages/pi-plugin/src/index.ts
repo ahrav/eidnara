@@ -32,6 +32,7 @@ import {
     foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
+import { keptDefaultsNotice } from "@eidnara/opencode/config/kept-defaults";
 import { logConfiguration } from "@eidnara/opencode/config/log-configuration";
 import {
     type ContextResearcherConfig,
@@ -83,11 +84,18 @@ import {
     foldsNothing,
     unservedByAnswer,
 } from "@eidnara/opencode/shared/credential-notice";
+import {
+    goByInstallation,
+    hasEarlierDefaultsToTell,
+    settleDefaults,
+    tellEarlierDefaults,
+} from "@eidnara/opencode/shared/earlier-installation";
 import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
+import { installedManifestDigest } from "@eidnara/opencode/shared/host-lifecycle";
 import {
     createStartRefusalAnnouncer,
     SESSION_STATE_UNSUPPORTED_NOTICE,
@@ -743,6 +751,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Invalid config fields use defaults per key.
     //
     // `warn()` surfaces invalid-config warnings to users.
+    goByInstallation(() => installedManifestDigest(import.meta.url, "@eidnara/pi"));
     const userFile = userFileMark();
     let loaded: LoadPiConfigResult;
     try {
@@ -779,6 +788,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         info("plugin DISABLED via config (enabled: false) — skipping registration");
         return false;
     }
+    settleDefaults();
 
     // Ahead of every other handler, so that no route opens before Pi's models are known.
     let session: ExtensionContext | undefined;
@@ -1244,6 +1254,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } catch (error) {
             warnFailed(readableSessionId(ctx), "summarizer notice not shown:", error);
         }
+    });
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI || !hasEarlierDefaultsToTell()) return;
+        const kept = keptDefaultsNotice(resolveProjectRootDirectory(ctx.cwd));
+        if (kept === undefined) return;
+        tellEarlierDefaults(kept, (notice) => {
+            ctx.ui.notify(`Eidnara: ${notice}`, "info");
+            return true;
+        });
     });
     /** Says it with what the user has just typed, and not where Eidnara is off in the project. A notice that failed is tried
      * again at the next prompt, and nothing is logged of it: an error can quote the names. */

@@ -770,11 +770,11 @@ eidnara doctor --harness pi --force
 eidnara setup --harness pi
 ```
 
-Pi has no to-do list, and Eidnara brings one, which is off until you turn it on; up to `eidnara-2026.12.29` it was on by
-default. With `todowrite.enabled` at `true` in your own file ([the line for it](#configuration)), and Pi started anew,
-the agent keeps the to-do list with the tool `todowrite`, it stands above the editor while tasks are active, and
-`/todos` shows it. Where another extension has a tool of that name, Eidnara then adds none and says so once at the start
-of Pi.
+Pi has no to-do list, and Eidnara brings one. In a new installation it is off until you turn it on; where Eidnara ran
+before the release behind `eidnara-2026.12.29`, it stays on. With `todowrite.enabled` at `true` in your own file ([the
+line for it](#configuration)), and Pi started anew, the agent keeps the to-do list with the tool `todowrite`, it stands
+above the editor while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara
+then adds none and says so once at the start of Pi.
 
 In Pi and in OpenCode the to-do list and the agent's notes belong to one session; in Pi a step back in the tree shows the
 list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
@@ -821,7 +821,9 @@ local entry that names a live `@eidnara/opencode` package, so an upgrade into a 
 from every OpenCode config that lists it (such as `opencode.json(c)`, `tui.json(c)`, project configs, the
 `OPENCODE_CONFIG` and `OPENCODE_TUI_CONFIG` files, and `OPENCODE_CONFIG_CONTENT`) first. In an update, as described
 above, rerun setup after the install and before you open OpenCode. [The CLI's README](packages/cli/README.md) describes
-every command, what setup writes for each harness, and the daemon lifecycle.
+every command, what setup writes for each harness, and the daemon lifecycle. An earlier installation keeps
+[the value that three settings had](#configuration) without a write to your file; `eidnara doctor` names each of these
+keys, the value kept and the line that turns it off.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
@@ -2507,9 +2509,9 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; a project's file may turn it off; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` a session has none from the next pass that builds the session's opening anew, and the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
-| `memory.auto_search.enabled` | `false` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
-| `temporal_awareness` | `false` | while Eidnara manages the context window, a marker such as `<!-- +12m -->` at a message of yours that came five minutes or more behind the answer before it, and dates on the headings of the session's summaries |
-| `todowrite.enabled` | `false` | in Pi, the to-do list: the agent's tool `todowrite` and the command `/todos`; it has no effect in OpenCode, which has a to-do list of its own |
+| `memory.auto_search.enabled` | `false` for a new installation; an installation on which a daemon had run before the release behind `eidnara-2026.12.29` keeps `true` unless your own file or the project's sets the key | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
+| `temporal_awareness` | `false` for a new installation; an installation on which a daemon had run before the release behind `eidnara-2026.12.29` keeps `true` unless your own file or the project's sets the key | while Eidnara manages the context window, a marker such as `<!-- +12m -->` at a message of yours that came five minutes or more behind the answer before it, and dates on the headings of the session's summaries |
+| `todowrite.enabled` | `false` for a new installation; an installation on which a daemon had run before the release behind `eidnara-2026.12.29` keeps `true` unless your own file or the project's sets the key | in Pi, the to-do list: the agent's tool `todowrite` and the command `/todos`; it has no effect in OpenCode, which has a to-do list of its own |
 | `todowrite.overlay` | `true` | in Pi, the to-do list above the editor while tasks are active; it has an effect only where `todowrite.enabled` is `true` |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
@@ -2520,12 +2522,17 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
 
-Three features that act without being asked are off by default since the release behind `eidnara-2026.12.29`: the search
-hint, the time markers, and Pi's to-do list with the list above the editor. Up to that release they were on, and no
-measurement shows that one of them helps (D142 in [`docs/DECISIONS.md`](docs/DECISIONS.md)). To have one again, write
-its line into your own file and start the harness anew. Where the file holds an object of that name already, such as
-`memory`, put the inner key into that object, here and in the lines behind the example: of two objects with one name the
-last alone counts, and what stood in the first, such as `memory.auto_capture` at `false`, is lost.
+Three features that act without being asked are off in a new installation since the release behind `eidnara-2026.12.29`:
+the search hint, the time markers, and Pi's to-do list with the list above the editor. Up to that release they were on,
+and no measurement shows that one of them helps (D142 in [`docs/DECISIONS.md`](docs/DECISIONS.md)). Where a daemon of an
+earlier release has run in your data directory, nothing changes for you: each of the three stays on until your own file
+or the project's sets its key. The first start of the newer release settles that once, in a record in the data
+directory, and a notice tells you once. Eidnara writes nothing into your file for it, and `eidnara doctor` has a line
+for each that says so and how to turn it off. Where you delete what Eidnara stored, the installation counts as a new one
+from then on. To have one in a new installation, write its line into your own file and start the harness anew. Where the
+file holds an object of that name already, such as `memory`, put the inner key into that object, here and in the lines
+behind the example: of two objects with one name the last alone counts, and what stood in the first, such as
+`memory.auto_capture` at `false`, is lost.
 
 ```jsonc
 {

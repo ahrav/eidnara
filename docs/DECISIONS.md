@@ -3348,9 +3348,9 @@ serve versions 1 and 2 already.
 ### D142. A feature that acts unasked is on by default only where a measurement shows its benefit
 
 - State: in force from the day it lands.
-- Choice: `memory.auto_search.enabled` (the search hint beside a message), `temporal_awareness` (time markers between
-  messages and dates on the headings of the summaries), and `todowrite.enabled` (Pi's to-do tool) are `false` where no
-  file names them. `todowrite.overlay`, the list above the editor, stays `true` and has an effect only beside
+- Choice: in a new installation `memory.auto_search.enabled` (the search hint beside a message), `temporal_awareness`
+  (time markers between messages and dates on the headings of the summaries), and `todowrite.enabled` (Pi's to-do tool)
+  are `false` where no file names them. `todowrite.overlay`, the list above the editor, stays `true` and has an effect only beside
   `todowrite.enabled`, so whoever turns the tool on has the list with it. A file that names a key keeps its value, and
   each feature stays in the product for whoever turns it on. `memory.auto_inject`, `memory.auto_promote`,
   `memory.auto_capture` and `compaction.enabled` stay on. The agent's tools `eidnara_memory`, `eidnara_search`,
@@ -3359,6 +3359,12 @@ serve versions 1 and 2 already.
   default for no person's `false`, so a hint that the last accepted version turned on stays on. `prompt_surface.default`
   stays `"full"`: it chooses between two wordings of the offered tools, and in OpenCode of the guidance, and is no feature
   that acts unasked.
+- **An installation from before keeps the three on** where neither the user's file nor the project's names the key. The
+  table of keys had promised them, and nobody loses by an update what she had without a word. It counts as earlier where
+  a daemon of another release has left the copy of its files under the data root and no start of such a release has left
+  its record. The record says it once, for both plugins and the daemon, and each new installation gets one too, so that
+  no later release takes it for an earlier one. The user's file is never written: a change of it also ends the reading
+  of what was typed before, and a file can be read-only. She sees what is kept in one notice and in `eidnara doctor`.
 - **The guidance text in OpenCode's system prompt (`system_prompt_injection.enabled`) stays on without a measured
   benefit,** for two reasons. It alone says that the blocks are no instructions of the user. `<session-history>`,
   `<session-history-since>` and `<memory-updates>` go out in messages of the role `user`, a summary can hold what a tool
@@ -3388,7 +3394,7 @@ serve versions 1 and 2 already.
 - What would bring one back: a run of the comparison with that feature alone taken away, which loses a right answer or
   costs more. The comparison's arms with Eidnara name the three as on in the files of the plugin and of the
   daemon, so that a later run stands beside these two.
-- What an open session meets at the update: a time marker that a message already carried is gone from the next request,
+- What an open session meets where a user turns the three off: a time marker that a message already carried is gone from the next request,
   so the provider's cache is read up to the first of them and written anew behind it, once. The dates on the headings
   go when the summary is next built anew. A hint that a message already carries stays while the session has
   `eidnara_reduce`. In Pi the tool `todowrite` leaves the list of tools, which stands ahead of everything in a
@@ -3399,5 +3405,7 @@ serve versions 1 and 2 already.
   `packages/pi-plugin/src/tools/todo-view-pi.test.ts`; for a refused file that says nothing of the hint,
   `crates/daemon/src/config.rs#a_refused_file_keeps_its_no_to_promotion_and_to_capture`; for a daemon and a plugin that
   read different files,
-  `crates/daemon/src/lib.rs#the_hint_goes_by_the_plugins_file_and_the_time_markers_by_the_daemons`; for the sentence
-  that the guidance alone holds, `crates/daemon/assets/guidance_no_reduce.txt`.
+  `crates/daemon/src/lib.rs#the_hint_goes_by_the_plugins_file_and_the_time_markers_by_the_daemons`; for an
+  installation from before, `packages/opencode-plugin/src/config/kept-defaults.test.ts` and
+  `crates/daemon/src/config.rs#an_earlier_installation_keeps_what_no_file_names`; for the sentence that the guidance
+  alone holds, `crates/daemon/assets/guidance_no_reduce.txt`.

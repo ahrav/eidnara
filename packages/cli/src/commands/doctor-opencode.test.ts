@@ -21,6 +21,8 @@ import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
+import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
+import { goByInstallation } from "@eidnara/opencode/shared/earlier-installation";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
@@ -30,6 +32,7 @@ import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/path
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import { daemonHasRun } from "@eidnara/opencode/testing/earlier-installation";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -1933,6 +1936,32 @@ describe("doctor OpenCode read-only checks", () => {
             expect(successes.some((m) => m.includes("native compaction active"))).toBe(false);
         } finally {
             warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("names what an installation from before keeps", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, { plugin: [PLUGIN_ENTRY] });
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const { successes, restore } = captureDoctorLog();
+        const infoSpy = spyOn(log, "info").mockImplementation((line) => void successes.push(line));
+        const kept = () =>
+            successes.splice(0).flatMap((line) => /^(\S+) is true \(/.exec(line)?.[1] ?? []);
+        try {
+            await runDoctor({});
+            expect(kept()).toEqual([]);
+            goByInstallation(() => "b");
+            daemonHasRun(join(getEidnaraStorageDir(), "..", ".."));
+            await runDoctor({});
+            expect(kept()).toEqual([
+                "memory.auto_search.enabled",
+                "temporal_awareness",
+                "todowrite.enabled",
+            ]);
+        } finally {
+            rmSync(join(getEidnaraStorageDir(), "..", "lifecycle"), { recursive: true });
+            infoSpy.mockRestore();
             restore();
         }
     });

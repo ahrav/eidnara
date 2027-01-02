@@ -1,6 +1,8 @@
 /**
  * `runDoctor` dispatches to the per-harness doctor selected by `--harness` or auto-detection.
  */
+import { goByInstallation } from "@eidnara/opencode/shared/earlier-installation";
+import { installedManifestDigest } from "@eidnara/opencode/shared/host-lifecycle";
 import type { HarnessAdapter } from "../adapters/types";
 import { resolveAdaptersForCommand } from "../lib/harness-select";
 import { log, promptIO } from "../lib/prompts";
@@ -36,6 +38,7 @@ export async function runDoctor(options: RunDoctorOptions): Promise<number> {
         return 0;
     }
 
+    goByInstallation(() => installedManifestDigest(import.meta.url, "@eidnara/cli"));
     const daemonStorage = observeDaemonStorage(options.daemonDoctor);
     let anyFailure = false;
     for (const adapter of adapters) {

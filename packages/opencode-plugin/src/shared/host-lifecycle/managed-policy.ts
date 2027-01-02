@@ -725,24 +725,27 @@ export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
 }
 
 /**
- * The SHA-256 that the manifest of the installed payload states for its launcher. The launcher's bytes are not hashed
- * here. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined` where no payload
- * can be used.
+ * The installed payload by its manifest. `moduleUrl` is a module of the package `packageName`, beside which the payload
+ * lies. `undefined` where no payload can be used.
  */
-export function installedLauncherDigest(
-    moduleUrl: string,
-    packageName: string,
-): string | undefined {
+function installedPayload(moduleUrl: string, packageName: string) {
     const platform = checkPlatform();
     if (!platform.ok) return undefined;
     try {
         const declaringParentRoot = findDeclaringParentRoot(moduleUrl, packageName);
-        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot })
-            .launcherDigest;
+        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot });
     } catch {
         return undefined;
     }
 }
+
+/** The SHA-256 that the manifest states for the launcher. The launcher's bytes are not hashed here. */
+export const installedLauncherDigest = (moduleUrl: string, packageName: string) =>
+    installedPayload(moduleUrl, packageName)?.launcherDigest;
+
+/** The digest of the manifest, which a daemon's copy of these files names as its source. */
+export const installedManifestDigest = (moduleUrl: string, packageName: string) =>
+    installedPayload(moduleUrl, packageName)?.payloadManifestDigest;
 
 /** A JSON object body, or `null` for unparsable text or any non-object document. */
 function parseJsonRecordOrNull(text: string): Record<string, unknown> | null {

@@ -34,8 +34,13 @@ function dependencies() {
     const projectsArgs: string[][] = [];
     const stdout: string[] = [];
     const stderr: string[] = [];
+    const order: string[] = [];
     const deps: CliDispatchDependencies = {
+        settleDefaults: async () => {
+            order.push("settled");
+        },
         runDaemon: async (args) => {
+            order.push("daemon");
             daemonArgs.push(args);
             return 0;
         },
@@ -52,6 +57,7 @@ function dependencies() {
     };
     return {
         deps,
+        order,
         daemonArgs,
         reviewArgs,
         projectsArgs,
@@ -71,6 +77,27 @@ describe("import-safe CLI dispatch", () => {
         await dispatchCli(["--help"], help.deps);
         expect(help.stdout.join("\n")).toContain("review list");
         expect(help.stdout.join("\n")).toContain("review status");
+    });
+
+    // Rejects a daemon of this release that runs ahead of the look at what stood before, and a command that only looks and
+    // settles all the same.
+    test("the defaults are settled ahead of a daemon's start and by no command that only looks", async () => {
+        for (const [argv, order] of [
+            [
+                ["daemon", "start"],
+                ["settled", "daemon"],
+            ],
+            [
+                ["daemon", "restart", "--json"],
+                ["settled", "daemon"],
+            ],
+            [["daemon", "status"], ["daemon"]],
+            [["daemon", "doctor"], ["daemon"]],
+        ] as const) {
+            const h = dependencies();
+            await dispatchCli([...argv], h.deps);
+            expect({ argv, order: h.order }).toEqual({ argv, order: [...order] });
+        }
     });
 
     test("projects dispatches its arguments and ends with the command's status", async () => {

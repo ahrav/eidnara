@@ -33,7 +33,9 @@ import {
     configurePrincipal,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
+import { goByInstallation } from "@eidnara/opencode/shared/earlier-installation";
 import { setHarness } from "@eidnara/opencode/shared/harness";
+import { installedManifestDigest } from "@eidnara/opencode/shared/host-lifecycle";
 import { log } from "@eidnara/opencode/shared/logger";
 import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
 import { calledModels, listedForSession } from "./called-models";
@@ -64,6 +66,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
         });
         try {
             const startRoot = resolveProjectRootDirectory(process.cwd());
+            goByInstallation(() => installedManifestDigest(import.meta.url, "@eidnara/pi"));
             const {
                 config: cfg,
                 person,

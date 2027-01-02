@@ -8,6 +8,7 @@ import {
 } from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { MAX_NOTICE_WORDS, wordsIn } from "@eidnara/opencode/shared/notice-limit";
+import { daemonHasRun } from "@eidnara/opencode/testing/earlier-installation";
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -46,14 +47,16 @@ function isolateUserConfig(userConfig: unknown = {}): string {
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
-async function sessionStartHandlers(): Promise<Handler[]> {
+async function startPi(): Promise<{ handlers: Handler[]; tools: string[] }> {
     __test.clearPiEidnaraActive();
     const registrations = createCountingPi();
     await eidnaraPiExtension(registrations.pi);
     const handlers = (registrations.allHandlers.get("session_start") ?? []) as Handler[];
     expect(handlers.length).toBeGreaterThan(1);
-    return handlers;
+    return { handlers, tools: registrations.tools };
 }
+
+const sessionStartHandlers = async () => (await startPi()).handlers;
 
 async function startSession(
     handlers: Handler[],
@@ -120,6 +123,39 @@ describe("Pi's notice of a summarizer that is turned off", () => {
         ]);
         expect(off(await startSession(handlers, cwd))).toEqual([]);
         expect(off(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+    });
+});
+
+describe("Pi in an installation from before the to-do list was off by default", () => {
+    it("has the list, and says once what it keeps, in a session with a UI", async () => {
+        const file = isolateUserConfig();
+        daemonHasRun(join(file, "../../../data"));
+        const cwd = tempDir("eidnara-pi-earlier-");
+        const kept = (notices: Array<[string, string]>) =>
+            notices.filter(([text]) => text.startsWith("Eidnara: In a new installation "));
+        const { handlers, tools } = await startPi();
+
+        expect(kept(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual(
+            [],
+        );
+        expect(tools).toContain("todowrite");
+        expect(kept(await startSession(handlers, cwd))).toEqual([
+            [
+                expect.stringContaining(`set it to false in ${file}: memory.auto_search.enabled, `),
+                "info",
+            ],
+        ]);
+        expect(kept(await startSession(handlers, cwd))).toEqual([]);
+        expect(kept(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+    });
+
+    it("has none in a new installation, and no word on it", async () => {
+        isolateUserConfig();
+        const { handlers, tools } = await startPi();
+        const notices = await startSession(handlers, tempDir("eidnara-pi-new-"));
+        expect(tools).toContain("eidnara_note");
+        expect(tools).not.toContain("todowrite");
+        expect(notices.filter(([text]) => text.includes("In a new installation"))).toEqual([]);
     });
 });
 

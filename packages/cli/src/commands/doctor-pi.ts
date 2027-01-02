@@ -17,6 +17,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "@eidnara/opencode/config/fold-authority";
+import { keptDefaultsLines } from "@eidnara/opencode/config/kept-defaults";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
@@ -516,6 +517,8 @@ async function runHealthChecks(options: {
     } else {
         add(results, "pass", "Pi Eidnara config loads successfully");
     }
+
+    for (const line of keptDefaultsLines(options.cwd)) add(results, "info", line);
 
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;

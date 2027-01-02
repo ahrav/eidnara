@@ -773,6 +773,29 @@ pub type TierRead = (SourceIdentity, Arc<TierConfig>);
 /// Reads the project tier below the given root, or the user tier for `None`, given the tier the cache held when the load began. A reader must return a tier for every project root, and returns `None` only for a user without a config home. For a missing file, return a tier with neither value nor warning. For a file that fails to read or parse, return a tier whose `warning` is set. One load can call a reader for a tier more than once, each time with the tier held by then.
 pub type TierReader = dyn Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync;
 
+/// Whether the installation stood before the search hint and the time markers were off by default. Then they are on where no tier names them.
+#[derive(Debug, Default)]
+pub(crate) struct Installation {
+    /// The store's directory, which the start tells. The first load reads the record there, so a file system that does not answer holds no start.
+    pub(crate) store_dir: std::sync::OnceLock<PathBuf>,
+    stood_before: std::sync::OnceLock<bool>,
+}
+
+impl Installation {
+    /// By the record that a plugin or `eidnara daemon start` leaves ahead of the first start of a daemon with those defaults (`earlier-installation.ts`). Without one it did not.
+    pub(crate) fn stood_before(&self) -> bool {
+        self.store_dir.get().is_some_and(|dir| {
+            *self.stood_before.get_or_init(|| {
+                let record = dir.join("notices/defaults-settled.json");
+                read_bounded_file(&record, 4_096, FinalLink::Refused)
+                    .ok()
+                    .and_then(|(bytes, _)| serde_json::from_slice::<Value>(&bytes).ok())
+                    .is_some_and(|record| record["stood_before"] == true)
+            })
+        })
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ConfigCache {
     user: Arc<TierConfig>,
@@ -793,6 +816,7 @@ pub struct ConfigCache {
     reviews_off: Vec<(PathBuf, Instant)>,
     kept_list: Option<KeptList>,
     merged: Option<MergedConfig>,
+    pub(crate) installation: Arc<Installation>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
     /// The cache of the routes' loads, in the one of the looks that are taken again and again ([`Self::look`]). Those looks leave the line on the user's file to the routes.
@@ -1163,6 +1187,14 @@ impl MergedConfig {
 }
 
 impl ConfigCache {
+    /// The cache of the routes' loads, which go by `installation`.
+    pub(crate) fn of(installation: &Arc<Installation>) -> Self {
+        Self {
+            installation: Arc::clone(installation),
+            ..Self::default()
+        }
+    }
+
     /// Loads user config from the platform path and project config below `project_root`, with what the checkout that holds it turns off.
     /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then, and without a review where that opt-out was one of the review ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
@@ -1183,6 +1215,9 @@ impl ConfigCache {
     ) -> (Arc<DaemonConfig>, Vec<String>) {
         let (mut load, mut held_user, mut held_project) =
             cache.lock().expect("config mutex").begin_load();
+        // Read with no lock held, for the merge below.
+        let installation = Arc::clone(&cache.lock().expect("config mutex").installation);
+        installation.stood_before();
         // Whether the load's last read of a tier missed the file of a held opt-out, whether it missed that of an opt-out that the load or one beside it had read and given up, and the files of both kinds that an earlier read of this load missed or gave up.
         let (mut missing, mut opt_out_gone) = (false, false);
         let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
@@ -1679,8 +1714,11 @@ impl ConfigCache {
             }
         }
 
-        let (mut effective, mut warnings) =
-            merge_tiers_with_warnings(user.as_ref(), project.as_ref());
+        let mut base = DaemonConfig::default();
+        let stood_before = self.installation.stood_before();
+        base.auto_search.enabled |= stood_before;
+        base.temporal_awareness |= stood_before;
+        let (mut effective, mut warnings) = merge_tiers_onto(base, user.as_ref(), project.as_ref());
         warnings.extend(key_warnings);
         // A route goes by these fields alone, so with no earlier version held it takes no grant of candidate rows, of source text or of a review from a user's file that is refused, which the sweep's load refuses too ([`Self::contradiction_candidates_enabled`]). What such a file turns off stays off.
         if !user_rejections.is_empty() && self.admitted_user.is_none() {
@@ -2921,7 +2959,14 @@ pub(crate) fn merge_tiers_with_warnings(
     user: Option<&Value>,
     project: Option<&Value>,
 ) -> (DaemonConfig, Vec<String>) {
-    let mut cfg = DaemonConfig::default();
+    merge_tiers_onto(DaemonConfig::default(), user, project)
+}
+
+fn merge_tiers_onto(
+    mut cfg: DaemonConfig,
+    user: Option<&Value>,
+    project: Option<&Value>,
+) -> (DaemonConfig, Vec<String>) {
     let mut warnings = Vec::new();
 
     if let Some(user) = user {
@@ -7989,6 +8034,48 @@ mod memory_switch {
                 );
                 assert!(warnings.contains(&told), "{warnings:?}");
                 assert!(reads(&load(&right, 3_000).0), "{tier}: {leaf}");
+            }
+        }
+    }
+
+    /// An installation that stood before the two were off by default has them on where no tier names them, and a file's no holds there. Rejects a daemon that keeps them over her own word or the project's, and one that takes the silence of a refused file for a no.
+    #[test]
+    fn an_earlier_installation_keeps_what_no_file_names() {
+        const NEITHER: &str =
+            r#"{ "memory": { "auto_search": { "enabled": false } }, "temporal_awareness": false }"#;
+        const REFUSED: &str = r#"{ "compaction": { "modle": 1 } }"#;
+        for (user, project, earlier, later) in [
+            (None, None, (true, true), (false, false)),
+            (Some("{}"), Some("{}"), (true, true), (false, false)),
+            (Some(NEITHER), None, (false, false), (false, false)),
+            (None, Some(NEITHER), (false, false), (false, false)),
+            (None, Some(HINT_AND_TIME_ON), (true, true), (true, true)),
+            (
+                Some(r#"{ "temporal_awareness": false }"#),
+                None,
+                (true, false),
+                (false, false),
+            ),
+            (Some(REFUSED), None, (true, true), (false, false)),
+        ] {
+            for (stood_before, reads) in [(true, earlier), (false, later)] {
+                let home = tempfile::tempdir().unwrap();
+                let root = tempfile::tempdir().unwrap();
+                write_tier(tier_dir(true, home.path(), root.path()), user, 1_000);
+                write_tier(tier_dir(false, home.path(), root.path()), project, 1_000);
+                let mut cache = ConfigCache::default();
+                cache.installation.stood_before.set(stood_before).unwrap();
+                cache
+                    .installation
+                    .store_dir
+                    .set(home.path().into())
+                    .unwrap();
+                let (config, _) = cache.effective_for_env(home.path().to_str(), None, root.path());
+                assert_eq!(
+                    (config.auto_search.enabled, config.temporal_awareness),
+                    reads,
+                    "{user:?} {project:?} {stood_before}"
+                );
             }
         }
     }

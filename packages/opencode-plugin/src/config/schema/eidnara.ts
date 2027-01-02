@@ -9,6 +9,7 @@ import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
 import { modelName } from "../model-name";
 import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
+import { keepsEarlierDefaults } from "./earlier-defaults";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
 /** The project-config sanitizer shares these bounds so schema-valid project values cannot bypass its raise-only rule. */
@@ -436,6 +437,10 @@ export interface EidnaraConfig {
     context_researcher?: ContextResearcherConfig;
 }
 
+const AUTO_SEARCH = { enabled: false, score_threshold: 0.6, min_prompt_chars: 20 };
+const EARLIER_AUTO_SEARCH = { ...AUTO_SEARCH, enabled: true };
+const autoSearchDefaults = () => (keepsEarlierDefaults() ? EARLIER_AUTO_SEARCH : AUTO_SEARCH);
+
 export const EidnaraConfigSchema = z
     .strictObject({
         $schema: z.string().optional(),
@@ -764,9 +769,9 @@ export const EidnaraConfigSchema = z
             ),
         temporal_awareness: z
             .boolean()
-            .default(false)
+            .default(keepsEarlierDefaults)
             .describe(
-                'Inject wall-clock gap markers (<!-- +Xm -->) at user messages that came 5 minutes or more behind what was before them, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and "how long ago" across multi-day sessions. Graduated from experimental.temporal_awareness; default: false.',
+                'Inject wall-clock gap markers (<!-- +Xm -->) at user messages that came 5 minutes or more behind what was before them, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and "how long ago" across multi-day sessions. Graduated from experimental.temporal_awareness; default in a new installation: false.',
             ),
         keep_subagents: z
             .boolean()
@@ -803,9 +808,9 @@ export const EidnaraConfigSchema = z
             .strictObject({
                 enabled: z
                     .boolean()
-                    .default(false)
+                    .default(keepsEarlierDefaults)
                     .describe(
-                        "Pi only: register Eidnara's todowrite task-list tool (default: false). OpenCode ships its own built-in todowrite; this setting has no effect there.",
+                        "Pi only: register Eidnara's todowrite task-list tool (default in a new installation: false). OpenCode ships its own built-in todowrite; this setting has no effect there.",
                     ),
                 overlay: z
                     .boolean()
@@ -814,7 +819,7 @@ export const EidnaraConfigSchema = z
                         "Pi only: show the persistent todo overlay above the editor while tasks are active (default: true). It has an effect only where todowrite.enabled is true.",
                     ),
             })
-            .default({ enabled: false, overlay: true })
+            .default(() => ({ enabled: keepsEarlierDefaults(), overlay: true }))
             .describe(
                 "Pi-only todowrite tool and overlay controls. Pi registers tools and widgets at extension boot, so changing this after /cd requires /reload or restart.",
             ),
@@ -934,9 +939,9 @@ export const EidnaraConfigSchema = z
                     .strictObject({
                         enabled: z
                             .boolean()
-                            .default(false)
+                            .default(keepsEarlierDefaults)
                             .describe(
-                                "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; off by default. Independent of memory.enabled.",
+                                "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; off by default in a new installation. Independent of memory.enabled.",
                             ),
                         score_threshold: z
                             .number()
@@ -956,9 +961,9 @@ export const EidnaraConfigSchema = z
                                 "Skip hint when user message is shorter than this (min: 5, max: 500, default: 20)",
                             ),
                     })
-                    .default({ enabled: false, score_threshold: 0.6, min_prompt_chars: 20 })
+                    .default(autoSearchDefaults)
                     .describe(
-                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; off by default (set enabled: true to have it). Independent of memory.enabled.",
+                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; off by default in a new installation (set enabled: true to have it). Independent of memory.enabled.",
                     ),
                 git_commit_indexing: z
                     .strictObject({
@@ -979,7 +984,7 @@ export const EidnaraConfigSchema = z
                     .default({ enabled: false, since_days: 365, max_commits: 2000 })
                     .describe(unreadCommitSetting),
             })
-            .default({
+            .default(() => ({
                 enabled: true,
                 injection_budget_tokens: 4000,
                 auto_inject: { enabled: true },
@@ -987,9 +992,9 @@ export const EidnaraConfigSchema = z
                 auto_capture: true,
                 statement_reading: { enabled: false, changes: false },
                 retrieval_count_promotion_threshold: 3,
-                auto_search: { enabled: false, score_threshold: 0.6, min_prompt_chars: 20 },
+                auto_search: autoSearchDefaults(),
                 git_commit_indexing: { enabled: false, since_days: 365, max_commits: 2000 },
-            })
+            }))
             .describe("Cross-session memory configuration"),
         context_researcher: ContextResearcherConfigSchema.describe(
             "The researcher that `/eidnara-aug` runs",

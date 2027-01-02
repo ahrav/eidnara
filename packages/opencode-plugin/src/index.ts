@@ -6,10 +6,11 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
+import { type LoadResultDetailed, loadSessionConfigDetailed, sessionConfigRoot } from "./config";
 import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
+import { keptDefaultsNotice } from "./config/kept-defaults";
 import { logConfiguration } from "./config/log-configuration";
 import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
@@ -58,8 +59,15 @@ import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
 import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
+import {
+    goByInstallation,
+    hasEarlierDefaultsToTell,
+    settleDefaults,
+    tellEarlierDefaults,
+} from "./shared/earlier-installation";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
 import { closeProcessHostClients } from "./shared/host-client/owner";
+import { installedManifestDigest } from "./shared/host-lifecycle";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
@@ -222,6 +230,7 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    goByInstallation(() => installedManifestDigest(import.meta.url, "@eidnara/opencode"));
     const userFile = userFileMark();
     let loadedPluginConfig: LoadResultDetailed;
     try {
@@ -251,6 +260,7 @@ const server: Plugin = async (ctx) => {
         heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
+    if (pluginConfig.enabled) settleDefaults();
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
@@ -500,6 +510,20 @@ const server: Plugin = async (ctx) => {
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
 
+    const keptNotice =
+        pluginConfig.enabled && hasEarlierDefaultsToTell()
+            ? keptDefaultsNotice(sessionConfigRoot(ctx.directory))
+            : undefined;
+    const notifyKeptDefaults = (): void => {
+        if (keptNotice === undefined) return;
+        const title = "Eidnara: what you had stays on";
+        const toast = { title, variant: "info", duration: LONG_NOTICE_DURATION_MS } as const;
+        const show = (message: string) => showLong({ ...toast, message });
+        void inTurn(ctx.client, { isAhead: true, holds: () => true }, () =>
+            tellEarlierDefaults(keptNotice, show),
+        );
+    };
+
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
     let disposal: Promise<void> | undefined;
@@ -631,6 +655,7 @@ const server: Plugin = async (ctx) => {
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
+            notifyKeptDefaults();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

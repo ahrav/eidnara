@@ -22,6 +22,7 @@ import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
+import { goByInstallation } from "@eidnara/opencode/shared/earlier-installation";
 import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
@@ -29,6 +30,7 @@ import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import { daemonHasRun } from "@eidnara/opencode/testing/earlier-installation";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -842,6 +844,28 @@ describe("Pi doctor", () => {
         // No value but the literal is that switch.
         for (const enabled of ["false", 0, null])
             expect([enabled, (await run({ enabled }, {})).lines]).toEqual([enabled, []]);
+    });
+
+    // Rejects a doctor that is silent ahead of the first start behind an update, and one that tells a new installation of it.
+    it("names what an installation from before keeps, and the line that turns each off", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
+        const kept = async () => {
+            const { output } = await runCapturing(baseOptions(root, cwd, new MockPrompts()));
+            const lines = output.split("\n").filter((line) => line.includes("To turn it off, put"));
+            return lines.map((line) => line.replace(/ \(.*put /, " ... ").replace(/ into .*/, ""));
+        };
+        goByInstallation(() => "b");
+        daemonHasRun(join(root, ".local", "share"), "b");
+        expect(await kept()).toEqual([]);
+        daemonHasRun(join(root, ".local", "share"), "a");
+        expect(await kept()).toEqual([
+            'info:INFO memory.auto_search.enabled is true ... `"memory": { "auto_search": { "enabled": false } }`',
+            'info:INFO temporal_awareness is true ... `"temporal_awareness": false`',
+            'info:INFO todowrite.enabled is true ... `"todowrite": { "enabled": false }`',
+        ]);
     });
 
     it("names each file that turns a memory switch off, and the switch", async () => {

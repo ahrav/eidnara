@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
+import { daemonHasRun } from "@eidnara/opencode/testing/earlier-installation";
+import { isolateEnv } from "@eidnara/opencode/testing/plugin-server";
 
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
 import eidnaraSubagentExtension from "./subagent-entry";
@@ -39,6 +41,31 @@ it("a child in a subdirectory goes by the project's file at the checkout's root,
             else process.env[key] = value;
         }
         rmSync(checkout, { recursive: true, force: true });
+    }
+});
+
+it("a child has the to-do list where its installation stood before the list was off by default, and not in a new one", async () => {
+    const home = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-subagent-earlier-")));
+    const restore = isolateEnv(["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"]);
+    const previousCwd = process.cwd();
+    process.env.HOME = home;
+    process.env.XDG_DATA_HOME = join(home, "data");
+    try {
+        mkdirSync(join(home, "project", ".git"), { recursive: true });
+        process.chdir(join(home, "project"));
+        const registered = async () => {
+            const { pi, tools, allHandlers } = createCountingPi();
+            eidnaraSubagentExtension(pi);
+            for (const handler of allHandlers.get("session_start") ?? []) await handler();
+            return tools.includes("todowrite");
+        };
+        expect(await registered()).toBe(false);
+        daemonHasRun(join(home, "data"));
+        expect(await registered()).toBe(true);
+    } finally {
+        process.chdir(previousCwd);
+        restore();
+        rmSync(home, { recursive: true, force: true });
     }
 });
 

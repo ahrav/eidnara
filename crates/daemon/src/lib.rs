@@ -3257,6 +3257,8 @@ pub struct HandlerCore {
     contradiction_candidates: Arc<contradiction_candidates::Candidates>,
     session_resolver: Arc<dyn SessionResolver>,
     config: Arc<Mutex<ConfigCache>>,
+    /// The one of [`Self::config`], which the start tells of the store without that lock.
+    installation: Arc<config::Installation>,
     tier_reader: Arc<config::TierReader>,
     /// The running load of each root whose open waits or waited for one; see [`Self::load_for_open`]. The key holds the root's bytes: two paths that compare equal, such as `a/b` and `a/./b`, are two projects where they do not resolve.
     open_loads: Arc<Mutex<HashMap<std::ffi::OsString, RunningLoad>>>,
@@ -4535,6 +4537,7 @@ impl Handler {
         let store = Arc::new(Mutex::new(None));
         let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
         let user_file = memory_capture::UserConsent::of_user_file(config_home, &capture_switch);
+        let installation = Arc::default();
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -4581,7 +4584,8 @@ impl Handler {
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver: Arc::new(MissingSessionResolver),
-            config: Arc::default(),
+            config: Arc::new(Mutex::new(ConfigCache::of(&installation))),
+            installation,
             tier_reader: Arc::new(config::read_tier),
             open_loads: Arc::default(),
             open_load_bound: OPEN_LOAD_BOUND,
@@ -5231,6 +5235,7 @@ impl Handler {
         ));
         let store = Arc::new(Mutex::new(None));
         let capture_switch = memory_capture::switch::CaptureSwitch::new(Arc::clone(&store));
+        let installation = Arc::default();
         let core = HandlerCore {
             connection_key_hook: Mutex::new(None),
             connection_key_hook_failure: Mutex::new(None),
@@ -5277,7 +5282,8 @@ impl Handler {
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
-            config: Arc::default(),
+            config: Arc::new(Mutex::new(ConfigCache::of(&installation))),
+            installation,
             tier_reader: Arc::new(config::read_tier),
             open_loads: Arc::default(),
             open_load_bound: OPEN_LOAD_BOUND,
@@ -16720,11 +16726,16 @@ impl PrimaryComponent for Handler {
         {
             return Err(InitError(message.to_owned()));
         }
-        let descriptor = match init.storage {
+        let descriptor: StorageDescriptor = match init.storage {
             Some(storage) => serde_json::from_value(storage)
                 .map_err(|_| InitError("invalid Eidnara storage descriptor".to_owned()))?,
             None => dev_descriptor(),
         };
+        if let StorageBackend::Sqlite { path } = &descriptor.backend
+            && let Some(store_dir) = Path::new(path).parent()
+        {
+            let _ = self.installation.store_dir.set(store_dir.to_owned());
+        }
         let mut pending = self.pending_storage.lock().expect("pending storage mutex");
         if self.cancel.is_cancelled() {
             return Err(InitError("module task admission is closed".to_owned()));
@@ -24559,6 +24570,35 @@ mod tests {
         PrimaryComponent::activate(&handler).await.unwrap();
         wait_for_store_open(&handler).await;
         assert_eq!(storage_state(&handler).await, "ready");
+    }
+
+    /// The record beside the store says whether the installation stood before the time markers and the hint were off by
+    /// default. Rejects a daemon that looks for it in another place, and one that takes any record for a yes.
+    #[tokio::test]
+    async fn the_record_beside_the_store_says_whether_the_installation_stood_before() {
+        for (record, stood_before) in [
+            (None, false),
+            (Some(r#"{"stood_before":true,"told":false}"#), true),
+            (Some(r#"{"stood_before":false,"told":true}"#), false),
+            (Some("{"), false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let descriptor = dev_descriptor_at(dir.path().to_str().unwrap());
+            if let Some(record) = record {
+                let notices = dir.path().join("eidnara/context/notices");
+                std::fs::create_dir_all(&notices).unwrap();
+                std::fs::write(notices.join("defaults-settled.json"), record).unwrap();
+            }
+            let handler = Handler::new();
+            PrimaryComponent::initialize(&handler, store_init(&descriptor))
+                .await
+                .unwrap();
+            assert_eq!(
+                handler.config.lock().unwrap().installation.stood_before(),
+                stood_before,
+                "{record:?}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -43,6 +43,7 @@ import {
 } from "./shared/rpc-notifications";
 import * as rpcServer from "./shared/rpc-server";
 import { parseRpcPortFile, rpcPortDir } from "./shared/rpc-utils";
+import { daemonHasRun } from "./testing/earlier-installation";
 import {
     disposeInstance,
     freshPluginServer,
@@ -330,6 +331,47 @@ describe("automatic startup notices", () => {
         await chatMessage(later, SESSION_ID);
         expect(told()).toHaveLength(1);
         await disposeInstance(later, directory);
+    });
+
+    test("an earlier installation is told once what it keeps, by the first start that a TUI sees, and a new one nothing", async () => {
+        const sent: RpcNotification[] = [];
+        const told = () =>
+            toasts(sent).filter(({ title }) => title === "Eidnara: what you had stays on");
+        const start = async () => {
+            const hooks = await (await freshPluginServer())({
+                directory,
+                client: titledSessionClient().client,
+            });
+            await chatMessage(hooks, SESSION_ID);
+            await disposeInstance(hooks, directory);
+        };
+        const see = () =>
+            registerNotificationSink({
+                sessionId: SESSION_ID,
+                protocol: 2,
+                send: (notification) => sent.push(notification),
+            });
+        const dataRoot = join(getEidnaraStorageDir(), "..", "..");
+        daemonHasRun(dataRoot);
+        await start();
+        see();
+        await start();
+        expect(told()).toMatchObject([
+            {
+                message: expect.stringContaining(
+                    "memory.auto_search.enabled, temporal_awareness, todowrite.enabled",
+                ),
+            },
+        ]);
+        await start();
+        expect(told()).toHaveLength(1);
+
+        rmSync(join(dataRoot, "eidnara"), { recursive: true });
+        sent.length = 0;
+        await start();
+        daemonHasRun(dataRoot);
+        await start();
+        expect(told()).toEqual([]);
     });
 
     test("a TUI connected before startup gets no config toast and one warning toast per refusal at once", async () => {

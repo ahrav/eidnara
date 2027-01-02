@@ -24,6 +24,7 @@ import {
     readTierFile,
     screenUserTier,
 } from "@eidnara/opencode/config/fold-authority";
+import { keptDefaultsLines } from "@eidnara/opencode/config/kept-defaults";
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
@@ -678,6 +679,7 @@ export async function runDoctor(
     }
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
+    for (const line of keptDefaultsLines(root)) log.info(line);
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
     const noProject = noProjectWarning(cwd, loaded);
     if (noProject !== undefined) warn(noProject);

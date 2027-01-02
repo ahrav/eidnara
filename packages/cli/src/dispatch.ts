@@ -5,6 +5,7 @@ export interface CliDispatchDependencies {
     runDaemon: (args: string[]) => Promise<number>;
     runReview: (args: string[]) => Promise<number>;
     runProjects: (args: string[]) => Promise<number>;
+    settleDefaults: () => Promise<void>;
     stdout: (line: string) => void;
     stderr: (line: string) => void;
 }
@@ -21,6 +22,14 @@ const defaultDependencies: CliDispatchDependencies = {
     runProjects: async (args) => {
         const { runProjectsCommand } = await import("./commands/projects");
         return runProjectsCommand(args);
+    },
+    settleDefaults: async () => {
+        const installation = await import("@eidnara/opencode/shared/earlier-installation");
+        const { installedManifestDigest } = await import("@eidnara/opencode/shared/host-lifecycle");
+        installation.goByInstallation(() =>
+            installedManifestDigest(import.meta.url, "@eidnara/cli"),
+        );
+        installation.settleDefaults();
     },
     stdout: (line) => console.log(line),
     stderr: (line) => console.error(line),
@@ -136,6 +145,8 @@ export async function dispatchCli(
 
     try {
         if (command === "daemon") {
+            // A daemon of this release would be taken for one that stood before.
+            if (rest[0] === "start" || rest[0] === "restart") await dependencies.settleDefaults();
             return await dependencies.runDaemon(rest);
         }
 
