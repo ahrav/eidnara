@@ -629,6 +629,18 @@ describe("what an arm reads of its processes and its stores", () => {
                 ["eidnara/lifecycle/generations/invented", 4_000],
                 ["search-lifecycle/replacement/search", 80_000],
             ]);
+            // An index that the daemon takes away behind its listing counts for nothing, and a store that is away ends the read.
+            const held = arm.storeSize();
+            const gone = join(index, "search.sqlite");
+            const listing = () => {
+                rmSync(gone);
+                return [gone];
+            };
+            Object.assign(arm, { indexFiles: listing } as object);
+            expect([held, arm.storeSize()]).toEqual([84_301, 101]);
+            rmSync(join(stores, "store.db"));
+            writeFileSync(gone, "");
+            expect(() => arm.storeSize()).toThrow("store.db");
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

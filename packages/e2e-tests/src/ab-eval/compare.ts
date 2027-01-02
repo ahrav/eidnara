@@ -961,7 +961,7 @@ async function livedSessions(
             waits.longest_ms = Math.max(waits.longest_ms, living.waited);
             // The next turn starts a period behind this one, and behind a late one at once.
             const left = time.pace_ms - (performance.now() - from);
-            if (left < 0 && time.pace_ms > 0) waits.late += 1;
+            if (left < 0) waits.late += 1;
             await paused(Math.max(0, left));
         }
         if (hasPlugin(arm.spec)) {

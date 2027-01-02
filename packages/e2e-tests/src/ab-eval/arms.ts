@@ -206,8 +206,9 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
  * file more, so its index would stand still from there on. It could also move the moment at which the log is cut short.
  */
 function databaseBytes(path: string): number {
-    const file = statSync(path).size;
+    // The log comes first: one that is cut short behind this read has gone into the file by the read of that.
     const log = existsSync(`${path}-wal`) ? readFileSync(`${path}-wal`) : Buffer.alloc(0);
+    const file = statSync(path).size;
     const page = log.length > 32 ? log.readUInt32BE(8) : 0;
     // The log is a page behind 24 bytes, again and again. The last page of a transaction says how many the database has
     // then, and the 8 bytes of salt behind that are the log's own, or the page is left from an earlier round.
@@ -521,19 +522,31 @@ export abstract class Arm {
         return [...STORES.map((name) => join(stores, name)), ...this.indexFiles()];
     }
 
+    private isIndex(path: string): boolean {
+        return !path.startsWith(join(this.hostDataDir, "eidnara/context"));
+    }
+
     /** What the daemon's stores hold, whatever stands in their logs; a store that is not there throws. */
     storeSize(): number {
-        return this.storeFiles().reduce((bytes, path) => bytes + databaseBytes(path), 0);
+        return this.storeFiles().reduce((bytes, path) => {
+            try {
+                return bytes + databaseBytes(path);
+            } catch (error) {
+                // The daemon takes an index away behind its listing, and never a store.
+                const isGone = (error as NodeJS.ErrnoException).code === "ENOENT";
+                if (isGone && this.isIndex(path)) return bytes;
+                throw error;
+            }
+        }, 0);
     }
 
     /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
         const paths = this.storeFiles();
-        const stores = join(this.hostDataDir, "eidnara/context");
         const sum = (suffix: string) =>
             paths.reduce((total, path) => {
                 const stat = statSync(`${path}${suffix}`, {
-                    throwIfNoEntry: suffix === "" && path.startsWith(stores),
+                    throwIfNoEntry: suffix === "" && !this.isIndex(path),
                 });
                 return total + (stat?.size ?? 0);
             }, 0);

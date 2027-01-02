@@ -454,11 +454,11 @@ describe("a harness from outside the tree", () => {
                     pace_ms: 700,
                     pace_from: "the start of a turn",
                 });
-                // A turn is lived to its end where its period is too short, and no period is set by a pace of 0.
+                // A turn is lived to its end where its period is too short, as each is for a pace of 0.
                 const [, late] = await livedAt("late", 250);
                 expect(late?.run?.waits).toMatchObject({ turns: 4, late: 4 });
                 const [, free] = await livedAt("free", 0);
-                expect(free?.run?.waits).toMatchObject({ turns: 4, late: 0 });
+                expect(free?.run?.waits).toMatchObject({ turns: 4, late: 4 });
             } finally {
                 spied.mockRestore();
             }

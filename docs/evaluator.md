@@ -4768,9 +4768,10 @@ same in each arm of a cell. The one behind a turn fills its period, so an arm th
 waited for pauses less. The rest is the harness's time, the model's and, with Eidnara,
 the wait for the product's own work. `waits` says of that wait how long it was
 behind the arm's `turns` (`total_ms`), the `longest_ms` of one turn, and how many turns
-were `late`: their work had not ended within the period. A late turn is waited for to its
-end and the next one starts at once, so an arm with late turns did not live the pace that
-the others did. Without `waits` nothing says how unequal the arms' time was. `stored_memories` is
+were `late`: their work had not ended within the period, which each turn of a run with a
+`pace_ms` of 0 is. A late turn is waited for to its end and the next one starts at once, so
+an arm with late turns did not live the pace that the others did. The period holds within
+a session: what the harness takes to close one and to open the next stands in no figure. Without `waits` nothing says how unequal the arms' time was. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 `estimated`, and in `turns` for each scripted turn of history its `turn`,

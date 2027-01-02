@@ -128,7 +128,9 @@ export const COMPARE_USAGE = [
 ].join("\n");
 
 /** The cells of a comparison with the means of each, and how large the project of each age is. */
-export function comparePlan(of: Pick<Comparison, "workflow" | "harnesses" | "means">): string {
+export function comparePlan(
+    of: Pick<Comparison, "workflow" | "harnesses" | "means" | "order">,
+): string {
     const { workflow, harnesses } = of;
     const cells = harnesses.flatMap((harness) => {
         const lacking = notOffered(of, harness);

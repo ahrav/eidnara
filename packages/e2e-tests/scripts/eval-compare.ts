@@ -275,7 +275,7 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         // live, or which tools the inputs leave out.
         for (const harness of harnesses)
             driver.checkHarness({ means, inputs, gatewayBin }, harness);
-        console.log(usage.comparePlan({ workflow, harnesses, means }));
+        console.log(usage.comparePlan({ workflow, harnesses, means, order: asked.order }));
         return 0;
     }
     const platform = (given.platform ?? checkPlatform)();

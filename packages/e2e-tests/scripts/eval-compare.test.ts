@@ -1534,6 +1534,11 @@ describe("eval:compare", () => {
         expect(heard.join("\n")).toStartWith(
             `cell outside, fresh: ${lacking}\ncell outside, aged: ${lacking}\nfresh: 2 sessions`,
         );
+        // The plan names the means in the order in which the run lives them.
+        heard.length = 0;
+        expect(await command([...all, "--plan", "--order", "turned"])).toBe(0);
+        expect(heard.join("\n")).toStartWith("cell outside, fresh: keyed, none; not offered:");
+        heard.length = 0;
         // A harness with Eidnara's tools is offered the means where the run has a program to serve them.
         const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
         const byTools = { ...file, memory: ["none", "keyed", "eidnara"], eidnara: "tools" };
