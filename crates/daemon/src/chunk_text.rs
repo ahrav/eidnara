@@ -720,6 +720,9 @@ fn is_user_written(text: &str) -> bool {
 /// at once.
 const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 
+/// A part of a message's presented text and, for a typed one, its native text and where in that the typed bytes stand.
+pub(crate) type Part<T> = (String, Option<(T, std::ops::Range<usize>)>);
+
 /// The byte ranges the user's words take in the text the chunk builder presents for a message:
 /// the parts joined by `" / "`, each as `escape_native` leaves it. A part is its text and, for
 /// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and where in
@@ -731,7 +734,7 @@ const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,
-    parts: &[(String, Option<(impl AsRef<str>, std::ops::Range<usize>)>)],
+    parts: &[Part<impl AsRef<str>>],
 ) -> Vec<std::ops::Range<usize>> {
     if role != "user" || crate::codec::pi::is_reserved_id(mid) {
         return Vec::new();

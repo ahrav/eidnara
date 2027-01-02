@@ -1513,7 +1513,7 @@ fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Ra
 }
 
 /// The place of what was read of files that the user gave with a message of Pi. A part of OpenCode goes by its own record.
-fn given_in_pi<'b>(block: &'b FlatBlock) -> Option<&'b std::ops::Range<usize>> {
+fn given_in_pi(block: &FlatBlock) -> Option<&std::ops::Range<usize>> {
     let place = block.wire.given_file.as_deref()?;
     let is_pis = opencode_metadata(&block.wire).is_none() && !block.wire.is_added;
     (is_pis && !place.is_empty() && block.text().get(place.clone()).is_some()).then_some(place)
