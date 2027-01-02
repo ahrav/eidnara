@@ -745,9 +745,13 @@ describe("Pi eviction", () => {
     /**
      * A daemon that serves each message as it is and answers each route that is opened with `says`: a name other than
      * `undefined` is why it has no copy of Pi. The route of the session is opened with its first request, and one of the
-     * plugin's own ahead of a cancel. `questions` counts these.
+     * plugin's own ahead of a cancel. `questions` counts these. `lastTry` answers the status of the session.
      */
-    function daemonWithoutCopy(says: { copy: string | undefined; isAway?: boolean }) {
+    function daemonWithoutCopy(says: {
+        copy: string | undefined;
+        isAway?: boolean;
+        lastTry?: () => unknown;
+    }) {
         const call = unfoldedDaemon();
         const serve = call.getMockImplementation() as HostModuleTransport["call"];
         const opened = new Set<string>();
@@ -758,6 +762,8 @@ describe("Pi eviction", () => {
             const isNew = !opened.has(input.sessionId);
             opened.add(input.sessionId);
             if (isQuestion && says.isAway) throw new Error("no answer in time");
+            if (!isQuestion && input.method === "session.status" && says.lastTry)
+                return says.lastTry();
             if (isNew) {
                 const answer = says.copy === undefined ? {} : { harnessUnavailable: says.copy };
                 const told = this as unknown as { onRouteAnswer?: RouteAnswerListener };
@@ -831,19 +837,97 @@ describe("Pi eviction", () => {
         }
     });
 
-    // Pi's own compaction on or off, whether the daemon has a copy of Pi, and whether the user is told. Rejects a notice
-    // where Pi or Eidnara compacts, one ahead of the place where Pi would, and one at each request from there on.
+    /** The status of a session whose last try failed at two models for `causes`. */
+    const tried = (causes: string[], run_alive: unknown = false) => ({
+        history_summarizer: {
+            model_failures: causes.map((cause, at) => ({ model: `anthropic/model-${at}`, cause })),
+            run_alive,
+        },
+    });
+
+    // What the daemon says of the session's last try, and whose the compaction is. Rejects a hook that cancels where each
+    // try is refused, one that leaves it to Pi where a model was only busy or a run is under way, and one that goes on
+    // leaving it to Pi once a model has given a summary.
     it.each([
-        [false, "descriptor_absent", true],
-        [true, "descriptor_absent", false],
-        [false, undefined, false],
-    ] as const)("where Pi's compaction is %p and the daemon's copy is %p, says that nothing compacts: %p", async (enabled, copy, isTold) => {
+        ["was refused at each model", () => tried(["refused", "aws_login"]), "Pi's"],
+        [
+            "was refused at one model and met a busy one",
+            () => tried(["refused", "unavailable"]),
+            "cancelled",
+        ],
+        [
+            "was refused, and the next is under way",
+            () => tried(["refused", "refused"], true),
+            "cancelled",
+        ],
+        [
+            "was refused, and the daemon does not say whether the next is under way",
+            () => tried(["refused"], null),
+            "cancelled",
+        ],
+        ["gave a summary", () => ({ history_summarizer: { run_alive: false } }), "cancelled"],
+        [
+            "is not told",
+            () => {
+                throw new Error("no answer in time");
+            },
+            "cancelled",
+        ],
+    ] as const)("where the last try for a summary %s, a compaction that Pi begins is whose it has to be", async (_, lastTry, whose) => {
+        const says: Parameters<typeof daemonWithoutCopy>[0] = { copy: undefined, lastTry };
+        const { restore } = daemonWithoutCopy(says);
+        const { ui, notices } = recordingUi();
+        try {
+            const h = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                contextWindow: 20_000,
+                settings: {
+                    compaction: { enabled: true, keepRecentTokens: 1, reserveTokens: 16_000 },
+                },
+                ui,
+            });
+            harness = h;
+            const ends = compactionEnds(h);
+            await h.session.prompt(`one ${"x".repeat(400)}`);
+            h.respond([
+                fauxAssistantMessage("two"),
+                fauxAssistantMessage("what Pi says of one and two"),
+            ]);
+            await h.session.prompt(`two ${"x".repeat(20_000)}`);
+            await eventually(() => ends.length > 0);
+            expect(ends[0]).toMatchObject({ reason: "threshold", aborted: whose !== "Pi's" });
+            const made = compactions(h).map(({ summary }) => summary.split("\n")[0]);
+            expect(made).toEqual(whose === "Pi's" ? ["what Pi says of one and two"] : []);
+            // One that the user types goes by what the daemon says then.
+            says.lastTry = whose === "Pi's" ? () => tried([]) : () => tried(["refused"]);
+            await h.session.prompt("three");
+            const typed = notices.length;
+            expect(await compactWith(h, undefined)).toBe(
+                whose === "Pi's" ? "Compaction cancelled" : "compacted",
+            );
+            expect(notices.slice(typed)).toEqual(whose === "Pi's" ? [CANCELLED_NOTICE] : []);
+        } finally {
+            restore();
+        }
+    });
+
+    // Pi's own compaction on or off, whether the daemon has a copy of Pi, why the last try failed, and whether the user is
+    // told. Rejects a notice where Pi or Eidnara compacts, one ahead of the place where Pi would, and one at each request
+    // from there on.
+    it.each([
+        [false, "descriptor_absent", "unavailable", true],
+        [true, "descriptor_absent", "unavailable", false],
+        [false, undefined, "unavailable", false],
+        [false, undefined, "refused", true],
+        [true, undefined, "refused", false],
+    ] as const)("where Pi's compaction is %p, the daemon's copy %p and the last try %s, says that nothing compacts: %p", async (enabled, copy, cause, isTold) => {
         const agentDir = process.env.PI_CODING_AGENT_DIR;
         process.env.PI_CODING_AGENT_DIR = join(root, "agent");
         const compaction = { enabled, keepRecentTokens: 1, reserveTokens: 16_000 };
         mkdirSync(join(root, "agent"));
         writeFileSync(join(root, "agent", "settings.json"), JSON.stringify({ compaction }));
-        const { restore } = daemonWithoutCopy({ copy });
+        const { restore } = daemonWithoutCopy({ copy, lastTry: () => tried([cause]) });
         const { ui, notices } = recordingUi();
         try {
             const h = await createTestAgentSession({

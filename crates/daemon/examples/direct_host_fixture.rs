@@ -355,6 +355,9 @@ mod unix {
     /// so, and each model call of Pi's is refused.
     const NO_PI_COPY_ENV: &str = "EIDNARA_FIXTURE_NO_PI_COPY";
 
+    /// Set to `1`, each call for a summary ends as one of a model that the credential has no access to.
+    const SUMMARIES_REFUSED_ENV: &str = "EIDNARA_FIXTURE_SUMMARIES_REFUSED";
+
     fn missing_copy(harness: Harness) -> Option<&'static str> {
         let is_missing = std::env::var_os(NO_PI_COPY_ENV).is_some_and(|set| set == "1");
         (is_missing && harness == Harness::Pi).then_some("descriptor_absent")
@@ -437,6 +440,17 @@ mod unix {
             cancel: CancellationToken,
         ) -> BackendFuture {
             self.counters.started.fetch_add(1, Ordering::SeqCst);
+            let is_refused = std::env::var_os(SUMMARIES_REFUSED_ENV).is_some_and(|set| set == "1");
+            if is_refused && presented_records(&request.prompt).is_some() {
+                self.counters.failed.fetch_add(1, Ordering::SeqCst);
+                let refused = BackendTerminal::Failed(BackendError {
+                    class: ErrorClass::AuthRequired,
+                    message: "fixture: no access to the model".to_owned(),
+                    retry_after_secs: None,
+                    provider_code: None,
+                });
+                return Box::pin(std::future::ready(refused));
+            }
             let behavior = if self.outage.load(Ordering::SeqCst) {
                 NextBehavior::Failure
             } else {

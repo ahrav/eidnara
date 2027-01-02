@@ -328,8 +328,11 @@ sessions, and a long session keeps working inside its context window where the h
   as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
   summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
   memories stay. On a no, without an answer in two minutes, or without an interface, it is cancelled.
-  While the daemon can make no summary for a Pi session, since it has no copy of Pi or no key for the summarizer's first
-  model, each compaction is Pi's own: the one that Pi begins by itself, and `/compact`, which uses your instructions.
+  While the daemon can make no summary for a Pi session, each compaction is Pi's own: the one that Pi begins by itself,
+  and `/compact`, which uses your instructions. That is so where the daemon has no copy of Pi, where it has no key for
+  the summarizer's first model, and where the last try failed at each model for a cause that waits for you, such as a
+  refused key, no access to the model, a sign-in that has ended or a wrong name. Eidnara tries on with your next messages,
+  and once a model gives a summary, compaction is Eidnara's again. One model that was only busy leaves it with Eidnara.
   Where Eidnara had summarized the session before, Pi goes on from its latest summary. Eidnara's own summaries are
   deleted with the next request then, and a search finds nothing in them any more. Your memories stay. With Auto-compact
   off in Pi's settings nothing compacts such a session by itself. A notice says so once, where Pi would have: type

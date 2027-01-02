@@ -789,6 +789,33 @@ async fn a_to_do_list_stays_behind_a_compaction_of_pi_s_own() {
     }
 }
 
+/// Pi can compact a session while a wrapup of the same messages runs: both make a summary of them then. The next request
+/// carries Pi's alone, and the daemon's are gone from the store.
+#[tokio::test(flavor = "current_thread")]
+async fn what_a_wrapup_folds_beside_a_compaction_of_pi_s_own_is_never_served_with_it() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, _bound) = pi_handler(&producer, default_test_config()).await;
+    // Too few to begin a summary by themselves.
+    let rows = pi_rows(&alternating_transcript()[..16]);
+    let before = serve(&handler, &rows, 1_000, 200_000).await;
+    assert_eq!(before["history_summarizer"]["fired"], false, "{before}");
+
+    let request = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 2 });
+    let body = tool_body(handler.dispatch_value(test_route(7), request).await);
+    assert_eq!(body["ok"], true, "{body}");
+    assert!(!store.load_history_segments("ses").unwrap().is_empty());
+
+    let compaction = json!({ "id": "eidnara:c0ffee00", "message": {
+        "role": "compactionSummary", "summary": "what Pi says", "tokensBefore": 10, "timestamp": 1
+    } });
+    let kept = [&[compaction], &rows[rows.len() - 2..]].concat();
+    let served = serve(&handler, &kept, 1_000, 200_000).await;
+    let shown = served["native_messages"].to_string();
+    assert!(shown.contains("what Pi says"), "{shown}");
+    assert!(!shown.contains("autonomous summary"), "{shown}");
+    assert!(store.load_history_segments("ses").unwrap().is_empty());
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn the_same_pi_windows_differ_by_binding_alone() {
     let closed_roles = every_closed_role_rows();

@@ -1080,14 +1080,29 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    // Rejects silence of a session that gets no summary any more, a word at each request, and a compaction handed to Pi.
-    it("tells a session once that its summaries keep failing, and goes on to fold it", async () => {
+    const LEFT_TO_PI_NOTICE =
+        "Eidnara got no summary of this session in its last eight tries. It tries again by itself. Until one succeeds Pi compacts by itself unless you turned that off in its own settings. /eidnara-status says why the last try failed and what helps.";
+
+    // Rejects silence of a session that gets no summary any more, a word at each request, a compaction handed to Pi where
+    // the next try can pass, and the word that the conversation grows up to the model's limit where Pi compacts ahead of it.
+    it.each([
+        ["unavailable", KEEPS_FAILING_NOTICE, LEFT_TO_PI_NOTICE],
+        ["refused", LEFT_TO_PI_NOTICE, KEEPS_FAILING_NOTICE],
+    ])("tells a session once that its summaries keep failing, and who compacts it where the cause is %s", async (cause, expected, other) => {
         writeUserConfig(CHAIN);
         let rests = false;
         const { call } = daemon((body) => ({
             ...keepWindow(body),
             history_summarizer: { fired: false, keeps_failing: rests },
         }));
+        const serve = call.getMockImplementation() as HostModuleTransport["call"];
+        let asked = 0;
+        call.mockImplementation(async function (this: HostModuleTransport, input) {
+            if (input.method !== "session.status") return serve.call(this, input);
+            asked += 1;
+            const model_failures = [{ model: "anthropic/claude", cause }];
+            return { history_summarizer: { model_failures, run_alive: false } };
+        });
         const notices: string[] = [];
         try {
             harness = await createTestAgentSession({
@@ -1097,10 +1112,14 @@ describe("Pi context handler in compaction-off mode", () => {
                 settings: { compaction: { enabled: true, keepRecentTokens: 1 } },
             });
             const told: number[] = [];
+            const questions: number[] = [];
             for (const isTold of [false, true, true, false, true]) {
                 rests = isTold;
                 await harness.session.prompt("go on");
-                told.push(notices.filter((notice) => notice === KEEPS_FAILING_NOTICE).length);
+                told.push(notices.filter((notice) => notice === expected).length);
+                await __test.settleMemoryCapture();
+                questions.push(asked);
+                asked = 0;
                 // Another extension can cancel the switch behind this one, and the session goes on.
                 await harness.session.extensionRunner?.emit({
                     type: "session_before_switch",
@@ -1108,7 +1127,12 @@ describe("Pi context handler in compaction-off mode", () => {
                 });
             }
             expect(told).toEqual([0, 1, 1, 1, 1]);
-            await expect(harness.session.compact()).rejects.toThrow("Compaction cancelled");
+            expect(notices).not.toContain(other);
+            // One question more than in each other turn, where the notice is still to come.
+            const [others = 0] = questions;
+            expect(questions).toEqual([others, others + 1, others, others, others]);
+            if (cause === "unavailable")
+                await expect(harness.session.compact()).rejects.toThrow("Compaction cancelled");
         } finally {
             call.mockRestore();
         }

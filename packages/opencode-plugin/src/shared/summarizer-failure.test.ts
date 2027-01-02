@@ -11,6 +11,7 @@ import {
 } from "./moved-address";
 import { RUNNERS } from "./runner-notice";
 import {
+    isChainRefused,
     parseFailedRuns,
     RUNS,
     refusedModelNotices,
@@ -26,6 +27,39 @@ const failed = (...failures: [model: string, cause: string][]) => ({
 });
 const text = (host: SummarizerHost, ...failures: [model: string, cause: string][]) =>
     summarizerNotice(failed(...failures), host)?.text;
+
+describe("isChainRefused", () => {
+    // Rejects a cause that the next try can pass taken for one that waits for the user, and one such model that is enough.
+    it("is so only where each model that was asked failed for a cause that waits for the user", () => {
+        const expected = {
+            credential_missing: true,
+            credential_refused: true,
+            aws_login: true,
+            aws_credentials: false,
+            provider_unsupported: true,
+            unavailable: false,
+            refused: true,
+            harness_unavailable: false,
+            too_long: false,
+            unusable_answer: false,
+            unknown: false,
+        };
+        expect(Object.keys(expected).sort()).toEqual([...causes].sort());
+        const isRefused = (...of: string[]) =>
+            isChainRefused({
+                history_summarizer: failed(...of.map((cause): [string, string] => ["a/b", cause])),
+            });
+        for (const [cause, answer] of Object.entries(expected)) {
+            expect([cause, isRefused(cause)]).toEqual([cause, answer]);
+            expect([cause, isRefused("refused", cause)]).toEqual([cause, answer]);
+            expect([cause, isRefused(cause, "refused")]).toEqual([cause, answer]);
+        }
+        expect(isRefused("a cause of a later daemon")).toBe(false);
+        for (const status of [undefined, null, "ok", {}, { history_summarizer: null }])
+            expect(isChainRefused(status)).toBe(false);
+        expect(isRefused()).toBe(false);
+    });
+});
 
 describe("summaryOutage", () => {
     it("tells a refused key and a provider with no answer from every other cause", () => {

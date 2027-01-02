@@ -60,7 +60,11 @@ import {
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { isBehindUpdate, isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
-import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
+import {
+    isInVain,
+    isSummaryRunAlive,
+    SUMMARY_WAIT_NOTICES,
+} from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
@@ -154,6 +158,7 @@ import {
 import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import {
+    isChainRefused,
     KEEPS_FAILING_NOTICE,
     refusedModelNotices,
 } from "@eidnara/opencode/shared/summarizer-failure";
@@ -539,17 +544,23 @@ const COMPACT_UNANSWERED_NOTICE =
 const UNCOMPACTED_NOTICE =
     "Nothing compacts this session: Eidnara can make no summary in it (/eidnara-status says why), and Pi's Auto-compact is off. Type /compact now, while the conversation still fits the model. To have Pi compact by itself, turn Auto-compact on in /settings.";
 
+/** {@link KEEPS_FAILING_NOTICE} where each model waits for the user: Pi's own compaction goes ahead there. */
+const LEFT_TO_PI_NOTICE =
+    "Eidnara got no summary of this session in its last eight tries. It tries again by itself. Until one succeeds Pi compacts by itself unless you turned that off in its own settings. /eidnara-status says why the last try failed and what helps.";
+
 /** The room for an answer that Pi leaves free where no setting says otherwise: it compacts from there on. */
 const PI_RESERVED_TOKENS = 16_384;
 
 /** Whether the session has come to where Pi compacts by itself and its user has turned that off. */
 function isLeftByPi(ctx: ExtensionContext): boolean {
-    const { tokens, contextWindow } = ctx.getContextUsage?.() ?? {};
-    if (!tokens || !contextWindow) return false;
     const { compaction } = piSettings(process.env, process.env.PI_CODING_AGENT_DIR);
     const { enabled, reserveTokens } = Object(compaction);
+    // Ahead of the count, for which Pi goes through the whole session.
+    if (enabled !== false) return false;
+    const { tokens, contextWindow } = ctx.getContextUsage?.() ?? {};
+    if (!tokens || !contextWindow) return false;
     const reserved = typeof reserveTokens === "number" ? reserveTokens : PI_RESERVED_TOKENS;
-    return enabled === false && tokens > contextWindow - reserved;
+    return tokens > contextWindow - reserved;
 }
 
 /** How an answer ends by itself, and the one end that is the user's own. */
@@ -1640,6 +1651,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
             const isUnwritten = declined?.refusedFor === "unwritten";
+            const isStopped = isLeftByPi(ctx);
+            // Only what is still to be told is worth the question.
+            const asksWhy =
+                (keepsFailing && !keepsFailingNoticed.has(sessionId)) ||
+                (isStopped && !isUnfolded && !uncompactedNoticed.has(sessionId));
+            const isRefused =
+                outcome?.kind === "applied" && asksWhy && (await lastTry(ctx, sessionId)).isRefused;
             // Behind a return that was told, the next outage is told anew.
             for (const [isDue, noticed, notice, told] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
@@ -1652,8 +1670,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
-                [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
-                [isUnfolded && isLeftByPi(ctx), uncompactedNoticed, UNCOMPACTED_NOTICE],
+                [
+                    keepsFailing,
+                    keepsFailingNoticed,
+                    isRefused ? LEFT_TO_PI_NOTICE : KEEPS_FAILING_NOTICE,
+                ],
+                [isStopped && (isUnfolded || isRefused), uncompactedNoticed, UNCOMPACTED_NOTICE],
             ] as const) {
                 if (!isDue || noticed?.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
@@ -3014,6 +3036,35 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return isUnfolded;
     }
 
+    /**
+     * What the daemon says of the session's last try for a summary: whether each model failed for a cause that waits for
+     * the user, and whether a run that can still bring one is under way. Without an answer it is neither.
+     */
+    async function lastTry(ctx: ExtensionContext, sessionId: string) {
+        try {
+            const status = await callDaemonSession(
+                daemonSessionDeps,
+                { cwd: ctx.cwd },
+                "session.status",
+                { method: "session.status", session_id: sessionId },
+                FLUSH_STATUS_TIMEOUT_MS,
+            );
+            return {
+                isRefused: isChainRefused(status),
+                isOver: isSummaryRunAlive(status) === false,
+            };
+        } catch (error) {
+            warnFailed(sessionId, "the last try for a summary not asked for:", error);
+            return { isRefused: false, isOver: false };
+        }
+    }
+
+    /** Whether no summary of the session is to come before the user has done something, and none is being made. */
+    async function isRefusedNow(ctx: ExtensionContext, sessionId = ""): Promise<boolean> {
+        const { isRefused, isOver } = await lastTry(ctx, sessionId);
+        return isRefused && isOver;
+    }
+
     pi.on("session_before_compact", async (event, ctx) => {
         await checkpointAndDrainMemory(ctx);
         const sessionId = sessionIdFromContext(ctx);
@@ -3052,7 +3103,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     : undefined,
         });
         // Nobody but Pi can make room in such a session. Where Eidnara had folded it before, Pi goes on from its latest summary.
-        if (answer && "cancel" in answer && !ownEviction && (await foldsNothingNow(ctx))) {
+        if (
+            answer &&
+            "cancel" in answer &&
+            !ownEviction &&
+            ((await foldsNothingNow(ctx)) || (await isRefusedNow(ctx, sessionId)))
+        ) {
             info(
                 "session_before_compact: native Pi compaction proceeds while the daemon can make no summary",
             );

@@ -19,6 +19,7 @@ import {
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import { personLine } from "@eidnara/opencode/shared/named-person";
+import { isChainRefused } from "@eidnara/opencode/shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -181,7 +182,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         editsAloneText(deps.foldAuthority, "Pi", daemonStatus?.summary) ??
                             `**Compaction:** disabled (${deps.compactionOff}). Pi's own compaction, if it is on, owns the context window.`,
                     );
-                } else if (deps.foldsNothing?.()) lines.push("", `**Compaction:** ${PI_COMPACTS}`);
+                } else if (deps.foldsNothing?.() || isChainRefused(daemonStatus))
+                    lines.push("", `**Compaction:** ${PI_COMPACTS}`);
                 if (daemonStatus) {
                     const value = daemonStatus as Record<string, unknown>;
                     const unserved = deps.unservedAddresses?.();

@@ -50,6 +50,7 @@ import {
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
 import {
+    isChainRefused,
     type RefusedModels,
     refusedModelNotices,
     type SummarizerNotice,
@@ -727,7 +728,7 @@ export function buildPiStatusDetail(
         personLine: personLine(person) + changed,
         pendingOpsCount,
         history_summarizerRunning,
-        foldsNothing: deps.foldsNothing?.(),
+        foldsNothing: deps.foldsNothing?.() || isChainRefused(daemonStatus),
         ...(notice === undefined ? {} : { summarizerNotice: notice }),
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
         ...(refusedModels ? { refusedModels } : {}),

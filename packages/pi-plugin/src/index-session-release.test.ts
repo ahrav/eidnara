@@ -1548,8 +1548,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             const first = await open("first-behind-it");
             await handler("session_before_compact")({ reason: "manual" }, first);
             await __test.settleMemoryCapture();
-            // The session's own messages are still handed in. Ahead of its cancel the hook asks whether a summary can come.
-            expect(methods).toEqual(["memory.capture", "session.status"]);
+            // The session's own messages are still handed in. Ahead of its cancel the hook asks whether a summary can come,
+            // of the daemon and of the session's last try.
+            expect(methods).toEqual(["memory.capture", "session.status", "session.status"]);
             expect(drains()).toBe(0);
         });
     });

@@ -921,14 +921,18 @@ describe("Pi /eidnara-status", () => {
             "A long session is still summarized by the summarizer model where summaries are on, and what you type is still kept with its history.";
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const status = { ...DAEMON_STATUS, capture: "off", summary };
-        const module = fakeModuleClient(() => ({ result: status }));
-        for (const [isUnfolded, compactionOff, isSummarized] of [
-            [undefined, undefined, true],
-            [false, undefined, true],
-            [true, undefined, false],
+        for (const [isUnfolded, compactionOff, isSummarized, cause] of [
+            [undefined, undefined, true, undefined],
+            [false, undefined, true, undefined],
+            [true, undefined, false, undefined],
+            [false, undefined, false, "refused"],
+            [false, undefined, true, "unavailable"],
             // Pi shows no dialog then, and the text answers in its place.
-            [false, "the configuration is refused", false],
+            [false, "the configuration is refused", false, undefined],
         ] as const) {
+            const model_failures = cause && [{ model: "anthropic/claude", cause }];
+            const history_summarizer = { consecutive_publish_failures: 0, model_failures };
+            const module = fakeModuleClient(() => ({ result: { ...status, history_summarizer } }));
             const { pi, run } = harness();
             const foldsNothing = isUnfolded === undefined ? undefined : () => isUnfolded;
             registerCtxStatusCommand(pi, {
@@ -949,7 +953,7 @@ describe("Pi /eidnara-status", () => {
                 expect(text).toContain(isSummarized ? `${off} ${still}` : off);
                 expect(text.includes(still)).toBe(isSummarized);
                 // Nobody has to ask why a compaction went ahead, and no status says so where Eidnara summarizes.
-                expect(text.includes(PI_COMPACTS)).toBe(isUnfolded === true);
+                expect(text.includes(PI_COMPACTS)).toBe(isUnfolded === true || cause === "refused");
             }
         }
     });

@@ -337,11 +337,21 @@ const wordsOf = (cause: string) => own(WORDS, cause) ?? UNKNOWN_CAUSE;
  * tell the user what to do, and not that Eidnara tries again by itself. Of a cause that nobody knows nothing is said.
  */
 export function waitsForUser(status: unknown): boolean {
-    const { model_failures } = Object(Object(status).history_summarizer);
-    return parseFailures(model_failures).some(({ cause }) => {
-        const words = wordsOf(cause);
-        return words !== UNKNOWN_CAUSE && !words.step("Pi", "").includes(TRIES_AGAIN);
-    });
+    return failuresOf(status).some(isForUser);
+}
+
+/** Whether each model that the last run asked failed so: no try gives a summary until the user has done something. */
+export function isChainRefused(status: unknown): boolean {
+    const failures = failuresOf(status);
+    return failures.length > 0 && failures.every(isForUser);
+}
+
+const failuresOf = (status: unknown) =>
+    parseFailures(Object(Object(status).history_summarizer).model_failures);
+
+function isForUser({ cause }: Failure): boolean {
+    const words = wordsOf(cause);
+    return words !== UNKNOWN_CAUSE && !words.step("Pi", "").includes(TRIES_AGAIN);
 }
 
 /** A model's name for a sentence that holds it between backticks. */
