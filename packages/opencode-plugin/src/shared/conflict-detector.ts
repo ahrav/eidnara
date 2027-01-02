@@ -349,7 +349,7 @@ function readOpenCodeConfigLayers(directory: string): OpenCodeConfig[] {
 }
 
 /** The host rejects malformed `OPENCODE_CONFIG_CONTENT`, so it contributes nothing. */
-function readInlineConfig(): OpenCodeConfig | null {
+export function readInlineConfig(): OpenCodeConfig | null {
     const inline = process.env.OPENCODE_CONFIG_CONTENT;
     if (!inline) return null;
     try {

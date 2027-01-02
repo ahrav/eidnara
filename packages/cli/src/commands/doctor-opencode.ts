@@ -68,7 +68,11 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
-import { openCodePluginLists, takenEntries } from "../lib/opencode-plugin-lists";
+import {
+    openCodePluginLists,
+    projectFileOfPlugin,
+    takenEntries,
+} from "../lib/opencode-plugin-lists";
 import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
 import { getEidnaraLogPath, userConfigFiles, userConfigPaths } from "../lib/paths";
 import {
@@ -823,7 +827,7 @@ export async function runDoctor(
         if (options.force && !isHeld) {
             const repair = blocked ? nativeEnablementOnly(conflictResult) : conflictResult;
             try {
-                const actions = fixConflicts(cwd, repair);
+                const actions = fixConflicts(cwd, repair, projectFileOfPlugin(cwd));
                 for (const action of actions) {
                     pass(`Fixed: ${action}`);
                     fixed++;

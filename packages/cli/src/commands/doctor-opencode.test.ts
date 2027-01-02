@@ -2480,6 +2480,28 @@ async function toldBy(
 }
 
 describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
+    it("the_doctor_repairs_the_projects_file_that_alone_names_the_plugin", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const built = layPlugin(join(process.env.HOME as string, "built"));
+        const project = join(cwd, "opencode.json");
+        writeJsonc(join(configDir, "tui.jsonc"), { plugin: [built] });
+        const users = { compaction: { auto: true, prune: true } };
+        writeJsonc(opencodeConfigPath, users);
+        writeJsonc(project, { plugin: [built] });
+        expect((await toldBy(cwd, true)).code).toBe(0);
+        expect(JSON.parse(readFileSync(opencodeConfigPath, "utf-8"))).toEqual(users);
+        expect(JSON.parse(readFileSync(project, "utf-8"))).toEqual({
+            plugin: [built],
+            compaction: { auto: false, prune: false },
+        });
+        writeJsonc(opencodeConfigPath, { ...users, plugin: [built] });
+        writeJsonc(project, { plugin: [built] });
+        expect((await toldBy(cwd, true)).code).toBe(0);
+        expect(JSON.parse(readFileSync(opencodeConfigPath, "utf-8")).compaction.auto).toBe(false);
+        expect(JSON.parse(readFileSync(project, "utf-8")).compaction).toBeUndefined();
+    });
+
     // Rejects a repair behind which nobody folds: beside an entry without its module, in any file that OpenCode reads, and
     // beside one of which nothing shows that it loads. An entry that loads goes for the others.
     it("the_doctor_turns_native_compaction_off_only_beside_an_entry_that_loads", async () => {

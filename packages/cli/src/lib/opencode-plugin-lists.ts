@@ -135,3 +135,18 @@ export function takenEntries(lists: readonly PluginList[], kind: PluginKind) {
         list.kind === kind && list.fault === undefined ? list.entries : [],
     );
 }
+
+/**
+ * The file of the project in `cwd` that holds the last entry by which OpenCode loads Eidnara, where none that loads it
+ * stands in a file for every project. OpenCode's compaction is turned off there, since in the user's file the word would
+ * hold in the other projects too, where nobody folds then. An entry above `cwd` has no say: setup adds the user's own
+ * beside it, and doctor turns nothing off by it.
+ */
+export function projectFileOfPlugin(cwd: string): string | undefined {
+    const holding = openCodePluginLists(cwd).filter(
+        (list) =>
+            list.project !== "above" &&
+            takenEntries([list], "server").some(({ state }) => state === "loads"),
+    );
+    return holding.every(({ project }) => project === "here") ? holding.at(-1)?.source : undefined;
+}

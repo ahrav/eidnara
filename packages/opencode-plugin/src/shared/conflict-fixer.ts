@@ -1,4 +1,6 @@
 import { realpathSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { writeFileAtomicSync } from "./atomic-file";
 import {
@@ -10,6 +12,8 @@ import {
     OMO_CONFLICTING_HOOKS,
     omoConfigCandidatePaths,
     openCodeConfigLayerPaths,
+    projectOpenCodeConfigPaths,
+    readInlineConfig,
 } from "./conflict-detector";
 import {
     appendJsoncArrayValues,
@@ -71,6 +75,31 @@ function readOpenCodeLayers(directory: string): JsonConfigDocument[] {
     return layers;
 }
 
+/**
+ * For the dialog, which runs inside the plugin: the last file of the project in `directory` whose entry leads to the
+ * package of this module, where no file for every project has such an entry. The command line asks OpenCode's rules for
+ * an entry instead, since it stands in no entry itself.
+ */
+export function projectFileOfPlugin(directory: string): string | undefined {
+    const module = realpathSync(fileURLToPath(import.meta.url));
+    const isOurs = (entry: unknown, file: string) => {
+        const name = extractPluginName(entry);
+        if (!name) return false;
+        try {
+            const path = name.startsWith("file://") ? fileURLToPath(name) : name;
+            return module.startsWith(realpathSync(resolve(dirname(file), path)) + sep);
+        } catch {
+            return false;
+        }
+    };
+    const inline = { path: join(directory, "OPENCODE_CONFIG_CONTENT"), config: readInlineConfig() };
+    const holding = [...readOpenCodeLayers(directory), inline].flatMap(({ path, config }) =>
+        Array.isArray(config?.plugin) && config.plugin.some((it) => isOurs(it, path)) ? [path] : [],
+    );
+    const ofProject: readonly string[] = projectOpenCodeConfigPaths(directory);
+    return holding.every((path) => ofProject.includes(path)) ? holding.at(-1) : undefined;
+}
+
 export function collectOmoConfigPaths(directory: string): string[] {
     return omoConfigCandidatePaths(directory).map((candidate) => candidate.path);
 }
@@ -85,22 +114,32 @@ const HOST_COMPACTION_DEFAULTS: Record<CompactionKey, boolean> = { auto: true, p
  * it and the host default differs from `value`. Returns `null` when the winning layer already
  * holds `value` or when a read-only winning layer takes precedence over editable layers. A
  * repair target requires an editable layer.
+ * With `projectFile`, which alone names Eidnara, compaction is turned off there and not in the user's file, whose word
+ * the other projects go by. A later file of the same project is repaired where it stands, and one ahead of the project's,
+ * such as that of `OPENCODE_CONFIG_DIR`, is left and the conflict with it.
  */
 function compactionRepairTarget(
     layers: JsonConfigDocument[],
     key: CompactionKey,
     value: boolean,
+    ofProject: readonly string[],
+    projectFile?: string,
 ): JsonConfigDocument | null {
+    const near = value ? undefined : layers.find(({ path }) => path === projectFile);
     for (let index = layers.length - 1; index >= 0; index -= 1) {
         const layer = layers[index];
         if (!layer) continue;
         const compaction = layer.config.compaction;
         if (isRecord(compaction) && typeof compaction[key] === "boolean") {
-            return compaction[key] === value || !layer.editable ? null : layer;
+            if (compaction[key] === value) return null;
+            const isAbove = near !== undefined && index > layers.indexOf(near);
+            if (isAbove && !ofProject.includes(layer.path)) return null;
+            const target = isAbove ? layer : (near ?? layer);
+            return target.editable ? target : null;
         }
     }
     if (HOST_COMPACTION_DEFAULTS[key] === value) return null;
-    return layers.filter((layer) => layer.editable).at(-1) ?? null;
+    return (near ? [near] : layers).filter((layer) => layer.editable).at(-1) ?? null;
 }
 
 /**
@@ -110,8 +149,10 @@ function compactionRepairTarget(
 export function fixConflicts(
     directory: string,
     repair: Pick<ConflictResult, "conflicts" | "compactionPatch">,
+    projectFile?: string,
 ): string[] {
     const { conflicts, compactionPatch } = repair;
+    const ofProject = projectOpenCodeConfigPaths(directory);
     const actions: string[] = [];
     const updatedCompactionKeys = new Map<CompactionKey, boolean>();
     let removedDcpPlugin = false;
@@ -129,7 +170,7 @@ export function fixConflicts(
 
         for (const key of patchKeys) {
             const value = compactionPatch[key] as boolean;
-            const target = compactionRepairTarget(layers, key, value);
+            const target = compactionRepairTarget(layers, key, value, ofProject, projectFile);
             if (!target) continue;
             const text = pending.get(target.target) ?? target.text;
             // A missing or non-object `compaction` is replaced by a block of this key alone: the other can be another file's.

@@ -1888,7 +1888,8 @@ you set the value you want in the file that supplied it. Eidnara's setup, `eidna
 conflict dialog made these changes:
 
 - OpenCode: `compaction.auto` set to `false` while Eidnara compaction was on, and `compaction.prune` with it: by setup,
-  unless you declined its repair, and by `eidnara doctor --force` and the conflict dialog only where it was `true`;
+  unless you declined its repair, and by `eidnara doctor --force` and the conflict dialog only where it was `true`
+  (where only a project's file names Eidnara, both go into that file);
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.

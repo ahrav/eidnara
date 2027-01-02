@@ -45,7 +45,8 @@ writes:
   in your own directory too, such as one that lists `@tarquinen/opencode-dcp`.
   That dialog opens by itself, and only the typed word `yes` is an answer to it.
   When Eidnara compaction is on (the default), setup also turns off OpenCode's
-  native `compaction.auto` and `compaction.prune`. When
+  native `compaction.auto` and `compaction.prune`. Where only a project's file
+  names Eidnara, both go into that file. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an

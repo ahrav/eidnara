@@ -68,7 +68,12 @@ import {
     getOpenCodeVersion,
     OPENCODE_MODELS_PROBE_TIMEOUT_MS,
 } from "../lib/opencode-helpers";
-import { isPluginEntry, openCodePluginLists, takenEntries } from "../lib/opencode-plugin-lists";
+import {
+    isPluginEntry,
+    openCodePluginLists,
+    projectFileOfPlugin,
+    takenEntries,
+} from "../lib/opencode-plugin-lists";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
@@ -213,6 +218,16 @@ export function addPluginToOpenCodeConfig(
     }
 
     return changed ? writeOverRead(configPath, before, text) : undefined;
+}
+
+/** Writes the keys alone into a project's file, whose entries setup leaves as they are. */
+function writeCompaction(file: string, compaction: CompactionPatch): FileWrite | undefined {
+    const { text, value } = readJsoncTextForUpdate(file);
+    let next = text ?? "{}";
+    if (!isRecord(value.compaction)) next = setJsoncValue(next, ["compaction"], {});
+    for (const [key, it] of Object.entries(compaction))
+        next = setJsoncValue(next, ["compaction", key], it);
+    return next === text ? undefined : writeOverRead(file, text, next);
 }
 
 export function addPluginToTuiConfig(
@@ -885,10 +900,13 @@ export async function runSetup(
         }
     }
     const hostCompaction = keepNativeCompaction ? {} : compactionTarget;
+    const projectFile =
+        hostCompaction.auto === false ? projectFileOfPlugin(process.cwd()) : undefined;
+    const written = { ...paths, opencodeConfig: projectFile ?? paths.opencodeConfig };
 
     if (dryRun) {
         log.message(
-            `[dry-run] would add the plugin to ${paths.opencodeConfig}; ${describeCompactionWrite(hostCompaction)}`,
+            `[dry-run] would add the plugin to ${paths.opencodeConfig}; ${describeCompactionWrite(hostCompaction)}${projectFile ? ` in ${projectFile}` : ""}`,
         );
         log.message(
             `[dry-run] would write Eidnara config to ${paths.eidnaraConfig} (${describeFoldAuthority(authority)})`,
@@ -961,17 +979,21 @@ export async function runSetup(
                         paths.opencodeConfig,
                         paths.opencodeConfigFormat,
                         removeDcp,
-                        hostCompaction,
+                        projectFile ? {} : hostCompaction,
                         isRegisteredElsewhere("server", paths.opencodeConfig),
                     ),
                 );
                 log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
+                if (projectFile) {
+                    files.record(writeCompaction(projectFile, hostCompaction));
+                    log.success(`OpenCode config is in place: ${projectFile}`);
+                }
                 if (removeDcp) log.success("Removed opencode-dcp from plugin list");
                 log.info(describeCompactionWrite(hostCompaction));
 
                 if (conflictFix) {
                     const fix = conflictFix;
-                    const actions = files.run(() => fixConflicts(process.cwd(), fix));
+                    const actions = files.run(() => fixConflicts(process.cwd(), fix, projectFile));
                     if (actions.length > 0) {
                         for (const action of actions) log.success(action);
                     } else {
@@ -1046,7 +1068,7 @@ export async function runSetup(
                     rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
                 );
             }
-            reportReadBack(paths, proposal, hostCompaction, log);
+            reportReadBack(written, proposal, hostCompaction, log);
             io.outro(
                 rolledBack
                     ? "Setup stopped: rolled back OpenCode changes."
@@ -1071,7 +1093,7 @@ export async function runSetup(
         ) {
             repairIncomplete = true;
         }
-        if (reportReadBack(paths, proposal, hostCompaction, log)) {
+        if (reportReadBack(written, proposal, hostCompaction, log)) {
             log.info("Written, restart required: OpenCode reads these files at startup.");
         } else {
             repairIncomplete = true;

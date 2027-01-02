@@ -1907,6 +1907,65 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             }
     }, 60_000);
 
+    it("setup_writes_the_false_into_the_projects_file_that_alone_names_the_plugin", async () => {
+        const project = join(process.cwd(), "opencode.json");
+        const folder = join(process.cwd(), ".opencode", "opencode.json");
+        const named = join(root, "named", "opencode.json");
+        mkdirSync(dirname(folder));
+        mkdirSync(dirname(named));
+        const built = layPlugin(join(root, "built"));
+        const run = async (files: Record<string, object | string>, model = true) => {
+            for (const file of [opencodeConfig, project, folder, named]) {
+                const value = files[file];
+                if (value === undefined) rmSync(file, { force: true });
+                else writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+            }
+            if (files[named]) process.env.OPENCODE_CONFIG_DIR = dirname(named);
+            const prompts = new ScriptedPrompts(
+                [false, false, true],
+                model ? ["model", MODEL] : ["remove"],
+            );
+            const code = await runSetup(false, { io: prompts });
+            delete process.env.OPENCODE_CONFIG_DIR;
+            rmSync(eidnaraConfig);
+            const settings = Object.keys(files).map((file) => readJson(file).compaction);
+            return { code, settings, said: prompts.transcript() };
+        };
+        const plugin = [built];
+        const off = { auto: false, prune: false };
+        const on = { auto: true, prune: true };
+
+        const alone = await run({ [opencodeConfig]: { compaction: on }, [project]: { plugin } });
+        expect(alone).toMatchObject({ code: 0, settings: [on, off] });
+        expect(alone.said).toContain(`success:OpenCode config is in place: ${project}`);
+        expect(alone.said).toContain(`${project} → compaction.auto=false`);
+        expect(
+            await run({ [opencodeConfig]: {}, [project]: { plugin }, [folder]: { plugin } }),
+        ).toMatchObject({ code: 0, settings: [undefined, undefined, off] });
+        expect(await run({ [opencodeConfig]: { plugin }, [project]: { plugin } })).toMatchObject({
+            code: 0,
+            settings: [off, undefined],
+        });
+        expect(await run({ [opencodeConfig]: {}, [project]: {} })).toMatchObject({
+            code: 0,
+            settings: [off, undefined],
+        });
+        const text = `{\n  "plugin": ["${built}", "@eidnara/opencode"], "compaction": {"auto": true /* kept */}\n}\n`;
+        expect((await run({ [opencodeConfig]: {}, [project]: text })).code).toBe(0);
+        const after = readFileSync(project, "utf8");
+        expect(after).toContain(text.split(', "compaction')[0]);
+        expect(after).toContain("/* kept */");
+        const native = await run({ [opencodeConfig]: {}, [project]: { plugin } }, false);
+        expect(native).toMatchObject({ code: 0, settings: [{ auto: true }, undefined] });
+        const above = await run({
+            [opencodeConfig]: {},
+            [project]: { plugin },
+            [named]: { compaction: { auto: true } },
+        });
+        expect(above).toMatchObject({ code: 1, settings: [undefined, off, { auto: true }] });
+        expect(above.said).toContain("OpenCode auto-compaction is enabled");
+    });
+
     // Rejects a setup after which nobody folds: beside an entry without its module, here or in the project, and behind an
     // entry of its own that is not built.
     it("setup_leaves_native_compaction_on_where_no_entry_is_shown_to_load", async () => {
@@ -1924,8 +1983,9 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             const code = await runSetup(false, { io: prompts });
             rmSync(eidnaraConfig);
             const { compaction, plugin } = readJson(opencodeConfig);
+            const ofThis = readJson(project).compaction ?? compaction;
             const isTold = prompts.messages.some((line) => line.startsWith("warn:Nothing shows "));
-            return { code, auto: compaction?.auto, plugin: plugin as unknown, isTold };
+            return { code, auto: ofThis?.auto, plugin: plugin as unknown, isTold };
         };
 
         expect(await run([bare])).toEqual({ code: 1, auto: true, plugin: [bare], isTold: true });

@@ -16,9 +16,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseJsonc } from "comment-json";
 import { type ConflictResult, detectConflicts } from "./conflict-detector";
-import { fixConflicts } from "./conflict-fixer";
+import { fixConflicts, projectFileOfPlugin } from "./conflict-fixer";
 import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 
 const noOmoConflicts = {
@@ -93,6 +94,65 @@ describe("fixConflicts", () => {
             rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         } catch {
             /* */
+        }
+    });
+
+    it("writes_the_false_into_the_projects_file_that_alone_names_the_plugin", () => {
+        const plugin = [pathToFileURL(join(import.meta.dir, "..", "..")).href];
+        const user = join(userConfigDir, "opencode.json");
+        const named = join(root, "named", "opencode.json");
+        const [top, folder] = ["", ".opencode"].map((at) => join(projectDir, at, "opencode.json"));
+        const files = { user, top, folder, named };
+        mkdirSync(join(projectDir, ".opencode"));
+        mkdirSync(join(root, "named"));
+        symlinkSync(fileURLToPath(plugin[0] ?? ""), join(projectDir, ".opencode", "own"));
+        const both = { compactionAuto: true, compactionPrune: true, dcpPlugin: false };
+        const run = (given: Partial<Record<keyof typeof files, object>>) => {
+            for (const [name, file] of Object.entries(files)) {
+                const value = given[name as keyof typeof files];
+                if (value === undefined) rmSync(file as string, { force: true });
+                else writeFileSync(file as string, JSON.stringify(value));
+            }
+            process.env.OPENCODE_CONFIG_DIR = join(root, "named");
+            const repair = eidnaraRepair({ ...both, ...noOmoConflicts });
+            fixConflicts(projectDir, repair, projectFileOfPlugin(projectDir));
+            const written: Record<string, unknown> = {};
+            for (const [name, file] of Object.entries(files))
+                if (given[name as keyof typeof files])
+                    written[name] = JSON.parse(readFileSync(file as string, "utf8")).compaction;
+            return written;
+        };
+        const on = { auto: true, prune: true };
+        const off = { auto: false, prune: false };
+
+        expect(run({ user: { compaction: on }, top: { plugin } })).toEqual({ user: on, top: off });
+        expect(run({ user: {}, top: { plugin, compaction: { auto: true } } })).toEqual({
+            user: undefined,
+            top: { auto: false },
+        });
+        expect(run({ user: { compaction: on }, top: { plugin }, folder: { plugin } })).toEqual({
+            user: on,
+            top: undefined,
+            folder: off,
+        });
+        expect(run({ user: { compaction: on }, top: {}, folder: { plugin: ["./own"] } })).toEqual({
+            user: on,
+            top: undefined,
+            folder: off,
+        });
+        expect(run({ top: { plugin }, folder: { compaction: { auto: true } } })).toEqual({
+            top: undefined,
+            folder: { auto: false },
+        });
+        for (const compaction of [on, off])
+            expect(run({ top: { plugin }, named: { compaction } })).toEqual({
+                top: undefined,
+                named: compaction,
+            });
+        for (const other of [{ user: { compaction: on, plugin } }, { user: { compaction: on } }]) {
+            if (!("plugin" in other.user))
+                process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin });
+            expect(run({ ...other, top: { plugin } })).toEqual({ user: off, top: undefined });
         }
     });
 

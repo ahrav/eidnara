@@ -762,6 +762,28 @@ describe("TUI entry's repair of a conflict", () => {
         }
     }
 
+    test("the_repair_goes_into_the_projects_file_where_that_alone_names_the_plugin", async () => {
+        writeUserConfig(CHAIN);
+        const own = join(configHome, "opencode");
+        mkdirSync(own, { recursive: true });
+        const users = JSON.stringify({ compaction: { auto: true } });
+        writeFileSync(join(own, "opencode.json"), users);
+        const file = join(directory, "opencode.json");
+        const plugin = [join(import.meta.dir, "..", "..")];
+        writeFileSync(file, JSON.stringify({ plugin }));
+        const fake = await startEntry({ nativeAuto: true });
+        try {
+            answerBehind(2_000, () => fake.questions[0]?.onConfirm?.("yes"));
+            expect(readFileSync(join(own, "opencode.json"), "utf8")).toBe(users);
+            expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+                plugin,
+                compaction: { auto: false },
+            });
+        } finally {
+            fake.dispose();
+        }
+    });
+
     // Rejects a dialog that takes Enter for a yes: it opens by itself, and the user can be typing a prompt.
     test("nothing but a typed yes edits a file, and another plugin's least of all", async () => {
         writeUserConfig(CHAIN);

@@ -15,7 +15,7 @@ import {
     type ResolvedCompaction,
     resolveCompactionForBoot,
 } from "../shared/conflict-detector";
-import { fixConflicts } from "../shared/conflict-fixer";
+import { fixConflicts, projectFileOfPlugin } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
@@ -227,7 +227,8 @@ function showConflictDialog(
                 try {
                     const { found, standing } = look();
                     current = loaded?.config.enabled === false ? [] : standing;
-                    if (current.length > 0) actions = fixConflicts(directory, found);
+                    if (current.length > 0)
+                        actions = fixConflicts(directory, found, projectFileOfPlugin(directory));
                 } catch (error) {
                     failure = error instanceof Error ? error.message : String(error);
                 }
