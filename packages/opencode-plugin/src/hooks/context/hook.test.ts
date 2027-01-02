@@ -11766,7 +11766,7 @@ describe("eidnara hook", () => {
             data: [...(transcripts.get(id) ?? [])],
         })) as never;
         const deps = createDeps({ client, rustModeModuleClient: fake.client });
-        const hook = requireHook(createEidnaraHook(deps));
+        let hook = requireHook(createEidnaraHook(deps));
         /** One turn of the session, and under which root its pass went and what was handed in, in the order of the calls. */
         const turn = async (sessionID: string, id: string) => {
             const message = { id, sessionID, role: "user", time: { created: Date.now() } };
@@ -11838,6 +11838,13 @@ describe("eidnara hook", () => {
                 at: [tree.first],
                 offered: [[tree.first, "m-4"]],
             });
+            // OpenCode starts anew, and the session goes on by the checkout with all that it said meanwhile.
+            hook = requireHook(createEidnaraHook(deps));
+            const again = await turn("ses-began-broken-1", "m-again");
+            expect(again.at).toEqual([tree.first]);
+            expect(new Set(again.offered.map(String))).toEqual(
+                new Set([`${tree.first},m-broken-1`, `${tree.first},m-again`]),
+            );
         } finally {
             tree.remove();
         }
