@@ -57,8 +57,8 @@
 //! than `cli` whose memory is off, but to a commit of `mark_stale`, `explicit_reject` and `quarantine` alone
 //! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
-//! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
-//! erase, while the newest committed window of the session holds a transient result that no message answers,
+//! erased since, because a replay would confirm a guess of that text, and a `principal_key` that another commit
+//! spent; and any commit but the user's own mark and an erase, while the newest committed window of the session holds a transient result that no message answers,
 //! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
 //! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
 //! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
@@ -135,6 +135,9 @@ const CAPTURE_ADMISSION_REASON: &str = "memory_capture";
 #[serde(deny_unknown_fields)]
 struct CommitRequest {
     intent: IntentRequest,
+    /// A second key of the commit, which the route's principal spends in every project of the store.
+    #[serde(default)]
+    principal_key: Option<String>,
     #[serde(default)]
     tokens: Vec<TokenRequest>,
     operations: Vec<Operation>,
@@ -543,6 +546,8 @@ pub(crate) fn resolve_classes(
 
 struct CommitPlan {
     intent: CommitIntent,
+    /// The intent under the request's `principal_key`.
+    of_principal: Option<CommitIntent>,
     tokens: Vec<TokenRequest>,
     operations: Vec<Operation>,
     source_kind: String,
@@ -1532,6 +1537,15 @@ fn run(
                 let error = KernelError::AdmissionPolicy;
                 super::archive::refuse_write(envelope, plan.project.digest(), error)?;
             }
+            // Ahead of the tokens, so that a commit that only asks for its receipt is told of this one too. It stands or
+            // falls with the commit, and its insert is the look-up: a spent key refuses it.
+            if let Some(intent) = &plan.of_principal {
+                let recorded = envelope.record_receipt(intent.clone(), "");
+                if recorded == Err(KernelError::Conflict) {
+                    refused = Some(CommitFailure::OperationKeyReused);
+                }
+                recorded?;
+            }
             for token in &plan.tokens {
                 scoped_object_state(envelope, &mut filter, &token.object_id)?;
                 if let TokenCheck::Conflict(conflict) =
@@ -1749,12 +1763,23 @@ impl HandlerCore {
                 "{OPERATION} intent.operation_key must not be blank"
             ));
         };
+        let of_principal = match &parsed.principal_key {
+            None => None,
+            Some(key) => match scope.project.principal_key(RECEIPT_FAMILY, key) {
+                Some(operation_key) if !parsed.preview => Some(CommitIntent {
+                    operation_key,
+                    ..intent.clone()
+                }),
+                _ => return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput)),
+            },
+        };
         let deadline = parsed
             .deadline_ms
             .map_or(DEFAULT_DEADLINE, Duration::from_millis)
             .min(MAX_DEADLINE);
         let plan = CommitPlan {
             intent,
+            of_principal,
             tokens: parsed.tokens,
             operations: parsed.operations,
             source_kind: parsed.source_kind,

@@ -147,7 +147,7 @@ pub(super) fn next((key, revision): &Pair) -> Pair {
 }
 
 /// The kernel's store of the running daemon, to read what a write left there.
-fn store(daemon: &Daemon) -> rusqlite::Connection {
+pub(super) fn store(daemon: &Daemon) -> rusqlite::Connection {
     let only_reads = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
     rusqlite::Connection::open_with_flags(daemon.kernel_file(), only_reads).unwrap()
 }

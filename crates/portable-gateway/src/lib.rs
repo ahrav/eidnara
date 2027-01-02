@@ -441,6 +441,8 @@ pub struct Binding<D: Daemon = Wire> {
     lists_end: bool,
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
+    /// Whether the binding is the tool mode's.
+    is_of_tools: bool,
     project_root: PathBuf,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -861,6 +863,7 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: lists(REACH),
             lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
+            is_of_tools: binds_memory_alone,
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
@@ -1021,7 +1024,9 @@ impl<D: Daemon> Gateway<D> {
     /// retires that record, each by one `kernel.commit` on Bind's own route. A `write` that took effect before in the same
     /// store, under the same workspace identity, principal and `write_id`, answers `written` as it did, and one with other
     /// members, or whose text was
-    /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
+    /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. On a binding of
+    /// [`serve_tools`] the last refusal meets also a `write` that took effect in another project under the same name of the
+    /// workspace, principal and `write_id`. A pair that is not the
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
     /// record that capture wrote, and a
     /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
@@ -1087,10 +1092,12 @@ impl<D: Daemon> Gateway<D> {
         let body = match allowed {
             None => WriteBody::Answered(WriteOutcome::Denied),
             Some((binding, source)) => {
+                let scope = &binding.scope;
                 let writer = write::Writer {
                     source,
                     root: &binding.project_root.to_string_lossy(),
-                    principal: &binding.scope.principal,
+                    workspace: binding.is_of_tools.then_some(&*scope.workspace),
+                    principal: &scope.principal,
                 };
                 let (daemon, clock, met) = (&self.daemon, &self.clock, &self.met);
                 write::write(daemon, &writer, clock, met, request, received).await

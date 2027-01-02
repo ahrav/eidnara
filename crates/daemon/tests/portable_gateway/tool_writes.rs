@@ -28,12 +28,12 @@ fn arguments(write_id: &str, form: &Value) -> Value {
     arguments
 }
 
-fn write_call(id: u64, write_id: &str, form: &Value) -> String {
+pub(super) fn write_call(id: u64, write_id: &str, form: &Value) -> String {
     call(id, "memory_write", &arguments(write_id, form).to_string())
 }
 
 /// The contract's answer in the result of the call `line`, less its request id. The result holds no handle.
-fn answer(server: &mut GatewayProcess, line: &str) -> Value {
+pub(super) fn answer(server: &mut GatewayProcess, line: &str) -> Value {
     let mut result = result(server, line);
     assert!(
         !holds_a_handle(&result.to_string()),
@@ -373,6 +373,7 @@ fn sentence(word: &str) -> String {
         "denied" => ("For a `write`: ", " For `host_records`, "),
         "unavailable" => ("For a `write`: ", " For `host_references` a resend "),
         "written" => ("For `memory`, ", " For `host_references`, "),
+        "write_id_reused" => return format!("{row} {OF_A_SPENT_ID}"),
         _ => return row.to_owned(),
     };
     let start = row.find(from).expect("what the row says of a `write`");
@@ -428,6 +429,12 @@ fn sentence(word: &str) -> String {
         _ => kept.to_owned(),
     }
 }
+
+/// What the mode says behind the row of `write_id_reused`, which a call sent again from another project is answered too.
+const OF_A_SPENT_ID: &str = "Where the earlier write was this same one, it took effect then, and nothing is left to send. What it wrote may \
+     stand in another project than this server reads, as where the launch's directory has come to belong to another \
+     one since: do not say that it is recorded here unless `memory_find` names it. If you meant a second record in this \
+     project, send it under a fresh `write_id`.";
 
 /// What the mode says behind the row's sentence of a `put` that was `written`: for whom the record is, which no answer names.
 const OF_A_PUT: &str = "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone.";

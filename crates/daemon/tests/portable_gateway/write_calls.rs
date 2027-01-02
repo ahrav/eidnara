@@ -11,12 +11,15 @@ use std::time::Duration;
 use portable_contract::{Request, RetireForm, WriteForm, WriteRequest};
 use portable_gateway::{
     Arrival, CallFailed, Commit, Daemon as Seam, Gateway, Intent, MemoryAct, Route, Rows, Served,
-    Unreachable, Wire, serve_arrivals,
+    ToolLaunch, Unreachable, Wire, serve_arrivals, serve_tools,
 };
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use super::label::disposition;
+use super::process::started;
+use super::tool_repeats::{above, git_init, launch, records};
+use super::tool_writes::{answer, write_call};
 use super::write_effects::{
     Pair, WORKSPACE, Writer, commits, correct, named, next, operation_key, order, pair_of, protect,
     put, refused, retire, said, write_request, writing,
@@ -692,6 +695,7 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
         source_kind: "assistant",
         operation: insert_decision("late", "a late kite", json!({})),
         is_look_up: false,
+        principal_key: None,
     };
     let tip = daemon.tip().await;
     let answer = wire.commit(&route.unwrap(), late, Duration::ZERO).await;
@@ -864,6 +868,7 @@ async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
         source_kind: "assistant",
         operation,
         is_look_up: false,
+        principal_key: None,
     };
     let commits = || {
         let sent = host.script.requests.lock().unwrap();
@@ -939,4 +944,98 @@ async fn a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_a
             "{at}: {log:?}"
         );
     }
+}
+
+/// The reply's answer to the line `call` of a tool server in this process, launched with `bind`, whose calls to the daemon
+/// meet `act` at the place `at`.
+async fn tool_answer(
+    daemon: &Daemon,
+    bind: &str,
+    call: &str,
+    (at, act): (usize, Act),
+    turns: &Arc<Turns>,
+) -> Value {
+    let script = Script {
+        wire: Unhurried(Wire::at(daemon.fixture.connection_file().as_ref())),
+        at,
+        act,
+        turns: Arc::clone(turns),
+    };
+    let mut gateway = Gateway::with_daemon(daemon.config(), script);
+    let tools = ToolLaunch::new(bind, 5000).expect("a deadline in its range");
+    let arrival = Arrival {
+        line: Some(call.as_bytes().to_vec()),
+        at: std::time::Instant::now(),
+    };
+    let (mut replies, log) = (Vec::new(), std::io::sink());
+    let served = serve_tools(&mut gateway, &tools, [Ok(arrival)], &mut replies, log).await;
+    served.expect("the call is served");
+    let text = decoded(&replies)["result"]["content"][0]["text"].take();
+    decoded(text.as_str().expect("the answer's text").as_bytes())
+}
+
+/// The daemon ends between the commit of a tool call and its answer, so the call answers `unavailable` and its record stands.
+/// Sent again on the next daemon, from another project than the launch's directory belonged to, it writes nothing and says
+/// that the `write_id` is spent. Rejects a build that keeps what tells the call again elsewhere than in that commit, as
+/// in the daemon's memory or in a commit that the gateway sends behind the answer.
+#[tokio::test]
+async fn a_tool_call_whose_answer_the_daemons_end_took_is_told_again_from_another_project() {
+    let mut daemon = Daemon::start().await;
+    let above = above(&daemon, "above");
+    let bind = launch(WORKSPACE, "p-1", Some(&above.join("folder")));
+    let call = write_call(1, "a-lamp", &put("a velvet harbor"));
+    let lost = (1, Act::Lose(CallFailed::Unanswered));
+    let lost = tool_answer(&daemon, &bind, &call, lost, &Arc::default()).await;
+    assert_eq!(lost["outcome"], "unavailable", "{lost}");
+    daemon.fixture.kill();
+
+    git_init(&above);
+    let Daemon {
+        scratch: _scratch,
+        _state,
+        ..
+    } = daemon;
+    let daemon = Daemon::start_over(_state).await;
+    assert_eq!(records(&daemon, "a velvet harbor"), 1);
+    let mut server = started(&daemon, &["--tools", &bind]).await;
+    assert_eq!(answer(&mut server, &call), refused("write_id_reused"));
+    assert_eq!(records(&daemon, "a velvet harbor"), 1);
+    assert_eq!(server.finish().0, 0);
+}
+
+/// One tool call is sent at once from two projects that one workspace has: the second lands whole ahead of each call of the
+/// first in turn, which then writes nothing and says that the `write_id` is spent. Rejects a mode that asks for the other
+/// project's receipt ahead of its commit alone.
+#[tokio::test]
+async fn of_one_tool_call_sent_at_once_from_two_projects_one_is_written() {
+    let daemon = Daemon::start().await;
+    let folder = above(&daemon, "above").join("folder");
+    let first = launch(WORKSPACE, "p-1", None);
+    let second = launch(WORKSPACE, "p-1", Some(&folder));
+    let mut second = started(&daemon, &["--tools", &second]).await;
+    for met in 0.. {
+        let summary = format!("harbor {met}");
+        let call = write_call(1, &format!("a-lamp {met}"), &put(&summary));
+        let turns = Arc::default();
+        let mut overtaken = std::pin::pin!(tool_answer(
+            &daemon,
+            &first,
+            &call,
+            (met, Act::Wait),
+            &turns
+        ));
+        tokio::select! {
+            written = &mut overtaken => {
+                pair_of(&written);
+                assert!(met > 1, "the switch and the commit are calls: {met}");
+                break;
+            }
+            () = turns.waits.notified() => {}
+        }
+        pair_of(&answer(&mut second, &call));
+        turns.goes_on.notify_one();
+        assert_eq!(overtaken.await["refusal"], "write_id_reused", "{met}");
+        assert_eq!(records(&daemon, &summary), 1, "{met}");
+    }
+    assert_eq!(second.finish().0, 0);
 }

@@ -1,6 +1,8 @@
 //! A `write` of the contract over the daemon's `kernel.commit`: of `memory`, one operation under an operation key that names the
 //! workspace, the principal and the `write_id`, so the daemon's receipt tells the write sent again for as long as the
-//! store stands. The gateway keeps nothing of a `write`, and the commit alone decides whether the head still stands.
+//! store stands. A call of the tool mode leaves a second receipt in that commit, which names the workspace as the launch does
+//! and no root: a call sent again from another project meets it. The gateway keeps nothing of a `write`, and the commit
+//! alone decides whether the head still stands.
 //!
 //! A `correct` and a `retire` ask for the receipt ahead of the pair, and once more where the pair is not the head's or its
 //! record is protected:
@@ -34,6 +36,10 @@ const KEY_TAG: &[u8] = b"eidnara.portable.write.v1";
 /// The domain tag of a write's request digest, which stores hold too.
 const REQUEST_TAG: &[u8] = b"eidnara.portable.write.request.v1";
 
+/// The domain tag of the digest of a launch's workspace and a `write_id`, under which a call of the tool mode leaves a second
+/// receipt; stores hold it too.
+const CALL_TAG: &[u8] = b"eidnara.portable.write.call.v1";
+
 /// The audit cause of a write's commit.
 const CAUSE: &str = "portable_write";
 
@@ -47,6 +53,9 @@ pub(crate) struct Writer<'a, R> {
     pub(crate) source: Source<'a, R>,
     /// The root of that workspace.
     pub(crate) root: &'a str,
+    /// The name that a launch of the tool mode gives the workspace; `None` outside that mode. A call is told again by it
+    /// also where the launch's directory has come to have another root.
+    pub(crate) workspace: Option<&'a str>,
     pub(crate) principal: &'a str,
 }
 
@@ -72,11 +81,13 @@ pub(crate) async fn write<D: Daemon>(
         let key = operation_key(writer.root, writer.principal, &request.write_id);
         (key, request_digest(&request.form))
     };
+    let call = |workspace| tagged_digest(CALL_TAG, &[workspace, &request.write_id]);
     let sending = Sending {
         daemon,
         writer,
         budget: &budget,
         key,
+        principal_key: writer.workspace.map(call),
         digest,
     };
     sending.answer(&request.form).await.unwrap_or(unavailable)
@@ -118,6 +129,7 @@ struct Sending<'a, D: Daemon> {
     writer: &'a Writer<'a, D::Route>,
     budget: &'a Budget<'a>,
     key: String,
+    principal_key: Option<String>,
     digest: String,
 }
 
@@ -375,6 +387,7 @@ impl<D: Daemon> Sending<'_, D> {
                 actor: self.writer.principal,
                 cause: CAUSE,
             },
+            principal_key: self.principal_key.as_deref(),
             request_digest: &self.digest,
             source_kind,
             operation,

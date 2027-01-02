@@ -587,7 +587,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 /// What the caller does at an answer word of a `write` of `memory`: what the word's row of "The caller's action for each
 /// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence and with what is owed in
 /// the caller's terms, and for `unavailable` less the members of a reference and the new request id, which the mode gives
-/// each call. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
+/// each call. Behind the row of `write_id_reused` stands where the earlier write can be, since a call sent again from
+/// another project is answered so too. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`]
+/// has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
         "written" => {
@@ -616,7 +618,10 @@ fn write_step(word: &str) -> &'static str {
         }
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
-             earlier write."
+             earlier write. Where the earlier write was this same one, it took effect then, and nothing is left to \
+             send. What it wrote may stand in another project than this server reads, as where the launch's \
+             directory has come to belong to another one since: do not say that it is recorded here unless \
+             `memory_find` names it. If you meant a second record in this project, send it under a fresh `write_id`."
         }
         "record_protected" => "Not retryable: this change is not allowed for the requested pair.",
         _ => {
