@@ -415,3 +415,119 @@ async fn a_call_that_finds_the_lease_taken_is_no_ask_of_the_queue() {
     assert_eq!(rows(&store), [expired("the 32 days"), waits]);
     daemon.shutdown().await;
 }
+
+/// The route that a [`KernelDaemon`] binds at its start.
+const HOST: RouteHandle = RouteHandle {
+    channel: 7,
+    epoch: 1,
+};
+
+fn clock() -> i64 {
+    let wall = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    i64::try_from(wall.unwrap().as_millis()).unwrap() + kernel::wall_clock_step_ms()
+}
+
+/// Hands one part in on `route`, dated `arrived_ms` as the gateway dates it, and answers how many were queued.
+async fn hand_in(daemon: &KernelDaemon, route: RouteHandle, id: &str, arrived_ms: i64) -> usize {
+    let messages = json!([{"id": id, "role": "user", "created_at_ms": arrived_ms,
+        "text": format!("Run the linter before {id}.")}]);
+    let request = json!({"method": "memory.capture", "session_id": SESSION, "messages": messages});
+    let answer = daemon.call_on(route, request).await;
+    assert_eq!(answer["state"], "accepted", "{id}: {answer}");
+    answer["jobs"].as_array().unwrap().len()
+}
+
+async fn host_daemon(data: Option<tempfile::TempDir>) -> KernelDaemon {
+    KernelDaemon::start_with(StartOptions {
+        data,
+        harness: daemon::OBSERVATIONAL_HARNESS.to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await
+}
+
+/// An operator archives and restores a project while the clock runs 31 days ahead, and the clock is set right. What a
+/// contract host hands in from then on is queued, also behind a restart. What arrived ahead of the restore is not, by
+/// whichever clock its arrival was dated. A message of Pi bears its own time, by which nobody can tell one from the other,
+/// and it waits for the clock. Rejects a restore that holds a host back by its stamp alone, one whose stamp is lowered to
+/// the clock for every harness, and one that holds nothing back once it is ahead of the clock.
+#[tokio::test]
+async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_RESTORE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = host_daemon(None).await;
+    let ahead_of_it = clock();
+    kernel::test_clock::step(31 * DAY_MS);
+    let ahead_of_it_by_the_fast_clock = clock();
+    for (key, archived) in [("archive", true), ("restore", false)] {
+        let act =
+            json!({"op": "archive_project", "operator_id": "operator-1", "archived": archived});
+        daemon.commit(key, vec![act]).await;
+    }
+    kernel::test_clock::step(-31 * DAY_MS);
+
+    for (id, arrived_ms) in [
+        ("the archive", ahead_of_it),
+        (
+            "the archive by the fast clock",
+            ahead_of_it_by_the_fast_clock,
+        ),
+    ] {
+        assert_eq!(hand_in(&daemon, HOST, id, arrived_ms).await, 0, "{id}");
+    }
+    assert_eq!(hand_in(&daemon, HOST, "the evening", clock()).await, 1);
+    let pi = daemon.bind_another(9, "pi").await;
+    assert_eq!(hand_in(&daemon, pi, "Pi's evening", clock()).await, 0);
+
+    let daemon = host_daemon(Some(daemon.shutdown_keeping_data().await)).await;
+    assert_eq!(hand_in(&daemon, HOST, "the next day", clock()).await, 1);
+    let before = hand_in(&daemon, HOST, "the restart", ahead_of_it).await;
+    assert_eq!(before, 0);
+    daemon.shutdown().await;
+}
+
+/// The user's file was last changed while the clock ran eight days ahead. Where the daemon knew of that change, by its own
+/// start or by the bind of a session, what a host hands in behind it is queued. In a session that stays bound no look has
+/// met the change ahead of the first part, which can have come ahead of it, and that part is passed over. The next one is
+/// queued. Rejects a change that holds a host back by its stamp alone, a bind that takes no look, and a look that
+/// counts for what came ahead of it.
+#[tokio::test]
+async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_CHANGE_CHILD";
+    const YES: &str = r#"{"history_summarizer": {"model": "test/model"}}"#;
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(
+                a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_alone
+            ),
+            CHILD,
+            YES,
+        );
+        return;
+    }
+    let config_home = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
+    let change = || std::fs::write(config_home.join("eidnara/eidnara.jsonc"), YES).unwrap();
+    // The file system stamps by the machine's clock, so here that is the one that ran ahead.
+    kernel::test_clock::step(-8 * DAY_MS);
+    let daemon = host_daemon(None).await;
+    assert_eq!(hand_in(&daemon, HOST, "the start", clock()).await, 1);
+    let pi = daemon.bind_another(9, "pi").await;
+    assert_eq!(hand_in(&daemon, pi, "Pi's start", clock()).await, 0);
+
+    change();
+    assert_eq!(hand_in(&daemon, HOST, "the change", clock()).await, 0);
+    assert_eq!(hand_in(&daemon, HOST, "the change", clock()).await, 1);
+
+    change();
+    let host = (daemon.bind_another(11, daemon::OBSERVATIONAL_HARNESS)).await;
+    assert_eq!(hand_in(&daemon, host, "the new session", clock()).await, 1);
+    daemon.shutdown().await;
+}

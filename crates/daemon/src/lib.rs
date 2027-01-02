@@ -338,7 +338,8 @@ pub(crate) struct RouteBindings {
     /// The newest participating binding of each root that set the review switch, kept after its route closes: the switch is the user's consent, and a review of a session's memories starts when a worker pass next runs, which can be after the session's route is gone. A later bind of the root with the switch off drops the entry.
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
     /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
-    archives: kernel_routes::archive::Archives,
+    /// Beside each state stands the instant at which the routes learned of it.
+    archives: HashMap<String, (kernel_routes::archive::Archive, Instant)>,
 }
 
 struct BoundRoute {
@@ -407,12 +408,15 @@ impl fold_authority::SiblingFence for BindingFence<'_> {
 impl RouteBindings {
     /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
     pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
-        let held = self.archives.get(digest).and_then(|held| held.newest());
-        if held > archive.newest() || archive.newest().is_none() {
+        let held = self.archives.get(digest);
+        let newest = held.and_then(|(held, _)| held.newest());
+        if newest > archive.newest() || archive.newest().is_none() {
             return;
         }
+        let stood = held.filter(|_| newest == archive.newest());
+        let learned = stood.map_or_else(Instant::now, |(_, learned)| *learned);
         let archived = archive.is_archived();
-        self.archives.insert(digest.to_owned(), archive);
+        self.archives.insert(digest.to_owned(), (archive, learned));
         let routes = self.by_route.values_mut().map(|route| &mut route.binding);
         let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
         for binding in routes.chain(kept) {
@@ -423,12 +427,22 @@ impl RouteBindings {
     }
 
     /// When the project `digest` was restored last.
+    pub(crate) fn restored(&self, digest: &str) -> Option<memory_capture::switch::Known> {
+        let (archive, learned) = self.archives.get(digest)?;
+        let at_ms = archive.restored_at_ms()?;
+        Some(memory_capture::switch::Known {
+            at_ms,
+            learned: *learned,
+        })
+    }
+
+    #[cfg(test)]
     pub(crate) fn restored_at_ms(&self, digest: &str) -> Option<i64> {
-        (self.archives.get(digest))?.restored_at_ms()
+        self.restored(digest).map(|restored| restored.at_ms)
     }
 
     pub(crate) fn is_archived(&self, digest: &str) -> bool {
-        (self.archives.get(digest)).is_some_and(kernel_routes::archive::Archive::is_archived)
+        (self.archives.get(digest)).is_some_and(|(archive, _)| archive.is_archived())
     }
 
     /// Binds `channel`, returning the binding it replaced. A rebind counts as the newest bind on its root. The reviews keep
@@ -16484,6 +16498,11 @@ impl CompositeComponent for Handler {
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
+        // A part of a contract host is dated by its arrival. So the times that it is held against are learned ahead of the
+        // first one, and no change of the user's file that no look has met stands behind it.
+        if identity.harness == OBSERVATIONAL_HARNESS && self.store().is_some() {
+            self.look_for_a_status().await;
+        }
         self.bind_session(route, identity, compare().as_ref(), loaded);
         BindOutcome::Accept
     }

@@ -28,7 +28,7 @@
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
@@ -66,20 +66,37 @@ pub enum CaptureWord {
     Failed,
 }
 
+/// A time that a message is held against, and the instant at which this daemon learned of it. What arrived behind the
+/// instant came behind the time too, whatever the system clock read at either.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Known {
+    pub(crate) at_ms: i64,
+    pub(crate) learned: Instant,
+}
+
+impl Known {
+    /// `at_ms` as it is known now: since `stood` was learned, where that is the same time.
+    pub(crate) fn of(at_ms: i64, stood: Option<Self>) -> Self {
+        let learned = Instant::now();
+        let stood = stood.filter(|stood| stood.at_ms == at_ms);
+        stood.unwrap_or(Self { at_ms, learned })
+    }
+}
+
 /// Which messages are read: those said later than each of the times. Two looks at one file and one mark give equal values
 /// for a project that was not restored between them, by which the session review tells that nothing changed since it chose
 /// its messages. So no value here is of the look itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadFrom {
     /// When capture came on again behind a no, by the mark. Absent where capture was never seen off.
-    since_ms: Option<i64>,
+    since: Option<Known>,
     /// By when the last change of the user's file was over. Absent where nothing shows a change. It is not cut to the end of
     /// the look, also where it is ahead of the clock: a cut one lets through what was said under a no where the clock was set
     /// back behind the change.
-    changed_ms: Option<i64>,
+    changed: Option<Known>,
     /// When the message's project was restored last from an archive. Absent where it never was, and in a look's own answer,
     /// which is of no project ([`LastRestore::floor`]).
-    restored_ms: Option<i64>,
+    restored: Option<Known>,
     is_untold: bool,
 }
 
@@ -87,18 +104,23 @@ impl ReadFrom {
     /// Whether a message said at `said_at_ms` is read. One whose harness gives no time is not where capture was seen off or
     /// the project was restored.
     pub(crate) fn takes(self, said_at_ms: Option<i64>) -> bool {
-        let since = self.since_ms.max(self.restored_ms);
-        match said_at_ms {
-            Some(said) => since.max(self.changed_ms) < Some(said),
-            None => since.is_none(),
-        }
+        self.takes_arrived(said_at_ms, None)
+    }
+
+    /// [`Self::takes`] for a message whose time is that of its arrival, which was at the instant `arrived`.
+    pub(crate) fn takes_arrived(self, said_at_ms: Option<i64>, arrived: Option<Instant>) -> bool {
+        let Some(said) = said_at_ms else {
+            return self.since.or(self.restored).is_none();
+        };
+        let times = [self.since, self.changed, self.restored];
+        (times.into_iter().flatten()).all(|time| time.at_ms < said || Some(time.learned) < arrived)
     }
 
     /// When capture came on again behind a no, where the user has not been told yet. Their own edit is not the only way to
     /// that: a file that is gone is a yes too, and so is one of the other name, or another hand's edit. The daemon cannot
     /// tell these apart, so each is told.
     pub(crate) fn untold_since(self) -> Option<i64> {
-        self.since_ms.filter(|_| self.is_untold)
+        (self.since).and_then(|since| self.is_untold.then_some(since.at_ms))
     }
 }
 
@@ -163,9 +185,9 @@ impl LastRestore {
     /// `read_from` as it holds for the project, and nothing while the project is archived there.
     pub(crate) fn floor(&self, read_from: ReadFrom) -> Option<ReadFrom> {
         let bindings = self.bindings.lock().unwrap_or_else(PoisonError::into_inner);
-        let restored_ms = bindings.restored_at_ms(&self.digest);
+        let restored = bindings.restored(&self.digest);
         (!bindings.is_archived(&self.digest)).then_some(ReadFrom {
-            restored_ms,
+            restored,
             ..read_from
         })
     }
@@ -199,6 +221,8 @@ pub(crate) struct CaptureSwitch {
     last_no_ms: AtomicI64,
     /// Whether a look runs that a pass has started.
     is_looking: AtomicBool,
+    /// The settled time and the file's last change, as the last look that found a yes knew them.
+    known: Mutex<[Option<Known>; 2]>,
 }
 
 /// A look that a pass has started. The next one can start when this is dropped.
@@ -217,6 +241,7 @@ impl CaptureSwitch {
             unsaved: Mutex::default(),
             last_no_ms: AtomicI64::new(i64::MIN),
             is_looking: AtomicBool::new(false),
+            known: Mutex::default(),
         })
     }
 
@@ -271,11 +296,18 @@ impl CaptureSwitch {
                 changed,
                 models,
             } => {
-                let mark = behind_a_yes(mark?, in_jsonc, changed, now_ms);
+                let stood = mark?;
+                let mark = behind_a_yes(stood, in_jsonc, changed, now_ms);
+                let changed_ms = (changed != Changed::NEVER).then_some(changed.over_by_ms);
+                let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+                // A no that stood has settled the time anew, also where its number is the earlier one.
+                let since = known[0].filter(|_| stood.off_ms.is_none());
+                *known = [(mark.on_since_ms, since), (changed_ms, known[1])]
+                    .map(|(at_ms, stood)| at_ms.map(|at_ms| Known::of(at_ms, stood)));
                 let read_from = ReadFrom {
-                    since_ms: mark.on_since_ms,
-                    changed_ms: (changed != Changed::NEVER).then_some(changed.over_by_ms),
-                    restored_ms: None,
+                    since: known[0],
+                    changed: known[1],
+                    restored: None,
                     is_untold: mark.is_untold,
                 };
                 Ok((mark, CaptureWord::Yes { read_from, models }))
@@ -463,7 +495,7 @@ mod tests {
         let takes_of = |changed: Changed| {
             let word = yes_of(&switch, changed, 9_000);
             let restored = ReadFrom {
-                restored_ms: Some(1_000),
+                restored: Some(Known::of(1_000, None)),
                 ..word
             };
             [None, Some(999), Some(1_000), Some(1_001), Some(6_000)]
@@ -476,6 +508,34 @@ mod tests {
             takes_of(change(5_000, false)),
             [false, false, false, false, true]
         );
+    }
+
+    /// Capture goes off and on again while the clock runs ahead, and the clock is set right. What arrives behind the look
+    /// that found the yes is read, and what arrived ahead of it is not. A second no and yes move the settled time no
+    /// further, since it stands ahead of both, and what arrived under that no is not read either. A message that bears a time
+    /// of its own waits for the clock. Rejects a settled time that holds what arrives behind it, one that is taken for
+    /// the earlier one of the same number, and a look that learns a time anew which stood at the look before it.
+    #[test]
+    fn what_arrives_behind_a_yes_ahead_of_the_clock_is_read_and_what_arrived_under_a_no_is_not() {
+        let (switch, store, _dir) = switch_of_a_store();
+        let no = CaptureSetting::No {
+            in_jsonc: true,
+            unread: false,
+        };
+        let now = || Some(Instant::now());
+        for (no_ms, yes_ms) in [(90_000, 90_100), (1_000, 1_100)] {
+            switch.found_at(no.clone(), no_ms, no_ms);
+            let under_the_no = now();
+            let on = yes_of(&switch, Changed::NEVER, yes_ms);
+            let behind_the_yes = now();
+            assert_eq!(store.capture_mark().unwrap().on_since_ms, Some(90_100));
+            let later = yes_of(&switch, Changed::NEVER, 1_200);
+            assert_eq!(later.since, on.since);
+            let takes = [None, under_the_no, behind_the_yes]
+                .map(|arrived| later.takes_arrived(Some(1_150), arrived));
+            assert_eq!(takes, [false, false, true], "a no at {no_ms}");
+            assert!(!later.takes(Some(1_150)));
+        }
     }
 
     #[test]

@@ -2935,6 +2935,13 @@ impl HandlerCore {
         });
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
+        // A contract host's message bears the time of its arrival at the gateway, by the clock that is read here.
+        let clock = (binding.is_observational()).then(|| (now_ms(), Instant::now()));
+        let arrived = move |said_at_ms: Option<i64>| {
+            let (now_ms, now) = clock?;
+            let ago = u64::try_from(now_ms.checked_sub(said_at_ms?)?).ok()?;
+            now.checked_sub(Duration::from_millis(ago))
+        };
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
@@ -2997,7 +3004,10 @@ impl HandlerCore {
                     beside,
                     charge: None,
                 })
-                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
+                .filter(|offered| {
+                    let said_at_ms = offered.beside.said_at_ms;
+                    read_from.takes_arrived(said_at_ms, arrived(said_at_ms))
+                })
                 .collect();
             let withholds = !tools.is_empty()
                 || is_anothers
