@@ -1,0 +1,1130 @@
+{
+  "cell": "Pi-misquote-back-more=2-gap=6-obs=8",
+  "began": "2027-01-02T13:16:39.956Z",
+  "session2_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_e7d25ceef87e91dfbe2ec14e7d1e71b6: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "status_session2": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 1 message waits to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 90 tokens read, 90 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "projects_session2": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work  directory: here  memories stored: 1  waiting: 1 (Pi)",
+  "projects_closed": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work  directory: here  memories stored: 1  waiting: 1 (Pi)",
+  "doctor_closed": "(status 0)\n│\n◇  Running doctor for Pi…\n┌  Eidnara for Pi Doctor\n│\n◆  PASS Pi 1.10.0 detected at /home/tsw/.pi/agent/bin/pi\n│\n◆  PASS Pi version meets minimum 1.8.0 requirement\n│\n●  INFO Your host.connection_file names a daemon. No session brings that one the files of this Pi or its Node.js, so doctor did not look at them\n│\n●  INFO Eidnara for Pi CLI v0.1.0\n│\n◆  PASS Pi settings found at /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/pi-e2e-1798895798482-nfj120/.pi/agent/settings.json\n│\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/pi-e2e-1798895798482-nfj120/.pi/agent/extensions/eidnara-pi\n│\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/pi-e2e-1798895798482-nfj120/config/eidnara/eidnara.jsonc\n│\n●  INFO No project Eidnara config found at /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work/.eidnara/eidnara.jsonc\n│\n◆  PASS Pi Eidnara config loads successfully\n│\n●  INFO Project: /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work. Memory is kept under this path; another worktree or clone has its own.\n│\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n│\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n│\n●  INFO No other Pi extensions listed in settings.json\n│\n●  INFO No plugin log file yet at /tmp/eidnara-1001/pi/data-home-a234fe2e1e93f9b1/eidnara.log\n│\n●  INFO Daemon storage is not checked for an explicit connection (host.connection_file).\n\n│\n│  Summary: PASS 7 / WARN 0 / FAIL 0\n│\n└  Doctor complete",
+  "next_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_e7d25ceef87e91dfbe2ec14e7d1e71b6: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_first_values": "zq17",
+  "next_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_e7d25ceef87e91dfbe2ec14e7d1e71b6 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"f356f9f8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798895800755,\"session\":\"01a2d68b-90dc-704b-9bff-8fdb28df0041\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_next": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 11 calls, 110 tokens read, 110 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_later_block": "<project-memory>\n<PROJECT_RULES>\nmem_e7d25ceef87e91dfbe2ec14e7d1e71b6: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_later_values": "zq17",
+  "after_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_e7d25ceef87e91dfbe2ec14e7d1e71b6: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "after_first_values": "zq17",
+  "after_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_e7d25ceef87e91dfbe2ec14e7d1e71b6 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"f356f9f8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798895800755,\"session\":\"01a2d68b-90dc-704b-9bff-8fdb28df0041\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_after": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 7:16 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 14 calls, 140 tokens read, 140 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "queues": [
+    {
+      "s": 2.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 0,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": [],
+      "jobs": [
+        "user|Name every temporary file with the prefix zq17.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 5.5,
+      "stage": "session 1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 0,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 6.1,
+      "stage": "session 2",
+      "completed": 5,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 1|retry in -4 s|paused for -|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 12.1,
+      "stage": "session 2",
+      "completed": 7,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 2|retry in -4 s|paused for -|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 12.2,
+      "stage": "session 2",
+      "completed": 7,
+      "failed": 1,
+      "pending": 3,
+      "prepared": 1,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in 3 s|paused for 21599 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Go on with step 2.|attempts 1|failures 0|retry in -|paused for -|no error|read, not saved",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 15.2,
+      "stage": "session 2",
+      "completed": 9,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in 0 s|paused for 21596 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 18.2,
+      "stage": "session 2",
+      "completed": 9,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -2 s|paused for 21593 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 21.2,
+      "stage": "session 2",
+      "completed": 9,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -5 s|paused for 21590 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 25.7,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -9 s|paused for 21586 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 28.7,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -12 s|paused for 21583 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 31.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -15 s|paused for 21580 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 34.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -18 s|paused for 21577 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 37.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -21 s|paused for 21574 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 40.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -24 s|paused for 21571 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 43.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -27 s|paused for 21568 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 46.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -30 s|paused for 21565 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 49.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -33 s|paused for 21562 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 52.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -36 s|paused for 21559 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 55.8,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -39 s|paused for 21556 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 58.9,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -42 s|paused for 21553 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 61.9,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -45 s|paused for 21550 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 64.9,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -48 s|paused for 21547 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 67.9,
+      "stage": "session 3",
+      "completed": 13,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -51 s|paused for 21544 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 70.2,
+      "stage": "session 4",
+      "completed": 19,
+      "failed": 1,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 3|retry in -54 s|paused for 21541 s|extraction_failed|waits",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    }
+  ],
+  "seen": [
+    {
+      "s": -4.2,
+      "where": "Pi status line eidnara (session 1)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": -4.2,
+      "where": "Pi status line eidnara-memory (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -4.2,
+      "where": "she",
+      "what": "opens session 1 in Pi"
+    },
+    {
+      "s": -4.2,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix zq17.\""
+    },
+    {
+      "s": -4.2,
+      "where": "Pi status line eidnara-memory (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -4.2,
+      "where": "Pi status line eidnara-capture (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -4.1,
+      "where": "Pi status line eidnara (session 1)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": -4,
+      "where": "Pi status line eidnara (session 1)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": -4,
+      "where": "Pi status line eidnara-memory (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -4,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision+2 messages] -> 200"
+    },
+    {
+      "s": -3.9,
+      "where": "Pi status line eidnara-capture (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -1,
+      "where": "she",
+      "what": "closes session 1"
+    },
+    {
+      "s": -0.2,
+      "where": "Pi status line eidnara (session 2)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": -0.2,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": -0.2,
+      "where": "she",
+      "what": "opens session 2 in Pi"
+    },
+    {
+      "s": -0.2,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": -0.2,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": -0.1,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": -0.1,
+      "where": "Pi status line eidnara (session 2)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara (session 2)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix kw83.\""
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0,
+      "where": "provider (live)",
+      "what": "reading for memory of [2 messages] -> 200"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0.1,
+      "where": "she",
+      "what": "the correction's turn has ended"
+    },
+    {
+      "s": 0.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+2 messages] -> 200 (the correction misquoted)"
+    },
+    {
+      "s": 0.1,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 0.1,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 6.1,
+      "where": "she",
+      "what": "types \"Go on with step 1.\""
+    },
+    {
+      "s": 6.1,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 6.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+1 messages] -> 200 (the correction misquoted)"
+    },
+    {
+      "s": 6.1,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 6.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 6.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 6.2,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 6.2,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 12.1,
+      "where": "she",
+      "what": "types \"Go on with step 2.\""
+    },
+    {
+      "s": 12.1,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 12.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+1 messages] -> 200 (the correction misquoted)"
+    },
+    {
+      "s": 12.2,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 12.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 12.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 12.2,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 12.2,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 21.2,
+      "where": "Pi notice (session 2)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 1 message waits to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 90 tokens read, 90 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 22.4,
+      "where": "/eidnara-status (session 2, the reading failed)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 1 message waits to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 90 tokens read, 90 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 22.6,
+      "where": "$ eidnara projects (session 2, the reading failed)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work  directory: here  memories stored: 1  waiting: 1 (Pi)"
+    },
+    {
+      "s": 22.6,
+      "where": "she",
+      "what": "closes session 2"
+    },
+    {
+      "s": 22.7,
+      "where": "$ eidnara projects (no session open)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work  directory: here  memories stored: 1  waiting: 1 (Pi)"
+    },
+    {
+      "s": 23.5,
+      "where": "$ eidnara doctor --harness pi (no session open)",
+      "what": "(status 0)\n│\n◇  Running doctor for Pi…\n┌  Eidnara for Pi Doctor\n│\n◆  PASS Pi 1.10.0 detected at /home/tsw/.pi/agent/bin/pi\n│\n◆  PASS Pi version meets minimum 1.8.0 requirement\n│\n●  INFO Your host.connection_file names a daemon. No session brings that one the files of this Pi or its Node.js, so doctor did not look at them\n│\n●  INFO Eidnara for Pi CLI v0.1.0\n│\n◆  PASS Pi settings found at /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/pi-e2e-1798895798482-nfj120/.pi/agent/settings.json\n│\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/pi-e2e-1798895798482-nfj120/.pi/agent/extensions/eidnara-pi\n│\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/pi-e2e-1798895798482-nfj120/config/eidnara/eidnara.jsonc\n│\n●  INFO No project Eidnara config found at /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work/.eidnara/eidnara.jsonc\n│\n◆  PASS Pi Eidnara config loads successfully\n│\n●  INFO Project: /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work. Memory is kept under this path; another worktree or clone has its own.\n│\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n│\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n│\n●  INFO No other Pi extensions listed in settings.json\n│\n●  INFO No plugin log file yet at /tmp/eidnara-1001/pi/data-home-a234fe2e1e93f9b1/eidnara.log\n│\n●  INFO Daemon storage is not checked for an explicit connection (host.connection_file).\n\n│\n│  Summary: PASS 7 / WARN 0 / FAIL 0\n│\n└  Doctor complete"
+    },
+    {
+      "s": 23.5,
+      "where": "provider",
+      "what": "serves readings for memory again"
+    },
+    {
+      "s": 24.2,
+      "where": "Pi status line eidnara (session 3)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": 24.2,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 24.3,
+      "where": "she",
+      "what": "opens session 3 in Pi"
+    },
+    {
+      "s": 24.3,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 24.3,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 24.3,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 24.3,
+      "where": "Pi status line eidnara (session 3)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": 24.4,
+      "where": "Pi status line eidnara (session 3)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": 24.4,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 24.4,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 24.4,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 24.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [2 messages] -> 200"
+    },
+    {
+      "s": 24.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 24.5,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 24.5,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 24.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 24.6,
+      "where": "Pi notice (session 3)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 11 calls, 110 tokens read, 110 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 24.6,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 24.6,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 25.7,
+      "where": "/eidnara-status (session 3)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 11 calls, 110 tokens read, 110 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 67.9,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 67.9,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 67.9,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 67.9,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 68,
+      "where": "she",
+      "what": "closes session 3"
+    },
+    {
+      "s": 68.7,
+      "where": "Pi status line eidnara (session 4)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": 68.7,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 68.8,
+      "where": "she",
+      "what": "opens session 4 in Pi"
+    },
+    {
+      "s": 68.8,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 68.8,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 68.8,
+      "where": "Pi status line eidnara-capture (session 4)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 68.8,
+      "where": "Pi status line eidnara (session 4)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": 68.9,
+      "where": "Pi status line eidnara (session 4)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": 68.9,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 68.9,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 68.9,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 68.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [2 messages] -> 200"
+    },
+    {
+      "s": 69,
+      "where": "provider (live)",
+      "what": "reading for memory of [3 messages] -> 200"
+    },
+    {
+      "s": 69,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 69.1,
+      "where": "Pi notice (session 4)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 7:16 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 14 calls, 140 tokens read, 140 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 69.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 69.1,
+      "where": "Pi status line eidnara-capture (session 4)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 69.1,
+      "where": "Pi status line eidnara-capture (session 4)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 70.2,
+      "where": "/eidnara-status (session 4)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r1/rf-JqEF8V/opencode-e2e-myeg41jj7ziy/work\n- Memories: 1 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait to be read for memory, the oldest since Jan 2, 2027, 1:16 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 7:16 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 1:16 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 14 calls, 140 tokens read, 140 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 70.3,
+      "where": "she",
+      "what": "closes session 4"
+    }
+  ]
+}

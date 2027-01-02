@@ -453,7 +453,22 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
         /** What a command of `eidnara` prints at a shell with this data root and home, by the command line that the checkout built. */
         const shell = (what: string, ...args: string[]): string => {
             const ran = Bun.spawnSync(["node", CLI, ...args], {
-                env: { PATH: process.env.PATH, HOME: home, XDG_DATA_HOME: env.dataDir },
+                // The harness's own configuration, and the data root of the daemon that serves it.
+                env:
+                    cell.harness === "Pi"
+                        ? {
+                              PATH: process.env.PATH,
+                              HOME: pi.baseDir,
+                              XDG_CONFIG_HOME: pi.configDir,
+                              PI_CODING_AGENT_DIR: pi.agentDir,
+                              XDG_DATA_HOME: env.dataDir,
+                          }
+                        : {
+                              PATH: process.env.PATH,
+                              HOME: home,
+                              XDG_CONFIG_HOME: env.configDir,
+                              XDG_DATA_HOME: env.dataDir,
+                          },
                 cwd: place,
                 timeout: 60_000,
             });
