@@ -72,6 +72,8 @@ export interface SpawnedOpencode {
 
 export interface SpawnOptions {
     mockProviderURL: string;
+    /** The program that is started, where it is another than the `opencode` of the PATH. */
+    binary?: string;
     /** Port for opencode serve. Default: random available */
     port?: number;
     eidnaraConfig?: Record<string, unknown>;
@@ -693,7 +695,8 @@ async function spawnOpencodeWithProvision(
         });
 
         // Sensitive `extraEnv` requires `hostname: "127.0.0.1"` unless `allowSecretEnvOffLoopback` is true.
-        child = spawn("opencode", ["serve", "--port", String(port), "--hostname", hostname], {
+        const program = resolvedOpts.binary ?? "opencode";
+        child = spawn(program, ["serve", "--port", String(port), "--hostname", hostname], {
             cwd: env.workdir,
             env: childEnv,
             stdio: ["ignore", "pipe", "pipe"],

@@ -1,6 +1,7 @@
 /**
  * What one task of a comparison may spend, in one count behind both gateways of an arm while the task's row is open: each
- * call that is sent to the model, the harness's own and the product's alike, and each tool call that an answer asks for.
+ * call that is made of the model, the harness's own and the product's alike, and each tool call that an answer asks for. A
+ * call that the provider refused for now and that the gateway sends once more is one call.
  * A call that would pass a limit ends the task, as one does of which the usage shows that it passed it, or whose answer was
  * cut at what was left. The harness's calls are refused from there on.
  */
@@ -11,8 +12,8 @@ type Limits = Omit<GivenInputs["budget"], "context_window_tokens">;
 type Owner = ModelCall["owner"];
 
 export class TaskBudget {
-    /** The limit that ended the task, and whose call passed it or would have. */
-    spent?: { limit: keyof Limits; refused: Owner };
+    /** The limit that ended the task, whose call passed it or would have, and when by the clock of `performance`. */
+    spent?: { limit: keyof Limits; by: Owner; at: number };
     private readonly used = { calls: 0, tools: 0, tokensIn: 0, tokensOut: 0 };
     /** How many answers in a row asked for nothing but tool calls that the task had made. */
     private idle = 0;
@@ -20,8 +21,8 @@ export class TaskBudget {
 
     constructor(private readonly limits: Limits) {}
 
-    private end(limit: keyof Limits, refused: Owner): false {
-        this.spent ??= { limit, refused };
+    private end(limit: keyof Limits, by: Owner): false {
+        this.spent ??= { limit, by, at: performance.now() };
         return false;
     }
 
@@ -45,12 +46,23 @@ export class TaskBudget {
         return this.limits.max_tokens_out - this.used.tokensOut;
     }
 
-    /** Puts what a call took, by the provider's names, in the place of its estimate, which stands where no usage came. */
-    took(estimated: number, usage: Record<string, number | undefined>, isCut: boolean, by: Owner) {
-        const { inputTokens, cacheReadInputTokens = 0, cacheWriteInputTokens = 0 } = usage;
-        const read = (inputTokens ?? estimated) + cacheReadInputTokens + cacheWriteInputTokens;
-        this.used.tokensIn += read - estimated;
-        this.used.tokensOut += usage.outputTokens ?? 0;
+    /**
+     * Puts what a call took, by the provider's names, in the place of its estimate, which stands where no usage came. Of
+     * what it wrote there is an estimate then too, from what `arrived`: the provider can have written more.
+     */
+    took(
+        { estimated, arrived }: { estimated: number; arrived: number },
+        usage: Record<string, unknown>,
+        isCut: boolean,
+        by: Owner,
+    ) {
+        const count = (name: string, other = 0) => {
+            const given = usage[name];
+            return Number.isSafeInteger(given) && Number(given) >= 0 ? Number(given) : other;
+        };
+        const cached = count("cacheReadInputTokens") + count("cacheWriteInputTokens");
+        this.used.tokensIn += count("inputTokens", estimated) + cached - estimated;
+        this.used.tokensOut += count("outputTokens", arrived);
         if (this.used.tokensIn > this.limits.max_tokens_in) this.end("max_tokens_in", by);
         if (isCut || this.outputLeft < 0) this.end("max_tokens_out", by);
     }

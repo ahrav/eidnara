@@ -316,7 +316,7 @@ pub struct ComparisonRow {
     pub censored: Option<CensorReason>,
     /// Whose call passed the budget that censored the task, or would have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refused: Option<CallOwner>,
+    pub ended_by: Option<CallOwner>,
     pub elapsed_ms: u64,
     pub model_calls: Vec<ComparedModelCall>,
     pub tool_calls: Vec<ComparedToolCall>,
@@ -498,18 +498,28 @@ pub fn parse_comparison_manifest(text: &str) -> Result<ComparisonManifest, Compa
     for ComparedWorkflow { outcome, .. } in &manifest.workflows {
         refuse_if("abstain", ungradable(&outcome.abstain))?;
     }
+    if let Some(starts) = &manifest.starts {
+        let own = (manifest.started_at.as_ref(), manifest.kind);
+        let last = starts.last().map(|at| (Some(&at.started_at), at.kind));
+        refuse_if("starts", last != Some(own) || manifest.workflows.len() != 1)?;
+    }
     Ok(manifest)
 }
 
 /// [`parse_comparison_record`] rejects each line over [`MAX_COMPARISON_LINE_BYTES`] before parsing
 /// it. It rejects a count of rows other than the head's `tasks`, a repeated `task`, an `elapsed_ms`
 /// other than the head's hard deadline on a row that this deadline censored, an `upkeep` of another
-/// kind than the means or the rows before have, a falling `processor_ms`, and a `product_calls`
-/// that is not the count of the row's `model_calls` with the owner `product`.
+/// kind than the means or the rows before have, a falling `processor_ms`, a `product_calls` that is
+/// not the count of the row's `model_calls` with the owner `product`, an `ended_by` on a row that no
+/// budget of calls or tokens ended, and sessions that paused for longer than they stood open.
 pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, ComparisonRefused> {
     let mut lines = text.split_terminator('\n');
     let head: ComparisonHead = parse_row(0, lines.next().unwrap_or_default())?;
     let deadline_ms = head.fixed.budget.task_budgets.hard_deadline_ms;
+    let sessions = head.run.as_ref().and_then(|run| run.sessions.as_ref());
+    let is_over =
+        |at: &LivedSessions| at.paused_ms > at.open_ms || (at.count == 0 && at.open_ms > 0);
+    refuse_if("sessions", sessions.is_some_and(is_over))?;
     let mut tasks = BTreeSet::new();
     let mut rows: Vec<ComparisonRow> = Vec::new();
     // The first row past the head's count is enough to refuse the record.
@@ -517,8 +527,9 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let row: ComparisonRow = parse_row(index + 1, line)?;
         let before = &rows.last().unwrap_or(&row).upkeep;
         let at_deadline = row.censored == Some(CensorReason::HardDeadlineMs);
-        // No call was refused where nothing ended the task, or where its deadline did.
-        let unasked = row.refused.is_some() && (at_deadline || row.censored.is_none());
+        // No call ended a task that nothing ended, or one that its deadline or the shell's own did.
+        let is_timed = at_deadline || row.censored == Some(CensorReason::Timeout);
+        let unended = row.ended_by.is_some() && (is_timed || row.censored.is_none());
         let falls = matches!(
             (before, &row.upkeep),
             (Upkeep::Index { processor_ms: earlier, .. }, Upkeep::Index { processor_ms, .. })
@@ -536,7 +547,7 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let faults = [
             ("task", !tasks.insert(row.task.clone())),
             ("elapsed_ms", at_deadline && row.elapsed_ms != deadline_ms),
-            ("refused", unasked),
+            ("ended_by", unended),
             ("upkeep", !fits),
             ("processor_ms", falls),
             ("product_calls", miscounted),

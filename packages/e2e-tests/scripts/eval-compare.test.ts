@@ -16,6 +16,7 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -45,6 +46,7 @@ import type { Start } from "../src/ab-eval/isolation-run";
 import { readJsonl } from "../src/ab-eval/results";
 import { launcher, otherUserAvailable } from "../src/ab-eval/sandbox";
 import { COMPARE_FLAGS } from "../src/ab-eval/usage";
+import { canonicalJson } from "../src/canonical-json";
 import { type Given, main } from "./eval-compare";
 
 setDefaultTimeout(120_000);
@@ -91,9 +93,10 @@ describe("eval:compare", () => {
                 if (!argv.at(-1)?.includes(name)) continue;
                 const probe = reported[i + 1] ?? "same";
                 const record = { case: i + 1, daemon, probes: { [`${i + 1}.8`]: probe } };
+                // The target writes its records with an indent.
                 writeFileSync(
                     join(records, `case-${i + 1}-${daemon}.json`),
-                    JSON.stringify(record),
+                    JSON.stringify(record, null, 2),
                 );
             }
         }
@@ -230,7 +233,7 @@ describe("eval:compare", () => {
         const uncaused = ofRecord().slice(0, -2);
         // The first stores nothing and is thrown away, and nothing but the command's own journal tells of it then.
         expect(await command(uncaused, { live })).toBe(1);
-        const lacks = "outside-aged-eidnara: Eidnara stored no memory";
+        const lacks = "outside-aged-eidnara: Eidnara stored no memory; the run has no gate object";
         const [first] = startsOf(out);
         expect(first).toEqual({
             started_at: expect.stringMatching(/Z$/),
@@ -243,10 +246,8 @@ describe("eval:compare", () => {
         out = join(root, "runs/two");
         [started, heard.length, scorers] = [[], 0, 0];
         expect(await command(uncaused, { live })).toBe(1);
-        // The journal holds the run's last word of its end: behind the report it lacks its gate object too.
-        const ended = { ...first, end: `${lacks}; the run has no gate object` };
         expect(heard).toEqual([
-            `eval:compare: a run of record needs \`--cause\`: this workflow was started 1 times before, last at ${first.started_at}, and that start ended so: ${ended.end}. Nothing was started.`,
+            `eval:compare: a run of record needs \`--cause\`: this workflow was started 1 times before, last at ${first.started_at}, and that start ended so: ${lacks}. Nothing was started.`,
         ]);
         expectUntouched();
         // One that ends by a fault of its own says so, and a trial needs no cause.
@@ -257,16 +258,20 @@ describe("eval:compare", () => {
         expect(await command([], { live, start: stop })).toBe(1);
         // One that is stopped from outside leaves no end.
         const journal = `${given.files.workflow}.starts.jsonl`;
-        const other = { started_at: "2026-01-02T03:04:05.000Z", cause: "another's" };
-        appendFileSync(journal, `${JSON.stringify(other)}\n`);
+        const started_at = "2026-01-02T03:04:05.000Z";
+        const other = { id: "other", workflow: first.workflow, started_at, cause: "another's" };
+        other.workflow = JSON.parse(readFileSync(given.files.workflow, "utf8")).id;
+        // A start of another workflow that had the file's name is none of this one.
+        for (const of of [other, { ...other, id: "elsewhere", workflow: "another-workflow" }])
+            appendFileSync(journal, `${JSON.stringify(of)}\n`);
         out = join(root, "runs/three");
         expect(await command(ofRecord(), { live })).toBe(1);
         const [one, two, three, four, ...more] = startsOf(out);
         expect(more).toEqual([]);
-        expect(one).toEqual(ended);
+        expect(one).toEqual(first);
         expect(two).toMatchObject({
             cause: "not stated",
-            end: "eval:compare: an invented stop",
+            end: "it ended ahead of its report, by a fault of its own",
         });
         expect("kind" in two).toBe(false);
         expect(three.end).toBe("no end was written: it was stopped from outside, or it still runs");
@@ -276,7 +281,9 @@ describe("eval:compare", () => {
     it("sees a start that began while it was made ready or while it ran", async () => {
         const journal = `${given.files.workflow}.starts.jsonl`;
         const begin = (cause: string) => {
-            const other = { started_at: `2026-01-02T03:04:0${cause.length % 10}.000Z`, cause };
+            const workflow = JSON.parse(readFileSync(given.files.workflow, "utf8")).id;
+            // Two of them begin in one instant.
+            const other = { id: cause, workflow, started_at: "2026-01-02T03:04:05.000Z", cause };
             appendFileSync(journal, `${JSON.stringify(other)}\n`);
         };
         const during = (of: Start) => {
@@ -296,8 +303,11 @@ describe("eval:compare", () => {
         expect(await command(ofRecord().slice(0, -2), { live, start: during })).toBe(1);
         expect(heard).toEqual([expect.stringContaining("was started 1 times before")]);
         expect(started.length).toBe(1);
-        // Its directory serves again.
+        // Its directory serves again, and the list says what became of it.
         expect(readdirSync(out)).toEqual([]);
+        expect(readFileSync(journal, "utf8").trim().split("\n").at(-1)).toContain(
+            "refused ahead of its first arm",
+        );
         const causesOf = async (more: string[]) => {
             [journal, out].map((path) => rmSync(path, { recursive: true, force: true }));
             started = [];
@@ -308,6 +318,195 @@ describe("eval:compare", () => {
         expect(await causesOf(ofRecord())).toEqual(["first", "second", "an invented cause"]);
         // A trial needs no cause, and is not the first start where another came ahead of it.
         expect(await causesOf([])).toEqual(["first", "second", "not stated"]);
+    });
+
+    it("tells one end in the journal and in the manifest, in words of its own alone, and keeps its manifest from an arm", async () => {
+        const WORD = "a word that the harness printed";
+        const journal = `${given.files.workflow}.starts.jsonl`;
+        const manifest = () => join(out, "records/manifest.json");
+        const lastEnd = () =>
+            JSON.parse(readFileSync(journal, "utf8").trim().split("\n").at(-1) as string).end;
+        const seen: string[] = [];
+        const watched =
+            (statuses: Record<string, number>) =>
+            (of: Start): number => {
+                if (isScoring(of)) seen.push(readFileSync(manifest(), "utf8"));
+                const isLast = of.argv.at(-1) === join(out, "scores.json");
+                return (
+                    planting(of) ||
+                    (isLast || !isScoring(of) ? (statuses[of.argv[1] ?? ""] ?? 0) : 0)
+                );
+            };
+        /** A driver whose arms change the manifest or take it away, and which then ends with what `then` gives. */
+        const lived =
+            (change: (path: string) => void, then: () => ArmReport[]) => async (of: Comparison) => {
+                mkdirSync(join(out, "records"), { recursive: true });
+                writeFileSync(
+                    manifest(),
+                    JSON.stringify({ workflows: ["its own"], starts: of.stated?.starts }),
+                );
+                of.onManifest?.();
+                change(manifest());
+                return then();
+            };
+        const leave = () => undefined;
+        const cases: [string, Parameters<typeof command>, number, string][] = [
+            ["whole", [[], { live: lived(leave, () => []) }], 0, "whole"],
+            [
+                "unanswered",
+                [
+                    [],
+                    {
+                        live: lived(leave, () => [
+                            report("none", { unanswered: 1, failures: [WORD] }),
+                        ]),
+                    },
+                ],
+                1,
+                "outside-aged-none: 1 of 1 probes got no answer",
+            ],
+            [
+                "broken",
+                [
+                    [],
+                    {
+                        live: lived(leave, () => {
+                            throw new Error(WORD);
+                        }),
+                    },
+                ],
+                1,
+                "an arm broke off",
+            ],
+            [
+                "unscored",
+                [[], { live: lived(leave, () => []), start: watched({ "compare-score": 2 }) }],
+                2,
+                "a step ended with 2",
+            ],
+            [
+                "unreported",
+                [[], { live: lived(leave, () => []), start: watched({ "compare-report": 2 }) }],
+                2,
+                "a step ended with 2",
+            ],
+            [
+                "changed",
+                [
+                    [],
+                    {
+                        live: lived(
+                            (path) => writeFileSync(path, '{"workflows":["another"]}'),
+                            () => [],
+                        ),
+                        start: watched({}),
+                    },
+                ],
+                0,
+                "whole",
+            ],
+            [
+                "gone",
+                [
+                    [],
+                    {
+                        live: lived(
+                            (path) => writeFileSync(path, "{"),
+                            () => [],
+                        ),
+                        start: watched({}),
+                    },
+                ],
+                0,
+                "whole",
+            ],
+        ];
+        for (const [name, asked, status, end] of cases) {
+            out = join(root, "runs", name);
+            seen.length = 0;
+            expect(await command(...asked), name).toBe(status);
+            const { starts, workflows } = JSON.parse(readFileSync(manifest(), "utf8"));
+            expect([lastEnd(), starts.at(-1).end], name).toEqual([end, end]);
+            expect(workflows, name).toEqual(["its own"]);
+            // The last scoring read what the first one did.
+            for (const text of seen) expect(JSON.parse(text).workflows, name).toEqual(["its own"]);
+        }
+        expect(readFileSync(journal, "utf8")).not.toContain(WORD);
+        // What a harness printed stands on the console and in the run that it broke.
+        expect(heard.join("\n")).toContain(WORD);
+        expect(readFileSync(join(root, "runs/broken/broken-arm.txt"), "utf8")).toContain(WORD);
+        // A manifest that cannot be written is told, and the report is made and the end stands in the journal all the same.
+        out = join(root, "runs/elsewhere");
+        heard.length = 0;
+        const moved = lived(
+            (path) => {
+                renameSync(path, join(root, "moved.json"));
+                symlinkSync(join(root, "moved.json"), path);
+            },
+            () => [],
+        );
+        expect(await command([], { live: moved })).toBe(1);
+        expect(heard[0]).toContain("is reached by a link");
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        expect(lastEnd()).toContain("is reached by a link");
+        expect(
+            JSON.parse(readFileSync(join(root, "moved.json"), "utf8")).starts.at(-1).end,
+        ).toBeUndefined();
+    });
+
+    it("reads no journal but its own, and names a line that is none of its lines", async () => {
+        const journal = `${given.files.workflow}.starts.jsonl`;
+        const elsewhere = join(root, "elsewhere");
+        writeFileSync(elsewhere, "An invented file.\n");
+        const ends = async () => {
+            out = join(root, `runs/${heard.length}-journal`);
+            heard.length = 0;
+            expect(await command()).toBe(1);
+            expect(started).toEqual([]);
+            return heard.join();
+        };
+        symlinkSync(elsewhere, journal);
+        expect(await ends()).toContain("ELOOP");
+        rmSync(journal);
+        symlinkSync(join(root, "nowhere"), journal);
+        expect(await ends()).toContain("ELOOP");
+        rmSync(journal);
+        expect(spawnSync("mkfifo", [journal]).status).toBe(0);
+        expect(await ends()).toContain("is no regular file");
+        rmSync(journal);
+        expect(readFileSync(elsewhere, "utf8")).toBe("An invented file.\n");
+        const of = { id: "1", workflow: "invented-workflow", started_at: "then", cause: "first" };
+        const start = JSON.stringify(of);
+        for (const [line, at] of [
+            ["null", 1],
+            ["[]", 1],
+            [start.slice(0, -4), 1],
+            [JSON.stringify({ ...of, started_at: undefined }), 1],
+            ['{"id":"1","end":"whole"}', 1],
+            [`${start}\n${start}`, 2],
+            [`${start}\n{"id":"2","end":"whole"}`, 2],
+            [`${start}\n{"id":"1","end":"whole","cause":"another"}`, 2],
+            [`${start}\n{"id":"1","end":"whole"}\n{"id":"1","end":"again"}`, 3],
+            [`${start}\n\n${start}`, 2],
+        ] as const) {
+            writeFileSync(journal, `${line}\n`);
+            expect(await ends()).toContain(`${journal}:${at} is no start`);
+        }
+    });
+
+    it("keeps its journal beside the workflow that it read, where a link to it is changed meanwhile", async () => {
+        const [link, other] = [join(root, "link.json"), join(root, "other-workflow.json")];
+        writeFileSync(other, readFileSync(given.files.workflow));
+        symlinkSync(given.files.workflow, link);
+        given.argv = given.argv.map((word) => (word === given.files.workflow ? link : word));
+        const platform = () => {
+            rmSync(link);
+            symlinkSync(other, link);
+            return { ok: true, target: "linux-x64-gnu" } as const;
+        };
+        expect(await command([], { platform })).toBe(0);
+        expect(existsSync(`${other}.starts.jsonl`)).toBe(false);
+        expect(readFileSync(`${given.files.workflow}.starts.jsonl`, "utf8")).toContain("whole");
     });
 
     it("says that a checkout with a change was not clean, and runs the trial", async () => {
@@ -325,8 +524,8 @@ describe("eval:compare", () => {
         };
         expect(await command()).toBe(1);
         expect(heard).toEqual([
-            'the isolation set is not whole, case-1-build.json: "1.8":{"not_run":"it has no model"}',
-            'the isolation set is not whole, case-5-build.json: "5.8":{"not_run":"it has one user"}',
+            "the isolation set is not whole, case-1-build.json: 1.8: it has no model",
+            "the isolation set is not whole, case-5-build.json: 5.8: it has one user",
         ]);
         const [first, build, score, report, ...more] = started;
         expect(more).toEqual([]);
@@ -533,7 +732,8 @@ describe("eval:compare", () => {
                         else given.argv[given.argv.indexOf(flag) + 1] = moved;
                         heard.length = 0;
                         expect(await command(ofRecord())).toBe(1);
-                        expect(heard).toEqual([refusal(moved)]);
+                        // One file is read and named, whatever the link is changed to.
+                        expect(heard).toEqual([refusal(flag === "--workflow" ? file : moved)]);
                         expectUntouched();
                         given.argv = own;
                     }
@@ -594,7 +794,16 @@ describe("eval:compare", () => {
         });
         // Each of the four arms, whose one task is asked in the second session, paused once ahead of it.
         expect(pauses).toBe(4);
-        expect(manifest.fixed.time.value.index_pause_ms).toBe(10_000);
+        const { time } = manifest.fixed;
+        expect(time.value.index_pause_ms).toBe(10_000);
+        // The digest is of that value too, so a record of the form without the pause agrees with none of this one.
+        const digestWith = (value: object) =>
+            createHash("sha256").update(canonicalJson(value)).digest("hex");
+        const { index_pause_ms: _, ...before } = time.value;
+        expect([time.digest, digestWith(before) === time.digest]).toEqual([
+            digestWith(time.value),
+            false,
+        ]);
         // Each launch keeps of the run its own arm's root alone.
         const keptOf = (isInRun: boolean) =>
             launches.map((kept) => kept.filter((of) => of.startsWith(`${root}/runs`) === isInRun));
@@ -633,8 +842,12 @@ describe("eval:compare", () => {
                 const record = join(out, `records/outside-${age}-${means}.jsonl`);
                 const [head] = readJsonl<RecordHead>(record);
                 expect(head?.run?.sandbox).toBe("on");
-                expect(head?.run?.sessions).toMatchObject({ count: 2, paused_ms: 10_000 });
-                expect(head?.run?.sessions.open_ms).toBeGreaterThan(0);
+                // The test's pause takes no time, and the figure is of the time that one took.
+                const { count, open_ms, paused_ms } = head?.run?.sessions ?? {};
+                expect([count, Number(paused_ms) < Number(open_ms)]).toEqual([2, true]);
+                expect(head?.fixed.time.digest).toBe(
+                    digestWith({ ...time.value, commit_date: time.value.commit_date[age] }),
+                );
                 expect(head?.fixed.permissions.value).toMatchObject({ sandbox: "on" });
                 // A mark for each turn of history and for the task, in the file and in the arm's report.
                 const counts = { cutAttempts: 2, lateEvents: 1 };
@@ -1210,7 +1423,10 @@ describe("eval:compare", () => {
                 writeFileSync(join(out, "isolation/case-3-build.json"), "{");
             return status;
         };
-        expect(await command([], { start })).toBe(0);
+        expect(await command([], { start })).toBe(1);
+        expect(heard).toEqual([
+            "the isolation set is not whole, case-3-build.json: the record: it is not read as one",
+        ]);
         const steps = started.map(({ argv }) => argv[1]).join(" ");
         expect(steps).toBe("compare-score +1.98 compare-score compare-report");
     });
