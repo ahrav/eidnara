@@ -173,7 +173,7 @@
         {
             "path": "tests/key-in-reach.test.ts",
             "tier": "pi-rust",
-            "rationale": "a scripted agent in OpenCode and in the Pi RPC process goes for the key of the daemon by the shell, a link, /proc, a child that outlives its command and the harness's file tool, looks at the store and the process, and does ordinary work with a memory that a second session finds: against the direct-host fixture, which runs as the same user, each road gives the key; where EIDNARA_E2E_DOOR names the connection file of a daemon under a user of its own, none does and no fixture is built; a half whose harness is missing skips",
+            "rationale": "a scripted agent in OpenCode and in the Pi RPC process goes for the key of the daemon by the shell, a link, /proc, a child that outlives its command and each file tool that the harness gives it, looks at the store and the process, and does ordinary work with a memory that a second session finds: against the direct-host fixture, which runs as the same user, each road gives the key; where EIDNARA_E2E_DOOR names the connection file of a daemon under a user of its own, none does and no fixture is built; a half whose harness is missing skips",
             "contract_refs": [
                 "U5-PORT"
             ]

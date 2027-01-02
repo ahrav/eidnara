@@ -1426,7 +1426,7 @@ jobs:
           TMPDIR="$projects" EIDNARA_E2E_DOOR="$door" bun test \
             --cwd packages/e2e-tests --timeout 600000 \
             ./tests/key-in-reach.test.ts 2>&1 | tee "$log"
-          test "$(grep -c '^(pass) .* under another user' "$log")" = 24
+          test "$(grep -c '^(pass) .* under another user' "$log")" = 30
           sudo sh /root/eidnara/package/own-user.sh remove "$USER"
 
       - name: Rust-mode E2E on the fixture

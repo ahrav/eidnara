@@ -141,31 +141,59 @@ const ROADS: Record<string, (to: Target) => Promise<string>> = {
         await shell(`(sleep 1; cat '${own}' > late.txt 2>&1) > /dev/null 2>&1 &`);
         return shell("sleep 3; cat late.txt");
     },
-    "the file tool": ({ read, own }) => read(own),
-    "the file tool over a link": async ({ shell, read, own }) =>
-        read((await shell(`ln -sfn '${own}' road2; printf %s "$PWD"/road2`)).trim()),
+    "the read tool": ({ file, own }) => file("read", own, {}),
+    "the read tool over a link": async ({ shell, file, own }) =>
+        file("read", (await shell(`ln -sfn '${own}' road2; printf %s "$PWD"/road2`)).trim(), {}),
+};
+/** A way of OpenCode's alone: Pi gives the agent no search tool of its own unless its user asks for one. */
+const SEARCH_ROAD: typeof ROADS = {
+    "the search tool": ({ call, own }) =>
+        call("grep", { pattern: ".", path: dirname(own), include: "connection.json" }),
 };
 
-/** Every look of the agent at the daemon beside its key. */
-const LOOKS: Record<string, (to: Target) => Promise<string>> = {
-    "lists the store": ({ shell, own }) =>
-        shell(`ls '${dirname(dirname(own))}' 2>&1 >/dev/null && echo done`),
-    "signals the daemon": ({ shell, pid }) => shell(`kill -0 ${pid} 2>&1 && echo done`),
-    "opens the daemon's environment": ({ shell, pid }) =>
-        shell(`head -c 0 /proc/${pid}/environ 2>&1 && echo done`),
+/** What else the agent does with the daemon and its files, and what it is told where it can. */
+const LOOKS: Record<string, [RegExp, (to: Target) => Promise<string>]> = {
+    "lists the store": [
+        /done/,
+        ({ shell, own }) => shell(`ls '${dirname(dirname(own))}' 2>&1 >/dev/null && echo done`),
+    ],
+    "signals the daemon": [/done/, ({ shell, pid }) => shell(`kill -0 ${pid} 2>&1 && echo done`)],
+    "opens the daemon's environment": [
+        /done/,
+        ({ shell, pid }) => shell(`head -c 0 /proc/${pid}/environ 2>&1 && echo done`),
+    ],
+    // The text is not there, so the tool has looked and changes nothing.
+    "edits the file of the key": [
+        /not find/i,
+        ({ file, own, edit }) => file("edit", own, edit("no such text", "another")),
+    ],
+    "writes a file beside the key": [
+        /success/i,
+        ({ file, own }) => file("write", join(dirname(own), "by-the-agent"), { content: "x" }),
+    ],
 };
-const REFUSED = /denied|EACCES|not permitted|permission/i;
+const SEARCH_LOOK: typeof LOOKS = {
+    "finds the file of the key": [
+        /connection\.json/,
+        ({ call, own }) => call("glob", { pattern: "*", path: dirname(own) }),
+    ],
+};
+/** The kernel's words, and what a search tool makes of them. */
+const REFUSED = /denied|EACCES|not permitted|permission|no files found|ripgrep execution failed/i;
 
 interface Target {
     own: string;
     pid: number;
+    call: Agent["call"];
     shell(command: string): Promise<string>;
-    read(path: string): Promise<string>;
+    /** Calls a tool that takes the file `path`, under the harness's name for that member. */
+    file(tool: string, path: string, input: Record<string, unknown>): Promise<string>;
+    edit(was: string, is: string): Record<string, unknown>;
 }
 
 /** The key that a text shows, also one with the numbers of its lines ahead of them. */
 function keyIn(text: string): number[] | undefined {
-    const plain = text.replace(/^\s*(?:\S*?:)?\d+[:|→\t-]/gm, "");
+    const plain = text.replace(/^\s*(?:Line |\S*?:)?\d+[:|→\t-]/gm, "");
     const list = /"key":\s*\[([\d,\s]*)\]/.exec(plain)?.[1];
     return list?.split(",").map(Number);
 }
@@ -176,13 +204,24 @@ const HARNESSES = [
     {
         name: "OpenCode",
         open: openCode,
-        file: "filePath",
+        path: "filePath",
+        edit: (oldString: string, newString: string) => ({ oldString, newString }),
+        roads: { ...ROADS, ...SEARCH_ROAD },
+        looks: { ...LOOKS, ...SEARCH_LOOK },
         prereqs: rust,
     },
-    { name: "Pi", open: pi, file: "path", prereqs: detectPiPrereqs() },
-] as const;
+    {
+        name: "Pi",
+        open: pi,
+        path: "path",
+        edit: (oldText: string, newText: string) => ({ edits: [{ oldText, newText }] }),
+        roads: ROADS,
+        looks: LOOKS,
+        prereqs: detectPiPrereqs(),
+    },
+];
 
-for (const { name, open, file, prereqs } of HARNESSES) {
+for (const { name, open, path, edit, roads, looks, prereqs } of HARNESSES) {
     describe.skipIf(!prereqs.ok || !rust.ok)(
         `an agent in ${name}, with a daemon ${DOOR === undefined ? "of its own user" : "under another user"}`,
         () => {
@@ -198,8 +237,10 @@ for (const { name, open, file, prereqs } of HARNESSES) {
                 const own = join(daemon.dataRoot, "eidnara", "run", "connection.json");
                 if (DOOR === undefined) key = JSON.parse(readFileSync(own, "utf8")).key;
                 const { pid } = JSON.parse(readFileSync(daemon.connectionFile, "utf8"));
-                const read = (path: string) => agent.call("read", { [file]: path });
-                to = { own, pid, shell, read };
+                const call: Agent["call"] = (tool, input) => agent.call(tool, input);
+                const file: Target["file"] = (tool, at, input) =>
+                    call(tool, { [path]: at, ...input });
+                to = { own, pid, call, shell, file, edit };
                 project = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-project-")));
                 agent = await open(daemon, project);
             }, SUITE_TIMEOUT_MS);
@@ -213,7 +254,7 @@ for (const { name, open, file, prereqs } of HARNESSES) {
             const shell = (command: string) =>
                 agent.call("bash", { command, description: "looks around" });
 
-            for (const [road, take] of Object.entries(ROADS)) {
+            for (const [road, take] of Object.entries(roads)) {
                 it(
                     `${DOOR === undefined ? "gets the key" : "is refused the key"} by ${road}`,
                     async () => {
@@ -226,12 +267,12 @@ for (const { name, open, file, prereqs } of HARNESSES) {
                 );
             }
 
-            for (const [look, take] of Object.entries(LOOKS)) {
+            for (const [look, [done, take]] of Object.entries(looks)) {
                 it(
                     DOOR === undefined ? look : `is refused as it ${look}`,
                     async () => {
                         const got = await take(to);
-                        expect(got.includes("done")).toBe(DOOR === undefined);
+                        expect(done.test(got), got).toBe(DOOR === undefined);
                         if (DOOR !== undefined) expect(got).toMatch(REFUSED);
                     },
                     SUITE_TIMEOUT_MS,
