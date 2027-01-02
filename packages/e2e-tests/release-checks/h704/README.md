@@ -9,7 +9,9 @@ tarballs ran), with the scripted Bedrock peer of `src/bedrock-peer`, and takes t
 - `h704-day.ts` (one level up): the day. A typed rule, a `read` and a `bash` call with planted marks, a search, a
   fold, a host on `eidnara-host gateway` with one candidate of its own, a list, an erase, a stop and a start. `listed`
   writes `retention.transient_tools: ["read", "bash"]` into the user's own file. `H704_MODE=crash` kills the daemon
-  inside the summarizer's run, `H704_MODE=link` makes a `cp -al` of the stopped data root and goes on.
+  inside the summarizer's run, `H704_MODE=link` makes a `cp -al` of the stopped data root and goes on,
+  `H704_MODE=join` runs util-linux's `hardlink` with its defaults over it in the copy's place, and `H704_SOURCE=1`
+  turns `source_capture.enabled` on.
 - `census.ts`: the physical count. Every entry below the day's home and temporary directory with its size and
   SHA-256, every SQLite store table by table and cell by cell, each mark in each form.
 - `ledger.ts`: the kernel's count. Every path that a process of the day opened for writing, created, renamed,
@@ -18,6 +20,8 @@ tarballs ran), with the scripted Bedrock peer of `src/bedrock-peer`, and takes t
 - `snoop.ts`: keeps a hard link to each file that is made and removed between two points, so its last bytes can be
   read. The product reads a file with a second name as missing, so a day with the snoop ends its erase as `pending`.
 - `run-day.sh`: one day under all of them.
+- `second-name.sh`: one second name (a hard link) at a time on each file of a stopped data root, and what
+  `eidnara daemon start`, `eidnara daemon status` and the daemon's log say to each.
 
 ```sh
 H704_ROOM=/some/short/dir H704_INSTALL=/where/npm/install/ran NOSNOOP=1 \
@@ -26,7 +30,7 @@ H704_ROOM=/some/short/dir H704_INSTALL=/where/npm/install/ran NOSNOOP=1 \
 ```
 
 What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-3.md`,
-`OUTSIDE-explore-a-second-name.md` and `OUTSIDE-explore-the-kernels-count.md`.
+`OUTSIDE-explore-a-second-name.md`, `OUTSIDE-explore-a-second-name-2.md` and `OUTSIDE-explore-the-kernels-count.md`.
 
 Limits: Linux, `strace` with the right to trace its children, one host. The ledger sees opens and not the bytes of a
 write. The census sees plain bytes, UTF-16, hex, base64 and SHA-256 of whole texts, and a cell of raw DEFLATE; a mark

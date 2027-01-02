@@ -67,6 +67,8 @@ const log = (text: string) => console.log(`[day ${new Date().toISOString()}] ${t
 const config = () => ({
     ...EIDNARA_CONFIG,
     ...(IS_LISTED ? { retention: { transient_tools: ["read", "bash"] } } : {}),
+    // H704_SOURCE=1 turns source capture on, which is off where the user sets nothing.
+    ...(process.env.H704_SOURCE === "1" ? { source_capture: { enabled: true } } : {}),
 });
 
 interface Terminal {
@@ -484,7 +486,9 @@ async function main(): Promise<void> {
         ).catch((error) => log(`capture did not settle: ${String(error).slice(0, 200)}`));
         census("s1-turns");
 
-        if (process.env.H704_MODE === "link") {
+        if (process.env.H704_MODE === "link" || process.env.H704_MODE === "join") {
+            // "join" runs util-linux's `hardlink` with its defaults over the stopped data root in the place of the copy.
+            const isJoin = process.env.H704_MODE === "join";
             // A copy of the stopped data root made with hard links, as `cp -al` makes one, and the day that follows it.
             const cli = join(pkg("cli"), "dist/index.js");
             const hostBin = join(pkg("host-linux-x64-gnu"), "payload/bin/eidnara-host");
@@ -533,8 +537,12 @@ async function main(): Promise<void> {
             say("stop", stopDaemon());
             const backup = join(RUN_DIR, "backup-eidnara");
             say(
-                "cp -al of the stopped data root",
-                run("cp", ["-al", join(dataDir, "eidnara"), backup], own),
+                isJoin
+                    ? "hardlink (defaults) over the stopped data root"
+                    : "cp -al of the stopped data root",
+                isJoin
+                    ? run("hardlink", ["-v", join(dataDir, "eidnara")], own)
+                    : run("cp", ["-al", join(dataDir, "eidnara"), backup], own),
             );
             say("artifact objects behind the copy", objects());
             census("s2-copied");
@@ -547,7 +555,7 @@ async function main(): Promise<void> {
                     await Bun.sleep(2_000);
                     return store.queue(sessionId).queued > before ? true : undefined;
                 },
-                300_000,
+                isJoin ? 90_000 : 300_000,
                 () => "",
             ).catch((error) => say("NO SECOND START", String(error).slice(0, 300)));
             await Bun.sleep(5_000);
@@ -595,7 +603,21 @@ async function main(): Promise<void> {
             say("the same erase 10 s later", erase());
             say("search status", run(hostBin, ["search", "status"], own));
             census("s3-linked");
-            say("removal of the copy", run("rm", ["-rf", "--", backup], own));
+            say(
+                isJoin
+                    ? "the joined files parted again (each copied to a file of its own)"
+                    : "removal of the copy",
+                isJoin
+                    ? run(
+                          "bash",
+                          [
+                              "-c",
+                              `find "${dataDir}/eidnara" -type f -links +1 -print0 | while IFS= read -r -d "" f; do cp -p "$f" "$f.own" && mv -f "$f.own" "$f" && echo "parted $f"; done | wc -l`,
+                          ],
+                          own,
+                      )
+                    : run("rm", ["-rf", "--", backup], own),
+            );
             await Bun.sleep(10_000);
             say("artifact objects behind the removal", objects());
             say("the same erase behind the removal", erase());
