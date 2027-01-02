@@ -34,15 +34,15 @@ const GIT_ENV = {
     GIT_DEFAULT_REF_FORMAT: "files",
 };
 
-/** False for root, for a process with the right to list each directory, and on a file system that keeps no modes. */
+/** False for root, for a process with the right to list each directory, and on a file system that takes no modes. */
 function aModeClosesADirectory(): boolean {
     const directory = mkdtempSync(join(tmpdir(), "fs-observer-mode-"));
     try {
         chmodSync(directory, 0o000);
         readdirSync(directory);
         return false;
-    } catch {
-        return true;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EACCES";
     } finally {
         rmdirSync(directory);
     }
@@ -369,41 +369,42 @@ describe("git predicates", () => {
     });
 
     // Rejects a poll that keeps a told tip while the configured commit, given by a name, stands at the tip, past it or
-    // beside its line: the condition has ended there, and its return is an event, also where a branch that the tip has
-    // nothing to do with is shallow, and in a shallow clone where Git shows it. Rejects one as well that drops the tip
-    // while that commit is an ancestor whose link to the tip the clone does not hold: nothing has ended there.
+    // beside its line: the condition has ended there, and its return is an event, in a shallow clone too where Git shows
+    // it, and where only a branch is shallow that the tip has nothing to do with. Rejects one as well that drops the tip
+    // where the clone does not show whether that commit is an ancestor.
     test("git_commit_after fires again when the configured branch passes the tip and comes back", async () => {
         const { repo, firstSha } = await createRepository();
         await git(repo, "branch", "first");
         const baseSha = await commit(repo, "base\n");
         const tip = await commit(repo, "tip\n");
         const past = await commit(repo, "past\n");
-        const tree = `${firstSha}^{tree}`;
-        const beside = await git(repo, "commit-tree", "-p", firstSha, "-m", "beside", tree);
         const clone = await temporaryDirectory();
         await git(clone, "clone", "--no-local", "--depth=3", "--no-single-branch", repo, ".");
         const other = await createRepository();
         await commit(other.repo, "other\n");
-        await git(repo, "fetch", "--depth=1", `file://${other.repo}`, "main:other");
-        for (const [repo_path, ends] of [
-            [repo, [tip, past, beside]],
-            [clone, [tip, past]],
-        ] as const) {
+        await git(repo, "fetch", "--depth=1", other.repo, "main:other");
+        for (const repo_path of [repo, clone]) {
             const config = { kind: "git_commit_after", repo_path, ref: tip, sha: "base" } as const;
+            const author = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
+            const add = (...parent: string[]) =>
+                git(repo_path, ...author, "commit-tree", "-m", "new", `${tip}^{tree}`, ...parent);
+            const [beside, apart] = [await add("-p", baseSha), await add()];
+            // `first` is an ancestor of the tip and `apart` is none. The clone can show neither.
+            const nothingEnds = repo_path === clone ? [firstSha, apart] : [firstSha];
             await git(repo_path, "branch", "base", baseSha);
             let last = await poll(config);
             const ids = last.events.map((event) => event.id);
-            for (const moved of [firstSha, ...ends]) {
+            for (const moved of [firstSha, tip, past, beside, apart]) {
                 await git(repo_path, "branch", "--force", "base", moved);
                 last = await poll(config, last.scalar);
                 expect(last.events).toHaveLength(0);
                 await git(repo_path, "branch", "--force", "base", baseSha);
                 last = await poll(config, last.scalar);
                 const told = last.events.map((event) => event.observed.sha);
-                expect(told).toEqual(moved === firstSha ? [] : [tip]);
+                expect(told).toEqual(nothingEnds.includes(moved) ? [] : [tip]);
                 ids.push(...last.events.map((event) => event.id));
             }
-            expect(new Set(ids).size).toBe(1 + ends.length);
+            expect(new Set(ids).size).toBe(6 - nothingEnds.length);
         }
     }, 30_000);
 
@@ -504,25 +505,23 @@ describe("git predicates", () => {
     );
 
     // Rejects a walk that takes a directory's name for text: names that differ in a byte which is no text are one name to
-    // it, which is the name of another directory, here of a fenced one, or of none.
+    // it, which is the name of another directory, here of the data directory with its fenced root, or of none.
     test.skipIf(!canCloseDirectories)(
         "git_tag_matching reads and refuses a directory whose name is no text",
         async () => {
             const { repo, firstSha, tags } = await createRepository();
             await git(repo, "tag", "kept/v1");
-            const home = await temporaryDirectory("fs-observer-home-");
-            const fenced = join(home, ".local", "share", "eidnara", "run");
-            await mkdir(fenced, { recursive: true });
-            const below = (parent: string, ...bytes: number[]) =>
-                Buffer.concat([Buffer.from(`${parent}/`), Buffer.from(bytes)]);
+            const below = (parent: string, byte: number, rest = "") =>
+                Buffer.concat([Buffer.from(`${parent}/`), Buffer.from([byte]), Buffer.from(rest)]);
             const place = await temporaryDirectory();
-            const linked = [below(place, 0xfe), below(place, 0xff)] as const;
             // Some file systems take no such name.
-            const refused = await mkdir(linked[0]).catch((error: unknown) => error);
+            const refused = await mkdir(below(place, 0xfe)).catch((error: unknown) => error);
             if (refused) return;
-            await mkdir(linked[1]);
-            await symlink(fenced, join(place, "\ufffd"));
+            const data = join(place, "\ufffd");
+            await mkdir(join(data, "eidnara", "run"), { recursive: true });
+            const linked = [0xfe, 0xff].map((byte) => below(place, byte, "/eidnara/run"));
             for (const [index, directory] of linked.entries()) {
+                await mkdir(directory, { recursive: true });
                 await writeFile(Buffer.concat([directory, Buffer.from("/v1")]), `${firstSha}\n`);
                 await symlink(directory, join(tags, `link-${index}`));
             }
@@ -531,7 +530,7 @@ describe("git predicates", () => {
             const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
             const told = ["kept/v1", "link-0/v1", "link-1/v1"];
             const tagsTold = async (repo_path: string) =>
-                (await poll({ ...config, repo_path }, null, home)).events.map(
+                (await poll({ ...config, repo_path }, null, undefined, data)).events.map(
                     (event) => event.observed.tag,
                 );
             const isRefusedWhileClosed = async (repo_path: string, directory: Buffer) => {
@@ -572,6 +571,7 @@ describe("git predicates", () => {
             await mkdir(join(tags, name));
             await symlink(fenced, join(tags, name, "link"));
         }
+        for (const name of [".link", "link.lock"]) await symlink(fenced, join(tags, name));
         const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
         const told = await poll(config, null, home);
         expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
@@ -619,8 +619,8 @@ describe("git predicates", () => {
             while (Buffer.byteLength(deep) < 3_850) deep = join(deep, "d".repeat(100));
             await cp(join(repo, ".git"), join(deep, ".git"), { recursive: true });
             const linked = await temporaryDirectory();
-            const name = "n".repeat(250);
-            await mkdir(join(linked, name));
+            const name = Array(3).fill("n".repeat(100)).join("/");
+            await mkdir(join(linked, name), { recursive: true });
             await writeFile(join(linked, name, "v1"), `${firstSha}\n`);
             await symlink(linked, join(deep, ".git", "refs", "tags", "link"));
             const told = await poll({ kind: "git_tag_matching", repo_path: deep, pattern: "*" });
@@ -632,11 +632,12 @@ describe("git predicates", () => {
     test("git_tag_matching reads no directory in a repository of the reftable format", async () => {
         const reftable = "--ref-format=reftable";
         // Git knows the format from 2.45 on.
-        const unknown = await git(await temporaryDirectory(), "init", reftable).then(
-            () => false,
-            () => true,
-        );
-        if (unknown) return;
+        try {
+            await git(await temporaryDirectory(), "init", reftable);
+        } catch (error) {
+            expect(String(error)).toMatch(/unknown (option|ref storage format)/);
+            return;
+        }
         const { repo, tags } = await createRepository(reftable);
         await git(repo, "tag", "v1");
         const home = await temporaryDirectory("fs-observer-home-");

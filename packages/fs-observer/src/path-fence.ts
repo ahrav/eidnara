@@ -15,8 +15,6 @@ export interface ResolveProviderPathOptions {
     homeDirectory?: string;
     dataDirectory?: string;
     cwd?: string;
-    /** Set for a path that the system resolved already, which may hold bytes that are no text. */
-    isResolved?: boolean;
 }
 
 export async function resolveAndFenceProviderPath(
@@ -27,11 +25,24 @@ export async function resolveAndFenceProviderPath(
     const absolute = isAbsolute(expanded)
         ? resolve(expanded)
         : resolve(options.cwd ?? process.cwd(), expanded);
-    const canonical = options.isResolved
-        ? absolute
-        : await canonicalPath(absolute, options.allowMissing);
+    const canonical = await canonicalPath(absolute, options.allowMissing);
     if (isFencedPath(canonical, dataDirectory)) {
         throw new ProviderError("fenced_path", `Refusing fenced path: ${canonical}`);
+    }
+    return canonical;
+}
+
+/** Resolves and fences an existing path byte for byte, since a name in it may be no text: each character of `path`, and
+ *  of the result, is one byte. */
+export async function resolveAndFenceBytes(
+    path: string,
+    options: ResolveProviderPathOptions,
+): Promise<string> {
+    const { dataDirectory } = await resolveFenceRoots(path, options);
+    const canonical = await realpath(Buffer.from(path, "latin1"), "latin1");
+    if (isFencedPath(canonical, Buffer.from(dataDirectory).toString("latin1"))) {
+        const shown = Buffer.from(canonical, "latin1");
+        throw new ProviderError("fenced_path", `Refusing fenced path: ${shown}`);
     }
     return canonical;
 }

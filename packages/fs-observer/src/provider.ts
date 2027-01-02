@@ -1,12 +1,13 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, type FileHandle, open, opendir, readlink, realpath, stat } from "node:fs/promises";
+import { access, type FileHandle, open, opendir, readlink, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fsError, hasErrnoCode, isMissingError, ProviderError } from "./errors";
 import {
     MAX_SYMLINK_HOPS,
+    resolveAndFenceBytes,
     resolveAndFenceProviderPath,
     revalidateProviderPath,
 } from "./path-fence";
@@ -118,8 +119,7 @@ export async function runProvider(
         let beforePathUseForTests = options.beforePathUseForTests;
         const pathAtUse = async (below?: string) => {
             // A path that a predicate reads below its own, as a directory of a repository's tags, meets the same fence.
-            if (below)
-                return resolveAndFenceProviderPath(below, { ...pathOptions, isResolved: true });
+            if (below) return resolveAndFenceBytes(below, pathOptions);
             const revalidated = await revalidateProviderPath(canonicalPath, pathOptions);
             // Tests can mutate the path after revalidation and before the filesystem operation.
             const beforeUse = beforePathUseForTests;
@@ -198,15 +198,13 @@ async function evaluatePredicate(
             // A count of 0 says that no tip was told yet, so a tip that an earlier build stored holds no event back.
             const fires = isAfter && (previous?.state !== currentSha || previous?.occurrence === 0);
             const occurrence = fires ? nextOccurrence(previous) : (previous?.occurrence ?? 0);
-            // A stored tip stays where its own history is cut, which may hide its descent, so that it is not told twice.
-            // Where Git shows that it is no descendant, the condition has ended, and its next match is an event.
+            // A stored tip stays where a cut history may hide its descent, so that it is not told twice. Where Git shows
+            // that it is no descendant, the condition has ended, and its next match is an event.
             const hidden =
                 !isAfter &&
                 currentSha !== baseSha &&
                 previous?.state === currentSha &&
-                (await git(pathAtUse, ["rev-parse", "--is-shallow-repository"])) === "true" &&
-                !(await gitIsAncestor(pathAtUse, currentSha, baseSha)) &&
-                (await gitHistoryIsCut(pathAtUse, currentSha));
+                (await gitMayHideDescent(pathAtUse, baseSha, currentSha));
             return {
                 state: isAfter || hidden ? currentSha : null,
                 occurrence,
@@ -402,10 +400,19 @@ async function git(
     }
 }
 
-/** Git marks a commit whose parents a shallow repository lacks as `grafted`, ahead of the refs that name it. */
-async function gitHistoryIsCut(pathAtUse: () => Promise<string>, tip: string): Promise<boolean> {
-    const roots = ["log", "--max-parents=0", "--decorate=full", "--format=%D", tip];
-    return /^grafted(,|$)/m.test(await git(pathAtUse, roots));
+/** A shallow repository can hide that `base` is an ancestor of `tip` only behind a commit at which it cuts the history
+ *  of `tip`, and not behind one from which `base` descends. Such a commit is a root to Git, and its object has parents. */
+async function gitMayHideDescent(
+    pathAtUse: () => Promise<string>,
+    base: string,
+    tip: string,
+): Promise<boolean> {
+    const roots = await git(pathAtUse, ["rev-list", "--max-parents=0", tip, `^${base}`]);
+    for (const root of roots.split("\n").filter(Boolean)) {
+        const [header] = (await git(pathAtUse, ["cat-file", "commit", root])).split("\n\n", 1);
+        if (header?.includes("\nparent ")) return true;
+    }
+    return false;
 }
 
 /** Ends the poll where a directory of the loose tags, read as Git reads them, cannot be listed: Git says nothing. */
@@ -419,14 +426,12 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
     const pending = [{ path: resolve(repoPath, root.join("\n")), links: 0 }];
     let entries = 0;
     for (let next = pending.pop(); next; next = pending.pop()) {
-        const path = Buffer.from(next.path, "latin1");
         try {
-            const directory = await realpath(path, "latin1");
+            const directory = await pathAtUse(next.path);
             const links = next.links + (directory === next.path ? 0 : 1);
             // The system follows no more links in one path, so a ring of links ends here for Git too.
             if (links > MAX_SYMLINK_HOPS) continue;
             const bytes = Buffer.from(directory, "latin1");
-            await pathAtUse(bytes.toString());
             for await (const entry of await opendir(bytes, { encoding: "latin1" })) {
                 // Git passes over these names among its loose refs, so they count for nothing here.
                 if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
@@ -437,7 +442,8 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
             // Git passes over a link that leads nowhere or to itself, and over what is no directory.
             if (hasErrnoCode(error, "ENOENT", "ENOTDIR", "ELOOP")) continue;
             if (error instanceof ProviderError && error.code === "fenced_path") throw error;
-            throw new ProviderError("git_error", `Could not list ${path}: ${error}`);
+            const shown = Buffer.from(next.path, "latin1");
+            throw new ProviderError("git_error", `Could not list ${shown}: ${error}`);
         }
     }
 }
