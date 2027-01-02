@@ -56,7 +56,7 @@ describe.skipIf(!active)("the researcher of Pi and a name that Pi does not have"
                       stop_reason: "tool_use",
                       usage,
                   }
-                : { text: "They take tmp_.", usage };
+                : { text: "No relevant memories found.", usage };
         });
         const told: unknown[] = [];
         pi.onEvent((event) => told.push(event.message));
@@ -67,7 +67,9 @@ describe.skipIf(!active)("the researcher of Pi and a name that Pi does not have"
         expect(told).toContain(
             `/eidnara-aug: Pi has no model with the id ${NEAR}, so none was asked in its place. Correct context_researcher in your settings.`,
         );
+        // The store holds no memory, so the prompt goes out alone.
         const sent = JSON.stringify(pi.mock.requests().at(-1)?.body.messages);
-        expect(sent).toContain("They take tmp_.");
+        expect(sent).toContain("Which prefix do temporary files take here?");
+        expect(sent).not.toContain("context_researcher-augmentation");
     }, 180_000);
 });
