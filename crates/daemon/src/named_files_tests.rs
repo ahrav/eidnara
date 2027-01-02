@@ -2858,14 +2858,15 @@ async fn another_persons_record_takes_no_place_in_a_named_persons_read() {
     let sessions = handler.store().unwrap();
     let [hers, his] =
         ["alice", "bob"].map(|who| persons_binding(&project, "pi", Some(who), "s1").reader());
-    let listed = || {
+    let listed_with = |sessions| {
         let wait = named_files::changes::PassWait::default();
         let tip = store.tip().unwrap();
         let (lines, _, cut_short) =
-            named_files::delivered(&store, Some(&sessions), &hers, "next", tip, &wait).unwrap();
+            named_files::delivered(&store, sessions, &hers, "next", tip, &wait).unwrap();
         let lines: Vec<String> = lines.into_iter().map(|line| line.content).collect();
         (paths_of(&lines), cut_short)
     };
+    let listed = || listed_with(Some(&*sessions));
     let by = || Instant::now() + Duration::from_secs(5);
     let cap =
         |caps| canonical_memory::cap_for_test(canonical_memory::Capped::NamedFiles, &hers, caps);
@@ -2877,7 +2878,10 @@ async fn another_persons_record_takes_no_place_in_a_named_persons_read() {
     // One row, and then room for eight rows and for the bytes of her record alone.
     for caps in [(1, 1 << 20), (8, her_bytes)] {
         cap(caps);
-        assert_eq!(listed(), (vec![files[0].to_owned()], false), "{caps:?}");
+        for sessions in [Some(&*sessions), None] {
+            let hers = (vec![files[0].to_owned()], false);
+            assert_eq!(listed_with(sessions), hers, "{caps:?}");
+        }
     }
     // One of the project is a record that she reads, and takes a place by its time.
     let projects = session_binding(&project, "s3").kernel_project;
@@ -2957,8 +2961,8 @@ async fn notes_behind(
 /// A message belongs to the reader on whose route the daemon met it first. In one session id that alice's routes and those
 /// that name nobody use by turns, a message that her route has shown first is no use on the other, and each message that
 /// the other has shown first is, also while her route is open and once her mark stands. A message of nobody's that her
-/// route then shows too is recorded for her once more. Behind a restart nobody knows whose the last message was, and it is
-/// recorded for neither, also where the session goes on in another folder. Rejects a recorder that takes each message of the
+/// route then shows too is recorded for her once more. Behind a restart the last message is hers by her mark on the
+/// session, whichever route asks first, also where the session goes on in another folder. Rejects a recorder that takes each message of the
 /// window for the reader's own, one that records nothing for a reader once another has used the id, and one that asks the
 /// marks alone.
 #[tokio::test]
@@ -3010,6 +3014,10 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
         let next = sends(&handler, READER, session, &next).await;
         assert_eq!(next, (2, recorded + 1), "{session}");
     }
+    // That another route has asked first tells nothing: the session's mark says that the message is hers.
+    bind(&handler, WRITER, Some("alice"), "s4");
+    let hers = sends(&handler, WRITER, "s4", &behind_the_older(&[&last])).await;
+    assert_eq!(hers, (3, 4));
     let moved = dir.path().join("moved");
     std::fs::create_dir_all(moved.join("docs")).unwrap();
     std::fs::write(moved.join(NOTES), BODY).unwrap();
@@ -3017,43 +3025,49 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
     handler.bind_route(test_route(READER), elsewhere);
     // The second pass goes back to an older message: that the folder is proven by then tells nothing of its first reader.
     for shown in [behind_the_older(&[&last]), older.clone()] {
-        assert_eq!(sends(&handler, READER, "s6", &shown).await, (2, 4));
+        assert_eq!(sends(&handler, READER, "s6", &shown).await, (3, 4));
     }
 }
 
-/// An edit keeps the message's id. Alice's edit of a message of nobody's names a file: it is hers, and the route that names
-/// nobody records none for it. And a message that her route has shown stays hers behind the delete of her session. Rejects a
-/// first reader that goes by the message's id alone, and one that is forgotten with the session.
+/// An edit keeps the message's id. Alice's edit of a message of nobody's names another file: it is hers, and the route that
+/// names nobody records none for it, also where a message that stood behind it then is shown no more. The words from before
+/// the edit stay nobody's. And a message that her route has shown stays hers behind the delete of her session. Rejects a
+/// first reader that goes by the message's id alone, one that is asked for a window's last message alone, and one that is
+/// forgotten with the session.
 #[tokio::test]
 async fn an_edit_is_its_first_readers_and_a_deleted_message_stays_hers() {
-    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-    for session in ["s1", "s2"] {
+    let plan = "docs/plan.md";
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY), (plan, BODY)]).await;
+    let bind = |session| {
         for (channel, person) in [(WRITER, Some("alice")), (READER, None)] {
             let binding = persons_binding(&project, "pi", person, session);
             handler.bind_route(test_route(channel), binding);
         }
-        let turn = turn_of(session);
-        if session == "s1" {
-            let mut unedited = turn[0].clone();
-            unedited["message"]["content"] = json!("Follow the release steps.");
-            assert_eq!(
-                notes_behind(&handler, READER, session, &[unedited]).await,
-                (0, 0)
-            );
-            assert_eq!(notes_behind(&handler, WRITER, session, &turn).await, (1, 0));
-        } else {
-            let asked = notes_behind(&handler, WRITER, session, &turn[..1]).await;
-            assert_eq!(asked, (1, 0));
-            let delete = json!({ "method": "session.delete", "session_id": session });
-            let deleted = handler.dispatch_value_for_test(test_route(WRITER), delete);
-            assert_eq!(tool_body(deleted.await)["ok"], true);
-        }
-        assert_eq!(
-            notes_behind(&handler, READER, session, &turn).await,
-            (1, 0),
-            "{session}"
-        );
-    }
+    };
+    let sends = async |channel, session, rows: &[&[Value]]| {
+        notes_behind(&handler, channel, session, &rows.concat()).await
+    };
+    bind("s1");
+    let (first, edited, behind) = (turn_of("a"), turn_about("a", plan), turn_of("b"));
+    assert_eq!(
+        sends(READER, "s1", &[&first[..1], &behind[..1]]).await,
+        (0, 0)
+    );
+    assert_eq!(
+        sends(WRITER, "s1", &[&edited[..1], &behind[..1]]).await,
+        (0, 0)
+    );
+    assert_eq!(sends(READER, "s1", &[&edited]).await, (0, 0));
+    assert_eq!(sends(WRITER, "s1", &[&edited]).await, (1, 0));
+    assert_eq!(sends(READER, "s1", &[&first]).await, (1, 1));
+
+    bind("s2");
+    let turn = turn_of("c");
+    assert_eq!(sends(WRITER, "s2", &[&turn[..1]]).await, (1, 1));
+    let delete = json!({ "method": "session.delete", "session_id": "s2" });
+    let deleted = handler.dispatch_value_for_test(test_route(WRITER), delete);
+    assert_eq!(tool_body(deleted.await)["ok"], true);
+    assert_eq!(sends(READER, "s2", &[&turn]).await, (1, 1));
 }
 
 /// A message that a pass of alice's has shown first is hers though nothing else says so: the pass fails, so the session has
@@ -3082,14 +3096,21 @@ async fn a_message_is_its_first_readers_also_where_her_pass_fails_and_records_no
         assert!(failed.is_err(), "{failed:?}");
         beside.execute_batch("DROP TRIGGER fails").unwrap();
         handler.unbind_route(test_route(WRITER));
-        for (channel, person, recorded) in [(READER, None, 0), (WRITER, Some("alice"), 1)] {
-            bind(channel, person, true);
-            let served = serve_pi(&handler, channel, "s1", &shown).await;
-            assert_eq!(served.unwrap()["status"], "ok");
-            settle(&handler).await;
-            let rows = decision_rows(&handler).len();
-            assert_eq!(rows, recorded, "{person:?}: {capture}, {directory:?}");
+        let case = format!("{capture}, {directory:?}");
+        bind(READER, None, true);
+        for window in [&shown, &[&shown[..], &turn_of("next")].concat()] {
+            assert_eq!(
+                notes_behind(&handler, READER, "s1", window).await,
+                (0, 0),
+                "{case}"
+            );
         }
+        bind(WRITER, Some("alice"), true);
+        assert_eq!(
+            notes_behind(&handler, WRITER, "s1", &shown).await,
+            (1, 0),
+            "{case}"
+        );
     }
 }
 
@@ -3139,19 +3160,18 @@ async fn two_persons_of_one_session_id_each_record_the_files_of_their_own_messag
     assert_eq!(notes, Vec::from_iter(expected));
 }
 
-/// Of a message whose first reader nobody knows, as of one that the session held ahead of the daemon's start, the marks are
-/// asked under the gate that orders the writes, and a read of them that fails is a no: a record that waits there is not
-/// written once another person's mark stands beside the reader's own, or once a row of the session cannot be read, and is
-/// written with neither. A record of a message that the reader's route has shown first asks none. Rejects a look at the
-/// marks on the pass, ahead of the job, a look at the first mark alone, and a failed read that is taken for no mark.
+/// Behind a restart the marks of the session that holds a message tell whose it is: bob's, where his alone stands there, and
+/// of no reader where another person's stands beside it or cannot be read. Alice's open route tells nothing. A message that
+/// his route has shown since the start is his whatever stands there. Rejects a look at the first mark alone, a failed read
+/// that is taken for no mark, and a recorder that gives way to another person's open route.
 #[tokio::test]
-async fn a_record_that_waits_for_the_gate_asks_the_marks_behind_it() {
-    for (stored, is_known, written) in [
-        ("hers", false, 0),
-        ("unread", false, 0),
-        ("none", false, 1),
-        ("hers", true, 1),
-        ("unread", true, 1),
+async fn the_marks_beside_a_stored_message_tell_whose_it_is_behind_a_restart() {
+    for (stored, is_known, is_his) in [
+        ("hers", false, false),
+        ("unread", false, false),
+        ("none", false, true),
+        ("hers", true, true),
+        ("unread", true, true),
     ] {
         let (mut handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
         let his = persons_binding(&project, "pi", Some("bob"), "ses");
@@ -3163,16 +3183,20 @@ async fn a_record_that_waits_for_the_gate_asks_the_marks_behind_it() {
         if !is_known {
             handler = restarted_over(handler, &dir).await;
         }
-        let observed = observed_on(&handler, &his);
-        let gate = handler.capture_commit_gate.lock().unwrap();
-        handler.keep_named_files(&his, &observed, USED_MS);
+        let hers = persons_binding(&project, "pi", Some("alice"), "ses");
+        handler.bind_route(test_route(READER), hers);
+        let mut messages = vec![ck("ses-u1", 1, &format!("Read {NOTES} first."))];
+        if is_known {
+            let asked = handler.observe_named_files(&his, &window("ses", &messages));
+            assert!(asked.is_none());
+        }
+        messages.extend(read("a1", 2, NOTES));
         // On one root his mark is read ahead of hers: the term of his name is the lesser. A value that is no text
         // fails the read of the rows.
+        let hers = root_values(&project, &[ALICES_TERM]).pop().unwrap();
         let value = match stored {
-            "hers" => root_values(&project, &[ALICES_TERM])
-                .pop()
-                .map(String::into_bytes),
-            "unread" => Some(vec![0xff]),
+            "hers" => Some(hers.into_bytes()),
+            "unread" => Some([&[0xff][..], hers.as_bytes()].concat()),
             _ => None,
         };
         if let Some(value) = value {
@@ -3183,10 +3207,8 @@ async fn a_record_that_waits_for_the_gate_asks_the_marks_behind_it() {
             let stored = store.with_fenced_conn_for_test(|conn| conn.execute(insert, [value]));
             assert_eq!(stored.unwrap(), 1);
         }
-        drop(gate);
-        settle(&handler).await;
-        let rows = decision_rows(&handler).len();
-        assert_eq!(rows, written, "{stored}, known {is_known}");
+        let observed = handler.observe_named_files(&his, &window("ses", &messages));
+        assert_eq!(observed.is_some(), is_his, "{stored}, known {is_known}");
     }
 }
 

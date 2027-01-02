@@ -10474,13 +10474,30 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// Whether the store holds the identities of the message `mid` in the session.
-    pub fn holds_message(&self, session_id: &str, mid: &str) -> Result<bool, MemoryStoreError> {
-        let held =
-            "SELECT EXISTS(SELECT 1 FROM block_identities WHERE session_id = ?1 AND mid = ?2)";
-        Ok(self.inner.with_conn(|conn| {
-            conn.query_row_cached(held, params![session_id, mid], |row| row.get(0))
-        })?)
+    /// The persons of each of the messages `mids` that the store holds in the session: the terms of the marks that stand
+    /// there. A message is left out where the store does not hold it, or no mark stands.
+    pub fn persons_of_messages(
+        &self,
+        session_id: &str,
+        mids: &[&str],
+    ) -> Result<BTreeMap<String, BTreeSet<String>>, MemoryStoreError> {
+        let mids = serde_json::json!(mids).to_string();
+        let held: Vec<(String, String)> = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT mid, project_root FROM block_identities JOIN transform_session_roots USING(session_id)
+                  WHERE session_id = ?1 AND mid IN (SELECT value FROM json_each(?2)) AND instr(project_root, ?3) > 0",
+            )?
+            .query_map(params![session_id, mids, MARK.to_string()], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect()
+        })?;
+        let mut persons = BTreeMap::<_, BTreeSet<String>>::new();
+        for (mid, mark) in held {
+            let person = marked_person(Path::new(&mark)).map(str::to_owned);
+            persons.entry(mid).or_default().extend(person);
+        }
+        Ok(persons)
     }
 
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds

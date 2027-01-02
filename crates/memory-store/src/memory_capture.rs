@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::ops::Range;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
@@ -2460,15 +2461,17 @@ impl MemoryStore {
     }
 
     /// Those of `sessions` that the store holds as another person's than the one of the queue `key` in the project of that
-    /// queue: a mark on its root, or a row of one of its queues, that of a deletion among them, names such a person. A
-    /// session that it holds as that of both is among them, since neither tells whose a note of it is.
+    /// queue, whose root is `root`: a mark on that root, or a row of one of its queues, that of a deletion among them, names
+    /// such a person. A session that it holds as that of both is among them, since neither tells whose a note of it is.
     pub fn sessions_of_others(
         &self,
         sessions: &BTreeSet<&str>,
+        root: &Path,
         key: &str,
     ) -> Result<BTreeSet<String>, MemoryStoreError> {
         let asked = serde_json::json!(sessions).to_string();
-        let (project, person) = key.split_at(queue_project(key).len());
+        let (project, person) = key.split_once(':').unwrap_or((key, ""));
+        let root = root.to_string_lossy();
         let mut of_others = BTreeSet::new();
         self.inner.with_conn(|conn| {
             let mut named = conn.prepare_cached(
@@ -2480,15 +2483,15 @@ impl MemoryStore {
             let mut rows = named.query(params![asked, super::MARK.to_string()])?;
             while let Some(row) = rows.next()? {
                 let (session, value): (String, String) = (row.get(0)?, row.get(1)?);
-                let theirs = match value.split_once(super::MARK) {
-                    // A root that is no text has its bytes replaced in its mark, which then can be one of any project.
-                    Some((root, who)) if root.contains(char::REPLACEMENT_CHARACTER) => {
-                        format!("{project}:{who}")
-                    }
-                    Some((root, who)) => format!("{:x}:{who}", Sha256::digest(root)),
-                    None => value,
+                // The table holds a root as text, also one that is none.
+                let (at, who) = match value.split_once(super::MARK) {
+                    Some((at, who)) => (at == root, who),
+                    None => (
+                        queue_project(&value) == project,
+                        &value[project.len() + 1..],
+                    ),
                 };
-                if queue_project(&theirs) == project && theirs[project.len()..] != *person {
+                if at && who != person {
                     of_others.insert(session);
                 }
             }
@@ -8124,13 +8127,13 @@ mod tests {
     }
 
     /// Whose the store holds a session to be beside alice, whose queue in the project asks: by a mark on the project's root,
-    /// or on one that is no text, and by a row of a queue, that of a deletion among them. Fails for a rule by which her own
+    /// also where that is no text, and by a row of a queue, that of a deletion among them. Fails for a rule by which her own
     /// mark or row outweighs his, and for one that reads the marks and the queues of other projects.
     #[test]
     fn a_session_is_anothers_once_the_store_holds_another_person_in_it() {
         let of = |project: &str, name: &str| format!("{project}:principal:{name}");
         let alice = of(ACME, "alice");
-        let (acme, lossy) = ("/acme", "/ac\u{FFFD}me");
+        let acme = "/acme";
         for (marks, queues, is_anothers) in [
             (&[][..], &[][..], false),
             (&[], &[ACME.to_owned()], false),
@@ -8140,8 +8143,7 @@ mod tests {
             (&[(acme, "bob")], std::slice::from_ref(&alice), true),
             (&[(acme, "alice")], &[of(ACME, "bob")], true),
             (&[("/globex", "bob")], &[of(GLOBEX, "bob")], false),
-            (&[(lossy, "bob")], &[], true),
-            (&[(lossy, "alice")], &[], false),
+            (&[("/ac\u{FFFD}me", "bob")], &[], false),
         ] {
             let held: Vec<_> = queues.iter().map(|key| (&**key, false)).collect();
             let (_dir, store) = session_of(&[acme], &held);
@@ -8153,10 +8155,10 @@ mod tests {
                 store.execute_tag_sql_for_test(&mark).unwrap();
             }
             let asked = BTreeSet::from(["session", "unasked"]);
-            let of_others = store.sessions_of_others(&asked, &alice).unwrap();
+            let of_others = store.sessions_of_others(&asked, Path::new(acme), &alice);
             let expected = is_anothers.then(|| "session".to_owned());
             assert_eq!(
-                of_others,
+                of_others.unwrap(),
                 BTreeSet::from_iter(expected),
                 "{marks:?}, {queues:?}"
             );
@@ -8164,8 +8166,19 @@ mod tests {
         let (_dir, store) = session_of(&[], &[]);
         let bobs = [of(ACME, "bob")];
         deletes(&store, &bobs, false, 2).unwrap();
-        let of_others = store.sessions_of_others(&BTreeSet::from(["session"]), &alice);
+        let session = BTreeSet::from(["session"]);
+        let of_others = store.sessions_of_others(&session, Path::new(acme), &alice);
         assert_eq!(of_others.unwrap().len(), 1, "the mark of his deletion");
+
+        use std::os::unix::ffi::OsStrExt as _;
+        // The key is of the root's bytes, and the mark holds them as text.
+        let (_dir, store) = session_of(&[], &[]);
+        let root = Path::new(std::ffi::OsStr::from_bytes(b"/ac\xFFme"));
+        let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                    VALUES ('session','/ac\u{FFFD}me'||char(0)||'principal:bob',0);";
+        store.execute_tag_sql_for_test(mark).unwrap();
+        let of_others = store.sessions_of_others(&session, root, &of(INITECH, "alice"));
+        assert_eq!(of_others.unwrap().len(), 1, "a root that is no text");
     }
 
     /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then

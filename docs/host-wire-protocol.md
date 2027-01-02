@@ -3159,15 +3159,14 @@ decision holds neither member. Its id derives from the project, the route's prin
 and the path, so a second write replays the first and leaves its time. A record that an earlier build wrote, or that was
 written on a route that named no principal, stays the project's. If a later pass of the same session id shows the same
 use on a route that names a principal, it records the path once more, for that principal alone. A pass records the uses
-of a message if the daemon first met that message on a route that named the principal of the pass's route, or none as
-that route names none. If it first met the message on a route of another principal, the pass records none. Of a message
-that it first met on a route that named none and that a principal's route shows, and of one of which it does not know
-where it first met it, the pass records the uses unless a route naming another principal has served the session or is
-open for it. The daemon does not know that of a message that the session holds and that no pass has shown since the
-daemon's start, or since passes first showed 1,024 others. A message that the session does not hold, and that no pass
-has shown in that time, counts as first met on the route of the pass that shows it. Of one pass the daemon looks at the
-newest 64 messages of the user. Where a message that it first met on a route that named none is shown with another text,
-the message counts as first met there. A deletion of the session changes nothing of this. A session records
+of a message if the daemon first met that message on a route that named the principal of the pass's route, or on one that
+named none. It records none if the daemon first met the message on a route that named another principal. An edit that
+keeps a message's id makes another message here. Each pass meets every message of the user in its window, the newest 1,024
+at most, also one that then fails. The daemon remembers this of the 1,024 messages that it met last, in its process alone,
+and a deletion of the session takes nothing of it. A message that it does not remember counts as first met on the route of
+the pass that shows it, but not one that the session holds once a route that names a principal has served the session.
+Such a message counts as first met on that principal's route. Where routes of several principals have served the session,
+or the store does not say, no pass records its uses. A session records
 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256 sessions that recorded a
 path last and until it restarts; a path the store already holds for the session then takes one of a pass's eight places
 once more, and its write replays. Routes of one session id can name different principals, or none. The daemon holds and
