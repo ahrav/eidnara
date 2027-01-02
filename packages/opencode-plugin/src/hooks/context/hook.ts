@@ -34,6 +34,7 @@ import {
     type KernelStoreRefusal,
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
+    withLastForm,
 } from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
@@ -1694,7 +1695,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const memoryNoticed = new BoundedSessionMap<string>(MAX_OPEN_OUTAGES);
     /** The same of a daemon that gave no answer, or was lost behind the request, until it was told of one that answers again. */
     const answerNoticed = new BoundedSessionMap<string>(MAX_OPEN_OUTAGES);
-    /** Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
+    /**
+     * Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. While an
+     * entry stands, no standing notice comes to its turn. An empty one is of a request with no pass behind such a request,
+     * and what that one took back stays so.
+     */
     const ended = new BoundedSessionMap<string[]>(MAX_TRACKED_SESSIONS);
     const noticeOnce = (
         noticed: Noticed,
@@ -2103,9 +2108,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Whatever failed: where nothing told which memories hold, the session reads once why it goes on without them.
         if (without?.memory === "unread")
             noticeOnce(unreadNoticed, sessionId, UNREAD_LAST_FORM_NOTICE, false, () => true, true);
-        // A daemon that refused the pass is no matter of a request that has its last answer once more. One that lacks
-        // a memory which the list named is told at the second in a row.
-        const isDue = outcome.kind === "declined" && (outcome.refusedFor || outcome.isLessAgain);
+        // A daemon that refused the pass is no matter of a request that has its last answer once more.
+        // But for one that refuses the session, or each of its requests. One that lacks a memory which the list named
+        // is told at the second in a row.
+        const isDue =
+            outcome.kind === "declined" &&
+            (outcome.refusedFor ||
+                outcome.sessionStateUnsupported ||
+                outcome.sessionUnresolved ||
+                outcome.isLessAgain);
         if (outcome.kind === "applied" || (outcome.servedLastApplied && !isDue)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
@@ -2156,10 +2167,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (refused) tell("refusedFor", isUnwritten ? unwrittenNoticed : refusedNoticed, refused);
         else if (outcome.isLessAgain) tell("isLessAgain", lessNoticed, LAST_FORM_NOTICE);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
-        // A last form is none of the requests as they are, of which the two notices below tell.
-        if (outcome.servedLastApplied) return;
-        tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
-        const unresolved = `${SESSION_UNRESOLVED_NOTICE} ${outcome.sessionUnresolved}`;
+        const say = (notice: string) => (outcome.servedLastApplied ? withLastForm(notice) : notice);
+        tell("sessionStateUnsupported", stateNoticed, say(SESSION_STATE_UNSUPPORTED_NOTICE));
+        const unresolved = `${say(SESSION_UNRESOLVED_NOTICE)} ${outcome.sessionUnresolved}`;
         tell("sessionUnresolved", unresolvedNoticed, unresolved);
     };
 

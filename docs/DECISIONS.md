@@ -1871,6 +1871,16 @@ repository.
   fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
+- One reason: of all that a pass saw of the daemon, the first in one list (`MET` in `module-transport.ts`) says whether
+  the request waits, what the user reads, and whether the daemon's last output keeps the project's memory. What stays
+  until somebody acts comes first, since no wait mends it and nothing seen beside it takes it back. What became of the
+  call comes ahead of what a moment can change, since it says more than that nobody took one. A failure of the plugin's
+  own look at the last output says nothing of the daemon, and hides nothing. But where that look finds messages that no
+  daemon takes, as two of one id, no wait begins. A request that waits makes its pass anew, and the last of these passes
+  speaks, since it met the daemon last. Once the time of a wait is over, what was served last is tried once more, whatever
+  the last call was, and the pass asks neither the daemon nor the folder again. Before, each place judged for itself, and
+  two faults came of it. Where that look failed behind a start that was refused for good, the user was told to send the
+  message again in a while. Where the end of the wait cut off such a start, the last output went out with its old memory.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
   a session that has a summary, a notice says so, once in a session. While the daemon is not up, or where it gave no
   answer, the notice about the project's memory takes its place, at the first one. The reasons are a daemon that is
@@ -2503,6 +2513,11 @@ serve versions 1 and 2 already.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a client may hand its model one form of a result alone, the text blocks or `structuredContent`, so
+  each holds the answer whole with the sentence on the next step and the labels' lines. They stand as one member more,
+  `next_steps`, in `structuredContent` and in the first block's JSON alike, and as blocks of their own. To leave
+  `structuredContent` out was shorter; it stays, since a released page promises it as the same JSON as the first block,
+  and a client that reads it alone would lose the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
@@ -2669,6 +2684,8 @@ serve versions 1 and 2 already.
   first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
   that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent. A
   pass that got no answer, also one lost so, has notices of its own: on the request, and on the first that is served.
+- For a request both, *not up* and *no answer*, are read from the one reason of D84. The status, the capture and the
+  calls for memory read a failed call each for itself.
 - In OpenCode a request that has the daemon's last output once more is told so where that output holds the memory of
   then, and as one without the memory where it holds none.
 - A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
@@ -3555,3 +3572,16 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.

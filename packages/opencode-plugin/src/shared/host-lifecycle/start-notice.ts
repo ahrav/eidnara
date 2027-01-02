@@ -191,9 +191,16 @@ export const CONNECTION_FILE_ABSENT_NOTICE =
     "Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out without " +
     "Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and open the harness again.";
 
+/** How a refused session's notice begins, and how where the request went out on the last output. */
+const LEFT_LEAD = "Eidnara leaves this session's requests as they are";
+const LAST_FORM_LEAD =
+    "This request went out with the history that Eidnara made last, and Eidnara works on this session no further";
+/** The notice of a refused session for a request that went out on the last output. */
+export const withLastForm = (notice: string): string => notice.replace(LEFT_LEAD, LAST_FORM_LEAD);
+
 /** Shown once in a session whose pass the daemon refused with `session_state_unsupported`. */
 export const SESSION_STATE_UNSUPPORTED_NOTICE =
-    "Eidnara leaves this session's requests as they are: the daemon runs, but its build does not know this session's " +
+    `${LEFT_LEAD}: the daemon runs, but its build does not know this session's ` +
     "stored state, as a newer build writes it (session_state_unsupported), so the session goes on without Eidnara's " +
     "passes. Run that build's daemon with its plugin, or begin a new session.";
 
@@ -204,7 +211,7 @@ export const SESSION_STATE_UNSUPPORTED_NOTICE =
  * another project root or another person holds, so these words name no other project, root, path or person.
  */
 export const SESSION_UNRESOLVED_NOTICE =
-    "Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and " +
+    `${LEFT_LEAD}, so the session goes on here without Eidnara's summaries and ` +
     "memory (session_unresolved):";
 
 /** What the log has of a {@link newStoreNotice}. It names no path. */

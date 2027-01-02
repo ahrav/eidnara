@@ -72,6 +72,7 @@ import {
     configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
+    firstMet,
     HostModuleTransport,
     harnessForParentPackage,
     isModuleCallBodyValid,
@@ -1127,6 +1128,24 @@ describe("the connection of one process", () => {
         });
     });
 
+    // Rejects an order that goes by which of two was seen first, and one that is not that of what stays, what became of the
+    // call, and what a moment can change.
+    test.each([
+        ["failed", "full"],
+        ["full", "silent"],
+        ["silent", "refused"],
+        ["refused", "unclear"],
+        ["unclear", "starting"],
+        ["starting", "absent"],
+        ["absent", "unasked"],
+        ["failed", "absent"],
+    ] as const)("of %s and %s the first is the reason, whichever was seen first", (first, second) => {
+        expect([firstMet(first, second), firstMet(second, undefined, first)]).toEqual([
+            first,
+            first,
+        ]);
+    });
+
     // Rejects a sign that takes the lost opening of a route for a call that the daemon had.
     test("that is lost says of a call that it got no answer, and not of one whose route was still to open", async () => {
         const lost = () =>
@@ -1142,7 +1161,7 @@ describe("the connection of one process", () => {
                 bring(...clients);
                 const error = await status(transport()).catch((caught: unknown) => caught);
                 expect([at, error]).toMatchObject([at, { code: "generation_retired" }]);
-                expect([at, metOf(error)]).toEqual([at, at === "request" ? "silent" : "answered"]);
+                expect([at, metOf(error)]).toEqual([at, at === "request" ? "silent" : "unclear"]);
             });
         }
     });

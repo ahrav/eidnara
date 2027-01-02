@@ -44,6 +44,7 @@ import {
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
+    withLastForm,
 } from "../../shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { KernelClient } from "../../shared/kernel-client";
@@ -8976,7 +8977,7 @@ describe("eidnara hook", () => {
                 ),
             );
             expect(status).toContain(`**Memory:** ${stands("ses-over-limit")}`);
-            const served = async (): Promise<void> => {
+            const served = async (standing?: string): Promise<void> => {
                 limit.mockReturnValue(1_000_000);
                 const output = { messages: installOneRawMessage("ses-over-limit") };
                 Object.assign(output.messages[0]!.info!, { model });
@@ -8985,21 +8986,24 @@ describe("eidnara hook", () => {
                     ({ parts }) => (parts[0] as { text?: string }).text,
                 );
                 expect(texts).toEqual(["m".repeat(10_000), "hello"]);
-                expect(stands("ses-over-limit")).toBeUndefined();
+                expect(stands("ses-over-limit")).toBe(standing as string);
             };
             await served();
-            // The daemon's last answer goes out again while the daemon is away, and where it knows the session no more.
-            const told = client.tui.showToast.mock.calls.length;
-            for (const away of [
-                new Error("the daemon is away"),
-                new HostCallError("terminal", "refused", "session_state_unsupported"),
-            ]) {
+            // The daemon's last answer goes out again while the daemon is away, and where it knows the session no more, which
+            // is told.
+            let told = client.tui.showToast.mock.calls.length;
+            const unknown = withLastForm(SESSION_STATE_UNSUPPORTED_NOTICE);
+            for (const [away, standing] of [
+                [new Error("the daemon is away"), undefined],
+                [new HostCallError("terminal", "refused", "session_state_unsupported"), unknown],
+            ] as const) {
                 limit.mockReturnValue(1_000);
                 await declines("ses-over-limit", told);
                 expect(stands("ses-over-limit")).toMatch(NOTICE);
                 failure = away;
-                await served();
+                await served(standing);
                 failure = undefined;
+                if (standing) told += 1;
             }
             await inTurn(client, LAST, () => true);
             expect(client.tui.showToast).toHaveBeenCalledTimes(told);
@@ -9049,14 +9053,16 @@ describe("eidnara hook", () => {
             await sends(1_000_000);
             const held = screenHeld(client);
             await sends(1_000);
+            expect(stands(away)).toMatch(NOTICE);
             failure = new HostCallError("outcome_unknown", "no answer", "request_deadline");
             await sends(1_000);
+            expect(stands(away)).toBeUndefined();
             const admit = spyOn(defaultTransformCaptureAdmission, "admit");
             admit.mockReturnValue({ declined: "pass_count" });
             await sends(200_000);
             admit.mockRestore();
             await held.leave();
-            expect(held.said().filter((message) => NOTICE.test(message))).toEqual([]);
+            expect(held.said()).toEqual([]);
         } finally {
             limit.mockRestore();
         }
@@ -14406,6 +14412,50 @@ describe("eidnara hook", () => {
         expect([await pass("ses-child"), await pass("ses-child")]).toEqual([4, 4]);
         for (let more = 0; more < MAX_LIVE_USAGE_SESSIONS; more += 1) await pass(`ses-${more}`);
         expect(await pass("ses-a", "m-2")).toBe(4 + MAX_LIVE_USAGE_SESSIONS);
+    });
+
+    // Rejects a refusal of the session that nobody is told of behind the last output, and words that call such a request left
+    // as it is.
+    it.each([
+        ["session_unresolved", `${SESSION_UNRESOLVED_NOTICE} start anew.`],
+        ["session_state_unsupported", SESSION_STATE_UNSUPPORTED_NOTICE],
+    ])("says once behind the last output that the daemon refuses the session: %s", async (code, whole) => {
+        useTempDataHome("hook-refused-behind-last-");
+        let isRefused = false;
+        const fake = createFakeModuleClient(({ body }) => {
+            if (isRefused) throw new HostCallError("terminal", "start anew.", code);
+            const { native_messages } = body as { native_messages: unknown[] };
+            return recipeResponse(body, native_messages);
+        });
+        const client = createClientMock();
+        client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const liveSessionState = createLiveSessionState();
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
+            ),
+        );
+        const pass = async (id?: string) => {
+            const messages = installOneRawMessage("ses-a", id);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+            return liveSessionState.standingNotices.get("ses-a");
+        };
+        const toasts = () =>
+            client.tui.showToast.mock.calls.map(
+                ([said]) => (said as { body: { message: string } }).body.message,
+            );
+        expect(await pass()).toBeUndefined();
+        isRefused = true;
+        const lead = "Eidnara leaves this session's requests as they are";
+        const kept =
+            "This request went out with the history that Eidnara made last, and Eidnara works on this session no further" +
+            whole.slice(lead.length);
+        expect([whole.startsWith(lead), await pass(), await pass()]).toEqual([true, kept, kept]);
+        // One whose messages have nothing of it goes out as it is, and the status says so.
+        expect([await pass("m-2"), toasts()]).toEqual([whole, [kept]]);
+        isRefused = false;
+        expect([await pass("m-3"), toasts()]).toEqual([undefined, [kept]]);
     });
 
     // Rejects a refusal that ends at the discovery without a word, and a pass that is sent behind it.

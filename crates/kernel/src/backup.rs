@@ -698,7 +698,7 @@ impl KernelStore {
                 for (guard, connection) in readers.iter_mut().zip(new_readers) {
                     **guard = connection;
                 }
-                self.connections_installed();
+                self.connections_installed(&writer);
                 // `restore_generation` advances while all connection guards are held, preventing
                 // reads from pairing the displaced history's incarnation with the installed database.
                 self.restore_generation
@@ -773,7 +773,7 @@ impl KernelStore {
                         for (guard, connection) in readers.iter_mut().zip(original_readers) {
                             **guard = connection;
                         }
-                        self.connections_installed();
+                        self.connections_installed(&writer);
                         // Behind the hand-over, as in the arm above.
                         if remove_restore_marker(&self.db_path, &recovery.root).is_err() {
                             self.poison();

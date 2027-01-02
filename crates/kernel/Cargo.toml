@@ -43,7 +43,8 @@ storage = { workspace = true, features = ["test-support"] }
 secret-scanner = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
-rusqlite = { workspace = true, features = ["limits"] } # A test lowers the length limit of the store's readers.
+# A test lowers the length limit of the store's readers, and one counts the statements that a page runs on them.
+rusqlite = { workspace = true, features = ["limits", "trace"] }
 # The evaluator's eligibility-spec pin and reducer are checked against the
 # kernel's judge here, so the kernel breaks first when its rules change.
 eval-core = { workspace = true }

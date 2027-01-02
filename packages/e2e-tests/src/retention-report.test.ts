@@ -43,7 +43,7 @@ const captured: Name[] = ["object", "digest", "evidence", "tags", "result"];
 const folds: Name[] = ["content", "p1", "p2", "folded", "identity"];
 const REQUIRED: Record<Point, Name[]> = {
     "behind one turn": [...captured, "queue", "log"],
-    "behind a fold": [...captured, ...folds, "queue", "log"],
+    "behind a fold": [...captured, ...folds, "queue"],
     "behind a stop": [...captured, ...folds, "asked"],
     "behind a start": [...captured, ...folds, "asked"],
     "behind the searches": [...captured, ...folds, "asked"],
