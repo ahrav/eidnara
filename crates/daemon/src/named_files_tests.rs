@@ -677,9 +677,9 @@ fn notes_window(session: &str) -> TransformRequest {
 /// directory that holds a file under its name: a block read with the binding held from before
 /// lists nothing and is no withheld read, which would take the facts from the block too. That
 /// read does not show the line of the read before it, so a block that holds the line is
-/// rebuilt. Rejects an open of the root that asks nothing of the directory it reached, which
-/// lists the file with the time of the sibling's, and a read that hands the recorded paths
-/// back as shown while the root is not taken.
+/// rebuilt. Rejects an open that follows a link in the root's place and asks nothing of the
+/// directory it reached, which lists the sibling's file, and a read that hands the recorded
+/// paths back as shown while the root is not taken.
 #[tokio::test]
 async fn a_link_in_the_roots_place_lists_no_file_of_the_directory_it_names() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
@@ -723,8 +723,10 @@ async fn a_link_in_the_roots_place_records_no_file_of_the_directory_it_names() {
 }
 
 /// A root spelled through a link above it, whose directory was gone at the bind and is made
-/// afterwards, records and lists its files. Rejects a comparison of the opened directory's
-/// name with the bound spelling alone.
+/// afterwards, records and lists its files. Where that link then leads to another directory
+/// that holds a file under the name, neither records nor lists it. Rejects a comparison of the
+/// opened directory's name with the bound spelling alone, and a recorder or a block whose open
+/// refuses a link in the root's own place and asks nothing else.
 #[tokio::test]
 async fn a_root_that_was_gone_at_the_bind_and_came_back_lists_its_files() {
     let (handler, dir, _project) = project_with(&[]).await;
@@ -739,6 +741,15 @@ async fn a_root_that_was_gone_at_the_bind_and_came_back_lists_its_files() {
     std::fs::write(real.join(NOTES), BODY).unwrap();
     assert_eq!(pass(&handler, &writer, &notes_window("s1")), 1);
     assert_eq!(paths_of(&lines_read_by(&handler, &reader)), [NOTES]);
+
+    let second = dir.path().join("second/own");
+    std::fs::create_dir_all(second.join("docs")).unwrap();
+    std::fs::write(second.join(NOTES), "Elsewhere.\n").unwrap();
+    std::fs::remove_file(dir.path().join("above")).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("second"), dir.path().join("above")).unwrap();
+    assert!(spelled.join(NOTES).is_file(), "the path leads to a file");
+    assert_eq!(pass(&handler, &reader, &notes_window("s2")), 0);
+    assert_eq!(lines_read_by(&handler, &reader), [""; 0]);
 }
 
 /// A root that can be searched and not read lists its files. Rejects an open that asks for

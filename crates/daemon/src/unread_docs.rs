@@ -94,7 +94,7 @@ pub(crate) fn lines(
     kept: Option<&KeptLists>,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
-    let Some(root) = crate::named_files::open_root(project) else {
+    let Some(root) = open_root(project) else {
         return Ok(Vec::new());
     };
     let paths = list_markdown(root.as_fd());
@@ -125,6 +125,14 @@ pub(crate) fn lines(
     Ok(rows(&choose(unread)))
 }
 
+/// The project's root directory, opened once for a pass of the scan, of the
+/// recorder of named files or of the block's lines, also where it can be
+/// searched and not read. `None` where the path leads to another directory
+/// than the binding's ([`open_own_root`]).
+pub(crate) fn open_root(project: &ProjectBinding) -> Option<OwnedFd> {
+    open_own_root(project, open_dir)
+}
+
 /// The project's root as `open` gives it. `None` where the opened directory
 /// is not at the name noted for a root that was gone at the bind, or at the
 /// bound root where the bind noted none. The name is asked of the descriptor,
@@ -136,7 +144,7 @@ pub(crate) fn lines(
 /// in that name's place leads to a directory of another name. The noted name
 /// has every link that stood at the bind resolved; the bound spelling can
 /// hold one ahead of a `..`, so it is not compared where a name was noted.
-pub(crate) fn open_own_root(
+fn open_own_root(
     project: &ProjectBinding,
     open: impl FnOnce(&Path) -> Option<OwnedFd>,
 ) -> Option<OwnedFd> {
@@ -148,9 +156,10 @@ pub(crate) fn open_own_root(
     names(project.named.as_deref().unwrap_or(project)).then_some(root)
 }
 
-/// Opens the directory at `root`, and no link that has taken its place.
-pub(crate) fn open_dir(root: &Path) -> Option<OwnedFd> {
-    rustix::fs::open(root, DIR_FLAGS, Mode::empty()).ok()
+/// Opens the directory at `root`, and no link that has taken its place. A
+/// trailing `/` or `/.` would have the kernel follow that link, and is dropped.
+fn open_dir(root: &Path) -> Option<OwnedFd> {
+    rustix::fs::open(root.components().as_path(), DIR_FLAGS, Mode::empty()).ok()
 }
 
 /// The kernel's own link to the directory that `dir` holds, whatever stands at
@@ -435,7 +444,7 @@ mod tests {
         let candidates = list_markdown(open_own_root(&project, open_dir).unwrap().as_fd());
 
         let at = store.capture_commit_read_target().unwrap();
-        let root = crate::named_files::open_root(&project).unwrap();
+        let root = open_root(&project).unwrap();
         let strict = rustix::fs::openat2(
             &root,
             "docs/Details.md",
@@ -688,10 +697,11 @@ mod tests {
     }
 
     /// A root whose own entry is a link to a directory that is gone at the
-    /// bind has no name noted, spelled plainly and under a link above it, so
-    /// that directory is not taken once it is made. A binding taken anew gets
-    /// it. Rejects a bind that notes the link's target as the second name, and
-    /// one that notes a name for every root under a link.
+    /// bind has no name noted, spelled plainly and under a link above it. Once
+    /// that directory is made the root is still not taken, however the spelling
+    /// ends, and a binding taken anew gets it. Rejects a bind that notes the
+    /// link's target as the second name, one that notes a name for every root
+    /// under a link, and an open that follows the link for a trailing slash.
     #[test]
     fn a_root_that_is_a_link_to_a_gone_directory_is_not_taken_once_it_is_made() {
         for spelled in ["plain/own", "above/own"] {
@@ -703,9 +713,13 @@ mod tests {
             let project = ProjectBinding::new(&at(spelled));
             assert!(project.named.is_none(), "{spelled}");
             std::fs::create_dir(at("target")).unwrap();
-            assert!(open_own_root(&project, open_dir).is_none(), "{spelled}");
+            assert!(open_root(&project).is_none(), "{spelled}");
+            for end in ["", "/", "/."] {
+                let root = at(&format!("{spelled}{end}"));
+                assert!(open_dir(&root).is_none(), "{root:?}");
+            }
             let anew = ProjectBinding::new(&at(spelled));
-            assert!(open_own_root(&anew, open_dir).is_some(), "{spelled}");
+            assert!(open_root(&anew).is_some(), "{spelled}");
         }
     }
 

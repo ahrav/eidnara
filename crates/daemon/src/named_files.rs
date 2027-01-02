@@ -30,7 +30,7 @@
 //! for the session when the path names a regular file of the project.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd as _, BorrowedFd};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -48,6 +48,7 @@ use crate::memory_capture::switch::CaptureWord;
 use crate::memory_render::NAMED_FILES_SECTION;
 use crate::tool_vocabulary::{self, PiOperand};
 use crate::transient::TransientAnswers;
+pub(crate) use crate::unread_docs::open_root;
 use crate::{HandlerCore, SessionBinding};
 
 pub(crate) mod changes;
@@ -501,13 +502,6 @@ fn used_by_calls(
         }
     }
     used.into_iter().cloned().collect()
-}
-
-/// The project's root directory, opened once for a batch of file probes, also
-/// where it can be searched and not read. `None` where the path leads to
-/// another directory than the binding's.
-pub(crate) fn open_root(project: &ProjectBinding) -> Option<OwnedFd> {
-    crate::unread_docs::open_own_root(project, crate::unread_docs::open_dir)
 }
 
 /// Whether `relative` names a regular file beneath `root`, reached through
