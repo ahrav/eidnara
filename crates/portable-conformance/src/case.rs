@@ -950,11 +950,16 @@ pub struct CaseSet {
 /// hold what is read and not what a case costs to check, and `dir` itself is followed where it is a symbolic link. On
 /// Unix alone, the loader checks behind the open that the opened file is the entry.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
-    load_set(dir).map(|(cases, _)| cases)
+    load_set(dir, None).map(|(cases, _)| cases)
 }
 
-/// The cases that [`load_cases`] reads, and what the files were that held them.
-pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
+/// What `sha256sum *.json` printed, in the order of the names' bytes, in the directory of the case files at the tag
+/// `contract-release-1`. Its own SHA-256 is the [`CaseSet::digest`] of that set.
+pub(crate) const RELEASE_1_CASES: &str = include_str!("../release-1-cases.sha256");
+
+/// The cases that [`load_cases`] reads, and what the files were that held them. With `only`, the lines of a
+/// `sha256sum`, they are those of the files it names alone, and a file that is absent or another than its line says is refused.
+pub(crate) fn load_set(dir: &Path, only: Option<&str>) -> Result<(Vec<Case>, CaseSet), CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
         reason,
@@ -965,6 +970,11 @@ pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
     if entries.len() > MAX_ENTRIES {
         let reason = format!("the directory holds more than {MAX_ENTRIES} entries");
         return Err(refuse(dir, reason));
+    }
+    if let Some(only) = only {
+        // A line is the 64 digits, two spaces and the name.
+        let names = only.lines().filter_map(|line| line.get(66..));
+        entries.retain(|entry| names.clone().any(|name| entry.file_name() == name));
     }
     entries.sort_by_cached_key(DirEntry::path);
     if entries.is_empty() {
@@ -989,6 +999,10 @@ pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
         cases.push(case);
     }
     let (count, digest) = (cases.len(), format!("{:x}", sums.finalize()));
+    if only.is_some_and(|only| digest != format!("{:x}", Sha256::digest(only))) {
+        let reason = "a case file of the release is absent or changed: `sha256sum -c` of `release-1-cases.sha256` names it";
+        return Err(refuse(dir, reason.into()));
+    }
     Ok((cases, CaseSet { count, digest }))
 }
 

@@ -5,7 +5,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use portable_conformance::{ScriptedProvider, fixtures_dir, run_dir};
+use portable_conformance::{ScriptedProvider, fixtures_dir, run_dir, run_release_1};
 use portable_contract::CONTRACT_VERSION;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -186,6 +186,12 @@ fn the_release_manifest_names_what_the_checkout_holds() {
     }
     let install = "README.md#the-contract-releases-pinned-build";
     assert_eq!(manifest["install"], install);
+    // The cases that the suite runs for the release are those that the manifest names, in the report's own form.
+    let mut provider = ScriptedProvider::new();
+    let report = run_release_1(&mut provider, &fixtures_dir(), HOST_REVISION);
+    let report = report.expect("the release's cases load");
+    assert!(report.passed);
+    assert_eq!(json!(report.case_set), manifest["case_set"]);
 }
 
 /// Each planted fault of a manifest over a small checkout is named, and the checkout without one has none.

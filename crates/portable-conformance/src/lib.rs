@@ -7,7 +7,7 @@
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
 //! fails or is not served, and the [`Report`] names the contract version, the build identity and the program the provider
 //! supplied, the case files and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
-//! [`fixtures_dir`], the cases of the release, from statements it holds in memory, and [`BuildProvider`] runs them
+//! [`fixtures_dir`], the cases of version 1, from statements it holds in memory, and [`BuildProvider`] runs them
 //! against a build of the product started as child processes.
 //!
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
@@ -22,7 +22,7 @@
 //! stays failed. A run fails when one of its Bind answers lists a capability that a case not
 //! served lacked under the same version. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
-//! does not list it is sent neither statement: three files of the release set hold a hidden record (`hide.json`,
+//! does not list it is sent neither statement: three files of version 1 hold a hidden record (`hide.json`,
 //! `host-records-beside-hidden.json` and `shared-case-3-fresh-run-behind-a-hide.json`), and the release 1 build serves
 //! none of them in a [`run`]; [`run_with_marks`] leaves that need out, for a provider that states both itself. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
@@ -154,7 +154,7 @@ pub use provider::{
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, ahead_revision,
-    run, run_dir, run_with_marks,
+    run, run_dir, run_release_1, run_with_marks,
 };
 pub use through_client::{
     Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, Variation, comparison,
@@ -168,8 +168,9 @@ pub use through_program::ThroughProgram;
 /// waits this long.
 pub const REFERENCE_BIND_WAIT: Duration = Duration::from_secs(60);
 
-/// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
-/// this crate as a dependency passes this path to [`run_dir`].
+/// The directory of this crate's own case files of version 1 of the contract, those of its release 1 among them. A
+/// repository that takes this crate as a dependency passes this path to [`run_dir`], or to [`run_release_1`] for the
+/// cases of the release alone.
 ///
 /// The path is `fixtures/` of the crate's manifest directory, fixed when the crate is built, and the function checks
 /// nothing: where the checkout has moved since, [`run_dir`] answers the unreadable directory with a [`CaseError`].

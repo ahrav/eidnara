@@ -2535,6 +2535,12 @@ version beside version 1. The crate at the tag of release 1 keeps neither the ru
 its bound nor the rule of "Client rules" on an answer that does not fit its request, so a client built on it keeps
 both itself.
 
+A client that passes the suite of release 1, its cases as sent and under its variations, stays a client of version 1: a
+provider of version 1 serves it as any other. That pass does not show that it reads a value outside its bound as no
+value, or holds an answer to its request; it still owes the person both. After those two, version 1 gains no further
+duty for a client: a later rule that asks more of one takes a new version, or stands here as advice, and no suite of this
+repository fails a client of version 1 for it.
+
 The crate's Rust surface follows the same rule. Its answer word enums are open to new variants, so a Rust client
 matches them with a fallback arm; an answer field added within version 1 decodes when it is absent, since an
 earlier build of the version never sends it; and a release of the crate that adds a public field to a message

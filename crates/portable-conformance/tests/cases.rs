@@ -479,6 +479,39 @@ fn a_run_of_a_directory_names_its_case_files_as_the_line_of_shell_does() {
     assert_eq!(json!(report).get("case_set"), Some(&Value::Null));
 }
 
+/// The cases of release 1 are the files that stood at its tag, by their bytes: the count and the digest are what the
+/// README's line of shell printed in a checkout of `contract-release-1`. A later file beside them, sound or not, is none of
+/// them, and one of them that is changed or gone refuses the run. Rejects a set that takes each file of the directory,
+/// one that goes by the names alone, and one that runs what is left of it.
+#[test]
+fn the_cases_of_release_1_are_the_files_of_its_tag_and_no_others() {
+    use portable_conformance::{CaseSet, ScriptedProvider, run_release_1};
+
+    let dir = scratch("cases-release-1");
+    for file in std::fs::read_dir(fixtures_dir()).expect("the case files") {
+        let file = file.expect("a case file");
+        std::fs::copy(file.path(), dir.join(file.file_name())).expect("a case file's copy");
+    }
+    let run = || run_release_1(&mut ScriptedProvider::new(), &dir, "release-1");
+    let digest = "b7868bfbc7648c67f894aa9dc70e45828c38586c61ddc006d873c818bcdd5c49".to_owned();
+    let at_the_tag = Some(CaseSet { count: 37, digest });
+    assert_eq!(run().expect("they load").case_set, at_the_tag);
+    std::fs::write(dir.join("later.json"), b"{}").expect("a file beside them");
+    let report = run().expect("they load");
+    assert!(report.passed && report.cases.len() == 37);
+    assert_eq!(report.case_set, at_the_tag);
+    let file = dir.join("writers.json");
+    let mut text = std::fs::read(&file).expect("a case file");
+    text.push(b'\n');
+    std::fs::write(&file, text).expect("one more byte");
+    let changed = run().expect_err("a changed file").reason;
+    std::fs::remove_file(&file).expect("the file goes");
+    let gone = run().expect_err("a file that is gone").reason;
+    for reason in [changed, gone] {
+        assert!(reason.contains("absent or changed"), "{reason}");
+    }
+}
+
 /// Two sets of two files, whose lines read alike where a line feed inside a name stands as one, have two digests, each that
 /// of the lines which the page of `CaseSet::digest` states. Rejects a digest over the names as they stand, and one that
 /// writes the line feed in another way than the page.

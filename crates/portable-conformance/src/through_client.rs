@@ -335,7 +335,7 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 
 /// One way a far end writes an answer line that a build of release 1 does not, none of them a provider's to
 /// decide. A client reads the line under each as it reads the line release 1 sends. A later build of version 1
-/// may send it so, but for `Discarded`, the entries of `Entries` and the lines of the last three, which the contract
+/// may send it so, but for `Discarded`, the entries of `Entries` and what the last three write, which the contract
 /// has a client pass over. Each line of those three goes out ahead of the true one under the pending request's id and
 /// breaks the rule of the contract that its fault names; a client that hands one on fails its step with an error that
 /// names the member at fault and the client, or the client's program, or in the suite's own words where the true
@@ -359,9 +359,8 @@ pub enum Variation {
     /// and the `label` `disputed`. Every other word stays as sent, the `retention` `durable` of version 2 among them.
     Words,
     /// Entries a client drops, behind the capabilities and behind each capability's operations: the string
-    /// `varied_word`, the number 7, the object `{"source":"varied"}` and the object
-    /// `{"source":"Varied","operations":["find"]}`, in this order. The last is a whole capability but for its source,
-    /// which is outside the name form. A client that keeps none reads each list as it was sent.
+    /// `varied_word`, the number 7 and the object `{"source":"varied"}`, in this order. A client that keeps none reads
+    /// each list as it was sent.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
@@ -373,7 +372,9 @@ pub enum Variation {
     /// Lines with a value of its member's JSON type outside the member's bound: a key, a handle, a workspace id and a
     /// principal of no byte and of one too many, a source kind and a lineage of one too many, and a revision of
     /// 2^53. No line holds a text field of the content over its 512 KiB. A Bind that does not offer version 1, whose
-    /// members these are, gets none, and none of `Unreadable`.
+    /// members these are, gets none, and none of `Unreadable`. The true line of each Bind holds one entry more at the
+    /// places of `Entries` and behind them, `{"source":"Varied","operations":["find"]}`: a whole capability but for its
+    /// source, which is outside the name form.
     OutOfBounds,
     /// Lines that do not fit the Find or the Read they answer, for the parts of the client rule that holds an answer to
     /// its request. A Bind gets none. No variation holds a client to what the rule lets fit, that a result beside an
@@ -383,6 +384,23 @@ pub enum Variation {
 }
 
 impl Variation {
+    /// What the suite of the contract's release 1 held a client to beside its cases: the variations of the tag
+    /// `contract-release-1`, each writing what it wrote there. A client that gives each case of
+    /// [`run_release_1`](crate::run_release_1) its result as sent and under these passes the suite of release 1. The set
+    /// never changes, and no variation of it writes more than at the tag: what a later rule asks is a variation of its own,
+    /// in [`ALL`](Self::ALL) alone.
+    pub const RELEASE_1: &'static [Self] = &[
+        Self::Order,
+        Self::Space,
+        Self::Escapes,
+        Self::Members,
+        Self::Words,
+        Self::Entries,
+        Self::Discarded,
+    ];
+
+    /// What this commit's contract page asks of a client as far as a far end can, the rules that came behind a release
+    /// among it. A client that was built ahead of such a rule can fail it and stays a client of its version.
     pub const ALL: &'static [Self] = &[
         Self::Order,
         Self::Space,
@@ -400,8 +418,8 @@ impl Variation {
 const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
 const AHEAD: &str = r#""varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}]"#;
 const BEHIND: &str = r#""varied_behind":{"request_id":"varied","refusal":"varied"}"#;
-const DROPPED: &str =
-    r#""varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}"#;
+const DROPPED: &str = r#""varied_word",7,{"source":"varied"}"#;
+const MISNAMED: &str = r#"{"source":"Varied","operations":["find"]}"#;
 const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "label:disputed"];
 
 /// The lines a far end sends for the answer line `line` under `vary`: `line` itself under no variation, and
@@ -439,6 +457,7 @@ fn written(value: &Value, name: &str, vary: &[Variation]) -> Vec<u8> {
             parts.extend(entries.iter().map(|entry| written(entry, "", vary)));
             let dropped = matches!(name, "capabilities" | "operations");
             parts.extend(unknown(Variation::Entries, DROPPED).filter(|_| dropped));
+            parts.extend(unknown(Variation::OutOfBounds, MISNAMED).filter(|_| dropped));
             ["[", "]"]
         }
         Value::String(text) => {
@@ -1502,7 +1521,8 @@ mod tests {
     /// a far end that leaves one out, in a nested object or list or for one of the three words, fails at its entry.
     /// A line goes out varied at the line bound and as sent one byte past it, and reads as itself under all of them.
     /// `ALL` holds the ten variations named here by hand, each once: a list that leaves one out holds no client to it
-    /// in a run under all.
+    /// in a run under all. `RELEASE_1` holds the first seven, whose lines are those of the tag `contract-release-1`, from
+    /// this test as it stood there: one that writes more holds a client of that release to a rule that came behind it.
     #[test]
     fn each_variation_writes_its_line_and_a_line_with_escapes_keeps_its_reading() {
         use Variation::{
@@ -1522,6 +1542,7 @@ mod tests {
             Unfit,
         ];
         assert_eq!(Variation::ALL, all);
+        assert_eq!(Variation::RELEASE_1, &all[..7]);
         let sent = br#"{"sources":[{"source":"stale","outcome":"unavailable","freshness":"stale"}],"label":"disputed","capabilities":[{"source":"m","operations":["find"]}]}"#;
         let tokens = r#"{ "capabilities" : [ { "operations" : [ "find" ] , "source" : "m" } ] , "label" : "disputed" , "sources" : [ { "freshness" : "stale" , "outcome" : "unavailable" , "source" : "stale" } ] }"#;
         let ordered = tokens.replace(' ', "");
@@ -1529,9 +1550,14 @@ mod tests {
         let escaped = r#"{"\u0063a\u0070a\u0062i\u006Ci\u0074i\u0065s":[{"\u006Fp\u0065r\u0061t\u0069o\u006Es":["\u0066i\u006Ed"],"\u0073o\u0075r\u0063e":"\u006D"}],"\u006Ca\u0062e\u006C":"\u0064i\u0073p\u0075t\u0065d","\u0073o\u0075r\u0063e\u0073":[{"\u0066r\u0065s\u0068n\u0065s\u0073":"\u0073t\u0061l\u0065","\u006Fu\u0074c\u006Fm\u0065":"\u0075n\u0061v\u0061i\u006Ca\u0062l\u0065","\u0073o\u0075r\u0063e":"\u0073t\u0061l\u0065"}]}"#;
         let members = r#"{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"capabilities":[{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"operations":["find"],"source":"m","varied_behind":{"request_id":"varied","refusal":"varied"}}],"label":"disputed","sources":[{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"freshness":"stale","outcome":"unavailable","source":"stale","varied_behind":{"request_id":"varied","refusal":"varied"}}],"varied_behind":{"request_id":"varied","refusal":"varied"}}"#;
         let words = r#"{"capabilities":[{"operations":["find"],"source":"m"}],"label":"varied_word","sources":[{"freshness":"varied_word","outcome":"varied_word","source":"stale"}]}"#;
-        let entries = r#"{"capabilities":[{"operations":["find","varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}],"source":"m"},"varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
+        let entries = r#"{"capabilities":[{"operations":["find","varied_word",7,{"source":"varied"}],"source":"m"},"varied_word",7,{"source":"varied"}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
+        let misnamed = r#"{"capabilities":[{"operations":["find",{"source":"Varied","operations":["find"]}],"source":"m"},{"source":"Varied","operations":["find"]}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
         let written = [&ordered, &spaced, escaped, members, words, entries];
-        let behind = Variation::ALL[7..].iter().map(|one| (one, &*ordered));
+        let behind = [
+            (&Unreadable, &*ordered),
+            (&OutOfBounds, misnamed),
+            (&Unfit, &ordered),
+        ];
         for (one, written) in Variation::ALL.iter().zip(written).chain(behind) {
             let line = varied(sent.to_vec(), &[*one]);
             assert!(line == format!("{written}\n").into_bytes(), "{one:?}");

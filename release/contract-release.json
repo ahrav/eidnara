@@ -1,7 +1,14 @@
 {
   "contract_version": "1",
+  "tag": "contract-release-1",
+  "commit": "9e3cff10a6cf0c49c3122eb37676d5d3390ab932",
   "contract": "docs/portable-contract.md",
+  "contract_sha256": "c71c9228cf3b8ae6506ca5e13ab80060ac08761b459183bcb31e0844820d03c9",
   "fixtures": "crates/portable-conformance/fixtures",
+  "case_set": {
+    "count": 37,
+    "digest": "b7868bfbc7648c67f894aa9dc70e45828c38586c61ddc006d873c818bcdd5c49"
+  },
   "reference_client": "crates/portable-conformance/examples/reference_client.rs",
   "conformance_tests": "crates/portable-conformance",
   "install": "README.md#the-contract-releases-pinned-build",

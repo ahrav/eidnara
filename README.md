@@ -1159,6 +1159,9 @@ What a fresh install does:
 `release/contract-release.json` is the manifest of release 1 of the [portable contract](docs/portable-contract.md),
 the Bind, Find and Read that a host or a client of your own speaks with a daemon of this product. It names the
 contract, its case files, the reference client, the conformance suite and one pinned build, all in this repository.
+The paths of the contract and of the suite lead to the release's own files in a checkout of its `tag`, which is the
+`commit` beside it, and to later ones in any other checkout: `contract_sha256` is the SHA-256 of the contract at the tag,
+and `case_set` the count and the digest of the case files there, in the form that a report of the suite gives.
 The build holds the daemon's binary and the reference client, and needs no coding agent and no model. The manifest's
 `build.contract_versions` lists the versions of the contract that this build binds, which is version 1 alone, and
 `build.program_sha256` is the SHA-256 of its `eidnara-host`.
@@ -1617,6 +1620,12 @@ asks whether a program takes only a version that its Bind offered, sends each re
 `unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
 the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
 among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
+
+A client that was built for release 1 is held to the suite of release 1: to the two runs above at the tag
+`contract-release-1`, or, in the crates of the default branch, to `portable_conformance::run_release_1` in the place of
+`run_dir`, once as sent and once with `.varied(portable_conformance::Variation::RELEASE_1)`. No case and no variation that
+came behind the release is part of it. What a client that passes it keeps, and what it still owes, the contract says under
+[Changing this document](docs/portable-contract.md#changing-this-document).
 
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on

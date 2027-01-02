@@ -29,9 +29,9 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
     EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
-    ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by_version_2, one_report,
-    source_name, takes_form,
+    RELEASE_1_CASES, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
+    WriteCall, WriteCallForm, WriteExpect, WriteStep, holds_alike, load_set, may_name,
+    named_by_version_2, one_report, source_name, takes_form,
 };
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
@@ -158,7 +158,31 @@ pub fn run_dir(
     dir: &Path,
     host_revision: &str,
 ) -> Result<Report, CaseError> {
-    let (cases, case_set) = load_set(dir)?;
+    run_set(provider, load_set(dir, None)?, host_revision)
+}
+
+/// Runs the cases that release 1 of the contract held a client and a provider to, the files of `dir` that stood at the tag
+/// `contract-release-1`, whatever other file stands beside them. `dir` is [`fixtures_dir`](crate::fixtures_dir), or where
+/// its files stand. It is refused as [`run_dir`] refuses one, and where one of those files is absent or changed. The report's
+/// `case_set` is the one that the manifest of the release names, and [`Variation::RELEASE_1`](crate::Variation::RELEASE_1)
+/// is what the release varied in a second run through a client.
+pub fn run_release_1(
+    provider: &mut dyn Provider,
+    dir: &Path,
+    host_revision: &str,
+) -> Result<Report, CaseError> {
+    run_set(
+        provider,
+        load_set(dir, Some(RELEASE_1_CASES))?,
+        host_revision,
+    )
+}
+
+fn run_set(
+    provider: &mut dyn Provider,
+    (cases, case_set): (Vec<Case>, CaseSet),
+    host_revision: &str,
+) -> Result<Report, CaseError> {
     Ok(Report {
         case_set: Some(case_set),
         ..run(provider, &cases, host_revision)

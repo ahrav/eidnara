@@ -1817,23 +1817,25 @@ impl CaseClient for Unchecked {
 fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named() {
     use Variation::{OutOfBounds, Unfit, Unreadable};
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
-    let unchecked = |vary: &[Variation], holds_content: bool| {
+    let unchecked = |vary: &[Variation], decodes: bool, holds_content: bool| {
         let make = move |answers, requests| {
             Ok(Unchecked {
                 answers,
                 requests,
                 sent: 0,
                 id: "u",
-                decodes: false,
+                decodes,
                 holds_content,
             })
         };
         let mut provider = ThroughClient::new(counted(), make).varied(vary);
         run(&mut provider, &cases, HOST_REVISION)
     };
-    assert!(unchecked(&[], false).passed, "as sent");
+    assert!(unchecked(&[], false, false).passed, "as sent");
+    // A client that discards the lines ahead and keeps a capability with an ill-formed source: release 1 asked no more.
     assert!(
-        !unchecked(&[Variation::Entries], false).passed,
+        unchecked(&[Variation::Entries], true, false).passed
+            && !unchecked(&[OutOfBounds], true, false).passed,
         "an entry with an ill-formed source"
     );
     let wait = Some(Duration::from_secs(5));
@@ -1858,18 +1860,18 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
             ],
         ),
         (
-            unchecked(&[OutOfBounds], false),
+            unchecked(&[OutOfBounds], false, false),
             ["handle, of no byte", "results[0].key, of no byte"],
         ),
         (
-            unchecked(&[Unfit], false),
+            unchecked(&[Unfit], false, false),
             [
                 "results, one more than the limit",
                 "revision, of `content` at another than the one asked",
             ],
         ),
         (
-            unchecked(&[Unfit], true),
+            unchecked(&[Unfit], false, true),
             [
                 "results, one more than the limit",
                 "key and revision, of `changed` to the pair that was asked",
