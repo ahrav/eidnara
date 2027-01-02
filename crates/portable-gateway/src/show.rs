@@ -48,24 +48,33 @@ pub struct Shown {
 }
 
 impl WorkspaceShow {
-    /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
-    /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
-    /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// Sends the read over a route of its own, with `opened` called as [`MemoryOrder::send`](crate::MemoryOrder::send)
+    /// calls it. The error is the word of a refusal, of a daemon that was not reached or of an answer without the two
+    /// numbers or the state, or `another_project` with the root's name where that is not [`Self::project`]. A fixed
+    /// word stands as it is, also where the workspace's id is spelled like it; the daemon is sent the id in digests
+    /// alone and cannot repeat it. No word holds a path. The connection is as a [`seed`](crate::seed) call's.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<Shown, String> {
+    pub async fn send(
+        &self,
+        config: &GatewayConfig,
+        opened: impl FnOnce(&str),
+    ) -> Result<Shown, String> {
         let bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
         let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
+        let project = shared_scope(&root);
         if names_another(self.project.as_deref(), &root) {
             route.close().await;
-            return Err("project_mismatch".to_owned());
+            return Err(format!(
+                "another_project, since the list of projects names that folder's project {project}"
+            ));
         }
+        opened(&project);
         let answer = route.request(&route.body("kernel.project.show")).await;
         route.close().await;
         let (memories, kept_for_one_person, archived) =
@@ -78,7 +87,7 @@ impl WorkspaceShow {
             operator,
             at,
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
-            project: (self.directory.is_some()).then(|| shared_scope(&root)),
+            project: (self.directory.is_some()).then_some(project),
         })
     }
 }

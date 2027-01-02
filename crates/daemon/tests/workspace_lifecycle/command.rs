@@ -1073,6 +1073,8 @@ pub struct Scripted {
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
     pub unshown: Arc<Mutex<usize>>,
+    /// Holds the answer to each kept request until it is notified, where one is set.
+    pub gate: Arc<Mutex<Option<Arc<tokio::sync::Notify>>>>,
 }
 
 impl Scripted {
@@ -1084,6 +1086,7 @@ impl Scripted {
             refuses_persons: Arc::default(),
             requests: Arc::default(),
             routes: Arc::default(),
+            gate: Arc::default(),
         }
     }
 
@@ -1164,6 +1167,10 @@ impl HostHandler for Scripted {
             json!({"state": {"kind": "available"}}).to_string()
         } else {
             self.requests.lock().unwrap().push(request);
+            let gate = self.gate.lock().unwrap().clone();
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
             match &*self.answer.lock().unwrap() {
                 Ok(answer) => of_the_method.as_ref().unwrap_or(answer).to_string(),
                 Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),

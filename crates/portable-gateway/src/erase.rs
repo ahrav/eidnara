@@ -6,7 +6,7 @@ use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
 use crate::delete::{DEADLINE_MS, names_another, refused_another};
-use crate::identity::{Identity, tagged_digest};
+use crate::identity::{Identity, shared_scope, tagged_digest};
 use crate::route::{self, Cause, Failure, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
@@ -42,17 +42,23 @@ pub struct RecordErase {
 }
 
 impl RecordErase {
-    /// Sends the erase over a route of its own and returns the member `erase` of the daemon's answer, which says
-    /// `done` or `pending` of an applied erase. The error is the operator's line for every other end: it says whether
-    /// this call wrote nothing or its outcome is unknown, and settles nothing of an earlier call's. It holds
-    /// none of the erase's values; a reason of the daemon's stands in it only where it is a word and no such value. The same erase is the same
-    /// request on each call, so the daemon applies it once and answers anew. The connection is as a [`seed`](crate::seed)
-    /// call's: a busy connect is tried again, and the return starts the connection's end.
+    /// Sends the erase over a route of its own, with `opened` called as
+    /// [`MemoryOrder::send`](crate::MemoryOrder::send) calls it, and returns the member `erase` of the daemon's answer,
+    /// which says `done` or `pending` of an applied erase. The error is the operator's line for every other end: it
+    /// says whether this call wrote nothing or its outcome is unknown, and settles nothing of an earlier call's. It
+    /// holds none of the erase's values; a reason of the daemon's stands in it only where it is a word and no such
+    /// value. The same erase is the same request on each call, so the daemon applies it once and answers anew. The
+    /// connection is as a [`seed`](crate::seed) call's: a busy connect is tried again, and the return starts the
+    /// connection's end.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
+    pub async fn send(
+        &self,
+        config: &GatewayConfig,
+        opened: impl FnOnce(&str),
+    ) -> Result<Value, String> {
         let refused = |refusal: &Refusal| refused_with(&word(refusal));
         let bind = BindRequest {
             request_id: CAUSE.to_owned(),
@@ -81,6 +87,7 @@ impl RecordErase {
             route.close().await;
             return Err(refused_another("erase", &root));
         }
+        opened(&shared_scope(&root));
         let operation = json!({
             "op": "erase_decision",
             "object_id": self.key,

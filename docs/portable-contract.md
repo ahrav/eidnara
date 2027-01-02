@@ -2399,8 +2399,8 @@ says so.
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
   that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
   principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
-  each `eidnara-host workspace` command takes an id that no `--directory` stands beside as the id of an unmapped
-  workspace, as a Bind does, also one that is spelled `project:` and 64 lower-case hexadecimal digits. Under that
+  each `eidnara-host workspace` command reads an id that no `--directory` stands beside as the id of an unmapped
+  workspace, also one that is spelled `project:` and 64 lower-case hexadecimal digits. Under that
   spelling `eidnara projects` lists a project whose path the store does not keep, and `show` prints it as `project`
   beside the `root`; so where such an id stands alone, the command says on standard error that it reaches no listed
   project by it. Beside a `--directory` the id is not read, and where it has that spelling and is not the resolved

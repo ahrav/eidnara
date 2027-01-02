@@ -1322,24 +1322,24 @@ fn help_exits_0_with_the_usage_in_lines() {
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
-      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
+      (--project, a name that `eidnara projects` prints, refuses another folder; --workspace is then optional)
 ";
     assert!(usage.contains(erase), "{usage}");
     let delete = "
   workspace delete-memory --workspace <id> [--directory <dir> [--project <name>]] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
-      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
+      (--project, a name that `eidnara projects` prints, refuses another folder; --workspace is then optional)
 ";
     assert!(usage.contains(delete), "{usage}");
     let archive = "
   workspace archive --workspace <id> [--directory <dir> [--project <name>]] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
        but a mark of theirs is refused as well)
-      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
+      (--project, a name that `eidnara projects` prints, refuses another folder; --workspace is then optional)
   workspace restore --workspace <id> [--directory <dir> [--project <name>]] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
-      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
+      (--project, a name that `eidnara projects` prints, refuses another folder; --workspace is then optional)
 ";
     assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");

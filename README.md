@@ -1005,11 +1005,12 @@ What a fresh install does:
   and the id that its host binds, given alone as `--workspace`, reaches it. That holds too where a host spelled its id as
   the list prints a project: alone such an id is the host's, and the command says on standard error that it reaches no
   project by it. Beside a folder no id is read, and where `--workspace` holds the printed name of another project than
-  the folder's, the command says so and names the folder's. It says either ahead of what it does, in a line of its own,
-  and again in the line behind it; `show`, which writes nothing, says it in its one line. The digest without `project:` is taken as an id of a host's,
-  and what a command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the
-  digest of a root that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
-  written `'\''` there. `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
+  the folder's, the command says so and names the folder's. It says either once it has reached the workspace and ahead of
+  what it does, in a line of its own, and again in the line behind it; `show`, which writes nothing, says it in its one
+  line. The digest without `project:` is taken as an id of a host's, and what a command then answers says nothing of the
+  listed project. `printf %s '<root>' | sha256sum` prints the digest of a root that you remember, given as its real path
+  with no slash at its end but for the root `/` itself; a `'` in the path is written `'\''` there.
+  `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
   host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
   that a host bound with its folder. Moving a project leaves its memories under the
   old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
@@ -1248,9 +1249,11 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
-  that directory under the rule and run `host start` with its arguments again. Where an absolute `XDG_DATA_HOME`
-  holds a `..` component, a build of this checkout's source gives that same answer at `start`, `status` and `stop`,
-  whether or not a daemon runs under the root, and the line names the variable: name the directory without the `..`.
+  that directory under the rule and run `host start` with its arguments again. Where an absolute `XDG_DATA_HOME` of at
+  most 84 bytes holds a `..` component, a build of this checkout's source gives that same answer at `start`, `status` and
+  `stop`, whether or not a daemon runs under the root, and the line names the variable: name the directory without the
+  `..`. A longer one gets the reason `data_dir_too_long`, as every longer root does. The plugins of OpenCode and Pi give
+  a root with that component the reason `data_dir_insecure` at any length.
   Where you may not open the root or a directory above it, a
   build of this checkout's source gives that same answer and names on standard error the directory that did not open; it
   changes the mode of none of them and writes nothing below that one. The pinned build of release 1 answers the state
@@ -2140,8 +2143,8 @@ works in, add
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved or was deleted is named by
 its old path once a directory stands there again; an empty one is enough, and where a directory above it holds a
 `.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`. To have a name
-that `eidnara projects` printed held to the directory, give it as `--project`, and `--workspace` can then be left out: the
-erase is refused where the directory is another project's.
+that `eidnara projects` printed held to the directory, give it as `--project` in the place of `--workspace`: the erase is
+refused where the directory is another project's.
 The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode keeps for a folder below a checkout's root that has a
 memory of its own, which `eidnara projects` lists, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
@@ -2181,8 +2184,9 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 ```
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
-error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
+error that says what an erase leaves; that line is no error. Where `--workspace` holds a name that `eidnara projects`
+printed, a line ahead of the erase can say what the command took it for. The command exits 0 for `"state":"done"`
+alone, which says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
 back behind this run and were empty then, that no search file stands that may have been built before the erase, and
 that no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"`
 it exits 1:
@@ -2272,9 +2276,10 @@ file does not shrink by it. It also deletes
 the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import of a file that holds its memories, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
-deleted, and the id is not read, so check the directory before you run it. Where you give the name that `eidnara
-projects` printed as `--project`, the delete is refused if the directory is another project's. A folder below such a
-root is refused, with nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
+deleted, and the id is not read, so check the directory before you run it. Where you go by a name that `eidnara projects`
+printed, give it as `--project` in the place of `--workspace`: `eidnara-host workspace delete-memory --project <name>
+--directory <folder> --operator <id>` is refused if the folder is another project's. A folder below such a root is
+refused, with nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
 folder than its spelling says. No command deletes what OpenCode keeps for a folder below the root that has a memory of its
 own, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
 own, where `workspace delete-memory --directory <folder>` takes it.
@@ -2287,8 +2292,9 @@ holds: an id under which nothing is stored reads zero there and prints `done` he
 is spelled like an option of `erase-record` or `delete-memory` but `--project` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
-says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
-as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
+says what a delete leaves; that line is no error. A line ahead of the delete can speak of the id, as for one memory.
+Where it prints nothing on standard output, standard error says why, as for one memory. It exits 0 for
+`"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by hand

@@ -77,10 +77,11 @@ fn ended(word: &str, taken: bool) -> String {
 }
 
 impl WorkspaceExport {
-    /// Reads the workspace's memory over a route of its own, makes the file, readable by its owner alone, and hands `tell`
-    /// the operator's JSON line behind it. The error is the operator's line for every other end, `tell`'s failure among
-    /// them, and then this call takes its file back, or the line says that one may remain. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// Reads the workspace's memory over a route of its own, with `opened` called as
+    /// [`MemoryOrder::send`](crate::MemoryOrder::send) calls it, makes the file, readable by its owner alone, and hands
+    /// `tell` the operator's JSON line behind it. The error is the operator's line for every other end, `tell`'s
+    /// failure among them, and then this call takes its file back, or the line says that one may remain. The connection
+    /// is as a [`seed`](crate::seed) call's.
     ///
     /// # Panics
     ///
@@ -88,10 +89,11 @@ impl WorkspaceExport {
     pub async fn send(
         &self,
         config: &GatewayConfig,
+        opened: impl FnOnce(&str),
         tell: impl FnOnce(&Exported) -> io::Result<()>,
     ) -> Result<(), String> {
-        let of = [&self.directory, &self.project].map(Option::as_deref);
-        let route = open_for(config, WORDS, &self.workspace, of).await?;
+        let (directory, project) = (self.directory.as_deref(), self.project.as_deref());
+        let route = open_for(config, WORDS, &self.workspace, directory, project, opened).await?;
         let page = page_of(&route).await;
         let workspace = shared_scope(route.project_root());
         route.close().await;

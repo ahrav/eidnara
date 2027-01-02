@@ -122,11 +122,15 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     };
     let unprinted = || Err(std::io::Error::other("no reader"));
     let replaced = export("replaced");
-    let said = replaced.send(&config, |_| {
-        std::fs::remove_file(&replaced.to).unwrap();
-        std::fs::write(&replaced.to, "theirs").unwrap();
-        unprinted()
-    });
+    let said = replaced.send(
+        &config,
+        |_| (),
+        |_| {
+            std::fs::remove_file(&replaced.to).unwrap();
+            std::fs::write(&replaced.to, "theirs").unwrap();
+            unprinted()
+        },
+    );
     assert_eq!(said.await, Err(remains.to_owned()));
     assert_eq!(std::fs::read(&replaced.to).unwrap(), b"theirs");
     if rustix::process::geteuid().is_root() {
@@ -135,10 +139,14 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
         return;
     }
     let held = export("held");
-    let said = held.send(&config, |_| {
-        mode(0o500);
-        unprinted()
-    });
+    let said = held.send(
+        &config,
+        |_| (),
+        |_| {
+            mode(0o500);
+            unprinted()
+        },
+    );
     let said = said.await;
     mode(0o700);
     assert_eq!(said, Err(remains.to_owned()));
@@ -146,7 +154,7 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     assert_eq!(revisions(&file).len(), 1);
     let unlisted = export("unlisted");
     mode(0o300);
-    let said = unlisted.send(&config, |_| panic!("a line for no file"));
+    let said = unlisted.send(&config, |_| (), |_| panic!("a line for no file"));
     let said = said.await;
     mode(0o700);
     let unwritten = "export refused with file_not_written; nothing was written";

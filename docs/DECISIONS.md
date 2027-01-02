@@ -3469,9 +3469,9 @@ serve versions 1 and 2 already.
     such a row the list knows no folder, and it does not tell a project from a workspace that a host keeps under an id of
     its own. Read as such an id, the name had a delete print `done` while the project's memories stood, so #2791 refused
     it there and held it to the folder beside it. That took each `workspace` command from a host whose own id has that
-    very spelling, and the answer `done` from an id that was never written, which the release promises. Now the command
-    says on standard error, ahead of its act and behind it, that no project is reached by such an id, and `--project`
-    refuses the folder of another project. Evidence:
+    very spelling, and the answer `done` from an id that was never written, which the release promises. Now each act that
+    writes says on standard error, ahead of what it does and behind it, that no project is reached by such an id, `show`
+    says it behind its read, and `--project` refuses the folder of another project. Evidence:
     `crates/daemon/tests/workspace_lifecycle/show.rs#an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone`
     and `crates/daemon/tests/workspace_lifecycle/show.rs#beside_a_folder_no_id_is_read_and_a_project_is_held_to_it`.
   - **Each message that the daemon writes for OpenCode has an id made of its role and its parts, and the creation time 0

@@ -1286,6 +1286,32 @@ mod tests {
                 );
             }
         }
+        // The length is asked ahead of the component, and of the whole root.
+        for (variable, below) in [("XDG_DATA_HOME", ""), ("HOME", "/.local/share")] {
+            for past in [0, 1] {
+                let name = "x".repeat(MAX_DATA_DIR_LEN + past - below.len() - "/../".len());
+                let given = format!("/../{name}");
+                let (xdg, home) = match variable {
+                    "HOME" => (None, os(&given)),
+                    _ => (os(&given), None),
+                };
+                match (past, resolve(xdg, home)) {
+                    (
+                        0,
+                        Err(InstanceError::DataRootClimbs {
+                            variable: named,
+                            value,
+                        }),
+                    ) => {
+                        assert_eq!((named, value), (variable, given.into()));
+                    }
+                    (1, Err(InstanceError::DataDirTooLong(root))) => {
+                        assert_eq!(root, PathBuf::from(format!("{given}{below}")));
+                    }
+                    (_, other) => panic!("{variable}, {past} past the bound: {other:?}"),
+                }
+            }
+        }
         for (xdg, home, root) in [
             (os("/..root/root.."), os("/home/.."), "/..root/root.."),
             (None, os("/..home"), "/..home/.local/share"),

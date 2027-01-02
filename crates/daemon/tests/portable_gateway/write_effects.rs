@@ -188,7 +188,7 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
         project: None,
         operator: "an operator".to_owned(),
     };
-    order.send(&daemon.config()).await.expect("the act");
+    order.send(&daemon.config(), |_| ()).await.expect("the act");
 }
 
 /// Sets a column of the one row of a table that `at` names by the object id `id`.
@@ -433,7 +433,10 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
         operator: "an operator".to_owned(),
         principal: None,
     };
-    let erased = erase.send(&daemon.config()).await.expect("the erase");
+    let erased = erase
+        .send(&daemon.config(), |_| ())
+        .await
+        .expect("the erase");
     assert!(
         ["done", "pending"]
             .map(Value::from)
