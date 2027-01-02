@@ -50,7 +50,7 @@ describe("the user's file names another person while OpenCode runs", () => {
         root = mkdtempSync(join(tmpdir(), "eidnara-changed-name-"));
         for (const name of ["config/eidnara", "project", "other"])
             mkdirSync(join(root, name), { recursive: true });
-        // OpenCode's own compaction would be a conflict, and Eidnara would be off.
+        // A plugin that compacts beside Eidnara is a conflict, and Eidnara would make no summary.
         const quiet = JSON.stringify({ compaction: { auto: false, prune: false } });
         for (const name of ["project", "other"])
             writeFileSync(join(root, name, "opencode.json"), quiet);

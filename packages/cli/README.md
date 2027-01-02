@@ -51,7 +51,8 @@ writes:
   `compaction.auto` to `true` and leaves `compaction.prune` as it is. Declining a
   conflict fix leaves both fields as they are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
   Enter means no, and Eidnara makes no summary in OpenCode until that conflict
-  is gone; all else of it stays on. With `enabled: false`, setup leaves both fields as they are;
+  is gone; all else of it stays on. While one of the two stays, because you keep it or because no file holds it,
+  neither setup nor a fix turns OpenCode's compaction off. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the
   settings Eidnara changes.
 - Pi: the package entry in `settings.json`: the path of the `@eidnara/pi`

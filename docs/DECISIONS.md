@@ -3517,8 +3517,10 @@ serve versions 1 and 2 already.
   its `config` hook is handed: off where the session that asks is one that it summarizes, and absent else. OpenCode asks
   between two requests of a session and names none, so the answer goes by the events ahead of it. A subagent, a session
   under OpenCode's folds and one with no daemon are so left to OpenCode. A plugin behind Eidnara can change all of it,
-  so Eidnara looks once more at the first event. At a refusal for length OpenCode asks with no event ahead: where requests
-  of both kinds are out, the answer is that Eidnara has the session, since two compactions over one session lose more. The warning to OpenCode Desktop keeps its write (D23).
+  so Eidnara looks once more at the first event, and states the change to the daemon. The warning to OpenCode Desktop
+  keeps its write (D23).
+- Left out: at a refusal for length OpenCode asks with no event ahead. Where requests of both kinds are out, it hears that
+  Eidnara has the session, since two compactions over one session lose more than a request that is given up with a notice.
 - Reason: a default is nobody's word, and "Context management starts once a summarizer model is configured" has no
   condition. Against a written `true` that sentence is not kept: the user's own setting goes ahead of it.
 - Evidence: `packages/e2e-tests/tests/opencode-both-compactions.test.ts`, and runs of the two published plugins.

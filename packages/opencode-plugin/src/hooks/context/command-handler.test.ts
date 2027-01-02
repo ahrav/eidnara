@@ -695,11 +695,14 @@ describe("createEidnaraCommandHandler", () => {
 
         it("says what keeps Eidnara from a summary in the place of the line on compaction beside a conflict", async () => {
             const native = { kind: "native", reason: "a cause" } as const;
+            const summary = `fold authority eidnara; user config none; ${STATUS_RESPONSE.summary}`;
             for (const conflict of ["OpenCode compacts. Turn that off.", undefined]) {
-                const { run } = setup(() => STATUS_RESPONSE, {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, summary }), {
                     compactionOff: "a cause",
                     foldAuthority: {
                         startup: native,
+                        // The agent's own drops have a line of their own there, which says less.
+                        editsAlone: conflict !== undefined,
                         ...{ conflict, readDisk: () => native, publish: () => {} },
                         judge: () => ({}) as never,
                     },

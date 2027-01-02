@@ -419,6 +419,8 @@ export async function cleanupConflictWarnings(
         log("[eidnara] cleanup: no active Desktop session found");
         return;
     }
+    // One that still waits for the end of a turn would come behind the conflict that it names.
+    dropQueuedIgnoredMessages(sessionId, [CONFLICT_WARNING_HEADER], FOLD_AUTHORITY_WARNING_MARKERS);
     const deleteUrl = serverUrl ?? sidecarUrl ?? undefined;
     const [disabledMessageIds = [], configurationWarningIds = [], ...live] =
         await findMarkerMessageIds(client, sessionId, [

@@ -86,7 +86,7 @@ export interface DetectConflictsOptions {
     authorityUnknown?: boolean;
     resolvedCompaction?: ResolvedCompaction;
     /** OpenCode's own list of plugins, which has those of every layer. */
-    resolvedPlugins?: unknown;
+    resolvedPlugins?: readonly unknown[];
 }
 
 /** The `reasons` entry `detectConflicts` emits for `conflicts.dcpPlugin`. */
@@ -145,14 +145,12 @@ export function detectConflicts(
     if (dcpFound) {
         conflicts.dcpPlugin = true;
         reasons.push(DCP_CONFLICT_REASON);
+        const inline = readInlineConfig()?.plugin;
         if (
             !checkDcpPlugin(directory) ||
-            checkDcpPlugin(directory, readInlineConfig()?.plugin ?? [])
+            checkDcpPlugin(directory, Array.isArray(inline) ? inline : [])
         )
             unresolved.push("opencode-dcp is loaded by a configuration that setup does not edit");
-        // While it stays Eidnara folds nothing, so no repair turns OpenCode's own compaction off.
-        if (unresolved.length > 0)
-            for (const key of ["auto", "prune"] as const) delete compactionPatch[key];
     }
 
     const omoResult: Partial<ReturnType<typeof checkOmoHooks>> =
@@ -416,7 +414,7 @@ function checkCompaction(directory: string): ResolvedCompaction {
  */
 export const DCP_PACKAGE_NAMES = new Set(["@tarquinen/opencode-dcp"]);
 
-function checkDcpPlugin(directory: string, resolved?: unknown): boolean {
+function checkDcpPlugin(directory: string, resolved?: readonly unknown[]): boolean {
     const plugins = collectPluginEntries(directory, resolved);
     return plugins.some((p) => matchesPackageName(p, DCP_PACKAGE_NAMES));
 }
@@ -503,7 +501,7 @@ export function pluginEntriesOutside(directory: string, excludePath?: string): u
     return entries;
 }
 
-function collectPluginEntries(directory: string, resolved?: unknown): string[] {
+function collectPluginEntries(directory: string, resolved?: readonly unknown[]): string[] {
     const plugins: string[] = [];
 
     const layers = resolved ? [{ plugin: resolved }] : readOpenCodeConfigLayers(directory);
@@ -525,7 +523,7 @@ function collectPluginEntries(directory: string, resolved?: unknown): string[] {
 const OMO_PACKAGE_NAMES = new Set(["oh-my-opencode", "oh-my-openagent"]);
 
 /** Whether any OpenCode config layer the host loads lists an OMO plugin entry. */
-export function hasOmoPlugin(directory: string, resolved?: unknown): boolean {
+export function hasOmoPlugin(directory: string, resolved?: readonly unknown[]): boolean {
     const plugins = collectPluginEntries(directory, resolved);
     return plugins.some((p) => matchesPackageName(p, OMO_PACKAGE_NAMES));
 }
@@ -610,7 +608,7 @@ export function omoConfigCandidatePaths(directory: string): OmoConfigCandidate[]
 
 function checkOmoHooks(
     directory: string,
-    resolved?: unknown,
+    resolved?: readonly unknown[],
 ): {
     preemptiveCompaction: boolean;
     contextWindowMonitor: boolean;

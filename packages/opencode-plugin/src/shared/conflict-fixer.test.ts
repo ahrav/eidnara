@@ -229,7 +229,7 @@ describe("fixConflicts", () => {
     // oh-my-openagent 4.19.0+ uses the unified OMO config format.
 
     // The fixer removes DCP from each user-level file that lists it; otherwise
-    // detectConflicts keeps the plugin disabled while doctor reports nothing fixed.
+    // detectConflicts keeps Eidnara from its summaries while doctor reports nothing fixed.
     describe("user-level opencode.json and opencode.jsonc both present", () => {
         it("removes DCP from opencode.json when opencode.jsonc also exists", () => {
             const jsoncPath = join(userConfigDir, "opencode.jsonc");
@@ -426,7 +426,8 @@ describe("fixConflicts", () => {
             writeFileSync(join(other, "opencode.json"), '{"compaction":{"prune":true}}');
             expect(detectConflicts(other).nativeCompaction).toEqual({ auto: false, prune: true });
 
-            // A file that the editor refuses keeps its key, and no other file gets it or is said to have it.
+            // A file that the editor refuses keeps its key, and no other file gets it or is said to have it. Eidnara folds
+            // nothing beside it, so OpenCode's own compaction is not turned off either.
             const refused = '{"compaction":{"prune":true},"compaction":{"prune":true}}';
             writeFileSync(projectPath, refused);
             writeFileSync(join(named, "opencode.json"), JSON.stringify(address));
@@ -435,12 +436,38 @@ describe("fixConflicts", () => {
                     projectDir,
                     eidnaraRepair({ ...compactionConflict, compactionPrune: true }),
                 ),
-            ).toEqual(["Disabled auto-compaction"]);
+            ).toEqual([]);
             expect(readFileSync(projectPath, "utf-8")).toBe(refused);
-            expect(JSON.parse(readFileSync(join(named, "opencode.json"), "utf-8"))).toEqual({
-                ...address,
-                compaction: { auto: false },
-            });
+            expect(JSON.parse(readFileSync(join(named, "opencode.json"), "utf-8"))).toEqual(
+                address,
+            );
+        });
+
+        // Rejects a repair behind which neither Eidnara nor OpenCode compacts.
+        it.each([
+            ["an opencode-dcp of the variable", "@tarquinen/opencode-dcp", true, []],
+            [
+                "an opencode-dcp that is taken out",
+                "@tarquinen/opencode-dcp",
+                false,
+                ["Removed opencode-dcp plugin"],
+            ],
+            ["oh-my-opencode without a configuration file", "oh-my-opencode", false, []],
+        ])("beside %s OpenCode's compaction is turned off only where no such plugin is left", (_which, plugin, inline, removed) => {
+            const file = join(projectDir, "opencode.json");
+            const compaction = { auto: true, prune: true };
+            const entry = { plugin: [plugin] };
+            if (inline) process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify(entry);
+            writeFileSync(file, JSON.stringify({ ...(inline ? {} : entry), compaction }));
+            const isOff = removed.length > 0;
+            const turned = isOff ? ["Disabled auto-compaction", "Disabled prune"] : [];
+            expect(fixConflicts(projectDir, detectConflicts(projectDir))).toEqual([
+                ...turned,
+                ...removed,
+            ]);
+            expect(JSON.parse(readFileSync(file, "utf-8")).compaction).toEqual(
+                isOff ? { auto: false, prune: false } : compaction,
+            );
         });
 
         it("repairs prune in its own winning layer, separately from auto", () => {

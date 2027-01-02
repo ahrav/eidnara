@@ -46,7 +46,7 @@ describe("two directories of one process", () => {
             "config/eidnara/eidnara.jsonc",
             JSON.stringify({ history_summarizer: { model: "fixture/deterministic" } }),
         );
-        // OpenCode's own compaction would be a conflict, and Eidnara would be off.
+        // A plugin that compacts beside Eidnara is a conflict, and Eidnara would make no summary.
         const quiet = JSON.stringify({ compaction: { auto: false, prune: false } });
         for (const name of ["folds", "leaves", "first", "later"])
             write(`${name}/opencode.json`, quiet);

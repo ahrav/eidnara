@@ -484,7 +484,7 @@ describe("detectConflicts", () => {
         });
     });
 
-    // When Eidnara compaction is off, the detector must not treat native compaction.auto or compaction.prune as a plugin-disabling conflict.
+    // When Eidnara compaction is off, the detector must not treat native compaction.auto or compaction.prune as a conflict.
     // When Eidnara compaction is on, the detector treats `compaction.auto` and `compaction.prune` as conflicts.
     //
     describe("compaction-off mode matrix (issue #266)", () => {
@@ -636,14 +636,9 @@ describe("detectConflicts", () => {
             delete process.env.OPENCODE_CONFIG_CONTENT;
             writeFileSync(file, JSON.stringify({ plugin }));
             expect([found(), found(plugin)]).toEqual([[], []]);
-            // A repair that leaves it there would leave a session without any compaction.
-            const resolvedCompaction = { auto: true, prune: true };
-            const patch = (resolvedPlugins: string[]) =>
-                detectConflicts(projectDir, { resolvedPlugins, resolvedCompaction });
-            delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
-            writeFileSync(file, JSON.stringify({ compaction: resolvedCompaction }));
-            expect(patch(plugin).compactionPatch).toEqual({});
-            expect(patch([]).compactionPatch).toEqual({ auto: false, prune: false });
+            // The file's entry can be taken out, and the variable loads it still.
+            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin });
+            expect([found(), found(plugin)]).toEqual([[byHand], [byHand]]);
         });
 
         it("reports an inline OPENCODE_CONFIG_CONTENT auto=false under native folds as unresolved by its source", () => {
