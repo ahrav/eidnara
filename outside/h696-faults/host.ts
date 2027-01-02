@@ -11,6 +11,8 @@ const BUILDS = {
     plain: { payload: `${REPO}/packages/host-linux-x64-gnu`, digest: "a90ef865aeddacd28818407f5e8686ef5422cf2582b043d1257473bcfda268a8" },
     shim: { payload: `${S}/pshim`, digest: "c42fad8f85035fd4eb9e4b51f5dfa0e3415c74e8ed776c446844c46d83645929" },
     slow: { payload: `${S}/pslow`, digest: "c8d1e145103faed67e30044f11fa9ae1638e2cd12438c832713d14f653dae301" },
+    // the prototype of the branch (memory-store shifts the stamps where the clock was set), linked with clockshim.so
+    proto: { payload: `${S}/pproto`, digest: "802cde74159b05fd64abe5641be27d4e4e6d800b164b36a211a4c7dca2170cd3" },
 } as const;
 export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 

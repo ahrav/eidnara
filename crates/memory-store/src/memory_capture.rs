@@ -246,6 +246,26 @@ fn pending_capture_counts(
     })
 }
 
+/// Prototype of the outside seat h696: the milliseconds since the machine started, a suspension counted. Linux counts
+/// `/proc/uptime` on its boot-time clock. `None` where it cannot be read, and in a test build, whose tests move the
+/// caller's clock forward to stand for a wait: there a test gives the reading itself.
+#[cfg(not(any(test, feature = "test-support")))]
+fn elapsed_with_suspension_ms() -> Option<i64> {
+    let text = std::fs::read_to_string("/proc/uptime").ok()?;
+    let seconds: f64 = text.split_whitespace().next()?.parse().ok()?;
+    Some((seconds * 1_000.0) as i64)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static ELAPSED_FOR_TEST: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn elapsed_with_suspension_ms() -> Option<i64> {
+    ELAPSED_FOR_TEST.get()
+}
+
 fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Result<usize> {
     tx.execute(
         "DELETE FROM memory_capture_jobs WHERE (commit_seq IS NOT NULL AND created_at_ms<?1) OR abandoned_at_ms<?1",
@@ -1170,6 +1190,20 @@ impl MemoryStore {
         if step_ms.is_some_and(|step| step.saturating_abs() < CAPTURE_PRUNE_INTERVAL_MS) {
             return None;
         }
+        let elapsed_now = elapsed_with_suspension_ms();
+        {
+            let mut elapsed = self
+                .memory_capture_last_prune_elapsed_ms
+                .lock()
+                .expect("capture prune mutex");
+            elapsed.1 = match (step_ms, elapsed.0, elapsed_now) {
+                (Some(step), Some(before), Some(now)) => {
+                    step.saturating_sub(now.saturating_sub(before))
+                }
+                _ => 0,
+            };
+            elapsed.0 = elapsed_now;
+        }
         let prune = CapturePrune { step_ms };
         if prune.expires() && self.unread_captures_are_held() {
             return None;
@@ -1305,6 +1339,28 @@ impl MemoryStore {
         let Some(prune) = self.claim_capture_prune(now_ms) else {
             return Ok(None);
         };
+        let set_ms = self
+            .memory_capture_last_prune_elapsed_ms
+            .lock()
+            .expect("capture prune mutex")
+            .1;
+        if set_ms > CAPTURE_EXPIRY_MAX_STEP_MS {
+            // The clock was set forward and that time did not pass: what was stamped ahead of the step keeps its age.
+            let stamped_before = now_ms.saturating_sub(set_ms);
+            let moved = tx.execute(
+                "UPDATE memory_capture_jobs SET created_at_ms=created_at_ms+?1 WHERE created_at_ms<=?2",
+                [set_ms, stamped_before],
+            )?;
+            tx.execute(
+                "UPDATE memory_capture_jobs SET abandoned_at_ms=abandoned_at_ms+?1 WHERE abandoned_at_ms IS NOT NULL AND abandoned_at_ms<=?2",
+                [set_ms, stamped_before],
+            )?;
+            let _ = writeln!(
+                std::io::stderr(),
+                "memory-store: the clock was set {} minutes forward since the last prune of captured turns and that time did not pass; {moved} of them keep their age",
+                set_ms / 60_000
+            );
+        }
         let (mut expired, mut deleted) = (Vec::new(), 0);
         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
             let at_work = self.capture_queues_at_work(own, now_ms);
@@ -6544,6 +6600,36 @@ mod tests {
             (0, None),
             "a frozen plan does not expire"
         );
+    }
+
+    /// A source is queued while the clock runs 31 days behind. The clock is then set right, which the elapsed clock
+    /// shows as one second and no wait, and an hour later an enqueue prunes. The source still waits: it has waited an
+    /// hour. Rejects a prune that reads every forward move of the clock as a wait, under which the source is
+    /// `source_expired` at that enqueue.
+    #[test]
+    fn a_source_stamped_by_a_clock_that_ran_behind_waits_on_once_the_clock_is_set() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |message_id: &str, now_ms: i64| {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            store.enqueue_memory_capture(source, now_ms).unwrap()
+        };
+        let (now, behind) = (100 * DAY_MS, 31 * DAY_MS);
+        ELAPSED_FOR_TEST.set(Some(1_000));
+        let old = accepted(offer("old", now - behind));
+        let old_row = store.capture_row_for_test("/project", &old);
+        ELAPSED_FOR_TEST.set(Some(2_000));
+        offer("behind the clock's correction", now + 1_000);
+        ELAPSED_FOR_TEST.set(Some(2_000 + HOUR_MS));
+        offer("an hour later", now + 1_000 + HOUR_MS);
+        assert!(
+            store.memory_capture_awaits_extraction(old_row).unwrap(),
+            "a source that has waited an hour is not expired for a stamp that the clock's correction outdated"
+        );
+        ELAPSED_FOR_TEST.set(None);
     }
 
     #[test]

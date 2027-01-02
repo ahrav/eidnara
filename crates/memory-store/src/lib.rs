@@ -8639,6 +8639,9 @@ pub struct MemoryStore {
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
     /// The caller's clock at the last capture prune; `None` until the first prune after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
+    /// Prototype of the outside seat h696: the machine's elapsed time at the last capture prune, a suspension counted,
+    /// and how far the caller's clock moved beyond that time between the last two prunes.
+    pub(crate) memory_capture_last_prune_elapsed_ms: Mutex<(Option<i64>, i64)>,
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
@@ -9134,6 +9137,7 @@ impl MemoryStore {
             row_memo: Mutex::new(RowMemo::default()),
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
+            memory_capture_last_prune_elapsed_ms: Mutex::new((None, 0)),
             memory_capture_asks: Mutex::default(),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),

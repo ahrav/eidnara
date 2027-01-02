@@ -668,3 +668,101 @@ cases["d2-disk-sync-3s"] = { build: "slow", run: slow_disk("d2diskwort", 3, 600_
 cases["d3-disk-sync-6s"] = { build: "slow", run: slow_disk("d3diskwort", 6, 900_000) };
 cases["d4-disk-sync-6s-at-work"] = { build: "slow", run: slow_disk("d4diskwort", 6, 900_000, "work") };
 cases["d5-disk-sync-6s-at-result"] = { build: "slow", run: slow_disk("d5diskwort", 6, 900_000, "result") };
+
+cases["e10-waits-29d-behind-hour-played"] = { build: "shim", before: behind(29), run: waited("e10waitwort", { behind: 29 * DAY, hour: "played", asks: false }) };
+// E11: as e1, with the daemon restarted behind the clock's correction (a reboot behind the time service's step).
+cases["e11-waits-31d-behind-restart-hour-played"] = { build: "shim", before: behind(31), run: async (at) => {
+    const marker = "e11waitwort";
+    let host = await evening(at);
+    const offered = await host.offer([part(marker, "m-1")]);
+    at.setClock(0);
+    await host.close();
+    at.restart();
+    host = await evening(at, "host2");
+    const q1 = await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+    for (const step of [1_200, 1_200, 1_205]) at.setClock(at.offset + step);
+    at.queue("queue ahead of the offer behind the hour");
+    const q2 = await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+    at.queue("queue behind the offer behind the hour");
+    const next = await until_work(at, host, 60_000, 5_000);
+    host = next.gateway;
+    const in_piece = holds(next.work, marker);
+    const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+    await host.close();
+    const held = await morning(at, marker);
+    return `the rule handed in (clock 31 days behind): ${word(offered)}; the clock set right and the daemon restarted; offers ahead of and behind the hour (played): ${word(q1)}, ${word(q2)}; the work behind the hour: ${word(next.work)}, holds the rule: ${in_piece}; its result: ${word(taken)}; records of the rule in a new session: ${held}`;
+}};
+
+// D6: each sync waits 6 s for the first minute of the turn; then the disk is fast again.
+cases["d6-disk-sync-6s-for-a-minute"] = { build: "slow", run: async (at) => {
+    const marker = "d6diskwort";
+    const said: string[] = [];
+    let host = await evening(at);
+    at.setDisk(6);
+    const began = Date.now();
+    let offered = await host.offer([part(marker)]);
+    said.push(`offer ${word(offered)}`);
+    while (offered?.outcome !== "accepted") { offered = await host.offer([part(marker)]); said.push(`offer again ${word(offered)}`); }
+    let work = null;
+    while (!work) {
+        if (Date.now() - began > 60_000 && at.lines.every((line) => !line.includes("now waits 0 s"))) at.setDisk(0);
+        const answer = await host.work();
+        said.push(`work ${word(answer)}`);
+        if (answer?.outcome === "work") work = answer; else await sleep(5_000);
+    }
+    const taken = await host.result(work.work_id, scripted(work));
+    said.push(`result ${word(taken)}`);
+    at.queue();
+    await host.close();
+    const held = await morning(at, marker);
+    return `each sync waits 6 s for the first 60 s, then 0 s: ${said.join(", ")}; ${((Date.now() - began) / 1000).toFixed(0)} s in all; records of the rule: ${held}`;
+}};
+
+// ---- the rest of up to six hours behind three readings that failed, and a clock that is set back inside it ----
+function rest(marker: string, o: { into_rest_s: number; back_s: number }): Run {
+    return async (at) => {
+        let host = await evening(at);
+        await host.offer([part(marker)]);
+        const said: string[] = [];
+        // three readings whose output the build cannot use
+        for (let n = 0; n < 3; n += 1) {
+            const next = await until_work(at, host, 300_000, 2_000);
+            host = next.gateway;
+            if (!next.work) { said.push("no piece"); break; }
+            const back = await host.result(next.work.work_id, "this is no JSON document");
+            said.push(`unusable output ${n + 1}: ${word(back)} (the piece came ${next.seconds.toFixed(0)} s behind the ask)`);
+            at.queue(`queue behind unusable output ${n + 1}`);
+        }
+        const rests_from = at.offset;
+        const probe = async (label: string) => {
+            const answer = await host.work();
+            at.queue(`queue at ${label}`);
+            if (answer?.outcome === "work") await host.result(answer.work_id, scripted(answer));
+            return `${label}: ${word(answer)}`;
+        };
+        said.push(await probe("the ask right behind the third"));
+        // the clock is played forward into the rest, then set back
+        at.setClock(at.offset + o.into_rest_s);
+        said.push(await probe(`${o.into_rest_s} s into the rest`));
+        if (o.back_s) {
+            at.setClock(at.offset - o.back_s);
+            said.push(await probe(`right behind the clock's set-back of ${o.back_s} s`));
+        }
+        // how long from here until the piece comes again, by played minutes
+        let waited = 0;
+        let came = false;
+        for (; waited <= 8 * 3_600 && !came; waited += 600) {
+            const answer = await host.work();
+            if (answer?.outcome === "work") { await host.result(answer.work_id, scripted(answer)); came = true; break; }
+            at.setClock(at.offset + 600);
+        }
+        at.queue("queue at the end");
+        await host.close();
+        const held = await morning(at, marker);
+        const total = at.offset - rests_from + o.back_s;
+        return `${said.join("; ")}; behind that the piece came again after ${waited} more played seconds (steps of 600 s): the rest lasted about ${(total / 3600).toFixed(1)} h of the person's time in all; records of the rule: ${held}`;
+    };
+}
+cases["g0-rest-no-step"] = { build: "shim", run: rest("g0restwort", { into_rest_s: 5 * 3_600, back_s: 0 }) };
+cases["g1-rest-back-1d-after-5h"] = { build: "shim", run: rest("g1restwort", { into_rest_s: 5 * 3_600, back_s: 86_400 }) };
+cases["g2-rest-back-1h-after-5h"] = { build: "shim", run: rest("g2restwort", { into_rest_s: 5 * 3_600, back_s: 3_600 }) };

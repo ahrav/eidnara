@@ -23,3 +23,23 @@ bun scripts/build-host-payload.ts --release --out <dir>/pshim --launcher ./eidna
 The paths and the two payload digests at the head of `host.ts` and in the two wrappers are those of the seat's worker:
 set them to yours. The daemon's launcher hands its child `HOME` and `XDG_CONFIG_HOME` alone, so the library reads its
 offset from `$HOME/h696-clock`, which `host.ts` writes for each case. No run touches the machine's own clock.
+
+## The prototype and its test (`crates/memory-store`)
+
+The same branch holds a prototype for the seat's finding, "a rule handed in while the clock runs behind is dropped
+unread about an hour after the network sets the clock". Between two prunes of the capture queue in one process,
+`claim_capture_prune` compares the move of the caller's clock with the machine's elapsed time that counts a suspension
+(`/proc/uptime`). Where the clock moved more than two hours further, it was set and that time did not pass:
+`prune_captures` adds the difference to `created_at_ms` and `abandoned_at_ms` of what was stamped ahead of the step,
+and logs one line. A sleep moves both alike and changes nothing. It does not help where the daemon was started behind
+the correction (the seat's row e11).
+
+The test `a_source_stamped_by_a_clock_that_ran_behind_waits_on_once_the_clock_is_set` fails where that shift is taken
+out (the tip's behavior) and passes with it. In a test build the elapsed reading is `None` unless a test sets it, since
+the existing tests move the clock forward to stand for a wait. Checked on the seat's worker: `cargo fmt --all --check`,
+`scripts/forbid-comment-markers.sh`, `cargo test --locked -p memory-store capture` (137 passed),
+`cargo test --locked -p daemon --test capture_clock` (5 passed),
+`cargo clippy --locked -p memory-store --all-targets -- -D warnings`. No other check of `.github/workflows/ci.yml` was
+run, and the branch opens no pull request.
+
+`bun all-cases.ts proto-<case>` runs a clock case on the prototype's build (`host.ts`, `BUILDS.proto`).
