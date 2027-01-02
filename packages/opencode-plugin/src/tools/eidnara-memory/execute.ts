@@ -1165,12 +1165,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             read.knownAsOf,
             signal,
         );
-        if (unread.length > 0 && signal?.aborted)
-            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
         read.truncated ||= newest.truncated;
         const rows = [...read.rows, ...newest.rows].filter((row) =>
             isServedMemoryDecisionRow(row, Date.now()),
         );
+        const servedIds = new Set(rows.map((row) => row.object.object_id));
+        if (signal?.aborted && wanted.some((id) => !servedIds.has(id)))
+            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
         const marks = await readMarks(client, rows, signal);
         const isCut = client.connectionIdentity() !== connection;
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
@@ -1207,7 +1208,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));
-        // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — and over a connection that changed nobody looked for its newest version, so such ids report as unresolved. An id the daemon did return and the served-row filter hid reports the same, so that no answer tells that it exists.
+        // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — and over a connection that changed its newest version may not have been looked for, so such ids report as unresolved. An id the daemon did return and the served-row filter hid reports the same, so that no answer tells that it exists.
         read.truncated ||= isCut && notServed.length > 0;
         const remainingBytes =
             budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);

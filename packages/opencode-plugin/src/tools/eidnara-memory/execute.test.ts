@@ -3640,6 +3640,26 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
         expect(new Set(answers).size).toBe(1);
     });
 
+    // Rejects an answer to a cancelled call that names the id of a row that the read returned and hid.
+    test.each([
+        "mem_expired",
+        "mem_absent",
+    ])("a call for %s alone that is cancelled behind the first read says so", async (asked) => {
+        const { kernel, transport, client } = harness();
+        const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
+        kernel.seedDecision({
+            object_id: "mem_expired",
+            decision_kind: "REJECTED_APPROACH",
+            summary,
+        });
+        const controller = new AbortController();
+        const send = transport.call.bind(transport);
+        transport.call = (call) => send(call).finally(() => controller.abort());
+        const args = { objectIds: [asked] };
+        const text = await run(client, "get", args, "call-get-hidden", controller.signal);
+        expect(text).toBe("Error: The memory request was cancelled before it completed.");
+    });
+
     // Rejects an id of one kind that takes another place than the others in one answer, and a word that stays where the answer is whole.
     test.each([
         true,
