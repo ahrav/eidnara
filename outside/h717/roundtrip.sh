@@ -19,6 +19,7 @@
 #   run11.ts the same import started two and three times at once
 #   run12.ts an import that names 8 to 1,100 persons
 #   run13.ts a neighbour workspace's new sessions, its open session and the operator's show, each second of such an import
+#   run14.ts the same probes, and an archive and restore of a third workspace, each second of a delete of 24,000 memories
 #
 # H717_SCRATCH is a directory of your own, 60 bytes or fewer in its path; H717_PAYLOAD is a payload built by the README's
 # Install block (packages/host-linux-x64-gnu). Each daemon gets a data root under the scratch directory and an empty
