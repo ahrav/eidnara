@@ -65,6 +65,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
+import { requestTimeouts } from "../../shared/provider-address";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -8633,6 +8634,135 @@ describe("eidnara hook", () => {
             const pass = fake.calls.find((call) => call.method === "transform");
             expect(pass?.body).toMatchObject({ memory_enabled: sent });
         }
+    });
+
+    /** The folder of a session in the two tests of the limits: that of the instance, but for one session. */
+    const folderOf = (id: string) => (id.endsWith("-elsewhere") ? "/project" : "/tmp");
+
+    // Rejects a plugin that sends a limit which OpenCode takes for none, one of a provider that the daemon never calls, or
+    // an empty member where OpenCode sets no limit, which would change the bytes of a request that has none today.
+    it("sends OpenCode's limit on a whole request for each provider that the daemon calls, and no other value", async () => {
+        useTempDataHome("hook-provider-timeouts-");
+        const client = createClientMock();
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => {
+            // OpenCode names no folder for one session, whose calls go by the instance's own then.
+            if (path.id.endsWith("-unnamed")) throw new Error("no such session");
+            return { data: hostSession(path.id, folderOf(path.id)) };
+        }) as never;
+        const limit = (timeout: unknown) => ({
+            options: { timeout, baseURL: "https://a.example" },
+        });
+        const four = {
+            anthropic: limit(1500),
+            openai: limit(false),
+            google: limit(2 ** 53),
+            "amazon-bedrock": { options: {} },
+            mistral: limit(2000),
+        };
+        const none = { openai: limit(0), google: limit(1.5), anthropic: limit("1500") };
+        const each = { anthropic: 1, openai: 2, google: 3, "amazon-bedrock": 4 };
+        const ofEach = Object.fromEntries(Object.entries(each).map(([id, ms]) => [id, limit(ms)]));
+        const cases = [
+            [{ provider: four }, { anthropic: 1500 }],
+            [
+                { provider: { ...four, google: limit(2 ** 53 - 1) } },
+                { anthropic: 1500, google: 2 ** 53 - 1 },
+            ],
+            [{ provider: ofEach }, each],
+            [{ provider: none }, undefined],
+            [{ provider: "anthropic" }, undefined],
+            [undefined, undefined],
+        ] as const;
+        for (const [at, [joined, sent]] of cases.entries()) {
+            const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+            const liveSessionState = createLiveSessionState();
+            liveSessionState.modelLimits.requestTimeouts = () => requestTimeouts(joined);
+            const deps = createDeps({
+                client,
+                rustModeModuleClient: fake.client,
+                liveSessionState,
+            });
+            const hook = requireHook(createEidnaraHook(deps));
+            const messages = installOneRawMessage(`ses-provider-timeouts-${at}`);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const body = fake.calls.find((call) => call.method === "transform")?.body;
+            expect(body).toMatchObject({ memory_enabled: true });
+            expect((body as Record<string, unknown>).provider_timeouts_ms).toEqual(sent);
+            expect(Object.hasOwn(body as object, "provider_timeouts_ms")).toBe(sent !== undefined);
+        }
+        // Two passes of one session: the limit is read at each, so one that is taken away between them is sent no more.
+        const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+        const liveSessionState = createLiveSessionState();
+        const limits = [{ anthropic: 1500 }, undefined];
+        liveSessionState.modelLimits.requestTimeouts = () => limits.shift();
+        const deps = createDeps({ client, rustModeModuleClient: fake.client, liveSessionState });
+        const hook = requireHook(createEidnaraHook(deps));
+        const messages = installOneRawMessage("ses-provider-timeouts-twice");
+        for (const _ of [1, 2])
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+        const sent = fake.calls.filter((call) => call.method === "transform");
+        const told = sent.map(({ body }) => (body as Record<string, unknown>).provider_timeouts_ms);
+        expect(told).toEqual([{ anthropic: 1500 }, undefined]);
+        // A session of another folder: this instance read no limits of that folder, so its pass tells none.
+        liveSessionState.modelLimits.requestTimeouts = () => ({ anthropic: 1500 });
+        const elsewhere = installOneRawMessage("ses-provider-timeouts-elsewhere");
+        await hook["experimental.chat.messages.transform"]({}, { messages: elsewhere });
+        const last = fake.calls.filter((call) => call.method === "transform").at(-1)?.body;
+        expect(last).toMatchObject({ session_id: "ses-provider-timeouts-elsewhere" });
+        expect(Object.hasOwn(last as object, "provider_timeouts_ms")).toBe(false);
+        const unnamed = installOneRawMessage("ses-provider-timeouts-unnamed");
+        await hook["experimental.chat.messages.transform"]({}, { messages: unnamed });
+        const own = fake.calls.filter((call) => call.method === "transform").at(-1)?.body;
+        expect(own).toMatchObject({
+            session_id: "ses-provider-timeouts-unnamed",
+            provider_timeouts_ms: { anthropic: 1500 },
+        });
+    });
+
+    // Rejects a hook whose drains tell the daemon no limit, the limits that stood when the hook was made, or its own
+    // folder's limits for a session of another folder, whose sorting would end at a limit that nobody set for it.
+    it("tells the daemon OpenCode's limits with each call for capture work, at an opening and at a turn's end", async () => {
+        useTempDataHome("capture-provider-timeouts-");
+        const client = createClientMock();
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+            data: hostSession(path.id, folderOf(path.id)),
+        })) as never;
+        // Each call for work as it is sent, without the root that the hook resolved for the session's folder.
+        const told: string[] = [];
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method !== "memory.capture.next") return { state: "accepted" };
+            told.push(JSON.stringify({ ...(body as object), project_root: undefined }));
+            return { state: "ready" };
+        });
+        const liveSessionState = createLiveSessionState();
+        const deps = createDeps({ client, rustModeModuleClient: fake.client, liveSessionState });
+        const hook = requireHook(createEidnaraHook(deps));
+        const next = (session_id: string, provider_timeouts_ms?: object) =>
+            JSON.stringify({ method: "memory.capture.next", session_id, provider_timeouts_ms });
+        const opened = async (sessionID: string) => {
+            const properties = { sessionID, info: hostSession(sessionID, folderOf(sessionID)) };
+            await hook.event({ event: { type: "session.created", properties } });
+            await Bun.sleep(0);
+            await hook.memoryCaptureDrain.settle();
+        };
+        // No source of limits is installed yet: the call has the bytes that it had without the member.
+        await opened("capture-limits");
+        expect(told).toEqual([next("capture-limits")]);
+        liveSessionState.modelLimits.requestTimeouts = () => ({ anthropic: 1500 });
+        await opened("capture-limits-later");
+        await opened("capture-limits-elsewhere");
+        // A turn's end of each, with the instance's limit installed: the session of another folder has none there either.
+        for (const sessionID of ["capture-limits", "capture-limits-elsewhere"]) {
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+        }
+        expect(told.slice(1)).toEqual([
+            next("capture-limits-later", { anthropic: 1500 }),
+            next("capture-limits-elsewhere"),
+            next("capture-limits", { anthropic: 1500 }),
+            next("capture-limits-elsewhere"),
+        ]);
+        await hook.closeMemoryCapture();
     });
 
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {
