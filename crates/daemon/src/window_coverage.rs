@@ -244,8 +244,8 @@ pub fn resolve(
 fn end_ordinal(row: &HistorySegmentEdge) -> Result<u64, String> {
     u64::try_from(row.end_message).map_err(|_| {
         format!(
-            "history segment {} has a negative end ordinal {}",
-            row.sequence, row.end_message
+            "history segment {} has a negative end ordinal",
+            row.sequence
         )
     })
 }

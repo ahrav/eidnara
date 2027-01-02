@@ -388,8 +388,8 @@ impl TransientAnswers {
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             let mut withheld = withheld_before(message, stored);
             withheld.retain(|index| !takes_each_copy || !marked(*index));
-            let is_unstored = |at: usize| is_anyones && is_the_models && stored.len() <= at;
-            let mut is_withheld = is_the_models && is_awaited || is_unstored(0);
+            let can_be_it = is_anyones && is_the_models;
+            let mut is_withheld = is_the_models && is_awaited || can_be_it && stored.is_empty();
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
             let (mut says, mut has_answered) = (false, false);
@@ -507,7 +507,7 @@ impl TransientAnswers {
                     let is_whole = !open.iter().any(|(_, answered_by)| *answered_by == step);
                     _ = is_whole && withheld.remove(&index);
                 }
-                if is_withheld || is_unstored(index) {
+                if is_withheld || can_be_it && !own() {
                     withheld.insert(index);
                 }
                 is_behind |= withheld.contains(&index);
@@ -623,8 +623,18 @@ impl TransientAnswers {
                 .rev()
                 .map(|(earlier, ..)| earlier);
             for earlier in hops.take(5).chain([&request.prior_conversation_key]) {
-                let stored = store.load_block_identities(earlier, &mids);
-                for (mid, stored) in stored.unwrap_or_else(|_| words_for(&request.messages)) {
+                let stored = match store.load_block_identities(earlier, &mids) {
+                    Ok(stored) => stored,
+                    // No descent copies these rows then, since it waits for a build that reads the conversation's own row.
+                    Err(_)
+                        if store.load(earlier).is_err()
+                            || crate::transform::shows_an_unknown_shape(store, earlier) =>
+                    {
+                        words_for(&request.messages)
+                    }
+                    Err(error) => return Err(error),
+                };
+                for (mid, stored) in stored {
                     known.entry(mid).or_insert(stored);
                 }
                 if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
@@ -883,8 +893,16 @@ fn words_for(messages: &[Arc<IngressMessage>]) -> BTreeMap<String, Vec<BlockIden
                 ..BlockIdentity::default()
             }
         };
-        let words = message.ck.content().iter().map(word);
-        (message.mid.clone(), words.collect())
+        let mut words: Vec<_> = message.ck.content().iter().map(word).collect();
+        // As the projection marks an answer without a block.
+        if words.is_empty() && message.ck.role == "assistant" {
+            words.push(BlockIdentity {
+                kind_tag: "opaque".to_owned(),
+                byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                ..BlockIdentity::default()
+            });
+        }
+        (message.mid.clone(), words)
     };
     messages.iter().map(of_message).collect()
 }

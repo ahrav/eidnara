@@ -2527,6 +2527,92 @@ async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_kn
     }
 }
 
+/// Behind a lost wait a message of the model's is kept by its stored words alone: another text in the place of one that a pass has
+/// stored can be the answer. A daemon that goes by the count of the stored blocks keeps it.
+#[test]
+fn another_text_in_a_stored_place_can_be_the_answer_behind_a_lost_wait() {
+    let tools = listed(&[VAULT]);
+    for (harness, old, at) in [("pi", "earlier", 0), ("opencode", "step, earlier", 1)] {
+        let (shown, _) = window(harness, 0, &["ask", old]);
+        let known = crate::wire::MessageProjection::new(&shown)
+            .project(&tools)
+            .unwrap();
+        for (now, is_withheld) in [(old, false), (&*old.replace("earlier", "later"), true)] {
+            let (messages, rows) = window(harness, 0, &["ask", now]);
+            let last = LastWindow {
+                waits_behind: Some(""),
+                ..LastWindow::default()
+            };
+            let answers =
+                TransientAnswers::of(&messages, &rows, &tools, &known.identity_by_mid, last);
+            assert_eq!(answers.hold("m1", at), is_withheld, "{harness}, {now}");
+        }
+    }
+}
+
+/// A wait that was taken over from an unread conversation goes on behind a window in which nothing is withheld. The list is
+/// emptied then, and the answer that comes is withheld all the same: the session has the mark of one that has withheld something.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lost_wait_outlives_an_emptied_list() {
+    let rows = turn("pi");
+    for is_native in [false, true] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+        pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
+        make_unread(&store);
+        let bind = |tools: &[&str]| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+            bound.config = keeping(listed(tools));
+            if is_native {
+                bound.config.model_chain.clear();
+            }
+            handler.bind_route(test_route(7), bound);
+        };
+        bind(&[VAULT]);
+        let asked = [row("pi", "s1", "ask")];
+        pass(&handler, moved_to("moved", request("pi", &asked, 0, 1_000))).await;
+        bind(&[]);
+        let answered = [&asked[..], &rows[3..5]].concat();
+        let mut later = request("pi", &answered, 0, 1_000);
+        later["session_id"] = json!("moved");
+        pass(&handler, later).await;
+        let found = found_below(dir.path(), &needles("pi"));
+        assert_eq!(found, BTreeSet::new(), "native: {is_native}");
+    }
+}
+
+/// Where the rows of a conversation's messages cannot be read, an answer in a bare text of Pi's stays withheld too. It has no
+/// block, so its stand-in is the mark that a pass stores for one.
+#[tokio::test(flavor = "current_thread")]
+async fn an_answer_without_a_block_stays_withheld_behind_rows_that_cannot_be_read() {
+    let (_handler, store, _dir, _project) =
+        handler_with_store(Arc::default(), default_test_config());
+    let core = cache_stability::CoreState::empty();
+    store
+        .commit("prior", None, &core, &ModuleMeta::default())
+        .unwrap();
+    for sql in [
+        "UPDATE cache_state SET core_state=json_set(core_state,'$.version','another')",
+        "INSERT INTO block_identities(session_id,mid,identities) VALUES ('prior','m0','[true]')",
+    ] {
+        assert_eq!(
+            store
+                .with_fenced_conn_for_test(|tx| tx.execute(sql, []))
+                .unwrap(),
+            1
+        );
+    }
+    let (messages, rows) = window("pi", 0, &["ask", "bare"]);
+    let mut asked: TransformRequest = serde_json::from_value(super::request(vec![])).unwrap();
+    asked.serializer_profile = "pi".to_owned();
+    *asked.messages = messages;
+    asked.native_messages = Some(rows);
+    asked.lineage_switched = true;
+    asked.prior_conversation_key = "prior".to_owned();
+    asked.transient_tools = listed(&[VAULT]);
+    let answers = TransientAnswers::in_window(&store, &asked, &ModuleMeta::default()).unwrap();
+    assert!(answers.include("m1") && !answers.include("m0"));
+}
+
 /// The rows of a conversation's messages told alone that a result was withheld under an earlier list. Where neither they nor the
 /// state can be read, the conversation that goes on from it withholds each result of its first window, whatever the list names
 /// by then. A daemon that takes lost rows for none keeps the result.

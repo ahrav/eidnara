@@ -3378,12 +3378,13 @@ fn resolve_coverage(
         .collect();
     let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window);
     // A newer build can have changed another member too, so that the snapshot fails on that one.
-    let snapshot = snapshot.map_err(|error| match store.frozen_set_outline(&req.session_id) {
-        Ok(Some(outline)) if outlined_shape(&outline) == PersistedShape::Unknown => {
-            TransformError::SessionStateUnsupported
-        }
-        _ => error.into(),
-    })?;
+    let snapshot =
+        snapshot.map_err(
+            |error| match shows_an_unknown_shape(store, &req.session_id) {
+                true => TransformError::SessionStateUnsupported,
+                false => error.into(),
+            },
+        )?;
     // Every pass resolves its window ahead of its first write to the session's stored state, and
     // each attempt does so again, so a set of an unknown shape is refused here on every road.
     if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {
@@ -7755,8 +7756,10 @@ fn apply_ingress_scalars(
 ) {
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
-    meta.has_withheld |=
-        !req.transient_answers.is_empty() || projection.blocks.iter().any(|block| block.transient);
+    // A wait that was taken over can stand where the window withholds nothing.
+    meta.has_withheld |= meta.transient_behind.is_some()
+        || !req.transient_answers.is_empty()
+        || projection.blocks.iter().any(|block| block.transient);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -8325,6 +8328,12 @@ fn core_shape(core: &CoreState, initialized: bool) -> PersistedShape {
         keys(&core.pending_changes),
         initialized,
     )
+}
+
+/// Whether the session's stored frozen set has a shape that this build does not know, read by itself.
+pub(crate) fn shows_an_unknown_shape(store: &MemoryStore, session_id: &str) -> bool {
+    let outline = store.frozen_set_outline(session_id);
+    matches!(outline, Ok(Some(outline)) if outlined_shape(&outline) == PersistedShape::Unknown)
 }
 
 fn outlined_shape(outline: &FrozenSetOutline) -> PersistedShape {

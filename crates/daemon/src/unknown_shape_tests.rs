@@ -747,7 +747,8 @@ async fn a_change_of_fold_authority_resets_a_known_shape_that_is_no_valid_set() 
 
 /// A newer build can write more in a shape of its own than the frozen set: the rows of the session's messages, which the look for
 /// transient answers reads ahead of the pass, and the cut that the window's resolution reads beside the set. A daemon that
-/// answers by either of them tells the person of a failed pass.
+/// answers by either of them tells the person of a failed pass. The session has withheld something, so the look runs under each
+/// list.
 #[tokio::test(flavor = "current_thread")]
 async fn an_unknown_shape_is_refused_by_its_name_whatever_else_does_not_decode() {
     let known = r#""initialized":true"#;
@@ -758,20 +759,21 @@ async fn an_unknown_shape_is_refused_by_its_name_whatever_else_does_not_decode()
     {
         let road = Road {
             body: json!({ "boundary": { "mid": "m1", "sequence": 1 } }),
+            meta: json!({ "eidnara_folds": true, "has_withheld": true }),
             ..changing_authority()
         };
         let (handler, store, _dir, body) = on_a_route_that_lists(tools, &road, true);
         if has_its_cut {
             damage(&store, "ses", ("meta", known, &another_cut));
         } else {
-            plant_identities(&store, r#"[{"kind_tag":{"of-a-newer-build":1}}]"#);
+            plant_identities(&store, "ses", r#"[{"kind_tag":{"of-a-newer-build":1}}]"#);
         }
         refuses(&handler, &store, body).await;
     }
 }
 
-fn plant_identities(store: &MemoryStore, identities: &str) {
-    let row = ["ses", "m2", identities];
+fn plant_identities(store: &MemoryStore, session: &str, identities: &str) {
+    let row = [session, "m2", identities];
     let insert = "INSERT INTO block_identities (session_id, mid, identities) VALUES (?1, ?2, ?3)";
     let planted = store.with_fenced_conn_for_test(|tx| tx.execute(insert, row));
     assert_eq!(planted.unwrap(), 1);
@@ -796,7 +798,7 @@ async fn no_answer_quotes_what_a_row_that_does_not_decode_holds() {
             let (handler, store, _dir, body) =
                 on_a_route_that_lists(tools, &Road::default(), false);
             if done.0 == "identities" {
-                plant_identities(&store, &format!(r#"["{STORED_WORDS}"]"#));
+                plant_identities(&store, "ses", &format!(r#"["{STORED_WORDS}"]"#));
             } else {
                 damage(&store, "ses", done);
             }
@@ -881,6 +883,47 @@ async fn a_pass_that_descends_from_nothing_goes_by_the_list_over_a_row_that_does
                 };
                 let expected = if at == 0 { with_no_list } else { with_a_list };
                 assert_eq!(told, expected, "{over}, list {at}, {change}");
+            }
+        }
+    }
+}
+
+/// The rows of an earlier conversation's messages do not decode. Where its own row does, a descent would copy them into the
+/// session, which no pass could then read: a route that lists a tool refuses the pass ahead of that, and nothing is copied and
+/// nothing is fenced. Where its own row does not decode or has an unknown shape, no descent is taken, and the pass goes through.
+#[tokio::test(flavor = "current_thread")]
+async fn unread_rows_of_an_earlier_conversations_messages_are_never_copied() {
+    for (done, told) in [
+        (NO_DAMAGE, "transform_failed"),
+        (UNDECODABLE, "PASSTHROUGH"),
+        (UNDECODABLE_META, "PASSTHROUGH"),
+        (FOREIGN_UNIT, "PASSTHROUGH"),
+    ] {
+        for tools in &lists()[1..] {
+            let (handler, store, _dir, body) =
+                descending_on_a_route_that_lists(tools.clone(), false);
+            plant_conversation(&store, "prior", false, json!({}));
+            plant_identities(&store, "prior", "[true]");
+            damage(&store, "prior", done);
+            let others = || {
+                let mut rows = stored_rows(&store);
+                for (_, rows) in &mut rows {
+                    rows.retain(|row| !row.starts_with(r#"[Text("ses"), Integer("#));
+                }
+                rows
+            };
+            let before = others();
+            for _ in 0..2 {
+                let answer = match call_transform_outcome(&handler, body.clone()).await {
+                    PreparedOutcome::Response(bytes) => {
+                        let served: Value = serde_json::from_slice(&bytes).unwrap();
+                        served["action"].as_str().unwrap().to_owned()
+                    }
+                    refused => error_frame(refused).0,
+                };
+                assert_eq!(answer, told, "{done:?}, {tools:?}");
+                assert_eq!(others(), before, "{done:?}, {tools:?}");
+                assert!(!load(&store).meta.descent_completed, "{done:?}");
             }
         }
     }
