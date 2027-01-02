@@ -92,6 +92,8 @@ impl Room {
 #[ignore = "needs root: the continuous integration runs it in a step of its own"]
 fn each_socket_of_a_host_asks_the_kernel_who_dials() {
     assert!(rustix::process::geteuid().is_root(), "this test needs root");
+    // Each of the users has to reach what the test makes.
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
     let room = Room(tempfile::tempdir_in("/tmp").unwrap());
     let open = |path: &Path, mode| {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
