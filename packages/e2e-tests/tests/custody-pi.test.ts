@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callerOf } from "../src/bedrock-peer/answers";
-import { disposeAll } from "../src/harness-primitives";
+import { disposeAll, waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { type CapturedRequest, MockProvider } from "../src/mock-provider/server";
 import {
@@ -185,7 +185,7 @@ describe.skipIf(!prereqs.ok)(
                     await awaitCapture(model, stack, identity, session);
                     return { block, searches, get, list: String(list.message), rows };
                 };
-                return { session, identity, type, tool, handed };
+                return { session, identity, type, tool, handed, pi };
             };
 
             // Hand-over 1: mirel's sentence is read and stored; her agent notes one thing for her and one for the project.
@@ -240,8 +240,29 @@ describe.skipIf(!prereqs.ok)(
                 }),
             );
             await tovik1.type(SAID.second);
+            // tovik marks the project's note as stale; his own search says so once the mark stands.
+            const revisedId = (
+                JSON.parse(String(seen.tovik_revise_for_project_answer)) as { objectId: string }
+            ).objectId;
+            seen.revisedId = revisedId;
+            requireSuccessfulResponse(
+                await tovik1.pi.sendCommand(
+                    "prompt",
+                    { message: `/eidnara-memory-mark mark_stale ${revisedId} --yes` },
+                    TURN,
+                ),
+            );
+            await waitFor(
+                "tovik's mark",
+                async () =>
+                    (await tovik1.tool("eidnara_search", { query: "cq03" })).includes(
+                        "trust=[stale]",
+                    ) || undefined,
+                90_000,
+                () => "",
+            );
             const mirel3 = await begin("first");
-            seen.mirel_after_tovik_revised = await mirel3.handed(ids);
+            seen.mirel_after_tovik_revised = await mirel3.handed([...ids, revisedId]);
             seen.mirel_revise_own_answer = untagged(
                 await mirel3.tool("eidnara_memory", {
                     action: "revise",
@@ -322,6 +343,23 @@ describe.skipIf(!prereqs.ok)(
                 get_own: "2 of 2",
                 get_project: "0 of 1",
             });
+        });
+
+        /**
+         * tovik marked the project's note as stale. The list and a search's answer say so to mirel; `get`, by which the
+         * tool's own text has the model read a memory, says it too. Rejects a `get` that hands a memory that a person
+         * marked stale over as it hands one that stands.
+         */
+        it("says in get that a memory is marked stale, as a search's answer says it", () => {
+            const mirel = seen.mirel_after_tovik_revised as Handed;
+            const id = String(seen.revisedId);
+            const header = headers(mirel, "cq03").find((line) => line.includes(` id=${id} `));
+            const marked = {
+                search: header?.includes("trust=[stale]") ?? false,
+                get: got(mirel, id)?.stale === true,
+            };
+            console.log(`h699 stale: ${JSON.stringify(marked)}`);
+            expect(marked).toEqual({ search: true, get: true });
         });
     },
 );

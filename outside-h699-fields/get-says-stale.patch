@@ -1,0 +1,27 @@
+diff --git a/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts b/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
+index d8714bae91..6a6d2daf8f 100644
+--- a/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
++++ b/packages/opencode-plugin/src/tools/eidnara-memory/execute.ts
+@@ -20,6 +20,7 @@ import {
+     OPERATION_KEY_SEPARATOR,
+     type ReadDecision,
+     type ReadRow,
++    readStaleMarks,
+     renderToolStateText,
+     SENSITIVITIES,
+     type Sensitivity,
+@@ -1110,7 +1111,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
+             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
+             (notes.length > 0 ? serializedBytes({ notes }) : 0);
+         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
+-        const packed = packMemoryViews(found, memoryView, budgetBytes);
++        // A row says that it is labeled and not why, so the daemon is asked which of them a person marked stale, as a search asks it. Where it does not say, no memory of the answer is named stale.
++        const stale = await readStaleMarks(client, found, signal);
++        const viewOf = (row: ReadRow): Record<string, unknown> => ({
++            ...memoryView(row),
++            ...(stale?.has(row.object.object_id) ? { stale: true } : {}),
++        });
++        const packed = packMemoryViews(found, viewOf, budgetBytes);
+         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
+         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
+         const notServed = wanted.filter((id) => !answered.has(id));

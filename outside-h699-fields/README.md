@@ -26,3 +26,8 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `export-c.jsonl`, `sheet-c.txt`, `export-roads2.jsonl`, `sheet-roads2.txt` | the export behind a `retire` by somebody else, and behind a person's `correct` and `retire` of her own note |
 | `roads-phase1b.json`, `roads-phase1b.log` | a second note of Pi's memory tool for the tool mode's run |
 | `custody-pi-seen5-proto.json`, `custody-pi5-proto.log` | the Pi run with the answers of the two `create` calls |
+| `roads-phase3.json`, `roads-phase3.log`, `roads-phase4.json`, `roads-phase4.log`, `run-g.ts`, `run-g.log`, `export-roads3.jsonl` | tovik marks the project's note stale in Pi: mirel's list (three pages), search and `get`, the gateway's Find and Read, the export |
+| `custody-pi-seen6.json`, `custody-pi6.log`, `custody-pi-seen8-head.json`, `custody-pi8-head.log` | the Pi run with the mark on the prototype commit: the search says `trust=[stale]`, `get` does not (one test fails and states it) |
+| `custody-pi-seen7-proto2.json`, `custody-pi7-proto2.log` | the same run with `../get-says-stale.patch` applied: three tests pass |
+
+`get-says-stale.patch` is a patch that was tried and is not on the head: it makes `get` ask the daemon which of its rows a person marked stale, and three unit tests that hold `get` to its present calls fail with it (see the request `OUTSIDE-explore-get-drops-the-stale-mark`).

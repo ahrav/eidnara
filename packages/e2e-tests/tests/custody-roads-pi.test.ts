@@ -128,9 +128,15 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                     model.call(session, name, input);
                 /** What this reader is handed: the list, the block of its first request, each search, the `get` of `ids`, the rows. */
                 const handed = async (ids: string[]) => {
-                    const list = await send("/eidnara-memory-mark list 1", (event) =>
-                        String(event.message).startsWith("## Eidnara Memory"),
-                    );
+                    // Each page of the list that `H699_LIST_PAGES` names, the first alone where it names none.
+                    const pages = (process.env.H699_LIST_PAGES ?? "1").split(",");
+                    const lists: string[] = [];
+                    for (const page of pages) {
+                        const shown = await send(`/eidnara-memory-mark list ${page}`, (event) =>
+                            String(event.message).startsWith("## Eidnara Memory"),
+                        );
+                        lists.push(String(shown.message));
+                    }
                     await session.prompt("What is left to do here?");
                     const block = memoryBlock({ request: conversation(mock, before) });
                     const searches: Record<string, string> = {};
@@ -154,11 +160,11 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                         block,
                         searches,
                         get,
-                        list: String(list.message),
+                        list: lists.join("\n"),
                         read,
                     };
                 };
-                return { session, identity, type, tool, handed };
+                return { session, identity, type, tool, handed, pi };
             };
 
             if (PHASE === "1") {
@@ -185,6 +191,35 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                 seen.tovik = await (await begin("second")).handed([notedId, factId]);
             } else {
                 const ids = (process.env.H699_IDS ?? "").split(",").filter(Boolean);
+                const mark = process.env.H699_MARK;
+                if (mark) {
+                    // tovik marks a memory of the project as stale: every question and notice that the command shows
+                    // within eight seconds, first without the word that confirms it and then with it.
+                    const shown = async (pi: PiRpcClient, line: string): Promise<string[]> => {
+                        const messages: string[] = [];
+                        const all = pi.waitForEvent(
+                            (event) => {
+                                if (event.type === "extension_ui_request")
+                                    messages.push(`${event.method}: ${String(event.message)}`);
+                                return false;
+                            },
+                            { timeoutMs: 8_000, label: line },
+                        );
+                        void pi.sendCommand("prompt", { message: line }).catch(() => undefined);
+                        await all.catch(() => undefined);
+                        return messages;
+                    };
+                    const asking = await begin("second");
+                    seen.tovik_asked = await shown(
+                        asking.pi,
+                        `/eidnara-memory-mark mark_stale ${mark}`,
+                    );
+                    const marking = await begin("second");
+                    seen.tovik_told = await shown(
+                        marking.pi,
+                        `/eidnara-memory-mark mark_stale ${mark} --yes`,
+                    );
+                }
                 seen.mirel = await (await begin("first")).handed(ids);
                 seen.tovik = await (await begin("second")).handed(ids);
             }
