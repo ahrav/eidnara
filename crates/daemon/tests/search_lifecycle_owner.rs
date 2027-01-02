@@ -2209,6 +2209,60 @@ async fn a_replacement_of_another_identity_is_completed_within_its_records_bound
     }
 }
 
+/// The family that an unopened completion, or the discard ahead of a renewal, removes keeps every file while a reader has it open: the slice, or the renewal, is refused, and the next one behind the reader goes through.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_family_that_a_reader_has_open_is_not_removed() {
+    for selected in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        corpus.publish("a-row", "alpha text");
+        records(home);
+        let replaced = converge_once(home, &corpus).await;
+        let first = owner(home, &corpus.kernel);
+        let _ = first.run_slice(&slice_budget());
+        let recorded = first.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+        assert!(recorded.unwrap().is_some());
+        let unfinished = stop_behind_the_selection(home, first).await;
+        let families = home.join("search-families");
+        let removed = if selected {
+            families.join(&unfinished.selected_generation)
+        } else {
+            support::projection_gate::lapse_staged_record(home);
+            select_the_replaced_family(home, &unfinished);
+            families.join(unfinished.staged_seed_digest.as_ref().unwrap())
+        };
+        assert!(!selected || replaced.starts_with(&removed));
+        let files = || {
+            let entries = std::fs::read_dir(removed.join("search")).unwrap();
+            let named = entries.map(|entry| entry.unwrap().file_name());
+            named
+                .filter(|name| name.to_string_lossy().starts_with("search.sqlite"))
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let reader = daemon::search_projection::SearchProjection::open(&removed).unwrap();
+        let stood = files();
+        assert!(stood.len() > 1, "the reader's journals stand: {stood:?}");
+        let owner = retokenized_owner(home, &corpus, &ProjectionHook::ALL);
+        let step = || match owner.run_slice(&slice_budget()) {
+            SliceOutcome::Advanced(RecoveryProgress::Current) => Ok(()),
+            SliceOutcome::Expired => match owner.renew_expired_rebuild(&slice_budget()) {
+                Ok(Some(_)) => Ok(()),
+                refused => Err(format!("{refused:?}")),
+            },
+            outcome => Err(format!("{outcome:?}")),
+        };
+        let refused = step().unwrap_err();
+        assert!(refused.to_lowercase().contains("lease"), "{refused}");
+        assert_eq!(files(), stood);
+        drop(reader);
+        step().unwrap();
+        assert!(!removed.join("search/search.sqlite").exists());
+        owner.shutdown().await.unwrap();
+    }
+}
+
 /// A daemon that stops between the slice that selects a replacement and the one that completes it leaves a record whose family only a build of the same identity opens. A start under another identity completes the record unopened, and the next slice asks for the rebuild its identity earns: where the replacement was the home's first build, where it replaced a family, which is then removed and whose consumer is retired, and where an authorized recovery built it. A cut that leaves the record as it was behind every other step changes nothing. A rebuild whose deadline has passed is renewed first, and an authorized recovery waits for its operator. A replacement that was staged and not yet selected is built anew under its own record, a lapsed one once it is renewed. Of all the consumers the rebuilt family's alone stays registered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_replacement_selected_under_another_identity_is_rebuilt() {
