@@ -609,7 +609,9 @@ async fn an_answer_lost_behind_the_commit_is_unknown_and_the_same_command_settle
 }
 
 /// A record that two others were merged into is `done` with their ids in `joined`, and the status is 0. The erase of one
-/// that was merged into it leaves its key `changed` with the survivor's key and revision, and the survivor's text.
+/// that was merged into it leaves its key `changed` with the survivor's key and revision, and the survivor's text. The
+/// line on standard error says how many memories `joined` names and that the erase left the text of each, which a line
+/// that says "the erase is applied" and no more of them does not.
 #[tokio::test]
 async fn a_done_erase_with_joined_records_exits_0() {
     let state = tempfile::tempdir().expect("a state root");
@@ -628,10 +630,23 @@ async fn a_done_erase_with_joined_records_exits_0() {
     }
     let erased = |key, joined: &[&str]| {
         let erase = erase_in(&root, &["--workspace", "workspace-a"], key);
-        assert_eq!(
-            erase,
-            applied(0, json!({"state": "done", "joined": joined}))
+        // The line says how many other memories the erase left with their text, and holds no id of them.
+        let left = match joined.len() {
+            0 => "",
+            1 => {
+                "joined names 1 memory that a merge joined to this one, and this erase left its text as it was: erase it by its id; "
+            }
+            _ => {
+                "joined names 2 memories that a merge joined to this one, and this erase left the text of each as it was: erase each by its id; "
+            }
+        };
+        let (status, answer, line) = applied(0, json!({"state": "done", "joined": joined}));
+        let line = line.replacen(
+            "the erase is applied; ",
+            &format!("{left}the erase is applied; "),
+            1,
         );
+        assert_eq!(erase, (status, answer, line));
         assert_eq!(payload(&root, key), marker());
     };
     // A key is taken as it stands: in its decoded form it is found, and percent-encoded, as a list can show it, it is not.
@@ -1444,13 +1459,15 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     }
 
     let later = json!({"state": "pending", "cause": "a_later_cause", "joined": ["one"], "more": 1});
-    for (erase, step) in [
-        (later, "run the same command again"),
-        (pending("claim_artifacts"), SOON),
+    // The answer that names one joined memory says so ahead of what every applied erase leaves.
+    let one_left = "joined names 1 memory that a merge joined to this one, and this erase left its text as it was: erase it by its id; ";
+    for (erase, step, left) in [
+        (later, "run the same command again", one_left),
+        (pending("claim_artifacts"), SOON, ""),
     ] {
         *host.answer.lock().unwrap() = applied(erase.clone());
         let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));
-        let line = format!("eidnara-host workspace: {step}; {PENDING}");
+        let line = format!("eidnara-host workspace: {step}; {left}{PENDING}");
         assert_eq!((status, printed(&stdout), stderr), (1, erase, line));
     }
 
