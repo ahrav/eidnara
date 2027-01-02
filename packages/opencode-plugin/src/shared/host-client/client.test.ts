@@ -10,7 +10,7 @@ import {
     spyOn,
     test,
 } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -1225,6 +1225,45 @@ describe("HostClient", () => {
         await closes;
         expect(client.authenticated).toBeNull();
     });
+
+    // Rejects a connection that holds a process which has nothing else to do: under a call that waits for its answer, under
+    // a close that waits for a route, and under a dial. A cut client dials no more.
+    test("a process that cuts its clients ends ahead of a daemon that gives no answer", async () => {
+        const script = path.join(tmpDir, "cut.ts");
+        const at = (name: string) => JSON.stringify(path.join(import.meta.dir, name));
+        const file = await writeConnectionFile(path.join(tmpDir, "cut.json"));
+        await writeFile(
+            script,
+            `import { FakeDaemon, IDENTITY } from ${at("__tests__/fake-daemon.ts")};
+            import { cutHostClients, HostClient } from ${at("client.ts")};
+            const options = { connectionFile: ${JSON.stringify(file)}, identity: IDENTITY, requestTimeoutMs: 60_000, handshakeTimeoutMs: 60_000, routeOpenDeadlineMs: 60_000, shutdownDeadlineMs: 60_000 };
+            const connect = () => HostClient.connect({ ...options, channelFactory: new FakeDaemon().channelFactory });
+            const waits = [];
+            const asking = await connect();
+            waits.push(asking.hostStatus());
+            const closing = await connect();
+            waits.push(closing.routeOpen({ kind: "management_surface", module_id: "mod" }, IDENTITY));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            const closed = closing.closeAsync();
+            const silent = () => ({ start: () => new Promise(() => undefined), close: () => undefined, takesControl: () => true });
+            waits.push(HostClient.connect({ ...options, channelFactory: silent as never }));
+            const ends = Promise.allSettled(waits);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            cutHostClients();
+            await closed;
+            const kinds = (await ends).map(({ status }) => status);
+            const again = await asking.hostStatus().then(() => "answered", (error) => error.code);
+            console.log(JSON.stringify([...kinds, again]));`,
+        );
+        const run = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "inherit" });
+        try {
+            expect(await Promise.race([run.exited, delay(20_000)])).toBe(0);
+        } finally {
+            run.kill("SIGKILL");
+        }
+        const said = JSON.parse(await new Response(run.stdout).text());
+        expect(said).toEqual(["rejected", "rejected", "rejected", "client_closed"]);
+    }, 30_000);
 
     test("closeAsync retires the generation even when connection Goodbye cannot be queued", async () => {
         const { client, daemon } = await connected();

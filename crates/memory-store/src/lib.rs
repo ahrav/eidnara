@@ -790,9 +790,12 @@ pub struct HistorySummarizerChunkRetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_head: Option<String>,
     pub failures: u32,
-    /// The firings that ran into their time limit, and those that ended on a provider's error that can be about the content. The first say that the chunk is too long for the model, or that the provider hangs, and of the second nobody knows what they say. So both shorten the chunk and stand for no fault in its text.
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
     #[serde(default)]
     pub overruns: u32,
+    /// The firings that ended on a provider's error that can be about the content. Nobody knows that it is, so they shorten the chunk as well and stand for no fault in its text.
+    #[serde(default)]
+    pub doubts: u32,
     #[serde(default)]
     pub model_chain_digest: String,
     /// The configured chunk token budget the failures were counted under; a lowered budget presents a smaller chunk, so the count starts over.
@@ -31045,6 +31048,7 @@ mod tests {
                     chunk_head: None,
                     failures: 3,
                     overruns: 0,
+                    doubts: 0,
                     model_chain_digest: "chain".to_string(),
                     token_budget: 8_000,
                 }),
@@ -31193,6 +31197,7 @@ mod tests {
                 chunk_head: None,
                 failures: 3,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: "chain".to_string(),
                 token_budget: 8_000,
             }),

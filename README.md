@@ -297,8 +297,8 @@ sessions, and a long session keeps working inside its context window where the h
   part over the 512 KiB that Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
   so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
   out whole again. Behind a provider's error that can be about the content of the request, which is not counted, the next
-  try has half the room too. Behind the third such error in a row Eidnara waits longer each time, up to a quarter of an
-  hour, and a minute alone where the request has reached those 95 percent.
+  try has half the room too, where it can. Where the last of four or more failed tries in a row ended so, Eidnara waits
+  longer each time, up to a quarter of an hour, and a minute alone where the request has reached those 95 percent.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
@@ -2736,7 +2736,8 @@ behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
 most for the daemon. What you typed and the daemon had not taken by then is read for memory only if you open that
-session again within 48 hours. Pi says so as it closes, on its standard error.
+session again within 48 hours. Where the daemon has not confirmed all of it by then, Pi says so as it closes, on its
+standard error.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8

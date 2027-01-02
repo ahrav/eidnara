@@ -1686,23 +1686,27 @@ mod request_loop {
 
     /// A message that is longer than what a run is given stays in the request while that fits, so none of it goes
     /// unread. At 95 percent of the limit the run reads its beginning, and the fold stands for the whole of it. One that
-    /// fits stays as well once four runs over it met their time limit, since a fifth would be paid for nothing.
+    /// fits stays as well once four runs over it met their time limit, since a fifth would be paid for nothing. Four that
+    /// ended on an error that can be about the content say nothing of its length, so a fifth goes out.
     #[tokio::test(flavor = "current_thread")]
     async fn a_message_that_no_run_can_read_whole_is_folded_only_where_the_request_would_not_fit() {
         const LAST_RULE: &str = "The last rule of the user.";
         let chain = default_test_config().model_chain;
         // A run is given 32,000 tokens here, and half of that behind four failures.
-        for (words, (failures, overruns), tokens, reads_last_rule) in [
-            (60, (0, 0), 60_000, None),
-            (60, (0, 0), 195_000, Some(false)),
-            (24, (0, 0), 60_000, Some(true)),
-            (24, (4, 0), 60_000, Some(true)),
-            (24, (0, 3), 60_000, Some(true)),
-            (24, (0, 4), 60_000, None),
-            (24, (0, 4), 195_000, Some(false)),
+        for (words, (failures, overruns, doubts), tokens, reads_last_rule) in [
+            (60, (0, 0, 0), 60_000, None),
+            (60, (0, 0, 0), 195_000, Some(false)),
+            (24, (0, 0, 0), 60_000, Some(true)),
+            (24, (4, 0, 0), 60_000, Some(true)),
+            (24, (0, 3, 0), 60_000, Some(true)),
+            (24, (0, 4, 0), 60_000, None),
+            (24, (0, 4, 0), 195_000, Some(false)),
+            (24, (0, 3, 1), 60_000, Some(true)),
+            (24, (0, 0, 4), 60_000, Some(true)),
+            (24, (0, 0, 4), 195_000, Some(false)),
         ] {
             let case = format!(
-                "{words} words a part, {failures} failures, {overruns} overruns, {tokens} tokens"
+                "{words} words a part, {failures} failures, {overruns} overruns, {doubts} doubts, {tokens} tokens"
             );
             let producer = Arc::new(ProducerState::default());
             let (handler, store, _dir, _project) =
@@ -1724,6 +1728,7 @@ mod request_loop {
                 chunk_head: None,
                 failures,
                 overruns,
+                doubts,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             });
@@ -1801,6 +1806,7 @@ mod request_loop {
                 chunk_head: Some(counted.to_string()),
                 failures: 0,
                 overruns: 4,
+                doubts: 0,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             };

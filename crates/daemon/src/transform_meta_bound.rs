@@ -457,6 +457,7 @@ fn history_summarizer_bound() -> usize {
         chunk_head => crate::wire::MAX_MID_BYTES * 6 + 2;
         failures => U32;
         overruns => U32;
+        doubts => U32;
         model_chain_digest => digest;
         token_budget => INT;
     }));
@@ -589,6 +590,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
             chunk_head: Some("\u{1}".repeat(crate::wire::MAX_MID_BYTES)),
             failures: u32::MAX,
             overruns: u32::MAX,
+            doubts: u32::MAX,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
             token_budget: usize::MAX,
         }),

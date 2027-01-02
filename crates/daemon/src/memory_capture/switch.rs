@@ -144,6 +144,19 @@ impl UserConsent<CaptureWord> {
         let (consent, keys) = (self.clone(), keys.clone());
         Self(Arc::new(move || consent.word().for_session(&keys)))
     }
+
+    /// This consent as it holds for work on a project that goes on with no route of it: no yes while the project is
+    /// archived. The look at the file can last, so the archive is asked behind it.
+    pub(crate) fn unless_archived(&self, last_restore: LastRestore) -> Self {
+        let consent = self.clone();
+        Self(Arc::new(move || {
+            let word = consent.word();
+            if last_restore.is_archived() {
+                return CaptureWord::No { unread: false };
+            }
+            word
+        }))
+    }
 }
 
 /// When one project was restored last, as the daemon's routes hold it at each ask. The restore that ends an archive sets its

@@ -1028,11 +1028,11 @@ export class HostLifecyclePolicy {
         if (!signal && deadlineAt === undefined) return shared;
         return new Promise<T>((resolve, reject) => {
             let settled = false;
-            let timer: ReturnType<typeof setTimeout> | null = null;
+            let stopTimer = (): void => undefined;
             const detach = (kind: "aborted" | "deadline"): void => {
                 if (settled) return;
                 settled = true;
-                if (timer !== null) clearTimeout(timer);
+                stopTimer();
                 signal?.removeEventListener("abort", onAbort);
                 // A detached waiter does not cancel `shared`; other waiters may still need it.
                 reject(new WaiterDetachedError(kind));
@@ -1047,7 +1047,7 @@ export class HostLifecyclePolicy {
                         return;
                     }
                     settled = true;
-                    if (timer !== null) clearTimeout(timer);
+                    stopTimer();
                     signal?.removeEventListener("abort", onAbort);
                     resolve(value);
                 },
@@ -1059,7 +1059,7 @@ export class HostLifecyclePolicy {
                         return;
                     }
                     settled = true;
-                    if (timer !== null) clearTimeout(timer);
+                    stopTimer();
                     signal?.removeEventListener("abort", onAbort);
                     reject(error);
                 },
@@ -1078,9 +1078,12 @@ export class HostLifecyclePolicy {
                     detach("deadline");
                     return;
                 }
-                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
-                const settle = holdUntilQuit(timer);
-                shared.then(settle, settle);
+                const timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
+                const ended = holdUntilQuit(timer);
+                stopTimer = () => {
+                    clearTimeout(timer);
+                    ended();
+                };
             }
         });
     }

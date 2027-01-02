@@ -214,7 +214,7 @@ function letGo(child: ChildProcess, killAt: number): void {
     child.once("exit", () => clearTimeout(late));
 }
 
-/** What takes the hold of each wait for a child on this process away. */
+/** What takes the hold of each start, and of each wait for one, on this process away. */
 const holds = new Set<() => void>();
 
 /** Holds this process by `handles` until {@link letProcessEndAheadOfStarts}, or until the returned function is called. */
@@ -227,9 +227,10 @@ export function holdUntilQuit(...handles: unknown[]): () => void {
 }
 
 /**
- * No start under way, and no wait for one, keeps this process from ending any more, as where a harness does not exit by
+ * No start under way now, and no wait for one, keeps this process from ending any more, as where a harness does not exit by
  * itself and ends with its last handle. The start goes on by itself then. While the process stays, whoever waits is
- * answered.
+ * answered. What such a start begins later in this process holds it as before, and so does the write of the launcher's own
+ * copy to the disk.
  */
 export function letProcessEndAheadOfStarts(): void {
     for (const release of holds) release();
@@ -281,9 +282,12 @@ function collectChild(
                 stdoutReadFailed: false,
             });
         }, left);
-        const { stdin, stdout, stderr } = child;
-        const ended = holdUntilQuit(child, stdin, stdout, stderr, teller, timer);
-        for (const end of ["close", "error"]) child.once(end, ended);
+        // Only a start goes on behind its caller. Every other command ends with its deadline, which this process keeps.
+        if (killAt !== undefined) {
+            const { stdin, stdout, stderr } = child;
+            const ended = holdUntilQuit(child, stdin, stdout, stderr, teller, timer);
+            for (const end of ["close", "error"]) child.once(end, ended);
+        }
         child.stdout?.on("data", (chunk: Buffer) => {
             stdoutLen += chunk.length;
             if (stdoutLen > MAX_STDOUT_BYTES) {

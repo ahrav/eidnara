@@ -431,11 +431,23 @@ export function isConnectTransient(err: unknown): boolean {
     return name === "ConnectionFileError" && errorCode(err) === "deadline_expired";
 }
 
+/** The clients of this process whose close has not ended. */
+const unended = new Set<HostClient>();
+
+/**
+ * Ends each connection of this process at once, one that is being dialed or closed included, and waits for no daemon. The
+ * calls on them are rejected. For a process that is to end and that a daemon without an answer would hold.
+ */
+export function cutHostClients(): void {
+    for (const client of unended) client.cut();
+}
+
 /**
  * The consumer-facing client: connect, route open, raw request, managed
  * call, catalog, and bounded close over one active connection generation.
  */
 export class HostClient {
+    private readonly generations = new Set<ConnectionGeneration>();
     private readonly connectionFile: string;
     private readonly handshakeTimeoutMs: number;
     private readonly requestTimeoutMs: number;
@@ -488,7 +500,13 @@ export class HostClient {
      */
     static async connect(options: HostClientOptions): Promise<HostClient> {
         const client = new HostClient(options);
-        await client.ensureConnection(Deadline.start(client.handshakeTimeoutMs, client.clock));
+        unended.add(client);
+        try {
+            await client.ensureConnection(Deadline.start(client.handshakeTimeoutMs, client.clock));
+        } catch (error) {
+            unended.delete(client);
+            throw error;
+        }
         return client;
     }
 
@@ -855,8 +873,14 @@ export class HostClient {
     closeAsync(): Promise<void> {
         if (this.closePromise) return this.closePromise;
         this.closeStarted = true;
-        this.closePromise = this.runClose();
+        this.closePromise = this.runClose().finally(() => unended.delete(this));
         return this.closePromise;
+    }
+
+    /** As {@link cutHostClients}. The client connects no more. */
+    cut(): void {
+        this.closeStarted = true;
+        for (const generation of this.generations) generation.retire("owner_close");
     }
 
     // ------------------------------------------------------------------
@@ -957,6 +981,7 @@ export class HostClient {
                 daemonVer: snapshot.daemonVer,
             },
             onRetired: (info) => {
+                this.generations.delete(generation);
                 retiredReason = info.reason;
                 if (conn) this.onGenerationRetired(conn, info);
             },
@@ -969,6 +994,7 @@ export class HostClient {
             onDiagnostic: this.diagnostics ? (event) => this.emitDiagnostics(event) : undefined,
             channelFactory: this.channelFactory,
         });
+        this.generations.add(generation);
         conn = {
             generation,
             token: newConnectionToken(),

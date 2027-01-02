@@ -523,7 +523,7 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
   - Each message that the daemon writes for OpenCode has an id and a creation time, so a plugin behind Eidnara that asks
     for the two keeps the summary (#2776).
   - A summary's run ends two minutes behind the close of its session's last route, where the session has not asked
-    again, and no call to sort memories begins for a project that nobody has open (#2786).
+    again (#2786). A sorting of memories goes on without one, within its budget (#1324).
   - Pi's footer and `/session` hold what Eidnara's readings and summaries took, with the exceptions that the README
     names (#2794).
   - The memory block lists no unread document where the path of the project's root now resolves to another

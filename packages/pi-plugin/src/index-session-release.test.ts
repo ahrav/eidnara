@@ -38,6 +38,7 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import * as atomicFile from "@eidnara/opencode/shared/atomic-file";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
+import * as hostClient from "@eidnara/opencode/shared/host-client/client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
@@ -7215,61 +7216,103 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    // Rejects a quit that leaves something behind and says nothing, one that says so behind a reload or where the daemon
-    // has all of it, a way back to a session that has no file, and a quit behind which a start of the daemon holds the
-    // process of a run without a terminal.
+    // Rejects a quit that leaves something behind and says nothing; one that says so behind a reload, where the daemon has
+    // all of it or where nobody knows of anything to hand in; a way back to a session with no file; a refusal that a run
+    // without a screen is not told; an end that a context which Pi has replaced cuts off; and a quit that lets go of the
+    // daemon's starts and connections ahead of its last checkpoint, or that does not.
     it.each([
-        ["says that what it leaves is read behind an opening within 48 hours", "quit", "file"],
-        ["names no opening where the session has no file", "quit", "no file"],
+        ["says that what it leaves is read where the session goes on", "quit", "file"],
+        ["names no way back where the session has no file", "quit", "no file"],
+        ["names no way back where the session's file is gone", "quit", "gone"],
+        ["names no way back where the session's file cannot be asked for", "quit", "replaced"],
         ["says nothing where the daemon has taken all of it", "quit", "taken"],
         ["says nothing where nothing was said", "quit", "empty"],
-        [
-            "says nothing where the daemon refuses the session, which has its own notice",
-            "quit",
-            "foreign",
-        ],
+        ["says nothing where the session cannot be read", "quit", "unreadable"],
+        ["says nothing more where a screen has told the refusal", "quit", "foreign"],
+        ["says the refusal where there is no screen", "quit", "foreign, no screen"],
         ["says nothing at a reload, behind which the session goes on", "reload", "file"],
     ])("a session's end %s", async (_case, reason, left) => {
-        const { call } = silentDaemon(left === "taken" ? "none" : "memory.capture");
-        if (left === "foreign")
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-quit-"));
+        tempRoots.push(dir);
+        const silent = !["taken", "unreadable"].includes(left);
+        const { call } = silentDaemon(silent ? "memory.capture" : "none");
+        if (left.startsWith("foreign"))
             call.mockRejectedValue(
                 Object.assign(new Error("refused"), { code: "project_mismatch" }),
             );
         const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
         const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
         const stderr = spyOn(console, "error").mockImplementation(() => undefined);
-        const letsStartsGo = spyOn(launcher, "letProcessEndAheadOfStarts");
+        const letsGo = [
+            spyOn(launcher, "letProcessEndAheadOfStarts"),
+            spyOn(hostClient, "cutHostClients"),
+        ];
         const { forMs } = __test.endWait;
         const text = "We ship on Tuesdays from now on.";
-        const branch: unknown[] = left === "empty" ? [] : [userEntry("m1", text)];
         try {
-            const { registrations } = await typingExtension(branch);
+            const session = SessionManager.create(dir, dir);
+            if (left !== "empty") {
+                session.appendMessage(user(text));
+                session.appendMessage(fauxAssistantMessage("Done."));
+            }
+            const path = session.getSessionFile() as string;
+            if (left === "gone") rmSync(path);
+            const { registrations } = await typingExtension([]);
             finishFirstStart();
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            const saved = left === "no file" ? undefined : import.meta.path;
-            Object.assign(ctx.sessionManager, { getSessionFile: () => saved });
+            const model = { provider: "openai", id: "test" };
+            const over = (manager: unknown) => ({
+                ...captureContext({ model }),
+                sessionManager: manager,
+                hasUI: left !== "foreign, no screen",
+            });
+            const ctx = over(session);
+            if (left === "no file") session.getSessionFile = () => undefined;
+            const isReplaced = () => {
+                throw new Error("the context was replaced");
+            };
+            if (left === "replaced") session.getSessionFile = isReplaced;
+            if (left === "unreadable") session.getSessionId = isReplaced;
             __test.endWait.forMs = 61;
             await handlerOf(registrations, "session_shutdown")({ reason }, ctx);
-            expect(call).toHaveBeenCalledTimes(left === "empty" ? 0 : 1);
-            expect(letsStartsGo).toHaveBeenCalledTimes(reason === "quit" ? 1 : 0);
+            expect(call).toHaveBeenCalledTimes(["empty", "unreadable"].includes(left) ? 0 : 1);
+            expect(end).toHaveBeenCalledTimes(1);
+            for (const goes of letsGo) {
+                expect(goes).toHaveBeenCalledTimes(reason === "quit" ? 1 : 0);
+                const [order = Number.POSITIVE_INFINITY] = goes.mock.invocationCallOrder;
+                expect(order).toBeGreaterThan(sweep.mock.invocationCallOrder[0] as number);
+            }
             const lost =
-                "[eidnara] Eidnara's daemon had not taken all of this session when Pi closed, so its last messages may not be read for memory.";
-            const back = "Open this session again within 48 hours to have them read.";
-            const said = { file: [[`${lost} ${back}`]], "no file": [[lost]] }[left];
-            expect(stderr.mock.calls as unknown[]).toEqual(reason === "quit" ? (said ?? []) : []);
-            if (!said || left !== "file") return;
+                "[eidnara] Eidnara's daemon had not confirmed all of this session when Pi closed, so its last messages may not be read for memory.";
+            const later =
+                "What is less than 48 hours old by then is read once you go on in this session.";
+            const said: Record<string, string> = {
+                file: `${lost} ${later}`,
+                "no file": lost,
+                gone: lost,
+                replaced: lost,
+                "foreign, no screen":
+                    "[eidnara] Eidnara took what was said in this session earlier for another folder,",
+            };
+            const lines = stderr.mock.calls.map(([line]) => String(line));
+            const expected = reason === "quit" ? said[left] : undefined;
+            expect(lines).toHaveLength(expected === undefined ? 0 : 1);
+            if (left.startsWith("foreign")) expect(lines.join()).toStartWith(expected ?? "");
+            else expect(lines.join()).toBe(expected ?? "");
+            if (expected === undefined || left !== "file") return;
 
-            // The next Pi that opens the session offers it ahead of its first answer.
+            // Another Pi that goes on in the session has the text from its file, and offers it.
             call.mockRestore();
             const { offered, call: taken } = captureCalls();
-            const next = await typingExtension(branch);
-            await handlerOf(next.registrations, "session_start")({ reason: "resume" }, ctx);
-            await handlerOf(next.registrations, "agent_end")({}, ctx);
+            const next = await typingExtension([]);
+            const again = over(SessionManager.open(path, dir));
+            await handlerOf(next.registrations, "session_start")({ reason: "resume" }, again);
+            expect(offered).toEqual([]);
+            await handlerOf(next.registrations, "agent_end")({}, again);
             taken.mockRestore();
-            expect(offered.map((message) => message.text)).toEqual([text]);
+            expect(offered.map((message) => message.text)).toEqual([text, "Done."]);
         } finally {
             __test.endWait.forMs = forMs;
-            letsStartsGo.mockRestore();
+            for (const goes of letsGo) goes.mockRestore();
             stderr.mockRestore();
             sweep.mockRestore();
             end.mockRestore();

@@ -632,22 +632,20 @@ async fn a_run_continues_with_the_next_batch_while_its_calls_record_marks() {
     assert_eq!(marks[&convention_id(44)], Mark::Episode);
 }
 
-/// Closes the two routes that [`project`] opens, while the route of another project stays open: as the next call of a run
-/// waits for its reply, or with `behind` as the call behind that one starts.
+/// Closes the two routes that [`project`] opens and does `then`: as the next call of a run waits for its reply, or with
+/// `behind` as the call behind that one starts.
 fn leave_the_project_in_a_call(
     handler: &Handler,
     producer: &Arc<ProducerState>,
-    project: &Path,
     behind: bool,
+    then: impl FnOnce() + Send + 'static,
 ) {
-    let elsewhere = project.with_file_name("elsewhere");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    bind(handler, 65, &elsewhere, "elsewhere", capture_config());
     let core = Arc::clone(&handler.core);
     let closes = move || {
         for channel in [7, WRITER] {
             core.unbind_route(test_route(channel));
         }
+        then();
     };
     let state = Arc::clone(producer);
     let hook: Box<dyn FnOnce() + Send> = match behind {
@@ -657,9 +655,27 @@ fn leave_the_project_in_a_call(
     *producer.on_await_output.lock().unwrap() = Some(hook);
 }
 
-/// The last session of the project closes while the first call of a run is at work. A route that only looks on stays
-/// open, and so does the route of another project. The run goes on with nobody there: to the last unjudged row, to its
-/// four batches at the most, and no further than the user's file permits.
+/// Opens a route of the project that only looks on, and one of another project.
+fn bind_bystanders(handler: &Handler, project: &Path) {
+    let looks_on = (OBSERVATIONAL_HARNESS, "looks-on");
+    bind_as(handler, OTHER_HARNESS, project, looks_on, capture_config());
+    let elsewhere = project.with_file_name("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    bind(handler, 65, &elsewhere, "elsewhere", capture_config());
+}
+
+/// How many routes are open, of the project and in all, those that only look on left out.
+fn open_routes(handler: &Handler, project: &Path) -> (usize, usize) {
+    let digest = scope(project).digest().to_owned();
+    let bindings = handler.bindings.lock().unwrap();
+    let of_project = |(_, bound): &(u64, &SessionBinding)| bound.kernel_project.digest() == digest;
+    let of_project = bindings.participating().filter(of_project).count();
+    (of_project, bindings.participating().count())
+}
+
+/// The last session of the project closes while the first call of a run is at work, and it is the daemon's last one or a
+/// route that only looks on and one of another project stay open. The run goes on with nobody there: to the last unjudged
+/// row, to its four batches at the most, and no further than the user's file permits.
 #[tokio::test]
 async fn a_run_goes_on_behind_the_exit_of_the_last_session_of_its_project() {
     let all: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
@@ -672,27 +688,26 @@ async fn a_run_goes_on_behind_the_exit_of_the_last_session_of_its_project() {
         (201, vec![first; 5], on, 4, 4),
         (45, vec![all.as_str(), five], 4, 1, 40),
     ] {
-        let case = format!("{rows} {yeses}");
-        let (handler, producer, _dir, project) = project().await;
-        let looks_on = (OBSERVATIONAL_HARNESS, "looks-on");
-        bind_as(
-            &handler,
-            OTHER_HARNESS,
-            &project,
-            looks_on,
-            capture_config(),
-        );
-        seed(&handler, &project, 0..rows);
-        for reply in replies {
-            script(&producer, reply);
+        for bystanders in [false, true] {
+            let case = format!("{rows} {yeses} {bystanders}");
+            let (handler, producer, _dir, project) = project().await;
+            if bystanders {
+                bind_bystanders(&handler, &project);
+            }
+            seed(&handler, &project, 0..rows);
+            for reply in &replies {
+                script(&producer, reply);
+            }
+            handler.capture_yeses.store(yeses, Ordering::SeqCst);
+            leave_the_project_in_a_call(&handler, &producer, false, || ());
+            drained_next(&handler).await;
+            settle(&handler).await;
+            let open = open_routes(&handler, &project);
+            assert_eq!(open, (0, usize::from(bystanders)), "{case}");
+            assert_eq!(attempts(&producer).len(), calls, "{case}");
+            assert_eq!(stored_marks(&handler, &project).len(), marks, "{case}");
+            assert!(handler.block_order.failed().is_empty(), "{case}");
         }
-        handler.capture_yeses.store(yeses, Ordering::SeqCst);
-        leave_the_project_in_a_call(&handler, &producer, &project, false);
-        drained_next(&handler).await;
-        settle(&handler).await;
-        assert_eq!(attempts(&producer).len(), calls, "{case}");
-        assert_eq!(stored_marks(&handler, &project).len(), marks, "{case}");
-        assert!(handler.block_order.failed().is_empty(), "{case}");
     }
 }
 
@@ -701,22 +716,56 @@ async fn a_run_goes_on_behind_the_exit_of_the_last_session_of_its_project() {
 #[tokio::test]
 async fn a_refused_batch_is_asked_about_in_halves_behind_the_exit_of_the_last_session() {
     let rows = |range: std::ops::Range<usize>| numbered(&range.map(convention).collect::<Vec<_>>());
-    for in_the_first_half in [false, true] {
+    for (in_the_first_half, bystanders) in [(false, false), (true, false), (false, true)] {
         let (handler, producer, _dir, project) = project().await;
+        if bystanders {
+            bind_bystanders(&handler, &project);
+        }
         seed(&handler, &project, 0..4);
         refuse_run(&producer);
         for _ in 0..2 {
             script(&producer, "1 standing\n2 standing\n");
         }
-        leave_the_project_in_a_call(&handler, &producer, &project, in_the_first_half);
+        leave_the_project_in_a_call(&handler, &producer, in_the_first_half, || ());
         drained_next(&handler).await;
         settle(&handler).await;
+        let open = open_routes(&handler, &project);
+        assert_eq!(open, (0, usize::from(bystanders)));
         let calls = attempts(&producer).into_iter();
         let asked: Vec<String> = calls.map(|call| call.prompt).collect();
         assert_eq!(asked, [rows(0..4), rows(0..2), rows(2..4)]);
         assert_eq!(stored_marks(&handler, &project).len(), 4);
         assert_eq!(handler.block_order.failed(), ["model_failed"]);
     }
+}
+
+/// The project is archived behind the exit of its last session, while the provider has a call that it then refuses. No
+/// route is there to be closed by the archive, and no half of the batch goes out. The run has not failed, and the one of
+/// the next drain behind a restore asks about the rows that were left.
+#[tokio::test]
+async fn an_archive_ends_a_run_that_goes_on_behind_everybodys_exit() {
+    use kernel_routes::archive::tests::act_at_the_routes;
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..4);
+    refuse_run(&producer);
+    let store = handler.kernel.kernel_store().unwrap();
+    let (held, bindings) = (Arc::clone(&store), Arc::clone(&handler.bindings));
+    let digest = capture_key(&project);
+    let archives = move || act_at_the_routes(&held, &digest, false, &bindings);
+    leave_the_project_in_a_call(&handler, &producer, false, archives);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 1, "the project is archived");
+    assert!(handler.block_order.failed().is_empty());
+
+    act_at_the_routes(&store, &capture_key(&project), true, &handler.bindings);
+    bind(&handler, WRITER, &project, "writer", capture_config());
+    let all = "1 standing\n2 standing\n3 standing\n4 standing\n";
+    script(&producer, all);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 2);
+    assert_eq!(stored_marks(&handler, &project).len(), 4);
 }
 
 #[tokio::test]

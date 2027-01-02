@@ -829,11 +829,11 @@ fn seed_session_key(session_id: &str, failures: u32) -> String {
 /// The halvings that a model is asked under at the most, and the runs over the time limit behind which a message that is kept whole gets no further one.
 const MODEL_HALVINGS: u32 = PLACEHOLDER_AFTER_FAILURES - SHRINK_CHUNK_AFTER_FAILURES;
 
-/// The chunk token budget after `failures` failed firings and `overruns` that ran into their time limit: halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per overrun, since the same length would run as long again. Overruns alone take it no lower than the last try ahead of a placeholder. A model is asked at the size of the placeholder only where the consumer keeps the messages.
-fn retry_token_budget(token_budget: usize, failures: u32, overruns: u32) -> usize {
+/// The chunk token budget after `failures` failed firings and `shortened` that count as none ([`chunk_shortened`]): halved per failure from [`SHRINK_CHUNK_AFTER_FAILURES`] on, and at once per one of the others, since the same length would run as long again or be refused again. Those alone take it no lower than the last try ahead of a placeholder. A model is asked at the size of the placeholder only where the consumer keeps the messages.
+fn retry_token_budget(token_budget: usize, failures: u32, shortened: u32) -> usize {
     let by_failures =
         (failures.min(PLACEHOLDER_AFTER_FAILURES) + 1).saturating_sub(SHRINK_CHUNK_AFTER_FAILURES);
-    let halvings = by_failures.max(by_failures.saturating_add(overruns).min(MODEL_HALVINGS));
+    let halvings = by_failures.max(by_failures.saturating_add(shortened).min(MODEL_HALVINGS));
     if halvings == 0 {
         return token_budget;
     }
@@ -888,6 +888,18 @@ pub fn chunk_overruns(
     counted_retry(chunk_retry, chunk_start, &key).map_or(0, |retry| retry.overruns)
 }
 
+/// The firings that `counted_retry` holds for the chunk as no failures of it, each of which halves its budget: those that ran into their time limit, and those that ended on an error that can be about the content.
+pub fn chunk_shortened(
+    chunk_retry: Option<&HistorySummarizerChunkRetry>,
+    chunk_start: u64,
+    model_chain: &[String],
+    token_budget: usize,
+) -> u32 {
+    let key = retry_key(model_chain, token_budget);
+    counted_retry(chunk_retry, chunk_start, &key)
+        .map_or(0, |retry| retry.overruns.saturating_add(retry.doubts))
+}
+
 /// The budget a firing on the chunk starting at `chunk_start` builds its input under and presents it under, but for a chunk that holds a host summary message, which is presented under twice the configured budget.
 /// A reattachment uses the same budget because an in-flight firing does not change the durable count.
 pub fn firing_token_budget(
@@ -899,7 +911,7 @@ pub fn firing_token_budget(
     retry_token_budget(
         configured_budget,
         chunk_failures(chunk_retry, chunk_start, model_chain, configured_budget),
-        chunk_overruns(chunk_retry, chunk_start, model_chain, configured_budget),
+        chunk_shortened(chunk_retry, chunk_start, model_chain, configured_budget),
     )
 }
 
@@ -1105,7 +1117,13 @@ pub fn assemble_history_summarizer_firing(
         &config.model_chain,
         config.token_budget,
     );
-    let token_budget = retry_token_budget(config.token_budget, chunk_failures, chunk_overruns);
+    let chunk_shortened = chunk_shortened(
+        snapshot.chunk_retry.as_ref(),
+        chunk_start,
+        &config.model_chain,
+        config.token_budget,
+    );
+    let token_budget = retry_token_budget(config.token_budget, chunk_failures, chunk_shortened);
     let is_placeholder = config.placeholder_allowed && chunk_failures >= PLACEHOLDER_AFTER_FAILURES;
     let (mut chunk, mut identities) = build_chunk(
         messages,
@@ -1204,7 +1222,7 @@ pub fn assemble_history_summarizer_firing(
     let input_source = presented_chunk(messages, live, &mut chunk, presented_budget);
     if chunk.token_estimate < config.min_chunk_tokens
         && chunk_failures < SHRINK_CHUNK_AFTER_FAILURES
-        && chunk_overruns == 0
+        && chunk_shortened == 0
         && !config.in_emergency
         && !config.fold_is_only_reclaim
     {
@@ -3530,6 +3548,7 @@ mod tests {
             chunk_head: None,
             failures,
             overruns,
+            doubts: 0,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "prov/model".to_string()
             ]),

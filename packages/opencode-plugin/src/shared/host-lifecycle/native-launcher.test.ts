@@ -380,7 +380,7 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         const at = (name: string) => path.join(dir, `released-${name}`);
         const start = scriptBinary(
             dir,
-            `touch ${at("begun")}\n${shellWait(`[ -e ${at("go")} ]`)}\ntouch ${at("ended")}\nprintf '%s\\n' '${successfulResultJson("start")}'`,
+            `touch '${at("begun")}'\n${shellWait(`[ -e '${at("go")}' ]`)}\ntouch '${at("ended")}'\nprintf '%s\\n' '${successfulResultJson("start")}'`,
         );
         const harness = path.join(dir, "released-harness.ts");
         writeFileSync(
@@ -422,6 +422,27 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         letProcessEndAheadOfStarts();
         expect((await answered).state).toBe("running");
     }, 50_000);
+
+    test("a process that lets its starts go still ends a command that is no start at its deadline", async () => {
+        const pidFile = path.join(dir, "stop-pid");
+        const stop = scriptBinary(dir, `echo $$ > '${pidFile}'\n${shellWait("false")}`);
+        const harness = path.join(dir, "stop-harness.ts");
+        writeFileSync(
+            harness,
+            `import { existsSync } from "node:fs";
+            import { letProcessEndAheadOfStarts, runNativeLifecycle } from ${JSON.stringify(path.join(import.meta.dir, "native-launcher.ts"))};
+            const options = { command: "stop", dataRoot: ${JSON.stringify(dir)}, deadlineMs: 2_000 } as const;
+            runNativeLifecycle({ kind: "test-binary", path: ${JSON.stringify(stop)} }, options).catch(() => undefined);
+            while (!existsSync(${JSON.stringify(pidFile)})) await new Promise((resolve) => setTimeout(resolve, 20));
+            letProcessEndAheadOfStarts();`,
+        );
+        const pi = Bun.spawn([process.execPath, harness], {
+            stdio: ["ignore", "ignore", "ignore"],
+        });
+        expect(await pi.exited).toBe(0);
+        const pid = Number(readFileSync(pidFile, "utf8"));
+        expect(() => process.kill(pid, 0)).toThrow("ESRCH");
+    }, 30_000);
 
     test("a time for a late child is a start's alone and no less than its deadline, or no child is spawned", async () => {
         const sentinel = path.join(dir, "late-budget-ran");

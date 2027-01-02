@@ -1593,7 +1593,8 @@ repository.
   run that ended on a provider's error that can be about the content of the request: nobody knows that it was. From #2661
   until #1324 it counted as a known stop does, so five of them could take messages out of the request. It goes to no
   further model in that firing and halves the budget of the next part at once, down to the last step ahead of the
-  note's. With Pi and with the pinned OpenCode no other rejection by the provider counts either, since the daemon cannot
+  note's. It has a count of its own beside that of the runs over their time limit: four of those end the tries of a
+  message that is given whole, since its length is the cause, and four errors of this kind do not. With Pi and with the pinned OpenCode no other rejection by the provider counts either, since the daemon cannot
   tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
@@ -1686,13 +1687,15 @@ repository.
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
   itself, also where it is the first under its data root and still copies the daemon's files. A quit in the middle of an
-  answer stops the run first, and both waits together take the three seconds. What the daemon has not taken by then
-  stays in the session's file, which is read for memory once the session is opened again, and Pi says so. From #2614
-  until #1324 a quit in such a start waited up to three seconds more, which broke what the README promises. A run
-  without a terminal, as `pi -p`, ends once nothing holds its process, and a start of the daemon held it for up to its
-  minute. So at a quit the plugin takes that hold off, and a launcher that never comes back ends itself (D105). No client
-  hands the rest in by itself later: by the README it is read only if the session is opened again. The other ends of a
-  session, as `/reload` and `/new`, have the three seconds more in such a start.
+  answer stops the run first, and both waits together take the three seconds, where the quit comes within a quarter of a
+  second behind the first. What the daemon has not confirmed by then stays in the session's file. It is offered once the
+  session goes on, while it is less than 48 hours old, and Pi says so. From #2614 until #1324 a quit in such a start
+  waited up to three seconds more, which broke what the README promises. A run without a terminal, as `pi -p`, ends once
+  nothing holds its process, and a start of the daemon held it for up to its minute. So at a quit the plugin takes that
+  hold off, and a launcher that never comes back ends itself (D105). It cuts the connections to the daemon that have not
+  closed by then. What can still hold the process is the plugin's first copy of the launcher, which it writes to the disk
+  itself. No client hands the rest in by itself later: by the README it is read only if the session is opened again. The
+  other ends of a session, as `/reload` and `/new`, have the three seconds more in such a start.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the

@@ -63744,6 +63744,7 @@ mod tests {
                 chunk_head: None,
                 failures,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(
                     &default_test_config().model_chain,
                 ),
@@ -64017,6 +64018,7 @@ mod tests {
             chunk_head: None,
             failures,
             overruns: 0,
+            doubts: 0,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "retired/model".to_string()
             ]),
@@ -64054,6 +64056,7 @@ mod tests {
             chunk_head: Some("m1".to_string()),
             failures,
             overruns: 0,
+            doubts: 0,
             model_chain_digest: history_summarizer::model_chain_digest(&chain),
             token_budget: budget,
         };
@@ -64642,8 +64645,8 @@ mod tests {
     }
 
     /// An error that can be about the content is a rejection for another reason than the length, so no number of them brings
-    /// the note, also in a full request. Each halves the room of the next part, down to the smallest that a model is asked
-    /// at. Once the model answers, its summary covers the messages.
+    /// the note, also in a full request, which goes out with each message whole. Each halves the room of the next part, down
+    /// to the smallest that a model is asked at. Once the model answers, its summary covers the messages.
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_behind_doubts_is_shortened_each_time_and_never_leaves_the_request() {
         let doubt = "pi provider reported an error that can be about the request's content";
@@ -64664,23 +64667,25 @@ mod tests {
             let answer = call_transform_request(&handler, request).await;
             assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
             join_transform_firing(&handler).await;
+            answer["messages"].to_string()
         };
-        for _ in 0..8 {
-            ask(45_000).await;
+        for tokens in [45_000; 8].into_iter().chain([48_000, 48_000]) {
+            let served = ask(tokens).await;
+            let lost = (1..=80).find(|n| !served.contains(&format!("message {n} word word")));
+            assert_eq!(lost, None, "{tokens}");
         }
-        ask(48_000).await;
         assert_eq!(store.load_history_segments("ses").unwrap(), []);
         let lengths: Vec<usize> = {
             let prompts = producer.prompts.lock().unwrap();
             prompts.iter().map(String::len).collect()
         };
-        assert_eq!(lengths.len(), 9, "the model is asked each time");
+        assert_eq!(lengths.len(), 10, "the model is asked each time");
         assert!(
             lengths[..5].is_sorted_by(|one, next| next < one),
             "{lengths:?}"
         );
         assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
-        assert_eq!(lengths[5..], [lengths[4]; 4], "{lengths:?}");
+        assert_eq!(lengths[5..], [lengths[4]; 5], "{lengths:?}");
 
         *producer.refused_chunk.lock().unwrap() = None;
         ask(45_000).await;

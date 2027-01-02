@@ -485,6 +485,7 @@ fn count_on_chunk(
     let kept = counted_retry(kept, range.from_ordinal, key);
     let failures = kept.map_or(0, |retry| retry.failures);
     let overruns = kept.map_or(0, |retry| retry.overruns);
+    let doubts = kept.map_or(0, |retry| retry.doubts);
     HistorySummarizerChunkRetry {
         chunk_start: range.from_ordinal,
         chunk_end: range.to_ordinal,
@@ -496,10 +497,8 @@ fn count_on_chunk(
                 .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
             ChunkFault::Overran | ChunkFault::Doubted => failures,
         },
-        overruns: overruns.saturating_add(u32::from(matches!(
-            fault,
-            ChunkFault::Overran | ChunkFault::Doubted
-        ))),
+        overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
+        doubts: doubts.saturating_add(u32::from(fault == ChunkFault::Doubted)),
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
     }
@@ -514,7 +513,7 @@ pub enum ChunkFault {
     Certain,
     /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
-    /// The provider's error can be about the content of the request, and nobody knows that it is. It is no failure of the chunk, so it brings no placeholder nearer, and the next chunk is built under half of the budget, as behind [`Self::Overran`]: the same bytes can be refused again, and a shorter chunk can leave out what was refused.
+    /// The provider's error can be about the content of the request, and nobody knows that it is. It is no failure of the chunk, so it brings no placeholder nearer, and the next chunk is built under half of the budget, as behind [`Self::Overran`]: the same bytes can be refused again, and a shorter chunk can leave out what was refused. One that is shorter already, or that is kept whole, goes out whole again.
     Doubted,
 }
 
@@ -563,7 +562,7 @@ fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
 }
 
-/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing, and a later one sends the first model a shorter chunk ([`ChunkFault::Doubted`]).
+/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing, and the next one is built under half of the budget ([`ChunkFault::Doubted`]).
 fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
 }
@@ -3940,6 +3939,7 @@ mod tests {
                 chunk_head: None,
                 failures: 2,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&chain),
                 token_budget: 8_000,
             })
@@ -3952,6 +3952,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&chain),
                 token_budget: 8_000,
             }),
@@ -3966,6 +3967,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&other_chain),
                 token_budget: 8_000,
             }),
@@ -3979,6 +3981,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&chain),
                 token_budget: 4_000,
             }),
@@ -5126,6 +5129,7 @@ mod tests {
                 chunk_head: None,
                 failures: 7,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
                 token_budget: 8_000,
             }),
@@ -5181,6 +5185,7 @@ mod tests {
                 chunk_head: None,
                 failures: 1,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
                 token_budget: 8_000,
             }),
@@ -6035,10 +6040,11 @@ mod tests {
             let told = (state.model_failures.iter())
                 .flat_map(|failures| &failures.models)
                 .any(|model| model.content_filter);
-            let counts = phase_and_counts(&store).1;
+            let kept = state.chunk_retry.unwrap();
+            let counts = (kept.failures, kept.overruns, kept.doubts);
             ends.push((producer.observed_starts.len(), counts, told));
         }
-        let count = |shortened| (1, Some((0, shortened)), false);
+        let count = |doubts| (1, (0, 0, doubts), false);
         assert_eq!(ends, [count(1), count(2), count(3)]);
     }
 
@@ -11197,6 +11203,7 @@ mod tests {
             chunk_head: None,
             failures: 8,
             overruns: 0,
+            doubts: 0,
             model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
             token_budget: 8_000,
         });
@@ -11225,6 +11232,7 @@ mod tests {
                 chunk_head: None,
                 failures: 8,
                 overruns: 0,
+                doubts: 0,
                 model_chain_digest: model_chain_digest(&["prov/model".to_string()]),
                 token_budget: 8_000,
             }),
