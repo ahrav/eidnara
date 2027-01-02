@@ -159,6 +159,7 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
+    LAST_FORM_NOTICE,
     NO_ANSWER_LAST_FORM_NOTICE,
     NO_ANSWER_NOTICE,
     NOT_UP_LAST_FORM_NOTICE,
@@ -167,6 +168,7 @@ import {
     type RustModeModuleClient,
     refusedNotice,
     type TransformPassOutcome,
+    UNREAD_LAST_FORM_NOTICE,
     UP_AGAIN_NOTICE,
 } from "./transform-session-client";
 
@@ -1659,6 +1661,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const declined = new BoundedSessionMap<Declined>(MAX_LIVE_USAGE_SESSIONS);
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const unreadNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
     const unwrittenNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -2074,13 +2077,19 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const { enabled, auto_inject } = deps.config.memory ?? {};
         const hasMemory = enabled !== false && auto_inject?.enabled !== false;
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
-        const isLast = without?.servedLastApplied;
+        // The words of a last form name the memory that it had, which one that went out without it lacks.
+        const isLast = without?.servedLastApplied && !without.isWithoutMemory;
         const noAnswerNotice = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
         const notUpNotice = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
         if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, noAnswerNotice);
         else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, notUpNotice);
-        // A daemon that refused the pass is no matter of a request that has its last answer once more.
-        if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
+        // Whatever failed: where nothing told which memories hold, the session reads once why it goes on without them.
+        if (without?.isUnread)
+            noticeOnce(unreadNoticed, sessionId, UNREAD_LAST_FORM_NOTICE, false, () => true, true);
+        // A daemon that refused the pass is no matter of a request that has its last answer once more. One that lacks
+        // the project's memory is told at the second in a row.
+        const isTold = outcome.kind === "declined" && (outcome.refusedFor || outcome.isLessAgain);
+        if (outcome.kind === "applied" || (outcome.servedLastApplied && !isTold)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
@@ -2110,6 +2119,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             reason:
                 | "overLimit"
                 | "isBareAgain"
+                | "isLessAgain"
                 | "sessionStateUnsupported"
                 | "sessionUnresolved"
                 | "refusedFor",
@@ -2129,7 +2139,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
         const isUnwritten = outcome.refusedFor === "unwritten";
         if (refused) tell("refusedFor", isUnwritten ? unwrittenNoticed : refusedNoticed, refused);
+        else if (outcome.isLessAgain) tell("isLessAgain", bareNoticed, LAST_FORM_NOTICE);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
+        // A last form is none of the requests as they are, of which the two notices below tell.
+        if (outcome.servedLastApplied) return;
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
         const unresolved = `${SESSION_UNRESOLVED_NOTICE} ${outcome.sessionUnresolved}`;
         tell("sessionUnresolved", unresolvedNoticed, unresolved);
@@ -2177,6 +2190,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            unreadNoticed.delete(sessionId);
             refusedNoticed.delete(sessionId);
             unwrittenNoticed.delete(sessionId);
             unlistedNoticed.delete(sessionId);

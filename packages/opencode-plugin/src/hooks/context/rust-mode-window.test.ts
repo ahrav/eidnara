@@ -86,6 +86,9 @@ function keepAll(body: Body, boundary: Anchor | null, extra: Body = {}): Body {
     };
 }
 
+/** The Kernel's list as a daemon leaves it that took nothing back since its making. */
+const NOTHING_TAKEN_BACK = { made: "1".repeat(32), length: 16, since: [] };
+
 /** A daemon fake: `pages` answers `transform.boundary`, `transform` answers each transform body. */
 function fakeDaemon(args: {
     pages?: (before: number | undefined, index: number) => unknown;
@@ -102,6 +105,7 @@ function fakeDaemon(args: {
     const cursors: Array<number | undefined> = [];
     const timeouts: Array<number | undefined> = [];
     const client: RustModeModuleClient = {
+        takenBack: () => NOTHING_TAKEN_BACK,
         call: async ({ method, body, timeoutMs }) => {
             const request = body as Body;
             if (method === "transform.boundary") {
@@ -2154,6 +2158,7 @@ describe("a host longer than the window cap by fold authority", () => {
             const methods: string[] = [];
             const transform = createRustModeTransform(deps(args.off ?? true), {
                 moduleClient: {
+                    takenBack: () => NOTHING_TAKEN_BACK,
                     call: (call) => {
                         methods.push(call.method);
                         return client.call(call);
@@ -2562,7 +2567,9 @@ describe("first-user tool policy", () => {
 describe("window-scoped fail-open behind a refusal that stays", () => {
     const GATED_MODEL = { providerID: "eidnara-test", modelID: "gated-window" };
 
-    it("judges the last applied output without the memory block at the size of the whole one", async () => {
+    // Rejects a last form that is judged with the block that it goes out without: by that it would not go out where it
+    // fits, and the session would keep a growth that no request had.
+    it("judges the last applied output as it goes out, without the memory block", async () => {
         const sessionId = `fail-open-budget-cut-${Date.now()}`;
         const anchor = { mid: "m-2", sequence: 5 };
         const gated = (count: number): MessageLike[] =>
@@ -2614,7 +2621,7 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
             // The whole form fits, the form that only fits without its block, and one token under that.
             for (const [limit, served] of [
                 [charged([whole, ...grown.slice(5)]), cut],
-                [charged(cut), grown],
+                [charged(cut), cut],
                 [charged(cut) - 1, grown],
             ] as const) {
                 limitSpy.mockReturnValue(limit);

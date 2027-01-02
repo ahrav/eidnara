@@ -533,9 +533,9 @@ function withRunForm(answer: string): string {
     });
 }
 
-/** Whether the marked memory is among what the session goes on with, nobody looks up. */
+/** The mark stands in the Kernel's list of taken-back objects, so the next last form that holds the memory goes out without its block. */
 export const BLOCK_STAYS =
-    "Eidnara cannot take in more of this session, so the agent goes on with what it was given before, this memory too if it was among that. A new session is without it.";
+    "Eidnara cannot take in more of this session, so the agent goes on with what it was given before, but not with this memory: where it was among that, the project's memory leaves its form. A new session is without it as well.";
 
 /** A failed session lookup pins the launch directory as the root, which can be another project. */
 const NO_PROJECT: MemoryList = {

@@ -663,7 +663,7 @@ describe("logger", () => {
                         contextUsageMap, clearReasoningAge: 50, cacheTtl: "5m", compactionOff: true, reduceOff: true,
                         directory: process.env.LOGGER_SCENARIO_ROOT, sessionDirectoryBySession: new Map(),
                         isSubagentSession: () => false, systemPromptHashFor: () => "",
-                    }, { moduleClient: { call: async ({ method, body }) => {
+                    }, { moduleClient: { takenBack: () => ({ made: "1".repeat(32), length: 16, since: [] }), call: async ({ method, body }) => {
                         if (method === "transform.boundary") return { anchors: [] };
                         calls++;
                         if (fail) throw new Error("provider\\nfailed\\u0007");

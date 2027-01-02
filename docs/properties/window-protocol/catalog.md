@@ -1337,12 +1337,19 @@ No new acknowledgment basis is promoted. Otherwise serve raw. Where
 `store_load_failed` to the look for the boundary, with a
 sentence of SQLite for a store that cannot be written or is damaged
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#STORE_FAULT`),
+or the Kernel's list of taken-back objects (`docs/host-wire-protocol.md`, Section
+7.10.4) holds, behind the length that was noted ahead of the pass that applied
+the output, the entry of a row of the block or of the answer's project, or
+tells nothing, being unread, another list, or shorter (#1324),
 the first history message of the reused values goes out as a copy that ends with
 its history, ahead of the
 `<project-memory>` block; where what is left ahead of the block does not end
 with the history, where a history opens or another memory ends inside the block,
 or where a text without the block does not end with the history, serve raw. A
-message that is a placeholder as a whole stays
+message that is a placeholder as a whole stays, and one that is the block alone,
+as in a subagent of a session that Eidnara folds, is left out. Only the reused
+values are read for it, and no message that came behind them. The copy is
+judged as it goes out
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
 The retained values stay as they are. Falsifier: reuse tapes from anchor A
 after the pass declares anchor B.
@@ -1367,7 +1374,9 @@ ${status} decline" (#884);
 "serves the applied prefix with the current copy of a terminal that grew in
 place", "serves the applied prefix with a terminal object the host mutated in
 place" and
-"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) and
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295),
+"keeps the block of the last form while the daemon ..., but for a memory of it
+that was taken back, its project, and a list that tells nothing" (#1324) and
 "serves the last form where the look for the boundary fails with ..." (#2346) in
 `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "says
 behind a failed pass that the store could not be written by the engine's words

@@ -168,6 +168,9 @@ type RecordedCall = {
     timeoutMs?: number;
 };
 
+/** The Kernel's list as a daemon leaves it that took nothing back since its making. */
+const NOTHING_TAKEN_BACK = { made: "1".repeat(32), length: 16, since: [] };
+
 /**
  * Records every call but discovery in `calls`; `transform.boundary` pages come from `pages`, an
  * empty page by default, and are recorded in `discoveries`.
@@ -186,6 +189,7 @@ function recordingClient(
     const calls: RecordedCall[] = [];
     const discoveries: RecordedCall[] = [];
     const client: RustModeModuleClient = {
+        takenBack: () => NOTHING_TAKEN_BACK,
         call: async ({ method, body, generationSensitive, signal, timeoutMs }) => {
             if (method === "transform.boundary") {
                 discoveries.push({ method, body, generationSensitive, signal, timeoutMs });
@@ -5201,8 +5205,8 @@ describe("fail-open after an applied pass", () => {
             [whole, "connections_full", "full", [whole, SINCE]],
             [HISTORY, "native_payload_invalid", "failed", [HISTORY, SINCE]],
             ["<REDACTED:secret>", "native_payload_invalid", "failed", ["<REDACTED:secret>", SINCE]],
-            // A subagent's message holds the memory alone, and OpenCode's own messages do without it.
-            [MEMORY, "native_payload_invalid", "failed", undefined],
+            // A subagent's message holds the memory alone, and goes as a whole.
+            [MEMORY, "native_payload_invalid", "failed", [SINCE]],
             // The daemon gives each such message one part.
             [[HISTORY, `\n\n${MEMORY}`], "native_payload_invalid", "failed", undefined],
             // A mask has taken a tag along: the closing one, the opening one, and that behind a quotation of it.
@@ -5286,7 +5290,8 @@ describe("fail-open after an applied pass", () => {
                     fault = error;
                     for (const log of logs) log.mockClear();
                     const { own, sent } = await send(count);
-                    const expected = served ? [ahead(served[0], id), since, ...own.slice(3)] : own;
+                    const first = served && served.length > 1 ? [ahead(served[0], id)] : [];
+                    const expected = served ? [...first, since, ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
                     expect(discoveries).toHaveLength(looks);
                     const lines = sessionLogs(warn, sessionId);
@@ -5324,9 +5329,128 @@ describe("fail-open after an applied pass", () => {
         }
     });
 
+    // Rejects a last form that keeps its block where the list names a row of it or its project, or tells nothing; one
+    // that loses the block for another memory or for none, which the page promises to keep; one that loses its
+    // summaries; a cut that is written into what the plugin keeps; and a block of before at the return.
+    it.each([
+        ["has stopped", () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" })],
+        ["is silent", () => new HostCallError("outcome_unknown", "late", "request_deadline")],
+        ["answers that it is busy", () => undefined],
+    ])("keeps the block of the last form while the daemon %s, but for a memory of it that was taken back, its project, and a list that tells nothing", async (outage, failure) => {
+        const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
+        const SINCE = "## 3-3 · Another title\nThe tag shipped.";
+        const [RULE, STAYS, NEW] = ["Deploy from main.", "Sign each tag.", "Deploy from release."];
+        const block = (...rules: string[]) =>
+            `\n\n<project-memory>\n<PROJECT_RULES>\n${rules.map((rule, at) => `mem_${at}: ${rule}`).join("\n")}\n</PROJECT_RULES>\n</project-memory>`;
+        // The first 16 bytes of the SHA-256 of `mem_0`, `mem_2` and `project:p`, by `printf '%s' <id> | sha256sum`.
+        const [MEM_0, MEM_2, PROJECT] = [
+            "425e47682203a530ab29cfd6de9854cf",
+            "ba4e82bd10abb902b12bbe6f442152da",
+            "003384bd1da12103c3c537c6d3e61343",
+        ];
+        const MADE = "1".repeat(32);
+        const ahead = (text: string) => ({
+            info: { role: "user", sessionID: "ses" },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        for (const [taken, behind, list, cut, names = true] of [
+            ["nothing", undefined, { made: MADE, since: [] }, undefined],
+            ["a memory of another block", undefined, { made: MADE, since: [MEM_2] }, undefined],
+            [
+                "a rule of it, erased or marked",
+                block(STAYS),
+                { made: MADE, since: [MEM_2, MEM_0] },
+                "named",
+            ],
+            ["a rule of it, corrected", block(NEW, STAYS), { made: MADE, since: [MEM_0] }, "named"],
+            ["its project, archived", "", { made: MADE, since: [PROJECT] }, "named"],
+            [
+                "a memory, where no answer named the project",
+                undefined,
+                { made: MADE, since: [MEM_2] },
+                "unread",
+                false,
+            ],
+            [
+                "whatever a list that was made anew held",
+                undefined,
+                { made: "2".repeat(32), since: [] },
+                "unread",
+            ],
+            ["whatever a list that cannot be read holds", undefined, undefined, "unread"],
+        ] as const) {
+            const sessionId = `rust-outage-${outage}-${taken}-${Date.now()}`;
+            const rows = rawRows(7);
+            let held: string | undefined = block(RULE, STAYS);
+            let isOut = false;
+            const project = names ? { taken_back_project: PROJECT } : {};
+            const { client } = recordingClient(
+                (request) => {
+                    const fault = isOut && failure();
+                    if (fault) throw fault;
+                    if (isOut) return { status: "session_busy" };
+                    if (held !== undefined)
+                        return recipeResponse(
+                            request,
+                            [ahead(`${HISTORY}${held}`), ahead(SINCE)],
+                            project,
+                        );
+                    // Nothing was written, and the daemon keeps the front of its last answer as it was.
+                    const kept = { op: "keep", source: "previous", start: 0, count: 2 };
+                    const { previous_output_revision } = request;
+                    return {
+                        ...recipeResponse(request, [], project),
+                        previous_output_revision,
+                        operations: [kept],
+                    };
+                },
+                undefined,
+                () => {
+                    const fault = isOut && failure();
+                    if (fault) throw fault;
+                    return { anchors: [] };
+                },
+            );
+            // Ahead of a pass the list stands as it was made. At a failed one it holds what the case appended.
+            client.takenBack = (from) =>
+                from === undefined
+                    ? { made: MADE, length: 16, since: [] }
+                    : list && { ...list, length: 16 + 16 * list.since.length };
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const send = async (count: number) => {
+                const own = rowMessages(sessionId, rows.slice(0, count));
+                const output = { messages: [...own] as unknown[] };
+                const outcome = await transform.run(sessionId, output);
+                return { since: own.slice(3), sent: output.messages, outcome };
+            };
+            const first = ahead(`${HISTORY}${held}`);
+            expect((await send(3)).sent).toEqual([first, ahead(SINCE)]);
+            held = behind;
+            isOut = true;
+            for (const count of [5, 6]) {
+                const { since, sent, outcome } = await send(count);
+                const front = cut ? ahead(HISTORY) : first;
+                expect([taken, sent]).toEqual([taken, [front, ahead(SINCE), ...since]]);
+                expect([taken, outcome]).toEqual([
+                    taken,
+                    {
+                        kind: "declined",
+                        servedLastApplied: true,
+                        ...(cut ? { isWithoutMemory: true } : {}),
+                        ...(cut === "unread" ? { isUnread: true } : {}),
+                        ...(cut === "named" && count === 6 ? { isLessAgain: true } : {}),
+                        ...(outage === "is silent" ? { noAnswer: "silent" } : {}),
+                    },
+                ]);
+            }
+            isOut = false;
+            const back = behind === undefined ? first : ahead(`${HISTORY}${behind}`);
+            expect([taken, (await send(7)).sent]).toEqual([taken, [back, ahead(SINCE)]]);
+        }
+    });
+
     // Rejects a last form that goes out with the block, or with rows of it, where the block cannot be cut out.
     it.each([
-        ["the block stands alone", "<project-memory>\nmem_1: Deploy from main.\n</project-memory>"],
         [
             "a mask took the opening tag",
             "<session-history>\nTags ship.\n</session-history>\n\n[masked]\nmem_1: Deploy from main.\n</project-memory>",

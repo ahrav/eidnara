@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { lacksHistory, summariesSince, withoutMemoryBlock } from "./history-blocks";
+import { lacksHistory, memoryEntries, summariesSince, withoutMemoryBlock } from "./history-blocks";
 
 const PLACEHOLDER = "<REDACTED:secret>";
 const block = (tag: string, ...rows: string[]) => `<${tag}>\n${rows.join("\n\n")}\n</${tag}>`;
@@ -88,5 +88,34 @@ describe("the blocks that tell a session's history", () => {
             [since(UPDATES, newer(LOST, TOLD), NOTES), since(UPDATES, newer(LOST, TOLD))],
         ] as const)
             expect([text, summariesSince(text)]).toEqual([text, told]);
+    });
+});
+
+// Rejects a reader of ids of one form alone, which misses a statement and a row under a caller's own id; one that
+// leaves an id as the daemon escaped it, whose digest no list holds; and one that takes a line of the history for a
+// row, by which a memory of another block would cut this one.
+describe("the entries of a memory block", () => {
+    // The first 16 bytes of the SHA-256 of each id, by `printf '%s' <id> | sha256sum`.
+    const [MEM_0, MEM_1, STM_9, OWN] = [
+        "425e47682203a530ab29cfd6de9854cf",
+        "22132404d6ef307bd60429c0ba7289c5",
+        "d61cc0c2b826d2ffb3e2173785cd20fc",
+        "a6ac3c55a2c890a6a212f64a0417ee5f",
+    ];
+    it("are those of the ids that its rows open with, and of no line ahead of it", () => {
+        const rows = [
+            "mem_1: Deploy from main.",
+            "stm_9: User stated: sign: each tag",
+            "a&amp;b&lt;c&gt;: A row under an id of a caller's own.",
+        ];
+        const memory = `<project-memory>\n<PROJECT_RULES>\n${rows.join("\n")}\n</PROJECT_RULES>\n</project-memory>`;
+        const entries = memoryEntries(`${m0("mem_0: a line of a summary")}\n\n${memory}`);
+        expect([MEM_1, STM_9, OWN, MEM_0].map((entry) => entries.has(entry))).toEqual([
+            true,
+            true,
+            true,
+            false,
+        ]);
+        expect(memoryEntries(memory).has(MEM_1)).toBe(true);
     });
 });

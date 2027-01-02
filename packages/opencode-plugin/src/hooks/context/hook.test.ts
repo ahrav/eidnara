@@ -222,7 +222,11 @@ const NAME_WAIT = { ...__nameWaitForTest };
 const CLOSE_WAIT = { ...__closeWaitForTest, began: Number.NEGATIVE_INFINITY };
 /** An offered message without the time that it carries. */
 const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
+/** The Kernel's list as a daemon leaves it that took nothing back since its making. */
+const NOTHING_TAKEN_BACK = { made: "1".repeat(32), length: 16, since: [] };
+
 beforeEach(() => {
+    spyOn(HostModuleTransport.prototype, "takenBack").mockReturnValue(NOTHING_TAKEN_BACK);
     __nameWaitForTest.forMs = 0;
     Object.assign(__closeWaitForTest, CLOSE_WAIT, { forMs: 0 });
     __linesOnTheirWayForTest.clear();
@@ -295,6 +299,7 @@ function createFakeModuleClient(
         holds: (_method: string, _root?: string): Record<string, unknown> => ({}),
     };
     const client: RustModeModuleClient = {
+        takenBack: () => NOTHING_TAKEN_BACK,
         call: async ({ sessionId, projectRoot, method, body, signal, timeoutMs }) => {
             if (!isModuleCallBodyValid(method, body)) {
                 throw new TypeError(`invalid fake module body for ${method}`);
@@ -9515,6 +9520,63 @@ describe("eidnara hook", () => {
         ]);
     });
 
+    // Rejects a last form that goes out without its memory and says nothing of it, a notice of a list that told nothing
+    // at every request, and a notice of a memory that the list named at the first request, where one failure can pass.
+    it("tells once that a last form went out without its memory since the list told nothing, and at the second request in a row where the list named its project", async () => {
+        useTempDataHome("hook-taken-back-");
+        // The first 16 bytes of the SHA-256 of `project:p`, by `printf '%s' project:p | sha256sum`.
+        const PROJECT = "003384bd1da12103c3c537c6d3e61343";
+        const named = { made: NOTHING_TAKEN_BACK.made, length: 32, since: [PROJECT] };
+        const UNREAD =
+            "This request went out on the form that Eidnara prepared last, without the project's memory: Eidnara cannot read whether a memory of it was taken back.";
+        const TWICE =
+            "Eidnara sent the last two requests in the form that it prepared last, without the project's memory. A later request can have it again once Eidnara's daemon answers. Eidnara's log has the reason.";
+        for (const [index, [listed, told]] of (
+            [
+                [undefined, [[UNREAD], [], []]],
+                [named, [[], [TWICE], []]],
+                [NOTHING_TAKEN_BACK, undefined],
+            ] as const
+        ).entries()) {
+            const sessionId = `ses-taken-back-${index}`;
+            const client = createClientMock(undefined, "/project");
+            let isBusy = false;
+            const fake = createFakeModuleClient(({ body }) => {
+                if (isBusy) return { status: "session_busy" };
+                const { native_messages: window } = body as { native_messages: unknown[] };
+                const output = [memoryBlock(sessionId), ...window];
+                return recipeResponse(body, output, { taken_back_project: PROJECT });
+            });
+            // Ahead of a pass the list stands as it was made. At a failed one it holds what the case appended.
+            fake.client.takenBack = (from) => (from === undefined ? NOTHING_TAKEN_BACK : listed);
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const messages = installOneRawMessage(sessionId);
+            const said: unknown[] = [];
+            for (const [at, busy] of [false, true, true, true].entries()) {
+                isBusy = busy;
+                client.tui.showToast.mockClear();
+                messages.push({
+                    info: { id: `m-${at + 2}`, role: "user", sessionID: sessionId },
+                    parts: [{ type: "text", text: "go on" }],
+                });
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output);
+                await Bun.sleep(0);
+                said.push([
+                    JSON.stringify(output.messages).includes("<project-memory>"),
+                    client.tui.showToast.mock.calls.map(
+                        ([toast]) => (toast as { body: { message: string } }).body.message,
+                    ),
+                ]);
+            }
+            const kept = [[], [], []].map((none) => [true, none]);
+            const cut = told?.map((notices) => [false, notices]);
+            expect([index, said]).toEqual([index, [[true, []], ...(cut ?? kept)]]);
+        }
+    });
+
     /** A hook whose daemon is not up until `goesUp`, and what the terminals of sessions are told. */
     function startingHook(
         client: ReturnType<typeof createClientMock>,
@@ -14169,7 +14231,7 @@ describe("eidnara hook", () => {
             `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
         const CUT = "without its new summaries and memory";
         const KEPT =
-            "with the summary and the memory that it had, also what you marked or erased since, and nothing new";
+            "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out with the summary and without the project's memory";
         const [SUMMARY, RULE, LINE] = ["Tags ship.", "Deploy from main.", "a made-up line"];
         const HISTORY = `<session-history>\n${SUMMARY}\n</session-history>`;
         const whole = `${HISTORY}\n\n<project-memory>\nmem_1: ${RULE}\n</project-memory>`;
@@ -14510,10 +14572,10 @@ describe("eidnara hook", () => {
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
         expect(said("large", true)).toContain(
-            "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new. ",
+            "It keeps the summary and the memory that it has and gets nothing new. Where a memory was taken back or changed since, it goes on with the summary and without the project's memory. ",
         );
         expect(said("failed", true)).toContain(
-            "with the summary and the memory that it had, also what you marked or erased since, and nothing new. ",
+            "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out with the summary and without the project's memory. ",
         );
         expect(said("failed", false)).toContain("without its new summaries and memory");
         expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /** What the store keeps of a text on which its scan for secrets gave up. The daemon serves that. */
 export const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(text);
 
@@ -31,6 +33,21 @@ export function withoutMemoryBlock(m0: string): string | undefined {
     const opening = m0.lastIndexOf("\n\n<project-memory>\n");
     if (opening >= 0) return m0.slice(0, opening);
     return m0.startsWith("<project-memory>\n") ? "" : undefined;
+}
+
+/**
+ * The entry that the Kernel's list of taken-back objects holds for each stored row of the memory block of an m0 text:
+ * 16 bytes of the SHA-256 of the row's id, which is what stands ahead of its first `: ` and is escaped as the daemon
+ * escapes it. A line of another kind gives an entry that no object has.
+ */
+export function memoryEntries(m0: string): Set<string> {
+    const unescaped = { "&lt;": "<", "&gt;": ">", "&amp;": "&" } as Record<string, string>;
+    const ids = m0
+        .slice(withoutMemoryBlock(m0)?.length ?? 0)
+        .split("\n")
+        .map((line) => line.slice(0, Math.max(0, line.indexOf(": "))))
+        .map((id) => id.replace(/&(?:lt|gt|amp);/g, (escaped) => unescaped[escaped] ?? escaped));
+    return new Set(ids.map((id) => createHash("sha256").update(id).digest("hex").slice(0, 32)));
 }
 
 /**

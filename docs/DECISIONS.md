@@ -2318,6 +2318,44 @@ repository.
 - Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
 
+### D143. OpenCode's last form leaves the project's rules out where the Kernel's list names one of them
+
+- State: in force since #1324. It narrows the known limit of D83 on what a subagent was last served, and ends the
+  sentence of D129 on a folding subagent's first message.
+- Choice: the Kernel keeps a list of the objects that a commit took back or changed, a file beside its store that is
+  only appended to, and a transform answer names the session's project as that list names it. OpenCode's plugin notes
+  the list ahead of each pass. At a failed pass the form that it sends again goes out without the
+  `<project-memory>` block where the list names a row of that block or the project since, and where the list tells
+  nothing: it cannot be read, is another list, or holds an entry while the answer named no project. Every other
+  failure that passes keeps the block, as D129 has it. Pi sends its own messages in each case, as before.
+- Reason: a memory that was corrected, deleted, erased, marked or archived went out again in the form that kept its
+  block, in 38 of 240 cells of an outside run, all of them OpenCode's; Pi, which sends its own messages there, had 0
+  of 115.
+- Rejected: the block left out at every failed pass, which was built first. The product's pages say that a failure
+  that passes keeps the rules, and nobody gave that up. Also one mark for the whole store: a memory of another project,
+  or an archive of one, would take the rules of this one. The Kernel's record of acknowledged commits is no such mark
+  either: it rose behind 24 of 24 typed turns of a walk with the default `memory.auto_capture`.
+- The list names, for a commit, the object that a change replaced, the subject of an admission decision, and the
+  object of every other change that inserts nothing, and no object that the commit itself made. It is written behind
+  the commit and ahead of the answer that acknowledges it, and again where a later answer replays the commit. An
+  archive changes no row and takes the whole block, so its route names the project's scope.
+- A subagent's first message, in a session that Eidnara folds, holds the memory alone and goes as a whole, so its last
+  form goes out too. A form without its block is judged as it goes out, which for that form ends the rule of #2295
+  that it is judged at the size that it had.
+- Known limits: a commit that stands while its entry was not written, as where the daemon ended between the two, is
+  named only behind the repeat of its act; the act had no answer. A block whose rows open with numbers
+  (`memory_numbered_block`, off in this build) names no id, and a test of the daemon fails where a build turns that
+  on. An id that holds `: ` is read short. Where a mask of a secret has taken a tag of the memory or the end of the
+  history along, the harness's own messages go out, which can pass the model's limit.
+- Evidence: `a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made` and
+  `an_open_makes_a_list_anew_that_is_over_its_bound_or_cut_and_keeps_any_other` in
+  `crates/kernel/tests/kernel_taken_back.rs`; `archive_and_restore_sent_again_change_nothing` in
+  `crates/daemon/tests/workspace_lifecycle/archive.rs`; "keeps the block of the last form while the daemon ..., but
+  for a memory of it that was taken back, its project, and a list that tells nothing" in
+  `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "tells once that a last form went out
+  without its memory since the list told nothing, and at the second request in a row where the list named its project"
+  in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
+
 ### D98. The store keeps no second copy of what was said
 
 - State: in force from 2026-12-27.

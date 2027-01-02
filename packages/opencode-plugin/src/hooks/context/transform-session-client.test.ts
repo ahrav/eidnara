@@ -78,6 +78,11 @@ function source(
 
 type Reply = (body: Record<string, unknown>) => unknown;
 
+/** The Kernel's list as a daemon leaves it that took nothing back since its making. */
+const NOTHING_TAKEN_BACK = { made: "1".repeat(32), length: 16, since: [] };
+/** What the doubles read of that list at a failed pass, which a test can take away. */
+const listed: { now: typeof NOTHING_TAKEN_BACK | undefined } = { now: NOTHING_TAKEN_BACK };
+
 /** A transport that answers each method from a queue of scripted replies and records every body. */
 function fakeTransport(replies: Record<string, Reply[]>): {
     client: RustModeModuleClient;
@@ -87,6 +92,7 @@ function fakeTransport(replies: Record<string, Reply[]>): {
     return {
         calls,
         client: {
+            takenBack: (from) => (from === undefined ? NOTHING_TAKEN_BACK : listed.now),
             // Like the real one, it gives a call up with its signal. A promise that is resolved with
             // an answer that never comes can no longer be rejected, so the two are raced.
             async call({ method, body, signal }) {
@@ -1964,6 +1970,7 @@ describe("a request that would pass the model's limit", () => {
         const settled = { last: (): void => {} };
         const client = createTransformSessionClient({
             moduleClient: {
+                takenBack: transport.client.takenBack,
                 async call(request) {
                     const answer = await transport.client.call(request);
                     if (request.method === "transform" && replies.length === 0) settled.last();
@@ -2919,6 +2926,50 @@ describe("a request that would pass the model's limit", () => {
                 expect(charged > USABLE).toBe(isCompacted);
                 if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
                 else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
+        // Rejects a record of the last form at the size that it had with the project's memory, which it went without: by
+        // that record the block that comes back would count as held, 27,404 and 27,405, where it adds 500 tokens.
+        it("counts the block anew where the request before was the last form, sent without it behind a busy daemon", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+            // 1,750 bytes with its tags, which are 500 tokens.
+            const memory = `\n\n<project-memory>\n${RULES.slice(0, 1_713)}\n</project-memory>`;
+            const cut: Partial<TransformPassSource> = {
+                textAhead: (value) => {
+                    const { id, text } = value as { id: string; text: string };
+                    return id === "eidnara:synthetic:memory" ? text : undefined;
+                },
+                withTextAhead: (value, text) => ({ ...(value as object), text }),
+            };
+            for (const [tokens, total] of [
+                [27_402, 27_904],
+                [27_403, 27_905],
+            ] as const) {
+                const host = japanese(COUNTED);
+                const request = gated(host, [`${HISTORY}${memory}`, busy, `${HISTORY}${memory}`]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, COUNTED);
+                // No list can be read at the busy answer, so the form goes out without its memory.
+                listed.now = undefined;
+                const { outcome } = await request(cut).finally(() => {
+                    listed.now = NOTHING_TAKEN_BACK;
+                });
+                expect(outcome).toEqual({
+                    kind: "declined",
+                    servedLastApplied: true,
+                    isWithoutMemory: true,
+                    isUnread: true,
+                });
+                expect(host.published.at(-1)?.[0]).toEqual({
+                    id: "eidnara:synthetic:memory",
+                    text: HISTORY,
+                });
+                goOn(host, 2, tokens);
+                const { outcome: next, branch } = await request();
+                if (total <= USABLE) expect([next.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([next, branch]).toEqual([over(total), "declined"]);
             }
         });
 
@@ -3956,6 +4007,7 @@ describe("a request that the daemon does not answer", () => {
         });
         const client = createTransformSessionClient({
             moduleClient: {
+                takenBack: transport.takenBack,
                 call(args) {
                     if (args.method === "transform.boundary") times.push(args.timeoutMs);
                     return transport.call(args);
@@ -5577,6 +5629,7 @@ const CLIENT_MODULES = [
     "shared/logger.ts",
     "shared/moved-address.ts",
     "shared/network-report.ts",
+    "shared/notice-limit.ts",
     "shared/open-files.ts",
     "shared/path-spelling.ts",
     "shared/provider-address.ts",

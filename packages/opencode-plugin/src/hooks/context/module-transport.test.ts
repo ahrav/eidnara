@@ -6992,3 +6992,54 @@ describe("managed startup envelope harness closures", () => {
         }
     });
 });
+
+// Rejects a reader that takes a list of another length, a shorter one or another file in the list's place for one that
+// nothing was appended to: by that a last form would keep a memory that was taken back.
+describe("the Kernel's list of taken-back objects", () => {
+    const made = "0123456789abcdef".repeat(2);
+    const [first, second] = ["a".repeat(32), "b".repeat(32)];
+    /** A data root with a list of `hex`, and the transport of the daemon that serves from it. */
+    const listed = (hex: string | undefined) => {
+        const root = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-taken-back-"));
+        const kernel = join(root, "eidnara", "context", "kernel");
+        mkdirSync(kernel, { recursive: true });
+        const list = join(kernel, "taken-back");
+        if (hex !== undefined) writeFileSync(list, Buffer.from(hex, "hex"));
+        const connection = join(root, "eidnara", "run", "connection.json");
+        return { root, list, transport: new HostModuleTransport(connection) };
+    };
+
+    test("is read beside the store of the connection file's data root: its making, its length, and what stands behind a length", () => {
+        const { root, transport } = listed(made + first + second);
+        try {
+            expect(transport.takenBack()).toEqual({ made, length: 48, since: [] });
+            expect(transport.takenBack(16)).toEqual({ made, length: 48, since: [first, second] });
+            expect(transport.takenBack(32)).toEqual({ made, length: 48, since: [second] });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("tells nothing where it is missing, cut, shorter than it was, or no file of its own", () => {
+        for (const hex of [undefined, "", made.slice(0, 30), `${made}${first.slice(0, 30)}`]) {
+            const { root, transport } = listed(hex);
+            try {
+                expect([hex, transport.takenBack()]).toEqual([hex, undefined]);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        }
+        const { root, list, transport } = listed(made + first);
+        try {
+            expect(transport.takenBack(48)).toBeUndefined();
+            renameSync(list, `${list}.kept`);
+            symlinkSync(`${list}.kept`, list);
+            expect(transport.takenBack()).toBeUndefined();
+            rmSync(list);
+            mkdirSync(list);
+            expect(transport.takenBack()).toBeUndefined();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});

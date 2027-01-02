@@ -108,6 +108,8 @@ nobody can tell, it is `provider_address_mismatch`.
 | OpenCode has not yet given the plugin its list of providers, right behind its start | summaries and memory, until it has |
 | The daemon was started anew | the daemon's own calls for a harness, until a session of that harness opens |
 | The daemon is not up yet, or gives no answer | the request goes out without memory, or in OpenCode on the form sent last, and the user is told once for each of the two in an outage, and in OpenCode once more where the memory goes behind that form. What is typed is handed in later |
+| A memory in the block of the form that an OpenCode session sent last was taken back or changed, or its project was archived, and the daemon does not serve the session | that form goes out with its summaries and without the project's memory until the daemon serves again; the user is told at the second such request in a row where the daemon answers, and by the notice of the outage where it does not |
+| The plugin cannot read the Kernel's list of what was taken back | the same, and the user is told once in the session |
 
 ### By what is installed and set
 

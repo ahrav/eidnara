@@ -1,5 +1,5 @@
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import type { CaptureQueue } from "../../shared/capture-queue";
@@ -99,7 +99,7 @@ import {
 } from "../../shared/runner-offer";
 import { withTimeout } from "../../shared/with-timeout";
 import type { ModuleMethod } from "./module-wire";
-import type { RustModeModuleClient } from "./transform-session-client";
+import type { RustModeModuleClient, TakenBack } from "./transform-session-client";
 
 const DEFAULT_MODULE_ID = "context";
 const CONNECT_BACKOFF_INITIAL_MS = 1_000;
@@ -1507,6 +1507,43 @@ export class HostModuleTransport {
         return route ? route.person : configuredPerson;
     }
 
+    /**
+     * Reads the Kernel's list of taken-back objects, which stands beside the store of the daemon whose connection file
+     * this transport dials, with no daemon: see `RustModeModuleClient.takenBack`.
+     */
+    takenBack(from?: number): TakenBack | undefined {
+        const connection = this.connectionFilePath;
+        if (connection === null) return undefined;
+        const { storage_subdirectory } = hostRelease.layout;
+        const list = join(
+            dirname(dirname(connection)),
+            storage_subdirectory,
+            "kernel",
+            "taken-back",
+        );
+        let file: number | undefined;
+        try {
+            file = openSync(list, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+            const { size } = fstatSync(file);
+            const start = from ?? size;
+            if (size < 16 || size % 16 !== 0 || start > size) return undefined;
+            const bytes = Buffer.alloc(16 + size - start);
+            const read =
+                readSync(file, bytes, 0, 16, 0) + readSync(file, bytes, 16, size - start, start);
+            if (read !== bytes.length) return undefined;
+            const hex = bytes.toString("hex");
+            return {
+                made: hex.slice(0, 32),
+                length: size,
+                since: hex.slice(32).match(/.{32}/g) ?? [],
+            };
+        } catch {
+            return undefined;
+        } finally {
+            if (file !== undefined) closeSync(file);
+        }
+    }
+
     closeSession(sessionId: string): void {
         const connection = this.client && this.connectionOver(this.client);
         const prefix = `${sessionId}\0`;
@@ -2475,6 +2512,7 @@ export function createHostModuleClient(
         forgetRoute: (...args) => transport.forgetRoute(...args),
         hasSessionRoute: (sessionId) => transport.hasSessionRoute(sessionId),
         personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
+        takenBack: (from) => transport.takenBack(from),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
         captureQueue: () => transport.captureQueue(),
