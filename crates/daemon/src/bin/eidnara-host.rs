@@ -1603,11 +1603,16 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
     }
     if first == "start-file" {
-        let [laid, new] = iter.as_slice() else {
-            return Err("start-file takes the file that is laid and the one to write".to_owned());
+        return match iter.as_slice() {
+            [laid, new] if [laid, new].iter().all(|path| Path::new(path).is_absolute()) => {
+                let (laid, new) = (laid.into(), new.into());
+                Ok(Command::StartFile { laid, new })
+            }
+            _ => Err(
+                "start-file takes two absolute paths, the start that is laid and the one to write"
+                    .to_owned(),
+            ),
         };
-        let (laid, new) = (laid.into(), new.into());
-        return Ok(Command::StartFile { laid, new });
     }
     #[cfg(target_os = "linux")]
     if first == "view" {
