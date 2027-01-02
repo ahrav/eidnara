@@ -2662,15 +2662,16 @@ the user retired or hid, or text a restore replaced.
 Open questions:
 - A hold queues nothing: the next HARD shows what its own read selects; this
   record adds no delivery.
-- A statement's recorded minute is outside the proof. The read dates the
-  user's statements only while it lists a file, so in a held m0 the minute
-  may be missing, or stand as it did, until the next HARD; its value moves
-  only with a restore. Each minute at the very end of the text the digest
+- A statement's time and the order of the lines are outside the proof. A
+  block gives the times only while it has room for them or lists a file, and
+  an m0 of an earlier build can hold neither, so in a held m0 the time may
+  be missing, or stand as it did, until the next HARD. Each time at the very
+  end of the text the digest
   takes for a statement, its text with its mark behind it, is outside the
-  proof, so a restore that changes only such a minute keeps m0; for a
-  statement with a contest or a replacement mark the statement's own minute
+  proof, so a restore that changes only such a time keeps m0; for a
+  statement with a contest or a replacement mark a time that ends its own text
   stands ahead of the mark there and stays inside, so a restore that changes
-  only that minute changes the line's digest
+  only that time changes the line's digest
   (`crates/daemon/src/canonical_memory.rs#a_digest_takes_a_statement_and_its_mark_as_one_text`)
   and rebuilds m0.
 - A held `NAMED_FILES` line keeps the session count, last-use day and

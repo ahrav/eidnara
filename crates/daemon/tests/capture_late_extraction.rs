@@ -142,6 +142,13 @@ async fn record_of(daemon: &KernelDaemon, statement: &str) -> (Value, Value) {
     )
 }
 
+/// The newest repeat that `record` names, by its session, its message and its typed time alone.
+fn repeat_of(record: &Value) -> Option<Value> {
+    let mut repeat = record.get("stated_again")?.clone();
+    repeat.as_object_mut().unwrap().remove("arrived_at_ms");
+    Some(repeat)
+}
+
 /// The `<project-memory>` block that a new session of the project begins with, as the answer's JSON spells it: a line
 /// break is a backslash and an `n`.
 async fn next_block(daemon: &KernelDaemon) -> String {
@@ -2376,8 +2383,11 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
         );
         let (rule, stated) = record_of(&daemon, RULE).await;
         assert_eq!(
-            (&stated["stated_again"], &stated["stated_seq"]),
-            (&json!({"session": SESSION, "message": "typed-3"}), first),
+            (repeat_of(&stated), &stated["stated_seq"]),
+            (
+                Some(json!({"session": SESSION, "message": "typed-3"})),
+                first
+            ),
             "the record names the repeat's message and the commit that first recorded the rule; the repeat's \
              answer {case}: {stated}"
         );
@@ -2862,8 +2872,8 @@ async fn the_message_that_waits_last_is_found_in_whichever_queue_holds_it() {
     extract_on(&daemon, PI_SESSION, none).await;
     let (rule, stated) = record_of(&daemon, KEPT).await;
     assert_eq!(
-        stated["stated_again"],
-        json!({"session": SESSION, "message": "typed-4"}),
+        repeat_of(&stated),
+        Some(json!({"session": SESSION, "message": "typed-4"})),
         "{stated}"
     );
     let prompt = extract_on(
@@ -2977,8 +2987,8 @@ async fn a_plan_stated_again_outlives_the_late_extraction_of_another_plan() {
             let kept = record_of(&daemon, PLAN).await;
             let again = json!({"session": first.1, "message": "typed-3"});
             assert_eq!(
-                (&kept.1["stated_again"], &kept.1["lifetime"]),
-                (&again, &json!("current_work")),
+                (repeat_of(&kept.1), &kept.1["lifetime"]),
+                (Some(again), &json!("current_work")),
                 "{kept:?}"
             );
 
@@ -3316,8 +3326,10 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
         (1, 0)
     );
     let block = next_block(&daemon).await;
-    let line = format!(r"\n{}: User stated: {OTHER_PLAN}\n", id.as_str().unwrap());
-    assert!(block.contains(&line), "{block}");
+    let (_, line) = block.split_once(id.as_str().unwrap()).unwrap();
+    let (_, text) = line.split_once("]: ").unwrap();
+    let text = text.split_once(r"\n").unwrap().0;
+    assert_eq!(text, format!("User stated: {OTHER_PLAN}"), "{block}");
     assert!(!block.contains(PLAN), "{block}");
     assert_drained(&daemon, 2).await;
     daemon.shutdown().await;

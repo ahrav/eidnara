@@ -105,7 +105,7 @@ deterministic cuts inside one read.
   its lineage where that takes the lead mark off, or its quoted report's text
   takes the HARD; a restore of the same statement or report holds. The read's
   test shows that a change of the line's category or id alone leaves it
-  unshown, and that a statement with or without its recorded minute holds.
+  unshown, and that a statement with or without its time holds.
 - Missing evidence: a pass that changes a line's category or id alone.
 - Conclusion: resolved with answer.
 

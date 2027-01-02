@@ -98,8 +98,15 @@ describe("standing rules", () => {
             expect(standingRules(request(elsewhere, "")), elsewhere).not.toContain(rule);
     });
 
-    it("takes the handle and its minute off a rule, and no word of the rule", () => {
-        for (const handle of ["1", "a:b", "1 [2026-12-31T12:56Z]", "1 [at an unknown time]"]) {
+    it("takes the handle and its time off a rule, and no word of the rule", () => {
+        for (const handle of [
+            "1",
+            "a:b",
+            "1 [2026-12-31T12:56Z]",
+            "1 [2026-12-31T12:56:07Z]",
+            "1 [recorded 2026-12-31T12:56Z]",
+            "1 [at an unknown time]",
+        ]) {
             const dated = block("[draft]: keep it").replace("1: ", `${handle}: `);
             expect(standingRules(request(dated, "")), handle).toEqual(["[draft]: keep it"]);
         }

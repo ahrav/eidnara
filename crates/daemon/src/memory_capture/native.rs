@@ -1371,6 +1371,31 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
     }
 }
 
+/// Whether a block orders the rule `other` behind `stated`, which it could have corrected ([`super::could_correct`]).
+fn overtakes(other: &ExistingCaptureMemory, stated: &ExistingCaptureMemory) -> bool {
+    let at = |row: &ExistingCaptureMemory| row.stated_in.as_ref()?.ordered_at_ms;
+    super::could_correct(stated, other, (at(stated), at(other)))
+}
+
+/// Names the stored rule as the copy of each memory that states it word for word and whose answer links it to nothing,
+/// where another rule that stands overtook it, so that the commit can record the repeat as the user's newer word.
+fn link_overtaken_repeats(memories: &mut [CapturedMemory], existing: &[ExistingCaptureMemory]) {
+    let is_overtaken = |row: &ExistingCaptureMemory| {
+        row.automatic && !row.contested && existing.iter().any(|other| overtakes(other, row))
+    };
+    for memory in memories {
+        let is_linked = super::link_targets(memory).next().is_some();
+        let is_late = memory.typed_before.is_some();
+        if is_linked || is_late || memory.speaker != Some(super::Speaker::User) {
+            continue;
+        }
+        let words = super::statement_text(&memory.content);
+        let copy = (existing.iter())
+            .find(|row| super::statement_text(&row.content) == words && is_overtaken(row));
+        memory.duplicate_of = copy.map(|row| row.id.clone());
+    }
+}
+
 /// The repeats that the user message at `index` holds and that its answer, which brought no memory, passes over: a
 /// memory for each stored statement of the user among the rows offered to its request whose words are whole sentences
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
@@ -3186,21 +3211,18 @@ impl CaptureWork {
                 let user = Some(super::Speaker::User);
                 let restates = (memories.iter())
                     .any(|memory| memory.duplicate_of.is_some() && memory.speaker == user);
-                let said = |row: &ExistingCaptureMemory| row.stated_in.as_ref()?.said_at_ms;
-                let repeated = (plan.existing.iter()).filter(|row| {
-                    (memories.iter()).any(|it| it.duplicate_of.as_deref() == Some(&*row.id))
-                });
-                let repeated: Vec<_> = repeated.filter(|row| said(row).is_some()).collect();
-                let stands_behind = |row: &ExistingCaptureMemory| {
-                    (repeated.iter())
-                        .any(|stated| said(stated) < said(row) && could_correct(row, stated))
-                };
+                let repeated: Vec<_> = (plan.existing.iter())
+                    .filter(|row| {
+                        (memories.iter()).any(|it| it.duplicate_of.as_deref() == Some(&*row.id))
+                    })
+                    .collect();
+                let is_later = |row: &_| repeated.iter().any(|stated| overtakes(row, stated));
                 plan.existing
                     .iter()
                     .chain(plan.withheld.iter().flatten())
                     .filter(|previous| {
                         written_beside.contains(&previous.id)
-                            || (restates && (previous.contested || stands_behind(previous)))
+                            || (restates && (previous.contested || is_later(previous)))
                             || memories.iter().any(|memory| {
                                 memory.replaces.as_deref() == Some(&previous.id)
                                     || memory.also_replaces.contains(&previous.id)
@@ -3251,6 +3273,7 @@ impl CaptureWork {
                     memories = unnamed.iter().filter(stands).cloned().collect();
                 }
                 class_earlier_repeats(&mut memories, plan, index);
+                link_overtaken_repeats(&mut memories, &plan.existing);
                 let existing = referenced(&memories);
                 let extracted = memories.len();
                 let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);

@@ -66,9 +66,12 @@ export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): s
     return end < 0 || start < 0 ? "" : text.slice(start, end);
 }
 
+const TIMED_HANDLE =
+    /^\S+?(?: \[(?:recorded )?([\d-]{10}T[\d:]{5}(:\d\d)?Z|at an unknown time)\])?: /;
+
 /**
- * The rows of the section on rules in that block, each without the handle ahead of it and the minute that stands behind
- * the handle where the block lists a file. A rule counts there alone and whole: under work in progress, or named beside
+ * The rows of the section on rules in that block, each without the handle ahead of it and the time that can stand behind
+ * the handle. A rule counts there alone and whole: under work in progress, or named beside
  * another row, it would no longer hold.
  */
 export function standingRules(request: CapturedBedrockRequest): string[] {
@@ -76,9 +79,7 @@ export function standingRules(request: CapturedBedrockRequest): string[] {
         memoryBlock(request),
     )?.[1];
     // A row goes on in the lines below it that are indented.
-    return (section ?? "")
-        .split(/\n(?! )/)
-        .map((row) => row.replace(/^\S+?(?: \[([\d-]{10}T[\d:]{5}Z|at an unknown time)\])?: /, ""));
+    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(TIMED_HANDLE, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";

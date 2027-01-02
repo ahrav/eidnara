@@ -23,8 +23,8 @@
  * `opencode` and `node` on `PATH` have to be the pinned ones. The first run of a machine installs the pinned Pi from the
  * package registry; no cell calls an address but the loopback.
  *
- * The model is scripted, and its extractor names the stored rule that a message changes. Where a model names none, both
- * rules stand, which no cell shows. The status is 0 where every cell showed what its row expects, and 1 otherwise.
+ * The model is scripted, and its extractor names the stored rule that a message changes. In the cells whose row says so it
+ * names none, and both rules stand. The status is 0 where every cell showed what its row expects, and 1 otherwise.
  */
 
 import { spawn } from "node:child_process";
@@ -88,7 +88,7 @@ type Place = keyof typeof PLACES;
 /**
  * What a reader shows of the two rules: "the decision" or "the correction" where one stands whole, "a word of" it where
  * its value stands in any other form, and "nothing". So "the correction" alone says that no word of the old value is
- * left.
+ * left. Two that stand whole are named in the order in which the reader shows them.
  */
 type Shown = string;
 /** What the host's task printed once it was started again, and what the gateway told it of the record that it had used. */
@@ -104,6 +104,8 @@ export interface Cell {
     readonly place: Place;
     /** The first session ends before its statement is read for memory. */
     readonly endsEarly?: true;
+    /** The model names no stored rule that the correction changes, so both stand. */
+    readonly namesNone?: true;
     readonly expects: Reading;
     /** While this stands, the cell expects what the fault shows, and fails where it shows anything else. */
     readonly limit?: { readonly ticket?: number; readonly clause: string; readonly shows: Reading };
@@ -129,10 +131,21 @@ export const CELLS: readonly Cell[] = [
             shows: ["nothing", "the correction", "the decision and the correction"],
         },
     }),
+    ...inBothOrders({
+        place: "root",
+        namesNone: true,
+        // The block shows the rule that was typed later below the other. The tool mode names the one stored last first.
+        expects: [
+            "the decision",
+            "the decision and the correction",
+            "the correction and the decision",
+            ["the decision", "content"],
+        ],
+    }),
 ];
 
-export const nameOf = ({ first, place, endsEarly }: Cell): string =>
-    `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}`;
+export const nameOf = ({ first, place, endsEarly, namesNone }: Cell): string =>
+    `${first} first, ${PLACES[place]}${endsEarly ? ", the first session ends early" : ""}${namesNone ? ", the model names no rule" : ""}`;
 
 /** The messages of a project, from either harness, that wait to be read for memory and that have been. */
 interface Queue {
@@ -187,10 +200,12 @@ function shown(text: string, rules: readonly string[]): Shown {
         return text.includes(value) ? [`a word of ${name}`] : [];
     };
     const all = [
-        ...held(DECISION, OLD_VALUE, "the decision"),
-        ...held(CORRECTION, NEW_VALUE, "the correction"),
+        held(DECISION, OLD_VALUE, "the decision"),
+        held(CORRECTION, NEW_VALUE, "the correction"),
     ];
-    return all.join(" and ") || "nothing";
+    const [decided, corrected] = [DECISION, CORRECTION].map((rule) => rules.indexOf(shownAs(rule)));
+    if (corrected >= 0 && corrected < decided) all.reverse();
+    return all.flat().join(" and ") || "nothing";
 }
 
 /** What memories show: a rule by a summary, and an old value by either text. */
@@ -350,15 +365,19 @@ export const asksOfDecision = (prompt: string): boolean =>
     );
 
 /**
- * The extractor's answer: a message that states one rule gives it, in place of the other where that is stored. `record`
- * gets a line where the decision is read behind its correction.
+ * The extractor's answer: a message that states one rule gives it, in place of the other where that is stored, or beside it
+ * in a cell whose model `namesNone`. `record` gets a line where the decision is read behind its correction.
  */
-export function extraction(prompt: string, record: string[]): string {
+export function extraction(prompt: string, record: string[], { namesNone }: Cell): string {
     if (!Array.isArray(asked(prompt).existing_memories))
         throw new Error("the extraction offers no list of stored memories");
     const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) => ({
         ...capture,
-        replaces: capture.quote === DECISION.quote ? CORRECTION.quote : DECISION.quote,
+        ...(namesNone
+            ? {}
+            : {
+                  replaces: capture.quote === DECISION.quote ? CORRECTION.quote : DECISION.quote,
+              }),
     }));
     const answer = captureAnswer(prompt, captures);
     for (const { memories } of (JSON.parse(answer) as Extraction).decisions)
@@ -574,7 +593,7 @@ async function openWorld(cell: Cell, fixtureBin: string, stop: AbortSignal): Pro
         live.says = (caller, { lastUser }) => {
             if (caller !== "memory_capture") return undefined;
             try {
-                return extraction(lastUser, record);
+                return extraction(lastUser, record, cell);
             } catch (error) {
                 fault ??= error;
                 return "";

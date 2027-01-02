@@ -20,7 +20,10 @@ sessions, and a long session keeps working inside its context window where the h
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
   files, in a `<project-memory>` block of at most 4,000 tokens by default, and at most 8 short lines more where rules
-  that the session itself stated have changed. Where the harness manages the context
+  that the session itself stated have changed. Under each heading of rules the block has them in the order in which you said
+  them, the latest last, with those of which no time is known first. So where memory does not take a rule as the correction
+  of an earlier one and both stand, the agent can see which one you said later. Where the block has room for it, each rule
+  says when you said it, by the clock of the machine where you typed it; two machines' clocks can differ. Where the harness manages the context
   window itself and `compaction.edits` is not set, an open session keeps its block while every line in it still
   stands: what another session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation

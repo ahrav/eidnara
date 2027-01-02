@@ -710,11 +710,16 @@ impl ExistingCaptureMemory {
     }
 }
 
-/// Whether `other` is a lasting statement of the user that stands and that could have corrected the lasting one `stated`: as
-/// a correction does, it shares the category and a content word.
-fn could_correct(other: &ExistingCaptureMemory, stated: &ExistingCaptureMemory) -> bool {
+/// Whether `other`, said at the second of the times `at`, is a lasting statement of the user that stands and could have
+/// corrected the lasting one `stated`, said at the first: as a correction does, it came later and shares the category and
+/// a content word.
+fn could_correct(
+    stated: &ExistingCaptureMemory,
+    other: &ExistingCaptureMemory,
+    at: (Option<i64>, Option<i64>),
+) -> bool {
     let words = |memory: &ExistingCaptureMemory| content_words(&memory.content);
-    other.id != stated.id
+    at.0.is_some_and(|stated| Some(stated) < at.1)
         && other.automatic
         && !other.current_work
         && !stated.current_work
@@ -734,6 +739,8 @@ struct StatedIn {
     message: (String, String),
     /// The time that the rationale holds for that message; `None` too for a statement that the route may not change.
     said_at_ms: Option<i64>,
+    /// The time by which a block orders the statement ([`said_at`]).
+    ordered_at_ms: Option<i64>,
     /// The batch's sources, by [`CaptureMessage::id`], that the user typed ahead of the message.
     ahead: Vec<String>,
 }
@@ -3775,23 +3782,19 @@ impl CaptureWork {
             }
             let copies = (output.memories.iter()).filter_map(|memory| memory.duplicate_of.clone());
             let copies: Vec<String> = copies.collect();
-            let listed: Vec<String> = output.existing.iter().map(|row| row.id.clone()).collect();
             let tip = kernel.tip().ok()?;
             let rows = kernel.decisions_for_objects_as_of(&copies, tip).ok()?;
+            let listed: Vec<String> = output.existing.iter().map(|row| row.id.clone()).collect();
             let listed = kernel.decisions_for_objects_as_of(&listed, tip).ok()?;
-            let said: HashMap<_, _> = (listed.iter())
-                .filter_map(|row| Some((row.object_id.as_str(), said_at(row)?)))
-                .collect();
+            let at = |memory: &ExistingCaptureMemory| {
+                let row = listed.iter().find(|row| row.object_id == memory.id)?;
+                said_at(row).filter(|&said| said < said_by(job))
+            };
             let is_overtaken = |row: &&kernel::DecisionRow| {
-                let at = |id: &str| said.get(id).copied();
-                let of = |id: &str| output.existing.iter().find(|listed| listed.id == id);
-                let (stated, repeated) = (at(&row.object_id), of(&row.object_id));
-                let (Some(stated), Some(repeated)) = (stated, repeated) else {
-                    return false;
-                };
-                (output.existing.iter()).any(|other| {
-                    at(&other.id).is_some_and(|said| stated < said && said < said_by(job))
-                        && could_correct(other, repeated)
+                let stated = output.existing.iter().find(|it| it.id == row.object_id);
+                stated.is_some_and(|stated| {
+                    (output.existing.iter())
+                        .any(|other| could_correct(stated, other, (at(stated), at(other))))
                 })
             };
             let overtaken = rows.iter().filter(is_overtaken);
@@ -6483,6 +6486,7 @@ fn select_existing_memories(
                     Some(StatedIn {
                         message: named_message(&record)?,
                         said_at_ms: said_at_of(&record).filter(|_| is_of_the_route),
+                        ordered_at_ms: said_at(decision),
                         ahead: Vec::new(),
                     })
                 }),
@@ -6789,6 +6793,10 @@ const STATED_AGAIN: &str = "stated_again";
 /// The rationale key of the time of the user's message, beside its session and its id.
 const SAID_AT_MS: &str = "said_at_ms";
 
+/// The rationale key of the time at which the daemon took the user's message in, in the place of [`SAID_AT_MS`] where the
+/// daemon no longer held that one: it goes with a restart. The message was said no later.
+const ARRIVED_AT_MS: &str = "arrived_at_ms";
+
 /// The session and the message of the newest statement of the rule that capture row `decision` records: those of
 /// the repeat that a rewrite recorded under [`STATED_AGAIN`], and with none recorded those the row was stored from.
 pub(crate) fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
@@ -6821,9 +6829,11 @@ pub(crate) fn is_user_statement(
 }
 
 /// When the user said the statement that capture row `decision` records, the newest repeat on record counted, in
-/// milliseconds of the clock that stamped the message. `None` where the record holds no such time.
+/// milliseconds of the clock that stamped the message, or else when the daemon took the message in. `None` where the
+/// record holds neither. A block orders the user's statements by this time and shows it.
 pub(crate) fn said_at(decision: &kernel::DecisionRow) -> Option<i64> {
-    said_at_of(&newest_record(decision)?)
+    let record = newest_record(decision)?;
+    said_at_of(&record).or_else(|| record.get(ARRIVED_AT_MS)?.as_i64())
 }
 
 /// Whether an observation contests the statement `decision` records.
@@ -8873,8 +8883,12 @@ fn write_captured_memories(
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value))
         .collect();
-        if let Some(said_at_ms) = job.said_at_ms.filter(|_| user_source) {
-            rationale.insert(SAID_AT_MS.to_owned(), json!(said_at_ms));
+        if user_source {
+            let (key, at_ms) = match job.said_at_ms {
+                Some(said_at_ms) => (SAID_AT_MS, said_at_ms),
+                None => (ARRIVED_AT_MS, job.created_at_ms),
+            };
+            rationale.insert(key.to_owned(), json!(at_ms));
         }
         // A pasted block's stored text holds its quotation, so its
         // rationale does not hold the text a second time.
@@ -9071,7 +9085,10 @@ fn write_captured_memories(
         // that the statement's record names behind the last such message.
         // It gets a time where both it and the record hold one: the later of
         // the two, so a repeat that was typed ahead of the statement takes no
-        // time off it, and no later than its own arrival.
+        // time off it, and no later than its own arrival. Else it gets its
+        // arrival, or the time by which a block orders the statement already
+        // where that is later.
+        let ordered_at = earlier.get(target).and_then(said_at);
         let recorded = earlier.get(target).and_then(newest_record);
         let stated = recorded.as_ref().and_then(named_message);
         let again = (behind.zip(stated))
@@ -9081,6 +9098,8 @@ fn write_captured_memories(
                 let recorded = recorded.as_ref().and_then(said_at_of);
                 if let Some((said, recorded)) = job.said_at_ms.zip(recorded) {
                     repeat[SAID_AT_MS] = json!(said.max(recorded).min(job.created_at_ms));
+                } else {
+                    repeat[ARRIVED_AT_MS] = json!(ordered_at.max(Some(job.created_at_ms)));
                 }
                 repeat
             });
@@ -16842,6 +16861,7 @@ mod tests {
             let stated = StatedIn {
                 message: ("other".to_owned(), "rule".to_owned()),
                 said_at_ms,
+                ordered_at_ms: None,
                 ahead: Vec::new(),
             };
             let reads = std::cell::Cell::new(0);

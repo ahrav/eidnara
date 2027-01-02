@@ -4065,6 +4065,62 @@ async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() 
     assert_eq!(s.told(), [line]);
 }
 
+/// A block gives the times while each of its lines has room with them. The statement that takes this room comes in by one
+/// composition, which takes each time off the block and no line, and no pass ahead of it or behind it composes m0 again.
+/// Where the harness folds, the session keeps the m0 that it has, with its times.
+#[tokio::test(flavor = "current_thread")]
+async fn a_block_that_fills_up_drops_its_times_by_one_composition() {
+    for (folds, config) in [
+        (true, default_test_config()),
+        (false, native_config_with_a_live_chain()),
+    ] {
+        let s = NativeMemory::new(DaemonConfig {
+            memory_budget_tokens: 330.0,
+            ..config
+        })
+        .await;
+        let scope = s.bound.kernel_project.scope_id();
+        let say = |n: i64| {
+            s.change(&format!("say-{n}"), |envelope| {
+                kernel_route_fixtures::ensure_domain(
+                    envelope,
+                    kernel_route_fixtures::MEMORY_DOMAIN,
+                )?;
+                let id = format!("mem-{n}");
+                let mut spec = statement(&scope, &id, 10 + n);
+                spec.payload.summary =
+                    format!("User stated: Module {n} logs to a file of its own.");
+                // 2026-03-01T09:30Z, and a minute more for each.
+                spec.payload.rationale = json!({
+                    "source": "memory_capture", "session": "another", "message": "m1",
+                    "said_at_ms": 1_772_357_400_000_i64 + n * 60_000
+                })
+                .to_string();
+                envelope.insert_decision(spec)?;
+                verify_on(envelope, &id, ("assistant", "memory_capture", 10 + n))
+            });
+        };
+        let pass = async || {
+            let (response, m0) = s.m0().await;
+            let counts =
+                ["User stated: Module", " [2026-03-01T09:3"].map(|it| m0.matches(it).count());
+            (response["action"] == "HARD", counts, m0)
+        };
+        (1..=4).for_each(say);
+        let first = pass().await;
+        assert_eq!((first.0, first.1), (true, [4, 4]), "{}", first.2);
+        assert_eq!(pass().await, (false, [4, 4], first.2.clone()));
+        say(5);
+        let next = pass().await;
+        if folds {
+            assert_eq!((next.0, next.1), (true, [5, 0]), "{}", next.2);
+        } else {
+            assert_eq!(next, (false, [4, 4], first.2));
+        }
+        assert_eq!(pass().await, (false, next.1, next.2));
+    }
+}
+
 /// A statement of the session that its quarter of the budget does not hold was taken up for the block and found no room, also
 /// where it was the only one and the block has none of them.
 #[tokio::test(flavor = "current_thread")]

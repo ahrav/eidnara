@@ -534,8 +534,8 @@ async fn a_rule_stated_again_goes_by_the_time_of_the_repeat() {
             repeat["said_at_ms"] = json!(morning.ten + again);
         }
         assert_eq!(
-            (&record["stated_again"], &record["said_at_ms"]),
-            (&repeat, &json!(morning.ten + five)),
+            (repeat_of(&record), &record["said_at_ms"]),
+            (Some(repeat), &json!(morning.ten + five)),
             "{record}"
         );
         extract_on(daemon, opencode, no_links).await;
@@ -601,7 +601,8 @@ async fn a_rule_stated_again_outlives_a_sentence_that_waited_meanwhile() {
             extract_on(daemon, PI_SESSION, repeats_the_rule).await;
             let (rule, record) = record_of(daemon, CORRECTION).await;
             assert_eq!(
-                record["stated_again"], stated_again,
+                repeat_of(&record).as_ref(),
+                Some(&stated_again),
                 "{case}, {id}: {record}"
             );
             rules.push(rule);
@@ -840,11 +841,7 @@ async fn a_repeat_is_recorded_beside_a_message_typed_between_it_and_its_rule() {
             }
             stated_again
         });
-        assert_eq!(
-            record.get("stated_again"),
-            expected.as_ref(),
-            "{case}: {record}"
-        );
+        assert_eq!(repeat_of(&record), expected, "{case}: {record}");
         morning.end(0).await;
     }
 }
@@ -904,11 +901,12 @@ async fn lines_with<'a>(morning: &Morning, words: &[&'a str]) -> Vec<(Option<i64
 /// The model names no rule that the user's correction changes, so both stand. The next session's block has the one that
 /// was typed later below the other, with the time of each, also where the earlier one is read last. The user then states
 /// the earlier rule again, word for word and with nothing that waits: it is the newer word, and its line stands below with
-/// the time of the repeat. A further repeat, and a repeat of a rule that shares no word with one typed behind it, leave
-/// each row as it is.
+/// the time of the repeat, whether the model names the stored rule for it or none. A further repeat, and a repeat of a
+/// rule that shares no word with one typed behind it, leave each row as it is.
 ///
 /// It rejects a daemon that orders the lines by their ids or by the order of their recording, one that gives the time of
-/// the recording, one that records such a repeat nowhere, and one that writes a rule anew at each repeat.
+/// the recording, one that records such a repeat nowhere or only where the model names the rule, and one that writes a rule
+/// anew at each repeat.
 #[tokio::test]
 async fn of_two_rules_that_stand_the_one_typed_later_stands_below() {
     if ran_in_a_child("typed_time::of_two_rules_that_stand_the_one_typed_later_stands_below") {
@@ -919,7 +917,7 @@ async fn of_two_rules_that_stand_the_one_typed_later_stands_below() {
         json!({"content": text, "quote": text, "duplicate_of": offered_id(offered, text)})
     }
     let minutes = |minutes: i64| Some(minutes * MINUTE_MS);
-    for is_read_last in [false, true] {
+    for (is_read_last, names_it) in [(false, true), (true, true), (true, false)] {
         let morning = Morning::start().await;
         let (daemon, opencode) = (&morning.daemon, morning.opencode);
         let first = (PI_SESSION, ("typed-1", FIRST), 2);
@@ -943,7 +941,8 @@ async fn of_two_rules_that_stand_the_one_typed_later_stands_below() {
         let mut rows = Vec::new();
         for (id, at) in [("typed-3", 10), ("typed-4", 15)] {
             morning.offer(PI_SESSION, (id, FIRST), minutes(at)).await;
-            extract_on(daemon, PI_SESSION, repeats::<true>).await;
+            let answer = if names_it { repeats::<true> } else { no_links };
+            extract_on(daemon, PI_SESSION, answer).await;
             rows.push(record_of(daemon, FIRST).await);
         }
         assert_eq!(rows[0], rows[1], "a further repeat leaves the row");
@@ -959,6 +958,58 @@ async fn of_two_rules_that_stand_the_one_typed_later_stands_below() {
         let stands = [(Some(0), OTHER), (Some(5), CORRECTION), (Some(10), FIRST)];
         assert_eq!(lines_with(&morning, &words).await, stands, "{is_read_last}");
         morning.end(0).await;
+    }
+}
+
+/// The daemon holds the typed time of a message that waits in memory alone. Where a restart comes ahead of the reading, the
+/// rule's record holds when the daemon took the message in, which puts it in its place: the earlier rule, typed and
+/// handed in first and read last, stands above the one that was typed behind its arrival, and its line gives that time.
+///
+/// It rejects a daemon whose record then holds no time, which puts the rule ahead of each one that has one whatever was
+/// typed first, and one that gives the time of the reading.
+#[tokio::test]
+async fn a_rule_whose_typed_time_a_restart_took_stands_by_its_arrival() {
+    if ran_in_a_child("typed_time::a_rule_whose_typed_time_a_restart_took_stands_by_its_arrival") {
+        return;
+    }
+    let minutes = |minutes: i64| Some(minutes * MINUTE_MS);
+    for is_first_late in [true, false] {
+        let morning = Morning::start().await;
+        let (daemon, opencode) = (&morning.daemon, morning.opencode);
+        // The clock stands at half past ten, and at ten to eleven for the second message.
+        let [late, soon] = match is_first_late {
+            true => [FIRST, CORRECTION],
+            false => [CORRECTION, FIRST],
+        };
+        if !is_first_late {
+            morning
+                .offer(opencode, ("typed-2", soon), minutes(25))
+                .await;
+            extract_on(daemon, opencode, no_links).await;
+        }
+        morning
+            .offer(PI_SESSION, ("typed-1", late), minutes(29))
+            .await;
+        kernel::test_clock::step(20 * MINUTE_MS);
+        if is_first_late {
+            morning
+                .offer(opencode, ("typed-2", soon), minutes(45))
+                .await;
+            extract_on(daemon, opencode, no_links).await;
+        }
+        let store = daemon.memory_store().unwrap();
+        store.restart_memory_capture_for_test();
+        extract_on(daemon, PI_SESSION, no_links).await;
+        let (_, record) = record_of(daemon, late).await;
+        assert_eq!(record.get("said_at_ms"), None, "{record}");
+        let arrived = record["arrived_at_ms"].as_i64().unwrap() - morning.ten;
+        assert!((30..33).contains(&(arrived / MINUTE_MS)), "{record}");
+        let lines = lines_with(&morning, &[FIRST, CORRECTION]).await;
+        let texts: Vec<_> = lines.iter().map(|(_, text)| *text).collect();
+        assert_eq!(texts, [FIRST, CORRECTION]);
+        let shown = lines.iter().find(|(_, text)| *text == late).unwrap();
+        assert!((30..33).contains(&shown.0.unwrap()), "{lines:?}");
+        morning.end(20 * MINUTE_MS).await;
     }
 }
 

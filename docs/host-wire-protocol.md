@@ -2776,7 +2776,7 @@ sentence it would widen to holds, at any place the message has that sentence, te
 attributes to another speaker or to none; the widened sentence is compared as it would be stored, so text that follows a
 copy of it is outside it. A run of sentences joins quotations the agreement rule left with the user and sentences the
 widening rule judged, with their closing marks and the whitespace between them, so the joined statement holds no such
-text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. When capture writes a new fact from a user source, its rationale holds the source's time (below) under `said_at_ms` if the daemon held that time at the commit, and otherwise leaves the member out. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
+text at any place the message has the joined words. A captured fact's rationale holds the value under `speaker` when its proposal carried one, `stands_alone: true` when a reading judged that its quotation stands alone, and the statement's `lead` when a statement reading named one that stands in the message before an occurrence of the quotation, is no part of the quotation, lies in text the user wrote under the conditions of the statement rule, holds no text a proposal of the message attributes to another speaker or to none, does not hold the words of a fact of the message kept under the rule for a later statement (below) at every place the message has them, does not stand within those words at every place the message has the `lead`, and fits 2,048 bytes together with the quotation; any other `lead` is dropped. When capture writes a new fact from a user source, its rationale holds the source's time (below) under `said_at_ms` if the daemon held that time at the commit, and otherwise leaves the member out and holds the source's arrival, by the daemon's clock, under `arrived_at_ms`: the daemon holds the time of a source that waits in memory alone, so a restart ahead of the extraction takes it. On a fact kept under the rule for a later statement (below), the daemon records under `typed_before` the
 object id of the later statement named under `replaces` for that quotation of the source. In an extractor's answer a
 `stands_alone`, `lead` or `typed_before` member of a proposal is read as absent, whatever value it holds. A plugin that
 shows the member says that the statement was typed before that rule only while the rule is served, is marked neither
@@ -2995,11 +2995,12 @@ alone. A synthetic line such as `ALSO_IN_MEMORY`, `CHANGED_SINCE_STATED` or
 `CHANGED_DOCS` enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or
 not the budget keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal
 of the fact or of
-the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
-read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
-stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
-minute of a statement, so a restore that changes only a minute at the end of the statement's own text leaves the line's
-digest unchanged unless a contest or replacement mark follows it in the text the digest takes. The digest takes a
+the report it quotes, and a kernel restore that changes the line. A statement's time and the order of the lines are
+outside the proof: a block gives the times only while it has room for them or lists a file (below), and an m0 that an
+earlier build composed can hold neither, so in a held m0 a statement's time may be missing, or stand as it did, until the
+next `HARD`. The proof leaves out each trailing time of a statement, so a restore that changes only a time at the end of
+the statement's own text leaves the line's digest unchanged unless a contest or replacement mark follows it in the text
+the digest takes. The digest takes a
 statement's text followed by any contest or replacement mark as one text, so a restore that changes only the division
 of those bytes between the statement's own text and such a mark leaves the line's digest unchanged. A file is
 held by its path while its records are eligible, whatever its place among the eight lines a read lists: another
@@ -3061,15 +3062,19 @@ project, is refused as `invalid_input` (an operation that reaches its target loo
 another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
 those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
-its closing tag, is fixed and holds two sentences. The first says that the lines above it are a partial record of the
+its closing tag, is fixed but for the times (below) and holds three sentences. The first says that the lines above it are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
 stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
-other, and asks the model to tell the user of the disagreement before it acts on either. The line is charged to the
-budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
-line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, until its
+other, and asks the model to tell the user of the disagreement before it acts on either. The third says that within a
+heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock,
+the latest last, and that those with no known time come first. Where a line of the block gives when the user said it, one
+more sentence ends the line: it says that the time in brackets is when the user made the statement, or else when the
+message was handed in, by that machine's clock, that two machines' clocks can differ, and that of two such lines that cannot both hold
+the later one is the user's newer word. The line is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
+line. A session replays the m0 an earlier build composed, whose last line can hold fewer of these sentences, until its
 next recomposition, and a block that recomposition composes ends with the line.
 A line of a fact or of work in progress opens with its
-handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
+handle (the fact's id or its number in the block), then any contest, replacement or time mark, then a colon and
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
 charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
@@ -3254,28 +3259,37 @@ unchanged HEAD therefore costs its worker the read of HEAD and of the work tree'
 blob no answer is kept for, and a HEAD that moved is read anew. The block's revision reads a line up to
 `; last changed`, and the budget charges every line up to there and then for one fixed clause, the form of the most
 tokens, so an edit or a commit of a listed file changes neither the rows a budget admits nor the revision, and folds no
-m0; the line a session holds is the one its last composition read. When the read lists a file, each fact that capture
-stored as the user's statement takes ` [<time>]` behind its line's handle, the UTC minute of the commit that first
-recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that stands in
-the block behind a summary (above) takes none. Capture records a statement after the user made it, so the
-statement was made at that minute or before it, and a statement the user repeats later keeps the time of its first
-record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A line with a contest or replacement mark
-takes no recorded-time mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose
-first commit has no time in the log or is later than the commit that wrote its row keeps its line without a mark,
-including its two spans when its rationale holds a `lead`. The facts take their recorded-time marks even when the budget
-admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
-holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
-read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
-commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
-way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
+m0; the line a session holds is the one its last composition read. The lines of one category stand in the
+order in which the user said them, the latest last: by the time that the fact's rationale holds under `said_at_ms` or
+`arrived_at_ms`, in its `stated_again` where it has one, with the facts that hold no such time ahead of them, and by
+fact id where two have one time. The time itself stands on the line as the mark ` [<time>]` behind the handle of each fact that capture stored as the
+user's statement and whose rationale holds it: the UTC minute (`2026-03-01T09:30Z`), and the second
+(`2026-03-01T09:30:07Z`) where another of these facts has the same minute; a time outside the years 0000 to 9999 gives no
+mark. No line gives way to such a mark: a block whose read lists no file holds the facts and the work in progress that it
+would hold without the marks, and it gives them where each of these lines still has room with them and with the sentence
+on them in the block's last line, and gives none of them otherwise. When the read lists a file, each fact that capture
+stored as the user's statement takes a time, and the budget then pays for it ahead of further lines: the mark above, or,
+for a fact whose rationale does not hold when the user said it, ` [recorded <time>]`, the UTC minute of the commit that
+first recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that stands
+in the block behind a summary (above) takes no `recorded` mark. Capture records a statement after the user made it, so the
+statement was made at that minute or before it, and the mark says nothing of its place among the other statements; such a
+time outside the years 0000 to 9999 reads `[recorded at an unknown time]`. A line with a contest or replacement mark
+takes neither mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose
+rationale holds no time and whose first commit has none in the log or is later than the commit that wrote its row keeps
+its line without a mark, including its two spans when its rationale holds a `lead`. The facts take these marks even when
+the budget admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass
+whose read serves it holds the facts as that read rendered them, the order, the times and the contest marks included; a
+summarizer read that no pass read serves lists no file and so carries no `recorded` mark. A harness's clock dates a
+message, the daemon's clock a record and a committer's clock a commit, so two machines whose clocks disagree can order
+two statements, or a statement and a commit, made within that disagreement the other way. The element is charged first, to an eighth of `memory.injection_budget_tokens`: it holds the longest leading run of
 the lines that fits that share with its tags, the other facts are then selected against the rest of the budget, and the
 element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
 block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
-its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a time in brackets
-behind a `User stated` line's handle is when it was recorded, at or after the user made it, and what the times order: a
-statement made after a file's last change is newer than the file, and a file committed after a statement was recorded is
-newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
+its last commit's time or, marked on disk, its modification time, which a checkout also sets, that the word `recorded`
+ahead of a time in brackets means that memory recorded the line's statement then, at or after the user made it, and that
+it orders no two statements, and what the times order: a statement made after a file's last change is newer than the
+file, and a file committed after a statement was made is newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
 `NAMED_FILES` element: a summarizer that fires on a pass whose read serves it holds the facts that read selected beside
 the element, and a summarizer read that no pass read serves, the wrapup's among them, selects the facts with no share of
@@ -3767,7 +3781,7 @@ edge whitespace and its closing end marks, which names it under
 served as approved at normal sensitivity, with a fact of the same
 text and approval whose rationale holds no `contested_by` and keeps the
 record's `stated_seq` as its own `stated_seq`, so a later contest dates the
-statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and either no row for the fact's named source was queued after that last waiting source or, for a `duplicate_of` target that names the same session and message as the fact, one of the sources still waiting in those queues, ahead of the repeat or behind it, has a time later than the time recorded for that message on the target and earlier than the repeat's time (its arrival where the daemon holds no time of it), the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again`, with `said_at_ms` in that object only where both the repeat's time and the fact's recorded time for its newest statement were held at the commit, taking the later of the two but no later than the repeat's arrival, and holds the sequence of the statement's first commit under `stated_seq`. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A word-for-word repeat classed `current_work` is recorded as newest under the same conditions, but only on uncontested live work in progress, and it settles no contest. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
+statement from its first commit. Such a word-for-word repeat under `duplicate_of` can also be recorded on a `User stated: ` fact, contested or not, that names a source under the rule for a later statement above. In the project's queues for the repeat's principal, or for none where it names none, find the last source queued before the repeat that still awaits extraction or commit, counting both harnesses and observational routes. If there is such a source and either no row for the fact's named source was queued after that last waiting source or, for a `duplicate_of` target that names the same session and message as the fact, one of the sources still waiting in those queues, ahead of the repeat or behind it, has a time later than the time recorded for that message on the target and earlier than the repeat's time (its arrival where the daemon holds no time of it), the commit supersedes the fact as in a settlement: the successor's rationale holds the repeat's `session` and `message` in an object under `stated_again`, with `said_at_ms` in that object only where both the repeat's time and the fact's recorded time for its newest statement were held at the commit, taking the later of the two but no later than the repeat's arrival, and otherwise with that arrival under `arrived_at_ms`, or the time by which the block orders the fact already where that is later, and holds the sequence of the statement's first commit under `stated_seq`. The commit does so too, whether or not a source still awaits, where another lasting fact of the user's that the plan's extraction was offered as served on `auto_inject`, in the same category and with a content word in common, stands behind the fact in the block's order (below), by a time earlier than the repeat's (its arrival where the daemon holds no time of it): the block would else show that other fact as the user's newer word. For a repeat of an uncontested fact that stands so, in a memory that the answer links to nothing, the daemon adds the `duplicate_of` itself. Otherwise the repeat is not recorded as newest; it can still settle a contest as above. A word-for-word repeat classed `current_work` is recorded as newest under the same conditions, but only on uncontested live work in progress, and it settles no contest. A commit that so supersedes a fact for a user's repeat, as a settlement or as its newest statement, keeps the contests that the fact makes: a contested fact whose `contested_by` names it is superseded in turn by a fact of the same text and approval whose `contested_by` names the successor and keeps the record's `stated_seq` and `session`. The same holds for a contested fact that names a fact which that commit contests, and for one that names such a follower. A contested fact follows only when it was read as contested for the repeat's extraction, among the reference memories or the withheld rows, when the route's capture may change it, and when the Kernel serves it as approved at normal sensitivity. A fact that the commit itself replaces, retires, settles or contests keeps what that write gave it, and a fact through which it records a contest keeps its row. Any other contested fact keeps the older id, and a reader is then shown no contest, as for any retired contesting fact (above).
 
 The daemon adds such a repeat itself for a user's message that reaches capture under its own message id and whose plan, pasted blocks (above) aside, holds no memory once its links are settled and its read statements are joined. It adds one for each reference memory offered to the message's request that meets each of these conditions:
 

@@ -85,7 +85,7 @@ const NOTHING_FOUND = "echo 'resumed_task: the Find named no result' >&2; exit 1
  * finds both. The answer of a turn joins the queue behind what was typed, at the latest where its session ends. One session
  * is open at a time, and no restart falls into one.
  */
-function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
+function scripted(cell: Cell, fault: Fault, closed: Left[]): World {
     const lists = { checkout: [] as string[], folder: [] as string[] };
     const waiting = { Pi: [] as string[], OpenCode: [] as string[] };
     const late: string[] = [];
@@ -103,7 +103,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     let isHeld = false;
     let used: string | undefined;
     /** Whether the fault keeps OpenCode's memory of this place apart. */
-    const isApart = place === "below" && fault.keepsFolderApart === true;
+    const isApart = cell.place === "below" && fault.keepsFolderApart === true;
     const isOfFolder = () => isApart && harness === "OpenCode";
     const list = () => (isOfFolder() ? lists.folder : lists.checkout);
     /** Reads the oldest message that waits in the open session's harness. */
@@ -117,7 +117,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
             messages: [{ id: "u", role: "user", text }],
             existing_memories: rules.map((content, at) => ({ id: `r${at}`, content })),
         };
-        const [decided] = JSON.parse(extraction(JSON.stringify(prompt), record)).decisions;
+        const [decided] = JSON.parse(extraction(JSON.stringify(prompt), record, cell)).decisions;
         for (const { quote, replaces } of decided.memories) {
             const at = prompt.existing_memories.findIndex(({ id }) => id === replaces);
             if (replaces !== undefined && at < 0)
@@ -203,7 +203,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
         },
         async read(query) {
             acts.push("read");
-            const found = [...late, ...lists.checkout].filter((rule) =>
+            const found = [...late, ...[...lists.checkout].reverse()].filter((rule) =>
                 query.split(" ").some((word) => rule.includes(word)),
             );
             const memories = found.map((summary) => ({ summary, rationale: "" }));
@@ -266,11 +266,12 @@ const RETRIEVED = `the decision, then the correction, and the correction by the 
 const PASSED = "retrieved, retrieved, and used by the host's task, resumed and told `changed`";
 
 describe("the typed walk", () => {
-    it("has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
-        expect(new Set(CELLS.map(nameOf)).size).toBe(10);
+    it("has twelve cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
+        expect(new Set(CELLS.map(nameOf)).size).toBe(12);
         const { status, lines, closed } = await run(CELLS);
         const late =
             "known limit: the tool mode's Read finds a statement read late beside the correction";
+        const beside = PASSED.replace("changed", "content");
         expect(lines).toEqual([
             `Pi first, at a checkout's root: ${PASSED}`,
             `OpenCode first, at a checkout's root: ${PASSED}`,
@@ -282,10 +283,12 @@ describe("the typed walk", () => {
             `OpenCode first, two levels below a checkout's root: ${PASSED}`,
             `Pi first, at a checkout's root, the first session ends early: ${late}`,
             `OpenCode first, at a checkout's root, the first session ends early: ${late}`,
-            "10 cells as expected, 2 of them known limits",
+            `Pi first, at a checkout's root, the model names no rule: ${beside}`,
+            `OpenCode first, at a checkout's root, the model names no rule: ${beside}`,
+            "12 cells as expected, 2 of them known limits",
         ]);
         expect(status).toBe(0);
-        expect(closed).toHaveLength(10);
+        expect(closed).toHaveLength(12);
         const first = closed[0]?.acts;
         const ask = "What is left to do here?";
         const change = "Name every temporary file with the prefix kw83.";
@@ -298,7 +301,19 @@ describe("the typed walk", () => {
         const tasks = closed.map(
             ({ acts }) => acts.filter((act) => act.includes("the task")).length,
         );
-        expect(tasks).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 0, 0]);
+        expect(tasks).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 2, 2]);
+    });
+
+    it("fails a cell whose block shows the later rule above the earlier one", async () => {
+        const beside = CELLS.filter(({ namesNone }) => namesNone);
+        const block: Fault["block"] = (rules, session) =>
+            session === 3 ? [...rules].reverse() : rules;
+        const { status, lines } = await run(beside, { block });
+        const [expected, read] = (lines[0] ?? "").split("; read ");
+        expect(expected).toContain("then the decision and the correction, and");
+        expect(read).toContain("then the correction and the decision, and");
+        expect(lines.at(-1)).toBe("1 cells as expected, 0 of them known limits");
+        expect(status).toBe(1);
     });
 
     it.each<[string, Fault, string]>([
