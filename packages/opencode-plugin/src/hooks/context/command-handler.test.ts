@@ -2261,7 +2261,7 @@ describe("createEidnaraCommandHandler", () => {
             const usage = await answer("show");
             expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");
             expect(usage).toContain(
-                ", or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
+                ", or /eidnara-memory-mark show <object_id>\n`list --all [<words>]`: every memory of the project, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
             );
             for (const wrong of [`show ${RULE} --yes`, `show ${RULE} ${RULE}`])
                 expect(await answer(wrong)).toBe(usage);
