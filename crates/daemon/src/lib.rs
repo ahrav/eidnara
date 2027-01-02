@@ -11503,12 +11503,22 @@ impl HandlerCore {
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
-        // A look that fails is answered by `start_transform_pass`. It can have missed that an answer is awaited, so no source and no fact is made of the window beside that.
+        // A look that fails can have missed that an answer is awaited, so no source and no fact is made of the window beside that.
         if let Ok(meta) = &pass_load {
             match TransientAnswers::in_window(&store, &parsed, meta) {
                 Ok(answers) => parsed.transient_answers = answers,
                 Err(error) => pass_load = Err(error),
             }
+        }
+        // Where a tool is listed it is answered by `start_transform_pass`. With no list it is answered here, but for a state that does not decode, which is the transform's to refuse: a session that begins anew behind it withholds nothing.
+        if parsed.transient_tools.is_empty()
+            && let Err(error) = &pass_load
+            && !matches!(error, MemoryStoreError::Serde(_))
+        {
+            return PreparedOutcome::Error {
+                code: "transform_failed".to_owned(),
+                message: error.to_string(),
+            };
         }
         let is_unread = pass_load.is_err();
         let permit = match self.acquire_unit_permit().await {
@@ -12017,7 +12027,8 @@ impl HandlerCore {
         // the ordinals the daemon derived for it. Before it, the named-file observation reads the
         // submitted window, which shows the turn in progress and which resolution cuts. Its
         // record is started once the pass's transform has succeeded.
-        let named_files = self.observe_named_files(&binding, &parsed);
+        let look = pass_load.as_ref().ok();
+        let named_files = look.and_then(|_| self.observe_named_files(&binding, &parsed));
         // The observation holds what the directory was read for, so the request, and every
         // snapshot and lease made of it, carries the directory no further.
         parsed.working_directory = None;
@@ -12028,10 +12039,10 @@ impl HandlerCore {
             }
             return Err(window_refusal(&parsed, error));
         }
-        // A state of an unknown shape is refused by its name above. Behind that no pass runs over a window whose transient answers could not be looked for, also where the row that hid them is gone by now. With no list a state that does not decode is the transform's to refuse: a session that begins anew behind it withholds nothing.
-        let is_the_transforms = parsed.transient_tools.is_empty()
-            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
-        if !is_the_transforms && let Err(error) = pass_load {
+        // A state of an unknown shape is refused by its name above. Behind that no pass runs on a route that lists a tool over a window whose transient answers could not be looked for, also where the row that hid them is gone by now.
+        if !parsed.transient_tools.is_empty()
+            && let Err(error) = pass_load
+        {
             let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
             return Err(self.reject_transform(&receipt, &parsed, error.into()));
         }

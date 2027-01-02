@@ -1887,6 +1887,35 @@ async fn a_pass_that_carries_memory_off_records_no_named_file() {
     }
 }
 
+/// A state that does not decode can hide that the agent's read belongs to a transient answer. So a pass that is handed through
+/// over one records no named file, and over a state that decodes it does. It rejects an observation that is made whatever the
+/// look for transient answers came to.
+#[tokio::test]
+async fn a_pass_over_a_state_that_does_not_decode_records_no_named_file() {
+    for (is_read, recorded) in [(true, 1), (false, 0)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        serve_pi(&handler, WRITER, "writer", &pi_turn(false))
+            .await
+            .unwrap();
+        if !is_read {
+            let foreign = "UPDATE cache_state SET meta=json_set(meta,'$.last_render_config',5), row_version=row_version+1";
+            let store = handler.store().unwrap();
+            let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
+            assert_eq!(changed.unwrap(), 1);
+        }
+        let malformed = json!({ "lineage_switched": true, "descent_edge_id": 0 });
+        let served = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), malformed).await;
+        assert_eq!(served.unwrap()["action"], "PASSTHROUGH");
+        settle(&handler).await;
+        assert_eq!(
+            stored_records(&handler, &project).len(),
+            recorded,
+            "{is_read}"
+        );
+    }
+}
+
 /// Stores a memory under `id` with the shape capture gives a statement of the user that
 /// session `session` made, or, with `captured` false, the same text as another writer's row.
 /// Returns the commit that recorded it.

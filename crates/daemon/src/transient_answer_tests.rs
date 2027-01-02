@@ -2388,6 +2388,23 @@ fn make_unread(store: &MemoryStore) {
     assert!(store.load_meta(SESSION).is_err());
 }
 
+/// Gives each stored row of the session's messages a shape of its own.
+fn make_rows_unread(store: &MemoryStore) {
+    let foreign = "UPDATE block_identities SET identities='[true]' WHERE session_id=?1";
+    let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, [SESSION]));
+    assert!(changed.unwrap() > 0);
+}
+
+/// `request` as a conversation sends it that goes on from [`SESSION`] under the key `session`.
+fn moved_to(session: &str, mut request: Value) -> Value {
+    request["session_id"] = json!(session);
+    request["lineage_switched"] = json!(true);
+    request["compaction_observed"] = json!(true);
+    request["prior_conversation_key"] = json!(SESSION);
+    (request["descent_edge_id"], request["new_epoch"]) = (json!(1), json!(1));
+    request
+}
+
 /// Neither a reset of the session's folds nor a conversation that goes on under a new key takes from the daemon which
 /// message is an answer, also where the earlier conversation's state cannot be read. A daemon that knows it by the rows of the
 /// folds alone keeps it once its result has left the window.
@@ -2416,10 +2433,7 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
             let mut moved = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
             moved.config = keeping(listed(&[VAULT]));
             handler.bind_route(test_route(7), moved);
-            later["session_id"] = json!("moved");
-            later["lineage_switched"] = json!(true);
-            later["prior_conversation_key"] = json!(SESSION);
-            (later["descent_edge_id"], later["new_epoch"]) = (json!(1), json!(1));
+            later = moved_to("moved", later);
         }
         if is_reset {
             let version = store.load(SESSION).unwrap().row_version;
@@ -2446,11 +2460,13 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
     }
 }
 
-/// The state that cannot be read alone told which message the answer comes behind, and the person has said something behind the
-/// result that a pass has shown. So the answer that no pass has shown is withheld wherever it stands: while the descent waits
-/// for a build that knows the state, where there is none, and where the harness folds. A daemon that takes the lost wait for
-/// one whose place has left the window lets go of it, since the window shows a message that it knows. With an empty list each
-/// of the three keeps the answer.
+/// The state that cannot be read alone told which message the answer comes behind. The result has left the window, and ahead of
+/// what the person said behind it stands an older message of the model's. So whatever the model said that no pass has stored is
+/// withheld, and the wait goes on behind a window that shows no answer yet: while the descent waits for a build that knows the
+/// state, where there is none, and where the harness folds, also where the rows of the messages cannot be read either. A daemon
+/// that takes the lost wait for one whose place has left the window, or the older message for the answer, keeps the answer. One
+/// that withholds all that the model said loses the older message, of which a pass has stored that it is durable. With an empty
+/// list the answer is kept.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_known_message() {
     let needles = needles("pi");
@@ -2459,13 +2475,15 @@ async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_kn
     let mut summary = row("pi", "s1", "ask");
     summary["message"]["content"] =
         json!("This session is being continued from a previous conversation.\n\nSummary:\nmade");
+    let older = row("pi", "a0", "say");
     for (is_native, first, is_pending) in [
         (false, &summary, true),
         (false, &row("pi", "s1", "ask"), false),
         (true, &summary, false),
     ] {
-        for tools in [&[VAULT][..], &[]] {
-            let case = format!("native: {is_native}, pending: {is_pending}, {tools:?}");
+        for (tools, has_rows) in [(&[VAULT][..], true), (&[VAULT], false), (&[], true)] {
+            let case =
+                format!("native: {is_native}, pending: {is_pending}, {tools:?}, rows: {has_rows}");
             let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
             let bind = |session: &str, tools: &[&str]| {
                 let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", session);
@@ -2476,36 +2494,67 @@ async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_kn
                 handler.bind_route(test_route(7), bound);
             };
             bind(SESSION, &[VAULT]);
-            let seen = [&rows[..3], std::slice::from_ref(&between)].concat();
+            let one = std::slice::from_ref;
+            let seen = [one(&older), &rows[..3], one(&between)].concat();
             pass(&handler, request("pi", &seen, 0, 1_000)).await;
             make_unread(&store);
+            if !has_rows {
+                make_rows_unread(&store);
+            }
             bind("moved", tools);
             let kept = [
-                &[first.clone(), between.clone()],
+                &[first.clone(), older.clone(), between.clone()],
                 &rows[3..5],
                 &[row("pi", "u2", "ask")],
             ]
             .concat();
-            let mut later = request("pi", &kept, 0, 1_000);
-            later["session_id"] = json!("moved");
-            later["lineage_switched"] = json!(true);
-            later["compaction_observed"] = json!(true);
-            later["prior_conversation_key"] = json!(SESSION);
-            (later["descent_edge_id"], later["new_epoch"]) = (json!(1), json!(1));
-            for _ in 0..2 {
-                let served = pass(&handler, later.clone()).await;
+            for shown in [&kept[..3], &kept, &kept] {
+                let served =
+                    pass(&handler, moved_to("moved", request("pi", shown, 0, 1_000))).await;
                 let action = &served["action"];
                 assert_eq!(action == "PASSTHROUGH", is_pending, "{case}: {action}");
             }
             let found = found_below(dir.path(), &needles);
             assert_eq!(found.is_empty(), !tools.is_empty(), "{case}: {found:#?}");
+            let stored = store.all_block_identities_for_test("moved");
+            let is_a_word =
+                |blocks: &Vec<BlockIdentity>| blocks[0].byte_fingerprint == TRANSIENT_DIGEST;
+            let older = stored.get("a0").map(is_a_word);
+            if !is_native && !is_pending {
+                assert_eq!(older, Some(!has_rows), "{case}");
+            }
         }
+    }
+}
+
+/// The rows of a conversation's messages told alone that a result was withheld under an earlier list. Where neither they nor the
+/// state can be read, the conversation that goes on from it withholds each result of its first window, whatever the list names
+/// by then. A daemon that takes lost rows for none keeps the result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_result_stays_withheld_behind_rows_that_cannot_be_read() {
+    let needles = [(RESULT.to_owned(), RESULT.as_bytes().to_vec())];
+    for (has_rows, is_listed_still) in [(true, false), (false, false), (false, true)] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+        let rows = &turn("pi")[..3];
+        pass(&handler, request("pi", rows, 0, 1_000)).await;
+        make_unread(&store);
+        if !has_rows {
+            make_rows_unread(&store);
+        }
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+        bound.config = keeping(listed(&[if is_listed_still { VAULT } else { "lathe" }]));
+        handler.bind_route(test_route(7), bound);
+        let kept = [&[row("pi", "s1", "ask")], rows].concat();
+        pass(&handler, moved_to("moved", request("pi", &kept, 0, 1_000))).await;
+        let found = found_below(dir.path(), &needles);
+        assert_eq!(found, BTreeSet::new(), "{has_rows}, {is_listed_still}");
     }
 }
 
 /// What the user typed waits for no pass, so an offer of that alone is queued whatever the session's state holds, with a list and
 /// with none. A daemon that asks the state first refuses a typed rule for as long as it serves the session. An assistant's
-/// message beside it still has the whole offer refused where no list stands, and waits for a pass where one does. The class
+/// message beside it still has the whole offer refused where no list stands, also one that is too old to be taken, and waits for a
+/// pass where one does. The class
 /// that a pass has shown goes ahead of the role that an offer states, so an answer under the user's role is passed over.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_offer_of_what_the_user_typed_asks_nothing_of_a_state_that_cannot_be_read() {
@@ -2535,6 +2584,17 @@ async fn an_offer_of_what_the_user_typed_asks_nothing_of_a_state_that_cannot_be_
         };
         assert_eq!(answer["state"], told, "{tools:?}: {answer}");
         assert_eq!(queued(&dir), taken, "{tools:?}");
+        let restored_ms = memory_off_tests::restore_anew(&handler, &project).await;
+        let (mut typed, mut old) = (typed("u5"), assistant("a5", "say"));
+        typed["created_at_ms"] = json!(restored_ms + 1);
+        old["created_at_ms"] = json!(restored_ms - 1);
+        let both =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed, old] });
+        let answer = tool_body(handler.handle_memory_capture(test_route(7), &both).await);
+        settled(&handler).await;
+        assert_eq!(answer["state"], told, "{tools:?}: {answer}");
+        let is_taken = queued(&dir).contains(&"u5".to_owned());
+        assert_eq!(is_taken, !tools.is_empty(), "{tools:?}");
     }
 }
 
@@ -2564,11 +2624,14 @@ async fn a_pass_whose_state_was_unread_stores_nothing_behind_its_deletion() {
         assert!(store.load(SESSION).unwrap().row_version.is_none());
         gate.add_permits(1);
     };
-    let answer = tokio::select! {
-        answer = &mut asked => answer,
-        () = deletes => asked.await,
+    let both = async {
+        tokio::select! {
+            answer = &mut asked => panic!("the pass did not wait for its unit: {answer:?}"),
+            () = deletes => asked.await,
+        }
     };
-    let (code, message) = error_frame(answer);
+    let answer = tokio::time::timeout(Duration::from_secs(60), both).await;
+    let (code, message) = error_frame(answer.expect("the deletion waits for no pass"));
     assert_eq!(code, "transform_failed", "{message}");
     settled(&handler).await;
     assert_eq!(found_below(dir.path(), &needles("pi")), BTreeSet::new());

@@ -350,6 +350,7 @@ impl TransientAnswers {
         let commands = ids(&|row| is_a_persons_command(row, &runs));
         let resumes_at = last.resumes_at(messages, known);
         let mut is_awaited = resumes_at == Some(0);
+        let is_anyones = last.waits_behind == Some(BEHIND_NOBODY_KNOWS_WHAT);
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
@@ -387,7 +388,8 @@ impl TransientAnswers {
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             let mut withheld = withheld_before(message, stored);
             withheld.retain(|index| !takes_each_copy || !marked(*index));
-            let mut is_withheld = is_the_models && is_awaited;
+            let is_unstored = |at: usize| is_anyones && is_the_models && stored.len() <= at;
+            let mut is_withheld = is_the_models && is_awaited || is_unstored(0);
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
             let (mut says, mut has_answered) = (false, false);
@@ -505,7 +507,7 @@ impl TransientAnswers {
                     let is_whole = !open.iter().any(|(_, answered_by)| *answered_by == step);
                     _ = is_whole && withheld.remove(&index);
                 }
-                if is_withheld {
+                if is_withheld || is_unstored(index) {
                     withheld.insert(index);
                 }
                 is_behind |= withheld.contains(&index);
@@ -566,7 +568,7 @@ impl TransientAnswers {
             bringing: Arc::new(bringing),
             summaries: Arc::new(summaries),
             not_ended: Arc::new(not_ended),
-            waits_behind: newest.filter(|_| is_awaited),
+            waits_behind: newest.filter(|_| is_awaited || is_anyones),
             unread,
         }
     }
@@ -621,11 +623,12 @@ impl TransientAnswers {
                 .rev()
                 .map(|(earlier, ..)| earlier);
             for earlier in hops.take(5).chain([&request.prior_conversation_key]) {
-                for (mid, stored) in store.load_block_identities(earlier, &mids)? {
+                let stored = store.load_block_identities(earlier, &mids);
+                for (mid, stored) in stored.unwrap_or_else(|_| words_for(&request.messages)) {
                     known.entry(mid).or_insert(stored);
                 }
                 if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
-                    // One whose state cannot be read counts as one that waits, as a subagent's does below.
+                    // One whose state cannot be read counts as one that waits, as a subagent's does below, and nobody knows behind what.
                     let earlier = store.load_meta(earlier).unwrap_or_else(|_| ModuleMeta {
                         transient_behind: Some(BEHIND_NOBODY_KNOWS_WHAT.to_owned()),
                         ..ModuleMeta::default()
@@ -825,9 +828,6 @@ impl<'a> LastWindow<'a> {
         known: &BTreeMap<String, Vec<BlockIdentity>>,
     ) -> Option<usize> {
         let behind = self.waits_behind?;
-        if behind == BEHIND_NOBODY_KNOWS_WHAT {
-            return Some(0);
-        }
         let is_last = |message: &Arc<IngressMessage>| place_of(&message.mid) == behind;
         if let Some(at) = messages.iter().rposition(is_last) {
             return Some(at + 1);
@@ -868,8 +868,26 @@ pub(crate) fn place_of(mid: &str) -> String {
 /// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
 const SUFFIX_FOLLOWS: char = '+';
 
-/// The place of a wait that a state which cannot be read may hold. The answer can be the first of any window then, also where a pass has shown a message ahead of it.
+/// The place of a wait that a state which cannot be read may hold. Whatever the model said that no pass has stored can be the answer then, and so can what it says next.
 const BEHIND_NOBODY_KNOWS_WHAT: &str = "";
+
+/// What stands for the stored rows of `messages` where those cannot be read: the word for all that the model said and for each result.
+fn words_for(messages: &[Arc<IngressMessage>]) -> BTreeMap<String, Vec<BlockIdentity>> {
+    let of_message = |message: &Arc<IngressMessage>| {
+        let word = |block: &WireBlock| {
+            let is_one = message.ck.role == "assistant"
+                || matches!(block.kind(), BlockKind::ToolResult { .. });
+            BlockIdentity {
+                kind_tag: block.kind().tag().to_owned(),
+                byte_fingerprint: if is_one { TRANSIENT_DIGEST } else { "" }.to_owned(),
+                ..BlockIdentity::default()
+            }
+        };
+        let words = message.ck.content().iter().map(word);
+        (message.mid.clone(), words.collect())
+    };
+    messages.iter().map(of_message).collect()
+}
 
 /// What the session's state keeps of the wait that `answers` leave ([`ModuleMeta::transient_behind`]).
 pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> Option<String> {

@@ -632,11 +632,15 @@ fn unreadable_payloads_are_uncertain_rather_than_current() {
     // A payload the build cannot read leaves the object's declared paths and
     // checks unknown, so it must not reach the auto-injectable state.
     let corrupt = ApplicabilityCandidate {
+        payload: Some(b"{not json".to_vec()),
+        ..candidate("object-corrupt")
+    };
+    let mistyped = ApplicabilityCandidate {
         payload: Some(
             br#"{"schema":"eidnara.applicability.object.v1","affected_paths":"amber lantern"}"#
                 .to_vec(),
         ),
-        ..candidate("object-corrupt")
+        ..candidate("object-mistyped")
     };
     let future_schema = ApplicabilityCandidate {
         payload: Some(
@@ -649,7 +653,7 @@ fn unreadable_payloads_are_uncertain_rather_than_current() {
         &snapshot,
         &QueryContext::default(),
         &ScopeMatchContext::new(),
-        &[corrupt, future_schema],
+        &[corrupt, future_schema, mistyped],
         &EvalBudget::unbounded(),
     );
     assert_eq!(batch.objects[0].state, ApplicabilityState::Uncertain);
@@ -657,8 +661,9 @@ fn unreadable_payloads_are_uncertain_rather_than_current() {
     assert_eq!(batch.objects[1].state, ApplicabilityState::Uncertain);
     assert!(batch.objects[1].evidence.contains("schema"));
     // The evidence tells the kind of the error, and nothing that the payload holds.
-    assert!(batch.objects[0].evidence.contains("Data error at line 1"));
-    assert!(!batch.objects[0].evidence.contains("amber lantern"));
+    assert_eq!(batch.objects[2].state, ApplicabilityState::Uncertain);
+    assert!(batch.objects[2].evidence.contains("Data error at line 1"));
+    assert!(!batch.objects[2].evidence.contains("amber lantern"));
     assert!(!batch.objects[1].evidence.contains("object.v2"));
     assert!(
         batch

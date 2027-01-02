@@ -1,5 +1,5 @@
 use super::fold_authority_handler_tests::native_config;
-use super::transient_tests::listed;
+use super::transient_tests::{listed, listed_in_this_run};
 use super::*;
 use crate::transform::tests::comp;
 use crate::transient::TransientTools;
@@ -104,7 +104,7 @@ fn stored_rows(store: &MemoryStore) -> Vec<(String, Vec<String>)> {
 
 /// A handler whose store holds the session as `road` needs it, and the request that takes the road.
 fn on(road: &Road, foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
-    on_a_route_that_lists(listed(&[]), road, foreign)
+    on_a_route_that_lists(listed_in_this_run(), road, foreign)
 }
 
 /// A list that names a tool, and one that cannot be read, beside the empty one.
@@ -328,7 +328,7 @@ roads! {
 
 /// A session with no fold of its own whose request goes on from the conversation `prior`.
 fn descending(foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
-    descending_on_a_route_that_lists(listed(&[]), foreign)
+    descending_on_a_route_that_lists(listed_in_this_run(), foreign)
 }
 
 fn descending_on_a_route_that_lists(
@@ -400,7 +400,7 @@ const NO_ORDINAL: Damage = (
     r#""newest_live_ordinal":0"#,
 );
 
-fn damage(store: &MemoryStore, session: &str, (column, known, foreign): Damage) {
+fn damage(store: &MemoryStore, session: &str, (column, known, foreign): (&str, &str, &str)) {
     let changed = store
         .with_fenced_conn_for_test(|tx| {
             tx.execute(
@@ -745,14 +745,27 @@ async fn a_change_of_fold_authority_resets_a_known_shape_that_is_no_valid_set() 
     }
 }
 
-/// A newer build can write the rows of the session's messages in a shape of its own too. The look for transient answers reads
-/// them ahead of the pass, and a daemon that answers by that look tells the person of a failed pass.
+/// A newer build can write more in a shape of its own than the frozen set: the rows of the session's messages, which the look for
+/// transient answers reads ahead of the pass, and the cut that the window's resolution reads beside the set. A daemon that
+/// answers by either of them tells the person of a failed pass.
 #[tokio::test(flavor = "current_thread")]
-async fn an_unknown_shape_is_refused_by_its_name_beside_rows_of_messages_that_do_not_decode() {
-    for tools in lists() {
-        let (handler, store, _dir, body) =
-            on_a_route_that_lists(tools, &changing_authority(), true);
-        plant_identities(&store, r#"[{"kind_tag":{"of-a-newer-build":1}}]"#);
+async fn an_unknown_shape_is_refused_by_its_name_whatever_else_does_not_decode() {
+    let known = r#""initialized":true"#;
+    let another_cut = format!(r#"{known},"deferred_coverage_cut":{{"revert_epoch":"later"}}"#);
+    for (has_its_cut, tools) in [false, true]
+        .into_iter()
+        .flat_map(|cut| lists().map(|tools| (cut, tools)))
+    {
+        let road = Road {
+            body: json!({ "boundary": { "mid": "m1", "sequence": 1 } }),
+            ..changing_authority()
+        };
+        let (handler, store, _dir, body) = on_a_route_that_lists(tools, &road, true);
+        if has_its_cut {
+            damage(&store, "ses", ("meta", known, &another_cut));
+        } else {
+            plant_identities(&store, r#"[{"kind_tag":{"of-a-newer-build":1}}]"#);
+        }
         refuses(&handler, &store, body).await;
     }
 }
@@ -772,11 +785,11 @@ const STORED_WORDS: &str = "amber lantern folds seven quiet maps";
 #[tokio::test(flavor = "current_thread")]
 async fn no_answer_quotes_what_a_row_that_does_not_decode_holds() {
     let known = r#""newest_live_ordinal":3"#;
-    let of_meta: &str = format!(r#""newest_live_ordinal":"{STORED_WORDS}""#).leak();
-    let of_core: &str = format!(r#""durability_class":"{STORED_WORDS}""#).leak();
+    let of_meta = format!(r#""newest_live_ordinal":"{STORED_WORDS}""#);
+    let of_core = format!(r#""durability_class":"{STORED_WORDS}""#);
     for done in [
-        ("meta", known, of_meta),
-        ("core_state", r#""durability_class":"lineage""#, of_core),
+        ("meta", known, &*of_meta),
+        ("core_state", r#""durability_class":"lineage""#, &*of_core),
         ("identities", "", ""),
     ] {
         for tools in lists() {
@@ -826,22 +839,30 @@ async fn no_answer_quotes_what_a_row_that_does_not_decode_holds() {
     }
 }
 
-/// A pass that descends from nothing reads no stored state, so with an empty list it is handed through over a row that does not
-/// decode. A route that lists a tool refuses it: the window can hold an answer that the row alone told of. A row that the store
-/// cannot read at all refuses it on each route.
+/// A pass that descends from nothing does not read the whole row of its session, so with an empty list it is handed through over
+/// one that does not decode. A route that lists a tool refuses it: the window can hold an answer that the row alone told of. A
+/// row that the store cannot read at all refuses a pass on each route: with an empty list ahead of the window's own answer, as of
+/// a boundary that is gone, and where a tool is listed behind it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_pass_that_descends_from_nothing_goes_by_the_list_over_a_row_that_does_not_decode() {
     let of_a_subagent = merged(switched(), &json!({ "is_subagent": true }));
     let malformed = merged(switched(), &json!({ "descent_edge_id": 0 }));
-    for over in [of_a_subagent, malformed] {
+    let gone = json!({ "boundary": { "mid": "m1", "sequence": 99 } });
+    let (undecodable, unreadable) = (
+        "replace(meta, '\"cfg0\"', '7')",
+        "replace(meta, 'cfg0', CAST(x'ff' AS TEXT))",
+    );
+    let failed = "transform_failed";
+    for (over, change, with_no_list, with_a_list) in [
+        (&of_a_subagent, undecodable, "PASSTHROUGH", failed),
+        (&malformed, undecodable, "PASSTHROUGH", failed),
+        (&of_a_subagent, unreadable, failed, failed),
+        (&malformed, unreadable, failed, failed),
+        (&gone, undecodable, "BOUNDARY_UNKNOWN", "BOUNDARY_UNKNOWN"),
+        (&gone, unreadable, failed, "BOUNDARY_UNKNOWN"),
+    ] {
         for (at, tools) in lists().into_iter().enumerate() {
-            for (change, with_no_list) in [
-                ("replace(meta, '\"cfg0\"', '7')", "PASSTHROUGH"),
-                (
-                    "replace(meta, 'cfg0', CAST(x'ff' AS TEXT))",
-                    "transform_failed",
-                ),
-            ] {
+            {
                 let road = Road {
                     body: over.clone(),
                     ..Road::default()
@@ -858,11 +879,7 @@ async fn a_pass_that_descends_from_nothing_goes_by_the_list_over_a_row_that_does
                     }
                     refused => error_frame(refused).0,
                 };
-                let expected = if at == 0 {
-                    with_no_list
-                } else {
-                    "transform_failed"
-                };
+                let expected = if at == 0 { with_no_list } else { with_a_list };
                 assert_eq!(told, expected, "{over}, list {at}, {change}");
             }
         }

@@ -3376,7 +3376,14 @@ fn resolve_coverage(
             }
         })
         .collect();
-    let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window)?;
+    let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window);
+    // A newer build can have changed another member too, so that the snapshot fails on that one.
+    let snapshot = snapshot.map_err(|error| match store.frozen_set_outline(&req.session_id) {
+        Ok(Some(outline)) if outlined_shape(&outline) == PersistedShape::Unknown => {
+            TransformError::SessionStateUnsupported
+        }
+        _ => error.into(),
+    })?;
     // Every pass resolves its window ahead of its first write to the session's stored state, and
     // each attempt does so again, so a set of an unknown shape is refused here on every road.
     if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {

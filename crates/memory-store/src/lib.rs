@@ -5965,8 +5965,7 @@ fn load_covered_system_messages(
     .query_map(params![session_id], |row| {
         let ordinal = row.get::<_, i64>(0)?;
         Ok(CoveredSystemMessage {
-            ordinal: u64::try_from(ordinal)
-                .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, ordinal))?,
+            ordinal: u64::try_from(ordinal).map_err(|_| negative_number(0))?,
             content: row.get(1)?,
         })
     })?
@@ -7599,6 +7598,12 @@ impl Undecodable {
 
 fn decode_stored<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, Undecodable> {
     serde_json::from_str(json).map_err(Undecodable::of::<T>)
+}
+
+/// A stored number below zero where none can be. SQLite's wrapper has an error of its own for it, which names the number.
+fn negative_number(column: usize) -> rusqlite::Error {
+    let kind = rusqlite::types::Type::Integer;
+    rusqlite::Error::FromSqlConversionFailure(column, kind, "a stored number is negative".into())
 }
 
 impl From<context_core::redaction::RedactionError> for MemoryStoreError {
@@ -10560,6 +10565,24 @@ impl MemoryStore {
             .expect("covered system messages read")
     }
 
+    /// The outline of the session's stored frozen set, by itself: a row can show it whose other members do not decode.
+    pub fn frozen_set_outline(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<FrozenSetOutline>, MemoryStoreError> {
+        let outline = concat!(
+            "SELECT ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        );
+        Ok(self.inner.with_conn(|conn| {
+            let outline = conn.query_row(outline, params![session_id], |row| {
+                frozen_set_outline_from_row(row, 0)
+            });
+            outline.optional()
+        })?)
+    }
+
     /// Returns default metadata for an absent row; invalid `meta` JSON returns
     /// [`MemoryStoreError::Serde`]. `core_state` is neither read nor validated, so a row
     /// whose core is corrupt still answers here where [`Self::load`] fails.
@@ -10668,9 +10691,12 @@ impl MemoryStore {
             |field| match field {
                 None => Ok(HistorySummarizerPhase::default()),
                 Some((kind, rusqlite::types::Value::Text(state))) if kind == "text" => {
-                    serde_json::from_value(serde_json::Value::String(state))
-                        .map_err(Undecodable::of::<HistorySummarizerPhase>)
-                        .map_err(|e| MemoryStoreError::Serde(e.to_string()))
+                    serde_json::from_value(serde_json::Value::String(state)).map_err(|_| {
+                        MemoryStoreError::Serde(
+                            "history_summarizer.state is no phase that this build knows"
+                                .to_string(),
+                        )
+                    })
                 }
                 Some((kind, _)) => Err(MemoryStoreError::Serde(format!(
                     "history_summarizer.state is a JSON {kind}, expected a string"
@@ -20344,8 +20370,7 @@ fn coverage_scalars_tx(
         ))?
         .query_row(params![session_id], |row| {
             let unsigned = |column: usize, value: i64| {
-                u64::try_from(value)
-                    .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(column, value))
+                u64::try_from(value).map_err(|_| negative_number(column))
             };
             Ok((
                 unsigned(0, row.get(0)?)?,
@@ -31403,9 +31428,6 @@ mod tests {
             "settle": store.settle_memory_reviewer_reservation("ses", &reservation, "git:proj", 1);
             "publish": publish();
         };
-        let of_phase: Vec<Reader<'_>> = readers! {
-            "phase": store.load_history_summarizer_phase("ses");
-        };
         let of_cut: Vec<Reader<'_>> = readers! {
             "coverage": store.coverage_snapshot("ses", None, &[]);
         };
@@ -31429,10 +31451,6 @@ mod tests {
             (
                 in_meta("newest_live_ordinal", &words),
                 [&of_either, &of_meta],
-            ),
-            (
-                in_meta("history_summarizer.state", &words),
-                [&of_phase, &[]],
             ),
             (in_meta("deferred_coverage_cut", &cut), [&of_cut, &[]]),
             (in_identities, [&of_identities, &[]]),
@@ -31462,6 +31480,45 @@ mod tests {
                     )
                 })
                 .unwrap();
+        }
+    }
+
+    /// A phase that this build does not know and a number below zero are told without the word or the number.
+    #[test]
+    fn no_error_names_a_stored_phase_or_a_negative_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        let change = |sql: &str| {
+            let changed = store.with_fenced_conn_for_test(|tx| tx.execute(sql, []));
+            assert_eq!(changed.unwrap(), 1);
+        };
+        change(
+            "UPDATE cache_state SET meta = json_set(meta, '$.history_summarizer.state', 'amber')",
+        );
+        let phase = store.load_history_summarizer_phase("ses").unwrap_err();
+        change("UPDATE cache_state SET meta = json_set(meta, '$.revert_epoch', -4217)");
+        let epoch = store.coverage_snapshot("ses", None, &[]).unwrap_err();
+        change(
+            "INSERT INTO covered_system_messages (session_id, ordinal, content) VALUES ('bare', -4217, '')",
+        );
+        let ordinal = store.load_transform_snapshot("bare", &[], &[]).unwrap_err();
+        for (error, told) in [
+            (
+                phase,
+                "history_summarizer.state is no phase that this build knows",
+            ),
+            (epoch, "a stored number is negative"),
+            (ordinal, "a stored number is negative"),
+        ] {
+            let error = format!("{error} {error:?}");
+            assert!(error.contains(told), "{error}");
+            assert!(
+                !error.contains("amber") && !error.contains("4217"),
+                "{error}"
+            );
         }
     }
 

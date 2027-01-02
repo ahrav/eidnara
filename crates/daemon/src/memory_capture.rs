@@ -2942,6 +2942,8 @@ impl HandlerCore {
             && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
+        // What the user typed waits for no pass, so an offer of that alone asks nothing of the session's state. It is sorted as in a session that has withheld something.
+        let is_typed = (messages.iter()).all(|message| message.role == CaptureRole::User);
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
         // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
@@ -2999,9 +3001,6 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
-            // What the user typed waits for no pass, so an offer of that alone asks nothing of the session's state. It is sorted as in a session that has withheld something.
-            let is_typed =
-                (offered.iter()).all(|offered| offered.message.role == CaptureRole::User);
             let withholds = !tools.is_empty()
                 || is_anothers
                 || is_typed

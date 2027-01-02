@@ -25,14 +25,11 @@ pub(super) fn listed(names: &[&str]) -> TransientTools {
 }
 
 /// What a session's state is answered with goes by no list: the suites of the refusal by name, of a contract host and of three
-/// methods of a session hold once more, in a process in which each of their routes lists a tool. It rejects a look for transient
-/// answers that answers ahead of the refusal. The one test that is left out offers an assistant's words, which wait for a pass
+/// methods of a session hold once more, in a process in which a route lists a tool wherever its test names no list. It rejects a
+/// look for transient answers that answers ahead of the refusal. The one test that is left out offers an assistant's words, which wait for a pass
 /// where a tool is listed, and a contract host sends none.
 #[test]
 fn the_suites_of_a_sessions_state_hold_where_each_route_lists_a_tool() {
-    if std::env::var_os(LISTED_RUN).is_some() {
-        return;
-    }
     let suites = [
         "tests::unknown_shape_tests::",
         "tests::contract_host_capture_tests::",
