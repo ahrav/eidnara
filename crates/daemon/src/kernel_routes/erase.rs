@@ -345,7 +345,10 @@ pub(super) fn settle(
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
     let is_cut = waiting.pay_cuts(store, Some(&first_id), until);
-    let is_unsearched = is_cut && waiting.was_never_cut(store, &root, &first_id, commit_seq);
+    // `None` where the cut is not made, and where that cannot be told.
+    let is_unsearched = is_cut
+        .then(|| waiting.was_never_cut(store, &root, &first_id, commit_seq))
+        .flatten();
     let emptied = |within| {
         let deadline = until.0.min(Instant::now() + within);
         let memory = waiting.store.as_ref();
@@ -353,11 +356,11 @@ pub(super) fn settle(
     };
     let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
     let cause = match cause {
-        None | Some("write_ahead_log") if !is_cut => Some("session_history"),
+        None | Some("write_ahead_log") if is_unsearched.is_none() => Some("session_history"),
         cause => cause,
     };
     let mut erase = erase_member(cause, &record.joined);
-    if is_unsearched {
+    if is_unsearched == Some(true) {
         erase["session_history"] = json!("not_searched");
     }
     Ok(erase)
@@ -530,36 +533,32 @@ impl WaitingMessages {
         let Some(memory) = &self.store else {
             return true;
         };
-        let owed = memory.owed_cuts(until.0).map_err(Into::into);
-        let paid = owed.map(|owed| {
-            let owed = owed
-                .iter()
-                .filter(|owed| record.is_none_or(|record| record == owed.record));
-            owed.map(|owed| self.pay_cut(memory, kernel, owed, until))
-                .collect()
-        });
-        let paid: Vec<Result<bool, Box<dyn std::error::Error>>> =
-            paid.unwrap_or_else(|error| vec![Err(error)]);
-        let is_paid = |paid: Result<bool, _>| {
-            paid.unwrap_or_else(|error| {
-                reportln!("daemon: an erase still owes the stored sessions its cut: {error}");
-                false
-            })
+        let unpaid = |error: Box<dyn std::error::Error>| {
+            reportln!("daemon: an erase still owes the stored sessions its cut: {error}");
+            false
         };
-        paid.into_iter()
-            .map(is_paid)
-            .fold(true, |all, one| all & one)
+        let owed = match memory.owed_cuts(until.0) {
+            Ok(owed) => owed,
+            Err(error) => return unpaid(error.into()),
+        };
+        let mut are_paid = true;
+        for owed in &owed {
+            if record.is_none_or(|record| record == owed.record) {
+                let is_paid = self.pay_cut(memory, kernel, owed, until);
+                are_paid &= is_paid.unwrap_or_else(unpaid);
+            }
+        }
+        are_paid
     }
 
     /// Takes back what was stored ahead of a commit that failed, where the memory's text stands.
     pub(super) fn take_back(&self, kernel: &KernelStore, owed: &OwedCut) {
-        let Some(memory) = self
-            .store
-            .as_ref()
-            .filter(|_| is_erased(kernel, &owed.record) == Ok(false))
-        else {
+        let Some(memory) = &self.store else {
             return;
         };
+        if is_erased(kernel, &owed.record) != Ok(false) {
+            return;
+        }
         let deadline = Instant::now() + LOG_TRY;
         if memory.settle_cut(owed, false, deadline).is_ok() {
             let _ = memory.truncate_log(Some(deadline));
@@ -567,19 +566,19 @@ impl WaitingMessages {
     }
 
     /// Whether a session of `root` can still keep a text of `record`, which an erase of an earlier release overwrote by the
-    /// commit `commit_seq`.
+    /// commit `commit_seq`. `None` where that cannot be read.
     fn was_never_cut(
         &self,
         kernel: &KernelStore,
         root: &str,
         record: &str,
         commit_seq: i64,
-    ) -> bool {
-        self.store.as_ref().is_some_and(|memory| {
+    ) -> Option<bool> {
+        self.store.as_ref().map_or(Some(false), |memory| {
             let erased_at = kernel.commit_recorded_at(commit_seq).ok().flatten();
             let erased_at = erased_at.unwrap_or(i64::MAX);
             let read = memory.was_never_cut(root, record, erased_at, Instant::now() + READ_WAIT);
-            read.unwrap_or(false)
+            read.ok()
         })
     }
 
@@ -1636,8 +1635,9 @@ mod tests {
     }
 
     /// Of an erase that an earlier release made nothing was owed and no session was searched. The repeat is `done` as it was
-    /// there, and says so while a session stands that began by then, and no more once that is deleted. Rejects an answer that
-    /// says nothing of the earlier session, one that says it for ever, and one that is `pending`.
+    /// there, and says so while a session stands that began by then, and no more once that is deleted. Where the sessions cannot
+    /// be read it is `pending`. Rejects an answer that says nothing of the earlier session, one that says it for ever, one that
+    /// is `pending` beside it, and a `done` over sessions that nobody could ask for.
     #[test]
     fn a_repeat_behind_an_earlier_releases_erase_says_that_no_session_was_searched() {
         let dir = tempfile::tempdir().unwrap();
@@ -1704,5 +1704,8 @@ mod tests {
         assert_eq!(asked(), unsearched);
         memory.delete_session("earlier", "/project").unwrap();
         assert_eq!(asked(), done);
+        let unreadable = "ALTER TABLE transform_session_roots RENAME TO gone";
+        memory.execute_tag_sql_for_test(unreadable).unwrap();
+        assert_eq!(asked()["cause"], "session_history");
     }
 }
