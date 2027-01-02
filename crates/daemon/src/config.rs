@@ -1788,7 +1788,12 @@ impl ConfigCache {
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if unread => {
-                    format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
+                    let cuts = if name == "user" {
+                        ", and Eidnara's own cuts are held back"
+                    } else {
+                        ""
+                    };
+                    format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends{cuts}")
                 }
                 _ if tier.warning.is_none() && !whole => {
                     format!("the last admitted document of the {name} tier stays in effect in place of {}", tier.shown)
@@ -8393,8 +8398,13 @@ mod memory_switch {
             }
             std::fs::write(dir.join(unread), "{").unwrap();
             let (_, warnings) = load();
+            let cuts = if user_tier {
+                ", and Eidnara's own cuts are held back"
+            } else {
+                ""
+            };
             let clauses = format!(
-                "; the last admitted document of the {name} tier stays in effect, and no whole version of {unread} is held, so a portable binding made under this configuration reaches no memory until it ends; no session newly takes Eidnara's folding"
+                "; the last admitted document of the {name} tier stays in effect, and no whole version of {unread} is held, so a portable binding made under this configuration reaches no memory until it ends{cuts}; no session newly takes Eidnara's folding"
             );
             let line = warnings.last().unwrap();
             assert!(line.ends_with(&clauses), "{line}");

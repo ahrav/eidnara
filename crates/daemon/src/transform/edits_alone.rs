@@ -505,8 +505,10 @@ fn a_stored_cutoff_clears_no_reasoning_for_the_first_time_behind_the_users_false
     }
 }
 
-/// OpenCode's marks of a step are structure that a pass with its own cuts empties for Anthropic. Rejects a build that
-/// empties them with the user's `compaction.own_cuts` at `false`, where each message is to go out as it came.
+/// OpenCode's marks of a step are structure that a pass with its own cuts empties for Anthropic, and so does a pass
+/// with the agent's drops alone, with the key and without it. Rejects a build that empties them in a summarized
+/// session with the user's `compaction.own_cuts` at `false`, where each message is to go out as it came, and one that
+/// empties them nowhere.
 #[test]
 fn with_the_users_false_the_marks_of_a_step_stay_as_they_came() {
     let mark = |kind: &str| {
@@ -530,9 +532,17 @@ fn with_the_users_false_the_marks_of_a_step_stay_as_they_came() {
         step("newest", 5),
         item("last", 6, "Thanks."),
     ];
-    for (limit_alone, emptied) in [(false, true), (true, false)] {
+    let rows = [
+        (false, false, true),
+        (false, true, false),
+        (true, true, true),
+    ];
+    for (alone, limit_alone, emptied) in rows {
         let dir = tempfile::tempdir().unwrap();
-        let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = limit_alone;
+        let set = |ctx: &mut ProducerContext<'_>| {
+            ctx.agent_drops_alone = alone;
+            ctx.cuts_at_the_limit_alone = limit_alone;
+        };
         let passes = served_at(
             &store(dir.path()),
             &messages,
@@ -541,7 +551,10 @@ fn with_the_users_false_the_marks_of_a_step_stay_as_they_came() {
         );
         for pass in &passes {
             let cut = changed(pass, &messages);
-            assert_eq!(!cut.is_empty(), emptied, "{limit_alone}: {cut:?}");
+            assert_eq!(!cut.is_empty(), emptied, "{alone} {limit_alone}: {cut:?}");
+            let served = serde_json::to_string(&whole(pass)).unwrap();
+            let marks = ["step-start", "step-finish"].map(|mark| served.contains(mark));
+            assert_eq!(marks, [!emptied; 2], "{alone} {limit_alone}");
         }
     }
 }

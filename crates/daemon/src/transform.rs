@@ -4931,7 +4931,7 @@ fn apply_once(
             }
             return Ok(pending_passthrough_result(PendingPassthroughArgs {
                 projection,
-                tag_numbers,
+                tag_numbers: native_age_numbers(tag_numbers, req, ctx),
                 mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
                 row_version: loaded.row_version.unwrap_or(0),
                 project_memory: loaded.meta.project_memory.clone(),
@@ -5036,7 +5036,7 @@ fn apply_once(
         );
         return Ok(pending_passthrough_result(PendingPassthroughArgs {
             projection,
-            tag_numbers,
+            tag_numbers: native_age_numbers(tag_numbers, req, ctx),
             mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
             row_version,
             project_memory: meta.project_memory.clone(),
@@ -5719,10 +5719,6 @@ fn apply_once(
         meta.last_upgrade_state = req.upgrade_state.clone();
         meta.last_render_config = effective_render_config.clone();
     }
-    // A pass that chose an eviction and could not apply it leaves the sample open for the next pass.
-    if evicts && !(reductions_pending_now && matches!(plan, PassPlan::Defer)) {
-        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
-    }
     let mut commit_expected = loaded.row_version;
     if clear_pending_rewrite_on_present {
         meta.pending_rewrite = None;
@@ -5844,6 +5840,10 @@ fn apply_once(
         plan,
         PassPlan::Hard | PassPlan::MigrateHard | PassPlan::Soft
     );
+    // A pass that chose an eviction and does not apply it, as one that defers, leaves the sample open for the next.
+    if evicts && (is_provider_prefix_mutation_pass || !reductions_pending_now) {
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
+    }
     let is_bust_pass = !req.is_subagent && is_provider_prefix_mutation_pass;
     let user_hint_started_at = Instant::now();
     let mut user_hint_pass = None;
@@ -5905,19 +5905,15 @@ fn apply_once(
     let is_cutting_pass = is_bust_pass && makes_own_cuts;
     let reasoning_clear_cutoff =
         reasoning_clear_cutoff_with_tags(req, serializer_profile, is_cutting_pass, &tag_numbers);
-    // The newest assistant message is exempt from the age rule, so the stored cutoff stays below its tag: once a pass
-    // makes no cuts of its own, the cutoff clears nothing for the first time.
-    let exempt_tag = latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
-        .and_then(|mid| tag_numbers.get(mid))
-        .filter(|tag| **tag > 0);
-    let below_exempt = |cutoff: u64| exempt_tag.map_or(cutoff, |tag| cutoff.min(tag - 1));
-    if let Some(cutoff) = reasoning_clear_cutoff.map(below_exempt) {
+    if let Some(cutoff) = reasoning_clear_cutoff {
+        // The newest assistant message is exempt from the age rule, so the stored cutoff stays below its tag: once a
+        // pass makes no cuts of its own, the cutoff clears nothing for the first time.
+        let exempt_tag = latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
+            .and_then(|mid| tag_numbers.get(mid))
+            .filter(|tag| **tag > 0);
+        let cutoff = exempt_tag.map_or(cutoff, |tag| cutoff.min(tag - 1));
         meta.reasoning_cleared_through_tag = meta.reasoning_cleared_through_tag.max(cutoff);
         meta.reasoning_cleared_through_ordinal = meta.reasoning_cleared_through_ordinal.max(cutoff);
-    } else if ctx.cuts_at_the_limit_alone {
-        meta.reasoning_cleared_through_tag = below_exempt(meta.reasoning_cleared_through_tag);
-        meta.reasoning_cleared_through_ordinal =
-            below_exempt(meta.reasoning_cleared_through_ordinal);
     }
     let unit_mint_started_at = Instant::now();
     let mut new_strip_units = new_frozen_strip_units(
@@ -6972,6 +6968,8 @@ fn apply_once(
             served.carried_message = None;
         }
     }
+    // With the user's `false` a summarized session keeps a step's marks; one with the agent's drops alone is as ever.
+    let strips_noise = !ctx.cuts_at_the_limit_alone || ctx.agent_drops_alone;
     let output_meta = served_meta.as_ref().unwrap_or(&meta);
     let mut built_output = build_output_with_tags(
         &core,
@@ -6986,7 +6984,7 @@ fn apply_once(
             .max(meta.reasoning_cleared_through_ordinal),
         transition_committed,
         true,
-        !ctx.cuts_at_the_limit_alone,
+        strips_noise,
     )?;
     let new_merged_reasoning_units = new_merged_reasoning_strip_units(
         &core,
@@ -7010,7 +7008,7 @@ fn apply_once(
                 .max(meta.reasoning_cleared_through_ordinal),
             transition_committed,
             true,
-            !ctx.cuts_at_the_limit_alone,
+            strips_noise,
         )?;
     }
     let (trailing_blank_decisions_updated, newest_keep_updated) = refresh_trailing_blank_decisions(
@@ -7035,7 +7033,7 @@ fn apply_once(
                 .max(meta.reasoning_cleared_through_ordinal),
             transition_committed,
             true,
-            !ctx.cuts_at_the_limit_alone,
+            strips_noise,
         )?;
     }
     if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
@@ -7251,7 +7249,7 @@ fn apply_once(
     record_token_cache_delta(&mut timings, token_cache_stats_at_start, &projection);
     timings.total = elapsed_ms(total_started_at);
     Ok(TransformWithProjection {
-        tag_numbers,
+        tag_numbers: native_age_numbers(tag_numbers, req, ctx),
         projection,
         scheduler_pass: scheduler_outcome.pass,
         pass_observation,
@@ -13050,6 +13048,22 @@ fn tag_number_by_message(tags: &[Arc<TagRow>]) -> BTreeMap<String, u64> {
             .or_insert(tag.tag_number as u64);
     }
     output
+}
+
+/// The numbers by which the native path ages a message: it takes a message's ordinal where the message shows no tag.
+/// With the user's `compaction.own_cuts` at `false` such a message is aged by nothing, so that a stored cutoff clears
+/// no reasoning of it.
+fn native_age_numbers(
+    mut tag_numbers: BTreeMap<String, u64>,
+    req: &TransformIngress<'_>,
+    ctx: &ProducerContext<'_>,
+) -> BTreeMap<String, u64> {
+    if ctx.cuts_at_the_limit_alone {
+        for message in req.projection.live_messages() {
+            tag_numbers.entry(message.mid.clone()).or_insert(u64::MAX);
+        }
+    }
+    tag_numbers
 }
 
 fn tag_age_cutoff(req: &TransformRequest, tag_numbers: &BTreeMap<String, u64>) -> Option<u64> {

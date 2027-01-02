@@ -110,7 +110,19 @@ impl Served {
     /// One request of `session` with the window, at `tokens` of 100,000 and under a render configuration of its own, so
     /// that the pass rewrites. Returns the array that the harness is to send.
     async fn pass(&self, session: &str, pass: u64, tokens: u64, is_subagent: bool) -> Vec<Value> {
-        let mut request = request_with_usage(window(self.profile), tokens, 100_000);
+        let window = window(self.profile);
+        self.send(session, pass, tokens, is_subagent, window).await
+    }
+
+    async fn send(
+        &self,
+        session: &str,
+        pass: u64,
+        tokens: u64,
+        is_subagent: bool,
+        window: Vec<IngressMessage>,
+    ) -> Vec<Value> {
+        let mut request = request_with_usage(window, tokens, 100_000);
         for (member, value) in [
             ("session_id", json!(session)),
             ("serializer_profile", json!(self.profile)),
@@ -272,7 +284,8 @@ async fn false_leaves_the_summaries_to_be_made_as_true_does() {
             config.compaction_own_cuts = own_cuts;
             let (handler, _store, _dir, project) =
                 handler_with_store(Arc::default(), config.clone());
-            // A host without a harness gets its window in `messages`, and a harness in `native_messages`.
+            // The serializer's profile decides where the window stands: `owned-llmrunner` gets it in `messages`,
+            // under the test's own harness name, and the two harnesses' profiles in `native_messages`.
             let mut bound = binding(project.to_str().unwrap(), "ses");
             let mut member = "messages";
             if let Some(harness) = harness {
@@ -297,4 +310,36 @@ async fn false_leaves_the_summaries_to_be_made_as_true_does() {
             assert_eq!((fired, held), (true, [true, false, true]), "{told}");
         }
     }
+}
+
+/// OpenCode's own array takes a message's ordinal for its age where the message shows no tag. Rejects a build in which
+/// a stored cutoff so clears the reasoning of a step of reasoning alone with `compaction.own_cuts` at `false`.
+#[tokio::test(flavor = "current_thread")]
+async fn false_keeps_a_stored_cutoff_from_a_step_that_shows_no_tag() {
+    let daemon = served("opencode-aisdk", false, false);
+    let mut messages = window(daemon.profile);
+    let mut alone = messages[1].clone();
+    alone.mid = "alone".to_string();
+    alone.ck.meta.harness_id = Some(alone.mid.clone());
+    let why = BlockKind::Reasoning {
+        text: "why alone".to_string(),
+        signature: None,
+    };
+    *alone.ck.content_mut() = vec![WireBlock::bare(why)];
+    messages.insert(3, alone);
+    (1..)
+        .zip(&mut messages)
+        .for_each(|(ordinal, message)| message.ordinal = ordinal);
+    daemon.send("ses", 0, 10_000, false, messages.clone()).await;
+    // A cutoff as an earlier pass with its own cuts stored it, past every tag and ordinal of the window.
+    let mut stored = daemon.store.load("ses").unwrap();
+    stored.meta.reasoning_cleared_through_tag = 50;
+    let (row, core, meta) = (stored.row_version, &stored.core, &stored.meta);
+    daemon.store.commit("ses", row, core, meta).unwrap();
+    let sent = daemon.send("ses", 1, 10_000, false, messages).await;
+    let sent = json!(sent).to_string();
+    assert!(
+        sent.contains("why alone") && !sent.contains("why first"),
+        "{sent}"
+    );
 }
