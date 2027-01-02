@@ -2363,11 +2363,11 @@ fn no_daemon_in_time(child: spawn::SpawnedChild) -> StartOutcome {
     }
 }
 
-/// The reason of a start whose daemon did not come to run. A child refused with `EACCES` or `EPERM` is read as one whose
-/// data root lies on a file system that lets no program run; the errno is that of whichever of the child's calls failed.
+/// The reason of a start whose daemon did not come to run. An `exec` refused with `EACCES` or `EPERM` is read as one of a
+/// data root on a file system that lets no program run. A call ahead of it has nothing to do with the data root.
 fn spawn_failure(error: &spawn::SpawnError) -> &'static str {
     match &error.child_error {
-        Some(child) if child.kind() == std::io::ErrorKind::PermissionDenied => {
+        Some(child) if error.at_exec && child.kind() == std::io::ErrorKind::PermissionDenied => {
             "unsupported_filesystem"
         }
         _ => "internal_error",
@@ -4794,27 +4794,29 @@ mod tests {
         );
     }
 
-    /// Rejects one of the two errnos read as a fault of Eidnara's own, and any other failure read as the file system's.
+    /// Rejects one of the two errnos read as a fault of Eidnara's own, any other failure read as the file system's, and a
+    /// refused call ahead of the `exec` read as a refused `exec`.
     #[test]
-    fn a_child_refused_for_permission_is_the_file_systems_fault_and_no_other_spawn_failure_is() {
-        let failed = |errno: Option<i32>| {
-            spawn_failure(&spawn::SpawnError {
+    fn an_exec_refused_for_permission_is_the_file_systems_fault_and_no_other_spawn_failure_is() {
+        let failed = |errno: Option<i32>, at_exec: bool| {
+            let reason = spawn_failure(&spawn::SpawnError {
                 message: "no daemon",
                 child_error: errno.map(std::io::Error::from_raw_os_error),
-            })
+                at_exec,
+            });
+            (reason, remediation_for(reason))
         };
+        let file_system = ("unsupported_filesystem", Some("set_data_directory"));
+        let other = ("internal_error", Some("report_bug"));
         for errno in [libc::EACCES, libc::EPERM] {
-            assert_eq!(failed(Some(errno)), "unsupported_filesystem");
-            assert_eq!(
-                remediation_for(failed(Some(errno))),
-                Some("set_data_directory")
-            );
+            assert_eq!(failed(Some(errno), true), file_system);
+            assert_eq!(failed(Some(errno), false), other);
         }
         for errno in [libc::ENOENT, libc::ENOEXEC, libc::ENOMEM, libc::EROFS] {
-            assert_eq!(failed(Some(errno)), "internal_error");
+            assert_eq!(failed(Some(errno), true), other);
         }
         // The launcher's own side of the spawn has no errno of a child.
-        assert_eq!(failed(None), "internal_error");
+        assert_eq!(failed(None, false), other);
     }
 
     #[test]
