@@ -787,13 +787,41 @@ impl Route {
         session: &str,
         principal: Option<&str>,
     ) -> Result<Self, Unreachable> {
+        Self::on_as(client, root, session, principal, HARNESS).await
+    }
+
+    /// A further route on this route's connection at its root, which names `harness` in the place of the gateway's own:
+    /// the operator's drop of what waits asks the queue of each harness that can have queued under a person's name.
+    pub(crate) async fn beside_as(
+        &self,
+        harness: &str,
+        principal: Option<&str>,
+    ) -> Result<Self, Unreachable> {
+        Self::on_as(
+            &self.client,
+            &self.project_root,
+            &self.session,
+            principal,
+            harness,
+        )
+        .await
+    }
+
+    /// [`Route::on`] with the harness that the route's identity names.
+    async fn on_as(
+        client: &Arc<Client>,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+        harness: &str,
+    ) -> Result<Self, Unreachable> {
         let target = RouteTarget {
             module_id: MODULE.to_owned(),
             kind: TargetKind::ToolProvider,
         };
         let route_identity = RouteIdentity {
             project_root: root.to_path_buf(),
-            harness: HARNESS.to_owned(),
+            harness: harness.to_owned(),
             session: session.to_owned(),
             principal: principal.map(str::to_owned),
             consumer_module_id: None,

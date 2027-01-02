@@ -317,16 +317,26 @@ async fn what_waits_under_the_name_of_one_who_left_is_dropped_for_him_alone() {
     super::harness::ended(hers.process);
 }
 
-/// The prototype's limit, held so that nobody takes it for more: the operator's drop reaches the queue of the parts that
-/// hosts handed in through the contract, and no message that a plugin's session queued under the same name at a project
-/// that it maps. Alice's message waits behind the drop, and her own route is still handed it.
+/// What bob types and no model reads, at the project that alice leaves.
+const BOBS: &str = "Keep my test notes in the red folder zqb01.";
+/// What somebody who names nobody types there.
+const NOBODYS: &str = "Keep the build notes in the grey folder zqn01.";
+
+/// The operator's drop at a project that a plugin's sessions work in takes what Pi queued under the name of the one
+/// who left, and that alone: bob's message and one that was typed under no name wait on, and each is still handed to a
+/// route of its own name. Rejects a drop that asks the queue of the gateway's own harness alone (alice's route would
+/// still be handed her message), and one that takes the queue of the project whatever the name.
 #[tokio::test]
-async fn the_operators_drop_leaves_what_a_plugins_session_queued_under_the_name() {
+async fn the_operators_drop_takes_what_a_plugins_session_queued_under_that_name_alone() {
     let site = Site::start().await;
     site.name_a_model();
     let project = site.project("ward-app");
     let alice = Session::open(&site, &project, PI, "alice-1", Some("alice")).await;
+    let bob = Session::open(&site, &project, PI, "bob-1", Some("bob")).await;
+    let nobody = Session::open(&site, &project, PI, "nobody-1", None).await;
     alice.taken(("typed-2", WAITS)).await;
+    bob.taken(("typed-3", BOBS)).await;
+    nobody.taken(("typed-4", NOBODYS)).await;
     let drop = portable_gateway::WaitingDrop {
         workspace: "ward-app".to_owned(),
         directory: Some(project.to_str().expect("a UTF-8 path").to_owned()),
@@ -334,14 +344,19 @@ async fn the_operators_drop_leaves_what_a_plugins_session_queued_under_the_name(
     };
     let dropped = drop.send(&site.config()).await.expect("a drop");
     eprintln!(
-        "h621 the operator's drop at a project whose plugin queued a message: {}",
+        "h621 the operator's drop at a project whose plugin queued a message under the name: {}",
         json!(dropped)
     );
     assert_eq!(
         json!(dropped),
-        json!({"waited": 0, "dropped": 0, "state": "done"})
+        json!({"waited": 1, "dropped": 1, "state": "done"})
     );
     let work = alice.next_work().await;
-    let offered = json!(alice.offered(&work));
-    assert_eq!(holding(&offered, "zqa02").len(), 1, "{offered}");
+    assert_ne!(work["state"], "work", "{work}");
+    assert_eq!(site.scan(WAITS, &[]), Vec::<String>::new());
+    for (session, word) in [(&bob, "zqb01"), (&nobody, "zqn01")] {
+        let work = session.next_work().await;
+        let offered = json!(session.offered(&work));
+        assert_eq!(holding(&offered, word).len(), 1, "{offered}");
+    }
 }
