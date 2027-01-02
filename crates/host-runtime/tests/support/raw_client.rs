@@ -295,6 +295,14 @@ impl RawClient {
         info: &Discovered,
         role: &str,
     ) -> Result<Self, String> {
+        Self::connect_setup_only_saying(info, serde_json::json!({"role": role})).await
+    }
+
+    /// The proof exchange behind a hello with the members of `said` beside its nonce.
+    pub async fn connect_setup_only_saying(
+        info: &Discovered,
+        mut said: serde_json::Value,
+    ) -> Result<Self, String> {
         // One absolute deadline spans connect and both authentication messages (protocol §11).
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
         let mut stream = tokio::time::timeout_at(deadline, UnixStream::connect(&info.setup_socket))
@@ -305,15 +313,10 @@ impl RawClient {
         let client_nonce: Vec<u8> = (0u8..32)
             .map(|i| i.wrapping_mul(7).wrapping_add(3))
             .collect();
-        tokio::time::timeout_at(
-            deadline,
-            write_auth(
-                &mut stream,
-                &serde_json::json!({"client_nonce": client_nonce, "role": role}),
-            ),
-        )
-        .await
-        .map_err(|_| "client nonce write timed out".to_owned())??;
+        said["client_nonce"] = serde_json::json!(client_nonce);
+        tokio::time::timeout_at(deadline, write_auth(&mut stream, &said))
+            .await
+            .map_err(|_| "client nonce write timed out".to_owned())??;
 
         let server_message = tokio::time::timeout_at(deadline, read_auth(&mut stream))
             .await

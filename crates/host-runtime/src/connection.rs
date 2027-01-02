@@ -22,7 +22,7 @@ use crate::dispatch::{
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
 use crate::panic_boundary::redact;
-use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
+use crate::ring_transport::{Places, PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
@@ -114,7 +114,8 @@ pub struct GenerationCore {
 /// peer-lifetime evidence while application frames use the ring.
 ///
 /// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity comes
-/// free within `place_wait`, the peer gets the message that says so in place of the descriptors.
+/// free within `place_wait`, or at once for an operator's command, the peer gets the message that says so in place of the
+/// descriptors.
 ///
 /// This task owns the setup socket and ring candidate together. Any setup
 /// failure or unexpected socket closure retires that exact ring generation.
@@ -142,19 +143,27 @@ pub async fn run_connection<H: HostHandler>(
     // Authenticated capacity is acquired before the generation is published. A connection that ends gives its permit
     // back behind its close, and the memory of its rings once its peer has let go of them, so the last place can be free
     // a moment later than its client knows. A start check dials and closes right ahead of the connection that stays.
-    // The process keeps places for its own clients, so that its runs and the terminals take none from each other.
-    let is_own = shared.limits.own_connections > 0 && peer.is_own();
-    let permits = if is_own {
-        &shared.own_permits
+    // The process keeps places for its own clients and for an operator's commands, so that its runs, those commands and the
+    // terminals take none from each other.
+    let places = if shared.limits.own_connections > 0 && peer.is_own() {
+        Places::Own
+    } else if shared.limits.command_connections > 0 && peer.is_command() {
+        Places::Commands
     } else {
-        &shared.connection_permits
+        Places::Clients
+    };
+    let (permits, permit_by) = match places {
+        Places::Own => (&shared.own_permits, place_deadline),
+        // It asks again by itself. A row of commands that waited here would hold every slot in which a client signs in.
+        Places::Commands => (&shared.command_permits, Instant::now()),
+        Places::Clients => (&shared.connection_permits, place_deadline),
     };
     let permit = match permits.clone().try_acquire_owned() {
         Ok(permit) => Some(permit),
         Err(_) => tokio::select! {
             // Every place comes free behind a stop, so nobody is told of a full daemon then.
             () = shared.shutdown.cancelled() => return,
-            waited = timeout_at(place_deadline, permits.clone().acquire_owned()) => {
+            waited = timeout_at(permit_by, permits.clone().acquire_owned()) => {
                 waited.ok().and_then(Result::ok)
             }
         },
@@ -177,7 +186,7 @@ pub async fn run_connection<H: HostHandler>(
         bound: shared.timing.stall_bound,
         budget_wait: shared
             .timing
-            .budget_wait(shared.limits.all_connections() - 1),
+            .budget_wait(shared.limits.lasting_connections() - 1),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         let room_by = place_deadline.into_std();
@@ -187,7 +196,7 @@ pub async fn run_connection<H: HostHandler>(
             frame_deadline,
             Some(held),
             room_by,
-            is_own,
+            places,
         )
     });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.

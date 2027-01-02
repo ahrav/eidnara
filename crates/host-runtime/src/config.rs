@@ -78,12 +78,16 @@ pub const UNSTAGED_PAYLOAD_MANIFEST_DIGEST: &str =
 pub struct HostLimits {
     /// The host closes excess unauthenticated sockets without reading client bytes.
     pub max_handshakes: usize,
-    /// Connections of all clients together, beside those of `own_connections`. The two cannot exceed
-    /// [`crate::ring_transport::affordable_connections`], and the default is what that leaves.
+    /// Connections of all clients together, beside those of `own_connections` and `command_connections`. The three cannot
+    /// exceed [`crate::ring_transport::affordable_connections`], and the default is what that leaves.
     pub max_connections: usize,
     /// Connections that clients in the process of the host have for themselves ([`crate::Client::connect_own`]). No other
     /// client gets one, and with one or more of them such a client takes none of `max_connections`.
     pub own_connections: usize,
+    /// Connections that an operator's commands on one workspace have for themselves
+    /// ([`crate::Client::connect_command`]). No other client gets one, and with one or more of them such a command takes
+    /// none of `max_connections`. The default is two, so that one command that takes long holds up no other workspace's.
+    pub command_connections: usize,
     /// `max_routes` limits live routes across all connections and cannot exceed the `u16` channel namespace.
     /// namespace).
     pub max_routes: usize,
@@ -107,11 +111,13 @@ impl Default for HostLimits {
     fn default() -> Self {
         let connections =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
-        let own_connections = 1;
+        let (own_connections, command_connections) = (1, 2);
+        let kept = own_connections + command_connections;
         Self {
             max_handshakes: 32,
-            max_connections: connections.saturating_sub(own_connections).max(1),
+            max_connections: connections.saturating_sub(kept).max(1),
             own_connections,
+            command_connections,
             max_routes: 1024,
             max_pending_requests: 1024,
             max_handler_tasks: 256,
@@ -128,8 +134,15 @@ impl Default for HostLimits {
 }
 
 impl HostLimits {
-    /// The connections that can stand at once, those of the host's own process among them.
+    /// The connections that can stand at once, those of the host's own process and of an operator's commands among them.
     pub fn all_connections(&self) -> usize {
+        self.lasting_connections()
+            .saturating_add(self.command_connections)
+    }
+
+    /// The connections by whose number a frame's wait for a shared budget grows ([`HostTiming::budget_wait`]): all but those of
+    /// an operator's commands, which lengthen it for nobody.
+    pub(crate) fn lasting_connections(&self) -> usize {
         self.max_connections.saturating_add(self.own_connections)
     }
 
@@ -168,7 +181,9 @@ impl HostLimits {
             return Err(ConfigError::LimitTooLarge {
                 name: "max_connections",
                 configured: self.max_connections,
-                maximum: affordable.saturating_sub(self.own_connections),
+                maximum: affordable
+                    .saturating_sub(self.own_connections)
+                    .saturating_sub(self.command_connections),
             });
         }
         if self.max_resident_bytes < MIN_RESIDENT_BYTES {
@@ -860,7 +875,7 @@ mod tests {
     #[test]
     fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
         let mut timing = HostTiming::default();
-        let others = HostLimits::default().all_connections() - 1;
+        let others = HostLimits::default().lasting_connections() - 1;
         let wait = timing.budget_wait(others);
         assert_eq!(wait, Duration::from_secs(62));
         assert!(

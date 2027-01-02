@@ -155,7 +155,9 @@
 //! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise, one
 //! that runs past the internal client's time limit for a connect among them, at whatever step of the connect; an
 //! attempt that started inside the window and is given a connection goes on to the route's open, also where it
-//! ends behind the window. [`SeedLine::seed`] connects once: a connect that fails before the publication it read
+//! ends behind the window. An operator's act, as [`MemoryOrder`] is, and [`SeedLine::seed`] take none of those
+//! connections: the daemon keeps places for such commands, and one that finds them taken waits up to a minute for its
+//! turn. [`SeedLine::seed`] makes one such connect: one that fails before the publication it read
 //! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
 //! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
 //!
@@ -308,6 +310,8 @@ pub struct GatewayConfig {
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
     data_root: Option<String>,
+    /// What an operator's command calls where it waits for a place at the daemon for longer than a moment.
+    told_of_a_wait: fn(),
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
     #[cfg(feature = "test-support")]
@@ -335,6 +339,7 @@ impl GatewayConfig {
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
             data_root: None,
+            told_of_a_wait: || (),
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
@@ -347,6 +352,15 @@ impl GatewayConfig {
     pub fn with_data_root(self, data_root: &Path) -> Self {
         let data_root = Some(data_root.to_string_lossy().into_owned());
         Self { data_root, ..self }
+    }
+
+    /// The same configuration with `tell`, which an operator's command calls once where it has waited two seconds for a
+    /// place at the daemon and waits on, for up to a minute in all.
+    pub fn with_told_of_a_wait(self, tell: fn()) -> Self {
+        Self {
+            told_of_a_wait: tell,
+            ..self
+        }
     }
 
     /// The same configuration running `hook` once a route stands and before the identity is derived again, so a

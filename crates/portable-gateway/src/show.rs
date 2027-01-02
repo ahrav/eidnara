@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::delete::{Archived, archived, not_opened, operator_bind};
 use crate::identity::{Identity, shared_scope};
-use crate::route::{self, Failure, Wire};
+use crate::route::{self, Failure};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig, word};
 use portable_contract::Refusal;
@@ -48,8 +48,8 @@ pub struct Shown {
 impl WorkspaceShow {
     /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
     /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
-    /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as
+    /// that of [`RecordErase::send`](crate::RecordErase::send).
     ///
     /// # Panics
     ///
@@ -57,9 +57,8 @@ impl WorkspaceShow {
     pub async fn send(&self, config: &GatewayConfig) -> Result<Shown, String> {
         let bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
         let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
-        let daemon = Wire::new(config.connection_file());
-        let (route, root) = (route::open(&daemon, config, &identity).await)
-            .map_err(|failed| not_opened(&failed))?;
+        let (route, root) =
+            (route::open_command(config, &identity).await).map_err(|failed| not_opened(&failed))?;
         let answer = route.request(&route.body("kernel.project.show")).await;
         route.close().await;
         let (memories, kept_for_one_person, archived) =

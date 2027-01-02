@@ -489,6 +489,13 @@ manifest says. The plugins and the `eidnara` command require Node.js 24.15 or ne
 The daemon serves sixteen terminals at once, and several sessions in one OpenCode count as one. A seventeenth runs
 without Eidnara and says so.
 
+In a build from this checkout's source an operator's `eidnara-host workspace` command takes none of these sixteen
+places: the daemon keeps two beside them for such commands. So a command on one workspace gets through while others hold
+all sixteen, and no number of commands takes a place from a terminal. Where other commands hold both, the command waits
+for its turn, and after two seconds says so where its standard error is a terminal. After a minute it is refused with
+`daemon_busy` and has written nothing; run it again then. A command that you stopped with Ctrl-Z keeps its place until
+it goes on or ends.
+
 In a container the daemon and its store are inside it, under `$XDG_DATA_HOME`, which is `~/.local/share` where it is not
 set. A container that is removed or built anew takes the memory with it, so keep that directory on a volume that the
 container's user owns. Eidnara tells projects apart by their path: two projects that are each mounted at `/work` have

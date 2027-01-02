@@ -27,6 +27,10 @@ pub const MAX_AUTH_MESSAGE_LEN: u32 = shm_transport::setup_auth::MAX_AUTH_MESSAG
 pub struct ClientHello {
     pub client_nonce: [u8; NONCE_LEN],
     pub role: String,
+    /// Whether an operator's command on one workspace connects. A claim as `role` is, which chooses among the places that
+    /// the host gives ([`crate::HostLimits::command_connections`]) and gives no right. A host of another build reads past it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub command: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,9 +90,15 @@ impl fmt::Debug for ClientAuth {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authenticated {
     client_nonce: [u8; NONCE_LEN],
+    command: bool,
 }
 
 impl Authenticated {
+    /// Whether the peer says that it is an operator's command ([`ClientHello::command`]).
+    pub(crate) fn is_command(&self) -> bool {
+        self.command
+    }
+
     /// Whether the peer is a client of this very process that dials as one ([`OwnHello`]).
     pub(crate) fn is_own(&self) -> bool {
         OwnHello::waiting().contains(&self.client_nonce)
@@ -118,6 +128,13 @@ impl Drop for OwnHello {
     fn drop(&mut self) {
         Self::waiting().remove(&self.0);
     }
+}
+
+/// What a client says of itself in its hello, by which the host chooses whose places it takes one of.
+pub(crate) enum Hello {
+    Client,
+    Own(OwnHello),
+    Command,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,6 +322,7 @@ where
 
     Ok(Authenticated {
         client_nonce: hello.client_nonce,
+        command: hello.command,
     })
 }
 
@@ -321,21 +339,21 @@ pub async fn authenticate_client<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    authenticate_client_as(stream, conn, deadline, None).await
+    authenticate_client_as(stream, conn, deadline, &Hello::Client).await
 }
 
-/// [`authenticate_client`], with the nonce of `own` in the hello where there is one.
+/// [`authenticate_client`], with what `hello` says of the client.
 pub(crate) async fn authenticate_client_as<S>(
     stream: &mut S,
     conn: &ConnectionInfo,
     deadline: Duration,
-    own: Option<&OwnHello>,
+    hello: &Hello,
 ) -> Result<ClientAuthenticated, AuthError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let deadline = Deadline::starting_now(deadline)?;
-    let result = authenticate_client_inner(stream, conn, deadline, own).await;
+    let result = authenticate_client_inner(stream, conn, deadline, hello).await;
     if result.is_err() {
         teardown_failed_handshake(stream, deadline).await;
     }
@@ -346,16 +364,16 @@ async fn authenticate_client_inner<S>(
     stream: &mut S,
     conn: &ConnectionInfo,
     deadline: Deadline,
-    own: Option<&OwnHello>,
+    hello: &Hello,
 ) -> Result<ClientAuthenticated, AuthError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     validate_key(&conn.key)?;
 
-    let client_nonce = match own {
-        Some(OwnHello(nonce)) => *nonce,
-        None => random_nonce()?,
+    let client_nonce = match hello {
+        Hello::Own(OwnHello(nonce)) => *nonce,
+        Hello::Client | Hello::Command => random_nonce()?,
     };
     write_message(
         stream,
@@ -363,6 +381,7 @@ where
         &ClientHello {
             client_nonce,
             role: DEFAULT_CLIENT_ROLE.to_owned(),
+            command: matches!(hello, Hello::Command),
         },
         deadline,
     )
@@ -807,6 +826,37 @@ mod tests {
         }
     }
 
+    /// What a client and an operator's command each send first, as the wire document gives it (Section 5.2): a client's
+    /// hello has no member that an earlier host did not know.
+    #[tokio::test]
+    async fn the_hello_of_a_command_has_one_member_more_than_a_clients() {
+        for (hello, more) in [(Hello::Client, None), (Hello::Command, Some(true))] {
+            let conn = ConnectionInfo {
+                setup_socket: "/tmp/eidnara-host.sock".to_owned(),
+                key: vec![0x5a; MIN_KEY_LEN],
+                daemon_id: [0x6b; DAEMON_ID_LEN],
+                pid: 1,
+                daemon_ver: TEST_DAEMON_VER.to_owned(),
+                wire_digest: None,
+            };
+            let (mut server, mut client) = duplex(4096);
+            let task = tokio::spawn(async move {
+                let deadline = Duration::from_secs(5);
+                authenticate_client_as(&mut client, &conn, deadline, &hello).await
+            });
+            let mut sent: serde_json::Value = read_auth_json(&mut server).await;
+            let nonce = sent["client_nonce"].take();
+            assert_eq!(nonce.as_array().map(Vec::len), Some(NONCE_LEN));
+            let mut expected = serde_json::json!({"client_nonce": null, "role": "client"});
+            if let Some(more) = more {
+                expected["command"] = more.into();
+            }
+            assert_eq!(sent, expected);
+            drop(server);
+            task.await.expect("join").expect_err("no server proof came");
+        }
+    }
+
     async fn write_auth_json<T>(stream: &mut DuplexStream, value: &T)
     where
         T: Serialize,
@@ -875,6 +925,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                command: false,
             },
         )
         .await;
@@ -920,6 +971,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                command: false,
             },
         )
         .await;
@@ -966,6 +1018,7 @@ mod tests {
             &ClientHello {
                 client_nonce,
                 role: TEST_ROLE.to_owned(),
+                command: false,
             },
         )
         .await;
@@ -1024,6 +1077,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                command: false,
             },
         )
         .await;
@@ -1073,6 +1127,7 @@ mod tests {
             &ClientHello {
                 client_nonce,
                 role: TEST_ROLE.to_owned(),
+                command: false,
             },
         )
         .await;

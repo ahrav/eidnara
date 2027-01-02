@@ -123,6 +123,8 @@ pub struct HostShared<H> {
     pub connection_permits: Arc<Semaphore>,
     /// For clients of this process alone.
     pub own_permits: Arc<Semaphore>,
+    /// For an operator's commands alone.
+    pub command_permits: Arc<Semaphore>,
     /// One question at a time to the handler about a missing runner, for the answer to a `route.open`.
     pub runner_questions: Arc<Semaphore>,
     /// What such a question last said, for a route whose own one is late.
@@ -909,6 +911,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
     let ring = crate::ring_transport::RingTransport::for_host(
         config.limits.max_connections,
         config.limits.own_connections,
+        config.limits.command_connections,
     )
     .map_err(|err| HostError::InitFailed(err.to_string()))?;
     let ring = Arc::new(ring);
@@ -952,6 +955,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         handshake_permits: Arc::new(Semaphore::new(config.limits.max_handshakes)),
         connection_permits: Arc::new(Semaphore::new(config.limits.max_connections)),
         own_permits: Arc::new(Semaphore::new(config.limits.own_connections)),
+        command_permits: Arc::new(Semaphore::new(config.limits.command_connections)),
         runner_questions: Arc::new(Semaphore::new(1)),
         runner_answers: Arc::default(),
         tracker: TaskTracker::new(),

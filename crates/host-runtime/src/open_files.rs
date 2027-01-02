@@ -20,7 +20,8 @@ impl OpenFiles {
     pub const PER_CONNECTION: u64 = 20;
 
     /// Room for everything else that the daemon opens: its stores and their readers, the walk that counts the stored
-    /// artifacts, the listener, its log, the pipes of the model runs, and both ends of the connection that those runs share.
+    /// artifacts, the listener, its log, the pipes of the model runs, both ends of the connection that those runs share, and
+    /// the connections of an operator's commands.
     pub const BESIDE_CONNECTIONS: u64 = 512;
 
     /// Reads the limit of this process.

@@ -84,10 +84,10 @@ pub fn per_connection_limits() -> ShmHostLimits {
 }
 
 /// The most transport bytes that can become resident, not the bytes that are: every admitted
-/// connection's whole layout and private ledgers. It has room for seventeen of them: sixteen clients, and the daemon's own
-/// runs together. A touched page is never returned to the kernel, so
+/// connection's whole layout and private ledgers. It has room for nineteen of them: sixteen clients, the daemon's own
+/// runs together, and two of an operator's commands. A touched page is never returned to the kernel, so
 /// what one holds depends on how many blocks of a class were in use at once and on their bodies.
-pub const MAX_RING_COMMITTED_BYTES: u64 = (3 << 30) + (64 << 20);
+pub const MAX_RING_COMMITTED_BYTES: u64 = (3 << 30) + (416 << 20);
 
 /// Connections whose complete checked transport charge fits under
 /// [`MAX_RING_COMMITTED_BYTES`]; never below one.
@@ -171,7 +171,9 @@ pub struct RingTransport {
     /// The room of the clients in the host's own process. It is apart, since a connection that has ended holds its room
     /// for as long as its peer holds the rings, and gives its permit back before that.
     own_admission: Arc<AdmissionController>,
-    /// Those of both together.
+    /// The room of an operator's commands, apart for the same reason.
+    command_admission: Arc<AdmissionController>,
+    /// Those of all together.
     limits: ShmHostLimits,
     activations: AtomicU64,
     peer_deaths: AtomicU64,
@@ -345,6 +347,16 @@ impl std::fmt::Display for RingUnavailable {
 
 impl std::error::Error for RingUnavailable {}
 
+/// Whose places a connection takes one of, and whose room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Places {
+    Clients,
+    /// Of the clients in the host's own process.
+    Own,
+    /// Of an operator's commands.
+    Commands,
+}
+
 /// Why a connection gets no rings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PrepareError {
@@ -381,13 +393,20 @@ impl From<RingUnavailable> for PrepareError {
 const ROOM_LOOK: Duration = Duration::from_millis(10);
 
 impl RingTransport {
-    /// The process-wide transport of a host with room for `connections` clients and for `own` more in its own process.
-    pub fn for_host(connections: usize, own: usize) -> Result<Self, ProcessLimitsError> {
+    /// The process-wide transport of a host with room for `connections` clients, for `own` more in its own process and for
+    /// `commands` of an operator.
+    pub fn for_host(
+        connections: usize,
+        own: usize,
+        commands: usize,
+    ) -> Result<Self, ProcessLimitsError> {
         let all = connections
             .checked_add(own)
+            .and_then(|all| all.checked_add(commands))
             .ok_or(ProcessLimitsError::ChargeOverflow)?;
         Ok(Self {
             own_admission: Arc::new(AdmissionController::new(process_limits(own)?)),
+            command_admission: Arc::new(AdmissionController::new(process_limits(commands)?)),
             limits: process_limits(all)?,
             ..Self::for_ring_profile(process_limits(connections)?)
         })
@@ -400,6 +419,7 @@ impl RingTransport {
         Self {
             profile,
             own_admission: Arc::clone(&admission),
+            command_admission: Arc::clone(&admission),
             admission,
             limits,
             activations: AtomicU64::new(0),
@@ -474,19 +494,19 @@ impl RingTransport {
         &self,
     ) -> Result<shm_transport::profile::AccountingSnapshot, shm_transport::profile::AdmissionError>
     {
-        let clients = self.admission.snapshot()?;
-        if Arc::ptr_eq(&self.admission, &self.own_admission) {
-            return Ok(clients);
-        }
-        let own = self.own_admission.snapshot()?;
+        let mut all = self.admission.snapshot()?;
         let sum = |one: ResourceCharges, other: ResourceCharges| {
             one.checked_add(other)
                 .ok_or(shm_transport::profile::AdmissionError::ChargeOverflow)
         };
-        Ok(shm_transport::profile::AccountingSnapshot {
-            active: sum(clients.active, own.active)?,
-            quarantined: sum(clients.quarantined, own.quarantined)?,
-        })
+        for kept in [&self.own_admission, &self.command_admission] {
+            if !Arc::ptr_eq(&self.admission, kept) {
+                let kept = kept.snapshot()?;
+                all.active = sum(all.active, kept.active)?;
+                all.quarantined = sum(all.quarantined, kept.quarantined)?;
+            }
+        }
+        Ok(all)
     }
 
     /// Bounded, aggregate-only state for authenticated doctor output.
@@ -617,7 +637,7 @@ impl RingTransport {
             frame_deadline,
             None,
             StdInstant::now(),
-            false,
+            Places::Clients,
         )
         .map_err(|_| RingUnavailable)
     }
@@ -625,8 +645,8 @@ impl RingTransport {
     /// Prepares one connection's rings and starts its endpoint. With `held` the writer runs under
     /// the rule that retires a holder of the shared egress budget; `None` leaves the frame
     /// deadline as the only bound on a writer whose peer does not read. Where the limits leave no room it waits for
-    /// that of a connection which ends, on the calling thread and until `room_by`. A client in the host's own process,
-    /// `is_own`, takes the room that is kept for those, and every other client takes none of it.
+    /// that of a connection which ends, on the calling thread and until `room_by`. The room is that of `places`: no client
+    /// takes that which is kept for another kind.
     pub(crate) fn prepare_held(
         &self,
         ingress: ByteBudget,
@@ -634,12 +654,12 @@ impl RingTransport {
         frame_deadline: Duration,
         held: Option<HeldEgress>,
         room_by: StdInstant,
-        is_own: bool,
+        places: Places,
     ) -> Result<PreparedRing, PrepareError> {
-        let limits = if is_own {
-            &self.own_admission
-        } else {
-            &self.admission
+        let limits = match places {
+            Places::Clients => &self.admission,
+            Places::Own => &self.own_admission,
+            Places::Commands => &self.command_admission,
         };
         let admission = loop {
             // Both are read ahead of the look: the look that refuses then starts at `room_by` or behind it, and an
@@ -2187,10 +2207,11 @@ mod tests {
         let one = per_connection_limits();
         assert_eq!(one.mapping_bytes, 2 * 95_825_920);
         assert_eq!(one.ledger_bytes, 2 * 187 * 44);
-        assert_eq!(MAX_RING_COMMITTED_BYTES, 3_288_334_336);
-        assert_eq!(affordable_connections(), 17);
+        assert_eq!(MAX_RING_COMMITTED_BYTES, 3_657_433_088);
+        assert_eq!(affordable_connections(), 19);
         let limits = crate::config::HostLimits::default();
-        assert_eq!((limits.max_connections, limits.own_connections), (16, 1));
+        let kept = (limits.own_connections, limits.command_connections);
+        assert_eq!((limits.max_connections, kept), (16, (1, 2)));
     }
 
     #[test]
@@ -2437,7 +2458,7 @@ mod tests {
                 frame_deadline,
                 Some(held),
                 StdInstant::now(),
-                false,
+                Places::Clients,
             )
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(
@@ -3017,7 +3038,7 @@ mod tests {
                 frame_deadline,
                 Some(held),
                 StdInstant::now(),
-                false,
+                Places::Clients,
             )
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
@@ -5124,7 +5145,14 @@ mod tests {
             let budget = ByteBudget::new(1 << 20);
             let room_by = StdInstant::now() + wait;
             tokio::task::spawn_blocking(move || {
-                transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+                transport.prepare_held(
+                    budget,
+                    8,
+                    Duration::from_secs(1),
+                    None,
+                    room_by,
+                    Places::Clients,
+                )
             })
         };
         let begun = StdInstant::now();
@@ -5152,7 +5180,14 @@ mod tests {
     ) -> (std::sync::mpsc::Receiver<bool>, rustix::thread::Pid, u64) {
         let prepare = move |room_by: StdInstant| {
             let budget = ByteBudget::new(1 << 20);
-            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+            transport.prepare_held(
+                budget,
+                8,
+                Duration::from_secs(1),
+                None,
+                room_by,
+                Places::Clients,
+            )
         };
         let (started, start) = std::sync::mpsc::channel();
         let (done, answer) = std::sync::mpsc::channel();
@@ -5228,7 +5263,14 @@ mod tests {
         let waiter = Arc::clone(&transport);
         let prepare = move |room_by: StdInstant| {
             let budget = ByteBudget::new(1 << 20);
-            waiter.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, false)
+            waiter.prepare_held(
+                budget,
+                8,
+                Duration::from_secs(1),
+                None,
+                room_by,
+                Places::Clients,
+            )
         };
         let _first = prepare(StdInstant::now()).expect("ring prepares");
         let (done, refused) = std::sync::mpsc::channel();
@@ -5247,19 +5289,19 @@ mod tests {
     /// deadline.
     #[test]
     fn a_connection_woken_by_the_other_class_is_still_refused_at_its_deadline() {
-        let mut transport = RingTransport::for_host(1, 1).expect("two fit");
+        let mut transport = RingTransport::for_host(1, 1, 1).expect("three fit");
         transport.room_look = Duration::from_secs(3600);
-        let prepare = move |room_by: StdInstant, is_own: bool| {
+        let prepare = move |room_by: StdInstant, places: Places| {
             let budget = ByteBudget::new(1 << 20);
-            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, is_own)
+            transport.prepare_held(budget, 8, Duration::from_secs(1), None, room_by, places)
         };
-        let _client = prepare(StdInstant::now(), false).expect("the room of a client");
-        let own = prepare(StdInstant::now(), true).expect("its own room");
+        let _client = prepare(StdInstant::now(), Places::Clients).expect("the room of a client");
+        let own = prepare(StdInstant::now(), Places::Own).expect("its own room");
         let room_by = StdInstant::now() + Duration::from_millis(300);
         let (done, refused) = std::sync::mpsc::channel();
         // A thread of its own: one that parks for the hour stays in its wait.
         std::thread::spawn(move || {
-            let refused = prepare(room_by, false);
+            let refused = prepare(room_by, Places::Clients);
             let _ = done.send(matches!(refused, Err(PrepareError::NoRoom)));
         });
         // The wake comes once the other client waits, and well ahead of its deadline.
@@ -5271,23 +5313,31 @@ mod tests {
         assert!(StdInstant::now() >= room_by, "and not ahead of it");
     }
 
-    /// Rejects one room for both: other clients would take that of the host's own process, behind connections that have
+    /// Rejects one room for two kinds: a client would take that of the host's own process or of an operator's command, behind connections that have
     /// ended and whose peers still hold their rings.
     #[tokio::test]
     async fn no_other_client_takes_the_room_of_the_hosts_own_process() {
-        let transport = RingTransport::for_host(1, 1).expect("two fit");
-        let prepare = |is_own: bool| {
+        let transport = RingTransport::for_host(1, 1, 1).expect("three fit");
+        let prepare = |places: Places| {
             let budget = ByteBudget::new(1 << 20);
             let wait = Duration::from_secs(1);
-            transport.prepare_held(budget, 8, wait, None, StdInstant::now(), is_own)
+            transport.prepare_held(budget, 8, wait, None, StdInstant::now(), places)
         };
-        let _client = prepare(false).expect("the room of a client");
-        assert!(matches!(prepare(false), Err(PrepareError::NoRoom)));
-        let _own = prepare(true).expect("its own room");
-        assert!(matches!(prepare(true), Err(PrepareError::NoRoom)));
+        let _client = prepare(Places::Clients).expect("the room of a client");
+        assert!(matches!(
+            prepare(Places::Clients),
+            Err(PrepareError::NoRoom)
+        ));
+        let _own = prepare(Places::Own).expect("its own room");
+        assert!(matches!(prepare(Places::Own), Err(PrepareError::NoRoom)));
+        let _command = prepare(Places::Commands).expect("the room of a command");
+        assert!(matches!(
+            prepare(Places::Commands),
+            Err(PrepareError::NoRoom)
+        ));
         let status = transport.diagnostics();
-        assert_eq!(status["accounting"]["active"]["client_instances"], 2);
-        assert_eq!(status["bounds"]["client_instances"], 2);
+        assert_eq!(status["accounting"]["active"]["client_instances"], 3);
+        assert_eq!(status["bounds"]["client_instances"], 3);
     }
 
     /// Rejects a pass that drops its record of a connection whose peer let go before the charge

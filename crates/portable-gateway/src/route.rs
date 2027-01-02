@@ -14,8 +14,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use host_runtime::{
-    CLIENT_ROUTE_OPEN_TIMEOUT, Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity,
-    RouteTarget, SendOutcome, TargetKind, is_own_wire,
+    CLIENT_ROUTE_OPEN_TIMEOUT, Client, ClientError, ClientRoute, ConnectionInfo, RequestOptions,
+    RouteIdentity, RouteTarget, SendOutcome, TargetKind, is_own_wire,
 };
 use portable_contract::Refusal;
 use serde::Serialize;
@@ -108,6 +108,10 @@ pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 
 /// The pause between two connects of one route's open.
 const PAUSE: Duration = Duration::from_millis(5);
+
+/// How long an operator's command waits in silence for one of the places that the daemon keeps for such commands, and how
+/// long it waits on once it has said so: together twice the longest time that one call waits for its answer.
+const COMMAND_WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(58)];
 
 /// The file name of the setup socket a daemon binds in its runtime directory.
 const SETUP_SOCKET: &str = "setup.sock";
@@ -641,6 +645,38 @@ pub(crate) async fn open<D: Daemon>(
         },
     )
     .await
+}
+
+/// [`open`] for an operator's command on one workspace, on a connection of [`connect_command`].
+pub(crate) async fn open_command(
+    config: &GatewayConfig,
+    identity: &Identity<'_>,
+) -> Result<(Route, PathBuf), NotOpened> {
+    let own = own_publication(config.connection_file());
+    let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
+        let connected = connect_command(config, &own).await;
+        let client = connected.map_err(|error| connect_failed(error.code()))?;
+        Route::opened(client, root, session, principal).await
+    };
+    open_with(config, identity, open_route).await
+}
+
+/// The connection of an operator's command, which takes none of those that the daemon has for its clients. Where other
+/// commands hold each place that the daemon keeps for them, it waits for its turn for the time of [`COMMAND_WAITS`], and
+/// `config` is told once behind the first part of it.
+pub(crate) async fn connect_command(
+    config: &GatewayConfig,
+    accept: impl Fn(&ConnectionInfo) -> bool + Send + Sync,
+) -> Result<Client, ClientError> {
+    let [silent, told] = COMMAND_WAITS;
+    let file = config.connection_file();
+    match Client::connect_command(file, &accept, silent).await {
+        Err(error) if error.is_daemon_full() => {
+            (config.told_of_a_wait)();
+            Client::connect_command(file, accept, told).await
+        }
+        connected => connected,
+    }
 }
 
 /// [`open`] with `open_route` in place of a daemon's open.

@@ -7,7 +7,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use host_runtime::{Client, ConnectionInfo};
+use host_runtime::ConnectionInfo;
 use portable_contract::{BindRequest, CONTRACT_VERSION, MAX_REVISION, Refusal};
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -1392,8 +1392,9 @@ impl SeedLine {
     /// of the connection, inside its handshake deadline, is the latch's read: where it fails, or the publication it
     /// read names another setup socket than the one of that runtime directory, nothing is dialed and the statement
     /// is rejected with `seeding_publication_foreign`; otherwise the client dials what that same read names, and a
-    /// dial that fails is refused with `daemon_unreachable`. The mode connects once: a connect that a running daemon
-    /// answers with no connection is refused with `daemon_unreachable` at once, with none of [`seed`]'s retry.
+    /// dial that fails is refused with `daemon_unreachable`. The mode connects as an operator's command: it takes none of
+    /// the connections of the daemon's clients, and waits up to a minute for its turn among such commands. Then it is
+    /// refused with `daemon_unreachable`, with none of [`seed`]'s retry.
     pub async fn seed(
         &self,
         config: &GatewayConfig,
@@ -1453,8 +1454,8 @@ impl SeedLine {
             own
         };
         let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
-            let connected = Client::connect_accepting(config.connection_file(), accept).await;
-            // The mode connects once, also where the daemon is busy, and reports no cause.
+            let connected = route::connect_command(config, accept).await;
+            // The mode reports no cause, also where the daemon is busy to the end of that wait.
             let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
             Route::opened(client, root, session, principal).await
         };

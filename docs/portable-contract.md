@@ -2054,6 +2054,12 @@ says so.
   the shorter time that the section above gives. A Bind that gets no connection within that second is answered after
   the window for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
   `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first.
+- Two places for an operator's commands beside those sixteen connections, where the pinned build counts such a command
+  among its five: each act of the host command `workspace` and each seeding run takes one of the two and none of the
+  sixteen. So it runs while the daemon's clients hold all sixteen, and it takes a connection from none of them. Where
+  other such commands hold both, it tries again for up to a minute. A `workspace` act is then refused with
+  `daemon_busy` and a seeding run with `daemon_unreachable`, and neither has written anything. The host's own `status`,
+  `start`, `stop` and `restart` each take one of the sixteen, as the item on them says.
 - The group's write bit alone is no reason to refuse a directory on the way to the data root, or the root itself,
   where its group is the user's private one. This is an exception to the owner-and-mode rule in
   [Deployment](#deployment); it does not relax that section's rules for following a link. A group is private for this

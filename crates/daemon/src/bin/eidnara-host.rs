@@ -1143,6 +1143,19 @@ fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     }
 }
 
+/// The gateway library's configuration of an operator's command on one workspace, for the daemon at `connection_file`.
+/// Where the command waits for its turn among others, it says so once to a person at a terminal. Into a file or a pipe it
+/// writes no such line, since a program that reads it there finds the outcome in the first one.
+fn command_config(connection_file: PathBuf) -> portable_gateway::GatewayConfig {
+    portable_gateway::GatewayConfig::new(connection_file).with_told_of_a_wait(|| {
+        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            errln!(
+                "eidnara-host: the daemon has no free place for this command now; waiting for one, for up to a minute"
+            );
+        }
+    })
+}
+
 /// Prints `line` whole on standard output, as one line of JSON with the members in the order that its type gives them.
 fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
     let line = serde_json::to_string(line)?;
@@ -1175,7 +1188,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1222,7 +1235,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1265,7 +1278,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1290,7 +1303,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1314,7 +1327,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
@@ -1361,7 +1374,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
             return 1;
         }
     };
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let config = command_config(connection_file);
     let written = runtime.block_on(statement.seed(&config, &managed));
     runtime.shutdown_background();
     let written = match written {

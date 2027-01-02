@@ -10,7 +10,7 @@ use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
 use crate::identity::{Identity, is_listed_name, shared_scope, tagged_digest};
-use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
+use crate::route::{self, Cause, Failure, NotOpened, Route};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
@@ -189,8 +189,7 @@ pub(crate) async fn open_for(
     if let (Some(given), Some(root)) = (directory, identity.root_above(config)) {
         return Err(refused_below(words, Path::new(given), &root));
     }
-    let daemon = Wire::new(config.connection_file());
-    let (route, root) = (route::open(&daemon, config, &identity).await)
+    let (route, root) = (route::open_command(config, &identity).await)
         .map_err(|failed| refused_with(act, &not_opened(&failed)))?;
     // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the
     // open the path as it was given has to lead to the root that the route serves.

@@ -455,6 +455,51 @@ async fn malformed_and_wrong_proof_handshakes_close_without_envelope_traffic() {
     host.shutdown_gracefully().await;
 }
 
+/// V58: a hello with `command` takes the place that the host keeps for an operator's commands, where the one of the
+/// clients is taken. Without it, with `false` and with a member or a role of another name a hello is a client's, and one
+/// with another value is no hello.
+#[tokio::test]
+async fn a_hello_takes_a_place_of_the_commands_by_its_one_member_alone() {
+    use host_runtime::setup_socket::{SetupError, activate_client};
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 1;
+        config.limits.command_connections = 1;
+        config.timing.place_wait = Duration::from_millis(50);
+    })
+    .await;
+    let client = host_runtime::Client::connect(host.publication_path()).await;
+    let client = client.expect("the clients' one place");
+    let setup = async |said: &str| {
+        let said = serde_json::from_str(said).expect("the members of a hello");
+        let signed_in = RawClient::connect_setup_only_saying(&host.info, said).await;
+        let mut stream = signed_in?.into_stream();
+        let deadline = tokio::time::Instant::now() + BUDGET;
+        Ok::<_, String>(activate_client(&mut stream, deadline).await)
+    };
+    for said in [
+        r#"{"role":"client"}"#,
+        r#"{"role":"client","command":false}"#,
+        r#"{"role":"command"}"#,
+        r#"{"role":"client","commands":true}"#,
+    ] {
+        let answer = setup(said).await.expect("the proof exchange");
+        assert!(matches!(answer, Err(SetupError::Full)), "{said}");
+    }
+    for said in [
+        r#"{"role":"client","command":"true"}"#,
+        r#"{"role":"client","command":1}"#,
+    ] {
+        assert!(setup(said).await.is_err(), "{said} gets no server proof");
+    }
+    let answer = setup(r#"{"role":"client","command":true}"#).await;
+    assert!(
+        answer.expect("the proof exchange").is_ok(),
+        "the kept place"
+    );
+    client.close().await.expect("the client closes");
+    host.shutdown_gracefully().await;
+}
+
 /// Each structurally illegal frame retires its generation without an `Error` frame or resynchronization (protocol §6.3, AE2, V13-V15, V17, V42).
 #[tokio::test]
 async fn structural_corruption_is_rejected_before_dispatch() {
