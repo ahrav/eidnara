@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { PI_COMPACTED } from "../whole-history";
 import { TaskBudget } from "./budget";
 import {
     BedrockGateway,
@@ -1151,6 +1152,20 @@ describe("what a request offers and what its turn did", () => {
                     await send(again("[Assistant]: more of the task", first));
                     await send(again(`[User]: ${second}`, first));
                     await send(again("[Assistant]: more of that turn", first));
+                    // One that takes the new prompt with it ahead of the agent's first request is where the turn begins: the
+                    // agent asks without its prompt, and what it compacts from there on is of this turn.
+                    gateway.typing("0:3", "Which port and host?");
+                    gateway.scope = {
+                        ...(gateway.scope as TurnScope),
+                        key: "0:3",
+                        budget: undefined,
+                    };
+                    await send(compaction(second, "Which port and host?"));
+                    await send({
+                        messages: [{ role: "user", content: text("Go on.") }],
+                        toolConfig: bash,
+                    });
+                    await send(again("[Assistant]: the work of this turn", first));
                     expect(heard.map(({ record: of }) => [of.caller, of.madeFor])).toEqual([
                         ["native_compaction", "0:2"],
                         ["native_compaction", "0:2"],
@@ -1160,6 +1175,40 @@ describe("what a request offers and what its turn did", () => {
                         ["native_compaction", undefined],
                         ["native_compaction", "0:2"],
                         ["native_compaction", "0:2"],
+                        ["native_compaction", "0:2"],
+                        ["main", undefined],
+                        ["native_compaction", undefined],
+                    ]);
+                },
+            ));
+
+        it("tells two turns with one text apart by where the message stands and by the summary before", () =>
+            withGateway(
+                async () => ({ output: { message: { content: [] } }, usage: {} }),
+                async (gateway, send, heard) => {
+                    const [run, task] = ["Run the auth tests.", "Which port holds?"];
+                    for (const [key, of] of [
+                        ["0:0", run],
+                        ["0:4", task],
+                        ["0:5", run],
+                        ["0:1", prompt],
+                    ] as const)
+                        gateway.typing(key, of);
+                    const summary = (...of: string[]) => ({
+                        messages: [
+                            {
+                                role: "user",
+                                content: text(`<new_messages>\n${of.join("\n")}\n</new_messages>`),
+                            },
+                        ],
+                    });
+                    await send(summary(run));
+                    await send(summary(run, task));
+                    await send(summary("An answer.", run));
+                    expect(heard.map(({ record: of }) => of.madeFor)).toEqual([
+                        "0:0",
+                        "0:4",
+                        "0:5",
                     ]);
                 },
             ));
@@ -1370,6 +1419,15 @@ describe("what a request offers and what its turn did", () => {
                         await asking(gone);
                         await asking([...gone, ...listed]);
                         expect(served.slice(4)).toEqual(["ls one", "ls two", "Two files"]);
+                        expect(gateway.scriptMismatches).toBe(0);
+                        // Pi keeps its summary in a message of the user's, which can quote the prompt that it took away.
+                        gateway.scope = { ...(gateway.scope as TurnScope), key: "0:4" };
+                        await asking([ask]);
+                        await asking([
+                            says("user", `${PI_COMPACTED}\n\n<summary>\n${prompt}\n</summary>`),
+                            ...listed,
+                        ]);
+                        expect(served.slice(7)).toEqual(["ls one", "ls two"]);
                         expect(gateway.scriptMismatches).toBe(0);
                         // A turn of which nothing was served holds its prompt, or the request is none of it.
                         gateway.scope = { ...(gateway.scope as TurnScope), key: "0:3" };

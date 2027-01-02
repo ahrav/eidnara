@@ -25,6 +25,7 @@ import {
     toolUseEvents,
 } from "../bedrock-peer/eventstream";
 import { canonicalJson } from "../canonical-json";
+import { PI_COMPACTED } from "../whole-history";
 import { atDoor } from "./anthropic";
 import type { TaskBudget } from "./budget";
 import { carries, type Turn, textOf } from "./world";
@@ -268,10 +269,15 @@ export function turnStart(messages: Messages): number {
     return at;
 }
 
-/** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
+/**
+ * The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. Pi
+ * puts its summary of what it compacted into a user message, which can quote the prompt and is none of the user's.
+ */
 export function promptAt(messages: Messages, prompt = ""): number {
+    const typed = (content: Messages[number]["content"]) =>
+        blockText(content.filter(({ text }) => !String(text ?? "").startsWith(PI_COMPACTED)));
     return messages
-        .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
+        .map((m) => prompt !== "" && m.role === "user" && typed(m.content).includes(prompt))
         .lastIndexOf(true);
 }
 
@@ -475,6 +481,8 @@ export class BedrockGateway {
     private summarized?: string;
     /** The same of the harness's own compactions. */
     private compacted?: string;
+    /** The turn whose prompt such a one took with it ahead of the agent's first request. */
+    private folded?: string;
     /** The turn of history that was served last, and the place of its next step, or of its last text once that was served. */
     private served?: { key?: string; next: number };
     scriptMismatches = 0;
@@ -612,7 +620,8 @@ export class BedrockGateway {
     private async handle(received: Received, sink: Sink): Promise<void> {
         this.inFlight++;
         try {
-            await this.answer(...atDoor(received, sink));
+            const taken = atDoor(received, sink);
+            if (taken) await this.answer(...taken);
         } finally {
             this.inFlight--;
         }
@@ -785,18 +794,37 @@ export class BedrockGateway {
         const isHarness = caller === "native_compaction";
         if (!isHarness && caller !== "history_summarizer") return undefined;
         const open = this.scope?.key;
-        const isEarly = isHarness && this.newest.turn !== open;
+        const isEarly = isHarness && this.newestRequest.turn !== open;
         // Ahead of the daemon's new messages stands memory of earlier work, and behind the conversation of a compaction the
         // summary before it. Either can quote what was typed in a turn that this one is not of.
         const request = requestText(body);
         const from = isHarness ? 0 : Math.max(0, request.indexOf("<new_messages>\n"));
         const to = isHarness ? request.lastIndexOf("</conversation>") : -1;
         const text = squeezed(request.slice(from, to < 0 ? undefined : to));
-        const newest = this.typed.filter(({ key }) => !isEarly || key !== open).reverse();
-        const by = (way: number) =>
-            newest.find(({ shown }) => shown[way] && text.includes(shown[way]))?.key;
-        const before = isHarness ? this.compacted : this.summarized;
+        // Behind a compaction that took the new prompt with it, what the agent did since is of the open turn.
+        const own = !isEarly && this.folded === open ? open : this.compacted;
+        const before = isHarness ? own : this.summarized;
+        const since = this.typed.findIndex(({ key }) => key === before);
+        /** The turn whose message stands last. Of two with one text it is the first behind the summary before this one. */
+        const by = (way: number) => {
+            let last: { key: string; place: number; end: number } | undefined;
+            for (const [place, { key, shown }] of this.typed.entries()) {
+                const line = shown[way];
+                const at = line && !(isEarly && key === open) ? text.lastIndexOf(line) : -1;
+                const end = at + (line?.length ?? 0);
+                const isTold = last && (last.end > end || (last.end === end && last.place > since));
+                if (at >= 0 && !isTold) last = { key, place, end };
+            }
+            return last?.key;
+        };
         const turn = by(0) ?? by(1) ?? before;
+        const whole = this.typed.find(({ key }) => key === open)?.shown[0];
+        if (isEarly && whole && text.includes(whole)) {
+            // The agent's first request can lack its prompt then, and is the turn's first step all the same.
+            this.folded = open;
+            this.served = { key: open, next: 0 };
+        }
+        if (isHarness && !isEarly) this.folded = undefined;
         if (isHarness) this.compacted = turn;
         else this.summarized = turn;
         return turn === open ? undefined : turn;

@@ -383,7 +383,7 @@ async function settled(
     await waitFor(
         "the end of the work that a turn left",
         async () => {
-            if (!hasPlugin(arm.spec)) return isOpen() ? undefined : true;
+            if (!runsEidnara(arm.spec)) return isOpen() ? undefined : true;
             const isQuiet = (await isIdle(arm, awaited)) && !isOpen() && calls.length === heard;
             quiet = isQuiet ? quiet + 1 : 0;
             heard = calls.length;
@@ -591,13 +591,15 @@ async function toolStages(arm: Arm, body: ConverseBody | undefined, prompt: stri
     const rows = await storedRows(host, identity);
     const texts = new Map(rows.map(({ id, summary }) => [id, summary]));
     const messages = body?.messages ?? [];
-    /** The answers of the tool mode behind a message, each in the first line of its result. */
+    const own = arm.serverTools();
+    /** The answers of the tool mode behind a message, each in the first line of its result. Another tool can print the like. */
     const given = (start: number) =>
-        turnExchanges(messages, start).map(({ output }) => {
+        turnExchanges(messages, start).flatMap(({ name, output }) => {
+            if (!own.includes(name)) return [];
             const answer: any = parsed(output.split("\n", 1)[0] ?? "") ?? {};
             const { results = [], content: { summary = "", rationale = "" } = {} } = answer;
             const named: string[] = results.map(({ key }: { key: string }) => texts.get(key) ?? "");
-            return { named, read: `${summary}\n${rationale}`.trim() };
+            return [{ named, read: `${summary}\n${rationale}`.trim() }];
         });
     const text = (of: string[]) => ({ text: of.filter(Boolean).join("\n") });
     const ofTask = given(promptAt(messages, prompt)).flatMap(({ named, read }) => [...named, read]);
@@ -617,11 +619,16 @@ const blockOf = (body: ConverseBody) =>
  * The part of a task's last request that is its own: the block of memory, and what stands from its `prompt` on. What an
  * earlier task of the session asked, searched for and was answered stands between the two.
  */
-function ownInput(body: ConverseBody | undefined, prompt: string): StageText {
+export function ownInput(body: ConverseBody | undefined, prompt: string): StageText {
     const messages = body?.messages ?? [];
     const from = promptAt(messages, prompt);
     if (!body || from < 0) return NO_REQUEST;
-    return { text: [blockOf(body), requestText({ messages: messages.slice(from) })].join("\n") };
+    const [{ role, content }, ...behind] = messages.slice(from) as [(typeof messages)[number]];
+    // The result of an earlier task's last call can stand in one message with the prompt, ahead of it.
+    const at = content.findIndex(({ text }) => String(text ?? "").includes(prompt));
+    const own = content.filter(({ toolResult }, i) => toolResult === undefined || i > at);
+    const messagesOwn = [{ role, content: own }, ...behind];
+    return { text: [blockOf(body), requestText({ messages: messagesOwn })].join("\n") };
 }
 
 /**
@@ -935,7 +942,8 @@ async function livedSessions(
         sessions.paused_ms += performance.now() - from;
     };
     const pauseMs = indexPauseMs(arm.ctx);
-    const isIndexed = pauseMs > 0 && hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
+    // An arm with Eidnara's tools alone searches without the index, and its daemon makes one all the same, beside the task.
+    const isIndexed = pauseMs > 0 && arm.spec.memory === "eidnara";
     for (const [session, written] of workflow.projects[age].sessions.entries()) {
         const turns = order === "turned" ? turned(written) : written;
         await arm.openSession(session);

@@ -1155,6 +1155,9 @@ pub struct QualityScores {
     /// input of the harness alone was seen to lack it. That arm has no memory, so the word can have
     /// stood there for another reason, and each of these tasks may have missed its evidence.
     pub background_inputs: usize,
+    /// Of the `missed_evidence` tasks, those whose whole model input carries the value: an earlier task
+    /// of the session had left it there, and the model could read it.
+    pub leftover_inputs: usize,
     /// The tasks whose answer gives a replaced value, whatever else it names, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
@@ -1208,7 +1211,8 @@ fn answered(
 ) -> (Given, bool) {
     let answer = row.answer.as_deref().unwrap_or_default();
     let live = label.required.as_deref().unwrap_or(abstain);
-    let given = given(answer, live, label.replaced_at(age));
+    let word = label.required.as_ref().map(|_| abstain);
+    let given = given(answer, live, label.replaced_at(age), word);
     (given, given == Given::Current && row.censored.is_none())
 }
 
@@ -1263,7 +1267,11 @@ pub fn quality_scores(
             let input = label.evidence_in(&row.stages);
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
-            scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
+            let is_unseen = matches!(input, StageText::Unseen(_));
+            scores.unseen_inputs += usize::from(is_unseen);
+            let whole = &row.stages.model_input;
+            let is_left = matches!(whole, StageText::Text(text) if carries(text, required));
+            scores.leftover_inputs += usize::from(!carried && !is_unseen && is_left);
             let lacks = |at: &ComparisonRow| {
                 let input = label.evidence_in(&at.stages);
                 at.task == row.task
@@ -1426,6 +1434,7 @@ impl MeansScores {
         let (quality, calls) = (&self.quality, &self.calls);
         let (mut unseen, mut untold, mut lower) = (0, 0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
+        let sum = |of: &TokensCost| of.tokens_in as i128 + of.tokens_out as i128;
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => {
                 untold = quality.cannot_tell_in_time as i128;
@@ -1436,7 +1445,7 @@ impl MeansScores {
                 share(quality.stale_answers)
             }
             ComparisonScore::MissedEvidence => {
-                unseen = quality.unseen_inputs as i128;
+                unseen = (quality.unseen_inputs + quality.leftover_inputs) as i128;
                 untold = quality.background_inputs as i128;
                 share(quality.missed_evidence)
             }
@@ -1448,13 +1457,17 @@ impl MeansScores {
                 (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
-            ComparisonScore::Tokens | ComparisonScore::UpkeepTokens => {
-                let tokens = match score {
-                    ComparisonScore::Tokens => &self.tokens,
-                    _ => self.upkeep_tokens.as_ref()?,
-                };
+            ComparisonScore::Tokens => {
+                lower = self.tokens.lower_bound;
+                (sum(&self.tokens), 1)
+            }
+            ComparisonScore::UpkeepTokens => {
+                let tokens = self.upkeep_tokens.as_ref()?;
                 lower = tokens.lower_bound;
-                (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
+                // An estimate is as a rule above the provider's count, and nothing says how far.
+                let history = self.history_upkeep.as_ref().filter(|of| of.estimated);
+                unseen = history.map_or(0, |of| sum(&of.tokens));
+                (sum(tokens), 1)
             }
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,
@@ -1576,7 +1589,8 @@ pub fn score_comparison(
 }
 
 /// Judges `bound` in every cell of its age that was asked for its means. One cell past the bound is
-/// `NotMet`, whatever another lacks, and `Met` needs a figure in each that keeps it for certain.
+/// `NotMet`, whatever another lacks, and `Met` needs a figure in each that keeps it for certain, of
+/// arms that answered a control.
 fn threshold_verdict(
     bound: &ThresholdBound,
     asked: &[AskedCell],
@@ -1587,12 +1601,14 @@ fn threshold_verdict(
         let figure = |means| {
             let scores = scores.iter().find(|MeansScores { scored: at, .. }| {
                 (&at.harness, at.age, at.means) == (&cell.harness, cell.age, means)
-            });
-            scores?.figure(bound.score)
+            })?;
+            let works = scores.quality.controls.numerator > 0;
+            Some((scores.figure(bound.score)?, works))
         };
-        let (mut least, mut most) = figure(bound.means)?;
+        let ((mut least, mut most), mut works) = figure(bound.means)?;
         if let Some(against) = bound.against {
-            let (low, high) = figure(against)?;
+            let ((low, high), beside) = figure(against)?;
+            works &= beside;
             // Subtraction reverses the order of the endpoints of `against`.
             let less = |((a, b), (c, d)): (Exact, Exact)| (a * d - c * b, b * d);
             (least, most) = (least.zip(high).map(less), most.zip(low).map(less));
@@ -1600,9 +1616,10 @@ fn threshold_verdict(
         let (value, per) = bound.value.parts();
         let [least, most] = [least, most].map(|at| at.map(|(a, b)| (a * per).cmp(&(value * b))));
         match bound.direction {
-            BoundDirection::AtLeast if least.is_some_and(Ordering::is_ge) => Some(Met),
+            // An arm that answers none of its controls answers nothing, and so says nothing for a bound.
+            BoundDirection::AtLeast if least.is_some_and(Ordering::is_ge) => works.then_some(Met),
             BoundDirection::AtLeast if most.is_some_and(Ordering::is_lt) => Some(NotMet),
-            BoundDirection::AtMost if most.is_some_and(Ordering::is_le) => Some(Met),
+            BoundDirection::AtMost if most.is_some_and(Ordering::is_le) => works.then_some(Met),
             BoundDirection::AtMost if least.is_some_and(Ordering::is_gt) => Some(NotMet),
             // Nothing else parts the two ends of these scores.
             _ => match bound.score {

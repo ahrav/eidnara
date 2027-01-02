@@ -28,6 +28,7 @@ interface Arm {
     missed_evidence: { numerator: number };
     unseen_inputs: number;
     background_inputs: number;
+    leftover_inputs: number;
     latency: { percentiles: { p: number; value: number; bound: string }[] };
     calls: { model_calls: number; tool_calls: number };
     tokens: { tokens_in: number; tokens_out: number; lower_bound: boolean };
@@ -67,14 +68,16 @@ const shown = (figure: Figure) => {
     return least === most ? `${least}` : `${least} to ${most}`;
 };
 
-/** The figure of an arm in each run, and how far the greatest that it can be lies from the least. */
+/** The figure of an arm in each run, and how far two runs can lie apart: the most of one from the least of another. */
 const figures = (values: readonly Figure[]) => {
     const each = values.map(shown).join(", ");
     if (values.every((value) => value === "none")) return "none";
     const ranges = values.filter((value) => typeof value !== "string");
     const most = ranges.map(([, most]) => most).filter((most) => most !== undefined);
     if (most.length < values.length) return `${each} (apart not known)`;
-    const apart = Math.max(...most) - Math.min(...ranges.map(([least]) => least));
+    const apart = Math.max(
+        ...most.flatMap((high, i) => ranges.flatMap(([low], j) => (i === j ? [] : [high - low]))),
+    );
     const isExact = ranges.every(([least, most]) => least === most);
     return `${each} (apart ${isExact ? "" : "at most "}${apart})`;
 };
@@ -109,9 +112,9 @@ export function spreadText(runs: readonly ScoredRun[]): string {
                 numerator,
                 numerator + untold,
             ]),
-            over(({ missed_evidence: { numerator }, unseen_inputs, background_inputs }) => [
-                numerator - unseen_inputs,
-                numerator + background_inputs,
+            over(({ missed_evidence: { numerator }, ...of }) => [
+                numerator - of.unseen_inputs - of.leftover_inputs,
+                numerator + of.background_inputs,
             ]),
             over(({ latency }) => {
                 const median = latency.percentiles.find(({ p }) => p === 50);
@@ -140,12 +143,12 @@ ${lived.join("\n")}
 
 ## Bounds
 
-A bound is \`met\` or \`not_met\` for the runs together only where each of them says so. Where two say two things, the difference between two runs of one arm is as large as what the bound asks for, and it is \`not_measured\`.
+A bound is \`met\` or \`not_met\` for the runs together only where each of them says so. Where they say two things, it is \`not_measured\`.
 
 ${table(["section", "bound", ...numbered, "together"], bounds)}
 ## How far two runs of one arm differ
 
-The figure of each run in turn, and how far the greatest lies from the least. A difference between two arms that is no larger than that is none that these runs show. A figure that a run knows as a range or as a least alone stands so, and the distance is the largest that the ranges allow.
+The figure of each run in turn, and how far two of them lie apart at most. A difference between two arms that is no larger than that is none that these runs show. A figure that a run knows as a range or as a least alone stands so, and the distance is the largest that the ranges allow.
 
 Right answers can cancel: an arm that is right on another task in each run has them apart by 0. So the tasks that ended otherwise, with other words or stopped in one run alone, stand beside them, and up to that many can have changed from right to wrong or back.
 
