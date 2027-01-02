@@ -61,6 +61,8 @@ export class PiBranchIndex {
     private readonly replacements = new EntryRecords<Replacement>();
     /** Per user entry id, what the product's records naming it say was typed. */
     private readonly typed = new EntryRecords<PiTyped>();
+    /** The times that the words ahead of a message name, also those of a branch that was left: no other message has one. */
+    private readonly words = new Set<unknown>();
 
     private promptRevision = Symbol();
 
@@ -91,7 +93,7 @@ export class PiBranchIndex {
             if (entry.type === "compaction") this.compactions.push(this.ids.length);
             if (entry.type === "context_edit")
                 this.replacements.push(this.ids.length, entry.targetId, entry.replacement);
-            const typed = piTypedRecord(entry);
+            const typed = piTypedRecord(entry, this.words);
             if (typed) this.typed.push(this.ids.length, typed.entry, typed);
             if (
                 entry.type === "compaction" ||

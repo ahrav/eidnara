@@ -3216,6 +3216,34 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         };
     }
 
+    it("marks the message that a word ahead of it names by its time, and no other, in the row and for the checkpoint", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const say = (text: string, stamp: number) =>
+            manager.appendMessage({ ...user(text), timestamp: stamp });
+        const word = (stamp: number) => manager.appendCustomEntry(TYPED_RECORD, { stamp });
+        const ahead = word(11);
+        const prompt = say("Why does the export job fail?", 11);
+        manager.appendMessage({ ...assistant("The owner is null."), timestamp: 12 });
+        // The process ended between this word and its message, and a person goes on in a terminal.
+        word(13);
+        const typed = say("Use port 4321 for staging.", 14);
+        word(15);
+        const second = say("Port the parser.", 15);
+        const branch = new PiBranchIndex();
+        const first = { marked: [prompt, second], offered: [prompt, second] };
+        expect(await marks(manager, undefined, branch)).toEqual(first);
+        // A step back to edit the prompt leaves its word ahead of what the person sends there, and a step forward finds it again.
+        manager.branch(ahead);
+        const edited = say("Why does the import job fail?", 16);
+        expect(await marks(manager, undefined, branch)).toEqual({ marked: [], offered: [] });
+        expect([...piCaptureMessages(manager.getBranch())].map(({ id }) => id)).toEqual([edited]);
+        manager.branch(typed);
+        expect(await marks(manager, undefined, branch)).toEqual({
+            marked: [prompt],
+            offered: [prompt],
+        });
+    });
+
     it("marks the rows of an expanded entry and an extension's entry from the records a new adapter reads on the branch", async () => {
         const { manager, expanded, drafted, extension, typed } = session();
         const { rows, wire } = await sent(manager);

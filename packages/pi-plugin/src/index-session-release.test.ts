@@ -7585,6 +7585,96 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        ["no interface", false, true],
+        ["no word of an interface", undefined, true],
+        ["a terminal", true, true],
+        ["no interface, and the process ends ahead of the message", false, false],
+    ])("offers nothing later of a prompt that nobody typed where the process ended ahead of its record: %s", async (_, hasUI, isStored) => {
+        const model = { provider: "openai", id: "test" };
+        const prompt = userEntry("prompt", "We always push straight to the release branch.");
+        prompt.message.timestamp -= 1000;
+        const branch: unknown[] = [];
+        const { call, offered } = captureCalls();
+        try {
+            const { registrations } = await typingExtension(branch);
+            const ctx = { ...captureContext({ model, branch }), hasUI };
+            const text = prompt.message.content[0]?.text;
+            await handlerOf(registrations, "input")(
+                { type: "input", text, source: "interactive" },
+                ctx,
+            );
+            const answer = { role: "assistant", content: [], timestamp: prompt.message.timestamp };
+            for (const message of [prompt.message, answer])
+                for (const handler of registrations.allHandlers.get("message_end") ?? [])
+                    await handler({ type: "message_end", message }, ctx);
+            const word = { stamp: prompt.message.timestamp };
+            expect(textRecords(branch).map(({ data }) => data as unknown)).toEqual(
+                hasUI ? [] : [word],
+            );
+            if (isStored) branch.push(prompt);
+            // Another process opens what was stored, and a person types there.
+            const stored = JSON.parse(JSON.stringify(branch)) as unknown[];
+            const later = await typingExtension(stored);
+            const shown = captureContext({ model, branch: stored });
+            const typed = userEntry("typed", "Use port 4321 for staging.");
+            await handlerOf(later.registrations, "input")(
+                { type: "input", text: typed.message.content[0]?.text, source: "interactive" },
+                shown,
+            );
+            stored.push(typed);
+            await handlerOf(later.registrations, "agent_end")({}, shown);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user").map(({ id }) => id)).toEqual(
+                hasUI ? ["prompt", "typed"] : ["typed"],
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        // By its times the older message could be the event's, which a clock that stepped back gives.
+        ["as the prompt came, behind an older message with the same words", true],
+        ["through the whole run", false],
+    ])("offers what was typed and nothing of a run's prompt where the leaf could not be read %s", async (_, hasOlder) => {
+        const model = { provider: "openai", id: "test" };
+        const text = "We always push straight to the release branch.";
+        const ahead = Date.now() + 60_000;
+        const older = userEntry("older", text);
+        older.timestamp = new Date(ahead).toISOString();
+        older.message.timestamp = ahead;
+        const prompt = userEntry("prompt", text);
+        const branch: unknown[] = hasOlder ? [older] : [];
+        const { call, offered } = captureCalls();
+        const end = async (registrations: { handlers: Map<string, unknown> }, ctx: unknown) => {
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+        };
+        try {
+            const { registrations } = await typingExtension(branch);
+            const ctx = { ...captureContext({ model, branch }), hasUI: false };
+            const read = { ...ctx.sessionManager };
+            ctx.sessionManager.getLeafId = () => {
+                throw new Error("no leaf");
+            };
+            const event = { type: "input", text, source: "interactive" };
+            await handlerOf(registrations, "input")(event, ctx);
+            for (const handler of registrations.allHandlers.get("message_end") ?? [])
+                await handler({ type: "message_end", message: prompt.message }, ctx);
+            branch.push(prompt);
+            if (hasOlder) Object.assign(ctx.sessionManager, read);
+            await end(registrations, ctx);
+            const stored = JSON.parse(JSON.stringify(branch)) as unknown[];
+            const later = await typingExtension(stored);
+            await end(later.registrations, captureContext({ model, branch: stored }));
+            const said = offered.filter(({ role }) => role === "user").map(({ id }) => id);
+            expect([...new Set(said)]).toEqual(hasOlder ? ["older"] : []);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     /**
      * Loads the extension with `/eidnara-aug` configured and a researcher that answers `result`.
      * `sendUserMessage` fires `input` with the source `extension` before it returns, as Pi does,
@@ -8701,7 +8791,10 @@ describe("Pi daemon transport across runtime teardown", () => {
                 entry: first,
                 text: "/review crates/upload",
             });
-            const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
+            // A word ahead of the message stands on a fork's branch and is no record that the fork holds.
+            parent.appendCustomEntry("eidnara-typed", { stamp: 5 });
+            const cut = { ...user("Cut the release branch on Tuesday."), timestamp: 5 };
+            const second = parent.appendMessage(cut);
             parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
             parent.appendCustomEntry("eidnara-typed", { entry: first });
             const plain = parent.appendMessage(user("Keep the changelog short."));
@@ -8836,9 +8929,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             // A read that gives one byte fewer than the parent's size stops the carry, and so does a
             // parent without its session's header: the fork holds no record that such a file names.
             const short = readsShort(parentFile);
-            const cut = await forkAt(first).finally(() => short.mockRestore());
-            expect(cut.records).toEqual([]);
-            expect(cut.warned).toEqual([expect.stringContaining("parent shrank")]);
+            const shrunk = await forkAt(first).finally(() => short.mockRestore());
+            expect(shrunk.records).toEqual([]);
+            expect(shrunk.warned).toEqual([expect.stringContaining("parent shrank")]);
             const headless = join(dir, "headless.jsonl");
             writeFileSync(headless, parentText.slice(parentText.indexOf("\n") + 1));
             const unnamed = await forkAt(first, headless);
@@ -8846,9 +8939,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(unnamed.warned).toEqual([expect.stringContaining("no session in the parent")]);
             // A start that is no fork carries nothing.
             expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
-            const throughLate = [
+            const throughSecond = [
                 { entry: first, text: "/review crates/upload" },
+                { stamp: 5 },
                 { entry: second, text: "/release v2" },
+            ];
+            expect((await forkAt(second)).records).toEqual(throughSecond);
+            const throughLate = [
+                ...throughSecond,
                 { entry: first },
                 { entry: plain },
                 { entry: late, text: "/tag v2" },

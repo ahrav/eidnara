@@ -123,6 +123,7 @@ import {
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
+    type PiUntypedWordData,
     piCaptureMessages,
     piMessageText,
     piTypedRecord,
@@ -1876,7 +1877,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 if (
                     record &&
                     branch.indexOf(record.entry) !== undefined &&
-                    branch.recorded(record.entry).length === 0
+                    branch.recorded(record.entry).every(({ isWord }) => isWord)
                 )
                     lost.push(record);
             }
@@ -3059,6 +3060,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Mutating `event.message` changes the message persisted by `sessionManager.appendMessage`.
     // Unstripped prefixes appear in assistant responses in Pi's UI.
     pi.on("message_end", async (event, ctx) => {
+        // Nobody types into a session without an interface. Pi stores the message behind this handler, and the process can end
+        // ahead of the pairing that writes its record, so a word that says so stands ahead of the message.
+        try {
+            const { role, timestamp: stamp } = event.message;
+            if (role === "user" && ctx.hasUI !== true)
+                pi.appendEntry(TYPED_RECORD, { stamp } satisfies PiUntypedWordData);
+        } catch (err) {
+            warnFailed(readableSessionId(ctx), "message_end: untyped word not written:", err);
+        }
         try {
             const msg = event.message as unknown;
             if (servesTags(ctx) && msg !== null && typeof msg === "object") {

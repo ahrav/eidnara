@@ -159,6 +159,8 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
+    /** From the word that stands ahead of the message, and from no record that names the entry. */
+    isWord?: true;
 }
 
 /** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
@@ -172,11 +174,26 @@ export function piTypedRecordData(
     return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
 }
 
-/** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
-export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | undefined {
+/**
+ * The data of the word that nobody typed a message, which stands ahead of it: Pi has given the entry no id yet, so the word
+ * names the message by its own time. A word whose message never came names none.
+ */
+export type PiUntypedWordData = { stamp: number };
+
+/**
+ * A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. `words` holds the times that
+ * the words of the branch name, each of which is put in as it is read; a user entry with one of them has nothing that was typed.
+ */
+export function piTypedRecord(
+    value: unknown,
+    words?: Set<unknown>,
+): (PiTyped & { entry: string }) | undefined {
     const custom = record(value);
+    if (typeof custom?.id === "string" && words?.has(record(custom.message)?.timestamp))
+        return { entry: custom.id, text: null, isWord: true };
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
+    if (typeof data?.stamp === "number") words?.add(data.stamp);
     return typeof data?.entry === "string"
         ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
         : undefined;
@@ -185,8 +202,9 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
 /** What the Pi records say was typed, in entry order, by the id of the user entry they belong to. */
 function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
     const records = new Map<string, PiTyped[]>();
+    const words = new Set<unknown>();
     for (const value of entries) {
-        const typed = piTypedRecord(value);
+        const typed = piTypedRecord(value, words);
         if (!typed) continue;
         const named = records.get(typed.entry);
         if (named) named.push(typed);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MockProvider } from "../src/mock-provider/server";
@@ -48,15 +48,17 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
     /**
      * One print-mode run of the real Pi with the built plugin, as a subagent runner or a script
      * starts one. The run is ended once its answer is out and its end had time to checkpoint,
-     * as a runner ends a child that stays up after its answer.
+     * as a runner ends a child that stays up after its answer. `ahead` holds options that stand
+     * ahead of the plugin's; the answer is the signal that ended the process, if one did.
      */
-    async function printMode(prompt: string, input: string): Promise<void> {
+    async function printMode(prompt: string, input: string, ahead: string[] = []) {
         if (PI_CLI === null) throw new Error("Pi is not installed");
         const child = spawn(
             "node",
             [
                 PI_CLI,
                 "--no-extensions",
+                ...ahead,
                 "--extension",
                 env.pluginDir,
                 "--no-skills",
@@ -81,14 +83,16 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         });
         const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
         child.stdin.end(input);
+        const runs = () => child.exitCode === null && child.signalCode === null;
         const answered = Date.now() + 90_000;
-        while (child.exitCode === null && !stdout.includes(ANSWER) && Date.now() < answered)
-            await Bun.sleep(100);
+        while (runs() && !stdout.includes(ANSWER) && Date.now() < answered) await Bun.sleep(100);
         const settled = Date.now() + 5_000;
-        while (child.exitCode === null && Date.now() < settled) await Bun.sleep(100);
-        if (child.exitCode === null) child.kill("SIGTERM");
+        while (runs() && Date.now() < settled) await Bun.sleep(100);
+        if (runs()) child.kill("SIGTERM");
         await exited;
-        if (!stdout.includes(ANSWER)) throw new Error(`pi -p gave no answer\n${stderr}`);
+        if (!stdout.includes(ANSWER) && child.signalCode !== "SIGKILL")
+            throw new Error(`pi -p gave no answer\n${stderr}`);
+        return child.signalCode;
     }
 
     beforeAll(async () => {
@@ -152,6 +156,27 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         const requests = mock.requests().length;
         await printMode(QUESTION, PIPED);
         // The model was sent the piped file: the run read it.
+        expect(JSON.stringify(mock.requests().slice(requests))).toContain(
+            "The failing rows are listed in export.log.",
+        );
+        const jobs = captureJobs(dataDir).slice(before);
+        expect(jobs.filter((job) => job.role === "assistant")).toHaveLength(1);
+        const users = jobs.filter((job) => job.role === "user");
+        expect(users.map((job) => job.text)).toEqual([]);
+    }, 300_000);
+
+    it("offers no `user` source for a file of a run that was killed as soon as its prompt was stored, once its session goes on", async () => {
+        // Pi stores the prompt ahead of its first `context` event, whose handlers run in the order of the extensions.
+        const kill = join(env.workdir, "kill.ts");
+        writeFileSync(
+            kill,
+            'export default (pi) => pi.on("context", () => process.kill(process.pid, "SIGKILL"));\n',
+        );
+        const before = captureJobs(dataDir).length;
+        expect(await printMode(QUESTION, PIPED, ["--extension", kill])).toBe("SIGKILL");
+        const requests = mock.requests().length;
+        await printMode("Then name the row.", "", ["--continue"]);
+        // The model was sent the piped file: the session that went on holds it.
         expect(JSON.stringify(mock.requests().slice(requests))).toContain(
             "The failing rows are listed in export.log.",
         );
