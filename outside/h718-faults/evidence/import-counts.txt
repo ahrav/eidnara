@@ -1,0 +1,4 @@
+trials: 1742 with the kill, 341 with EIO
+the kill fell inside the import: 863
+last run done with 15 records and 20 revisions, show 12, finds right: 2083
+lines at which a run stopped: 2:136 3:160 4:106 5:115 6:96 7:63 8:70 9:24 10:22 11:11 12:6 13:10 14:11 15:1 16:1 17:3 18:4 19:7 20:6 21:6 

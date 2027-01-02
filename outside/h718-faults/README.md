@@ -16,21 +16,31 @@ storage call between the taking-in of one write and its answer.
   and a SIGTERM inside the write; the next start itself cut at the N-th call). The fault was met in 3,987, and every
   trial holds: one record, the resend `written` with the first key and revision at its first send.
   `evidence/condensed.txt` has one line a sweep, `evidence/table.txt` the classes of rows of each sweep.
+- An operator's `workspace import` of one exported file (15 records, 20 revisions) with the daemon ended at the N-th
+  call, or one call answered `EIO`, and the same command run again behind a new start: 2,083 trials, the kill inside
+  the import in 863, and each ends with `done`, 12 memories shown and 20 rows of which 12 are live
+  (`evidence/import.txt`, `evidence/import-counts.txt`). The daemon's clock moved 7 times between a write and its
+  resend (`evidence/clock.txt`), and the daemon ended between two calls of one tool server (`evidence/between.txt`):
+  they hold as well.
 - One finding came of the same method at another place: a lookup of the checkout's `.git` that fails (EIO, ENOMEM)
   for the length of a Bind is read as "no entry", so a mapped Bind takes the directory itself, or a checkout above
   it, as another project. A `write` is then `written` though the checkout's own file turns memory off, a write sent
   again is stored a second time, and the inner of two nested checkouts reads the outer one's memory.
-  `evidence/gitlook*.txt`, `evidence/pathdiff-*.txt` and `evidence/plugin-root.txt` are the runs.
+  `evidence/gitlook*.txt`, `evidence/pathdiff-*.txt` and `evidence/plugin-root.txt` are the runs;
+  `evidence/gitlook5-no-tracer.txt` is the same with no tracer, `.git` being a link into a closed directory.
 
-## The two commits on the product's code
+## The three commits on the product's code
 
 - `crates/portable-gateway/src/identity.rs`, test
   `a_git_lookup_that_fails_for_another_cause_than_absence_refuses_the_bind`: no tracer, `.git` is a link into a
   directory that the user may not search. It fails at the tip (`left: Some(".../repo/pkg/app")  right: None`).
 - The prototype behind it: `holds_git` takes absence alone (`NotFound`, `NotADirectory`) as no entry and refuses the
   Bind with `directory_unresolved` for any other failure. `evidence/proto-gitlook*.txt` are the same runs on the
-  prototype's build. Not done: the daemon's `checkout_root_above` (`crates/daemon/src/config.rs`), the plugins'
-  `nearestGitAncestor`, and the contract's sentence on a lookup that fails.
+  prototype's build.
+- `crates/daemon/src/config.rs`, test
+  `a_git_lookup_that_fails_for_another_cause_than_absence_leaves_memory_off_below_the_checkout`: the daemon's side,
+  which fails at the tip and has no prototype here. Not done either: the plugins' `nearestGitAncestor`, and the
+  contract's sentence on a lookup that fails.
 
 ## Files
 
@@ -43,7 +53,10 @@ storage call between the taking-in of one write and its answer.
 | `run-errors.sh`, `run-arms.sh`, `run-stops.sh`, `run-starts.sh` | the sweeps as they were run |
 | `summary*.sh`, `condense.ts` | the classes of rows of one sweep; one line a sweep with the rows that do not hold |
 | `probe.ts`, `late.ts`, `late2.ts` | one write behind one failed sync, sent again or not, and the daemon's end behind it |
-| `gitlook.ts`, `gitlook2.ts`, `gitlook3.ts`, `gitlook4.ts` | the failed lookup: a write sent again; the checkout's switch, plain gateway and tool mode; a checkout inside a checkout |
+| `gitlook.ts`, `gitlook2.ts`, `gitlook3.ts`, `gitlook4.ts`, `gitlook5.ts` | the failed lookup: a write sent again; the checkout's switch, plain gateway and tool mode; a checkout inside a checkout; the same with no tracer |
+| `imp-setup.ts`, `imp-sweep.ts`, `imp-sweep-err.ts`, `summary-import.sh` | the import arm: the source workspace and its file; the sweep with a kill; the sweep with `H718_IMP_FAULT=error=EIO` |
+| `clock.ts`, `clock/cc-shim` | the clock arm; the program is the tip's build linked with `clockshim.c` of seat h696 (`outside/h696-faults/` on its branch) ahead of libc |
+| `between.ts`, `big.ts` | the daemon ended between two calls of one tool server; one `put` of 120,000 bytes, traced |
 | `pathdiff.ts` | every path looked up during one mapped Bind and write, each made to fail by itself |
 | `plugin-root.ts` | the plugins' own resolver of a project's root, called as a function |
 
@@ -60,5 +73,6 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
   synced page.
 - The tracer counts calls for each thread and each kind of call, so a sweep names a kind; the union of the sweeps
   covers each call of one write's path on the seven store files, and no call outside those files.
-- The clock was not moved. The memory tool of Pi and of OpenCode and a typed rule were not run.
-- The errors of the `.git` lookup came from a tracer on one path, not from a failing device or mount.
+- The memory tool of Pi and of OpenCode and a typed rule were not run.
+- The errors of the `.git` lookup came from a tracer on one path or from a closed directory, not from a failing
+  device or mount.

@@ -1,0 +1,103 @@
+== I-pwrite64
+132	1..1886	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+150	6..1341	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+55	556..1676	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+36	741..1896	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	996..996	true|exit 1 |  | eidnara-host workspace: import refused with eof; nothing was written|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	1221..1221	true|exit 1 |  | eidnara-host workspace: import refused with eof; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+5	1511..1891	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|3|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+381 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I-fsync
+17	1..18	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+4	17..24	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+3	19..23	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+405 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I-flock
+16	1..16	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+7	17..41	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+19	18..47	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+3	33..42	true|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+2	35..39	true|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	48..48	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+453 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I-lseek
+8	1..15	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+10	4..20	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	10..10	true|exit 1 |  | eidnara-host workspace: import refused with eof; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+3	17..22	true|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	23..23	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	24..24	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+477 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I-fcntl
+42	1..54	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+12	30..60	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+2	44..46	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|4|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	48..48	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|3|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+2	50..56	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	57..57	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+537 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I-pread64
+33	1..291	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+2	36..281	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+22	81..296	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|2|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+3	201..236	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|3|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+597 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I2-pwrite64
+379	1..1425	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+570	33..1899	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	1213..1213	true|exit 1 |  | eidnara-host workspace: import refused with eof; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2277 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I2-fsync
+10	1..16	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+14	3..24	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2373 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I2-flock
+32	1..44	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+1	2..2	true|exit 1 |  | eidnara-host workspace: import refused with eof; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+5	3..7	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+6	29..46	true|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+4	40..48	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2349 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I2-lseek
+16	1..19	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+3	2..6	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+5	20..24	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2301 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I2-pread64
+95	1..298	true|exit 1 |  | eidnara-host workspace: import refused with daemon_unreachable; nothing was written|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+5	115..283	true|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (eof), so run the same command again; K lines are known to be sto|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2473 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I3-eio-pwrite64
+187	1..1879	false|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (unavailable: store_unavailable), so run the same command again; |1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+130	313..1897	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2790 scopes with rows/live = 20/12
+integrity ok: 16 stores
+== I3-eio-fsync
+8	1..8	false|exit 1 |  | eidnara-host workspace: import stopped at line N: its outcome is unknown (unavailable: store_unavailable), so run the same command again; |1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+16	9..24	false|exit 0 | done records 15 revisions 20 | eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a rea|1|exit 0 | done records 15 revisions 20 | eidn|{"memories":12,"kept_for_one_person":0,"|impmark7e:1 read7:content:rev2:corrected text impmark4e:0 impmark0e:1 impmark:12|
+--- the store: scopes by rows/live rows
+2814 scopes with rows/live = 20/12
+integrity ok: 16 stores

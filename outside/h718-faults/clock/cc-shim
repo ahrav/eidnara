@@ -1,0 +1,3 @@
+#!/bin/sh
+# the linker of the build with one more library ahead of libc (the way of seat h696): no source of the product changes
+exec cc -Wl,--no-as-needed /home/tsw/research/outside/h718/clock/clockshim.so -Wl,--as-needed "$@"

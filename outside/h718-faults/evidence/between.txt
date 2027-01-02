@@ -1,0 +1,26 @@
+== kill
+start: ok:true,"state":"running","reason":"started","reme
+call 1: written mem_a488afbd | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before
+new start: ok:true,"state":"running","reason":"started","reme
+call 2, the daemon was ended and started between: unavailable | This server's daemon is lost, and the server has ended with this answer; the tools answer again once a daemon runs and the harness has started the ser
+call 2 took ms: 2
+the server's own end: 1
+call 2 again through a new launch: written mem_0bff27f1 | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before
+find of the mark: 2
+== restart
+call 1: written mem_506f8c76 | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before
+restart: ok:true,"state":"running","reason":"started","reme
+call 2, the daemon was ended and started between: unavailable | This server's daemon is lost, and the server has ended with this answer; the tools answer again once a daemon runs and the harness has started the ser
+call 2 took ms: 2
+the server's own end: 1
+call 2 again through a new launch: written mem_6f5d0729 | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before
+find of the mark: 2
+== stop
+call 1: written mem_f41e4235 | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before
+stop: ok:true,"state":"stopped","reason":"stopped","reme
+new start: ok:true,"state":"running","reason":"started","reme
+call 2, the daemon was ended and started between: unavailable | This server's daemon is lost, and the server has ended with this answer; the tools answer again once a daemon runs and the harness has started the ser
+call 2 took ms: 1
+the server's own end: 1
+call 2 again through a new launch: written mem_d071ff66 | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before
+find of the mark: 2

@@ -1,0 +1,9 @@
+start: ok:true,"state":"running","reason":"started","reme
+the lookup, the volume open: a directory
+volume-open: bind: bound
+volume-open: write: {"request_id":"w-1","outcome":"denied"}
+the lookup, the volume closed: /usr/bin/stat: cannot statx '/p8/proj/.git/': Permission denied
+volume-closed: bind: directory_unresolved
+the lookup, the volume open again: a directory
+volume-open-again: bind: bound
+volume-open-again: write: {"request_id":"w-1","outcome":"denied"}

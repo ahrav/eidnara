@@ -1,0 +1,12 @@
+start: ok:true,"state":"running","reason":"started","remediation":n
+clock +0, first send, put: written mem_64d51829@1
+clock +0, first send, correct: written mem_53714488@2
+clock +0, first send, retire: written mem_7674b941@1
+clock -3 days, new start (ok:true,"state":"running","reason":"star): put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_6b9e795f@1 | find 3
+clock +400 days, new start (ok:true,"state":"running","reason":"star): put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_bf1e6cf5@1 | find 4
+clock back to +0, new start (ok:true,"state":"running","reason":"star): put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_86def265@1 | find 5
+clock -1 hour, the daemon goes on: put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_3dfd6ef1@1 | find 6
+clock +30 days, the daemon goes on: put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_0b08048d@1 | find 7
+clock -10 years, new start (ok:true,"state":"running","reason":"star): put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_c03e7057@1 | find 8
+clock +0 again, new start (ok:true,"state":"running","reason":"star): put written mem_64d51829@1 | correct written mem_53714488@2 | retire written mem_7674b941@1 | a fresh put written mem_490c57bc@1 | find 9
+commit_log count, min and max recorded_at; integrity; rows with the mark: 24|1483538475469|1833458474804 ; integrity|ok ; 11
