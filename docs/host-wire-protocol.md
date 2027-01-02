@@ -3061,18 +3061,19 @@ project, is refused as `invalid_input` (an operation that reaches its target loo
 another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
 those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
-its closing tag, is fixed and holds two sentences. The first says that the lines above it are a partial record of the
+its closing tag, is fixed and holds three sentences. The first says that the lines above it are a partial record of the
 project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
 stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
-other, and asks the model to tell the user of the disagreement before it acts on either. The line is charged to the
+other, and asks the model to tell the user of the disagreement before it acts on either. The third asks it to do what
+does not depend on the disagreement, and to say in its answer what it left undone and why. The line is charged to the
 budget with the block's tags. The summarizer's prompt carries a block of the facts its read selected (below) and no such
-line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, until its
+line. A session replays the m0 an earlier build composed, whose last line can hold the first sentence alone, or the first two, until its
 next recomposition, and a block that recomposition composes ends with the line.
 A line of a fact or of work in progress opens with its
 handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
-charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
+charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and none of these sentences speaks of it.
 A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
