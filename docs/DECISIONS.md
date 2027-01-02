@@ -1224,10 +1224,9 @@ repository.
 - What stands behind it: a page of the shared memory is real once it is touched. In the count of 2026-12-24, with the
   built daemon and plugin, one connection mapped 192 MB and held 0.4 MB after a hundred passes, and sixteen held 1.8 MB
   after twenty passes each.
-- Cost: sixteen processes, the daemon's own connection and two commands could fill 3,641,697,624 bytes, if each had sent
-  and received
-  a body of 64 MiB and filled every smaller class beside it. Pages are not given back while a connection lasts, so a
-  large pass stays with it.
+- Cost: sixteen processes, the daemon's own connection and two commands could fill 3,641,697,624 bytes, if each had
+  sent and received a body of 64 MiB and filled every smaller class beside it. Pages are not given back while a
+  connection lasts, so a large pass stays with it.
 - Not raised with it: the budgets that all connections share for requests on their way in, for parsing them, and for
   answers on their way out. Several large answers at a time wait for each other, as before. How long a request or an
   answer waits for its bytes does grow with the connections, since each other one can hold them for two seconds before
