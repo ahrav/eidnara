@@ -89,7 +89,10 @@ type Flow =
 const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
-const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
+/** The example host task: the one that `NIGHT_TASK_BIN` names, as for a comparison of two builds of it, or the built one. */
+const TASK_BIN =
+    process.env.NIGHT_TASK_BIN ||
+    resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
 const WAIT_MS = 180_000;
 
 /** Which of the two rules a text holds. */
@@ -615,16 +618,20 @@ async function walk(
             }
             const task = await startTask(stateFile, place, env.dataDir);
             const cli = process.env.NIGHT_CLI;
-            const asked = cli
-                ? spawnSync("node", [cli, "projects"], {
-                      encoding: "utf8",
-                      timeout: 60_000,
-                      env: { PATH: process.env.PATH ?? "", HOME: home, XDG_DATA_HOME: env.dataDir },
-                  })
-                : undefined;
-            const projects =
-                asked &&
-                `exit ${asked.status}: ${asked.stdout}${asked.stderr}`.replaceAll(home, "<home>");
+            const ask = (...args: string[]) => {
+                if (!cli) return undefined;
+                const asked = spawnSync("node", [cli, "projects", ...args], {
+                    encoding: "utf8",
+                    timeout: 60_000,
+                    env: { PATH: process.env.PATH ?? "", HOME: home, XDG_DATA_HOME: env.dataDir },
+                });
+                return `exit ${asked.status}: ${asked.stdout}${asked.stderr}`.replaceAll(
+                    home,
+                    "<home>",
+                );
+            };
+            // The list as a person reads it and as a script does.
+            const projects = cli && `${ask()}${ask("--json")}`;
             const { reading } = await nightByTools(env.dataDir, place, morning);
             fresh += 1;
             // A task that is begun anew at this moment, as where the person deletes the state file: its first start
@@ -677,6 +684,8 @@ async function walk(
         await say(DECISION.typed);
         await stored(DECISION);
         const toldFirst = running().told().join("\n---\n");
+        /** The id under which the store keeps the decision in the morning. */
+        const firstId = (await rows()).find((one) => one.holds === "decision")?.id ?? "";
         await end();
         const begun = await startTask(stateFile, place, env.dataDir);
         const atMorning = await nightByTools(env.dataDir, place);
@@ -742,7 +751,13 @@ async function walk(
                 session: true,
             });
             await say(QUESTION);
-            await night("m2q: the same session, one turn later", { session: true });
+            // What the person is shown for the id that the notice of the replacement names.
+            const shown = await running().command("eidnara-memory-mark", `show ${firstId}`);
+            const listed = await running().command("eidnara-memory-mark", `list ${firstId}`);
+            await night("m2q: the same session, one turn later", {
+                session: true,
+                note: `show ${firstId}: ${shown}\n=====\nlist ${firstId}: ${listed}`,
+            });
         } else if (flow === "stale-replace") {
             const answer = await markStale();
             await say(CORRECTION.typed);
