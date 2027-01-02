@@ -623,9 +623,12 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 "| quality | one | met | met | met |",
                 "| quality | both | met | not_met | not_measured |",
                 "| quality | none | not_met | not_met | not_met |",
-                "- run 1: as_written; its end: whole\n- run 2: turned; its end: whole\n",
             ])
                 expect(text).toContain(line);
+            // Where this test runs on a tree with changes, the line of each run says so.
+            expect(text).toMatch(
+                /- run 1: as_written; its end: whole.*\n- run 2: turned; its end: whole/,
+            );
             const keyed = text
                 .split("\n")
                 .find((line) => line.startsWith("| outside, fresh, keyed |"));

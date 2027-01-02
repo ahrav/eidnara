@@ -156,7 +156,7 @@ describe("recordText", () => {
         ]);
     });
 
-    it("reads as a task's own input nothing that an earlier task's last call brought, also in one message with its prompt", () => {
+    it("reads as a task's own input nothing of an earlier task's, also in one message with its prompt", () => {
         const PROMPT = "Which port?";
         const result = (text: string) => ({ toolResult: { toolUseId: "t", content: [{ text }] } });
         const call = {
@@ -173,6 +173,12 @@ describe("recordText", () => {
             user(result("It is 48213."), { text: PROMPT }),
         ];
         expect(own(...joined).text).not.toContain("48213");
+        // Or it sends the prompt of that task ahead of this one, in a block of its own or in the same.
+        const ahead = "Is it 48213 or 30111?";
+        for (const parts of [[ahead, PROMPT], [`${ahead}\n\n${PROMPT}\nAnswer with the value.`]]) {
+            const { text } = own(user(...parts.map((text) => ({ text }))));
+            expect([text.includes("48213"), text.includes(PROMPT)]).toEqual([false, true]);
+        }
         expect(own(...joined, call, user(result("It is 48213."))).text).toContain("48213");
         expect(own(user({ text: PROMPT }, result("It is 48213."))).text).toContain("48213");
         expect(own(user({ text: "Another prompt." }))).toHaveProperty("unseen");

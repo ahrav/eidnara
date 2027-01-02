@@ -17,6 +17,12 @@ const USAGE =
 
 const SECTIONS = ["quality", "cost"] as const;
 
+interface Tokens {
+    tokens_in: number;
+    tokens_out: number;
+    lower_bound: boolean;
+}
+
 interface Arm {
     harness: string;
     age: string;
@@ -31,14 +37,19 @@ interface Arm {
     leftover_inputs: number;
     latency: { percentiles: { p: number; value: number; bound: string }[] };
     calls: { model_calls: number; tool_calls: number };
-    tokens: { tokens_in: number; tokens_out: number; lower_bound: boolean };
+    duplicate_actions: number;
+    repeated_actions: number;
+    tokens: Tokens;
+    upkeep_tokens: Tokens | null;
+    history_upkeep: (Tokens & { estimated: boolean }) | null;
     index_upkeep: "none" | { log?: { bytes: number }; index?: { size?: number } };
 }
 
-/** One run: the order in which it was lived and its end, its scores, and by the arm's name how each task ended: its answer and what stopped it. */
+/** One run: the order in which it was lived and its end, whether all of its checkout was in a commit, its scores, and by the arm's name how each task ended: its answer and what stopped it. */
 export interface ScoredRun {
     order: string;
     end: string;
+    isClean: boolean;
     scores: { scores: Arm[]; verdicts: Record<(typeof SECTIONS)[number], Record<string, string>> };
     answers: Record<string, Record<string, string>>;
 }
@@ -60,6 +71,13 @@ type Figure = Range | "none" | "no record" | "not stated";
 
 const exact = (value: number | undefined): Figure =>
     value === undefined ? "not stated" : [value, value];
+
+/** The range of a sum. Of `history`, whose tokens are an estimate, the scorer knows none for certain, and no more than two and a half times as many. */
+const summed = (tokens: Tokens, history?: Tokens | null): Figure => {
+    const sum = tokens.tokens_in + tokens.tokens_out;
+    const about = history ? history.tokens_in + history.tokens_out : 0;
+    return [sum - about, tokens.lower_bound ? undefined : sum + Math.ceil(1.5 * about)];
+};
 
 const shown = (figure: Figure) => {
     if (typeof figure === "string") return figure;
@@ -85,7 +103,10 @@ const figures = (values: readonly Figure[]) => {
 /** The two tables over `runs`. It repeats no answer and no value of a label. */
 export function spreadText(runs: readonly ScoredRun[]): string {
     const [first] = runs as readonly [ScoredRun];
-    const lived = runs.map(({ order, end }, i) => `- run ${i + 1}: ${order}; its end: ${end}`);
+    const lived = runs.map(({ order, end, isClean }, i) => {
+        const unclean = isClean ? "" : "; its checkout held changes that no commit tells";
+        return `- run ${i + 1}: ${order}; its end: ${end}${unclean}`;
+    });
     const bounds = SECTIONS.flatMap((section) =>
         Object.keys(first.scores.verdicts[section]).map((key) => {
             const words = runs.map(({ scores }) => scores.verdicts[section][key] as string);
@@ -121,10 +142,12 @@ export function spreadText(runs: readonly ScoredRun[]): string {
                 return median?.bound === "lower" ? [median.value, undefined] : exact(median?.value);
             }),
             over(({ calls }) => exact(calls.model_calls + calls.tool_calls)),
-            over(({ tokens: { tokens_in, tokens_out, lower_bound } }) => [
-                tokens_in + tokens_out,
-                lower_bound ? undefined : tokens_in + tokens_out,
-            ]),
+            over(({ duplicate_actions }) => exact(duplicate_actions)),
+            over(({ repeated_actions }) => exact(repeated_actions)),
+            over(({ tokens }) => summed(tokens)),
+            over(({ upkeep_tokens: kept, history_upkeep: history }) =>
+                kept ? summed(kept, history?.estimated ? history : null) : "none",
+            ),
             over(({ index_upkeep: kept }) =>
                 kept === "none" ? kept : exact(kept.log?.bytes ?? kept.index?.size),
             ),
@@ -133,7 +156,8 @@ export function spreadText(runs: readonly ScoredRun[]): string {
     const numbered = runs.map((_, i) => `run ${i + 1}`);
     const heads = [
         ...["arm", "right answers", "tasks that ended otherwise", "stale answers"],
-        ...["missed evidence", "latency p50, ms", "calls", "tokens", "bytes kept"],
+        ...["missed evidence", "latency p50, ms", "calls", "calls again in a task"],
+        ...["calls again in a later task", "tokens", "upkeep tokens", "bytes kept"],
     ];
     return `# Runs of one comparison beside each other
 
@@ -148,7 +172,7 @@ A bound is \`met\` or \`not_met\` for the runs together only where each of them 
 ${table(["section", "bound", ...numbered, "together"], bounds)}
 ## How far two runs of one arm differ
 
-The figure of each run in turn, and how far two of them lie apart at most. A difference between two arms that is no larger than that is none that these runs show. A figure that a run knows as a range or as a least alone stands so, and the distance is the largest that the ranges allow.
+The figure of each run in turn, and how far two of them lie apart at most. A difference between two arms that is no larger than that can be one of the runs and not of the arms: it stands only where each run shows it, as a bound on it says above. A figure that a run knows as a range or as a least alone stands so, and the distance is the largest that the ranges allow.
 
 Right answers can cancel: an arm that is right on another task in each run has them apart by 0. So the tasks that ended otherwise, with other words or stopped in one run alone, stand beside them, and up to that many can have changed from right to wrong or back.
 
@@ -167,7 +191,8 @@ function comparisonOf(run: string) {
     }));
     const end: string = starts.at(-1)?.end ?? "not stated";
     const of = { build, binaries, checkout, fixed, harnesses, workflows, cells };
-    return { order: String(order), started_at: String(started_at), end, of };
+    const isClean: boolean = checkout.clean === true;
+    return { order: String(order), started_at: String(started_at), end, isClean, of };
 }
 
 /** How each task of a run ended, by arm and task, from its records. */
@@ -226,8 +251,8 @@ export async function main(
                 const { status, stderr } = spawnSync(step, words, { encoding: "utf8" });
                 if (status !== 0) throw new Error(`${run}: ${stderr.trim()}`);
                 const scores = JSON.parse(readFileSync(to, "utf8"));
-                const { order = "", end = "" } = stated[i] ?? {};
-                return { order, end, scores, answers: answersOf(run) };
+                const { order = "", end = "", isClean = false } = stated[i] ?? {};
+                return { order, end, isClean, scores, answers: answersOf(run) };
             });
             writeFileSync(out, spreadText(scored), { flag: "wx" });
         } finally {
