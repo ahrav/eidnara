@@ -310,16 +310,13 @@ describe("createToolRegistry — eidnara_memory's candidates", () => {
         } as Partial<EidnaraPluginConfig>;
         expect(surface(withoutMemory)).toEqual(on);
         // The words that the golden held while every session had the action.
-        expect(on.description).toBe(
-            `${surface({}).description}\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.`,
-        );
-        const light = surface({
-            contradiction_candidates: { enabled: true },
-            prompt_surface: { default: "light" },
-        } as Partial<EidnaraPluginConfig>);
-        expect(light.description).toMatch(
-            /^For eidnara_memory users, .* remember a rule\.\n\ncandidates: .* An overlap is not a judgment\. .* so report a candidate and its form to the user\.$/,
-        );
+        const words =
+            "\n\ncandidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.";
+        const light = { prompt_surface: { default: "light" } } as Partial<EidnaraPluginConfig>;
+        for (const more of [{}, light]) {
+            const described = surface({ ...more, contradiction_candidates: { enabled: true } });
+            expect(described.description).toBe(surface(more).description + words);
+        }
         expect(on.properties).toMatchObject({
             objectId: { description: "Object id for revise/archive/candidates" },
             action: {
@@ -754,7 +751,11 @@ describe("createToolRegistry — eidnara_memory on an install that names a perso
             const memory = buildRegistry(config).eidnara_memory as ToolDefinition;
             return [memory.description, JSON.stringify(providerParameters(memory))];
         };
-        for (const text of surface({ principal: "alice" })) expect(text).toContain("forProject");
-        for (const text of surface({})) expect(text).not.toContain("forProject");
+        const light = { prompt_surface: { default: "light" } } as Partial<EidnaraPluginConfig>;
+        for (const more of [{}, light]) {
+            for (const text of surface({ ...more, principal: "alice" }))
+                expect(text).toContain("forProject");
+            for (const text of surface(more)) expect(text).not.toContain("forProject");
+        }
     });
 });
