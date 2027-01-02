@@ -152,9 +152,9 @@ export function registerCtxAugCommand(
                       return { consume: ctx.isIdle() };
                   })
                 : undefined;
-            const unknown: string[] = [];
+            const replaced: string[] = [];
             const run = runner.run({
-                onUnknownModel: (model) => unknown.push(model),
+                onAnotherModel: (model) => replaced.push(model),
                 agent: "context-researcher",
                 systemPrompt: withContentLanguageDirective(
                     currentConfig.systemPrompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -186,9 +186,9 @@ export function registerCtxAugCommand(
                 return;
             }
 
-            if (unknown.length > 0)
+            if (replaced.length > 0)
                 ctx.ui.notify(
-                    `/eidnara-aug: Pi has no model with the id ${unknown.join(" or ")}, so none was asked in its place. Correct context_researcher in your settings.`,
+                    `/eidnara-aug: Pi took another model in place of ${replaced.join(" and of ")}, and it was not asked. Check the name in context_researcher in your settings.`,
                     "warning",
                 );
             if (!result.ok) {

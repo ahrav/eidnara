@@ -32,7 +32,12 @@ describe.skipIf(!active)("the researcher of Pi and a name that Pi does not have"
             mockDefault: { text: "Done.", usage },
             eidnaraConfig: {
                 host: { connection_file: host.connectionFile },
-                context_researcher: { model: NEAR, fallback_models: [`anthropic/${LISTED}`] },
+                // Two children start one behind the other, and a busy machine takes long over each.
+                context_researcher: {
+                    model: NEAR,
+                    fallback_models: [`anthropic/${LISTED}`],
+                    timeout_ms: 120_000,
+                },
             },
         });
     }, 300_000);
@@ -59,14 +64,17 @@ describe.skipIf(!active)("the researcher of Pi and a name that Pi does not have"
                 : { text: "No relevant memories found.", usage };
         });
         const told: unknown[] = [];
-        pi.onEvent((event) => told.push(event.message));
+        pi.onEvent((event) => {
+            if (String(event.message).startsWith("/eidnara-aug:")) told.push(event.message);
+        });
 
         await pi.sendPrompt("/eidnara-aug Which prefix do temporary files take here?");
 
         expect(asked).toEqual([LISTED, LISTED]);
-        expect(told).toContain(
-            `/eidnara-aug: Pi has no model with the id ${NEAR}, so none was asked in its place. Correct context_researcher in your settings.`,
-        );
+        // A refused answer of the listed model would have a notice of its own.
+        expect(told).toEqual([
+            `/eidnara-aug: Pi took another model in place of ${NEAR}, and it was not asked. Check the name in context_researcher in your settings.`,
+        ]);
         // The store holds no memory, so the prompt goes out alone.
         const sent = JSON.stringify(pi.mock.requests().at(-1)?.body.messages);
         expect(sent).toContain("Which prefix do temporary files take here?");

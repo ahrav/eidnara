@@ -785,31 +785,36 @@ describe("PiSubagentRunner spawn lifecycle", () => {
     });
 
     // A child that Pi gave another model exits with 86 ahead of its first request.
-    it("starts each child for the model that the list names, tells of one that Pi does not have, and asks the next", async () => {
-        const children = [createMockChild(), createMockChild(), createMockChild()] as const;
-        const [first, second, third] = children;
-        const { runner, spawnImpl } = runnerWith([...children]);
+    it("starts each child for the model that the list names, tells of one in whose place Pi took another, and asks the next", async () => {
+        const children = [1, 2, 3, 4].map(() => createMockChild());
+        const [first, second, third, fourth] = children as [Child, Child, Child, Child];
+        const { runner, spawnImpl } = runnerWith(children);
         const unknown: string[] = [];
         process.env.EIDNARA_PI_NAMED_MODEL = "anthropic/of-another-run";
         try {
             const result = runner.run({
                 ...baseOptions,
                 model: "anthropic/claude-opus",
-                fallbackModels: ["openai/gpt-9", "no-provider"],
-                onUnknownModel: (model) => unknown.push(model),
+                fallbackModels: ["openai/gpt-9", "no-provider", " anthropic / last "],
+                onAnotherModel: (model) => unknown.push(model),
             });
+            // What the child wrote before changes nothing: an answer that was whole, and a line that is none.
+            first.writeStdoutLine(agentEnd([SEARCHED, answered("early")]));
             first.emitClose(86);
             await nextTick();
             // Another failure says nothing of the name.
             second.emitClose(1);
             await nextTick();
-            third.writeStdoutLine(agentEnd([answered("late")]));
-            third.emitClose(0);
+            third.writeRawStdoutLine("{not-json");
+            third.emitClose(86);
+            await nextTick();
+            fourth.writeStdoutLine(agentEnd([answered("late")]));
+            fourth.emitClose(0);
             expect(await result).toMatchObject({ ok: true, assistantText: "late" });
         } finally {
             delete process.env.EIDNARA_PI_NAMED_MODEL;
         }
-        expect(unknown).toEqual(["anthropic/claude-opus"]);
+        expect(unknown).toEqual(["anthropic/claude-opus", "no-provider"]);
         const environments = spawnImpl.mock.calls.map(
             (call) => (call as unknown as [string, string[], { env: NodeJS.ProcessEnv }])[2].env,
         );
@@ -817,7 +822,8 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(environments.map((env) => env.EIDNARA_PI_NAMED_MODEL)).toEqual([
             "anthropic/claude-opus",
             "openai-codex/gpt-9",
-            undefined,
+            "no-provider",
+            "anthropic/last",
         ]);
     });
 

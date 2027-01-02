@@ -139,10 +139,12 @@ describe("registerCtxAugCommand", () => {
                 };
                 await command.handler("implement feature", fakeContext("ses-aug") as never);
             }
-            const [without, withKey] = runner.run.mock.calls as unknown[][];
-            expect(without).toMatchObject([{ model: "test/model", timeoutMs: 5_000 }]);
-            // A callback of each run is a function of its own.
-            expect(JSON.stringify(withKey)).toBe(JSON.stringify(without));
+            // Each run has a list of its own, and so a callback of its own.
+            const [without, withKey] = (
+                runner.run.mock.calls as unknown as [SubagentRunOptions][]
+            ).map(([{ onAnotherModel, ...options }]) => options);
+            expect(without).toMatchObject({ model: "test/model", timeoutMs: 5_000 });
+            expect(withKey).toEqual(without);
         } finally {
             runner.constructor.mockRestore();
         }
@@ -292,10 +294,10 @@ describe("registerCtxAugCommand", () => {
         }
     });
 
-    it("names each model whose id Pi does not have, also where another one answered", async () => {
+    it("names each model in whose place Pi took another one, also where one answered", async () => {
         const runner = installRunner(FOUND);
         runner.run.mockImplementation((async (options: SubagentRunOptions) => {
-            for (const name of ["a/one", "b/two"]) options.onUnknownModel?.(name);
+            for (const name of ["a/one", "b/two"]) options.onAnotherModel?.(name);
             return FOUND;
         }) as never);
         try {
@@ -310,7 +312,7 @@ describe("registerCtxAugCommand", () => {
 
             expect(fake.sentMessages).toEqual([AUGMENTED]);
             expect(notify).toHaveBeenLastCalledWith(
-                "/eidnara-aug: Pi has no model with the id a/one or b/two, so none was asked in its place. Correct context_researcher in your settings.",
+                "/eidnara-aug: Pi took another model in place of a/one and of b/two, and it was not asked. Check the name in context_researcher in your settings.",
                 "warning",
             );
         } finally {

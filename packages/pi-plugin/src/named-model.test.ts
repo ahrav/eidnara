@@ -42,6 +42,7 @@ it.each([
     ],
     ["a level of thinking", "anthropic/claude-haiku-4-5:high", "anthropic", "claude-haiku-4-5"],
     ["an id with a slash", "openrouter/z-ai/glm-5.1", "openrouter", "z-ai/glm-5.1"],
+    ["a name without a provider", "claude-haiku-4-5", "anthropic", "claude-haiku-4-5"],
 ])("lets a request go to the named model: %s", (_what, named, provider, id) => {
     expect(sends(named, provider, id)).toBe(true);
 });
@@ -51,8 +52,31 @@ it.each([
     ["a cut name", "anthropic/claude-sonnet-4-", "anthropic", "claude-sonnet-4-6"],
     ["a smaller model", "openai/gpt-5.4", "openai", "gpt-5.4-mini"],
     ["another provider", "openai/gpt-5.4", "openrouter", "gpt-5.4"],
+    ["a later version of a name without a provider", "claude-opus", "anthropic", "claude-opus-5-5"],
 ])("ends the child ahead of a request to another model: %s", (_what, named, provider, id) => {
     expect(sends(named, provider, id)).toBe(false);
+});
+
+// Pi sends the request all the same behind a handler that throws.
+it("ends the child also where the model cannot be read or the reason cannot be written", () => {
+    process.env[NAMED_MODEL_ENV] = "anthropic/claude-opus";
+    const { pi, allHandlers } = createCountingPi();
+    holdToNamedModel(pi);
+    const [handler] = allHandlers.get("before_provider_request") as [
+        (event: object, ctx: object) => void,
+    ];
+    const exit = spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    spyOn(process.stderr, "write").mockImplementation(() => {
+        throw new Error("the pipe is closed");
+    });
+    const unreadable = {
+        get model() {
+            throw new Error("Pi replaced this context");
+        },
+    };
+    const other = { model: { provider: "anthropic", id: "claude-opus-5-5" } };
+    for (const ctx of [other, unreadable, { model: undefined }]) handler({}, ctx);
+    expect(exit.mock.calls).toEqual([[86], [86], [86]] as never);
 });
 
 it("leaves a child that was started for no named model alone", () => {

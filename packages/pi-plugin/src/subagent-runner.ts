@@ -337,7 +337,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 }
             }
             if (model && result.meta?.exitCode === ANOTHER_MODEL_STATUS)
-                options.onUnknownModel?.(model);
+                options.onAnotherModel?.(model);
             if (!isFallbackEligible(result.reason)) return result;
         }
         // `attempts` always holds at least one entry, so the loop assigns `result`.
@@ -477,9 +477,8 @@ export class PiSubagentRunner implements SubagentRunner {
         });
 
         const ref = modelRefOverride ?? (options.model ? resolveModelRefForPi(options.model) : "");
-        const provider = providerPrefix(ref)?.trim();
-        // A model with no provider ahead of it is Pi's own choice.
-        const namedModel = provider && `${provider}/${ref.slice(ref.indexOf("/") + 1).trim()}`;
+        // Pi trims both parts of a name.
+        const namedModel = ref.replace(/\s*\/\s*/, "/").trim() || undefined;
 
         return new Promise<SubagentRunResult>((resolve) => {
             // The `settled` guard lets timeout, abort, and exit handlers determine whether a timeout won a completion race.
@@ -805,7 +804,9 @@ export class PiSubagentRunner implements SubagentRunner {
                 // A drain `SIGTERM` stops Pi print mode after the final turn.
                 // Captured stopReason and text remain authoritative after the final turn.
                 // A signaled close must not convert a valid answer into a subprocess failure.
-                if (sawAgentEnd) {
+                // A child that ended itself ahead of a request to another model failed, whatever it wrote before.
+                const isHeld = code === ANOTHER_MODEL_STATUS;
+                if (sawAgentEnd && !isHeld) {
                     const { refused, said } = readAnswer(accumulatedMessages);
                     if (refused) {
                         settle(
@@ -832,7 +833,7 @@ export class PiSubagentRunner implements SubagentRunner {
                     return;
                 }
 
-                if (parseError !== null) {
+                if (parseError !== null && !isHeld) {
                     settle(
                         {
                             ok: false,

@@ -65,8 +65,8 @@ export interface SubagentRunOptions {
      * The runner swallows progress-callback errors.
      */
     onProgress?: (event: SubagentProgressEvent) => void;
-    /** Hears each model of the list whose id Pi does not have, as the list has it. None was asked in its place. */
-    onUnknownModel?: (model: string) => void;
+    /** Hears each model of the list in whose place Pi took another one. That other one was not asked. */
+    onAnotherModel?: (model: string) => void;
 
     /** Harness runners persist `subagent_invocations` when accounting metadata is present. */
     accountingSessionId?: string | undefined;
