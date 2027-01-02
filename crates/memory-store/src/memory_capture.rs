@@ -191,13 +191,13 @@ fn ripe_rows_sql(columns: &str, listed: &str, kind: &str, left_out: Option<usize
 }
 
 /// What [`RipeSource`] holds of each source behind rowid `?6`. With a session in `?4` it leaves out those up to rowid `?5`
-/// that are of another one. `left_out` is as in [`ripe_rows_sql`].
-fn ripe_sources_sql(left_out: Option<usize>) -> String {
+/// that are of another one. The JSON array `?7` names the sessions that are left out.
+fn ripe_sources_sql() -> String {
     ripe_rows_sql(
         "rowid,job_id,attempts,failures,last_error IS 'provider_unavailable'",
         QUEUED_ROWIDS_SQL,
         "prepared_json IS NULL AND +rowid>?6 AND (?4 IS NULL OR +session_id=?4 OR +rowid>?5) AND paused_until_ms<=?3",
-        left_out,
+        Some(7),
     )
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
@@ -1647,30 +1647,29 @@ impl MemoryStore {
     ) -> Result<Vec<RipeSource>, MemoryStoreError> {
         let kept_through = self.kept_for_own_session_through(harness);
         let names = serde_json::json!(left_out).to_string();
-        let mut bound: Vec<&dyn ToSql> = vec![
-            &project,
-            &harness,
-            &now_ms,
-            &session,
-            &kept_through,
-            &behind,
-        ];
-        let left_out = (!left_out.is_empty()).then(|| {
-            bound.push(&names);
-            bound.len()
-        });
         self.inner
             .with_conn(|conn| {
-                conn.prepare_cached(&ripe_sources_sql(left_out))?
-                    .query_map(&bound[..], |row| {
-                        Ok(RipeSource {
-                            rowid: row.get(0)?,
-                            job_id: row.get(1)?,
-                            attempts: row.get(2)?,
-                            failures: row.get(3)?,
-                            got_no_answer: row.get(4)?,
-                        })
-                    })?
+                conn.prepare_cached(&ripe_sources_sql())?
+                    .query_map(
+                        params![
+                            project,
+                            harness,
+                            now_ms,
+                            session,
+                            kept_through,
+                            behind,
+                            names
+                        ],
+                        |row| {
+                            Ok(RipeSource {
+                                rowid: row.get(0)?,
+                                job_id: row.get(1)?,
+                                attempts: row.get(2)?,
+                                failures: row.get(3)?,
+                                got_no_answer: row.get(4)?,
+                            })
+                        },
+                    )?
                     .collect()
             })
             .map_err(Into::into)
@@ -6309,12 +6308,24 @@ mod tests {
             steps_of(PendingWindow::Sources, &["", "pi", "0"]),
             "what is left out for a session is left out of the same walk"
         );
-        let mut listed = plan(&ripe_sources_sql(None), &["", "pi", "0", "ses", "0", "0"]);
-        listed.retain(|step| step != "CREATE BLOOM FILTER");
+        let of_others = pending_window_sql(PendingWindow::Sources, Some(4));
+        let [listed, of_others] = [
+            plan(&ripe_sources_sql(), &["", "pi", "0", "ses", "0", "0", "[]"]),
+            plan(&of_others, &["", "pi", "0", "[]"]),
+        ]
+        .map(|mut steps| {
+            steps.retain(|step| step != "CREATE BLOOM FILTER");
+            steps
+        });
         assert_eq!(
-            listed,
-            steps_of(PendingWindow::Sources, &["", "pi", "0"]),
-            "and so is what stands ahead of a row"
+            listed, of_others,
+            "and so is what stands ahead of a row, or is of a session that is left out"
+        );
+        let whole = steps_of(PendingWindow::Sources, &["", "pi", "0"]);
+        assert_eq!(
+            listed[..whole.len()],
+            whole,
+            "a list of sessions adds no walk of the queue"
         );
         let named = steps_of(PendingWindow::SourcesNamed, &["", "pi", "0", "[]"]);
         assert_eq!(
