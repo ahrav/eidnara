@@ -15,11 +15,12 @@
  * path, stderr text, or native error chain rides on any result.
  */
 
-import { lstatSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import type { ShownEndpoint } from "../bedrock";
 import type { CaptureQueue } from "../capture-queue";
+import { isLink } from "../data-path";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import { log } from "../logger";
 import type { NetworkReport } from "../network-report";
@@ -538,15 +539,12 @@ const OPENED_AS_OWN = [
     `${STORES}/kernel/artifacts`,
     `${STORES}/kernel/artifacts/objects`,
     `${STORES}/kernel/artifacts/tmp`,
+    `${STORES}/kernel/leases`,
 ];
-
-function isLink(at: string): boolean {
-    try {
-        return lstatSync(at).isSymbolicLink();
-    } catch {
-        return false;
-    }
-}
+/** The directories that a plugin makes and uses itself. A link at one leaves what it holds out, and refuses no daemon. */
+const OF_A_PLUGIN = ["opened-pi", "deletions", "model-context-limits", "notices", "rpc"].map(
+    (name) => `${STORES}/${name}`,
+);
 
 /**
  * A stop of the daemon of `root`, which it meets from any shell. Where the root does not stand in a command as it is shown,
@@ -559,11 +557,10 @@ export const stopOf = (root: string): string =>
 
 /**
  * Names the first of Eidnara's own directories below `dataRoot` that is a link, for a result that is not ok: what refuses
- * the link says that it is no directory, or nothing of it. No link is followed and nothing is written. A directory that a
- * part of Eidnara makes by its path, as the Kernel's leases, is followed today and not looked at.
+ * the link says that it is no directory, or nothing of it. No link is followed and nothing is written.
  */
-export function linkObstacle(dataRoot: string): string | undefined {
-    const name = OPENED_AS_OWN.find((own) => isLink(join(dataRoot, own)));
+export function linkObstacle(dataRoot: string, names = OPENED_AS_OWN): string | undefined {
+    const name = names.find((own) => isLink(join(dataRoot, own)));
     if (name === undefined) return undefined;
     const link = join(dataRoot, name);
     const aside = REFUSED_TO_A_STOP.includes(name)
@@ -573,6 +570,19 @@ export function linkObstacle(dataRoot: string): string | undefined {
         ? NO_COMMAND
         : `\`namei -l ${shellQuote(link)}\` shows the link.`;
     return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run ${stopOf(dataRoot)}${aside}, then remove the link and move the directory back. ${look}`;
+}
+
+/** {@link linkObstacle} of a plugin's own directories, those of its projects' port files among them, also beside a daemon that is well. */
+export function pluginLink(dataRoot: string): string | undefined {
+    const link = linkObstacle(dataRoot, OF_A_PLUGIN);
+    if (link !== undefined) return link;
+    const ports = `${STORES}/rpc`;
+    try {
+        const projects = readdirSync(join(dataRoot, ports)).map((name) => `${ports}/${name}`);
+        return linkObstacle(dataRoot, projects);
+    } catch {
+        return undefined;
+    }
 }
 
 /** What {@link linkObstacle} says, as it stands or escaped for a screen. A path stands between quotes, so its words match nothing here. */

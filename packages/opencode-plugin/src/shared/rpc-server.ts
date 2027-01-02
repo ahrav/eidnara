@@ -9,7 +9,7 @@ import {
     unlinkSync,
     writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
 import { closeOverWait } from "./augmentation-wait";
 import { log } from "./logger";
@@ -23,7 +23,7 @@ import {
     registerNotificationSink,
     scopeSeesSession,
 } from "./rpc-notifications";
-import { isPidAlive, parseRpcPortFile, rpcPortDir, rpcPortFilePath } from "./rpc-utils";
+import { isPidAlive, ownPortDir, parseRpcPortFile, rpcPortDir, rpcPortFilePath } from "./rpc-utils";
 
 type RpcHandler = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
@@ -166,8 +166,8 @@ export class EidnaraRpcServer {
 
         // The port-file writer writes each instance's port file atomically so readers never observe a partial file.
         try {
+            const dir = ownPortDir(this.portDir);
             this.reconcileSiblingPortFiles();
-            const dir = dirname(this.portFilePath);
             // The port file carries the bearer token, so the directory and file are owner-only.
             mkdirSync(dir, { recursive: true, mode: 0o700 });
             try {

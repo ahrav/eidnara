@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadUserTierConfigText } from "@eidnara/opencode/config";
+import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 import { layStore, storeLine } from "./__tests__/store-from-before";
-import { storeFromBeforeText } from "./runner-copy";
+import { pluginLinkText, storeFromBeforeText } from "./runner-copy";
 
 const NAMES = ["XDG_DATA_HOME", "EIDNARA_TEST_DATA_DIR", "HOME", "NODE_ENV"] as const;
 const saved = new Map<string, string | undefined>();
@@ -39,6 +40,27 @@ it("looks under the data root that a managed daemon takes, and under no other", 
     expect(look({ EIDNARA_TEST_DATA_DIR: join(root, "isolated") })).toBe(storeLine(isolated, 12));
     // The daemon refuses a root that goes up, wherever it leads.
     expect(look({ XDG_DATA_HOME: `${root}/isolated/../spelled` })).toBeUndefined();
+});
+
+it("names a link at each directory that a plugin makes, and none at what stands beside them", () => {
+    process.env.XDG_DATA_HOME = root;
+    const context = join(root, "eidnara", "context");
+    leaveLink(join(context, "another"), join(root, "disk"));
+    expect(pluginLinkText()).toBeUndefined();
+    for (const name of [
+        "opened-pi",
+        "deletions",
+        "model-context-limits",
+        "notices",
+        "rpc",
+        "rpc/0123456789abcdef",
+    ]) {
+        const at = join(context, name);
+        leaveLink(at, join(root, "disk"));
+        expect(pluginLinkText()).toBe(linkedSentence(at));
+        rmSync(at);
+        expect(pluginLinkText()).toBeUndefined();
+    }
 });
 
 it("names the day of the reader's own zone", () => {

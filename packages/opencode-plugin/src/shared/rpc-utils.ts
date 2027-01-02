@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join, posix, win32 } from "node:path";
+import { basename, dirname, join, posix, win32 } from "node:path";
+import { ownDirectory } from "./data-path";
 
 export interface RpcPortFileRecord {
     port: number;
@@ -43,6 +44,10 @@ function projectHash(directory: string): string {
 export function rpcPortDir(storageDir: string, directory: string): string {
     return join(storageDir, "rpc", projectHash(directory));
 }
+
+/** `portDir`, which {@link rpcPortDir} gave, by {@link ownDirectory}: it throws where a link stands on the way to it. */
+export const ownPortDir = (portDir: string): string =>
+    ownDirectory(dirname(dirname(portDir)), "rpc", basename(portDir));
 
 /** A separator in `instanceId` can introduce path traversal outside `rpcPortDir`. */
 const RPC_INSTANCE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;

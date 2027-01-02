@@ -525,6 +525,22 @@ describe("/eidnara-forget", () => {
         expect(named((await forgetting().run()).asked)).toBe(place.sessionFile);
     });
 
+    it("notes, offers and removes nothing behind a link in the place of its record, and says that there is one", async () => {
+        gone("noted-before");
+        const record = join(getEidnaraStorageDir(), "opened-pi");
+        const moved = join(root, "disk");
+        renameSync(record, moved);
+        symlinkSync(moved, record);
+        const before = readdirSync(moved);
+        expect(before).not.toEqual([]);
+        expect(() => gone("behind-a-link")).toThrow("a link stands");
+        const { run, sent } = forgetting();
+        // Pi shows what a command throws.
+        await expect(run({ typed: "yes" })).rejects.toThrow("as `eidnara doctor` shows");
+        expect(sent).toEqual([]);
+        expect(readdirSync(moved)).toEqual(before);
+    });
+
     it("leaves out a session with a place or a note that it cannot look at", async () => {
         const unmounted = folder("unmounted");
         opened("on-a-disk", { sessionFile: fileIn(unmounted, "on-a-disk") });

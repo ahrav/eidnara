@@ -30,6 +30,7 @@ import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
@@ -444,6 +445,11 @@ describe("Pi doctor", () => {
         expect(await run(told("warn"))).toHaveLength(1);
         expect(await run(told("fail"))).toEqual([]);
         expect(output).toContain(FAILING_STORAGE_LINE);
+        expect(output).not.toContain("symbolic link");
+        const record = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context", "opened-pi");
+        leaveLink(record, join(root, "disk"));
+        await run();
+        expect(output).toContain(`WARN ${linkedSentence(record)}`);
         const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeFileSync(
             user,

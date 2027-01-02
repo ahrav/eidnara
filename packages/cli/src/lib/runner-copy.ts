@@ -1,12 +1,13 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { UserTierLoad } from "@eidnara/opencode/config";
-import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { shownFilePath, shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { getDataDir, storageSubtreePath } from "@eidnara/opencode/shared/data-path";
 import {
     managedSubtreePath,
     resolveLifecycleDataRoot,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { pluginLink } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 
@@ -47,6 +48,13 @@ export function copiedRelease(
     } catch {
         return undefined;
     }
+}
+
+/** What doctor says of a link at a directory that a plugin makes: it is refused there, and no daemon or session says so. */
+export function pluginLinkText(): string | undefined {
+    const data = resolveLifecycleDataRoot();
+    const link = data.ok ? pluginLink(data.root) : undefined;
+    return link && shownPlainText(link, Number.POSITIVE_INFINITY);
 }
 
 /**

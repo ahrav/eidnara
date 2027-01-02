@@ -525,7 +525,7 @@ async fn last_failure_line(
 
 /// What a line adds at its end behind an open that answered [`KernelError::Io`]: each regular file among
 /// `kernel.sqlite`, `kernel.sqlite-wal` and `kernel.sqlite-shm` for which the process lacks write access, with its
-/// mode. Empty where there is none, and for every other error. The metadata calls run on the blocking pool: on a
+/// mode, or the link that stands in the place of `leases`. Empty where there is none, and for every other error. The metadata calls run on the blocking pool: on a
 /// runtime worker they would hold it while a volume stalls.
 async fn unwritable_files(root: &Path, error: KernelError) -> String {
     use rustix::{fs::Access, io::Errno};
@@ -538,6 +538,13 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
         // The store refuses a root that is a link, whatever the modes of the files behind it.
         if !std::fs::symlink_metadata(&root).is_ok_and(|found| found.is_dir()) {
             return String::new();
+        }
+        let leases = root.join("leases");
+        if std::fs::symlink_metadata(&leases).is_ok_and(|found| found.is_symlink()) {
+            return format!(
+                "; {leases:?} is a symbolic link, and the store needs the directory itself here: close every harness, \
+                 stop the daemon, then remove the link and move the directory back"
+            );
         }
         let files = ["kernel.sqlite", "kernel.sqlite-wal", "kernel.sqlite-shm"]
             .iter()
@@ -1110,6 +1117,23 @@ mod tests {
         );
         set_mode(&index, 0o600);
         assert_eq!(failure_line(&root, KernelError::Io).await, failed);
+    }
+
+    /// A link in the place of `leases` is named with what to do, ahead of a file that the user may not write, and for no
+    /// other error.
+    #[tokio::test]
+    async fn the_line_of_a_refused_open_names_a_link_in_the_place_of_the_lease_directory() {
+        let (_dir, root, _) = read_only_root();
+        let plain = failure_line(&root, KernelError::Inconclusive).await;
+        let leases = root.join("leases");
+        std::os::unix::fs::symlink("elsewhere", &leases).unwrap();
+        let line = failure_line(&root, KernelError::Io).await;
+        let end = format!(
+            "; {leases:?} is a symbolic link, and the store needs the directory itself here: close every harness, \
+             stop the daemon, then remove the link and move the directory back"
+        );
+        assert!(line.ends_with(&end), "{line}");
+        assert_eq!(failure_line(&root, KernelError::Inconclusive).await, plain);
     }
 
     /// The line of the first failed attempt, a minute ahead of the last one's, names the same files.

@@ -5,6 +5,7 @@ import {
     isPidAlive,
     isPidIdentityPlausible,
     legacyRpcPortFilePath,
+    ownPortDir,
     parseRpcPortFile,
     type RpcPortFileRecord,
     rpcPortDir,
@@ -160,17 +161,17 @@ export class EidnaraRpcClient {
         const records: RpcPortFileRecord[] = [];
 
         try {
-            for (const entry of readdirSync(this.portDir)) {
+            for (const entry of readdirSync(ownPortDir(this.portDir))) {
                 if (!entry.startsWith("port-") || !entry.endsWith(".json")) continue;
                 const record = readPortFileRecord(join(this.portDir, entry));
                 if (record && isDiscoveryCandidate(record)) records.push(record);
             }
+            const legacy = readPortFileRecord(this.legacyPortFilePath);
+            if (legacy && isDiscoveryCandidate(legacy)) records.push(legacy);
         } catch {
-            // Directory may not exist yet. Fall back to the legacy file below.
+            // The directory, which the legacy file lies in too, may not exist yet.
         }
 
-        const legacy = readPortFileRecord(this.legacyPortFilePath);
-        if (legacy && isDiscoveryCandidate(legacy)) records.push(legacy);
         if (this.instanceId) return records.filter((own) => own.instance_id === this.instanceId);
 
         // Discovery prefers the current process's server before another live OpenCode instance for the project.

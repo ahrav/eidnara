@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    renameSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -15,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { leaveLink } from "../testing/linked-directory";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import * as cache from "./models-dev-cache";
 import { type ModelLimits, resolveLimit, setOutputReserveConfig } from "./models-dev-cache";
@@ -555,6 +557,22 @@ describe("models-dev-cache (SDK-only)", () => {
                 makeClient([{ id: "local", models: { m: { limit: { context } } } }]),
             );
         };
+
+        test("no table is saved, read or dropped behind a link in the place of the folder", async () => {
+            const saved = cache.savedLimitsPath("/work/linked-folder");
+            await saveFor("/work/linked-folder", 32_000);
+            const moved = join(tempDir, "disk");
+            renameSync(dirname(saved), moved);
+            leaveLink(dirname(saved), moved);
+            restart("/work/linked-folder");
+            expect(getSdkContextLimit("local", "m")).toBeUndefined();
+            await saveFor("/work/linked-folder", 64_000);
+            expect(readdirSync(moved)).toEqual([basename(saved)]);
+            rmSync(dirname(saved));
+            renameSync(moved, dirname(saved));
+            restart("/work/linked-folder");
+            expect(getSdkContextLimit("local", "m")).toBe(32_000);
+        });
 
         test("a directory starts with the limits it saved itself and never with another's", async () => {
             await saveFor("/work/a", 32_000);

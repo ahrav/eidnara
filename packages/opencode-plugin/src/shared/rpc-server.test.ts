@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { leaveLink } from "../testing/linked-directory";
 import { openRpcSocket, waitFor, waitForJsonMessage } from "../testing/rpc-websocket";
 import * as logger from "./logger";
 import { EidnaraRpcClient } from "./rpc-client";
@@ -130,6 +131,27 @@ describe("EidnaraRpcServer port-file directory scan", () => {
                 __resetRpcIdentityTestHooks();
             }
         }
+    });
+
+    test.each([
+        "rpc",
+        "the project's directory in it",
+    ])("no port file goes through a link at %s, and none behind it is read or removed", async (place) => {
+        const directory = "/repo-linked";
+        const [storageDir, disk] = [makeTempDir(), makeTempDir()];
+        const [own, moved] = [rpcPortDir(storageDir, directory), rpcPortDir(disk, directory)];
+        expect(await makeServer(disk, directory).start()).toBeGreaterThan(0);
+        writeFileSync(
+            join(moved, "port-4000003.json"),
+            JSON.stringify({ port: 1, pid: 4_000_003 }),
+        );
+        const before = readdirSync(moved);
+        if (place === "rpc") leaveLink(dirname(own), dirname(moved));
+        else leaveLink(own, moved);
+        const client = new EidnaraRpcClient(storageDir, directory, { retryDelayMs: 1 });
+        expect(await client.resolveEndpoint()).toBeNull();
+        expect(await makeServer(storageDir, directory).start()).toBe(0);
+        expect(readdirSync(moved)).toEqual(before);
     });
 
     test("start() removes port files whose PID is dead and keeps the rest", async () => {

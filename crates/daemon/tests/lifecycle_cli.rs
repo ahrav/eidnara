@@ -7187,9 +7187,9 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
 }
 
 /// A link at one place below a data root that no daemon has used, to an empty directory. The host refuses the start at
-/// nine of the lifecycle's sixteen places and leaves the directory empty. Behind the five of the stores the daemon
+/// nine of the lifecycle's seventeen places and leaves the directory empty. Behind the six of the stores the daemon
 /// runs and the store does not open: at `eidnara/context` a lease and an empty file can come behind the link ahead of the
-/// refusal, and at the Kernel's four nothing. The other two, `eidnara/host-bootstrap` and the release's directory in it,
+/// refusal, and at the Kernel's five nothing. The other two, `eidnara/host-bootstrap` and the release's directory in it,
 /// are the plugins' launcher's and no part of the host.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
@@ -7265,6 +7265,10 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
         (
             "eidnara/context/kernel/artifacts/tmp",
             "daemon: kernel store open attempt failed: ",
+        ),
+        (
+            "eidnara/context/kernel/leases",
+            "/eidnara/context/kernel/leases\" is a symbolic link, and the store needs the directory itself here: ",
         ),
     ] {
         start_behind(place, &|data, disk, out| {

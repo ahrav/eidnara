@@ -69,7 +69,7 @@ import {
 } from "../lib/pi-runner";
 import { readPiSettings } from "../lib/pi-settings";
 import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts";
-import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
+import { copiedRelease, pluginLinkText, storeFromBeforeText } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { missingLevelNotice } from "../lib/standing-researcher";
 import { escapeControls, printableBlock, printableLine } from "../lib/terminal-text";
@@ -638,6 +638,8 @@ async function runHealthChecks(options: {
     if (openFiles !== undefined) add(results, "warn", openFilesText(openFiles));
     const tried = triedMessagesText(options.storage?.captureQueue);
     if (tried !== undefined) add(results, "warn", tried.doctor);
+    const linked = pluginLinkText();
+    if (linked !== undefined) add(results, "warn", linked);
     const store = storeFromBeforeText(loadedConfig);
     if (store !== undefined && options.storage?.status !== "fail") add(results, "info", store);
 

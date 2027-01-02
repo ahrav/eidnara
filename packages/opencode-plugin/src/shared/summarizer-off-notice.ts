@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { namesModel } from "../config/fold-authority";
 import { writeFileAtomicSync } from "./atomic-file";
-import { getEidnaraStorageDir } from "./data-path";
+import { getEidnaraStorageDir, ownDirectory } from "./data-path";
 import { getHarness } from "./harness";
 import { log } from "./logger";
 import {
@@ -89,10 +89,18 @@ export function tellSummarizerOff(
 ): boolean {
     if (notice === undefined) return false;
     const file = join(getEidnaraStorageDir(), "notices", `summarizer-off-${getHarness()}`);
-    if (told.has(file) || existsSync(file) || !show(notice)) return false;
+    const ownFolder = () => ownDirectory(getEidnaraStorageDir(), "notices");
+    const isMarked = () => {
+        try {
+            return existsSync(join(ownFolder(), basename(file)));
+        } catch {
+            return false;
+        }
+    };
+    if (told.has(file) || isMarked() || !show(notice)) return false;
     told.add(file);
     try {
-        mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+        mkdirSync(ownFolder(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, "");
     } catch (error) {
         log(

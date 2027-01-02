@@ -30,6 +30,7 @@ import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/path
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
+import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -1468,6 +1469,17 @@ describe("doctor OpenCode read-only checks", () => {
         expect(refused).toEqual([
             "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
         ]);
+        const record = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context", "deletions");
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        await run();
+        const before = warned.mock.calls.length;
+        leaveLink(record, join(configDir, "disk"));
+        await run();
+        expect(warned.mock.calls.slice(before)).toContainEqual([`WARN ${linkedSentence(record)}`]);
+        expect(warned.mock.calls.slice(0, before)).not.toContainEqual([
+            `WARN ${linkedSentence(record)}`,
+        ]);
+        warned.mockRestore();
         const userConfig = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
         writeJsonc(userConfig, { host: { connection_file: "/srv/x/connection.json" } });
         expect(await run()).toEqual([]);

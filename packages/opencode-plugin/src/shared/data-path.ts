@@ -248,6 +248,31 @@ export function storageSubtreePath(dataRoot: string): string {
     return path.join(dataRoot, MANAGED_SUBTREE, STORAGE_SUBDIRECTORY);
 }
 
+export function isLink(at: string): boolean {
+    try {
+        return lstatSync(at).isSymbolicLink();
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The directory `names` below `storage`, for a part of a plugin that makes it and uses it by its path. Throws where a link
+ * stands in its place or in that of one above it, from `eidnara` down, since the contract has each link below the data
+ * root refused. A link that is set between this look and the use of the path is not seen.
+ */
+export function ownDirectory(storage: string, ...names: string[]): string {
+    let at = path.dirname(storage);
+    for (const name of [path.basename(storage), ...names, ""]) {
+        if (isLink(at))
+            throw new Error(
+                "a link stands for one of Eidnara's directories, as `eidnara doctor` shows",
+            );
+        at = path.join(at, name);
+    }
+    return at;
+}
+
 /**
  * Whether `bun test` runs this process with `env`. `NODE_ENV` alone says too little: a user's shell can hold `test`, and
  * the build of a release puts its own word in the place of `process.env.NODE_ENV`. The main module of `bun test` is the

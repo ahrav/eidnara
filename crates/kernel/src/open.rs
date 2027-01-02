@@ -397,7 +397,10 @@ impl KernelStore {
         // the end of the open prove that all of them resolved the same directory.
         let (root, root_directory) = prepare_root(root.as_ref())?;
         let db_path = root.join("kernel.sqlite");
-        let lease_store = FileLeaseStore::new(root.join("leases")).map_err(|_| KernelError::Io)?;
+        // The lease store follows a link at its directory, and the lease has to lie below the held root.
+        let leases = root.join("leases");
+        let lease_directory = prepare_private_dir(&leases)?;
+        let lease_store = FileLeaseStore::new(&leases).map_err(|_| KernelError::Io)?;
         let lease_key = LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
         // The floor of 0 takes a lease file a power cut left empty. Its low epoch fences
         // nothing yet: a lease not above the durable fence is raised above it below.
@@ -408,6 +411,8 @@ impl KernelStore {
         // that pathname named at the time; if that is no longer the held root, the
         // lease covers nothing this open is about to touch.
         assert_root_unchanged(&root_directory, &root)?;
+        assert_root_unchanged(&lease_directory, &leases)?;
+        drop(lease_directory);
         let artifact_directories = super::cas::prepare_layout(&root_directory)?;
 
         let marker_name = restore_marker_path(&db_path)
@@ -2856,6 +2861,33 @@ mod tests {
             0o755,
             "a symlink at the root pathname must not have its target's mode changed"
         );
+    }
+
+    /// The lease store itself follows such a link, so without the Kernel's look the lease is taken behind it.
+    #[test]
+    fn a_link_in_the_place_of_the_lease_directory_is_refused_and_nothing_changes_behind_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("store");
+        drop(KernelStore::open(&root).unwrap());
+        let (leases, aside) = (root.join("leases"), dir.path().join("aside"));
+        let held = || {
+            let files = fs::read_dir(&aside).unwrap().map(Result::unwrap);
+            let mut files: Vec<_> = files
+                .map(|file| (file.file_name(), fs::read(file.path()).unwrap()))
+                .collect();
+            files.sort();
+            files
+        };
+        fs::rename(&leases, &aside).unwrap();
+        std::os::unix::fs::symlink(&aside, &leases).unwrap();
+        let before = held();
+        assert_eq!(before.len(), 1, "{before:?}");
+        assert!(matches!(KernelStore::open(&root), Err(KernelError::Io)));
+        assert_eq!(held(), before);
+
+        fs::remove_file(&leases).unwrap();
+        fs::rename(&aside, &leases).unwrap();
+        KernelStore::open(&root).unwrap();
     }
 
     #[test]

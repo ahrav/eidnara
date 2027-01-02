@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
-import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
+import { getEidnaraStorageDir, ownDirectory } from "@eidnara/opencode/shared/data-path";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 
 const MAX_NOTE_BYTES = 64 * 1024;
@@ -30,7 +30,7 @@ export interface Place {
     readonly name: string | undefined;
 }
 
-const directory = (): string => join(getEidnaraStorageDir(), "opened-pi");
+const directory = (): string => ownDirectory(getEidnaraStorageDir(), "opened-pi");
 const hash = (...parts: string[]): string =>
     createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 /**

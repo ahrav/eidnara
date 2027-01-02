@@ -79,7 +79,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
+import { copiedRelease, pluginLinkText, storeFromBeforeText } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -883,6 +883,8 @@ export async function runDoctor(
     if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
     const tried = triedMessagesText(storage?.captureQueue);
     if (tried !== undefined) warn(tried.doctor);
+    const linked = pluginLinkText();
+    if (linked !== undefined) warn(linked);
     const store = storeFromBeforeText(loaded);
     if (store !== undefined && storage?.status !== "fail") log.info(store);
 

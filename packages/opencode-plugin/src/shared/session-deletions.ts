@@ -20,7 +20,7 @@ import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath, readGitEntry } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
-import { getDataDir, getEidnaraStorageDir } from "./data-path";
+import { getDataDir, getEidnaraStorageDir, ownDirectory } from "./data-path";
 import { isHostCallError } from "./host-client/errors";
 import { defaultConnectionFilePath } from "./host-lifecycle/paths";
 import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
@@ -112,7 +112,7 @@ function touchedAt(path: string): number | undefined {
 function noteFiles(): string[] {
     let names: string[];
     try {
-        names = readdirSync(notesDirectory());
+        names = readdirSync(ownDirectory(getEidnaraStorageDir(), "deletions"));
     } catch {
         return [notesDirectory()];
     }
@@ -293,7 +293,8 @@ export async function deleteDaemonSession(
     const file = join(notesDirectory(), noteNames(deletion)[0]);
     let isNoted = false;
     try {
-        mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
+        const notes = ownDirectory(getEidnaraStorageDir(), "deletions");
+        mkdirSync(notes, { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
         isNoted = true;
     } catch (error) {
