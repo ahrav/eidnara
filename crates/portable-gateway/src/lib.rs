@@ -1112,7 +1112,8 @@ impl<D: Daemon> Gateway<D> {
     /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages
     /// of that role, and keeps nothing of a part of `tool` or of white space alone; one with no other
     /// part is `accepted` with no call. The daemon queues all of them or, where one was said no later than what turned capture
-    /// on or changed the user's file, none, and then answers `disabled`.
+    /// on or changed the user's file, none, and then answers `disabled`. Where the user lists a tool whose results are kept
+    /// nowhere it queues none beside one of `assistant`, and the `offer` is refused with `unsupported_use`.
     /// A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
     /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, whether it hands an
     /// output or an outcome back, and `expired`
@@ -1142,17 +1143,13 @@ impl<D: Daemon> Gateway<D> {
         let body = match served {
             None => CaptureBody::Answered(CaptureOutcome::Denied),
             Some((_, Some(unkept))) => unkept,
-            Some((source, None)) => CaptureBody::Answered(
-                capture::capture(
-                    &self.daemon,
-                    source.route,
-                    &self.clock,
-                    &self.met,
-                    request,
-                    received,
-                )
-                .await,
-            ),
+            Some((source, None)) => {
+                let (daemon, clock, met) = (&self.daemon, &self.clock, &self.met);
+                match capture::capture(daemon, source.route, clock, met, request, received).await {
+                    Ok(outcome) => CaptureBody::Answered(outcome),
+                    Err(refusal) => CaptureBody::Refused { refusal },
+                }
+            }
         };
         CaptureAnswer {
             request_id: Some(request.request_id.clone()),

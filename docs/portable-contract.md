@@ -1295,8 +1295,10 @@ part comes from no other source, it names `memory`. An `offer` with a part whose
 a source that Bind's `sources` does not list, that an `end` has ended or that the build does not serve, answers
 `denied`. Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer, or, under a
 binding that has answered `reached`, with a part of `assistant` that states no `source`, is refused with
-`unsupported_use`. Each is decided from the binding, the part's `by` and the source's name alone, and no part of the
-`offer` is taken in. Else a part with no `source` is kept as content of `memory` is.
+`unsupported_use`. So is one with a part of `assistant` where the user has named a tool whose results the provider keeps
+nowhere, since nothing shows the provider whether that part gives what the tool answered. Each is decided from the
+binding, the part's `by` and the source's name alone, and no part of the `offer` is taken in. Else a part with no
+`source` is kept as content of `memory` is.
 
 ## Keys and revisions
 
@@ -2133,7 +2135,8 @@ says so.
   keeps whole seconds alone; the time capture came on again; and the bound project's last restore from an archive. Behind
   a clock that was set back ahead of one of them an `offer` is `denied` until its parts are said later than that. The
   build keeps nothing of a part of `tool`. A part of white space alone holds nothing to read, so its work is done with
-  the `accepted`. As a rule the build
+  the `accepted`. While the user's file lists a tool under `retention.transient_tools` as Bind reads it, or the build
+  cannot read that list, an `offer` with a part of `assistant` is refused with `unsupported_use`. As a rule the build
   makes one piece of work of the parts that wait, with at most 32 parts and 65,536 bytes of their texts in a piece;
   the user's file can ask for further readings. What a `capture` stores is a record of scope `principal`, kept for the
   binding's principal: no binding of another principal and no binding of version 1 finds or reads it.

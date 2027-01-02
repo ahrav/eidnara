@@ -806,6 +806,27 @@ async fn an_offer_with_a_part_said_ahead_of_the_files_last_change_is_denied_whol
     assert_eq!(queued(&root), [waits(KITE), by_the_assistant]);
 }
 
+/// The user's file lists a transient tool, whose results and the model's answer to them are kept nowhere. Nothing shows the
+/// build which answers of a host's model those are, so an `offer` with a part of `assistant` is refused with
+/// `unsupported_use`, and no part of it is queued. The other parts are `accepted` in an `offer` without
+/// it, and wait: that is the control. Rejects a build that answers `accepted` and drops the part, or holds it until the
+/// gateway ends, and one that queues it.
+#[tokio::test]
+async fn an_answer_of_the_model_is_refused_where_the_user_lists_a_transient_tool() {
+    let daemon =
+        Daemon::start_beside(Some(r#"{"retention": {"transient_tools": ["vault"]}}"#)).await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let (kite, lamp) = (("a-kite", "user", KITE), ("a-lamp", "assistant", LAMP));
+    for parts in [&[lamp][..], &[kite, lamp]] {
+        let answer = host.answer(offer_of(parts)).await;
+        assert_eq!(answer, json!({"refusal": "unsupported_use"}), "{parts:?}");
+        assert_eq!(rows(&root), [""; 0], "{parts:?}");
+    }
+    assert_eq!(host.offer(&[kite]).await, "accepted");
+    assert_eq!(queued(&root), [waits(KITE)]);
+}
+
 /// A key that the build does not know may be a misspelled no, so it denies an `offer`. The same binding is served once the
 /// user corrects the key.
 #[tokio::test]

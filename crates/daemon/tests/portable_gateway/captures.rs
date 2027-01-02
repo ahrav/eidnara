@@ -11,7 +11,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::reach::{Bound, HOST, Workspaces, bind_of};
+use super::reach::{Bound, HOST, Workspaces, bind_of, without_id};
 use super::scripted::{json_lines, read_request};
 use super::{ScriptedHost, handle_of};
 
@@ -315,6 +315,16 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
         let expected = json!({"request_id": "c-1", "outcome": word});
         assert_eq!(answer, expected, "{case}");
         assert!(!bound.gateway.lost(), "{case}");
+    }
+    // The one word that is a refusal, and of an `offer` alone.
+    for (form, body) in [
+        (offer(), json!({"refusal": "unsupported_use"})),
+        (work(), json!({"outcome": unavailable})),
+        (result(), json!({"outcome": unavailable})),
+    ] {
+        double.store().step_answers.push_back(state("withheld"));
+        let answer = without_id(answered(&bound, form).await, "c-1");
+        assert_eq!(answer, body);
     }
     double.store().step_answers.push_back(Ok(leased));
     let requests = [Request::Capture(capture_of(&bound.handle, work()))];

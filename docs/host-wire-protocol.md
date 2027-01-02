@@ -3428,7 +3428,9 @@ within its count and byte bounds the hold can shed old unclassified fragments or
 fragment shown transient, or one shown durable if capture is off, its time excludes it or `memory.capture` would answer
 `project_mismatch` for it. Where the queue is full, the store fails or the user's file does not answer in time, a later
 pass can retry queueing the held fragment using the durable class an earlier committed pass showed. So a session's last
-assistant message is queued only when a later request of the session follows it. A pass that answers `PASSTHROUGH`
+assistant message is queued only when a later request of the session follows it. An observational route has no pass.
+Where its list is nonempty, invalid or unreadable, a `memory.capture` that holds a message of role `assistant` is
+answered `withheld` there, and none of its messages is queued or held. A pass that answers `PASSTHROUGH`
 classifies no message. A transient fragment is skipped, and `accepted` does not acknowledge durable queueing of a held
 or skipped fragment. Neither plugin's search returns a hit from content withheld under this rule or the next.
 

@@ -40,7 +40,8 @@ pub(crate) fn unkept(classes: impl IntoIterator<Item = Option<Retention>>) -> Op
 
 /// Answers `request`, which its binding allows, within the budget that starts at `received`. An `offer` with no part to
 /// queue is `accepted`, and a `result` whose `work_id` has not the form of a lease of the daemon's is `expired`, each with
-/// no call.
+/// no call. A refusal is the daemon's word that it kept no part, since it cannot tell whether one of `assistant` gives what
+/// a tool answered whose results the user has it keep nowhere.
 pub(crate) async fn capture<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -48,24 +49,24 @@ pub(crate) async fn capture<D: Daemon>(
     met: &Met,
     request: &CaptureRequest,
     received: Instant,
-) -> CaptureOutcome {
+) -> Result<CaptureOutcome, Refusal> {
     let budget = Budget::starting(received, request.deadline_ms, clock, met);
     let Some(budget) = budget.filter(|budget| !budget.left().is_zero()) else {
-        return CaptureOutcome::Unavailable;
+        return Ok(CaptureOutcome::Unavailable);
     };
     let messages: Vec<HandedIn<'_>>;
     let step = match &request.form {
         CaptureForm::Offer(OfferForm { parts }) => {
             messages = parts.iter().filter_map(handed_in).collect();
             if messages.is_empty() {
-                return CaptureOutcome::Accepted;
+                return Ok(CaptureOutcome::Accepted);
             }
             CaptureStep::HandIn(&messages)
         }
         CaptureForm::Work(WorkForm {}) => CaptureStep::Next,
         CaptureForm::Result(ResultForm { work_id, result }) => {
             if !is_lease(work_id) {
-                return CaptureOutcome::Expired;
+                return Ok(CaptureOutcome::Expired);
             }
             CaptureStep::Submit {
                 lease: work_id,
@@ -78,12 +79,11 @@ pub(crate) async fn capture<D: Daemon>(
     };
     let left = budget.left();
     if left.is_zero() {
-        return CaptureOutcome::Unavailable;
+        return Ok(CaptureOutcome::Unavailable);
     }
     // An answer that came is read whatever time is left: that of a `work` alone holds the name of its lease.
-    let outcome = match daemon.capture(route, step, left).await {
-        Ok(answer) => (serde_json::from_slice::<StepAnswer>(&answer).ok())
-            .and_then(|answer| answer.outcome(step)),
+    let answer = match daemon.capture(route, step, left).await {
+        Ok(answer) => serde_json::from_slice::<StepAnswer>(&answer).ok(),
         Err(CallFailed::RouteEnded | CallFailed::Unanswered) => {
             budget.lose();
             None
@@ -91,7 +91,12 @@ pub(crate) async fn capture<D: Daemon>(
         // `unavailable` is the contract's one word for a step that took no effect and for one that may have.
         Err(CallFailed::Answered | CallFailed::InvalidParams) => None,
     };
-    outcome.unwrap_or(CaptureOutcome::Unavailable)
+    let is_withheld = |answer: &StepAnswer| answer.state == "withheld";
+    if matches!(step, CaptureStep::HandIn(_)) && answer.as_ref().is_some_and(is_withheld) {
+        return Err(Refusal::UnsupportedUse);
+    }
+    let outcome = answer.and_then(|answer| answer.outcome(step));
+    Ok(outcome.unwrap_or(CaptureOutcome::Unavailable))
 }
 
 /// The message that hands `part` in: `None` for a part of `tool`, of which nothing is kept, and for one of white space

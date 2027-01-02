@@ -3001,17 +3001,24 @@ impl HandlerCore {
             let is_read = |offered: &Offered| read_from.takes(offered.beside.said_at_ms);
             // The contract says of an accepted `offer` that its parts are kept, so a contract host's request with one that is
             // passed over is refused whole.
-            if binding.is_observational() && !offered.iter().all(is_read) {
+            let is_host = binding.is_observational();
+            if is_host && !offered.iter().all(is_read) {
                 return respond(json!({"state":"disabled"}));
             }
             offered.retain(is_read);
+            // A contract host's session has no pass that shows whether an answer of the model is a transient one, so none waits
+            // for it in the hold, and where the user lists a tool it is refused.
+            let is_an_answer = |offered: &Offered| offered.message.role == CaptureRole::Assistant;
+            if is_host && !tools.is_empty() && offered.iter().any(is_an_answer) {
+                return respond(json!({"state":"withheld"}));
+            }
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
-            if withholds {
+            if withholds && !is_host {
                 offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
