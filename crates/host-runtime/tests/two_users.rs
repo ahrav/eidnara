@@ -20,6 +20,7 @@ use host_runtime::{
 
 const ROLE: &str = "EIDNARA_TWO_USERS_ROLE";
 const ROOM: &str = "EIDNARA_TWO_USERS_ROOM";
+const SOCKET: &str = "EIDNARA_TWO_USERS_SOCKET";
 const ROOT: u32 = 0;
 const HOST: u32 = 61_001;
 const ANN: u32 = 61_002;
@@ -51,7 +52,7 @@ impl Room {
     }
 
     /// This test's program in the role `role`, as the user `uid`.
-    fn role(&self, role: &str, uid: u32, at: &Path) -> Child {
+    fn role(&self, role: &str, uid: u32, at: &Path, socket: &Path) -> Child {
         Command::new(self.0.path().join("program"))
             .args([
                 "--exact",
@@ -62,6 +63,7 @@ impl Room {
             ])
             .env(ROLE, role)
             .env(ROOM, at)
+            .env(SOCKET, socket)
             .uid(uid)
             .gid(uid)
             .stdin(Stdio::piped())
@@ -70,9 +72,12 @@ impl Room {
             .expect("the role starts")
     }
 
-    /// What the user `uid` hears from the socket in `dir`.
-    fn heard(&self, uid: u32, dir: &Path) -> serde_json::Value {
-        let caller = self.role("caller", uid, dir).wait_with_output().unwrap();
+    /// What the user `uid` hears by the connection file in `dir` or, where no client takes that, from `socket`.
+    fn heard(&self, uid: u32, dir: &Path, socket: &Path) -> serde_json::Value {
+        let caller = self
+            .role("caller", uid, dir, socket)
+            .wait_with_output()
+            .unwrap();
         let said = String::from_utf8(caller.stdout).unwrap();
         let heard = said.lines().find_map(|line| line.strip_prefix("HEARD "));
         assert!(
@@ -106,24 +111,29 @@ fn each_socket_of_a_host_asks_the_kernel_who_dials() {
         open(&dir, mode);
         chown(&dir, Some(HOST), Some(HOST)).unwrap();
     }
-    // A door whose file holds a key that everyone can read.
-    let keyed = room.0.path().join("keyed");
-    std::fs::create_dir(&keyed).unwrap();
-    let file = serde_json::json!({
-        "setup_socket": keyed.join("setup.sock"), "key": vec![7; 32],
-        "daemon_id": vec![1; 16], "pid": 1, "daemon_ver": "eidnara-host/test",
+    // A directory as the host's door is one, with `file` in it.
+    let another_door = |name: &str, file: &serde_json::Value| {
+        let dir = room.0.path().join(name);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("connection.json"), file.to_string()).unwrap();
+        for (path, mode) in [(dir.join("connection.json"), 0o644), (dir.clone(), 0o755)] {
+            open(&path, mode);
+            chown(&path, Some(HOST), Some(HOST)).unwrap();
+        }
+        dir
+    };
+    let keyed = serde_json::json!({
+        "setup_socket": "/nowhere/setup.sock", "key": vec![7; 32], "daemon_id": vec![1; 16],
+        "pid": 1, "daemon_ver": "eidnara-host/test",
     });
-    std::fs::write(keyed.join("connection.json"), file.to_string()).unwrap();
-    for (path, mode) in [
-        (keyed.join("connection.json"), 0o644),
-        (keyed.clone(), 0o755),
-    ] {
-        open(&path, mode);
-        chown(&path, Some(HOST), Some(HOST)).unwrap();
-    }
-    assert_eq!(room.heard(ANN, &keyed)["code"], "discovery_insecure");
+    let keyed = another_door("keyed", &keyed);
+    let refused = room.heard(ANN, &keyed, &keyed.join("setup.sock"));
+    assert_eq!(
+        refused["code"], "discovery_insecure",
+        "everyone can read that key"
+    );
 
-    let mut host = Ends(room.role("host", HOST, room.0.path()));
+    let mut host = Ends(room.role("host", HOST, room.0.path(), Path::new("")));
     let started = Instant::now();
     while !room.door().join("connection.json").exists() {
         assert!(started.elapsed() < Duration::from_secs(20), "no door");
@@ -134,28 +144,29 @@ fn each_socket_of_a_host_asks_the_kernel_who_dials() {
         "answer": "echoed", "outside": "host.outside_home", "stop": "host.operator_only",
     });
     let nobody = serde_json::json!({ "code": "authentication_failed", "bytes": 0 });
-    assert_eq!(room.heard(ANN, &room.door()), person);
-    assert_eq!(room.heard(BOB, &room.door()), nobody);
-    let shut = room.heard(ANN, &room.private());
-    assert_eq!(
-        shut["errno"],
-        rustix::io::Errno::ACCESS.raw_os_error(),
-        "the host's own side is shut"
-    );
-    // With every mode on the way opened the kernel's word for the caller still stands.
-    for dir in [room.data(), room.data().join("eidnara"), room.private()] {
+    let (door, private) = (room.door(), room.private());
+    let (at_door, own) = (door.join("setup.sock"), private.join("setup.sock"));
+    assert_eq!(room.heard(ANN, &door, &at_door), person);
+    assert_eq!(room.heard(BOB, &door, &at_door), nobody);
+    let shut = room.heard(ANN, &private, &own);
+    let denied = rustix::io::Errno::ACCESS.raw_os_error();
+    assert_eq!(shut["errno"], denied, "the host's own side is shut");
+
+    // With every mode on the way opened, and a file that leads there, the kernel's word for the caller still stands.
+    for dir in [room.data(), room.data().join("eidnara"), private.clone()] {
         open(&dir, 0o755);
     }
-    open(&room.private().join("connection.json"), 0o644);
-    open(&room.private().join("setup.sock"), 0o666);
-    assert_eq!(room.heard(ANN, &room.private()), person);
-    assert_eq!(room.heard(BOB, &room.private()), nobody);
+    open(&own, 0o666);
+    let file = std::fs::read(private.join("connection.json")).unwrap();
+    let copy = another_door("copy", &serde_json::from_slice(&file).unwrap());
+    assert_eq!(room.heard(ANN, &copy, &own), person);
+    assert_eq!(room.heard(BOB, &copy, &own), nobody);
 
     // Root is the operator, and its stop is taken.
     let operator = serde_json::json!({
         "answer": "echoed", "outside": "echoed", "stop": "taken",
     });
-    assert_eq!(room.heard(ROOT, &room.door()), operator);
+    assert_eq!(room.heard(ROOT, &door, &at_door), operator);
     assert!(host.0.wait().unwrap().success());
 }
 
@@ -194,14 +205,14 @@ async fn host(room: &Path) {
         .expect("the host ends by a stop");
 }
 
-/// A client of this user at the socket in `dir`: what it gets in a home, outside each home, and for a stop.
+/// A client of this user by the connection file in `dir`: what it gets in a home, outside each home, and for a stop.
 async fn caller(dir: &Path) -> serde_json::Value {
     let file = dir.join("connection.json");
     let client = match Client::connect(&file).await {
         Ok(client) => client,
         Err(error) => {
             let code = error.code();
-            return match UnixStream::connect(dir.join("setup.sock")) {
+            return match UnixStream::connect(std::env::var_os(SOCKET).unwrap()) {
                 Err(error) => {
                     serde_json::json!({ "code": code, "errno": error.raw_os_error() })
                 }
