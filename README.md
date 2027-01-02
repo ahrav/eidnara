@@ -1586,6 +1586,9 @@ further test, `--test references` of the first crate, which runs each on a provi
 
 A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
+A field can be missing: where a build finds a secret in a field that an older one stored, it masks the secret, and where
+the secret ends the field, each field behind it is left out too. A Find says `partial` while such a reference stands, and
+a newer hand-in without the secret brings the fields back.
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
 answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
 takes out no reference of a record that is gone. A host that kept no list of those retires each one that a Find names
