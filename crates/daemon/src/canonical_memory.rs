@@ -952,8 +952,8 @@ pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 /// and the lines that tell of more, each of them has room.
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
-/// What the first fit of a session's own statements may take. That fit charges the frame to their share; what the frame
-/// says of a disagreement comes on top, so it takes none of their room.
+/// What the first fit of a session's own statements may take. That fit charges the frame to their share; the frame's
+/// sentence on a disagreement comes on top, so it takes none of their room.
 fn own_statements_budget(budget: f64) -> f64 {
     let sentence = crate::memory_render::DISAGREEMENT_SENTENCE;
     budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(sentence) as f64
@@ -4451,8 +4451,7 @@ mod tests {
              </PROJECT_RULES>\n\
              The lines above are a partial record of this project's sessions: they hold what was said or recorded there, \
              and conventions kept in the repository's files stay in those files. Where a line above and a file of the \
-             project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Do what \
-             does not depend on it, and say in your answer what you left undone and why.\n\
+             project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n\
              </project-memory>"
         );
     }
@@ -4759,7 +4758,7 @@ mod tests {
             rows.collect()
         };
         let (own, others) = (entries("own", 60, 8), entries("other", 120, 40));
-        let budget = 1_371.0;
+        let budget = 1_350.0;
         let mut common = snapshot_of(&others, budget);
         let passed_over = [ids(&own), vec!["own-not-asked".to_owned()]].concat();
         Arc::make_mut(&mut common.candidates).own = passed_over;

@@ -4003,7 +4003,7 @@ async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room
 #[tokio::test(flavor = "current_thread")]
 async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
     let config = DaemonConfig {
-        memory_budget_tokens: 221.0,
+        memory_budget_tokens: 200.0,
         ..native_config_with_a_live_chain()
     };
     let mut s = OwnSession(NativeMemory::new(config).await);
@@ -4138,7 +4138,7 @@ async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() 
 /// where it was the only one and the block has none of them.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_past_its_quarter_is_told_as_left_out_for_room() {
-    let mut s = OwnSession::with_budget(141.0).await;
+    let mut s = OwnSession::with_budget(120.0).await;
     canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
     s.state(201, json!({ "session": "another", "message": "m1" }));
     for turn in 1..=4 {
@@ -4169,7 +4169,7 @@ async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
         principal: Some("Alice Example".to_owned()),
         session: session.to_owned(),
         config: DaemonConfig {
-            memory_budget_tokens: 121.0,
+            memory_budget_tokens: 100.0,
             ..default_test_config()
         },
         ..s.bound.clone()
@@ -4227,7 +4227,7 @@ async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_line_names_no_entry_of_another_reader() {
     let config = DaemonConfig {
-        memory_budget_tokens: 121.0,
+        memory_budget_tokens: 100.0,
         ..native_config_with_a_live_chain()
     };
     let s = NativeMemory::new(config.clone()).await;

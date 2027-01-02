@@ -451,9 +451,10 @@ A rule that stands in the rule file and in memory can reach the model from both,
 keep it in one place. After you change the file, `/eidnara-memory-mark list WORDS` finds memories that hold those words,
 and `/eidnara-memory-mark mark_stale <object_id>` takes one out of the block. Several plain sentences in one message can
 be stored as several rules. Where a rule of yours and a file of the project disagree, the agent is told to name the
-disagreement to you before it acts on either. Nothing tells the agent whether you are there. In a run that nobody
-watches, as with `pi -p` or `opencode run`, it can name the disagreement and end there, with the work that hangs on it
-undone: say in the prompt which of the two holds. A memory that you rejected is normally kept out when the agent reads the
+disagreement to you before it acts on either. In an unattended run (`pi -p` or `opencode run`), the
+agent may report the disagreement and stop even when other work could proceed. You can say in your prompt: 'Name the
+disagreement, leave the disputed work undone, finish the requested work that does not depend on it, and tell me what you
+left undone and why.' Or say in the prompt which of the two holds. A memory that you rejected is normally kept out when the agent reads the
 same line in a file again and reports it in the same words in an answer that memory reads; what the agent writes with `eidnara_memory` is not held to this; a report in other words is stored as a new one.
 
 ## Supported harnesses and platform
