@@ -2635,8 +2635,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 return own.isKept || turnCheckpoints.get(sessionId) === own;
             };
             try {
-                // Both waits come ahead of the call, so that one which has yet to call can give way.
-                if (!isAwaited) await checkpointAndDrainMemory(ctx, { stop, isNext });
+                // Both waits come ahead of the call, so that one which has yet to call can give way. A turn whose prompt was
+                // held back reads at once too, since the project it takes is not the next turn's.
+                if (!isAwaited || heldBack.has(sessionId))
+                    await checkpointAndDrainMemory(ctx, { stop, isNext });
                 else if (await isNext()) await checkpointAndDrainMemory(ctx, { stop });
             } finally {
                 // Also a turn with nothing to send settles behind the one before it, which the next turn
