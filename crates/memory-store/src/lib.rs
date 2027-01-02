@@ -8624,11 +8624,10 @@ pub struct MemoryStore {
     pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
-    /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
+    /// Whether the store's files can hold a text that a write or an erase cleared: one did since the write-ahead log
     /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
     /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
-    /// write that is rolled back leaves it set, which costs one truncation. `MemoryStore::delete_session` does
-    /// not set it: its caller hears of a truncation that failed and sends the delete again.
+    /// write that is rolled back leaves it set, which costs one truncation.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
@@ -10204,6 +10203,7 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
+            self.mark_text_cleared();
             Ok(Some((deleted, taken)))
         })?;
         let Some((deleted, taken)) = deletion else {
@@ -10262,7 +10262,7 @@ impl MemoryStore {
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
     /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
     /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
-    /// capture queue is one, and a pass runs it only where the mark of one stands
+    /// capture queue is one, as a deleted session's is, and a pass runs it only where the mark of one stands
     /// ([`Self::truncate_cleared_captures`]).
     ///
     /// # Errors
@@ -13151,6 +13151,11 @@ impl MemoryStore {
                     DurableWriteFamily::CacheState.owner_kind(),
                     CACHE_STATE_PASS_OWNER_KEY,
                 )?;
+            }
+            // The state that this one replaces can hold words that it lets go, as of a memory that was erased meanwhile.
+            let another = "SELECT 1 FROM cache_state WHERE session_id = ?1 AND core_state <> ?2";
+            if (tx.prepare_cached(another)?).exists(params![session_id, core_json])? {
+                self.mark_text_cleared();
             }
             // INSERT-or-UPDATE in the same fenced txn (bootstrap has no row to UPDATE).
             tx.prepare_cached(
@@ -17280,6 +17285,11 @@ impl MemoryStore {
                       WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
                     params![OLD_TEXTS_AT_A_TIME],
                 )
+                .inspect(|deleted| {
+                    if *deleted > 0 {
+                        self.mark_text_cleared();
+                    }
+                })
             })
             .map_err(Into::into)
     }

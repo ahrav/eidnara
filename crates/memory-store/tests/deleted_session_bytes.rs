@@ -95,7 +95,7 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     let kept = store.load_history_segments("kept").unwrap();
     assert_eq!(kept.len(), 8);
     assert!(store.delete_session("deleted", "/project").unwrap() > 0);
-    store.truncate_write_ahead_log().unwrap();
+    assert!(truncates(&store), "the delete asks for the checkpoint");
     assert_text_gone(dir.path(), "behind the delete and the next checkpoint");
 
     drop(store);
@@ -305,6 +305,31 @@ fn a_dropped_plan_leaves_the_files() {
         .retain_memory_capture_plan(row, (&plan, 1), "kernel_write_failed", 0)
         .unwrap();
     assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+/// A text that an earlier release stored beside its summaries, here in a stored block of DEFLATE, so that the search reads
+/// it. Its deletion asks for the truncation, and one that finds none left asks for none. It fails a deletion that leaves
+/// the log to another write, and a mark at each call.
+#[test]
+fn an_old_text_beside_the_summaries_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "old-text");
+    let insert = "INSERT INTO chunk_transcripts(session_id,history_segment_seq,start_ordinal,end_ordinal,transcript_deflate,created_at_ms)
+                  VALUES ('old',1,1,1,?1,1)";
+    let length = u16::try_from(DELETED.len()).unwrap();
+    let mut stored = vec![1];
+    stored.extend(length.to_le_bytes());
+    stored.extend((!length).to_le_bytes());
+    stored.extend(DELETED.as_bytes());
+    let planted = store.with_fenced_conn_for_test(|tx| tx.execute(insert, [&stored]));
+    assert_eq!(planted.unwrap(), 1);
+    assert!(!truncates(&store));
+    assert_eq!(store.delete_some_old_texts().unwrap(), 1);
+    assert!(family_counts(dir.path(), DELETED).1 > 0);
+    assert!(truncates(&store));
+    assert_text_gone(dir.path(), "behind the deletion and its truncation");
+    assert_eq!(store.delete_some_old_texts().unwrap(), 0);
+    assert!(!truncates(&store));
 }
 
 fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
