@@ -2933,6 +2933,24 @@ const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
 const CAPTURE_MARK_SELECT: &str =
     "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
 
+/// Puts `meta` in the place of what the row `key` holds, which is no session's.
+fn keep_row_of_no_session(
+    tx: &storage::GuardedConn<'_>,
+    key: &str,
+    meta: &impl Serialize,
+) -> rusqlite::Result<()> {
+    let core = serde_json::to_string(&CoreState::empty()).expect("an empty state serializes");
+    let meta = serde_json::to_string(meta).expect("the row serializes");
+    tx.execute_cached(
+        "INSERT INTO cache_state (session_id, row_version, core_state, meta)
+         VALUES (?1, 1, ?2, ?3)
+         ON CONFLICT(session_id) DO UPDATE SET
+             row_version = row_version + 1, meta = excluded.meta",
+        params![key, core, meta],
+    )?;
+    Ok(())
+}
+
 /// Maximum disjoint runs of certified history identities kept in one session's metadata.
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
 
@@ -8668,6 +8686,9 @@ pub struct MemoryStore {
     pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
     /// The caller's clock at the last capture prune; `None` until the first prune after open.
     pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
+    /// See [`MemoryStore::set_boot_for_test`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) boot_for_test: Mutex<Option<(String, i64)>>,
     /// Which capture queues a harness reads now, and since when.
     pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
     /// The highest rowid a capture job has had since the store opened. A deletion lowers the
@@ -9163,6 +9184,8 @@ impl MemoryStore {
             row_memo: Mutex::new(RowMemo::default()),
             memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
             memory_capture_last_prune_ms: Mutex::new(None),
+            #[cfg(any(test, feature = "test-support"))]
+            boot_for_test: Mutex::new(Some(("the boot of a test".to_owned(), 0))),
             memory_capture_asks: Mutex::default(),
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
@@ -9236,7 +9259,8 @@ impl MemoryStore {
             .with_conn_fenced(|conn| {
                 let newest: Option<i64> =
                     conn.query_row(NEWEST_RECORDED_WRITE_SQL, [], |row| row.get(0))?;
-                let Some(newest_ms) = newest else {
+                // A row that is no session's names no activity, and can be the only one.
+                let Some(newest_ms) = newest.filter(|newest_ms| *newest_ms > 0) else {
                     return Ok(TransformRootPrune::Pruned(0));
                 };
                 if newest_ms > now_ms || now_ms.saturating_sub(newest_ms) > RETENTION_MS {
@@ -12460,22 +12484,12 @@ impl MemoryStore {
     /// Puts `mark` in the place of the one that stands. The row names no activity: an open checks its clock by the newest
     /// one of all rows, and this row never goes.
     pub fn keep_capture_mark(&self, mark: CaptureMark) -> Result<(), MemoryStoreError> {
-        let serde = |error: serde_json::Error| MemoryStoreError::Serde(error.to_string());
-        let core = serde_json::to_string(&CoreState::empty()).map_err(serde)?;
         let meta = ModuleMeta {
             capture_mark: Some(mark),
             ..ModuleMeta::default()
         };
-        let meta = serde_json::to_string(&meta).map_err(serde)?;
-        self.inner.with_conn_fenced(|tx| {
-            tx.execute(
-                "INSERT INTO cache_state (session_id, row_version, core_state, meta)
-                 VALUES (?1, 1, ?2, ?3)
-                 ON CONFLICT(session_id) DO UPDATE SET
-                     row_version = row_version + 1, meta = excluded.meta",
-                params![CAPTURE_MARK_ROW, core, meta],
-            )
-        })?;
+        self.inner
+            .with_conn_fenced(|tx| keep_row_of_no_session(tx, CAPTURE_MARK_ROW, &meta))?;
         Ok(())
     }
 

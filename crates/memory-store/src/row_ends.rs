@@ -587,6 +587,14 @@ impl DurableWriteFamily {
                     Neither,
                     &[StoreRemoval("one row: it says when capture was last off")],
                 ),
+                Kind(
+                    "cache_state",
+                    "the clock of the capture queue",
+                    Neither,
+                    &[StoreRemoval(
+                        "one row: it says how far the system's clock was set behind the rows that stand",
+                    )],
+                ),
             ],
             Self::ContradictionCandidates => contradiction_candidates::FAMILY_ROWS,
         }
@@ -758,6 +766,7 @@ mod tests {
             .collect();
         let expected = [
             ("cache_state", Some("the switch of capture")),
+            ("cache_state", Some("the clock of the capture queue")),
             ("memory_capture_jobs", Some("the mark of a deletion")),
             ("notes", Some("a project's")),
             ("notes", Some("a project's, seeded")),
@@ -789,7 +798,14 @@ mod tests {
         let of_themselves: &[&str] =
             &["that some call retires", "of an owner that nothing retires"];
         let expected: [(&str, &[&str]); 12] = [
-            ("cache_state", &["a session's", "the switch of capture"]),
+            (
+                "cache_state",
+                &[
+                    "a session's",
+                    "the switch of capture",
+                    "the clock of the capture queue",
+                ],
+            ),
             ("candidates", &["an accepted proposal", "any other"]),
             (
                 "durable_text_redactions",

@@ -6013,9 +6013,10 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
             if tools.is_empty() {
                 let of_the_state = work.iter().filter(|work| work.sql.contains("cache_state"));
                 // One of them is no cost of the list: it asks whether the turn stores another state than the one it found.
+                // Nor are two more: the first message that is queued reads and keeps the record of the clock.
                 assert_eq!(
                     of_the_state.count(),
-                    if is_native { 13 } else { 14 },
+                    if is_native { 15 } else { 16 },
                     "{case}"
                 );
             }

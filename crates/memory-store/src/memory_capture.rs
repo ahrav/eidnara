@@ -21,6 +21,8 @@ use rusqlite::{OptionalExtension, ToSql, params};
 use sha2::{Digest, Sha256};
 use storage::{GuardedConn, StoreError};
 
+mod clock;
+
 use crate::{
     DurableWriteFamily, JsonScanPolicy, MemoryStore, MemoryStoreError, PreparedWrite,
     RedactionErrorKind, WriteDisposition, retire_active_scan_domain_owner,
@@ -208,10 +210,11 @@ const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED B
 /// holds every completed row; the partial index holds only the pending ones.
 const PENDING_COUNTS_SQL: &str = "SELECT COALESCE(SUM(project=?1),0),COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// The oldest pending sources that hold no frozen plan and were first queued before `?2`, where the JSON array `?1` names
-/// their project and harness, or before `?3`, where it does not. The pending index only lists the rows, and each term is
+/// their project and harness, or before `?3`, where it does not, each by its stamp and how far the clock was set behind it
+/// (`?5`, [`MemoryStore::capture_clock`]). The pending index only lists the rows, and each term is
 /// tested on the row itself. A row that a damaged index lists wrongly is left out: SQLite refuses to change one whose entry
 /// it does not find, and that would fail the prune for all the others.
-const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job.session_id,job.rowid FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL AND job.prepared_json IS NULL AND +job.project=listed.project AND +job.harness=listed.harness AND +job.created_at_ms=listed.created_at_ms AND job.created_at_ms<iif((job.project,job.harness) IN (SELECT value->>0,value->>1 FROM json_each(?1)),?2,?3) ORDER BY job.created_at_ms,job.rowid LIMIT ?4";
+const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job.session_id,job.rowid FROM memory_capture_jobs AS listed INDEXED BY idx_memory_capture_pending CROSS JOIN memory_capture_jobs AS job ON job.rowid=listed.rowid WHERE listed.commit_seq IS NULL AND listed.abandoned_at_ms IS NULL AND +job.commit_seq IS NULL AND +job.abandoned_at_ms IS NULL AND job.prepared_json IS NULL AND +job.project=listed.project AND +job.harness=listed.harness AND +job.created_at_ms=listed.created_at_ms AND job.created_at_ms+(SELECT COALESCE(SUM(value->>1),0) FROM json_each(?5) WHERE value->>0>=job.rowid)<iif((job.project,job.harness) IN (SELECT value->>0,value->>1 FROM json_each(?1)),?2,?3) ORDER BY job.created_at_ms,job.rowid LIMIT ?4";
 /// How many sources that an expiry can drop wait in the queue of one project and harness, and since when, and how many
 /// of them, up to rowid ?4, are of another session than ?3. One statement, so that the parts do not come from two
 /// states of the queue.
@@ -246,10 +249,18 @@ fn pending_capture_counts(
     })
 }
 
-fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Result<usize> {
+/// Deletes what finished by an arrival, or ended at a time, over 30 days ago, where `set` is how far the clock was set
+/// behind which rows ([`MemoryStore::capture_clock`]). A row can have ended behind a time that it stood at, so a clock that
+/// was set back takes no end for an earlier one.
+fn prune_terminal_captures(
+    tx: &GuardedConn<'_>,
+    set: &str,
+    now_ms: i64,
+) -> rusqlite::Result<usize> {
+    const SET: &str = "(SELECT COALESCE(SUM(value->>1),0) FROM json_each(?2) WHERE value->>0>=memory_capture_jobs.rowid)";
     tx.execute(
-        "DELETE FROM memory_capture_jobs WHERE (commit_seq IS NOT NULL AND created_at_ms<?1) OR abandoned_at_ms<?1",
-        [now_ms.saturating_sub(CAPTURE_REPLAY_RETENTION_MS)],
+        &format!("DELETE FROM memory_capture_jobs WHERE (commit_seq IS NOT NULL AND created_at_ms+{SET}<?1) OR abandoned_at_ms+MAX({SET},0)<?1"),
+        params![now_ms.saturating_sub(CAPTURE_REPLAY_RETENTION_MS), set],
     )
 }
 
@@ -268,6 +279,7 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 fn expire_unprepared_captures(
     tx: &GuardedConn<'_>,
     at_work: &BTreeMap<(String, String), bool>,
+    set: &str,
     now_ms: i64,
 ) -> rusqlite::Result<Vec<ExpiredSource>> {
     let [asked, unasked] = [CAPTURE_UNPREPARED_MAX_AGE_MS, CAPTURE_UNASKED_MAX_AGE_MS]
@@ -279,7 +291,13 @@ fn expire_unprepared_captures(
         let mut statement = tx.prepare_cached(EXPIRED_SOURCES_SQL)?;
         statement
             .query_map(
-                params![seven_day_queues, asked, unasked, MAX_CAPTURE_EXPIRY_BATCH],
+                params![
+                    seven_day_queues,
+                    asked,
+                    unasked,
+                    MAX_CAPTURE_EXPIRY_BATCH,
+                    set
+                ],
                 |row| {
                     let queue: (String, String) = (row.get(0)?, row.get(2)?);
                     let source = ExpiredSource {
@@ -1294,19 +1312,20 @@ impl MemoryStore {
         own: Option<(&str, &str)>,
         now_ms: i64,
     ) -> rusqlite::Result<Option<PrunedCaptures>> {
+        let set = self.capture_clock(tx, now_ms)?;
         let Some(prune) = self.claim_capture_prune(now_ms) else {
             return Ok(None);
         };
         let (mut expired, mut deleted) = (Vec::new(), 0);
         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
             let at_work = self.capture_queues_at_work(own, now_ms);
-            expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
+            expired = expire_unprepared_captures(tx, &at_work, &set, now_ms)?;
             if !expired.is_empty() {
                 self.mark_text_cleared();
             }
             // By the reading at the prune before, the earlier of the two: a clock that
             // runs ahead at this one alone puts no identity past its age.
-            deleted = prune_terminal_captures(tx, now_ms - step_ms)?;
+            deleted = prune_terminal_captures(tx, &set, now_ms - step_ms)?;
         }
         Ok(Some(PrunedCaptures {
             prune,
@@ -2171,8 +2190,10 @@ impl MemoryStore {
 
     pub fn prune_terminal_memory_captures(&self, now_ms: i64) -> Result<usize, MemoryStoreError> {
         PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+            let set = self.capture_clock(tx.tx(), now_ms)?;
             Ok(WriteDisposition::Applied(prune_terminal_captures(
                 tx.tx(),
+                &set,
                 now_ms,
             )?))
         })
@@ -7421,6 +7442,8 @@ mod tests {
         let now = 2_000 + CAPTURE_UNASKED_MAX_AGE_MS;
         let last_prune = now + 2 * HOUR_MS;
         let retry_at = last_prune + 60_000;
+        // The store has the time of its clock from ahead of the rows, as where they came by it.
+        store.sweep_memory_captures(1).unwrap();
         store
             .execute_tag_sql_for_test(&format!(
                 "WITH RECURSIVE n(at) AS (SELECT 1024 UNION ALL SELECT at-1 FROM n WHERE at>1)
@@ -9049,6 +9072,7 @@ mod tests {
     fn a_prune_ends_a_mark_behind_30_days() {
         let (_dir, store) = session_of(&[], &[]);
         let own = [ACME.to_owned()];
+        store.sweep_memory_captures(DAY_MS).unwrap();
         deletes(&store, &own, false, DAY_MS).unwrap();
         let over = 31 * DAY_MS;
         for (now_ms, pruned) in [(over, 0), (over + HOUR_MS, 0), (over + 2 * HOUR_MS, 1)] {
@@ -9697,7 +9721,8 @@ mod tests {
         queue("expiring");
         // A queue that nobody asked, a moment past its 30 days.
         let expired = store.with_fenced_conn_for_test(|tx| {
-            expire_unprepared_captures(tx, &BTreeMap::new(), NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1)
+            let over = NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1;
+            expire_unprepared_captures(tx, &BTreeMap::new(), "[]", over)
         });
         assert_eq!(expired.unwrap().len(), 1);
         assert_eq!(given_up(), count + 1);

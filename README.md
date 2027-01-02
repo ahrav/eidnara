@@ -957,7 +957,8 @@ What a fresh install does:
   dropped, and over 30 days where nobody works in its project and harness under the same `principal`, or none. So what
   you typed can lie unread in your own
   store for longer than that: these days are the age from which the daemon can drop a message, at most 256 in an hour and
-  only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
+  only where it runs for an hour at a time. They are counted as days in which the daemon could tell that time passed: a
+  change of the machine's clock makes no message older, and the time for which the machine was off does not count. One whose memories a model has written and that are not saved yet is not
   dropped by its age;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
   `principal` that you have set, or under none where you have set none, and then, on a data root that others use
