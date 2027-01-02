@@ -161,7 +161,8 @@ fn own_id(value: &Value) -> Option<&str> {
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
 /// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`,
-/// for the given files that are one and, where there are any tools, for the parts of OpenCode's own summary. So the key of
+/// for the given files that are one and, where there are any tools, for the parts of OpenCode's own summary. A result that is
+/// withheld only for the path that another row records, and an answer, are in the hash. So the key of
 /// such a row is another one once the user's list takes up its first tool or lets go of its last, and what stands under the
 /// old key stays there.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {

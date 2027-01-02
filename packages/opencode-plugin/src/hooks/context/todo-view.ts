@@ -99,16 +99,15 @@ export function normalizeTodoStateJson(todos: unknown): string | null {
 }
 
 const MAY_BE_GONE =
-    "Eidnara did not say whether it keeps this to-do list. Once this part of the conversation is summarized, you may not have the list. To be sure, write it once more in a later turn.";
+    "Eidnara did not say that it keeps this to-do list. Once this part of the conversation is summarized, you may not have the list. To be sure, write it once more in a later turn, and leave out what the results of tools in this request told you.";
 
 /**
  * What the agent is told of a list whose `todo_state.set` ended in `error`: the daemon's own words where it does not keep the
- * list, and that nobody knows where no answer of the daemon came and `withholds` says that the user lists a tool, or that the
- * list cannot be read. Nothing for any other answer.
+ * list, and for any other error that nobody knows, where `withholds` says that the user lists a tool or that the list of tools
+ * cannot be read.
  */
 export function wordOnList(error: unknown, withholds: boolean): string | undefined {
-    if (isHostCallError(error) && error.kind === "terminal")
-        return error.code === "unsupported_retention" ? error.message : undefined;
+    if (isHostCallError(error) && error.code === "unsupported_retention") return error.message;
     return withholds ? MAY_BE_GONE : undefined;
 }
 

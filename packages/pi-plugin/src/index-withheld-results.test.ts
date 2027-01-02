@@ -8,6 +8,7 @@ import {
 } from "@eidnara/opencode/features/context/project-identity";
 import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
 import { MAX_NOTICE_WORDS, wordsIn } from "@eidnara/opencode/shared/notice-limit";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
@@ -140,6 +141,44 @@ it("a miss in a session of Pi goes by the list that each checkout's own load rea
     write(["vault"]);
     expect(await isSaid(listed ?? "")).toBe(true);
     expect([await isSaid(repaired ?? ""), await isSaid(process.cwd())]).toEqual([false, true]);
+});
+
+// Rejects a to-do tool that asks nothing, or says nothing of a lost answer, in a checkout whose own file is refused.
+it("a to-do list of a session of Pi is asked about where the checkout's own file is refused", async () => {
+    const asked: unknown[] = [];
+    callSpy?.mockRestore();
+    callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) => {
+        asked.push(call.projectRoot);
+        throw new HostCallError("outcome_unknown", "Lost.");
+    });
+    const refused = join(root, "refused");
+    mkdirSync(join(refused, ".git"), { recursive: true });
+    mkdirSync(join(refused, ".eidnara"));
+    writeFileSync(join(refused, ".eidnara", "eidnara.jsonc"), '{ "a_typo": true }');
+    for (const [transient_tools, isSaid] of [
+        [["vault"], true],
+        [[], false],
+    ] as const) {
+        const model = { history_summarizer: { model: "fixture/made" } };
+        const user = join(root, "config", "eidnara", "eidnara.jsonc");
+        writeFileSync(user, JSON.stringify({ ...model, retention: { transient_tools } }));
+        __test.clearPiEidnaraActive();
+        const { pi, toolDefinitions, allHandlers } = createCountingPi();
+        await eidnaraPiExtension(pi);
+        const args = { todos: [{ content: "Count the coins", status: "pending" }] } as never;
+        const ctx = fakeContext("ses", refused) as never;
+        // The tool waits for the start of the session, behind what every extension registers.
+        const start = { type: "session_start", reason: "startup" };
+        for (const handler of allHandlers.get("session_start") ?? [])
+            if (!toolDefinitions.has("todowrite"))
+                await (handler as (event: object, ctx: object) => unknown)(start, ctx);
+        const todowrite = toolDefinitions.get("todowrite");
+        const reply = await todowrite?.execute("call", args, undefined, undefined, ctx);
+        const shown = JSON.stringify(reply?.content);
+        expect(shown).toContain("Count the coins");
+        expect(shown.includes("did not say that it keeps this to-do list")).toBe(isSaid);
+    }
+    expect(asked).toEqual([refused, refused]);
 });
 
 const PIPED_FILE_KEPT =

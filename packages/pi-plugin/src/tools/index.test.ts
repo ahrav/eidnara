@@ -32,7 +32,7 @@ import { inactiveToolsLine } from "../dialogs/status-dialog";
 import eidnara, { __test } from "../index";
 import { createPiRustToolBackends } from "../rust-tool-backends";
 import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
-import { createTodowriteTool } from "./todowrite";
+import type { createTodowriteTool } from "./todowrite";
 
 const kernelClient = fakeKernelResolver().kernelClient;
 const baseOptions = { kernelClient, rustToolBackends: {} };
@@ -430,7 +430,7 @@ describe("registerEidnaraTools", () => {
 });
 
 describe("todowrite where the daemon does not keep the list", () => {
-    const UNKNOWN = "Eidnara did not say whether it keeps this to-do list.";
+    const UNKNOWN = "Eidnara did not say that it keeps this to-do list.";
     let checkout = "";
     beforeEach(() => {
         checkout = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-todos-")));
@@ -448,7 +448,7 @@ describe("todowrite where the daemon does not keep the list", () => {
         for (const [error, withholds, shown] of [
             [refused, true, `${list}\n\nNot kept.`],
             [refused, false, `${list}\n\nNot kept.`],
-            [new HostCallError("terminal", "No.", "store_unavailable"), true, list],
+            [new HostCallError("terminal", "No.", "store_unavailable"), true, UNKNOWN],
             [new HostCallError("not_sent", "Late.", "deadline_expired"), true, UNKNOWN],
             [new HostCallError("outcome_unknown", "Lost."), true, UNKNOWN],
             [new HostCallError("outcome_unknown", "Lost."), false, list],
@@ -465,7 +465,14 @@ describe("todowrite where the daemon does not keep the list", () => {
                 cwd: join(checkout, "below"),
                 sessionManager: { getSessionId: () => "ses" },
             };
-            const tool = createTodowriteTool(backends.asksOfTodos, () => withholds);
+            const tools = captureRegisteredTools({
+                ...baseOptions,
+                rustToolBackends: backends,
+                withholdsResults: () => withholds,
+            });
+            const tool = tools.get("todowrite") as unknown as ReturnType<
+                typeof createTodowriteTool
+            >;
             const result = await tool.execute(
                 "call-1",
                 { todos },

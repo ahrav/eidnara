@@ -15,8 +15,9 @@
 //! [`FILE_TOOL`] in the same way. The message is the user's all the same and no answer, so what they typed in it is kept.
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]). So is a result that brings
-//! what a transient one held: that of a later call whose arguments name the file that the harness's row of a transient result
-//! ahead of it in the window names as that of the whole, and the report of a subagent whose session still waits for the
+//! what a transient one held: that of a later call whose arguments, or the calls that a script of Pi's made in it, name the file
+//! that the harness's row of a transient result ahead of it in the window names as that of the whole, or one that has the word
+//! of a listed tool in the name that Pi gives a saved output, and the report of a subagent whose session still waits for the
 //! answer to one. So is, while a tool is listed or the list cannot be read, and in a session that has withheld something, each
 //! summary that the harness made itself: it can repeat a result, and nothing tells whether it does or whether one of these
 //! tools ran.
@@ -253,13 +254,14 @@ impl TransientTools {
         .or(without_files)
     }
 
-    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself, or by that of a file in its input to which Pi saved the output of one.
+    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself, or by that of a file in its input to which Pi saved the output of one. A part that is marked as withheld goes by its own name alone: source capture makes no unit of its result, and reads there what the user typed.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
         let input = part.pointer("/state/input");
         (says("type", "tool") || says("role", "toolResult"))
             && (self.matches(&crate::codec::opencode::tool_name(part))
-                || input.is_some_and(|input| names_a_copy(input, &BTreeSet::new(), self)))
+                || (part.get(IS_WITHHELD).is_none()
+                    && input.is_some_and(|input| names_a_copy(input, &BTreeSet::new(), self))))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
@@ -971,8 +973,8 @@ fn reporting_session<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Option<
 }
 
 /// Whether a text of a call's `arguments` holds the path of one of `copies`, or the name of a file in which Pi saves the
-/// output of one of `tools`. That name tells the tool, so it counts also where a script ran the tool and no record names the
-/// file, and where the result has left the window.
+/// output of one of `tools`. That name holds the tool's word, `mcp` for each of a server's, so it counts also where a script
+/// ran the tool and no record names the file, and where the result has left the window.
 fn names_a_copy(arguments: &Value, copies: &BTreeSet<&str>, tools: &TransientTools) -> bool {
     match arguments {
         Value::String(text) => {

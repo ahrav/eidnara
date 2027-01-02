@@ -2591,7 +2591,7 @@ such a text with `store()` and prints it from a later script, which calls no lis
 output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 Pi names the file to which it saves the output of `bash` or of a script by the tool, `pi-bash-…` or `pi-codemode-…`. While the list names that tool, Eidnara keeps out what the agent reads from such a file by that name also where a script ran the command, and where the result has left the conversation.
-What the subagent itself reads from such a file is kept in the subagent's own session.
+What the subagent itself reads from such a file is kept in the subagent's own session, unless the name that Pi gave the file names a listed tool.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`. A rule that you type right behind a file reaches `eidnara_search` at most: state it in a message of its own.
@@ -2604,8 +2604,9 @@ While a tool is listed, Eidnara stores no to-do list from the request that carri
 session, a later request that goes to the end of the conversation, and for which it renders the history anew, brings the
 newest list that the agent wrote with the to-do tool itself and not from a script, from the messages that no summary
 covers, unless that list was written in an answer that is withheld. The agent does not have such a list behind a summary,
-and the result of its to-do call says so, and that it can write the list once more in a later turn. Where Eidnara gives
-no answer within two seconds, the result says that the list may be gone. Like a memory that is written in such an answer,
+and the result of its to-do call says so, and that it can write the list once more in a later turn, without what the
+listed tool told it. Where Eidnara does not say within two seconds whether it keeps the list, the result says that the
+list may be gone. Like a memory that is written in such an answer,
 the list passes without that word where Eidnara has not seen the listed tool's result yet or where later messages already
 followed it. In Pi a script cannot call Eidnara's `todowrite`.
 

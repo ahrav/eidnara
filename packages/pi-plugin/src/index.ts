@@ -971,7 +971,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             PI_TRANSFORM_AVAILABLE &&
             isCompactionEnabled(resolveProjectDepsForDir(projectRoot).config),
         promptSurface: registrationPromptSurface,
-        withholdsResults: (projectRoot) => resolveProjectDepsForDir(projectRoot).withholdsResults,
+        // The list is the user's alone, so it stands as the start read it where the project's own file is refused.
+        withholdsResults: (projectRoot) => {
+            const deps = resolveProjectDepsOrRefusal({ cwd: projectRoot });
+            return (typeof deps === "string" ? loaded : deps).withholdsResults;
+        },
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
         // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.

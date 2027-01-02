@@ -87,7 +87,7 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
             // Started as its user starts it, since a flag of the runner's turns Pi's own extensions off, scripts among them.
             command: PI_CLI,
             // Pi saves long outputs there, and the directory goes with the test.
-            extraEnv: { TMPDIR: env.baseDir },
+            extraEnv: { TMPDIR: env.baseDir, EIDNARA_LOG_LEVEL: "debug" },
             piSettingsExtra: { defaultTools: ["+codemode"] },
             eidnaraConfig: { ...shared, host: { connection_file: stack.connectionFile } },
         };
@@ -99,12 +99,14 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         return { pi: h, work: options.env.workdir };
     }
 
-    /** Whether a file below Eidnara's data directory holds `PLANTED`. The plugin's log never does. */
-    async function isPlantedKept(baseDir: string): Promise<boolean> {
+    /** Whether a file below Eidnara's data directory holds `PLANTED`. The plugin's log never does, or another line of `text`. */
+    async function isPlantedKept(baseDir: string, line = PLANTED): Promise<boolean> {
         await Bun.sleep(2 * FLUSH_INTERVAL_MS);
         const log = readFileSync(join(baseDir, "eidnara.log"), "utf8");
         expect(log).toContain("fact configuration");
         expect(log).not.toContain(PLANTED);
+        // The log cuts a long text, so what stands deep in one is not seen by itself.
+        expect(log).not.toContain(line);
         return filesWith(managedSubtreePath(dataDir), PLANTED).length > 0;
     }
 
@@ -163,8 +165,12 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         );
         try {
             await screen.until("Counted them.");
-            const sent = JSON.stringify(mock.requests().map(({ body }) => body));
-            expect(sent).toContain(PLANTED);
+            // The model has the file and what was typed behind it in one message.
+            const sent = mock.requests().flatMap(({ body }) => body.messages ?? []);
+            const texts = sent.map((message) => JSON.stringify(message));
+            const isWhole = (text: string) =>
+                text.includes(PLANTED) && text.includes("</file>\\nCount the coins.");
+            expect(texts.filter(isWhole).length).toBeGreaterThan(0);
             // What was typed behind the file is read for memory in each case.
             const queued = await waitFor(
                 "the part with the typed words in the queue",
@@ -177,7 +183,7 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
                 () => screen.text().slice(-1_000),
             );
             expect(queued.some((job) => job.text.includes(filler))).toBe(listed.length === 0);
-            expect(await isPlantedKept(baseDir)).toBe(listed.length === 0);
+            expect(await isPlantedKept(baseDir, filler.trim())).toBe(listed.length === 0);
         } finally {
             await screen.close();
             await mock.stop();

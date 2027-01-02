@@ -2087,7 +2087,36 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     };
     let vaults = || listed(&[VAULT, "mcp__made__*"]);
     let [given, named] = turns_with("ten");
+    // A file that Pi saved for a listed tool takes its own result out alone: the message's texts and its other results are
+    // units, and so is what the user typed where the call that names the file asked for it.
+    let mut of_a_file = opencode_turn();
+    of_a_file.rows[1]["parts"][1]["state"]["input"] = json!({ "filePath": OF_BASH });
+    let mut of_a_failed_read = opencode_turn();
+    of_a_failed_read.rows[1]["parts"][2]["state"]["input"] = json!({ "filePath": OF_BASH });
+    let mut asked_of_a_file = question();
+    asked_of_a_file.rows[1]["parts"][1]["state"]["input"]["file"] = json!(OF_BASH);
     for (case, turn, tools, left_out, kept) in [
+        (
+            "opencode, by a file's name",
+            of_a_file,
+            listed(&["bash"]),
+            1,
+            (2, 2),
+        ),
+        (
+            "opencode, a failed read",
+            of_a_failed_read,
+            listed(&["bash"]),
+            1,
+            (2, 2),
+        ),
+        (
+            "a question of a file",
+            asked_of_a_file,
+            listed(&["bash"]),
+            1,
+            (3, 0),
+        ),
         // The message with the file is a unit, and the model's answer to it is none.
         ("pi, a given file", given, listed(&["read"]), 1, (5, 0)),
         ("opencode, a file", named, listed(&["read"]), 1, (5, 0)),
@@ -5041,7 +5070,7 @@ async fn a_read_of_the_file_that_the_shell_gave_a_script_is_stored_in_no_row() {
     );
 }
 
-/// The name of such a file tells the tool, so a read of it is withheld where the list takes that tool, also where the result
+/// The name of such a file holds the tool's word, so a read of it is withheld where the list takes that tool, also where the result
 /// has left the window, as behind a fold, and where a script got the name from elsewhere than its own text. A walk that looks
 /// for the name in the results of the window keeps each of these. Such a file of a tool that is not listed is read as any
 /// other, and so is a person's own file with a like name, or a listed shell would take it along. Pi 1.8.0, 1.10.0, 1.11.0 and

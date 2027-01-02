@@ -1261,6 +1261,7 @@ describe("memory capture checkpoint", () => {
         expect(await sixth(open)).toEqual([["81920", undefined]]);
         expect(await sixth(closed)).toEqual([["81920", 16_384]]);
         expect(await sixth(closed)).toEqual([]);
+        expect(await sixth(open)).toEqual([["81920", undefined]]);
     });
 
     it("offers a fragment again when the text beside it changed", async () => {

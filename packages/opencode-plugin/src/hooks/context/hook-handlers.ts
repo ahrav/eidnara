@@ -247,7 +247,7 @@ export function createToolExecuteAfterHook(args: {
     }) => Promise<unknown>;
 }) {
     /** `output` is what the tool gave, as the model gets it, and what {@link wordOnList} says stands behind it there. */
-    return async (input: unknown, output?: { output?: unknown }, withholds = false) => {
+    return async (input: unknown, output: { output?: unknown } | undefined, withholds: boolean) => {
         const typedInput = input as {
             tool?: string;
             sessionID?: string;

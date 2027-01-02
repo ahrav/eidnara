@@ -61,14 +61,16 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
         expect(output).toMatchObject({ title: "", metadata: {} });
         return output.output;
     }
-    const UNKNOWN = "the list\n\nEidnara did not say whether it keeps this to-do list.";
+    const UNKNOWN =
+        "the list\n\nEidnara did not say that it keeps this to-do list. Once this part of the conversation is summarized, you may not have the list. To be sure, write it once more in a later turn, and leave out what the results of tools in this request told you.";
 
     // A hook that does not wait for the answer, as it did not, leaves the result as it was.
     test("the agent reads in the result that the daemon does not keep the list, or that it gave no answer", async () => {
         const refused = new HostCallError("terminal", "Not kept.", "unsupported_retention");
         for (const [error, withheld, free] of [
             [refused, "the list\n\nNot kept.", "the list\n\nNot kept."],
-            [new HostCallError("terminal", "No.", "store_write_failed"), "the list", "the list"],
+            [new HostCallError("terminal", "No.", "store_unavailable"), UNKNOWN, "the list"],
+            [new HostCallError("terminal", "No.", "session_unresolved"), UNKNOWN, "the list"],
             [new HostCallError("outcome_unknown", "Lost."), UNKNOWN, "the list"],
             [new Error("no connection"), UNKNOWN, "the list"],
             [undefined, "the list", "the list"],
@@ -77,27 +79,24 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
                 await Bun.sleep(5);
                 if (error) throw error;
             };
-            expect(await shownBehind(answers, true)).toStartWith(withheld);
+            expect(await shownBehind(answers, true)).toBe(withheld);
             expect(await shownBehind(answers, false)).toBe(free);
         }
     });
 
     // Rejects a bound on the daemon's answer alone: what the hand-in reads of the session ahead of it can hang as well.
-    test("the agent's step waits two seconds at most, and the list is handed in all the same", async () => {
+    test("the agent's step waits two seconds at most for the whole hand-in", async () => {
         const reads = Promise.withResolvers<void>();
-        const handedIn = Promise.withResolvers<string>();
         const startedAt = performance.now();
         const shown = await shownBehind(async () => {
             await reads.promise;
-            handedIn.resolve("handed in");
             throw new HostCallError("terminal", "Not kept.", "unsupported_retention");
         }, true);
         const elapsedMs = performance.now() - startedAt;
-        expect(shown).toStartWith(UNKNOWN);
+        expect(shown).toBe(UNKNOWN);
         expect(elapsedMs).toBeGreaterThanOrEqual(1_900);
-        expect(elapsedMs).toBeLessThan(5_000);
+        expect(elapsedMs).toBeLessThan(3_000);
         reads.resolve();
-        expect(await handedIn.promise).toBe("handed in");
     });
     test("permission-denied todowrite capture is refused, including lookalike calls", async () => {
         let denied = true;

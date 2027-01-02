@@ -1420,6 +1420,7 @@ Update, 2026-12-29 (#2073): where the user lists a transient tool, a pass of a n
 session writes the `block_identities` rows of its transient answers, of the
 results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
 and, since #2396, of each result whose call names the file that the row of an earlier transient result in the window names as that of its whole output, also where the list takes the reading tool too,
+and, since #1324, of each result whose call, or a call of the Pi script that it ends, names a file to which Pi saved a listed tool's output by the name that Pi gives it,
 and of each withheld report of a subagent, and, since #2423, of each result of a listed tool itself,
 and, since #2361, of each of the harness's own summaries among its messages (`crates/daemon/src/transient.rs#in_window`),
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
