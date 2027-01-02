@@ -1125,7 +1125,8 @@ impl<D: Daemon> Gateway<D> {
     /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
     /// statement is kept for the binding's principal alone. A
     /// spent budget, a look at the user's file that got no answer in time, a `result` under a lease whose earlier `result` is
-    /// still being settled, a full queue, a store that failed, a call that failed and an answer that says none of the above are
+    /// still being settled, a full queue, a store that failed, a host session that the daemon still knows under another root of the
+    /// workspace, a call that failed and an answer that says none of the above are
     /// `unavailable`.
     ///
     /// # Panics

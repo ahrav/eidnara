@@ -143,8 +143,8 @@ struct StepAnswer {
 }
 
 impl StepAnswer {
-    /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue and a store that failed. So is the
-    /// `pending` of an output: the daemon still settles the lease, or it
+    /// The outcome of `step`; `None` where it is `unavailable`, as for a full queue, a store that failed and a session that
+    /// the queue still knows under another root. So is the `pending` of an output: the daemon still settles the lease, or it
     /// met a failure behind which part of the output may be stored. Behind an outcome `pending` says that the lease is over
     /// and its sources wait, and `processed` that a reading of one is settled. An outcome that the daemon dropped, since an
     /// earlier `result` under the lease is still being settled, is `unavailable` as well: that one decides what is stored

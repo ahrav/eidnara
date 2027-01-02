@@ -660,6 +660,7 @@ impl HandlerCore {
             reading,
             native: Arc::clone(&self.native_capture),
             reader: binding.reader(),
+            keeps_to: binding.capture_keeps_to().map(str::to_owned),
             binding,
             cancel: self.cancel.clone(),
             commit_gate: Arc::clone(&self.capture_commit_gate),
@@ -852,6 +853,10 @@ impl HandlerCore {
                 return word.refusal(&work.binding);
             };
             work.keep_named_models(named);
+            let Ok(session) = super::capture_session(&work.store, &work.binding) else {
+                return respond(json!({"state":"store_failed"}));
+            };
+            work.keeps_to = work.keeps_to.map(|_| session.clone());
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
                 NextStep::StoreOpening => {
@@ -1775,7 +1780,7 @@ impl CaptureWork {
     /// keeps to its own sources ([`SessionBinding::capture_keeps_to`]) gets none of those that are kept for another one.
     fn waits_for_others_alone(&self) -> bool {
         let harness = &self.binding.harness;
-        let keeps_to = self.binding.capture_keeps_to();
+        let keeps_to = self.keeps_to.as_deref();
         let waits = (self.store).memory_capture_waits_for(&self.project(), harness, keeps_to);
         !waits.unwrap_or(true)
     }
@@ -2206,7 +2211,7 @@ impl CaptureWork {
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
-        let session = self.binding.capture_keeps_to();
+        let session = self.keeps_to.as_deref();
         let (harness, now) = (&self.binding.harness, now_ms());
         let had = (self.store)
             .cap_memory_capture_pauses(&project, harness, now)

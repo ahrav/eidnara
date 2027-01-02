@@ -490,8 +490,7 @@ pub enum CaptureEnqueue {
     },
     Full,
     /// A row of the session stands in the queue, waiting or finished: of this project under another principal or none, or
-    /// of another project on which the session has lineage, or of any other project where it has none; of another project none
-    /// counts for [`OBSERVATIONAL_CAPTURE_HARNESS`]. A resumed or
+    /// of another project on which the session has lineage, or of any other project where it has none. A resumed or
     /// switched conversation then copies no new text into this project's memory. Under each other key of this project
     /// that holds the session a record of the message stays, without its text, and a later offer of it there by the same
     /// harness is a replay.
@@ -950,14 +949,7 @@ pub(crate) fn refuses_deletion(
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
 /// the same project under another principal, or none, does. One of another project does where the session has lineage on
 /// that project, or on none: then nothing shows that the two are not one conversation. The mark of a deletion keeps none out.
-/// Nor does any row of another project keep one of [`OBSERVATIONAL_CAPTURE_HARNESS`] out: a contract host states the project of
-/// each binding, and [`held_at_another_project`] knows its parts again.
-fn is_held_elsewhere(
-    tx: &GuardedConn<'_>,
-    session_id: &str,
-    key: &str,
-    harness: &str,
-) -> rusqlite::Result<bool> {
+fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusqlite::Result<bool> {
     let mut statement = tx.prepare_cached(&format!(
         "SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND NOT {IS_MARK}"
     ))?;
@@ -967,34 +959,48 @@ fn is_held_elsewhere(
         return Ok(false);
     }
     let lineage = lineage_projects(tx, session_id)?;
-    let is_host = harness == OBSERVATIONAL_CAPTURE_HARNESS;
-    let moves = |p: &str| !is_host && (lineage.is_empty() || lineage.contains(p));
     let mut others = others.iter().map(|other| queue_project(other));
-    Ok(others.any(|p| p == queue_project(key) || moves(p)))
+    Ok(others.any(|p| p == queue_project(key) || lineage.is_empty() || lineage.contains(p)))
 }
 
-/// The job that the queue of another project holds for `source`, whose stored text is `text`, under the same session and
-/// principal, whatever became of it; none but for [`OBSERVATIONAL_CAPTURE_HARNESS`]. The contract knows a part again by the
-/// workspace's id, the principal and the host session, which the gateway's session is made of, whatever project a binding
-/// maps. A row's id digests its harness, its role and its text, so it tells an equal part also once the text is gone.
+/// The session in which a contract host captures in the queue `key` where `session_id` is another project's
+/// ([`MemoryStore::session_at`]). `None` for a plugin's `harness`, and for a session that has not the form of those that
+/// the gateway makes of a Bind's workspace id, principal and host session: `gw-` and a SHA-256.
+pub fn further_session(harness: &str, session_id: &str, key: &str) -> Option<String> {
+    let is_gateways = session_id.len() == 67 && session_id.starts_with("gw-");
+    (is_gateways && harness == OBSERVATIONAL_CAPTURE_HARNESS)
+        .then(|| format!("{session_id}~{}", queue_project(key)))
+}
+
+/// The job that another project's queue holds for `source`, a contract host's part whose stored text is `text`, under the
+/// same three names and principal, whatever became of it. The contract knows a part again by these, whatever project a
+/// binding maps. A job's id digests the text, so it tells an equal part also once the text is gone. What a queue refused
+/// for its principal is no part that was handed in.
 fn held_at_another_project(
     tx: &GuardedConn<'_>,
     source: &CaptureSource<'_>,
     domain: &[u8],
     text: &str,
 ) -> rusqlite::Result<Option<String>> {
-    if source.harness != OBSERVATIONAL_CAPTURE_HARNESS {
+    let name = source.session_id.split('~').next().unwrap_or_default();
+    if further_session(source.harness, name, source.project).is_none() {
         return Ok(None);
     }
-    let rows = "SELECT project,job_id FROM memory_capture_jobs WHERE session_id=?1 AND message_id=?2 AND project<>?3 AND substr(project,instr(project||':',':'))=substr(?3,instr(?3||':',':'))";
-    let asked = [source.session_id, source.message_id, source.project];
-    let mut rows = tx.prepare_cached(rows)?;
-    let rows = rows.query_map(asked, |row| Ok((row.get(0)?, row.get(1)?)))?;
-    let rows: Vec<(String, String)> = rows.collect::<rusqlite::Result<_>>()?;
-    let is_it = |(project, job): &(String, String)| {
-        *job == job_id(domain, &CaptureSource { project, ..*source }, text)
-    };
-    Ok(rows.into_iter().find(is_it).map(|(_, job)| job))
+    let mut others = tx.prepare_cached("SELECT DISTINCT project,session_id FROM memory_capture_jobs WHERE (session_id=?1 OR session_id>?1||'~' AND session_id<?1||'~g') AND project<>?2 AND substr(project,instr(project||':',':'))=substr(?2,instr(?2||':',':'))")?;
+    let others = others.query_map([name, source.project], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    for (project, session_id) in others.collect::<rusqlite::Result<Vec<(String, String)>>>()? {
+        let held = CaptureSource {
+            project: &project,
+            session_id: &session_id,
+            ..*source
+        };
+        for id in [job_id(domain, &held, text), alone_job_id(&held, text)] {
+            if tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1 AND last_error IS NOT ?2)", [&*id, CAPTURE_REFUSED], |row| row.get(0))? {
+                return Ok(Some(id));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// What a deletion of a session takes from the queue.
@@ -1101,6 +1107,38 @@ pub(crate) fn lay_marks(
 }
 
 impl MemoryStore {
+    /// The session in which a route of `harness` bound to `session_id` captures in the queue `key`: that one for a plugin. One
+    /// that the gateway made of the three names of a contract host is that of the first project that captures in it. At
+    /// another project the host's is a further one ([`further_session`]): where that queue has rows of it, and as long as the
+    /// first has a contract host's rows at another project, or no rows and its lineage at another project alone. Where a
+    /// plugin's rows hold the first elsewhere, nothing says that the two are two conversations. It is that one then, and the
+    /// enqueue refuses the part.
+    pub fn session_at(
+        &self,
+        harness: &str,
+        session_id: &str,
+        key: &str,
+    ) -> Result<String, MemoryStoreError> {
+        let own = session_id.to_owned();
+        let Some(further) = further_session(harness, session_id, key) else {
+            return Ok(own);
+        };
+        let project = queue_project(key);
+        let names = [session_id, &further, key, project];
+        // The last choice is nothing where no row of the first stands elsewhere, and no where a plugin's does.
+        let by_rows = format!(
+            "WITH held AS NOT MATERIALIZED (SELECT session_id,project,harness FROM memory_capture_jobs WHERE NOT {IS_MARK}) SELECT CASE WHEN EXISTS(SELECT 1 FROM held WHERE session_id=?1 AND project=?3) THEN 0 WHEN EXISTS(SELECT 1 FROM held WHERE session_id=?2 AND project=?3) THEN 1 ELSE (SELECT MIN(harness='{OBSERVATIONAL_CAPTURE_HARNESS}') FROM held WHERE session_id=?1 AND substr(project||':',1,length(?4)+1)<>?4||':') END"
+        );
+        let is_further = self.inner.with_conn(|conn| {
+            if let Some(is_further) = conn.query_row_cached(&by_rows, names, |row| row.get(0))? {
+                return Ok(is_further);
+            }
+            let lineage = lineage_projects(conn, session_id)?;
+            Ok(!lineage.is_empty() && !lineage.contains(project))
+        })?;
+        Ok(if is_further { further } else { own })
+    }
+
     /// When `session_id` was last deleted, by the marks that its deletions left in `queues`. `None` where there is none:
     /// for a queue that no deletion was for, another person's among them, for a session whose id the scan reads as a
     /// secret, and once a prune has ended them, [`CAPTURE_REPLAY_RETENTION_MS`] behind the last deletion at the earliest.
@@ -1474,7 +1512,7 @@ impl MemoryStore {
             if let Some(job_id) = held_at_another_project(tx, &source, domain, &text)? {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id, replayed: true })));
             }
-            if is_held_elsewhere(tx, source.session_id, source.project, source.harness)? {
+            if is_held_elsewhere(tx, source.session_id, source.project)? {
                 self.record_refused(tx, &source, domain, &text, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
@@ -2495,17 +2533,15 @@ impl MemoryStore {
         Ok(ended.len() as u64)
     }
 
-    /// Whether an enqueue of `harness` for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue
-    /// expires old
+    /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
     /// rows ahead of its question and this read expires none, so it can still say yes where the last such row is due to go.
     pub fn refuses_capture_of(
         &self,
         session_id: &str,
         project: &str,
-        harness: &str,
     ) -> Result<bool, MemoryStoreError> {
         self.inner
-            .with_conn(|conn| is_held_elsewhere(conn, session_id, project, harness))
+            .with_conn(|conn| is_held_elsewhere(conn, session_id, project))
             .map_err(Into::into)
     }
 
@@ -8123,6 +8159,152 @@ mod tests {
         (dir, store)
     }
 
+    /// A session as the gateway makes one of a Bind's three names.
+    const GATEWAYS: &str = "gw-0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a";
+
+    /// The session of a contract host at two projects, by what the store holds of it: the first project that captured has the
+    /// gateway's own, a further one its own, which it keeps when the first is gone, and where a plugin captured or the
+    /// session has lineage here as well there is one alone. Rejects a further session at the first project, one in each
+    /// project from the start, one that ends with the first, one behind a deletion's mark, beside a plugin's row, for another
+    /// principal of the project, for a plugin's route, and for a session of another form.
+    #[test]
+    fn a_contract_hosts_session_is_its_own_at_each_project_behind_the_first() {
+        let further = format!("{GATEWAYS}~{GLOBEX}");
+        let (alices, bobs) = (
+            format!("{GLOBEX}:principal:alice"),
+            format!("{GLOBEX}:principal:bob"),
+        );
+        let (first, other) = ((GATEWAYS, ACME, "cli"), (&*further, GLOBEX, "cli"));
+        let plugins = (GATEWAYS, ACME, "pi");
+        for (rows, roots, key, is_further) in [
+            (&[][..], &[][..], GLOBEX, false),
+            (&[first], &[], ACME, false),
+            (&[first], &[], GLOBEX, true),
+            (&[first, other], &[], ACME, false),
+            (&[first, other], &[], GLOBEX, true),
+            (&[other], &[], ACME, false),
+            (&[other], &[], GLOBEX, true),
+            (&[plugins], &[], GLOBEX, false),
+            (&[plugins, other], &[], GLOBEX, true),
+            (&[], &["/acme"], ACME, false),
+            (&[], &["/acme"], GLOBEX, true),
+            (&[], &["/acme", "/globex"], GLOBEX, false),
+            (&[first], &["/globex"], GLOBEX, true),
+            (&[first], &[], &alices, true),
+            (&[(GATEWAYS, &*bobs, "cli")], &[], &alices, false),
+            (&[(GATEWAYS, ACME, "none")], &[], GLOBEX, false),
+        ] {
+            let (_dir, store) = session_of(&[], &[]);
+            let rows = rows.iter().enumerate().map(|(at, (session, key, harness))| {
+                // The row of harness `none` is the mark of a deletion, as `lay_marks` leaves it.
+                let (message, ended) = match *harness {
+                    "none" => ("", "1,'dropped_by_user'"),
+                    _ => ("m", "NULL,NULL"),
+                };
+                format!("INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms,abandoned_at_ms,last_error)
+                         VALUES ('{at}','{key}','{harness}','{session}','{message}','user','',1,{ended});")
+            });
+            let lineage = roots.iter().map(|root| {
+                format!("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{GATEWAYS}','{root}',1);")
+            });
+            let sql: String = rows.chain(lineage).collect();
+            store.execute_tag_sql_for_test(&sql).unwrap();
+            let at = |harness, session| store.session_at(harness, session, key).unwrap();
+            let expected = if is_further { &further } else { GATEWAYS };
+            assert_eq!(at("cli", GATEWAYS), expected, "{sql} {key}");
+            assert_eq!(at("pi", GATEWAYS), GATEWAYS, "{sql} {key}");
+        }
+        let (_dir, store) = session_of(&["/acme"], &[(ACME, true)]);
+        for session in ["session", "gw-0a", &further] {
+            assert_eq!(store.session_at("cli", session, GLOBEX).unwrap(), session);
+        }
+    }
+
+    /// A contract host's part that waits or is done at one project is the same one at each other project of its principal, by
+    /// its id, its author and its text, and every other part of the three names is taken there. Rejects a queue that holds
+    /// the names to the first project, one that knows a part at its own project alone, in the first session alone, by less
+    /// than the three, by the text that a row still holds, or for another principal, one that takes the record of a refusal
+    /// for a part, and one that stores a plugin's message in a second project because a contract host's route offers it.
+    #[test]
+    fn a_contract_hosts_part_is_taken_once_whatever_the_project_and_each_other_one_at_its_own() {
+        let keys = [
+            (ACME, "alice"),
+            (GLOBEX, "alice"),
+            (INITECH, "alice"),
+            (ACME, "bob"),
+            (INITECH, "bob"),
+        ];
+        let [acme, globex, initech, bobs, bobs_other] =
+            keys.map(|(of, who)| format!("{of}:principal:{who}"));
+        let typed = ("m-1", "user", "Run the linter before each commit.");
+        let alone = BesideFragment::default();
+        for is_done in [false, true] {
+            let (_dir, store) = session_of(&[], &[]);
+            let hands_in = |harness, session, project: &str, (message_id, role, text), beside| {
+                let session_id = &*store.session_at(harness, session, project).unwrap();
+                let source = CaptureSource {
+                    project,
+                    harness,
+                    session_id,
+                    message_id,
+                    role,
+                    ..source(text)
+                };
+                let queued = store.enqueue_memory_capture_fragment(source, beside, None, 2);
+                queued.unwrap()
+            };
+            let host = OBSERVATIONAL_CAPTURE_HARNESS;
+            let offer = |project: &str, part| hands_in(host, GATEWAYS, project, part, alone);
+            let ends = || {
+                if is_done {
+                    let done = "UPDATE memory_capture_jobs SET text='',commit_seq=1;";
+                    store.execute_tag_sql_for_test(done).unwrap();
+                }
+            };
+            let again = |job_id: &String| CaptureEnqueue::Accepted {
+                job_id: job_id.clone(),
+                replayed: true,
+            };
+            let first = accepted(offer(&acme, typed));
+            ends();
+            assert_eq!(offer(&globex, typed), again(&first), "{is_done}");
+            let beside = BesideFragment {
+                lead: "a word ahead",
+                ..alone
+            };
+            let beside = hands_in(host, GATEWAYS, &globex, typed, beside);
+            assert_eq!(beside, again(&first), "{is_done}");
+            let others = [
+                ("m-1", "user", "Run the tests before each commit."),
+                ("m-2", typed.1, typed.2),
+                ("m-1", "assistant", typed.2),
+            ];
+            for other in others {
+                let CaptureEnqueue::Accepted {
+                    job_id,
+                    replayed: false,
+                } = offer(&globex, other)
+                else {
+                    panic!("{other:?}");
+                };
+                ends();
+                for project in [&acme, &initech] {
+                    assert_eq!(offer(project, other), again(&job_id), "{other:?}");
+                }
+            }
+            assert!(!is_replay(offer(&bobs_other, typed)), "{is_done}");
+            // The queue of one person keeps the record of what it refused to another.
+            let refused = ("m-3", "user", "Run the build before each commit.");
+            assert_eq!(offer(&bobs, refused), CaptureEnqueue::ProjectMismatch);
+            assert!(!is_replay(offer(&globex, refused)), "{is_done}");
+            for (session, project) in [("ses_1", &acme), ("ses_2", &globex)] {
+                assert!(!is_replay(hands_in("pi", session, project, typed, alone)));
+                let elsewhere = hands_in(host, session, &initech, typed, alone);
+                assert_eq!(elsewhere, CaptureEnqueue::ProjectMismatch, "{session}");
+            }
+        }
+    }
+
     /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then
     /// changes nothing. Fails for a rule that takes a mark for a root, one that counts a mark beside its root's row or on
     /// the route's root alone, one that holds a mark against a route that names nobody, one that passes over what was asked,
@@ -8358,48 +8540,6 @@ mod tests {
                 queues,
                 "{case}: the rows behind the offer"
             );
-        }
-    }
-
-    /// A contract host's part that waits or is done at one project is the same one at each other project of its principal, by
-    /// its id, its author and its text, and every other part of the session is taken there. Rejects a queue that holds the
-    /// session to the first project, one that knows a part at its own project alone, by less than the three, by the text that
-    /// a row still holds or for another principal, and one that lets a plugin's session go on so.
-    #[test]
-    fn a_contract_hosts_part_is_taken_once_whatever_the_project_and_each_other_one_at_its_own() {
-        let keys = [(ACME, "alice"), (GLOBEX, "alice"), ("initech", "bob")];
-        let [acme, globex, bobs] = keys.map(|(of, who)| format!("{of}:principal:{who}"));
-        let typed = ("m-1", "user", "Run the linter before each commit.");
-        for is_done in [false, true] {
-            let (_dir, store) = session_of(&[], &[]);
-            let offer = |harness, project: &str, (message_id, role, text)| {
-                let source = CaptureSource {
-                    project,
-                    harness,
-                    message_id,
-                    role,
-                    ..source(text)
-                };
-                store.enqueue_memory_capture(source, 2).unwrap()
-            };
-            let host = OBSERVATIONAL_CAPTURE_HARNESS;
-            let job_id = accepted(offer(host, &acme, typed));
-            if is_done {
-                let done = "UPDATE memory_capture_jobs SET text='',commit_seq=1;";
-                store.execute_tag_sql_for_test(done).unwrap();
-            }
-            assert_eq!(offer("pi", &globex, typed), CaptureEnqueue::ProjectMismatch);
-            let replayed = true;
-            let again = CaptureEnqueue::Accepted { job_id, replayed };
-            assert_eq!(offer(host, &globex, typed), again, "{is_done}");
-            assert!(!is_replay(offer(host, &bobs, typed)), "{is_done}");
-            for other in [
-                ("m-1", "user", "Run the tests before each commit."),
-                ("m-2", typed.1, typed.2),
-                ("m-1", "assistant", typed.2),
-            ] {
-                assert!(!is_replay(offer(host, &globex, other)), "{other:?}");
-            }
         }
     }
 

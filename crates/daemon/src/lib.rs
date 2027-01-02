@@ -9072,13 +9072,25 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let store = self.store();
-        let (session_id, binding) =
-            match self.management_binding(channel, request, "session.delete") {
-                Ok(scope) => scope,
-                Err(outcome) => return outcome,
-            };
+        let (_, mut binding) = match self.management_binding(channel, request, "session.delete") {
+            Ok(scope) => scope,
+            Err(outcome) => return outcome,
+        };
         let core = Arc::clone(self);
-        let deletion = async move { core.delete_bound_session(session_id, binding, store).await };
+        let deletion = async move {
+            let mut deleted_rows = 0;
+            for session in memory_capture::sessions_to_delete(&binding) {
+                binding.session = session;
+                match core
+                    .delete_bound_session(binding.clone(), store.clone())
+                    .await
+                {
+                    Ok(rows) => deleted_rows += rows,
+                    Err(outcome) => return outcome,
+                }
+            }
+            respond(json!({ "ok": true, "deleted_rows": deleted_rows }))
+        };
         match self.admission().try_spawn(deletion) {
             Ok(task) => task.await.unwrap_or_else(|_| store_unavailable_error()),
             Err(deletion) => deletion.await,
@@ -9091,16 +9103,13 @@ impl HandlerCore {
     /// would answer that person. A wrap-up under way finds its window gone at its next look and ends there. The purge behind the gate takes the rest, and forgets once more that a run gave way, since one can until its cancel.
     async fn delete_bound_session(
         self: &Arc<Self>,
-        session_id: String,
         mut binding: SessionBinding,
         store: Option<Arc<MemoryStore>>,
-    ) -> PreparedOutcome {
+    ) -> Result<usize, PreparedOutcome> {
+        let session_id = binding.session.clone();
         let asked = Some(self.first_marks());
         let asked_behind = self.source_capture.epoch();
-        let (is_proven, is_stored) = match self.ask_lineage(&session_id, &binding).await {
-            Ok(lineage) => lineage,
-            Err(outcome) => return outcome,
-        };
+        let (is_proven, is_stored) = self.ask_lineage(&session_id, &binding).await?;
         // The process holds each mark that the question saw, but for a root that was gone at its bind, and each under the spelling that the store has. One of theirs under an earlier spelling of this root is a mark on it, and the file system is asked for that alone, where none stands under its present name. One on another root is left to the store's own question. A route that names nobody needs none.
         let (reader, marks) = (binding.reader(), self.process_marks(&session_id));
         let is_marked = self.process_serves(&session_id, &reader, true)
@@ -9111,15 +9120,10 @@ impl HandlerCore {
             })
             .await
             .unwrap_or(false);
-        let store = match store {
-            Some(store) => store,
-            None => return store_unavailable_error(),
-        };
+        let store = store.ok_or_else(store_unavailable_error)?;
         // The question waits for threads of the blocking pool and for a file system, so it stands ahead of the work that holds
         // such a thread and the capture gate.
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
-            return outcome;
-        }
+        self.ask_again(asked, &binding).await?;
         let core = Arc::clone(self);
         let deleted_session = session_id.clone();
         let project_root = binding.project_root.to_string_lossy().into_owned();
@@ -9290,11 +9294,7 @@ impl HandlerCore {
         if let Some(ended) = ended {
             let _ = tokio::time::timeout(history_summarizer::CANCELLED_RUN_BOUND, ended).await;
         }
-        match deleted {
-            Ok(Ok(deleted_rows)) => respond(json!({ "ok": true, "deleted_rows": deleted_rows })),
-            Ok(Err(outcome)) => outcome,
-            Err(_) => store_unavailable_error(),
-        }
+        deleted.unwrap_or_else(|_| Err(store_unavailable_error()))
     }
 
     /// The applied fold authority and any pending change, as `session.status` reports them from the session's stored `record`.

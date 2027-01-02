@@ -12,7 +12,7 @@ use portable_conformance::{Quotation, Speaker, extraction};
 use portable_contract::{Author, BindRequest, LeasedWork, Part};
 use portable_gateway::{
     Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedMemory,
-    SeedStanding, SeedStatement, seed_as,
+    SeedStanding, SeedStatement, internal_session, seed_as,
 };
 use serde_json::{Value, json};
 
@@ -1002,10 +1002,11 @@ impl Holding {
 }
 
 /// Two hosts bind one workspace id, principal and host session at two projects, and each holds the same of every kind. What
-/// the first does to its session, its records, its leases and its project leaves the second's rows, memories and references
-/// byte for byte as they stood; then the second's lease takes its `result`, what it has waiting is the next piece, and a new
-/// part of its user's and one of its assistant's are worked. An act that leaves its trace on the first is seen there, which
-/// is the control. Rejects an act that goes by the session and not by the project too.
+/// the one does to its session, its records, its leases and its project leaves the other's rows, memories and references
+/// byte for byte as they stood; then the other's lease takes its `result`, what it has waiting is the next piece, and a new
+/// part of its user's and one of its assistant's are worked. The one is the first of the two that captured, and the second
+/// in the act that says so. An act that leaves its trace on the one is seen there, which is the control. Rejects an act that
+/// goes by the session and not by the project too, and a deletion that leaves the rows of the project behind the first.
 #[tokio::test]
 async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_project() {
     for act in [
@@ -1018,12 +1019,28 @@ async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_pro
         "result",
         "result behind the lease",
         "session.delete",
+        "session.delete by the second",
         "state_sync",
+        "state_sync, session.delete",
     ] {
         let daemon = Daemon::start().await;
         let data_root = daemon.fixture.root().to_owned();
-        let mut one = Holding::at(&daemon, checkout(&daemon, "one"), "one").await;
-        let other = Holding::at(&daemon, checkout(&daemon, "other"), "other").await;
+        let (methods, is_second) = match act.strip_suffix(" by the second") {
+            Some(methods) => (methods, true),
+            None => (act, false),
+        };
+        let names = if is_second {
+            ["other", "one"]
+        } else {
+            ["one", "other"]
+        };
+        let first = Holding::at(&daemon, checkout(&daemon, names[0]), names[0]).await;
+        let second = Holding::at(&daemon, checkout(&daemon, names[1]), names[1]).await;
+        let (mut one, other) = if is_second {
+            (second, first)
+        } else {
+            (first, second)
+        };
         let (before, held) = (one.holds(&data_root).await, other.holds(&data_root).await);
         let directory = Some(one.root.to_str().unwrap().to_owned());
         let (workspace, operator) = ("ws-alpha".to_owned(), "an operator".to_owned());
@@ -1077,15 +1094,22 @@ async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_pro
             _ => {
                 let names = ["cli", ALPHA_SESSION];
                 let route = route_on(&daemon.client, &one.root, names, Some("p-1")).await;
-                let mut body = json!({"method": act, "session_id": ALPHA_SESSION});
-                if act == "state_sync" {
-                    body["shadow_generation"] = json!(0);
-                    body["expected_shadow_seq"] = json!(0);
-                    body["user_profile"] = json!(["one likes the delta"]);
-                    body["user_profile_version"] = json!(1);
+                for method in methods.split(", ") {
+                    let mut body = json!({"method": method, "session_id": ALPHA_SESSION});
+                    if method == "state_sync" {
+                        body["shadow_generation"] = json!(0);
+                        body["expected_shadow_seq"] = json!(0);
+                        body["user_profile"] = json!(["one likes the delta"]);
+                        body["user_profile_version"] = json!(1);
+                    }
+                    let answer = request_json(&daemon.client, route, body).await;
+                    assert_eq!(answer["ok"], true, "{act}: {answer}");
                 }
-                let answer = request_json(&daemon.client, route, body).await;
-                assert_eq!(answer["ok"], true, "{act}: {answer}");
+                if methods.ends_with("session.delete") {
+                    let (queue, ..) = one.holds(&data_root).await;
+                    let is_mark = |row: &String| row.contains("dropped_by_user");
+                    assert!(queue.iter().all(is_mark), "{act}: {queue:?}");
+                }
             }
         }
         assert!(other.holds(&data_root).await == held, "{act}");
@@ -1533,4 +1557,85 @@ async fn a_part_that_waits_for_more_than_seven_days_can_expire_unread() {
         gateway.close().await;
     }
     in_process.stop().await;
+}
+
+/// A message that a plugin's route captured at one project is refused on a contract host's route of the same session at
+/// another, and so is every other one of that session there: nothing shows that the two are two conversations. Pi takes any
+/// session id, one of the gateway's form too, and a client that holds the connection key can bind any other one as `cli`.
+/// Rejects a session of its own behind a plugin's, which would copy its text into a second project.
+#[tokio::test]
+async fn a_plugins_conversation_is_refused_on_a_contract_hosts_route_at_another_project() {
+    let daemon = Daemon::start().await;
+    let data_root = daemon.fixture.root();
+    let (one, other) = (checkout(&daemon, "one"), checkout(&daemon, "other"));
+    let captures = async |root: &Path, names: [&str; 2], id: &str| {
+        let route = route_on(&daemon.client, root, names, Some("p-1")).await;
+        let message =
+            json!({"id": id, "role": "user", "text": format!("the delta is read by {id}")});
+        let body =
+            json!({"method": "memory.capture", "session_id": names[1], "messages": [message]});
+        let answer = request_json(&daemon.client, route, body).await;
+        let status = json!({"method": "session.status", "session_id": names[1]});
+        let status = request_json(&daemon.client, route, status).await;
+        (answer["state"].clone(), status["capture"].clone())
+    };
+    for session in ["ses_1", ALPHA_SESSION] {
+        let (state, _) = captures(&one, ["pi", session], "m-1").await;
+        assert_eq!(state, "accepted", "{session}");
+        let stood = rows(data_root);
+        for id in ["m-1", "m-2"] {
+            let (state, capture) = captures(&other, ["cli", session], id).await;
+            assert_eq!(state, "project_mismatch", "{session} {id}");
+            assert_eq!(capture, "refused", "{session} {id}");
+        }
+        assert!(rows(data_root) == stood, "{session}");
+    }
+    let mut bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    bind.directory = Some(other.to_str().unwrap().to_owned());
+    bind.existing_project = true;
+    let host = Host::on(daemon.gateway(), &bind).await;
+    let part = ("m-1", "user", "the delta is read by m-1");
+    assert_eq!(host.offer(&[part]).await, "unavailable");
+}
+
+/// Two hosts of equal names hand in their first parts at one time, each at a project of its own: both are `accepted`, each
+/// works its own, and a status of the later one's session tells of its own part alone and of no refusal. Rejects a choice of
+/// the session ahead of the lock under which the part is queued, and a status that goes by the first project's session.
+#[tokio::test]
+async fn two_hosts_of_equal_names_that_hand_in_first_at_one_time_are_both_accepted() {
+    let daemon = Daemon::start().await;
+    let roots = [checkout(&daemon, "one"), checkout(&daemon, "other")];
+    for round in 0..8 {
+        let session = format!("s-{round}");
+        let host = async |root: &Path| {
+            let mut bind = bind_of(["ws-alpha", "p-1", &session]);
+            bind.directory = Some(root.to_str().unwrap().to_owned());
+            bind.existing_project = true;
+            Host::on(daemon.gateway(), &bind).await
+        };
+        let hosts = [host(&roots[0]).await, host(&roots[1]).await];
+        let texts = ["one", "other"].map(|whose| format!("{whose} waits at the delta"));
+        let parts = texts.each_ref().map(|text| [("a", "user", &**text)]);
+        let offers = tokio::join!(hosts[0].offer(&parts[0]), hosts[1].offer(&parts[1]));
+        assert_eq!(offers, ("accepted".into(), "accepted".into()), "{round}");
+        let id = internal_session("ws-alpha", "p-1", &session);
+        for (root, text) in roots.iter().zip(&texts) {
+            let route = route_on(&daemon.client, root, ["cli", &id], Some("p-1")).await;
+            let status = json!({"method": "session.status", "session_id": id});
+            let status = request_json(&daemon.client, route, status).await;
+            assert_ne!(status["capture"], "refused", "{text}: {status}");
+            let waiting = &status["waiting_messages"];
+            assert_eq!(waiting["count"], 1, "{text}: {status}");
+            assert_eq!(
+                waiting["in_other_sessions"],
+                Value::Null,
+                "{text}: {status}"
+            );
+        }
+        for (host, text) in hosts.iter().zip(&texts) {
+            let work = host.work().await;
+            assert_eq!(sources(&work), [&**text], "{round}");
+            assert_eq!(host.hands_back(&work, &[text]).await, "taken", "{round}");
+        }
+    }
 }
