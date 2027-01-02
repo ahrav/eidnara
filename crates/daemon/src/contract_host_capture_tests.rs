@@ -92,6 +92,19 @@ fn prompt_of(work: &Value) -> Value {
     serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap()
 }
 
+/// The most that the portable contract says a piece of this build holds: the bytes of `system`, the bytes of `prompt` and
+/// the output tokens, in the order of its sentence.
+fn stated_ceilings() -> [u64; 3] {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (_, stated) = (document.split_once("A piece of this build holds at most "))
+        .expect("the sentence on the size of a piece");
+    let (stated, _) = stated.split_once(". ").expect("the sentence's end");
+    let figure = |word: &str| word.replace(',', "").parse().ok();
+    let figures: Vec<u64> = stated.split(' ').filter_map(figure).collect();
+    figures.try_into().expect("three figures")
+}
+
 /// The text of each message that `work` holds, in their order.
 fn texts(work: &Value) -> Vec<String> {
     let messages = prompt_of(work)["messages"].clone();
@@ -210,6 +223,12 @@ async fn drain(host: &Host<'_>) -> (Vec<(&'static str, Option<String>)>, Value) 
             CAPTURE_SYSTEM_PROMPT => ("extraction", extraction(&work, json!([]))),
             other => panic!("no such work: {other}"),
         };
+        // Each kind of work keeps to what the contract states of a piece: the three instructions and the three allowances.
+        let held = |member: &str| work[member].as_str().unwrap().len() as u64;
+        let tokens = work["max_output_tokens"].as_u64().unwrap();
+        let sizes = [held("system"), held("prompt"), tokens];
+        let within = (sizes.iter().zip(stated_ceilings())).all(|(size, most)| *size <= most);
+        assert!(within, "{kind}: {sizes:?}");
         let model = work.as_object().unwrap().get("model");
         asked.push((kind, model.map(|model| model.as_str().unwrap().to_owned())));
         let taken = host.answer(&work, &output).await;

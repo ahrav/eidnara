@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_route_fixtures::{read_request, route_request};
+use daemon::kernel_route_fixtures::{read_request, route_request, sha256_hex};
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
@@ -203,11 +203,19 @@ fn checkout_in(scratch: &Path) -> [PathBuf; 2] {
     [checkout, below]
 }
 
+/// The name under which `eidnara projects` lists the project at `root` while the store keeps no path for it, as
+/// `printf %s '<root>' | sha256sum` gives its digest.
+fn listed_name(root: &Path) -> String {
+    format!("project:{}", sha256_hex(root.to_str().unwrap().as_bytes()))
+}
+
 /// With `--directory` the directory alone names the project, as a Bind resolves it: one below a checkout's root is
-/// counted and printed as that root, whatever the workspace's id. One that does not resolve is refused.
+/// counted and printed as that root, whatever the workspace's id, with the name that the list of projects gives that
+/// root. One that does not resolve is refused.
 ///
 /// Rejects the refusal that a delete gives such a directory, a line that repeats the argument in the root's place, a
-/// count of the workspace that `--workspace` names, and a line for a directory that is not there.
+/// count of the workspace that `--workspace` names, a line for a directory that is not there, and a name made from the
+/// directory given or from the workspace's id.
 #[tokio::test]
 async fn show_with_a_directory_prints_the_resolved_root() {
     let state = tempfile::tempdir().expect("a state root");
@@ -224,8 +232,9 @@ async fn show_with_a_directory_prints_the_resolved_root() {
         show_in(&root, &["--workspace", "any id", "--directory", directory])
     };
     let line = format!(
-        "{{\"memories\":2,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{}}}\n",
-        json!(checkout)
+        "{{\"memories\":2,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        json!(checkout),
+        json!(listed_name(&checkout))
     );
     assert_eq!(named(&below), shown(&line));
     assert_eq!(named(&checkout), shown(&line));
@@ -253,8 +262,9 @@ async fn show_counts_where_memory_is_off() {
     let directory = checkout.to_str().unwrap();
     let args = ["--workspace", "any id", "--directory", directory];
     let line = format!(
-        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{}}}\n",
-        json!(checkout)
+        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{},\"project\":{}}}\n",
+        json!(checkout),
+        json!(listed_name(&checkout))
     );
     assert_eq!(show_in(&root, &args), shown(&line));
     daemon.shutdown();
@@ -592,4 +602,138 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
     assert_eq!(unreached, refused("daemon_unreachable"));
     let unresolved = show_in(root, &["--workspace", "w", "--directory", &deepest]);
     assert_eq!(unresolved, refused("directory_unresolved"));
+}
+
+/// What each act says to a name that `eidnara projects` prints, given as `--workspace` with no directory.
+const LISTED: &str = "--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; an id of this spelling that is your host's own is refused alone by every `workspace` command, and beside a folder `show` takes it and prints the folder's project, not that workspace";
+
+/// Two projects that a route of no harness wrote to, one with six memories and one with two, stand under the digests of
+/// their roots alone, which the list of projects reads from the store and prints behind `project:`. Given as
+/// `--workspace` with no directory, the name of the six is a usage error of each of the seven acts: status 2 and a line
+/// that repeats no value. An id of one digit less or more, with a digit in upper case or with a letter past `f` is an id
+/// as before and reads zeros. Beside the directory of the six, the other project's name is refused by each act that
+/// writes, with a line that holds the folder's own name and not the one given, and `show` prints the six under their own
+/// name. Behind all of these every row of both stores, every file's name and the export's directory stand as before,
+/// and both projects count what they counted. An id of another spelling beside a folder goes on, as the other project's
+/// archive, export and restore do here. The folder's own name goes on too, also through a link to the folder: an erase
+/// takes one of the six, the delete takes the rest, and the two stand.
+///
+/// Rejects an act that reads the name as the id of a host's workspace and answers for that one with status 0, as a
+/// delete printed `done` while the six stood; a refusal that one of the acts lacks; a refusal of the prefix alone, of
+/// any 64 characters behind it or of digits in either case; an act that takes a folder's memory under another
+/// project's name; a refusal of a folder's own name; and a name that is held to the path as it was given.
+#[tokio::test]
+async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let [scratch, far, out] = [(); 3].map(|()| tempfile::tempdir().expect("a scratch directory"));
+    let ([checkout, _], [other, _]) = (checkout_in(scratch.path()), checkout_in(far.path()));
+    let (file, to) = (far.path().join("exported"), out.path().join("file"));
+    let [directory, elsewhere, file, to] =
+        [&checkout, &other, &file, &to].map(|path| path.to_str().unwrap());
+    let daemon = start(&root);
+    let run = |act: &str, args: &[&str]| ended(workspace_command(&root, act, args));
+    let rules = |of: &str, count: usize| -> Vec<Value> {
+        let ids = (0..count).map(|at| format!("{of}{at}"));
+        ids.map(|id| insert(&id, &id)).collect()
+    };
+    put(&daemon, &checkout, "rules", rules("rule", 6)).await;
+    put(&daemon, &other, "others", rules("other", 2)).await;
+    // A file of the other project for the import's runs: an export takes an archived project alone.
+    let of_other = ["--workspace", "x", "--directory", elsewhere];
+    for (act, further) in [
+        ("archive", vec![]),
+        ("export", vec!["--to", file]),
+        ("restore", vec![]),
+    ] {
+        let args = [&of_other[..], &["--operator", OPERATOR], &further].concat();
+        let (status, _, stderr) = run(act, &args);
+        assert_eq!(status, 0, "{act}: {stderr}");
+    }
+    let (listed, another) = (listed_name(&checkout), listed_name(&other));
+    // What the list reads (`projects_with_decisions`): the store holds these two projects.
+    let digests =
+        "SELECT group_concat(name, ' ') FROM (SELECT DISTINCT 'project:' || exact_value AS name
+                   FROM scope_term WHERE dimension='project' ORDER BY 1)";
+    let read: String = (kernel(&root).query_row(digests, [], |row| row.get(0))).unwrap();
+    let mut names = [listed.as_str(), another.as_str()];
+    names.sort_unstable();
+    assert_eq!(read, names.join(" "));
+    let before = stored(&root);
+    let unwritten = || {
+        assert_eq!(stored(&root), before);
+        assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 0);
+    };
+    let acts = [
+        ("show", vec![]),
+        ("archive", vec!["--operator", "o"]),
+        ("restore", vec!["--operator", "o"]),
+        ("delete-memory", vec!["--operator", "o"]),
+        ("erase-record", vec!["--operator", "o", "--key", "rule0"]),
+        ("export", vec!["--operator", "o", "--to", to]),
+        ("import", vec!["--operator", "o", "--from", file]),
+    ];
+    for (act, further) in &acts {
+        let (status, stdout, stderr) =
+            run(act, &[&["--workspace", &listed], &further[..]].concat());
+        assert_eq!((status, stdout.as_str()), (2, ""), "{act}: {stderr}");
+        let said = format!("eidnara-host: {LISTED}\nusage: eidnara-host <command>\n");
+        assert!(stderr.starts_with(&said), "{act}: {stderr}");
+        assert!(!stderr.contains(&listed), "{act}: {stderr}");
+    }
+    unwritten();
+    let spelled = format!("project:{}", "0123456789abcdef".repeat(4));
+    let refused = run("show", &["--workspace", &spelled]);
+    assert_eq!(refused.0, 2, "{refused:?}");
+    for id in [
+        &spelled[..spelled.len() - 1],
+        &format!("{spelled}0"),
+        &spelled.replace('f', "F"),
+        &spelled.replace('f', "g"),
+    ] {
+        let (status, stdout, stderr) = run("show", &["--workspace", id]);
+        assert_eq!((status, stdout.as_str()), (0, NOTHING), "{id}: {stderr}");
+    }
+    let beside = |name: &'static str| ["--workspace", name, "--directory", directory];
+    let (listed, another): (&'static str, &'static str) = (listed.leak(), another.leak());
+    let line = |memories: u8, root: &Path, name: &str| {
+        let (root, name) = (json!(root), json!(name));
+        shown(&format!(
+            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{root},\"project\":{name}}}\n"
+        ))
+    };
+    // Both projects' memories, each counted by its folder under an id of another spelling.
+    let counted = |six: u8| {
+        let of = |folder| show_in(&root, &["--workspace", "any id", "--directory", folder]);
+        assert_eq!(of(directory), line(six, &checkout, listed));
+        assert_eq!(of(elsewhere), line(2, &other, another));
+    };
+    counted(6);
+    for (act, further) in &acts[1..] {
+        let command = workspace_command(&root, act, &[&beside(another), &further[..]].concat());
+        let act = act.split('-').next().unwrap();
+        let line = format!(
+            "eidnara-host workspace: {act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written\n"
+        );
+        assert_eq!(ended_under(&root, command), (1, String::new(), line));
+    }
+    assert_eq!(show_in(&root, &beside(another)), line(6, &checkout, listed));
+    unwritten();
+    counted(6);
+    // The folder's own name goes on: `show` prints the six under it, an erase takes one of them, and through a link to
+    // the folder the delete takes the rest. The name is held to the root that the route serves, and not to the path as
+    // it was given.
+    assert_eq!(show_in(&root, &beside(listed)), line(6, &checkout, listed));
+    let erase = [&beside(listed)[..], &["--operator", "o", "--key", "rule0"]].concat();
+    let (status, _, stderr) = run("erase-record", &erase);
+    assert_eq!(status, 0, "{stderr}");
+    counted(5);
+    let link = checkout.with_file_name("link");
+    std::os::unix::fs::symlink(&checkout, &link).unwrap();
+    let linked = ["--workspace", listed, "--directory", link.to_str().unwrap()];
+    assert_eq!(show_in(&root, &linked), line(5, &checkout, listed));
+    let delete = [&linked[..], &["--operator", OPERATOR]].concat();
+    assert_eq!(run("delete-memory", &delete).0, 0);
+    counted(0);
+    daemon.shutdown();
 }

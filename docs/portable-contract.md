@@ -1270,7 +1270,12 @@ whether the first send ended the lease: it did not.
 `outcome` is `refused`, where the host's model or policy refused the work; `cancelled`, where a person or the host called
 the work off; or `failed`, where the host's own deadline ended the call or it failed for another cause. The provider
 stores no record from any of the three, and it may hand the piece out again later, until it gives the piece up; how often
-and how long is the build's to state.
+and how long is the build's to state. `refused` is for what the piece says: a budget, a size or a deadline of the host
+is no cause for it. A provider may give the piece up the sooner for a `refused`, and no answer tells that it did. A
+host whose budget is spent asks for no `work` until it has budget again, whatever this section and the table of a
+caller's actions say of asking, and hands back as `cancelled` a piece that it already holds. A host whose model takes
+less than the piece hands it back as `failed`, behind which its parts can come in smaller pieces. What comes behind
+each is the build's to state as well.
 
 A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
 still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
@@ -2123,6 +2128,10 @@ says so.
   makes one piece of work of the parts that wait, with at most 32 parts and 65,536 bytes of their texts in a piece;
   the user's file can ask for further readings. What a `capture` stores is a record of scope `principal`, kept for the
   binding's principal: no binding of another principal and no binding of version 1 finds or reads it.
+  A piece of this build holds at most 12,288 bytes of `system` and 245,760 bytes of `prompt`, and its
+  `max_output_tokens` is at most 8,192. The build fits no piece to the host's model, and a host learns a piece's size
+  only with its lease. It divides no part: a host whose model takes less than one part with the `system` hands that
+  text in as smaller parts, each with its own `id`.
   A lease lasts at most 180 seconds. The build holds one lease at a
   time for the bindings of one workspace and principal, and at most sixteen for all workspaces of one daemon, those of
   the product's integrations among them. At most 1,024 parts wait for one workspace and principal, those of all its
@@ -2136,7 +2145,13 @@ says so.
   only where it is the JSON document that `system` asks for, alone or inside one code fence, with nothing but white
   space ahead of it and behind it; the fence is a first line of exactly three backticks, bare or with `json` directly
   behind them, that ends in a line feed, and a closing three backticks, and the build takes no other. The part can
-  come back alone or beside other parts than before. A part that
+  come back alone or beside other parts than before.
+  The parts of an extraction that ends with `cancelled` come again, as a rule in one piece and as often as it is called
+  off, until they expire. Behind a `failed`, a `refused` or an unusable `output` they come as a rule one to a piece,
+  each with the whole `system`; behind the third such end of a part it can come beside others again. Such a `refused`
+  is a counted failure of every part of its piece. A part that is given up comes in no later `work`, and handed in
+  again unchanged it is `accepted` and not read while the build knows it.
+  A part that
   has waited more than seven
   days for extraction can expire unread. Where the model gives no output to hand back, the host can hand back the
   `outcome` that the section on Capture gives for the cause, or hand back no `result` and let the lease end. The build
@@ -2341,10 +2356,13 @@ says so.
   refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
   messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
   digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
-  the result can be kept as any message is. A later message, a later tool call or a summary of the harness's own that
-  repeats the content is kept as any text is if it is not itself withheld, but for the result of a to-do call in the
-  transient answer or of its call of a tool named `question`: such a result can repeat what the call was given, and it
-  is withheld with the answer.
+  the result can be kept as any message is. A later message or a later tool call that repeats the content is kept as any
+  text is if it is not itself withheld, but for the result of a to-do call in the transient answer or of its call of a
+  tool named `question`: such a result can repeat what the call was given, and it is withheld with the answer. While a
+  tool is listed, or the list is invalid or cannot be read, the daemon writes neither the text of a compaction or branch
+  summary it recognizes in the harness's native messages nor a digest of that text under the data root; it can keep the
+  summary's size. A client that supplies the daemon's own message form does not withhold a message's text merely by
+  marking it as a summary.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
@@ -2379,7 +2397,12 @@ says so.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
   that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
-  principal, but with `--directory` it counts the resolved project and prints its `root`.
+  principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
+  each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
+  lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
+  a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a
+  `--directory` each of those commands but `show` refuses an id of that spelling that is not the resolved project's
+  own name. A Bind takes such an id as any other, and those commands then reach no unmapped workspace that has one.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request of version 1 creates
   it; a workspace mapped to an existing project has that project's memory. Under version 2 a `put` can be the first write that

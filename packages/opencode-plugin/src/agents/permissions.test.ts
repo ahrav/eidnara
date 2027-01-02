@@ -130,8 +130,12 @@ describe("denyTaskRoutingToCallerAgents on a primary agent that is denied every 
         [{ task: "allow" }, { "*": "deny", task: { "*": "allow", ...own } }],
         [{ "*": "allow" }, { "*": "allow", task: own }],
         [{ "t*": "allow" }, { "*": "deny", "t*": "allow", task: own }],
+        [{ "tas?": "allow" }, { "*": "deny", "tas?": "allow", task: own }],
     ])("keeps the internal agent that the user gave that tool from starting itself: %j", (given, expected) => {
-        expect(routed("context-researcher", given)).toEqual(expected);
+        const permission = routed("context-researcher", given);
+        expect(permission).toEqual(expected);
+        // OpenCode goes by the last key that matches, so the rule stands behind a pattern that gives the tool.
+        expect(Object.keys(Object(permission)).at(-1)).toBe("task");
     });
 
     it("adds the rule to an agent of the user's", () => {

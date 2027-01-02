@@ -90,6 +90,8 @@ export function createSystemPromptHashHandler(deps: {
     promptSurface?: PromptSurfaceConfig;
     /** Whether this instance registers no `eidnara_reduce`. */
     compactionOff?: boolean;
+    /** Whether OpenCode's configuration takes the tool from every agent of this instance. */
+    isReduceTakenAway?: () => boolean;
     /** `resolveModel` recovers the session's latest model when the transform input omits it. */
     resolveModel?: (sessionId: string) => { providerID: string; modelID: string } | undefined;
     isSubagentSession?: (sessionId: string) => boolean;
@@ -181,7 +183,8 @@ export function createSystemPromptHashHandler(deps: {
         const beganAsSubagent = isKnownSubagent();
         const reduceAvailability = beganAsSubagent
             ? subagentReduceAvailability
-            : resolveEidnaraReduceAvailability;
+            : (session: string, registered: boolean) =>
+                  resolveEidnaraReduceAvailability(session, registered, deps.isReduceTakenAway?.());
         const availability = reduceAvailability(sessionId, deps.compactionOff !== true);
         // Same gate as the transform's `tool_present`: a provisional verdict selects the no-reduce guidance so the model is never told to use a surface the transform has turned off.
         const toolPresent = availability.frozen && availability.callable;

@@ -46,12 +46,16 @@ message outside the reserved `eidnara:` id space whose cleaned text passes
 `is_user_written`. Attachment placeholders and tool-result digests lie
 outside every range. `text_parts` gives no native text, and so no range, for
 a block that carries the mark `WireBlock::not_typed` or that
-`chunk_text::is_typed_text` rejects; the block's presented text stays. Of a
-marked block that also holds a typed line (`WireBlock::typed_line_bytes`), it
-gives the native text and that line's length: `is_typed_text`,
+`chunk_text::is_typed_text` rejects; the block's presented text stays, and
+`crates/daemon/src/history_summarizer_chunk.rs#not_typed_range` names what of it
+stands in a text mark, `[not typed: "…"]`. Of a block with the mark
+`WireBlock::not_typed` that also holds a typed line (`WireBlock::typed_line_bytes`),
+`text_parts` gives the native text and that line's length: `is_typed_text`,
 `is_user_written`, and the prose reading then judge the line's bytes as if
 nothing stood behind them, so the text behind the line has no range and closes
-no tag or fence the line opens.
+no tag or fence the line opens. Of a user's text that holds a transient given file
+(`WireBlock::given_file`) it gives the text with the file's size in the file's place,
+and counts the typed line by that text.
 `is_typed_text` rejects two forms of native text. The
 first is the form `crates/daemon/src/codec/pi.rs#bash_execution`
 writes, read by
@@ -136,9 +140,11 @@ a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
 the_ranges_hold_each_word_of_the_prose_and_no_other,
 a_block_over_the_native_text_bound_has_no_range}`,
 `crates/daemon/src/chunk_text.rs#a_typed_line_keeps_its_range_ahead_of_text_the_cleaning_changes`,
-and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
+`crates/daemon/src/history_summarizer_not_typed_tests.rs#the_users_ranges_cover_the_typed_words_behind_a_mark`,
+which checks the ranges that the rule reads and no claim, and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
 a_pi_row_is_marked_user_only_when_it_is_a_user_message,
-an_opencode_part_with_a_marker_kind_is_not_user_text}`.
+an_opencode_part_with_a_marker_kind_is_not_user_text,
+words_beside_a_withheld_file_are_the_users_as_ever}`.
 
 Tests: `crates/daemon/src/history_summarizer_citations.rs::tests::each_claim_rule_drops_only_its_own_claim`
 checks eleven candidates and asserts five kept with the exact anchors and
