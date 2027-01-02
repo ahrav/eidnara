@@ -986,14 +986,16 @@ fn a_projects_file_cannot_name_a_transient_tool() {
 /// depth, would list every tool here.
 #[test]
 fn a_key_of_the_lists_name_elsewhere_changes_nothing_of_the_list() {
-    for (repeated, pointer) in [
+    for (repeated, pointer, keys) in [
         (
             r#""retention/transient_tools": 1, "retention/transient_tools": 2"#,
             "/retention/transient_tools",
+            1,
         ),
         (
             r#""transient_tools": 1, "transient_tools": 2, "own": { "transient_tools": 1, "transient_tools": 2 }"#,
             "/transient_tools",
+            2,
         ),
     ] {
         let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1005,6 +1007,8 @@ fn a_key_of_the_lists_name_elsewhere_changes_nothing_of_the_list() {
         );
         let told_of = warnings.iter().filter(|warning| warning.ends_with(&told));
         assert_eq!(told_of.count(), 1, "{user}: {warnings:?}");
+        let repeats = (warnings.iter()).filter(|told| told.contains("Only the last one counts"));
+        assert_eq!(repeats.count(), keys, "{user}: {warnings:?}");
     }
 }
 
@@ -1046,12 +1050,19 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
             line.iter().collect::<Vec<_>>(),
             "{name}: {warnings:?}"
         );
-        let others = (warnings.iter()).filter(|told| told.contains("Only the last one counts"));
-        let expected = row["others"].as_u64().unwrap_or_default();
-        assert_eq!(others.count() as u64, expected, "{name}: {warnings:?}");
+        let front = format!("config file {}: /", path.display());
+        let others = warnings.iter().filter_map(|warning| {
+            let (key, _) =
+                warning.split_once(" stands more than once. Only the last one counts")?;
+            Some(key.strip_prefix(&front).unwrap_or(key))
+        });
+        let mut others: Vec<&str> = others.collect();
+        others.sort_unstable();
+        let expected = (row.get("others")).map_or(Vec::new(), |_| texts(row, "others"));
+        assert_eq!(others, expected, "{name}: {warnings:?}");
         match &line {
             Some(line) => assert_eq!(warnings.first(), Some(line), "{name}"),
-            None => assert_eq!(warnings.len() as u64, expected, "{name}: {warnings:?}"),
+            None => assert_eq!(warnings.len(), expected.len(), "{name}: {warnings:?}"),
         }
     }
 }

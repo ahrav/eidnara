@@ -4,7 +4,7 @@
         "`user` is the text of eidnara.jsonc under the user config directory. No project file stands beside it.",
         "The daemon takes the results of each tool in `transient` as transient and those of each tool in `kept` as any other.",
         "With a `cause` the list cannot be read, and the results of every tool are transient. The daemon and each loader then give one warning, first, that ends with `line`, with the file's path for {path} and the cause for {cause}, and no other one names the key.",
-        "`others` counts the other keys that stand twice in the file. Each is told of in its own warning, that only the last one counts, as without a `cause`.",
+        "`others` names the other keys, at the top of the file, whose own warning says that only the last one counts; a row without it has none. A reader looks at eight keys that stand twice and no more, and `retention` is one of the eight where it is among them.",
         "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it.",
         "Each loader reads with MADE_UP_TOOL=bash in its environment, since a plugin replaces a token that the daemon does not."
     ],
@@ -238,13 +238,45 @@
             "name": "the block twice behind eight other keys that stand twice",
             "user": "{\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"retention\":{\"transient_tools\":[\"vault\"]},\"retention\":{\"transient_tools\":[\"ledger\"]}}",
             "cause": "/retention stands more than once",
-            "others": 8
+            "others": [
+                "allow_home_project",
+                "cache_ttl",
+                "clear_reasoning_age",
+                "command",
+                "disabled_hooks",
+                "fail_closed_blocking",
+                "keep_subagents",
+                "language"
+            ]
+        },
+        {
+            "name": "the block twice, the eighth of nine keys that stand twice",
+            "user": "{\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"retention\":{},\"smart_drops\":true,\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"retention\":{},\"smart_drops\":true}",
+            "cause": "/retention stands more than once",
+            "others": [
+                "allow_home_project",
+                "cache_ttl",
+                "clear_reasoning_age",
+                "command",
+                "disabled_hooks",
+                "fail_closed_blocking",
+                "keep_subagents"
+            ]
         },
         {
             "name": "the list twice behind eight other keys that stand twice, ahead of another block",
             "user": "{\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"allow_home_project\":false,\"cache_ttl\":\"5m\",\"clear_reasoning_age\":50,\"command\":{},\"disabled_hooks\":[],\"fail_closed_blocking\":true,\"keep_subagents\":false,\"language\":\"fr\",\"retention\":{\"transient_tools\":[\"vault\"],\"transient_tools\":[\"ledger\"]},\"memory\":{}}",
             "cause": "/retention/transient_tools stands more than once",
-            "others": 8
+            "others": [
+                "allow_home_project",
+                "cache_ttl",
+                "clear_reasoning_age",
+                "command",
+                "disabled_hooks",
+                "fail_closed_blocking",
+                "keep_subagents",
+                "language"
+            ]
         },
         {
             "name": "another block twice beside the list",
@@ -255,7 +287,9 @@
             "kept": [
                 "other"
             ],
-            "others": 1
+            "others": [
+                "memory"
+            ]
         },
         {
             "name": "the block twice, the second time with an escape in its name",

@@ -2838,7 +2838,7 @@ describe("transient-tools fixture", () => {
         user: string;
         transient?: string[];
         cause?: string;
-        others?: number;
+        others?: string[];
         plugins_refuse?: true;
     }
     const fixture = JSON.parse(
@@ -2870,10 +2870,11 @@ describe("transient-tools fixture", () => {
             expect(warnings.join(), row.name).not.toContain("tool.txt");
             const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
-            const others = warnings.filter((warning) =>
-                warning.includes("Only the last one counts"),
+            const others = warnings.flatMap(
+                (warning) =>
+                    /: (\S+) stands more than once\. Only the last one/.exec(warning)?.[1] ?? [],
             );
-            expect(others, row.name).toHaveLength(row.others ?? 0);
+            expect(others.sort(), row.name).toEqual(row.others ?? []);
             expect(named, row.name).toEqual(
                 row.cause === undefined
                     ? []
