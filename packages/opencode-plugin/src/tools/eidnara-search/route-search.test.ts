@@ -13,8 +13,6 @@ import { ROUTE_MAX_SELECTORS, ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } fro
 
 const ctx = { sessionID: "ses-route", directory: "/tmp/eidnara-route" };
 const id = (n: number) => `mem_${String(n).padStart(32, "0")}`;
-/** The lines of an answer on which a stored text stands. */
-const lines = (text: string) => `<stored>\n${text}\n</stored>`.split("\n");
 
 type Entry = {
     object?: string;
@@ -1229,6 +1227,9 @@ describe("eidnara_search through the fused route", () => {
             }
         }
     });
+
+    /** The lines of an answer on which a stored text stands. */
+    const lines = (text: string) => `<stored>\n${text}\n</stored>`.split("\n");
 
     it("shows a finding's evidence on its own line and another category's rationale in the text, on the route and on the fallback", async () => {
         for (const fallback of [false, true]) {
