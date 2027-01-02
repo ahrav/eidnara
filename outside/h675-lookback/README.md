@@ -55,7 +55,9 @@ and no timing.
 Behind twelve erases that each answer `done`, 624 of the 672 places still hold what was made of the rules. The
 prototype does not name every place: the 144 that it misses are the restatements and the paraphrases and the copies
 of them, and only a number that the writer carried reaches those. With K below 8 the prototype names rows that share a rule's subject and are made of none (32 wrong at 7, 80 at
-6); with K above 8 it misses the eight-word quote. That crossing belongs to this material.
+6); with K above 8 it misses the eight-word quote. That crossing belongs to this material: its wrong rows were written
+to open with a rule's subject. On the repository's own list of 60 made-up memories (`run/shared-runs.ts`) no two
+share a run of more than three words.
 
 On Pi's road (the repository's hermetic harness: Pi 1.10.0, the built plugin, the fixture daemon, the tests' scripted
 peer; one rule, seven sessions of its project and one of another) the lookback names the sessions that were shown the
@@ -67,6 +69,13 @@ The same walk in OpenCode 1.19.6 gives the same counts for the sessions (6 of 6,
 holds the typed messages alone. With the fixture serving ranked search over a built payload, the search file holds the
 rule until the erase, which answers `pending` with the cause `search_projection` until the operator's `search rebuild`
 has made the file anew, and `done` then.
+
+## A check that fails today
+
+`run/check-made-from.ts` walks one sentence on the gateway's road and prints four lines: behind a correction a Read of
+an agent's quote has the label `outdated`; the erase's line names the quote's key; a file exported behind the erase
+names the erased key; the import of that file names it. On the build of `5636505c33` it prints four times FAIL and
+exits 1.
 
 ## The runs
 
