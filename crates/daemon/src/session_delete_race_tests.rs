@@ -224,15 +224,13 @@ fn a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_noth
         handler.kernel.set_expected(has_a_kernel);
         let answer = deleted_beside(&runtime, &handler, (DELETING, place), |_| {
             first_pass(&runtime, &handler, OTHER, request(vec![ck("m1", 1, "a")]));
-            let theirs = memory_store::memory_capture::CaptureSource {
-                project: &other_key,
-                harness: "opencode",
-                session_id: "ses",
-                message_id: "u1",
-                role: "user",
-                text: TUESDAY,
-            };
-            store.enqueue_memory_capture(theirs, now_ms()).unwrap();
+            // The queue takes none of theirs beside the row that waits here, so theirs stands as an earlier build left it.
+            let theirs = format!(
+                "INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+                 VALUES ('theirs','{other_key}','opencode','ses','u1','user','{TUESDAY}',{});",
+                now_ms()
+            );
+            store.execute_tag_sql_for_test(&theirs).unwrap();
             let rows = rows_of(&store, "ses");
             before = Some((rows, held(&handler, &store), live(&kernel, Messages).len()));
         });

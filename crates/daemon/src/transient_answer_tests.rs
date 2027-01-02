@@ -3073,10 +3073,9 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 
 /// Whether a held fragment is in the queue behind the pass that shows its message, and behind a later one that leaves the
 /// message out: what the first has shown still counts. It is
-/// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture
-/// from it, and with a deletion of the session, a new
-/// bind of the route and a restart. That row leaves a record in its queue, the one row of the message there, without text. A row of its session in another project's queue keeps it out no more, since the pass
-/// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
+/// dropped where the user's word, its time or a row of its session in another project's queue, or in another person's of
+/// the project, keeps capture from it, and with a deletion of the session, a new
+/// bind of the route and a restart. The other person's row leaves a record in its queue, the one row of the message there, without text. Where the queue, the store or the user's file does not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
 /// last restore at the offer alone stores a message from ahead of that restore.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -3096,7 +3095,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a bind", false, false),
         ("a restart", false, false),
         ("another person's queue", true, true),
-        ("another project's queue", true, true),
+        ("another project's queue", false, false),
         ("a full queue", false, true),
         ("no word", false, true),
         ("a mark that is not kept", false, true),

@@ -2348,6 +2348,14 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             tool_body(taken.await)["jobs"].as_array().map(Vec::len)
         };
         assert_eq!(offer(8, "theirs", THEIRS).await, Some(1));
+        // Neither queue takes the one's message beside the other's, so the two stand as an earlier build left them.
+        let apart = |session: &str| {
+            let moved = format!(
+                "UPDATE memory_capture_jobs SET session_id='{session}' WHERE message_id='theirs'"
+            );
+            store.execute_tag_sql_for_test(&moved).unwrap();
+        };
+        apart("away");
         let row = format!(
             "DELETE FROM transform_session_roots;
              INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',1);",
@@ -2355,6 +2363,7 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
         );
         store.execute_tag_sql_for_test(&row).unwrap();
         assert_eq!(offer(7, "own", "Staging listens on 4321.").await, Some(1));
+        apart(SESSION);
         if is_proven {
             let commit = store.commit(SESSION, None, &CoreState::empty(), &ModuleMeta::default());
             commit.unwrap();
