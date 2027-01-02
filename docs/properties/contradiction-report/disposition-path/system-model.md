@@ -223,8 +223,8 @@ disposition row.
   send the command then commits, which also replays (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
   A user's command given again is judged anew under a fresh identity, or #2618:
   under that of its earlier send that has no verdict (in the same
-  function), so it is written where it changes the object or settles that send, and answers
-  `unchanged` where it does neither. #2618: another session's mark that cites no evidence answers
+  function), so it is written where its preview changes the object or where it settles that
+  send, and answers `unchanged` where neither holds. #2618: another session's mark that cites no evidence answers
   `unchanged` there too; the active record in [`catalog.md`](catalog.md) states it.
 
 ## Contract-versus-code disagreements preserved as leads

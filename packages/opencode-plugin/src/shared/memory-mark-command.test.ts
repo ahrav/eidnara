@@ -1946,7 +1946,8 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         const land = await sent.promise;
         const lose = async () => {
             told.resolve();
-            expect(await first).toMatchObject({ kind: "refused", open: "sent" });
+            const open = lost === "behind it" ? "recorded" : "sent";
+            expect(await first).toMatchObject({ kind: "refused", open });
             return undefined;
         };
         if (lost === "ahead of it") await lose();
@@ -2297,7 +2298,10 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
     });
 
     // Rejects a commit under the identity of a later send, which would be a new write in place of the verdict that the line came for.
-    test("a line that found the receipt of its lost send brings that verdict, also where a new send began meanwhile", async () => {
+    test.each([
+        false,
+        true,
+    ])("a line that found the receipt of its lost send brings that verdict, also where a new send began meanwhile, and its own loss hides no newer one: %s", async (isLostToo) => {
         const h = harness();
         h.kernel.seedApproval("approval-1", PROJECT);
         const rule = h.kernel.objects.get("mem_labeled");
@@ -2306,16 +2310,17 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             const mark = args(event, "mem_labeled", true);
             return runMemoryMarkCommand({
                 client: h.client,
-                operationId: memoryMarkOperationId("ses-recorded", mark),
+                operationId: memoryMarkOperationId(`ses-recorded ${isLostToo}`, mark),
                 repeats: true,
                 actor: "user:test",
                 args: mark,
                 ...(readReach ? { readReach } : {}),
             });
         };
-        const answersCome = lose(h, "answer");
+        let land = async (): Promise<unknown> => undefined;
+        let back = lose(h, "answer");
         expect(await give("explicit_reject")).toMatchObject({ open: "sent" });
-        answersCome();
+        back();
         const first = {
             kind: "applied",
             replayed: true,
@@ -2324,14 +2329,22 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         const outcome = await give("explicit_reject", async () => {
             expect(await give("explicit_reject")).toMatchObject(first);
             await give("mark_stale");
-            const { answersCome: back } = hold(h);
+            const held = hold(h);
             expect(await give("explicit_reject")).toMatchObject({ open: "sent" });
-            back();
+            held.answersCome();
+            land = held.land;
+            if (isLostToo) back = lose(h, "answer");
             return undefined;
         });
-        expect(outcome).toMatchObject(first);
+        expect(outcome).toMatchObject(isLostToo ? { kind: "refused", open: "sent" } : first);
         expect(rule?.disposition).toBe("stale");
         expect(h.kernel.receipts.size).toBe(2);
+        // The held send is settled by the next line, so it lands behind the way back as a replay.
+        back();
+        expect(await give("explicit_reject")).toMatchObject({ kind: "applied", replayed: false });
+        await give("mark_stale");
+        await land();
+        expect(rule?.disposition).toBe("stale");
     });
 
     // Rejects an identity of its own for each of two repeats at once, whose second would land as a commit beside the first.

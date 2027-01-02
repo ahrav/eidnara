@@ -715,7 +715,8 @@ Check: `always` - for one invocation, with `previewBody` the preview that
 carries the commit's operation key: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
 evidence_id?, evidence_ref?}]` (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`),
-`previewBody.intent == commitBody.intent`, `source_kind` equal to the
+`previewBody.intent == commitBody.intent` but for the key of a send of the same
+line that began between the two (#2618), `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
 verdict is `denied`, when `confirm` returns false, or when `isCancelled()`

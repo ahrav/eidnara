@@ -372,7 +372,8 @@ function settle(input: MemoryMarkInput, sentAs: string): void {
 function keepUnsettled(input: MemoryMarkInput, sentAs: string): void {
     if (!input.repeats) return;
     const key = unsettledKey(input);
-    unsettledCommits.delete(key);
+    // A line goes under its lost send, so one of another identity was seen as recorded and takes no entry from it.
+    if (unsettledCommits.has(key)) return;
     unsettledCommits.set(key, sentAs);
     const [oldest] = unsettledCommits.keys();
     if (unsettledCommits.size > MAX_UNSETTLED_COMMITS && oldest !== undefined) {
@@ -573,7 +574,9 @@ async function commitMark(
     if (!isAvailable(committed)) {
         const lost = outcomeUnknown(committed.state);
         if (lost && isOpen) keepUnsettled(input, commit.operationId);
-        return refused("commit", committed.state, lost || earlier ? "sent" : undefined);
+        // Settled meanwhile, it is recorded, and the line given again would be a new mark.
+        const open = lost && !isOpen ? "recorded" : lost || earlier ? "sent" : undefined;
+        return refused("commit", committed.state, open);
     }
     const result = verdictFor(committed.dispositions, commit.operations[0]);
     // The receipt exists, so the commit may have been applied; a verdict list that does not answer the operation leaves its effect unknown rather than refused.
