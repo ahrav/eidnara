@@ -1156,17 +1156,21 @@ fn owner_only_bytes(record: &Path) -> Result<Vec<u8>, BuildError> {
 }
 
 impl SelectedFamily {
-    /// Whether `intent` is the operation this family's certificate bound at selection. Consumed episodes, the capture record, and the prior disable move after selection, and a recertified recovery target moves only forward from the bound one.
+    /// Whether `intent` is the operation this family's certificate bound at selection. Consumed episodes, the capture record, and the prior disable move after selection, a renewal stamps a rebuild's recording and deadline anew together, and a recertified recovery target moves only forward from the bound one.
     fn names_operation(&self, intent: &LifecycleIntent) -> bool {
         let bound = &self.certificate.intent;
+        let renewed = intent.renewable() && intent.recorded_at != bound.recorded_at;
+        let stamped = if renewed { bound } else { intent };
         bound.recovery_target.is_some()
             && intent.recovery_target >= bound.recovery_target
             && *bound
                 == LifecycleIntent {
                     episodes: crate::projection_lifecycle::EpisodeAccounting {
                         consumed: bound.episodes.consumed,
+                        deadline: stamped.episodes.deadline,
                         ..intent.episodes
                     },
+                    recorded_at: stamped.recorded_at,
                     replacement_capture: bound.replacement_capture.clone(),
                     prior_disabled: bound.prior_disabled.clone(),
                     recovery_target: bound.recovery_target,

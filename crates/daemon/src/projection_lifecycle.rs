@@ -224,9 +224,9 @@ impl LifecycleIntent {
         Ok(())
     }
 
-    /// Whether the slice loop renews this record once it lapses: a Rebuilding record that holds no staged seed. A stage certificate persisted in the capture binds the capture and its snapshot, and the renewed attempt's cleanup discards the unpinned stage. A record holding a staged seed keeps its accounting: once selection writes the staged family's certificate, that certificate binds the record's episode accounting and recording time, and a seed pinned before then follows the same rule. An authorized recovery keeps the bound its operator authorized.
+    /// Whether the slice loop renews this record once it lapses: every Rebuilding record. One whose staged seed is selected is completed by the renewed attempt. A staged seed that is not selected is discarded ahead of the renewal, as the renewed attempt's cleanup discards the unpinned stage that a capture's certificate binds. An authorized recovery keeps the bound its operator authorized.
     pub fn renewable(&self) -> bool {
-        self.transition == Transition::Rebuilding && self.staged_seed_digest.is_none()
+        self.transition == Transition::Rebuilding
     }
 
     /// Whether the slice loop renews this record at `now`: it is renewable, and its deadline has passed or it was recorded more than [`CLOCK_STEP_TOLERANCE_MS`] after `now`, as when the wall clock stepped back past its recording. Renewal stamps the record again from `now`, so a clock stepped back past a recording leaves the renewed attempt one `B_recovery_ms` from the current clock. A step back smaller than the record's age leaves its recording behind the clock, and the attempt runs longer by the size of the step.
@@ -1844,7 +1844,7 @@ mod tests {
         }
     }
 
-    /// A renewal is due one millisecond past the deadline and one millisecond past the tolerance for a recording ahead of the clock, and never for a record holding a staged seed or for an authorized recovery.
+    /// A renewal is due one millisecond past the deadline and one millisecond past the tolerance for a recording ahead of the clock, also for a record holding a staged seed, and never for an authorized recovery.
     #[test]
     fn renewal_is_due_past_the_deadline_or_the_clock_step_tolerance_for_renewable_records() {
         use super::CLOCK_STEP_TOLERANCE_MS;
@@ -1861,28 +1861,27 @@ mod tests {
         };
         assert!(!ahead.renewal_due(100));
         assert!(ahead.renewal_due(99));
-        for kept in [
-            LifecycleIntent {
-                staged_seed_digest: Some("d".repeat(64)),
-                ..record.clone()
-            },
-            LifecycleIntent {
-                transition: Transition::AuthorizedRecovery,
-                cause: Cause::DisabledRecovery,
-                authorization_ref: Some("operator:ok".to_owned()),
-                ..record.clone()
-            },
-        ] {
-            assert!(!kept.renewable());
-            assert!(!kept.renewal_due(10));
-            assert!(
-                !LifecycleIntent {
-                    recorded_at: 100 + CLOCK_STEP_TOLERANCE_MS + 1,
-                    ..kept
-                }
-                .renewal_due(99)
-            );
-        }
+        let staged = LifecycleIntent {
+            staged_seed_digest: Some("d".repeat(64)),
+            ..record.clone()
+        };
+        assert!(!staged.renewal_due(9));
+        assert!(staged.renewal_due(10));
+        let kept = LifecycleIntent {
+            transition: Transition::AuthorizedRecovery,
+            cause: Cause::DisabledRecovery,
+            authorization_ref: Some("operator:ok".to_owned()),
+            ..record.clone()
+        };
+        assert!(!kept.renewable());
+        assert!(!kept.renewal_due(10));
+        assert!(
+            !LifecycleIntent {
+                recorded_at: 100 + CLOCK_STEP_TOLERANCE_MS + 1,
+                ..kept
+            }
+            .renewal_due(99)
+        );
     }
 
     /// The variant and content a decode yields; every decode error reads the same, as `probe_at` reports each as one malformed record.

@@ -2037,7 +2037,91 @@ async fn a_restart_under_another_lane_rebuilds_with_the_dimension_it_changed() {
     }
 }
 
-/// A daemon that stops between the slice that selects a replacement and the one that completes it leaves a record whose family only a build of the same identity opens. A start under another identity completes the record unopened and asks for the rebuild its identity earns: where the replacement was the home's first build, where it replaced a family, which is then removed and whose consumer is retired, and where an authorized recovery built it. A cut that leaves the record as it was behind every other step changes nothing. A rebuild whose deadline has passed is completed too, and an authorized recovery waits for its operator. A replacement that was staged and not yet selected is built anew under its own record. Of all the consumers the rebuilt family's alone stays registered.
+/// Runs `owner` through the slice that selects the recorded replacement, shuts it down ahead of the one that completes it, and returns the unfinished record.
+async fn stop_behind_the_selection(
+    home: &Path,
+    owner: SearchLifecycleOwner,
+) -> daemon::projection_lifecycle::LifecycleIntent {
+    loop {
+        match owner.run_slice(&slice_budget()) {
+            SliceOutcome::Advanced(RecoveryProgress::Selected) => break,
+            SliceOutcome::RotateMaintenance(handle) => {
+                owner.stop_maintenance(&handle).await.unwrap();
+            }
+            outcome => panic!("not selected: {outcome:?}"),
+        }
+    }
+    owner.shutdown().await.unwrap();
+    let ControlState::Intent(unfinished) = control(home) else {
+        panic!("the record is unfinished");
+    };
+    unfinished
+}
+
+/// A daemon that stops behind the slice that selects a replacement and starts again once the record's deadline has passed renews the record. The next slice completes the selected replacement as it stands. One that was staged and not yet selected is discarded and built anew. Either way the record keeps its attempt, the replaced family is gone with its receipt written, which a later disable asks for, and a row committed while the daemon was stopped is found.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_staged_rebuild_found_lapsed_by_a_start_is_renewed_and_completed() {
+    for selected in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let row = corpus.publish("a-row", "alpha text");
+        records(home);
+        let replaced = converge_once(home, &corpus).await;
+        let first = owner(home, &corpus.kernel);
+        let _ = first.run_slice(&slice_budget());
+        let recorded = first.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+        assert!(recorded.unwrap().is_some());
+        let unfinished = stop_behind_the_selection(home, first).await;
+        let staged = unfinished.staged_seed_digest.as_ref().unwrap();
+        let staged = home.join("search-families").join(staged);
+        support::projection_gate::lapse_staged_record(home);
+        if !selected {
+            select_the_replaced_family(home, &unfinished);
+        }
+        let later = corpus.publish("b-row", "beta text");
+
+        let owner = owner(home, &corpus.kernel);
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
+        assert_eq!(staged.exists(), selected);
+        let renewed = owner.renew_expired_rebuild(&slice_budget()).unwrap();
+        assert!(renewed.unwrap().episodes.deadline > now());
+        if selected {
+            let outcome = owner.run_slice(&slice_budget());
+            assert!(
+                matches!(outcome, SliceOutcome::Advanced(RecoveryProgress::Current)),
+                "{outcome:?}"
+            );
+        }
+        let found = || {
+            current_attempt(home).is_some()
+                && matches!(owner.run_slice(&slice_budget()), SliceOutcome::Current)
+        };
+        assert!(drive(&owner, 20, found).await < 20);
+        let (attempt, cause) = current_attempt(home).unwrap();
+        assert_eq!((attempt, cause), (unfinished.attempt_id, unfinished.cause));
+        let indexed = indexed_objects(&owner);
+        assert!(indexed.contains(&row) && indexed.contains(&later));
+        assert!(!replaced.exists());
+        let old = corpus.kernel.outbox_consumer_checkpoint(CONSUMER);
+        assert_eq!(old.unwrap(), None);
+        owner.disable(&slice_budget(), &mut |_| {}).await.unwrap();
+    }
+}
+
+/// Points the selector back at the family that `unfinished` replaces, as a stop behind the staging and ahead of the selection leaves it.
+fn select_the_replaced_family(
+    home: &Path,
+    unfinished: &daemon::projection_lifecycle::LifecycleIntent,
+) {
+    let selector = home.join("eidnara/lifecycle/search-profile.json");
+    let value = serde_json::json!({"schema": 1, "current": unfinished.selected_generation});
+    std::fs::write(selector, value.to_string()).unwrap();
+}
+
+/// A daemon that stops between the slice that selects a replacement and the one that completes it leaves a record whose family only a build of the same identity opens. A start under another identity completes the record unopened and asks for the rebuild its identity earns: where the replacement was the home's first build, where it replaced a family, which is then removed and whose consumer is retired, and where an authorized recovery built it. A cut that leaves the record as it was behind every other step changes nothing. A rebuild whose deadline has passed is completed too, and an authorized recovery waits for its operator. A replacement that was staged and not yet selected is built anew under its own record, a lapsed one once it is renewed. Of all the consumers the rebuilt family's alone stays registered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_replacement_selected_under_another_identity_is_rebuilt() {
     for (built_by, lapsed) in [
@@ -2045,6 +2129,7 @@ async fn a_replacement_selected_under_another_identity_is_rebuilt() {
         ("a rebuild", false),
         ("a rebuild", true),
         ("a rebuild, unselected", false),
+        ("a rebuild, unselected", true),
         ("a recovery", false),
         ("a recovery", true),
     ] {
@@ -2071,25 +2156,10 @@ async fn a_replacement_selected_under_another_identity_is_rebuilt() {
             }
         };
         assert!(recorded.unwrap().is_some());
-        loop {
-            match first.run_slice(&slice_budget()) {
-                SliceOutcome::Advanced(RecoveryProgress::Selected) => break,
-                SliceOutcome::RotateMaintenance(handle) => {
-                    first.stop_maintenance(&handle).await.unwrap();
-                }
-                outcome => panic!("not selected: {outcome:?}"),
-            }
-        }
-        first.shutdown().await.unwrap();
-        let ControlState::Intent(unfinished) = control(home) else {
-            panic!("the record is unfinished");
-        };
+        let unfinished = stop_behind_the_selection(home, first).await;
         let record = home.join("search-lifecycle/intent.json");
         if lapsed {
-            let mut value: Value =
-                serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
-            value["episodes"]["deadline"] = value["recorded_at"].clone();
-            std::fs::write(&record, value.to_string()).unwrap();
+            support::projection_gate::lapse_staged_record(home);
         }
         let unfinished_record = std::fs::read(&record).unwrap();
 
@@ -2112,10 +2182,13 @@ async fn a_replacement_selected_under_another_identity_is_rebuilt() {
             ),
         );
         if built_by == "a rebuild, unselected" {
-            let selector = home.join("eidnara/lifecycle/search-profile.json");
-            let replaced = &unfinished.selected_generation;
-            let value = serde_json::json!({"schema": 1, "current": replaced});
-            std::fs::write(selector, value.to_string()).unwrap();
+            select_the_replaced_family(home, &unfinished);
+            if lapsed {
+                let outcome = owner.run_slice(&slice_budget());
+                assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
+                let renewed = owner.renew_expired_rebuild(&slice_budget()).unwrap();
+                assert!(renewed.is_some());
+            }
             assert!(drive(&owner, 20, || current_attempt(home).is_some()).await < 20);
             let (attempt, cause) = current_attempt(home).unwrap();
             assert_eq!((attempt, cause), (unfinished.attempt_id, unfinished.cause));
@@ -3761,18 +3834,8 @@ async fn an_expired_record_keeps_the_evidence_a_disable_needs() {
         SliceOutcome::Advanced(RecoveryProgress::Selected)
     ));
     tokio::time::sleep(Duration::from_millis(4_100)).await;
-    // The selected family's certificate binds the record's deadline, so the record is left for the operator rather than renewed.
     let outcome = owner.run_slice(&slice_budget());
-    assert!(
-        matches!(&outcome, SliceOutcome::Blocked(reason) if reason.contains("deadline")),
-        "{outcome:?}"
-    );
-    assert!(
-        owner
-            .renew_expired_rebuild(&slice_budget())
-            .unwrap()
-            .is_none()
-    );
+    assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
     owner
         .disable(&slice_budget(), &mut |_| {})
         .await
@@ -8948,9 +9011,9 @@ async fn an_expired_authorized_recovery_is_left_for_the_operator() {
     owner.shutdown().await.unwrap();
 }
 
-/// A rebuild that expires while it holds a staged seed the selector does not name keeps its accounting by policy, as one whose staged family's certificate binds it does: the slice reports the deadline and the renewal declines it.
+/// A rebuild that expires while it holds a staged seed the selector does not name discards that seed and is renewed without it, and the renewed attempt builds anew.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn an_expired_rebuild_holding_an_unselected_staged_seed_is_left_for_the_operator() {
+async fn an_expired_rebuild_holding_an_unselected_staged_seed_is_renewed_without_it() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path();
     let corpus = Corpus::open(home);
@@ -8965,17 +9028,13 @@ async fn an_expired_rebuild_holding_an_unselected_staged_seed_is_left_for_the_op
     });
     let staged = step_clock_past_deadline(home);
     let outcome = owner.run_slice(&slice_budget());
-    assert!(
-        matches!(&outcome, SliceOutcome::Blocked(reason) if reason.contains("deadline")),
-        "{outcome:?}"
-    );
-    assert!(
-        owner
-            .renew_expired_rebuild(&slice_budget())
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(control(home), ControlState::Intent(staged));
+    assert!(matches!(outcome, SliceOutcome::Expired), "{outcome:?}");
+    let renewed = owner.renew_expired_rebuild(&slice_budget()).unwrap();
+    let renewed = renewed.expect("the lapsed rebuild is renewed");
+    assert_eq!(renewed.attempt_id, staged.attempt_id);
+    assert_eq!(renewed.staged_seed_digest, None);
+    assert!(drive(&owner, 20, || current_attempt(home).is_some()).await < 20);
+    assert_eq!(current_attempt(home).unwrap().0, staged.attempt_id);
     owner.shutdown().await.unwrap();
 }
 

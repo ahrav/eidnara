@@ -279,6 +279,29 @@ pub fn write_records(home: &Path, manifest: &Value, campaign: &Value) {
     );
 }
 
+/// Lets the deadline of the unfinished lifecycle record under `home`, whose seed is staged, pass as the time a daemon is stopped for does: the recording and the deadline move back together until the deadline lies one second behind the clock. The staged family's certificate binds both, so it moves with the record.
+pub fn lapse_staged_record(home: &Path) {
+    let record = home.join("search-lifecycle/intent.json");
+    let bound: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let family = home.join("search-families");
+    let certificate = family
+        .join(bound["staged_seed_digest"].as_str().unwrap())
+        .join("bootstrap.json");
+    let recorded_at = bound["recorded_at"].as_i64().unwrap();
+    let deadline = bound["episodes"]["deadline"].as_i64().unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let back = deadline - i64::try_from(now.unwrap().as_millis()).unwrap() + 1_000;
+    for path in [record, certificate] {
+        let mut text = fs::read_to_string(&path).unwrap();
+        for (field, at) in [("recorded_at", recorded_at), ("deadline", deadline)] {
+            let stood = format!("\"{field}\":{at}");
+            assert_eq!(text.matches(&stood).count(), 1, "{field} in {path:?}");
+            text = text.replace(&stood, &format!("\"{field}\":{}", at - back));
+        }
+        fs::write(&path, text).unwrap();
+    }
+}
+
 /// A passed harness run recorded under `identity`.
 pub fn passed_run_json(identity: &ProjectionIdentity) -> Value {
     json!({

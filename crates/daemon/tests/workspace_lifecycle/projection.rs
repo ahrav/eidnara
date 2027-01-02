@@ -20,7 +20,9 @@ use super::scene::*;
 use super::support::data_files::holding;
 use super::support::embedding_fixtures::{identity, kernel_incarnation_id};
 use super::support::kernel_daemon::{KernelDaemon, StartOptions, envelope};
-use super::support::projection_gate::{campaign_json, manifest_json_with, write_records};
+use super::support::projection_gate::{
+    campaign_json, lapse_staged_record, manifest_json_with, write_records,
+};
 
 /// The places a projection's database stands in, below the data root.
 pub const FAMILIES: &str = "search-families/";
@@ -195,6 +197,45 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     write(&daemon, "late", vec![insert("late", "late")]).await;
     let answer = write(&daemon, "erase-late", vec![erase("late")]).await;
     assert_eq!(answer["erase"], unknown);
+    daemon.shutdown().await;
+}
+
+/// The daemon stops between the slice that selects the rebuild that an erase waits for and the one that completes it, and
+/// starts again once the rebuild's deadline has passed. It builds the search files again by itself, so the erase, which
+/// answered `pending` until then, answers `done` with no other command in between. It rejects a start that leaves the
+/// selected rebuild, and with it the file of the family it replaced, to an operator.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_erase_is_done_behind_a_start_that_finds_its_rebuild_selected_and_lapsed() {
+    let daemon = start().await;
+    let store = daemon.store();
+    let operations = vec![insert("note", "note"), insert("kept", "kept")];
+    write(&daemon, "notes", operations).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    let root = daemon.data_home();
+    let (texts, kept) = (needles(root, &["note"]), needles(root, &["kept"]));
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
+    assert_eq!(daemon.call(request).await["kind"], "recorded");
+    let selected = |owner: &SearchLifecycleOwner| match owner.lifecycle_record() {
+        ControlState::Intent(intent) if intent.staged_seed_digest.is_some() => Some(()),
+        _ => None,
+    };
+    daemon.hold_slice(selected).await;
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], pending("search_projection"));
+    drop(store);
+    let home = daemon.shutdown_keeping_data().await;
+    lapse_staged_record(home.path());
+
+    let daemon = KernelDaemon::start_in(home, None).await;
+    daemon.hold_slice(current).await;
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    let root = daemon.data_home();
+    assert_gone(root, &texts);
+    assert_eq!(places(root, &kept), BTreeSet::from([FAMILIES, SEEDS]));
     daemon.shutdown().await;
 }
 

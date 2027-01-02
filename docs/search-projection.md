@@ -195,9 +195,9 @@ acknowledges it through the tip, and the Current family catches up or
 rebuilds from there. A family that applied the tip before the restart
 recertifies and completes. Each slice that stops before the family reaches
 the tip spends one episode, so a record whose slices keep stopping short is
-blocked once its allowance is spent. Its staged seed is selected, so the
-slice loop leaves it for the operator once its deadline passes (see
-[Expiry and renewal](#expiry-and-renewal)).
+blocked once its allowance is spent. Once its deadline passes, the slice loop
+renews a rebuild, with its allowance whole again, and leaves an authorized
+recovery for the operator (see [Expiry and renewal](#expiry-and-renewal)).
 
 The completion slice validates the selected family's rows against the kernel
 inventory before it retires the old consumer. The reopen at the start of the
@@ -212,8 +212,8 @@ deadline has passed.
 
 A rebuild's deadline is a wall-clock time in the durable record, so a host
 suspend, a clock step, or a stall longer than the time left expires it while
-the daemon is idle. A renewable record is a Rebuilding record that holds no
-staged seed. A stage certificate persisted in its capture names the capture's
+the daemon is idle. A renewable record is a Rebuilding record. A stage
+certificate persisted in its capture names the capture's
 hold and snapshot, the seed digest a later pin must match, and the checkpoint
 the fixed target equals; renewal keeps the capture and target, and the
 renewed attempt's cleanup discards the unpinned stage before it captures
@@ -267,13 +267,20 @@ renewed record's own `B_recovery_ms`. The spacing reaches
 rebuild that keeps expiring for a persistent cause is attempted at most once
 per cap interval. A record that reaches Current starts the schedule again.
 
-Two kinds of expired record stay in their intent record with every hook
-denied and report the slice blocked on the deadline. An authorized recovery
-keeps the bound its operator authorized. A rebuild that holds a staged seed
-keeps its accounting by policy: once selection has written the staged
-family's certificate, that certificate binds the record's episode accounting
-and recording time, and a seed pinned before then is left with the same
-rule. An operator's disable reconciles a selected staged family. For an
+A rebuild may hold a staged seed when it expires, as where the daemon stopped
+between two slices and starts again behind the deadline. Once selection has
+written the staged family's certificate, that certificate binds the record's
+recording time, deadline and allowance. A seed that is selected stays: the
+renewed record completes it, and its certificate then holds the record's
+allowance alone, since a renewal stamps the recording time and the deadline
+anew together. A deadline that moved without its recording time still makes
+another operation of it. A seed that is not selected is discarded with its
+family by the slice that finds the renewal due
+(`SearchSelection::abandon_staged`), and the renewed attempt builds anew.
+
+An expired authorized recovery keeps the bound its operator authorized. It stays
+in its intent record with every hook denied and reports the slice blocked on the
+deadline. An operator's disable reconciles a selected staged family. For an
 unselected staged seed the disable records the stop and reports that the
 disabled selection differs from the handoff; the stop then waits for an
 authorized recovery. `request_rebuild` records only over a
@@ -563,10 +570,11 @@ the slice loop's renewal of an expired rebuild found after a restart
 (`the_slice_loop_renews_an_expired_rebuild_found_after_a_restart`), the renewal
 of a record stamped ahead of a clock stepped back
 (`a_rebuild_recorded_ahead_of_a_clock_stepped_back_is_renewed_from_the_current_clock`),
-an expired authorized recovery and an expired rebuild holding an unselected
-staged seed left for the operator
-(`an_expired_authorized_recovery_is_left_for_the_operator`,
-`an_expired_rebuild_holding_an_unselected_staged_seed_is_left_for_the_operator`),
+an expired authorized recovery left for the operator
+(`an_expired_authorized_recovery_is_left_for_the_operator`), the renewal of an
+expired rebuild found with a staged seed, selected or not
+(`a_staged_rebuild_found_lapsed_by_a_start_is_renewed_and_completed`,
+`an_expired_rebuild_holding_an_unselected_staged_seed_is_renewed_without_it`),
 a refused renewal write
 (`a_refused_renewal_leaves_the_expired_record_and_admits_no_reader`), a renewal
 refused for the start margin

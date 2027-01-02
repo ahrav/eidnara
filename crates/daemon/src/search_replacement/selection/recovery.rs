@@ -347,20 +347,7 @@ impl SearchSelection {
                 }
             }
             if intent.staged_seed_digest.is_some() {
-                let transaction =
-                    LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))
-                        .map_err(BuildError::from)?;
-                self.dispose_construction(
-                    kernel,
-                    gate,
-                    &lifecycle,
-                    Disposal::Abandoned(&ControlState::Intent(intent.clone())),
-                    &transaction,
-                    budget,
-                )?;
-                lifecycle
-                    .unpin_construction(gate, &intent)
-                    .map_err(BuildError::from)?;
+                self.abandon_staged(kernel, gate, &intent, budget)?;
             }
             let candidate = ReplacementBuilder::open(&self.data_home, kernel, gate, spec.clone())?
                 .build(budget, &mut |event| observer(RecoveryEvent::Build(event)))
@@ -533,15 +520,37 @@ impl SearchSelection {
         Ok(RecoveryProgress::Current)
     }
 
-    /// The identity the seed of `intent` was built under, where that seed is the selected one.
-    pub fn selected_replacement_identity(
+    /// Discards the staged seed of `intent`, which is not the selected one, and unpins it from the record.
+    ///
+    /// # Errors
+    ///
+    /// Returns the refusal of a changed record or of a family that is not the record's own, and the kernel's or the lifecycle's own.
+    pub fn abandon_staged(
         &self,
+        kernel: &KernelStore,
+        gate: &HookGate,
         intent: &LifecycleIntent,
-    ) -> Option<ProjectionIdentity> {
-        let digest = intent.staged_seed_digest.clone()?;
-        let selected = GenerationStore::open(Some(&self.data_home)).ok()?;
-        (selected.read_search_current().ok()? == CurrentProfile::Current(digest))
-            .then(|| self.selected_seed_identity())?
+        budget: &EvalBudget,
+    ) -> Result<(), BuildError> {
+        let lifecycle = ProjectionLifecycle::open(&self.data_home)?;
+        #[cfg(feature = "test-support")]
+        let lifecycle = self.recovery_lifecycle(lifecycle);
+        let transaction = LifecycleTransactionLock::acquire_exclusive(Some(&self.data_home))?;
+        let expected = ControlState::Intent(intent.clone());
+        let disposal = Disposal::Abandoned(&expected);
+        self.dispose_construction(kernel, gate, &lifecycle, disposal, &transaction, budget)?;
+        Ok(lifecycle.unpin_construction(gate, intent)?)
+    }
+
+    /// Whether the staged seed of `intent` is the selected one.
+    ///
+    /// # Errors
+    ///
+    /// Returns the generation store's refusal to open or to read its selector.
+    pub fn staged_is_selected(&self, intent: &LifecycleIntent) -> Result<bool, BuildError> {
+        let selected = GenerationStore::open(Some(&self.data_home))?.read_search_current()?;
+        let staged = intent.staged_seed_digest.clone();
+        Ok(staged.is_some_and(|staged| selected == CurrentProfile::Current(staged)))
     }
 
     /// Completes `intent`, whose selected replacement was built under another identity, without opening that family: what was left to do for it is the retirement of its predecessor, which the certificate alone binds. The predecessor's family is removed whole, so its consumer is retired at whatever commit it had reached. The completed family serves no reader of this identity, and the rebuild that follows replaces it and retires its consumer. Every step is found done by a repeated call.

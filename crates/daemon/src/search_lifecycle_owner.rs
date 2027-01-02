@@ -1307,26 +1307,38 @@ impl SearchLifecycleOwner {
             ControlState::Intent(intent) => (intent, false),
             ControlState::Current(intent) => (intent, true),
         };
-        // Work on an active record ends within the record's own deadline and starts only outside the margin before it; a completed record is revalidated under the slice's bound alone. A record whose deadline has passed, or whose renewal is due, is observed under nothing, but the records stay installed with no coverage so a cleanup keeps its evidence while every hook is denied; the loop renews a record whose renewal is due, and any other expired record waits for the operator.
+        // Work on an active record ends within the record's own deadline and starts only outside the margin before it; a completed record is revalidated under the slice's bound alone. A record whose deadline has passed, or whose renewal is due, is observed under nothing, but the records stay installed with no coverage so a cleanup keeps its evidence while every hook is denied; the loop renews a record whose renewal is due, and an expired authorized recovery waits for the operator.
         let now = crate::now_ms();
-        // No slice opens a replacement that was selected under another identity, so its record is completed unopened and the loop records the rebuild the identity earns. A rebuild needs no time left for that; an authorized recovery keeps the bound its operator authorized.
-        if !completed
-            && (intent.transition == Transition::Rebuilding || now <= intent.episodes.deadline)
-            && let Some(built) = selection.selected_replacement_identity(&intent)
-            && let Some(cause) = identity_mismatch_cause(&built, &identity)
-        {
-            if let Refresh::Closed(closed) =
-                self.refresh(&inputs, Some(selection), &identity, &budget)
-            {
-                return blocked(closed);
-            }
-            let gate = self.admission.gate();
-            return match selection.complete_unopened(&self.kernel, gate, &intent, &budget) {
-                Ok(()) => SliceOutcome::Rebuild(cause),
-                Err(error) => SliceOutcome::Blocked(error.to_string()),
-            };
-        }
         let renewal_due = !completed && intent.renewal_due(now);
+        // Two records with a staged seed are settled ahead of the deadline, within the bound of an authorized recovery: one whose seed was selected under another identity, which no slice opens, is completed unopened and asks for the rebuild that the identity earns, and the seed of a lapsed rebuild that is not selected is discarded, since its certificate binds the accounting that the renewal stamps anew.
+        if !completed
+            && intent.staged_seed_digest.is_some()
+            && (intent.renewable() || now <= intent.episodes.deadline)
+        {
+            let selected = match selection.staged_is_selected(&intent) {
+                Ok(selected) => selected,
+                Err(error) => return SliceOutcome::Blocked(error.to_string()),
+            };
+            let built = selection.selected_seed_identity().filter(|_| selected);
+            let earned = built.and_then(|built| identity_mismatch_cause(&built, &identity));
+            if earned.is_some() || (renewal_due && !selected) {
+                if let Refresh::Closed(closed) =
+                    self.refresh(&inputs, Some(selection), &identity, &budget)
+                {
+                    return blocked(closed);
+                }
+                let gate = self.admission.gate();
+                let settled = match earned {
+                    Some(_) => selection.complete_unopened(&self.kernel, gate, &intent, &budget),
+                    None => selection.abandon_staged(&self.kernel, gate, &intent, &budget),
+                };
+                match (settled, earned) {
+                    (Err(error), _) => return SliceOutcome::Blocked(error.to_string()),
+                    (Ok(()), Some(cause)) => return SliceOutcome::Rebuild(cause),
+                    (Ok(()), None) => {}
+                }
+            }
+        }
         let deadline_at = (!completed).then(|| {
             let until = u64::try_from(intent.episodes.deadline.saturating_sub(now)).unwrap_or(0);
             Instant::now() + Duration::from_millis(until)
