@@ -10,7 +10,7 @@
 //! A `write` of `host_references` is one operation of the daemon's, judged by the host's order and the row's in the
 //! transaction that writes. It goes under an operation key that no other send has, so no receipt answers for it.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, Provenance, PutForm,
@@ -40,6 +40,9 @@ const CAUSE: &str = "portable_write";
 /// The source kinds that the daemon's commit takes. A head of another, as an accepted review writes one, cannot be
 /// corrected under its own.
 const COMMITTED_KINDS: [&str; 4] = [SOURCE_KIND, "model", "memory_classifier", "user"];
+
+/// How long behind its arrival a `missing` is answered at the earliest ([`held_for`]).
+const MISSING_NO_SOONER: Duration = Duration::from_millis(10);
 
 /// What a `write` asks of the binding that allows it.
 pub(crate) struct Writer<'a, R> {
@@ -79,7 +82,30 @@ pub(crate) async fn write<D: Daemon>(
         key,
         digest,
     };
-    sending.answer(&request.form).await.unwrap_or(unavailable)
+    let body = sending.answer(&request.form).await.unwrap_or(unavailable);
+    let held = held_for(
+        &body,
+        request.deadline_ms,
+        clock().saturating_duration_since(received),
+    );
+    if !held.is_zero() {
+        // Tokio's timer ends whole milliseconds behind the instant at which it begins to wait, so the time of the look-up
+        // would show in what is left of one. A thread's sleep ends at the instant itself. It fails where the runtime is
+        // shut down, which takes no answer.
+        let _ = tokio::task::spawn_blocking(move || std::thread::sleep(held)).await;
+    }
+    body
+}
+
+/// How long `body`, made `took` behind the arrival of its write, waits before it is answered. A `missing` waits until
+/// [`MISSING_NO_SOONER`] or half the deadline, the earlier of the two: the look-up of a record that the binding may not
+/// see walks that record's rows, and so takes longer than that of a key never written, which the time would tell.
+fn held_for(body: &WriteBody, deadline_ms: u32, took: Duration) -> Duration {
+    let until = MISSING_NO_SOONER.min(Duration::from_millis(deadline_ms.into()) / 2);
+    match body {
+        WriteBody::Answered(WriteOutcome::Missing) => until.saturating_sub(took),
+        _ => Duration::ZERO,
+    }
 }
 
 /// The operation key of the write `write_id` by `principal` in the workspace at `root`.
@@ -410,12 +436,45 @@ impl<D: Daemon> Sending<'_, D> {
 
 #[cfg(test)]
 mod tests {
-    use portable_contract::{CorrectForm, MemoryContent, PutForm, RetireForm, WriteForm};
+    use std::time::Duration;
 
-    use super::{CAUSE, PRODUCER, operation_key, request_digest};
+    use portable_contract::{
+        CorrectForm, MemoryContent, PutForm, Refusal, RetireForm, WriteBody, WriteForm,
+        WriteOutcome,
+    };
+
+    use super::{CAUSE, PRODUCER, held_for, operation_key, refused, request_digest, written};
 
     /// `unmapped_root("ws-alpha")`, a reference vector of the workspace's identity.
     const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+
+    /// A `missing` waits for what is left of 10 ms, or of half its deadline where that is shorter, and no other answer waits.
+    ///
+    /// Rejects an answer at once, a wait on top of the time that the look-up took, and a wait past a short deadline.
+    #[test]
+    fn a_missing_alone_waits_until_a_fixed_time_behind_its_arrival() {
+        let missing = WriteBody::Answered(WriteOutcome::Missing);
+        for (deadline_ms, took, waits) in [
+            (5_000, 0, 10_000),
+            (5_000, 650, 9_350),
+            (5_000, 10_000, 0),
+            (5_000, 12_000, 0),
+            (20, 650, 9_350),
+            (9, 650, 3_850),
+            (1, 650, 0),
+        ] {
+            let held = held_for(&missing, deadline_ms, Duration::from_micros(took));
+            assert_eq!(held, Duration::from_micros(waits), "{deadline_ms}, {took}");
+        }
+        for other in [
+            WriteBody::Answered(WriteOutcome::Denied),
+            WriteBody::Answered(WriteOutcome::Unavailable),
+            written("k-1", 2),
+            refused(Refusal::RecordProtected),
+        ] {
+            assert_eq!(held_for(&other, 5_000, Duration::ZERO), Duration::ZERO);
+        }
+    }
 
     /// Stores hold receipts under the producer and the key, and tell a write sent again by the digest, so a build that
     /// changes one of the three does not know the write of an earlier build again. Under another key a `put` is written a

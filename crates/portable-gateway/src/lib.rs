@@ -1044,8 +1044,10 @@ impl<D: Daemon> Gateway<D> {
     /// tells what stands.
     ///
     /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
-    /// commit too. The gateway keeps
-    /// nothing of the request.
+    /// commit too. The gateway keeps nothing of the request.
+    ///
+    /// A `missing` is returned no sooner than 10 ms behind `received`, or half the deadline where
+    /// that is shorter, so that its time does not tell a record that the binding may not see from a key never written.
     ///
     /// Two states of the store that this build's own writes do not make are not told apart from a call that failed.
     /// The ids of a new record and of a correction's successor are taken from the `write_id`'s operation key, so they
@@ -1063,8 +1065,9 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// # Panics
     ///
-    /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled, and a
-    /// `refer` or a `retire` of [`HOST_REFERENCES_SOURCE`] where the operating system's random source fails.
+    /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled, the wait
+    /// ahead of a `missing` outside any such runtime, and a `refer` or a `retire` of [`HOST_REFERENCES_SOURCE`] where the
+    /// operating system's random source fails.
     #[must_use = "the answer is the only output of a `write`"]
     pub async fn write(&self, request: &WriteRequest, received: std::time::Instant) -> WriteAnswer {
         if let Err(Malformed { request_id }) = identity::decodes(&Request::Write(request.clone())) {
