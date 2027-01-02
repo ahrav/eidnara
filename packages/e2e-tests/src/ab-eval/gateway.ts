@@ -367,6 +367,12 @@ export function estimateTokens(bytes: number): number {
     return Math.round(bytes / 2.4);
 }
 
+/**
+ * How often a scripted agent sends a write again whose outcome is unknown. Eidnara's tool asks for it in its answer, a
+ * bounded number of times and with the same `write_id`, and a busy host gives that answer now and then.
+ */
+const RESENDS = 3;
+
 /** A turn with the calls of a tool server that an arm's scripted agent makes ahead of the turn's last step. */
 export interface ArmTurn extends Turn {
     own?: { kind: "own"; tool: string; input: object }[];
@@ -806,8 +812,13 @@ export class BedrockGateway {
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
         // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
         // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.
-        const done = turnExchanges(messages, anchor).length;
+        const made = turnExchanges(messages, anchor);
         const { steps, own = [] } = turn;
+        const unknown = made.filter(
+            ({ name, output }) =>
+                own.some(({ tool }) => tool === name) && output.includes('"outcome":"unavailable"'),
+        );
+        const done = made.length - Math.min(unknown.length, RESENDS);
         const all = [...steps.slice(0, -1), ...own, ...steps.slice(-1)];
         const step = all[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);

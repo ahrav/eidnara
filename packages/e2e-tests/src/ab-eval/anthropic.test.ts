@@ -214,24 +214,45 @@ describe("a request in the form of anthropic-messages", () => {
         };
         const tools = [...ASKED.tools, tool("mcp__invented__keep")];
         const [prompt] = ASKED.messages;
-        const messages: object[] = [prompt as object];
-        const asked: unknown[] = [];
-        for (const id of ["a", "b", "c"]) {
-            const { events } = await answered({ ...ASKED, tools, messages }, never, { turn });
-            const { content_block: block } = events[1]?.[1] ?? {};
-            const said = events[2]?.[1].delta;
-            asked.push(
-                block.type === "text" ? said.text : [block.name, JSON.parse(said.partial_json)],
-            );
-            const use = { type: "tool_use", id, name: block.name, input: {} };
-            messages.push({ role: "assistant", content: [use] });
-            messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id }] });
-        }
-        expect(asked).toEqual([
-            ["Read", { file_path: "/w/a.txt" }],
-            ["mcp__invented__keep", { text: "kept" }],
+        const unknown = '{"outcome":"unavailable"}';
+        /** What the agent does in its turn where its calls are answered so, one after another. */
+        const livedWith = async (...results: string[]) => {
+            const messages: object[] = [prompt as object];
+            const asked: unknown[] = [];
+            for (const [id, result] of ["", ...results].entries()) {
+                if (id > 0) {
+                    const { content } = messages.at(-1) as { content: object[] };
+                    Object.assign(content[0] as object, {
+                        content: [{ type: "text", text: result }],
+                    });
+                }
+                const { events } = await answered({ ...ASKED, tools, messages }, never, { turn });
+                const { content_block: block } = events[1]?.[1] ?? {};
+                const said = events[2]?.[1].delta;
+                asked.push(
+                    block.type === "text" ? said.text : [block.name, JSON.parse(said.partial_json)],
+                );
+                const use = { type: "tool_use", id: `${id}`, name: block.name, input: {} };
+                messages.push({ role: "assistant", content: [use] });
+                messages.push({
+                    role: "user",
+                    content: [{ type: "tool_result", tool_use_id: `${id}` }],
+                });
+            }
+            return asked;
+        };
+        const read = ["Read", { file_path: "/w/a.txt" }];
+        const keep = ["mcp__invented__keep", { text: "kept" }];
+        expect(await livedWith("", "")).toEqual([read, keep, "It is short."]);
+        // A write whose outcome is unknown is sent again as it was, and not for ever.
+        expect(await livedWith("", unknown, "")).toEqual([read, keep, keep, "It is short."]);
+        expect(await livedWith("", ...Array(4).fill(unknown))).toEqual([
+            read,
+            ...Array(4).fill(keep),
             "It is short.",
         ]);
+        // The word in an answer to another tool is none of it.
+        expect(await livedWith(unknown, "")).toEqual([read, keep, "It is short."]);
     });
 
     it("is refused in the harness's own form, and recorded with the reason", async () => {
