@@ -530,12 +530,20 @@ fn the_starts(manifest: &ComparisonManifest) -> String {
         return format!("- starts of this workflow: {NOT_STATED}\n");
     };
     let lines = (1..).zip(starts).map(|(number, at)| {
-        let (of, kind, end) = (starts.len(), stated(at.kind), stated(at.end.as_ref()));
+        let (of, kind) = (starts.len(), stated(at.kind));
+        let end = match &at.end {
+            // This run's own.
+            None if number == of => WRITTEN_BEHIND.to_string(),
+            end => stated(end.as_ref()),
+        };
         let (at, cause) = (plain(&at.started_at), plain(&at.cause));
         format!("- start {number} of {of} of this workflow: {at}, kind {kind}; cause: {cause}; end: {end}\n")
     });
     lines.collect()
 }
+
+/// In the place of the end of the run that the report is of.
+const WRITTEN_BEHIND: &str = "written into `records/manifest.json` behind this report";
 
 fn what_ran(cells: &[Cell]) -> String {
     let mut text = String::from("\n## What ran\n\n");
@@ -667,12 +675,12 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     }
     let mut stopped = BTreeMap::new();
     for row in record.rows.iter().filter(|row| row.censored.is_some()) {
-        let end = (row.censored, row.refused.map(flat));
+        let end = (row.censored, row.ended_by.map(flat));
         *stopped.entry(end).or_insert(0_usize) += 1;
     }
-    for ((limit, refused), count) in stopped {
+    for ((limit, ended_by), count) in stopped {
         let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
-        let by = refused.map_or_else(String::new, |of| format!(", by a call of the {of}"));
+        let by = ended_by.map_or_else(String::new, |of| format!(", by a call of the {of}"));
         text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`{by}\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));

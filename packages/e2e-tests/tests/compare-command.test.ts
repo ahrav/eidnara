@@ -375,6 +375,56 @@ describe("a harness from outside the tree", () => {
     const searching: Upstream = () => answered(toolUseEvents("t", SEARCH, { query: "port" }), 1);
     const cut: Upstream = () => answered(textEvents(PORT), 7, "max_tokens");
 
+    it("states the budget that ended a task, and when, where the harness stands until its deadline behind it", async () => {
+        const inputs = inventedInputs(1_500);
+        inputs.budget.max_model_calls = 1;
+        const env = { ...stated().command.env, INVENTED_MODE: "stay" };
+        const harnesses = [parseHarness(JSON.stringify(stated({ env })))];
+        await lived("stays", { harnesses, means: ["keyed"], inputs });
+        const [row] = record("stays", "keyed").rows;
+        expect(row).toMatchObject({
+            answer: null,
+            censored: "max_model_calls",
+            ended_by: "harness",
+        });
+        expect(row?.elapsed_ms).toBeLessThan(1_500);
+        expect(JSON.stringify(row?.stages.final_action)).toContain("stopped at max_model_calls");
+    });
+
+    it("lists the tool call of an answer that went out ahead of the one past the limit, as the tool's server does", async () => {
+        const inputs = inventedInputs(WINDOW_MS);
+        inputs.budget.max_tool_calls = 1;
+        const [first, second] = ["first", "second"].map((query) =>
+            toolUseEvents(query, SEARCH, { query }),
+        );
+        const at = (place: number, events: AnswerEvents = []) =>
+            events.flatMap(([type, member]) =>
+                type.startsWith("contentBlock")
+                    ? [[type, Object.assign({}, member, { contentBlockIndex: place })] as const]
+                    : [],
+            );
+        const both = [
+            ...at(0, first),
+            ...at(1, second),
+            ["messageStop", { stopReason: "tool_use" }],
+        ];
+        const reports = await lived("two-tools", {
+            means: ["keyed"],
+            inputs,
+            upstream: (command, sent) =>
+                JSON.stringify(command.input).includes(ASKED)
+                    ? answered(both as AnswerEvents, 1)
+                    : model(command, sent),
+        });
+        const [row] = record("two-tools", "keyed").rows;
+        expect(row).toMatchObject({ censored: "max_tool_calls", tool_calls: [{ name: SEARCH }] });
+        expect(row?.tool_calls.length).toBe(1);
+        for (const { place } of reports) {
+            const log = join(root, "two-tools/arms", place, "keyed", CALLS_FILE);
+            expect(readFileSync(log, "utf8").split("\n").filter(Boolean).length).toBe(1);
+        }
+    });
+
     // The harness searches the log in a first call and answers in a second one.
     it.each<
         [
@@ -410,7 +460,7 @@ describe("a harness from outside the tree", () => {
             },
         });
         const { rows } = record(limit, "keyed");
-        expect(rows).toMatchObject([{ answer, censored: limit, refused: "harness" }]);
+        expect(rows).toMatchObject([{ answer, censored: limit, ended_by: "harness" }]);
         expect([rows[0]?.model_calls.length, rows[0]?.tool_calls.length]).toEqual([calls, tools]);
         // One task in each age, and no call of the model behind the one that was refused.
         expect(asked).toBe(2 * calls);

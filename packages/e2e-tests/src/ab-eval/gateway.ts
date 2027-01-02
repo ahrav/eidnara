@@ -24,6 +24,7 @@ import {
     textEvents,
     toolUseEvents,
 } from "../bedrock-peer/eventstream";
+import { canonicalJson } from "../canonical-json";
 import type { TaskBudget } from "./budget";
 import { carries, type Turn, textOf } from "./world";
 
@@ -388,6 +389,8 @@ export interface GatewayOptions {
     workdir: string;
     dumpDir: string;
     stripTemperature: boolean;
+    /** What the model writes at most in one answer, where a request states no limit of its own. */
+    outputTokens?: number;
     /** Refuses a request whose estimated input exceeds this many tokens, as a model with that window does. */
     windowTokens?: number;
     /** Each call gets with its record the usage that arrived, if any did. */
@@ -425,7 +428,8 @@ export class BedrockGateway {
     private readonly forwardedByTurn = new Map<string, number>();
     /**
      * The tool calls that answers asked the harness for, also where no later request holds them. An answer that failed
-     * leaves none, since the harness asks for it again; one that the harness gave up leaves those it had asked for.
+     * leaves none, since the harness asks for it again; one that the harness gave up, or that the task's budget broke off,
+     * leaves those that had gone out whole.
      */
     readonly toolCalls: AskedTool[] = [];
     scriptMismatches = 0;
@@ -729,7 +733,10 @@ export class BedrockGateway {
             uses.delete(at);
             let input: unknown = use.input;
             try {
-                input = JSON.parse(use.input || "{}");
+                const parsed = JSON.parse(use.input || "{}");
+                // One that is nested too deep for a key stands as its text.
+                canonicalJson(parsed);
+                input = parsed;
             } catch {}
             return { turn, name: use.name, input };
         }
@@ -802,13 +809,19 @@ export class BedrockGateway {
         const isHarness = ownerOf(base) === "harness";
         // An answer that ends at a limit which the budget lowered would have passed the budget.
         const maxTokens = (isHarness && budget?.outputLeft) || Number.POSITIVE_INFINITY;
-        const isLowered = maxTokens < (inference?.maxTokens ?? Number.POSITIVE_INFINITY);
+        const own = inference?.maxTokens ?? this.options.outputTokens ?? Number.POSITIVE_INFINITY;
+        const isLowered = maxTokens < own;
         if (isLowered) body.inferenceConfig = { ...inference, maxTokens };
         let isCut = false;
         const open = new AbortController();
         if (isHarness) this.openCalls.add(open);
         if (isHarness && base.turn !== null && base.turn === this.abandonedTurn) open.abort();
-        const signal = AbortSignal.any([sink.signal, open.signal]);
+        const { signal } = open;
+        // An answer that the budget broke off is read to its end for its usage, and the harness's leaving ends it no more.
+        const isLeft = () => void (isEnded || open.abort());
+        if (sink.signal.aborted) isLeft();
+        sink.signal.addEventListener("abort", isLeft);
+        let arrived = 0;
         const uses = new Map<unknown, { name: string; input: string }>();
         const askedTools: AskedTool[] = [];
         let reported: ReportedUsage | undefined;
@@ -849,23 +862,25 @@ export class BedrockGateway {
                             stopped = true;
                             isCut = (member as { stopReason?: string }).stopReason === "max_tokens";
                         }
+                        if (type === "contentBlockDelta")
+                            arrived += estimateTokens(Buffer.byteLength(JSON.stringify(member)));
                         const isTool = (member as ToolEvent).start?.toolUse !== undefined;
                         const isOver = isTool && budget && !budget.takesTool(ownerOf(base));
                         if (isOver && isHarness && !isEnded) {
-                            // The harness makes no call of an answer that broke off. The rest is read for its usage.
                             status = 400;
                             error = spentBy(budget);
                             sink.write(encodeEvent("validationException", { message: error }));
-                            sink.end();
                             isEnded = true;
+                            this.openCalls.delete(open);
+                            sink.end();
                         }
                         const asked = this.readToolUse(uses, base.turn, type, member as ToolEvent);
-                        if (asked) askedTools.push(asked);
+                        if (asked && !isEnded) askedTools.push(asked);
                         if (type === "metadata") metadata = true;
                         // Bedrock reports a failure after the response began as a stream member,
                         // so the record carries it as the call's outcome while the harness
                         // still receives the event.
-                        if (type.endsWith("Exception")) {
+                        if (type.endsWith("Exception") && !isEnded) {
                             status = STREAM_EXCEPTION_STATUS[type] ?? 500;
                             error = `${type}: ${(member as { message?: string }).message ?? ""}`;
                         }
@@ -888,7 +903,11 @@ export class BedrockGateway {
                 for (const { toolUse: use } of response.output?.message?.content ?? []) {
                     if (!use) continue;
                     if (budget && !budget.takesTool(ownerOf(base)) && isHarness)
-                        throw new Error(spentBy(budget));
+                        throw Object.assign(new Error(spentBy(budget)), {
+                            name: "ValidationException",
+                            $metadata: { httpStatusCode: 400 },
+                        });
+                    canonicalJson(use.input);
                     askedTools.push({ turn: base.turn, name: use.name, input: use.input });
                 }
                 const { $metadata: _metadata, ...rest } = response;
@@ -902,8 +921,10 @@ export class BedrockGateway {
                 message?: string;
                 $metadata?: { httpStatusCode?: number };
             };
-            status = failure.$metadata?.httpStatusCode ?? 500;
-            error = `${failure.name}: ${failure.message}`;
+            if (!isEnded) {
+                status = failure.$metadata?.httpStatusCode ?? 500;
+                error = `${failure.name}: ${failure.message}`;
+            }
             if (!headersSent) {
                 sink.status(status, {
                     "content-type": "application/json",
@@ -915,9 +936,13 @@ export class BedrockGateway {
             }
         }
         this.openCalls.delete(open);
-        if (isHarness && (status === 200 || signal.aborted)) this.toolCalls.push(...askedTools);
-        budget?.took(base.estimatedInputTokens, reported ?? {}, isLowered && isCut, ownerOf(base));
-        if (isHarness && status === 200) budget?.answered(askedTools);
+        sink.signal.removeEventListener("abort", isLeft);
+        if (isHarness && (status === 200 || signal.aborted || isEnded))
+            this.toolCalls.push(...askedTools);
+        const estimates = { estimated: base.estimatedInputTokens, arrived };
+        budget?.took(estimates, { ...reported }, isLowered && isCut, ownerOf(base));
+        // A title or a compaction beside the agent's own requests is no step of the task.
+        if (isHarness && base.caller === "main" && status === 200) budget?.answered(askedTools);
         if (!isEnded) sink.end();
         // A provider refusal of the request's shape (400) is the evidence a harness or Eidnara
         // defect leaves, so the first few of each class are kept with their bodies.

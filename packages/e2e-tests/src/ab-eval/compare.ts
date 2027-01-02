@@ -173,7 +173,7 @@ export interface RecordRow {
     answer: string | null;
     censored: "hard_deadline_ms" | NonNullable<TaskBudget["spent"]>["limit"] | null;
     /** Whose call passed the budget that ended the row, or would have. */
-    refused?: ModelCall["owner"];
+    ended_by?: ModelCall["owner"];
     elapsed_ms: number;
     model_calls: ModelCall[];
     tool_calls: { name: string; key: string }[];
@@ -202,7 +202,7 @@ const ORDER = `
     run sandbox search_route search_admission fused_searches sessions stored_memories count
     open_ms paused_ms
     work_turns basis turns turn requests request_bytes input_tokens tasks
-    task prompt_digest answer censored refused
+    task prompt_digest answer censored ended_by
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input final_action text unseen
     log bytes index store file wal shm processor_ms product_calls`.split(/\s+/);
@@ -387,13 +387,14 @@ async function live(
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
     const result = await arm.prompt(turn.user, deadlineMs);
+    const ended = performance.now();
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
-    return result;
+    return { ...result, began: ended - result.ms };
 }
 
 const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean);
@@ -637,9 +638,12 @@ async function taskRow(
     };
     const budget = new TaskBudget(inputs.budget);
     const result = await live(living, at.id, turn, time.task_deadline_ms, budget);
-    const { answer, error, ms, timedOut } = result;
-    const { limit, refused } = budget.spent ?? {};
-    const budgetEnd = limit && `stopped at ${limit} by a call of the ${refused}: ${error}`;
+    const { answer, error, ms, began } = result;
+    const { spent } = budget;
+    // What came first ended the task: a harness can stand until its deadline behind a call that was refused.
+    const stoppedAt = spent ? Math.min(ms, spent.at - began) : ms;
+    const timedOut = result.timedOut && !(spent && spent.at - began < time.task_deadline_ms);
+    const budgetEnd = spent && `stopped at ${spent.limit} by a call of the ${spent.by}: ${error}`;
     const stopped = timedOut ? "stopped at the deadline" : budgetEnd;
     const offered = main.mainTurn(at.id)?.offered.sort().join();
     // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
@@ -658,9 +662,9 @@ async function taskRow(
         task: task.id,
         prompt_digest: sha256(task.prompt),
         answer: isAnswered ? answer : null,
-        censored: timedOut ? "hard_deadline_ms" : (limit ?? null),
-        ...(!timedOut && refused && { refused }),
-        elapsed_ms: timedOut ? time.task_deadline_ms : Math.round(ms),
+        censored: timedOut ? "hard_deadline_ms" : (spent?.limit ?? null),
+        ...(!timedOut && spent && { ended_by: spent.by }),
+        elapsed_ms: timedOut ? time.task_deadline_ms : Math.round(stoppedAt),
         model_calls: modelCalls,
         tool_calls: main.toolCalls
             .filter(({ turn }) => turn === at.id)
@@ -812,6 +816,11 @@ async function livedSessions(
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
     const sessions = { count: 0, open_ms: 0, paused_ms: 0 };
+    const paused = async (ms: number) => {
+        const from = performance.now();
+        await Bun.sleep(ms);
+        sessions.paused_ms += performance.now() - from;
+    };
     const pauseMs = indexPauseMs(arm.ctx);
     const isIndexed = pauseMs > 0 && arm.spec.memory === "eidnara";
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
@@ -823,9 +832,8 @@ async function livedSessions(
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
                 if (isIndexed) await indexed(arm);
-                await Bun.sleep(pauseMs);
+                await paused(pauseMs);
                 if (isIndexed) await indexed(arm);
-                sessions.paused_ms += pauseMs;
                 const asked = await taskRow(living, at, task, inputs, harness.name);
                 const { row, stored } = asked;
                 storedCount = stored;
@@ -836,18 +844,19 @@ async function livedSessions(
             } else {
                 workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
             }
-            await Bun.sleep(time.pace_ms);
-            sessions.paused_ms += time.pace_ms;
+            await paused(time.pace_ms);
         }
         if (runsEidnara(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
         }
         arm.setTurn(null);
         sessions.count += 1;
-        sessions.open_ms += Math.round(performance.now() - opened);
+        sessions.open_ms += performance.now() - opened;
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
+    sessions.open_ms = Math.round(sessions.open_ms);
+    sessions.paused_ms = Math.round(sessions.paused_ms);
     const told = { searchAdmission, fusedSearches, sessions, workTurns, marks };
     return { rows, storedCount, told };
 }

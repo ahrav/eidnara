@@ -80,6 +80,8 @@ if (INVENTED_MODE === "quit") {
 }
 for (;;) {
     const answered = await send();
+    // It stands behind an answer that it was refused.
+    if (INVENTED_MODE === "stay" && !answered.ok) await Bun.sleep(600_000);
     const bytes = Buffer.from(await answered.arrayBuffer());
     let text = "", use, input = "";
     for (let at = 0; at < bytes.length; at += bytes.readUInt32BE(at)) {

@@ -1,5 +1,6 @@
 /** `eval:compare`: one comparison of memory means, from its arguments to a run's whole directory. */
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
     accessSync,
     constants,
@@ -22,7 +23,7 @@ import * as files from "../src/ab-eval/harness-file";
 import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
 import { isUsedRunDir } from "../src/ab-eval/run-dir";
 import * as sandbox from "../src/ab-eval/sandbox";
-import { addStart, type RunStart, startsIn } from "../src/ab-eval/starts";
+import { addEnd, addStart, type JournalStart, startsIn } from "../src/ab-eval/starts";
 import * as usage from "../src/ab-eval/usage";
 import { readWorkflow } from "../src/ab-eval/workflow";
 import { publishJsonAtomically, realDirectory } from "../src/atomic-publish";
@@ -242,7 +243,7 @@ export async function main(argv: readonly string[], given: Given = {}): Promise<
         return await run(parseCompareArgs(argv), given, begun);
     } catch (error) {
         console.error(lineOf(error));
-        begun.close?.(lineOf(error));
+        begun.close?.("it ended ahead of its report, by a fault of its own");
         return 1;
     }
 }
@@ -252,10 +253,18 @@ interface Begun {
     close?: (end: string) => void;
 }
 
+/**
+ * What the journal and the manifest say of an arm that broke off. Neither holds a word that a harness printed: both are
+ * read beside each later run of the workflow. The words stand in the run's own `broken-arm.txt` and on the console.
+ */
+const BROKE_OFF = "an arm broke off";
+
 async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
     const { kind, out, payloadManifest, fixtureBin, means, releaseFixture } = asked;
     const { repo = REPO_ROOT, start = started, live = driver.compare } = given;
     const harnesses = asked.harnesses.map((path) => readAs(path, files.parseHarness));
+    // One file is read, checked and named by the journal, whatever a link to it is changed to.
+    if (existsSync(asked.workflow)) asked.workflow = realpathSync(asked.workflow);
     const workflow = readAs(asked.workflow, readWorkflow);
     const inputs = readAs(asked.inputs, files.parseInputs);
     if (asked.plan) {
@@ -278,10 +287,17 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         if (path) accessSync(path, constants.R_OK);
         return path && realpathSync(path);
     });
-    const journal = `${realpathSync(asked.workflow)}.starts.jsonl`;
+    const journal = `${asked.workflow}.starts.jsonl`;
     accessSync(dirname(journal), constants.W_OK);
-    const startsBefore = () => {
-        const earlier = startsIn(journal);
+    /** The starts ahead of the one of `id`, or all. */
+    const startsBefore = (id?: string) => {
+        const all = startsIn(journal, workflow.id);
+        const earlier = id
+            ? all.slice(
+                  0,
+                  all.findIndex((of) => of.id === id),
+              )
+            : all;
         const last = earlier.at(-1);
         if (kind && last && !asked.cause)
             refuse(
@@ -370,16 +386,30 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
     // The status of the scoring beside the manifest alone, known once its file is gone and ahead of the first arm.
     let first: number | undefined;
     let broken = "";
-    const begun: RunStart = {
+    const begun: JournalStart = {
+        id: randomUUID(),
+        workflow: workflow.id,
         started_at: new Date().toISOString(),
         kind,
         cause: asked.cause || (earlier.length > 0 ? "not stated" : "the first start"),
     };
     const { started_at } = begun;
+    const manifest = join(out, "records/manifest.json");
+    /** The manifest as the first scoring read it, which no arm had a way to. */
+    let held = {};
+    const startsWith = (others: JournalStart[], end?: string) =>
+        [...others, { ...begun, end }].map(({ id: _, workflow: _of, ...start }) => start);
+    /** Writes the manifest with every start that the journal holds, this run's own the last. */
+    const publish = (end?: string) => {
+        // The check and the write stand apart: an arm of a trial, which no sandbox holds, can write here in any case.
+        if (realpathSync(manifest) !== manifest) fail(`${manifest} is reached by a link`);
+        const others = startsIn(journal, workflow.id).filter(({ id }) => id !== begun.id);
+        publishJsonAtomically({ ...held, starts: startsWith(others, end) }, manifest);
+    };
     // The directory was empty at the claim, and serves again.
     const clear = () => {
         const records = join(out, "records");
-        rmSync(join(records, "manifest.json"));
+        rmSync(manifest);
         if (!isUsedRunDir(records)) rmSync(records, { recursive: true });
         rmSync(join(out, ".claimed"));
     };
@@ -387,25 +417,29 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         const scratch = mkdtempSync(join(out, "first-scoring-"));
         const status = score(join(scratch, "scores.json"));
         rmSync(scratch, { recursive: true });
-        // Another start can have begun while this one was made ready.
-        if (status === 0)
+        if (status === 0) {
+            held = JSON.parse(readFileSync(manifest, "utf8"));
+            // Another start can have begun while this one was made ready. The order of the lines says which came first.
+            if (startsIn(journal, workflow.id)[0]) begun.cause = asked.cause || "not stated";
+            addStart(journal, begun);
             try {
-                if (startsBefore().length > 0) begun.cause = asked.cause || "not stated";
+                startsBefore(begun.id);
             } catch (error) {
                 clear();
+                addEnd(journal, begun, "refused ahead of its first arm for want of `--cause`");
                 throw error;
             }
+            opened.close = (end) => addEnd(journal, begun, end);
+        }
         first = status;
         if (first) fail("the scoring step refused");
-        addStart(journal, begun);
-        opened.close = (end) => addStart(journal, { started_at, end });
     };
     const reports = await live({
         ...comparison,
         stated: {
             kind,
             started_at,
-            starts: [...earlier, begun],
+            starts: startsWith(earlier),
             binaries: stated,
             ...asked.bound,
             checkout,
@@ -429,16 +463,15 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         // A full disk can end the arm and then these. No step starts beside a registry that is not this run's copy.
         if (!broken) throw error;
         for (const line of [lineOf(error), broken]) console.error(line);
-        opened.close?.([broken, lineOf(error)].join("; "));
+        opened.close?.(BROKE_OFF);
         return 1;
     }
-    const lacks = usage.endLines(
-        reports.map((report) => ({
-            ...report,
-            arm: `${report.harness}-${report.age}-${report.means}`,
-            probes: workflow.tasks.length,
-        })),
-    );
+    const ends = reports.map((report) => ({
+        ...report,
+        arm: `${report.harness}-${report.age}-${report.means}`,
+        probes: workflow.tasks.length,
+    }));
+    const lacks: string[] = [];
     // The report's step reads `isolation/` alone. A run of record leaves its records under another name until the target has
     // passed and nothing has changed, so a run that stops ahead of that gives no later report a gate object.
     const pending = kind ? "isolation-unchecked" : "isolation";
@@ -458,14 +491,23 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         settled = "isolation-of-a-changed-checkout";
     }
     if (isHeld) renameSync(join(out, pending), join(out, settled));
-    const how = () => [broken, ...lacks].filter(Boolean).join("; ") || "whole";
-    // A run that has not passed the first scoring has no line in the journal.
-    if (first === 0) {
-        const path = join(out, "records/manifest.json");
-        const others = startsIn(journal).filter((of) => of.started_at !== started_at);
-        const starts = [...others, { ...begun, end: how() }];
-        publishJsonAtomically({ ...JSON.parse(readFileSync(path, "utf8")), starts }, path);
-    }
+    // A reason of a task's is the harness's own word, so the end of the start counts those tasks alone.
+    const arms = usage.endLines(ends.map((of) => ({ ...of, failures: [] })));
+    const how = (status: number) => {
+        const step = status ? [`a step ended with ${status}`] : [];
+        return (
+            [broken && BROKE_OFF, ...arms, ...lacks, ...step].filter(Boolean).join("; ") || "whole"
+        );
+    };
+    const attempt = (act: () => void) => {
+        try {
+            act();
+        } catch (error) {
+            lacks.push(lineOf(error));
+        }
+    };
+    // The steps read this one. A driver that left no manifest has passed no scoring and stands in no journal.
+    if (first === 0) attempt(() => publish());
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
     const status =
         score(scores) ||
@@ -475,10 +517,12 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
     // The report's step has said why on its own line.
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");
-    opened.close?.(status ? `a step ended with ${status}` : how());
-    for (const line of lacks) console.log(line);
+    if (first === 0) attempt(() => publish(how(status)));
+    attempt(() => opened.close?.(how(status)));
+    const lines = [...usage.endLines(ends), ...lacks];
+    for (const line of lines) console.log(line);
     if (broken) console.error(broken);
-    return status || Number(lacks.length > 0 || broken !== "");
+    return status || Number(lines.length > 0 || broken !== "");
 }
 
 // A client that the deadline left behind would hold the process open.
