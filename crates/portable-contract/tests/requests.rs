@@ -202,6 +202,7 @@ fn each_request_decodes_to_its_fields_and_encodes_back() {
             key: "k-9".to_owned(),
             revision: 12,
             deadline_ms: 250,
+            from: None,
         })
     );
 
@@ -1821,6 +1822,7 @@ fn tables() -> [(&'static str, Vec<Member>); 7] {
         member("key", r#""k""#, r#""""#, true),
         member("revision", "4", "9007199254740992", true),
         member("deadline_ms", "500", "0", true),
+        member("from", "0", "9007199254740992", false),
     ];
     let reach = vec![
         member("request_id", r#""r-1""#, r#""""#, true),
@@ -2148,6 +2150,7 @@ fn every_member_of_the_request_types_can_be_named() {
             key: text(),
             revision: 1,
             deadline_ms: 1,
+            from: Some(1),
         }),
         Request::Reach(ReachRequest {
             request_id: text(),

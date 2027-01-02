@@ -35,6 +35,7 @@ pub fn capability(source: &str) -> Capability {
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
         retention: None,
+        pieces: false,
     }
 }
 

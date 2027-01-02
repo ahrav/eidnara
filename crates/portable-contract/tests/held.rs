@@ -75,6 +75,7 @@ fn read_request(source: &str, key: &str, revision: u64) -> ReadRequest {
         key: key.to_owned(),
         revision,
         deadline_ms: 5000,
+        from: None,
     }
 }
 

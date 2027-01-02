@@ -587,6 +587,7 @@ fn read_by(client: &mut Client, handle: &str, result: &FindResult) -> ReadOutcom
         key: result.key.clone(),
         revision: result.revision,
         deadline_ms: 5_000,
+        from: None,
     });
     match reply {
         Reply::Answer(ReadAnswer {

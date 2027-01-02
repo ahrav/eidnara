@@ -1566,6 +1566,7 @@ fn a_close_reaches_the_provider_for_a_gateway_a_raw_step_of_its_case_reached() {
         key: "k".to_owned(),
         revision: 1,
         deadline_ms: 1000,
+        from: None,
     };
     let extra = serde_json::Map::new();
     let read = provider.read("r", &Sent { request, extra });

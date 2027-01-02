@@ -100,7 +100,10 @@ impl Held {
             } => (revision, content, provenance),
             ReadOutcome::Missing => return self.drop_key(&request.source, &request.key),
             ReadOutcome::Denied => return self.drop_where(|pair| pair.0 == request.source),
-            ReadOutcome::Changed { .. } | ReadOutcome::Unavailable => return,
+            // A piece is no record's whole text.
+            ReadOutcome::Piece { .. } | ReadOutcome::Changed { .. } | ReadOutcome::Unavailable => {
+                return;
+            }
         };
         if request.source == HOST_RECORDS_SOURCE || self.ended.contains(&request.source) {
             return;

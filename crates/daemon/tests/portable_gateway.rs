@@ -701,10 +701,10 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 /// out as a word it does not know and a binding of version 1 is denied.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
-/// What the build lists at each Bind of version 2: the same, each with its retention class, and the references.
+/// What the build lists at each Bind of version 2: the same, each with its retention class, `memory` with its pieces, and the references.
 fn served_under_version_2() -> Value {
     json!([
-        {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable"},
+        {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable", "pieces": true},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
         {"source": "host_references", "operations": ["find", "write"], "retention": "reference"},
     ])
@@ -716,6 +716,7 @@ fn served_to_tools(version: u32) -> Value {
         json!({"source": "memory", "operations": ["find", "read", "capture", "write"]});
     if version == 2 {
         memory["retention"] = json!("durable");
+        memory["pieces"] = json!(true);
     }
     json!([memory])
 }

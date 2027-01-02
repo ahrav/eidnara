@@ -862,10 +862,12 @@ fn every_case_file_runs_through_the_library() {
     let stale = Needed {
         source: "derived".to_owned(),
         operation: Operation::Find,
+        pieces: false,
     };
     let cautioned = Needed {
         source: CAUTIONED_SOURCE.to_owned(),
         operation: Operation::Find,
+        pieces: false,
     };
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
     let unserved: HashSet<String> = (cases.iter())
@@ -1136,6 +1138,7 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
             key: stored.key.clone(),
             revision: stored.revision,
             deadline_ms: 5000,
+            from: None,
         };
         (library.read("g", &sent(request)).expect("a Read")).body
     };

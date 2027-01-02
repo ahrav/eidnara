@@ -108,7 +108,9 @@ impl StandIn for ReadAnswer {
     fn stand_in(&mut self) {
         match &mut self.body {
             ReadBody::Refused { refusal } => *refusal = Refusal::MalformedRequest,
-            ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
+            ReadBody::Answered(
+                ReadOutcome::Content { provenance, .. } | ReadOutcome::Piece { provenance, .. },
+            ) => {
                 provenance.scope = Scope::Workspace;
             }
             ReadBody::Answered(_) => {}

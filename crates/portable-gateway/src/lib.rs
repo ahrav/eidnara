@@ -624,8 +624,8 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 /// with Find over the candidates a request carries, and under version 2 alone [`HOST_REFERENCES_SOURCE`] with Find and
 /// `write`. No capability lists an alias, `reach`, `end` or `infer`, nor an
 /// operation that this build does not serve. Under version 2 each capability
-/// names its retention class, a constant of the build; version 1 has
-/// no such member. The two versions list the same sources with `candidates`.
+/// names its retention class, a constant of the build, and the one of `memory` that its
+/// Read takes `from`; version 1 has no such member. The two versions list the same sources with `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
     let mut capabilities = vec![
@@ -634,12 +634,14 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
             operations: [&SERVED_OPERATIONS[..], &[Operation::Write]].concat(),
             candidates: false,
             retention: class(Retention::Durable),
+            pieces: version == CONTRACT_VERSION_2,
         },
         Capability {
             source: HOST_RECORDS_SOURCE.to_owned(),
             operations: vec![Operation::Find],
             candidates: true,
             retention: class(Retention::Transient),
+            pieces: false,
         },
     ];
     if version == CONTRACT_VERSION_2 {
@@ -648,10 +650,15 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
             operations: vec![Operation::Find, Operation::Write],
             candidates: false,
             retention: Some(Retention::Reference),
+            pieces: false,
         });
     }
     capabilities
 }
+
+/// The most bytes of text that a piece of a record takes on a line, escapes counted. Beside a short `lineage` the answer
+/// then stays below 12,000 bytes, the least bound that a client of the tool mode was seen to keep on a result.
+pub(crate) const PIECE_BYTES: usize = 10_000;
 
 /// The ranges step of a Find's `candidates`: absent, or each entry names a source that takes candidates and the Find
 /// asks one that does.
@@ -1321,6 +1328,10 @@ impl<D: Daemon> Gateway<D> {
     /// Bind, a binding that does not allow Read and a source the binding does not serve Read on answer `denied`,
     /// decided from the gateway's own state with no daemon call.
     ///
+    /// A Read that holds `from` is refused with `malformed_request` ahead of that unless the gateway's binding is of version
+    /// 2, and where another Read answers the content it answers the piece that begins there, of at most 10,000 bytes of
+    /// text on the line.
+    ///
     /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
     /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, or to a head
     /// that is not live, whose current key lies outside a key's 1 to 512 bytes or whose revision lies outside the
@@ -1351,6 +1362,14 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
+        if request.from.is_some() && !self.reads_pieces() {
+            return ReadAnswer {
+                request_id: Some(request.request_id.clone()),
+                body: ReadBody::Refused {
+                    refusal: Refusal::MalformedRequest,
+                },
+            };
+        }
         let source = (self.binding(&request.handle).ok())
             .and_then(|binding| binding.source(&request.source, Operation::Read));
         let outcome = match source {
@@ -1369,7 +1388,14 @@ impl<D: Daemon> Gateway<D> {
         };
         ReadAnswer {
             request_id: Some(request.request_id.clone()),
-            body: ReadBody::Answered(outcome),
+            body: ReadBody::Answered(outcome.from_place(request.from, PIECE_BYTES)),
         }
+    }
+
+    /// Whether the gateway's binding is of version 2, or was before an `end`, which no other version has: a Read on any
+    /// other gateway is held to version 1's fields.
+    pub(crate) fn reads_pieces(&self) -> bool {
+        let is_second = |binding: &Binding<D>| binding.version == CONTRACT_VERSION_2;
+        self.is_over || self.binding.as_ref().is_some_and(is_second)
     }
 }

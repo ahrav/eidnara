@@ -21,6 +21,7 @@ import {
     offeredRevision,
     output,
     passes,
+    piecesRow,
     readmeCommands,
     readRun,
     roundTripCase,
@@ -276,6 +277,18 @@ describe("the table", () => {
             expect(held).toBe(false);
             expect(line).toContain("| NO | NOT THE TEXT WRITTEN");
         }
+    });
+
+    it("holds a record in pieces to each piece of the native host's, and the joined texts to what was written", () => {
+        const of = (id: string, a: string, b: string) =>
+            `{"request_id":"${id}","outcome":"piece","piece":{"summary":"${a}","rationale":"${b}"}}`;
+        const native = [of("n", "a la", ""), of("n", "ntern", "why")];
+        const given = [[of("c-1", "a la", "")], [of("c-2", "ntern", "why")]];
+        const written = { summary: "a lantern", rationale: "why" };
+        const held = (...of: Parameters<typeof piecesRow>) => piecesRow(...of).held;
+        expect(held("piece", native, given, written)).toBe(true);
+        expect(held("piece", native, given, { ...written, rationale: "why not" })).toBe(false);
+        expect(held("piece", native, [["a path"], ...given.slice(1)], written)).toBe(false);
     });
 
     it("looks each call up in every request, as the first that holds its result gave it", () => {

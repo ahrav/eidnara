@@ -483,6 +483,7 @@ fn a_read_the_client_refuses_costs_nothing_for_its_key() {
             key: "k".repeat(bytes),
             revision: 4,
             deadline_ms: 5000,
+            from: None,
         };
         let (reply, asked) = asked(|| client.read(request));
         assert!(

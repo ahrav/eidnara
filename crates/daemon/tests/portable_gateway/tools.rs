@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::tool_writes::{sentence as sentence_of_a_write, write_call};
-use super::write_effects::put as put_form;
+use super::write_effects::{correct as correct_form, pair_of, put as put_form};
 use super::{ALPHA_ROOT, Daemon, captured, label, served_to_tools};
 use crate::support::gateway_process::{
     GatewayProcess as Process, answer_in, bind, find, gateway_command, handle_of, private_dir, put,
@@ -115,7 +115,7 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 }
 
 /// `tools/list` is the listing that `README.md` holds, member for member, under a launch whose binding takes a `write`, and
-/// its first two tools under one that does not; each bound a description states is the
+/// its first two tools under one of version 1, whose Read takes no `from` and whose description does not name it; each bound a description states is the
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
 /// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
 /// is not read-only and what becomes of a record that it wrote. One that reads without the mark by which a harness gives
@@ -133,7 +133,13 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let daemon = Daemon::start().await;
     let ask = request(1, "tools/list", json!({})).to_string();
     let mut reading = server(&daemon, "ws-listing").await;
-    let first_two = listing.as_array().expect("a list").get(..2);
+    let mut first_two = json!(listing.as_array().expect("a list").get(..2));
+    let of_read = first_two[1]["inputSchema"]["properties"].as_object_mut();
+    let from = of_read.and_then(|members| members.remove("from"));
+    assert!(from.is_some_and(|from| from["type"] == "integer"));
+    let described = first_two[1]["description"].as_str().expect("a description");
+    let told = " Given a file's path or a cut text, use `from`.";
+    first_two[1]["description"] = json!(described.strip_suffix(told).expect("the last sentence"));
     assert_eq!(result(&mut reading, &ask), json!({"tools": first_two}));
     let hello = request(2, "initialize", json!({})).to_string();
     let greeted = result(&mut reading, &hello);
@@ -1429,7 +1435,12 @@ fn sentence(word: &str) -> String {
             assert!(of_write.starts_with("this send changed nothing"), "{row}");
             let rule = format!("\n- It follows `changed` {bound} ");
             assert!(CONTRACT.contains(&rule), "the client rule");
-            format!("{opening} {bound}.")
+            let of_pieces = "and for pieces from 0.";
+            assert!(
+                row.contains(&format!("bound on follows, {of_pieces} For a")),
+                "{row}"
+            );
+            format!("{opening} {bound}, {of_pieces}")
         }
         "denied" => {
             let kept = "Do not resend; the binding does not allow the request.";
@@ -1814,6 +1825,8 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
 /// in the last block, and no label is added. A rejected approach in force and a record of another category with the same
 /// line in the past keep the row's sentence. All else is the plain gateway's answer, as [`compared`] has it. A sentence
 /// that goes by the category alone or by the line alone fails, and so does a label's line that is dropped or added.
+/// Under version 2 the piece from 0 says it as well, behind its own sentence, so that no record loses it on its way in
+/// pieces; but not where the piece ends within the time, whose first digits alone would name one that has passed.
 #[tokio::test]
 async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out() {
     let daemon = Daemon::start().await;
@@ -1846,6 +1859,32 @@ async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out()
         let asked = read("r", &handle, key, 1);
         let line = compared(&mut plain, &mut server, id, asked, behind);
         assert!(line.contains(r#""outcome":"content""#), "{line}");
+    }
+    assert_eq!((server.finish().0, plain.finish().0), (0, 0));
+
+    // The piece's last byte is the first digit of the time: 17 bytes of category and 79 of the summary ahead of it on
+    // the line, whose three line feeds take two each.
+    let cut = format!("brook {}", "x".repeat(10_000 - 17 - 79));
+    let statement = expiring_put("ws-alpha", "brook", &cut, rejected, ahead);
+    let written = seeded(&daemon, &statement).await["object_id"].take();
+    let key = written.as_str().expect("a key").to_owned();
+    kept.push((key, [String::new(), label_block("inferred")]));
+    let launch = writing_launch("ws-alpha");
+    let mut plain = started(&daemon, &[]).await;
+    let bind: Value = serde_json::from_str(&launch).expect("a Bind");
+    let handle = handle_of(&plain.exchange(&json!({"bind": bind})), "launch");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch]);
+    for (id, (key, [next, label])) in (1..).zip(&kept) {
+        let mut asked = read("r", &handle, key, 1);
+        asked["read"]["from"] = json!(0);
+        let mut of_piece = action("piece").to_owned();
+        if next == HAS_RUN_OUT {
+            of_piece = format!("{of_piece} {next}");
+        }
+        let behind = [of_piece, label.clone()];
+        let line = compared(&mut plain, &mut server, id, asked, &behind);
+        assert!(line.contains(r#""outcome":"piece""#), "{line}");
+        assert_eq!(line.contains(r#"Expires at: 9","#), next.is_empty());
     }
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
@@ -2003,6 +2042,7 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":8,"candidates":null}"#, find_takes),
         ("memory_read", r#"{"source":"memory","key":"zebrine","revision":1,"zebrine":1}"#, read_takes),
         ("memory_read", r#"{"source":"memory","key":"zebrine","revision":1,"deadline_ms":1}"#, read_takes),
+        ("memory_read", r#"{"source":"memory","key":"zebrine","revision":1,"from":0}"#, read_takes),
         ("memory_read", r#"{"source":"zebrine!","key":"zebrine","revision":1}"#, "The argument `source` is out of its range."),
         ("memory_read", r#"{"source":"memory","key":"zebrine","key":"zebrine","revision":1}"#, "The argument `key` is given twice."),
         ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "A string of the arguments holds an escape that stands for no character."),
@@ -2034,6 +2074,95 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         assert_eq!(refused, refusal(&line, broken), "{tool}");
     }
     assert_eq!(server.finish().0, 0);
+}
+
+/// A long record read by `from`, each piece from the `next` of the one before it: the results are the lines that a plain
+/// gateway gives for the same Reads, each with the row of `piece` and the label's, and their texts, joined text by text,
+/// are those of the whole Read, whose own result says how to ask for them. Each piece keeps to 10,000 bytes of text on the
+/// line, quotation marks and line feeds counted as they stand there. Behind a correction a Read of the old pair from the
+/// same place answers `changed` and no piece. Today's build, which refuses `from`, fails; so do a mode that drops `from`
+/// ahead of the gateway, one that calls an unfinished piece ready for use or says what `outdated` or `content` asks there, a
+/// gateway that counts a piece's bytes ahead of their escapes, and one that reads on in the record's newest text.
+#[tokio::test]
+async fn a_long_record_comes_in_pieces_of_one_revision() {
+    let daemon = Daemon::start().await;
+    let launch = writing_launch("ws-pieces");
+    let mut plain = started(&daemon, &[]).await;
+    let bind: Value = serde_json::from_str(&launch).expect("a Bind");
+    let handle = handle_of(&plain.exchange(&json!({"bind": bind})), "launch");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch]);
+    // Seven bytes of text for each unit and nine on the line, 36,000 in all: four pieces.
+    let long = format!("a lantern {}", "é\"漢\n".repeat(4_000));
+    let written = result(&mut server, &write_call(1, "w-1", &put_form(&long)));
+    let (key, revision) = pair_of(&answer_in(&written));
+    let read_from = |revision: u64, from: Option<u64>| {
+        let mut asked = read("r", &handle, &key, revision);
+        if let Some(from) = from {
+            asked["read"]["from"] = json!(from);
+        }
+        asked
+    };
+    let label = label_block("inferred");
+    let in_pieces = "Where this answer reached you cut short, or as the path of a file, call again with `from` 0 to read it \
+                     in pieces.";
+    let said = [
+        format!("{} {in_pieces}", sentence("content")),
+        label.clone(),
+    ];
+    let whole = compared(&mut plain, &mut server, 2, read_from(revision, None), &said);
+    let whole: Value = serde_json::from_str(&whole).expect("an answer");
+    assert_eq!(whole["content"]["summary"], long);
+
+    let of_piece = [action("piece").to_owned(), label.clone()];
+    let mut joined = json!({"category": "", "summary": "", "rationale": ""});
+    let (mut id, mut places) = (2, vec![0]);
+    loop {
+        id += 1;
+        let asked = read_from(revision, places.last().copied());
+        let line = compared(&mut plain, &mut server, id, asked, &of_piece);
+        let given: Value = serde_json::from_str(&line).expect("an answer");
+        assert_eq!(given["outcome"], "piece", "{line}");
+        for (name, text) in joined.as_object_mut().expect("three texts") {
+            let more = given["piece"][name].as_str().expect("a text");
+            *text = json!(format!("{}{more}", text.as_str().expect("a text")));
+        }
+        let (_, texts) = line.split_once(r#""piece":"#).expect("a piece");
+        let (texts, _) = texts.split_once("},").expect("its end");
+        assert!(texts.len() <= 10_000 + r#"{"category":"","summary":"","rationale":"""#.len());
+        let Some(next) = given["next"].as_u64() else {
+            break;
+        };
+        places.push(next);
+    }
+    assert_eq!(places.len(), 4, "{places:?}");
+    assert!(joined == whole["content"], "the pieces are another text");
+
+    let corrected = correct_form(&(key.clone(), revision), "a lantern, out");
+    let corrected = result(&mut server, &write_call(7, "w-2", &corrected));
+    let (_, newest) = pair_of(&answer_in(&corrected));
+    let asked = read_from(revision, Some(places[2]));
+    let changed = compared(&mut plain, &mut server, 8, asked, &[sentence("changed")]);
+    assert!(changed.contains(r#""outcome":"changed""#), "{changed}");
+    let asked = read_from(newest, Some(0));
+    let last = compared(&mut plain, &mut server, 9, asked, &of_piece);
+    assert!(last.contains("a lantern, out"), "{last}");
+    assert!(!last.contains("next"), "{last}");
+
+    let takes = "The call holds an argument that `memory_read` does not take; it takes `source`, `key` and `revision`, \
+                 and `from` for a piece of the record.";
+    let wrong = "The argument `from` is of the wrong type.";
+    let out = "The argument `from` is out of its range.";
+    for (id, member, broken) in [
+        (10, r#""part":1"#, takes),
+        (11, r#""from":"0""#, wrong),
+        (12, r#""from":9007199254740992"#, out),
+    ] {
+        let arguments = format!(r#"{{"source":"memory","key":"k","revision":1,{member}}}"#);
+        let refused = result(&mut server, &call(id, "memory_read", &arguments));
+        let line = format!(r#"{{"request_id":"call-{id}","refusal":"malformed_request"}}"#);
+        assert_eq!(refused, refusal(&line, broken), "{member}");
+    }
+    assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
 /// The mode serves `memory` alone, under versions 1 and 2, whatever sources its launch lists: no call carries the

@@ -501,13 +501,14 @@ pub(crate) const FIND_FIELDS: [&str; 7] = [
     "deadline_ms",
     "candidates",
 ];
-pub(crate) const READ_FIELDS: [&str; 6] = [
+pub(crate) const READ_FIELDS: [&str; 7] = [
     "request_id",
     "handle",
     "source",
     "key",
     "revision",
     "deadline_ms",
+    "from",
 ];
 
 impl Sent<BindRequest> {

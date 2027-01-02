@@ -17,7 +17,8 @@
  * With `--table` it runs a table in the place of the case: for each kind of answer and for the longest records, the line
  * that a host of its own gateway is given, the texts that the harness's model is given, read from the model's own
  * requests, and each difference. It then exits 0 where the model was given each of those lines whole, and each record's
- * text as it was written, but for the record past the harness's own bound, which is printed and not judged.
+ * text as it was written. The record past the harness's own bound is printed and not judged by its whole line, but by
+ * its pieces.
  *
  * The run stands in one temporary directory. It is removed at the end, but for the daemon's data root where no stop
  * of the daemon is confirmed: the script then names that directory.
@@ -535,6 +536,24 @@ export function tableRow(row: string, native: string, texts: string[], written?:
     return { line, held: isWhole && row.startsWith(word) };
 }
 
+/**
+ * The line of a row of pieces, and whether it holds: the model was given each piece that the native host was, and joined
+ * text by text they are what was `written`.
+ */
+export function piecesRow(row: string, native: string[], given: string[][], written: object) {
+    const rows = native.map((line, at) => difference(line, given[at] ?? []));
+    const same = rows.filter((it) => it.same).length;
+    const joined = (name: string) =>
+        given.map(([line = ""]) => JSON.parse(line).piece?.[name]).join("");
+    const isWhole =
+        same === native.length &&
+        Object.entries(written).every(([name, text]) => joined(name) === text);
+    const named = [...new Set(rows.flatMap((it) => it.named))].join("; ");
+    const shown = isWhole ? "yes, and joined the text written" : "NO";
+    const line = `| ${row} | ${native.length} pieces | ${shown}, ${same} of them | ${named} |`;
+    return { line, held: isWhole };
+}
+
 /** The texts that the model was given for the call `id`: those in the first of its requests that holds the result. */
 export function givenFor(id: string, requests: unknown[]): string[] {
     const texts = requests.map((messages) => textsOf(messages, id));
@@ -627,9 +646,10 @@ function exported({ summary, rationale }: { summary: string; rationale: string }
 type Ask = readonly [operation: string, input: object, written?: object];
 
 /**
- * Prints the table and returns whether the model was given each line of the native host's whole. The row of the import,
- * which is past the harness's own bound, is printed and not judged, and each row begins with the word that the native
- * host is to be given. The daemon is stopped behind it.
+ * Prints the table and returns whether the model was given each line of the native host's whole. The rows of the import
+ * asked whole, which is past the harness's own bound, are printed and not judged: a launch of version 1 has no pieces, so
+ * neither way reaches the model there. Each row begins with the word that the native host is to be given. The daemon is
+ * stopped behind it.
  */
 async function table(host: PayloadHost, launcher: string, dataRoot: string, env: Env) {
     const values = { "data root": dataRoot, "eidnara-host": launcher, bind: TABLE_BIND };
@@ -688,16 +708,39 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
     });
     for (const time of [1, 2, 3])
         await asked({ [`content: the longest write, run ${time}`]: read(longest, glacier) });
-    const past = [{ id: "past", name: READ, input: imported }];
-    const [given = []] = await modelIsGiven(env, run, past);
+    const past = { id: "past", name: READ, input: imported };
+    const [given = []] = await modelIsGiven(env, run, [past]);
     const line = await native.ask("read", { source: "memory", ...imported });
     const isShown = tableRow("content", line, [line], orchard.content).held;
     const row = isShown ? "content: an import past the bound" : "NOTHING SHOWN of the import";
     show(row, line, given, orchard.content);
     held.push(isShown);
+    // Each place is the `next` of the line that the native host was given ahead of it.
+    const [places, pieces] = [[0], [] as string[]];
+    for (const from of places) {
+        const piece = await native.ask("read", { source: "memory", ...imported, from });
+        pieces.push(piece);
+        const { next } = JSON.parse(piece);
+        if (next !== undefined) places.push(next);
+    }
+    const reads = places.map((from) => {
+        return { ...past, id: `from-${from}`, input: { ...imported, from } };
+    });
+    for (const time of [1, 2, 3]) {
+        const given = await modelIsGiven(env, run, reads);
+        const shown = piecesRow(`piece: that import, run ${time}`, pieces, given, orchard.content);
+        console.log(shown.line);
+        held.push(shown.held);
+    }
 
-    await output(["claude", "mcp", "remove", "eidnara", "--scope", "local"], project, env);
-    await output(["bash", "-c", `${register} --scan-bound 1`], project, env);
+    const again = async (line: string) => {
+        await output(["claude", "mcp", "remove", "eidnara", "--scope", "local"], project, env);
+        await output(["bash", "-c", line], project, env);
+    };
+    await again(register.replace('"versions":[1,2]', '"versions":[1]').replace(',"write"', ""));
+    const neither = await modelIsGiven(env, run, [past, ...reads.slice(0, 1)]);
+    show("content: that import under version 1, whole and from 0", line, neither.flat());
+    await again(`${register} --scan-bound 1`);
     const bounded = await nativeHost(launcher, dataRoot, TABLE_BIND, "--scan-bound", "1");
     await asked({ "partial, 1 results": find("lantern") }, bounded);
     bounded.end();

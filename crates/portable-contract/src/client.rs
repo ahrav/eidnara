@@ -1,6 +1,7 @@
 //! The client transport of the contract; [`Client`] states its rules.
 
 use std::io::{BufRead, BufReader, Read, Write};
+use std::num::NonZeroU64;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -909,7 +910,19 @@ impl Paired for ReadAnswer {
             return true;
         };
         match outcome {
-            ReadOutcome::Content { revision, .. } => *revision == read.revision,
+            ReadOutcome::Content { revision, .. } => {
+                read.from.is_none() && *revision == read.revision
+            }
+            ReadOutcome::Piece {
+                revision,
+                next,
+                length,
+                ..
+            } => {
+                let goes_on =
+                    |next: &NonZeroU64| read.from < Some(next.get()) && next.get() < *length;
+                read.from.is_some() && *revision == read.revision && next.iter().all(goes_on)
+            }
             ReadOutcome::Changed { key, revision } => {
                 (key, *revision) != (&read.key, read.revision)
             }
@@ -1210,6 +1223,7 @@ mod tests {
             key: "k-1".to_owned(),
             revision: 4,
             deadline_ms: 5000,
+            from: None,
         });
         let outcome = client.exchange::<ReadAnswer>(&request, Duration::from_secs(5));
         assert!(matches!(outcome, Outcome::Closed));
@@ -1246,6 +1260,7 @@ mod tests {
             key: "k-1".to_owned(),
             revision: 4,
             deadline_ms: 50,
+            from: None,
         });
         assert!(matches!(
             reply,
@@ -1266,6 +1281,7 @@ mod tests {
             key: "k-1".to_owned(),
             revision: 4,
             deadline_ms,
+            from: None,
         })
     }
 
@@ -1662,6 +1678,7 @@ mod tests {
             key: "k-1".to_owned(),
             revision: 4,
             deadline_ms: 5000,
+            from: None,
         };
         let answer = br#"{"request_id":"c7","outcome":"content","revision":4,"content":{"category":"FACT","summary":"port 4321","rationale":"so"},"provenance":{"source_kind":"agent","lineage":"tool","scope":"workspace"}}"#;
         let answer = crate::decode_answer(answer).expect("a Read's answer");

@@ -354,6 +354,7 @@ fn derived_find() -> Needed {
     Needed {
         source: DERIVED_SOURCE.into(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -1703,7 +1704,11 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
                 let source = sources.split(' ').find(|source| *source != "memory");
                 let source = source.expect("one is refused").to_owned();
                 let operation = Operation::Find;
-                let capability = Lacked::Capability(Needed { source, operation });
+                let capability = Lacked::Capability(Needed {
+                    source,
+                    operation,
+                    pieces: false,
+                });
                 assert_eq!(
                     report.cases[0].result,
                     CaseResult::NotServed { capability },
@@ -1758,6 +1763,7 @@ fn a_find_of_version_2_carries_the_host_s_records_beside_an_alias() {
     case.capability = Some(Needed {
         source: "host_records".into(),
         operation: Operation::Find,
+        pieces: false,
     });
     assert!(passes(ScriptedProvider::both_versions(), case));
 }

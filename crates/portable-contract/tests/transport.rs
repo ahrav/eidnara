@@ -89,6 +89,7 @@ fn read_request(deadline_ms: u32) -> ReadRequest {
         key: "k-1".to_owned(),
         revision: 4,
         deadline_ms,
+        from: None,
     }
 }
 
@@ -1121,6 +1122,13 @@ fn content_line(revision: u64, scope: &str) -> String {
     )
 }
 
+/// A piece of a record of 9 bytes, with `next` where it is not the last.
+fn piece_line(revision: u64, next: Option<u64>) -> String {
+    let next = next.map_or(String::new(), |next| format!(r#""next":{next},"#));
+    let line = content_line(revision, "workspace").replace(r#""content""#, r#""piece""#);
+    format!(r#"{next}"length":9,{line}"#)
+}
+
 fn changed_line(key: &str, revision: u64) -> String {
     format!(r#""outcome":"changed","key":"{key}","revision":{revision}"#)
 }
@@ -1145,11 +1153,13 @@ impl Body {
     }
 }
 
-/// A Find of the named sources at a limit of 3, a Read of `k-1` at revision 4, or a `write` of a source.
+/// A Find of the named sources at a limit of 3, a Read of `k-1` at revision 4, whole or from the place 4, or a `write` of a
+/// source.
 #[derive(Clone, Copy)]
 enum Asked<'a> {
     Find(&'a [&'a str]),
     Read,
+    Piece,
     Write(&'a str, &'a WriteForm),
 }
 
@@ -1178,10 +1188,16 @@ fn exchanged(asked: Asked, lines: &[&str], deadline_ms: u32) -> (Option<Body>, D
                 Reply::Unavailable => None,
             }
         }
-        Asked::Read => match client.read(read_request(deadline_ms)) {
-            Reply::Answer(answer) => Some(Body::Read(answer.body)),
-            Reply::Unavailable => None,
-        },
+        Asked::Read | Asked::Piece => {
+            let request = ReadRequest {
+                from: matches!(asked, Asked::Piece).then_some(4),
+                ..read_request(deadline_ms)
+            };
+            match client.read(request) {
+                Reply::Answer(answer) => Some(Body::Read(answer.body)),
+                Reply::Unavailable => None,
+            }
+        }
         Asked::Write(source, form) => {
             let request = WriteRequest {
                 source: source.to_owned(),
@@ -1251,15 +1267,27 @@ fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_
         content_line(3, "workspace"),
         content_line(5, "workspace"),
         changed_line("k-1", 4),
+        piece_line(4, Some(8)),
+    ];
+    let pieces = [
+        content_line(4, "workspace"),
+        piece_line(3, Some(8)),
+        piece_line(4, Some(4)),
+        piece_line(4, Some(9)),
     ];
     let decodes = |line: &String| {
         let line = format!(r#"{{"request_id":"r-1",{line}}}"#);
         let find = decode_answer::<FindAnswer>(line.as_bytes()).is_some();
         find || decode_answer::<ReadAnswer>(line.as_bytes()).is_some()
     };
-    let fitting = [found_line(&one, &decided), content_line(4, "workspace")];
+    let fitting = [
+        found_line(&one, &decided),
+        content_line(4, "workspace"),
+        piece_line(4, Some(8)),
+    ];
     let finds = finds.iter().map(|line| (BOTH, line, &fitting[0]));
     let reads = reads.iter().map(|line| (Asked::Read, line, &fitting[1]));
+    let reads = reads.chain(pieces.iter().map(|line| (Asked::Piece, line, &fitting[2])));
     thread::scope(|scope| {
         for (asked, line, fitting) in finds.chain(reads) {
             assert!(decodes(line), "{line} is refused for its fit alone");
@@ -1313,6 +1341,9 @@ fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
         (Asked::Read, changed_line("k-1", 5), None),
         (Asked::Read, changed_line("k-2", 4), None),
         (Asked::Read, r#""outcome":"missing""#.to_owned(), None),
+        (Asked::Piece, piece_line(4, Some(5)), None),
+        (Asked::Piece, piece_line(4, None), None),
+        (Asked::Piece, changed_line("k-1", 5), None),
     ] {
         let (delivered, _) = exchanged(asked, &[&line], 5000);
         let delivered = delivered.map(|body| body.json());

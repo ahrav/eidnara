@@ -318,6 +318,7 @@ fn an_extra_member_that_names_any_field_of_its_request_is_refused() {
         key: "k".into(),
         revision: 0,
         deadline_ms: 1,
+        from: None,
     };
     let bind = BindRequest {
         request_id: "r".into(),
@@ -564,6 +565,7 @@ fn a_sent_request_carries_its_extra_members_on_the_line() {
         key: "k".into(),
         revision: 3,
         deadline_ms: 100,
+        from: None,
     };
     let one = |name: &str, value: &str| Map::from_iter([(name.to_owned(), Value::from(value))]);
     let lines = [

@@ -292,6 +292,7 @@ fn read(client: &mut Client, handle: String, key: String, revision: u64) -> bool
         key,
         revision,
         deadline_ms: DEADLINE_MS.1,
+        from: None,
     };
     for _ in 0..=MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {

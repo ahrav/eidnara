@@ -54,6 +54,7 @@ fn derived_find() -> Needed {
     Needed {
         source: "derived".into(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -61,6 +62,7 @@ fn cautioned_find() -> Needed {
     Needed {
         source: CAUTIONED_SOURCE.into(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -968,6 +970,7 @@ fn a_case_is_not_served_where_its_bind_lacks_an_operation_that_one_of_its_calls_
     let memory_find = Needed {
         source: "memory".into(),
         operation: Operation::Find,
+        pieces: false,
     };
     for name in [CHANGED, REFUSALS] {
         let lacks_find = CaseResult::NotServed {
@@ -3193,7 +3196,7 @@ fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_serve
     ];
     let of_version_1 = of_version_1.map(|file| version_2_case(file).name);
     cases.retain(|case| !of_version_1.contains(&case.name));
-    assert_eq!(cases.len(), 96);
+    assert_eq!(cases.len(), 97);
     for order in ["the files' order", "its reverse"] {
         let unserved: Vec<Value> = (cases.iter())
             .map(|case| json!({"case": case.name, "capability": {"version": 2}}))

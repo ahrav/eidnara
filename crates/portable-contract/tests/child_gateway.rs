@@ -20,6 +20,7 @@ fn read_request(deadline_ms: u32) -> ReadRequest {
         key: "k-1".to_owned(),
         revision: 4,
         deadline_ms,
+        from: None,
     }
 }
 

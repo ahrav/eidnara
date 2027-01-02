@@ -267,7 +267,7 @@ fn each_requests_table_lists_its_own_members() {
         (&["\n## End\n"], all, None, "request_id handle source"),
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
-        (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
+        (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms from"),
         (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire refer"),
         (&["\n### Capture's request\n"], all, None, "request_id handle deadline_ms offer work result"),
     ];

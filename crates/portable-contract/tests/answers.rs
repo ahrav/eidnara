@@ -87,12 +87,14 @@ fn bind_answers_decode_and_encode_back() {
                         operations: vec![Operation::Find, Operation::Read],
                         candidates: false,
                         retention: None,
+                        pieces: false,
                     },
                     Capability {
                         source: "notes".to_owned(),
                         operations: vec![Operation::Find],
                         candidates: true,
                         retention: None,
+                        pieces: false,
                     },
                 ],
                 unsupported: vec![],
@@ -308,12 +310,14 @@ fn unknown_fields_and_capabilities_are_ignored() {
                 operations: vec![Operation::Find, Operation::Write, Operation::Read],
                 candidates: false,
                 retention: None,
+                pieces: false,
             },
             Capability {
                 source: "notes".to_owned(),
                 operations: vec![],
                 candidates: false,
                 retention: None,
+                pieces: false,
             },
         ]
     );
@@ -1090,19 +1094,24 @@ fn a_word_that_is_not_a_string_is_no_word() {
     }
 }
 
-/// `retention` is a member of version 2 alone. An answer of version 1 reads as without it, whatever it holds and
-/// however often it stands, and so does one of version 3; one of version 2 takes the word, drops the entry of a value
-/// that is no string, and does not decode where the member stands twice or its string is no text. `version` counts on
-/// both sides of the list.
-/// Rejects a decoder that reads the class from version 2 upward, which passes the rows of versions 1 and 2.
+/// `retention` and `pieces` are members of version 2 alone. An answer of version 1 reads as without them, whatever they hold
+/// and however often they stand, and so does one of version 3; one of version 2 takes the word and the flag, drops the
+/// entry of a value of another type, and does not decode where a member stands twice or its string is no text. `version`
+/// counts on both sides of the list.
+/// Rejects a decoder that reads either from version 2 upward, which passes the rows of versions 1 and 2.
 #[test]
-fn a_retention_class_is_read_under_version_2_alone() {
+fn a_retention_class_and_the_pieces_are_read_under_version_2_alone() {
     let member = r#""retention":"transient""#;
     let classed = |class| Capability {
         source: "memory".to_owned(),
         operations: vec![Operation::Read],
         candidates: false,
         retention: class,
+        pieces: false,
+    };
+    let flagged = Capability {
+        pieces: true,
+        ..classed(None)
     };
     let rows = [
         (
@@ -1113,6 +1122,10 @@ fn a_retention_class_is_read_under_version_2_alone() {
         (r#""retention":null"#.to_owned(), Some(vec![])),
         (format!("{member},{member}"), None),
         (r#""retention":"\ud800""#.to_owned(), None),
+        (r#""pieces":true"#.to_owned(), Some(vec![flagged])),
+        (r#""pieces":"true""#.to_owned(), Some(vec![])),
+        (r#""pieces":null"#.to_owned(), Some(vec![])),
+        (r#""pieces":true,"pieces":true"#.to_owned(), None),
     ];
     for (written, of_version_2) in rows {
         let unclassed = || Some(vec![classed(None)]);
@@ -1600,6 +1613,7 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
         operations: vec![Operation::Read],
         candidates: false,
         retention: None,
+        pieces: false,
     }];
     assert_eq!(capabilities(bound), kept);
     // `candidates` written out as `false` is a capability with no candidates.
@@ -1624,6 +1638,7 @@ fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_li
             operations: vec![Operation::Read],
             candidates: false,
             retention: None,
+            pieces: false,
         }]
     );
     // `capabilities` is no list where it is `null` or an object, so the binding holds no list there and does not
@@ -2097,6 +2112,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 operations: vec![Operation::Find, Operation::Read, Operation::Summarize],
                 candidates: true,
                 retention: Some(Retention::Reference),
+                pieces: false,
             }],
             unsupported: vec![lacks(Operation::Summarize)],
             scope: BindingScope {
@@ -2228,6 +2244,7 @@ fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_wi
             operations: vec![Operation::Read],
             candidates: false,
             retention: None,
+            pieces: false,
         }]
     );
 }
@@ -2502,6 +2519,7 @@ fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
                 operations: vec![Operation::Read],
                 candidates: false,
                 retention: None,
+                pieces: false,
             }],
             "{text}"
         );
@@ -2560,6 +2578,7 @@ const BOUND: &str = r#"{"request_id":"b-1","version":1,"handle":"h","capabilitie
 const REFUSED: &str = r#"{"request_id":"b-1","refusal":"unsupported_version","versions":[1]}"#;
 const FOUND: &str = r#"{"request_id":"r-1","results":[{"source":"memory","key":"k","revision":1}],"sources":[{"source":"notes","outcome":"denied"}]}"#;
 const CONTENT: &str = r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#;
+const PIECE: &str = r#"{"request_id":"r-1","outcome":"piece","revision":1,"piece":{"category":"c","summary":"s","rationale":"r"},"next":3,"length":4,"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#;
 const CHANGED: &str = r#"{"request_id":"r-1","outcome":"changed","key":"k","revision":1}"#;
 const MISSING: &str = r#"{"request_id":"r-1","outcome":"missing"}"#;
 const REACHED: &str = r#"{"request_id":"h-1","outcome":"reached"}"#;
@@ -2623,6 +2642,9 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
         (CONTENT, "category", "c", 0, 524_288),
         (CONTENT, "summary", "s", 0, 524_288),
         (CONTENT, "rationale", "r", 0, 524_288),
+        (PIECE, "category", "c", 0, 524_288),
+        (PIECE, "summary", "s", 0, 524_288),
+        (PIECE, "rationale", "r", 0, 524_288),
         (CONTENT, "source_kind", "k", 0, 4_096),
         (CONTENT, "lineage", "l", 0, 4_096),
     ] {
@@ -2638,7 +2660,19 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
     let escaped = |count| format!(r#""key":"{}""#, r"\u00e9".repeat(count));
     inside(CHANGED, r#""key":"k""#, &escaped(256));
     outside(CHANGED, r#""key":"k""#, &escaped(257));
-    for base in [FOUND, CONTENT, CHANGED, WRITTEN, MOVED] {
+    // A `next` of no value, which a client that passed over it would take for the last piece's, decodes no line.
+    let (next, length) = (r#""next":3,"#, r#""length":4,"#);
+    reads(PIECE, next, "", Some(""));
+    outside(PIECE, length, "");
+    for none in ["0", "9007199254740992", "null", r#""3""#, "3.5"] {
+        outside(PIECE, next, &format!(r#""next":{none},"#));
+    }
+    for none in ["9007199254740992", "null", r#""4""#] {
+        outside(PIECE, length, &format!(r#""length":{none},"#));
+    }
+    inside(PIECE, next, r#""next":9007199254740991,"#);
+    outside(PIECE, r#""piece":"#, r#""content":"#);
+    for base in [FOUND, CONTENT, PIECE, CHANGED, WRITTEN, MOVED] {
         for revision in ["0", "9007199254740991"] {
             let written = format!(r#""revision":{revision}"#);
             inside(base, r#""revision":1"#, &written);

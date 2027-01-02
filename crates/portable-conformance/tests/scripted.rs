@@ -45,6 +45,7 @@ fn derived_find() -> Needed {
     Needed {
         source: DERIVED_SOURCE.into(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -157,6 +158,7 @@ fn host_records_find() -> Needed {
     Needed {
         source: HOST_RECORDS_SOURCE.into(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -174,6 +176,7 @@ fn cautioned_find() -> Needed {
     Needed {
         source: CAUTIONED_SOURCE.into(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -556,6 +559,7 @@ fn read(provider: &mut ScriptedProvider, handle: &str, key: &str, revision: u64)
         key: key.into(),
         revision,
         deadline_ms: 1000,
+        from: None,
     };
     (provider.read("g", &sent(request))).expect("the call completes")
 }
@@ -801,6 +805,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
         operations,
         candidates: false,
         retention: None,
+        pieces: false,
     };
     let refused = BindBody::Refused {
         refusal: Refusal::UnsupportedVersion,
@@ -1173,6 +1178,7 @@ fn a_request_whose_line_yields_no_request_id_is_refused_with_none() {
         key: "k".into(),
         revision: 0,
         deadline_ms: 1000,
+        from: None,
     };
     let answer = (provider.read("g", &sent(request))).expect("the call completes");
     let refused = ReadBody::Refused {

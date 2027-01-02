@@ -508,6 +508,7 @@ pub fn generate(seed: u64) -> Sequence {
                     source: (if rng.chance(8) { "derived" } else { "memory" }).to_owned(),
                     key,
                     deadline_ms: DEADLINE_MS.1,
+                    from: None,
                     handle_of,
                     extra: Map::new(),
                     name: None,
@@ -894,6 +895,7 @@ impl Side<'_> {
             key,
             revision,
             deadline_ms: read.deadline_ms,
+            from: None,
         };
         let sent = sent(request);
         let answer = match self.provider.read(&read.gateway, &sent) {

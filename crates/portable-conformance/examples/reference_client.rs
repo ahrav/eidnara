@@ -124,6 +124,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         key: first.key,
         revision: first.revision,
         deadline_ms: 5000,
+        from: None,
     };
     for _ in 0..=portable_contract::MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {

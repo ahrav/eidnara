@@ -92,6 +92,7 @@ async fn asked(gateway: &Gateway, handle: &str, deadline_ms: u32) -> (Value, Str
         key: "mem-small".to_owned(),
         revision: 1,
         deadline_ms,
+        from: None,
     };
     let read = serde_json::to_value(gateway.read(&read, Instant::now()).await).unwrap();
     (

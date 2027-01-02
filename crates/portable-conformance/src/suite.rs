@@ -24,7 +24,7 @@ use portable_contract::{
     decode_request,
 };
 use serde::Serialize;
-use serde_json::Map;
+use serde_json::{Map, json};
 
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
@@ -887,6 +887,13 @@ impl Run<'_> {
                 if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
                     return Err("a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
                 }
+                let may_list =
+                    |c: &Capability| bound == CONTRACT_VERSION_2 && c.source == MEMORY_SOURCE;
+                if !capabilities.iter().all(|c| !c.pieces || may_list(c)) {
+                    return Err(
+                        "a binding lists `pieces` under version 2 and for `memory` alone".into(),
+                    );
+                }
                 let offered = listed(&capabilities);
                 for Capability {
                     source, retention, ..
@@ -907,7 +914,12 @@ impl Run<'_> {
                 }
                 let is_listed = |operation: Operation| {
                     let source = MEMORY_SOURCE.into();
-                    offered.contains(&Needed { source, operation })
+                    let pieces = false;
+                    offered.contains(&Needed {
+                        source,
+                        operation,
+                        pieces,
+                    })
                 };
                 let further: HashSet<Operation> = (offered.iter())
                     .filter(|needed| needed.source == MEMORY_SOURCE)
@@ -934,6 +946,7 @@ impl Run<'_> {
                     let find = Needed {
                         source: capability.source.clone(),
                         operation: Operation::Find,
+                        pieces: false,
                     };
                     if !offered.contains(&find) {
                         return Err(
@@ -1385,14 +1398,18 @@ fn names_its_pair(request: &WriteRequest, outcome: &WriteOutcome) -> Result<(), 
         .ok_or_else(|| "the `write`'s answer names a pair that its form rules out".into())
 }
 
-/// Each source and operation a Bind answer's capabilities list.
+/// Each source and operation a Bind answer's capabilities list, and its Read once more where they list `pieces` there.
 fn listed(capabilities: &[Capability]) -> HashSet<Needed> {
     capabilities
         .iter()
         .flat_map(|capability| {
-            capability.operations.iter().map(|&operation| Needed {
+            let reads = capability.operations.contains(&Operation::Read);
+            let pieces = (reads && capability.pieces).then_some((Operation::Read, true));
+            let operations = capability.operations.iter().map(|&it| (it, false));
+            operations.chain(pieces).map(|(operation, pieces)| Needed {
                 source: capability.source.clone(),
                 operation,
+                pieces,
             })
         })
         .collect()
@@ -1929,6 +1946,7 @@ impl Run<'_> {
                 key: result.key.clone(),
                 revision: result.revision,
                 deadline_ms: find.deadline_ms,
+                from: None,
             };
             let extra = Map::new();
             let sent = Sent { request, extra };
@@ -2136,15 +2154,20 @@ impl Run<'_> {
             key,
             revision,
             deadline_ms: read.deadline_ms,
+            from: read.from,
         };
         let sent = Sent {
             request,
             extra: read.extra.clone(),
         };
-        let answer = self.provider.read(&read.gateway, &sent).map_err(failed)?;
+        let mut answer = self.provider.read(&read.gateway, &sent).map_err(failed)?;
         let (id, malformed) = judged(&sent.line());
+        let binding = state.grants.get(&read.gateway);
+        let reads_pieces = binding.is_some_and(|it| it.version == Some(CONTRACT_VERSION_2));
+        let malformed = malformed || (read.from.is_some() && !reads_pieces);
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
+        answer.body = self.read_on(state, &read.gateway, sent.clone(), answer.body)?;
         match &answer.body {
             ReadBody::Refused { .. } if !malformed => {
                 return Err("a well-formed Read is refused".into());
@@ -2186,6 +2209,62 @@ impl Run<'_> {
             state.reads.insert(name.clone(), answer.body);
         }
         Ok(())
+    }
+}
+
+impl Run<'_> {
+    /// The answer to a Read with a `from`, read on from its piece to the last: the `content` that the pieces make, text by
+    /// text, behind what of the memory's own text lies ahead of the first. Each piece is held to the places that it
+    /// names. Any other answer stays as it is.
+    fn read_on(
+        &mut self,
+        state: &CaseState,
+        gateway: &str,
+        mut sent: Sent<ReadRequest>,
+        mut body: ReadBody,
+    ) -> Result<ReadBody, String> {
+        const TEXTS: [&str; 3] = ["category", "summary", "rationale"];
+        let own = (state.memories.values()).find(|memory| memory.key == sent.request.key);
+        let own = json!(own.map(|memory| &memory.memory.content));
+        let mut ahead = sent.request.from.unwrap_or_default() as usize;
+        let mut joined = TEXTS.map(|name| {
+            let text = own[name].as_str().unwrap_or_default();
+            let bytes = ahead.min(text.len());
+            ahead -= bytes;
+            text.get(..bytes).unwrap_or_default().to_owned()
+        });
+        loop {
+            let mut given = json!(body);
+            let (from, is_piece) = (sent.request.from, given["outcome"] == "piece");
+            if (is_piece && from.is_none()) || (given["outcome"] == "content" && from.is_some()) {
+                return Err("a piece answers a Read with a `from`, and content every other".into());
+            }
+            let Some(from) = from.filter(|_| is_piece) else {
+                return Ok(body);
+            };
+            let mut bytes = 0;
+            for (text, name) in joined.iter_mut().zip(TEXTS) {
+                let more = given["piece"][name].as_str().unwrap_or_default();
+                bytes += more.len() as u64;
+                *text += more;
+            }
+            let Some(next) = given["next"].as_u64() else {
+                if given["length"] != joined.concat().len() {
+                    return Err("the pieces are not as long as their answers say".into());
+                }
+                given["outcome"] = json!("content");
+                given["content"] = TEXTS.into_iter().zip(joined).collect();
+                return serde_json::from_value(given).map_err(|error| error.to_string());
+            };
+            if bytes == 0 || from + bytes != next {
+                return Err("a piece's `next` is not the place behind it".into());
+            }
+            sent.request.request_id = self.request_id();
+            sent.request.from = Some(next);
+            let answer = self.provider.read(gateway, &sent).map_err(failed)?;
+            echoed(Some(&sent.request.request_id), answer.request_id.as_deref())?;
+            body = answer.body;
+        }
     }
 }
 

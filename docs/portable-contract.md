@@ -3,7 +3,7 @@
 This document states version 1 of the portable contract: Bind, Find and Read over the memory this repository's daemon
 keeps, and Find over the records that a host sends with it. Beside version 1, it states version 2, which adds `reach`,
 by which a host gives one binding the memory of further workspaces, and `end`, by which a host ends a binding or one
-source of it. Version 2 also says of each memory that a
+source of it. Version 2 also lets a Read ask for a piece of a long record, and says of each memory that a
 Find or a Read answers who can find and read it and, where the store names them, in whose name it was written and the
 one principal it applies to, and keeps a record that is one principal's own from every binding of another principal
 and from every version 1 binding.
@@ -382,6 +382,7 @@ Each capability is an object:
 | `operations` | list of strings | the operation words the build serves for the source | yes |
 | `candidates` | boolean | `true` where a Find of the source takes host-supplied candidates; else left out | no |
 | `retention` | string | the source's retention class: `durable`, `reference` or `transient`; under version 2 alone, and left out by a build that names none | no |
+| `pieces` | boolean | `true` where a Read of the source takes `from`, under version 2 and for `memory` alone; else left out | no |
 
 The build lists every source and operation it serves, whatever the request allowed. The binding serves what both
 the request and the capabilities list, and answers `denied` to the rest, as step 4 of the check order gives. Version 2
@@ -954,11 +955,12 @@ source.
 
 ## Read
 
-Read answers the content of one record by its key, only when the caller's revision is current.
+Read answers the content of one record by its key, only when the caller's revision is current. Under version 2 it can
+ask for a piece of that content, for a reader that cannot take a long record at once.
 
 ### Read's request
 
-All fields are required.
+All fields are required but `from`, which version 2 alone has and a build takes only where it lists `pieces`.
 
 | Field | Type | Bounds |
 | --- | --- | --- |
@@ -968,9 +970,17 @@ All fields are required.
 | `key` | string | 1 to 512 bytes |
 | `revision` | integer | 0 to 2^53-1: the revision the caller holds |
 | `deadline_ms` | integer | 1 to 5,000 |
+| `from` | integer | 0 to 2^53-1: the place at which a piece begins, below |
 
 Read holds no field for a project, a user or a harness. A body that holds one, or any other field the table does
-not list, is refused with `malformed_request`.
+not list, is refused with `malformed_request`. So is a Read with `from`, whatever its handle, at a provider that holds no
+binding of version 2 and held none that an `end` has ended, or whose capability of `memory` lists no `pieces`. A Read
+of a mapped alias takes `from` where one of `memory` does. A client that does not know `pieces` ignores it, as the rule on
+open answers gives, and sends no `from`: each of its Reads is answered as by a build that lists no `pieces`, to the byte.
+
+A place counts the UTF-8 bytes of the record's three texts one behind the other, `category`, `summary` and `rationale`. 0
+is the start, and every other place that a caller sends is the `next` of an earlier answer. A place inside a character
+reads as that character's first byte, and one at the end or past it asks for a piece with three empty texts.
 
 ### Read's answer
 
@@ -985,11 +995,12 @@ is no record of the source, and a head whose key, revision, source kind, lineage
 bound answer `missing` whatever revision the request holds: such a key never answers `changed` and never names a
 revision. A key of the binding's memory that leads past the bound on corrections is resolved to no head, so it answers
 `unavailable` whatever the state of its head, as the section on keys and revisions gives. For any other head the
-provider compares, and answers `content` or `changed`:
+provider compares, and answers `content` or `changed`, and to a Read with `from` `piece` in the place of `content`:
 
 | `outcome` | Further fields | When |
 | --- | --- | --- |
 | `content` | `revision`, `content`, `provenance` | the key is the head's current key and the revisions are equal |
+| `piece` | `revision`, `piece`, `length`, `provenance`, and `next` but in the last piece | the same, for a Read that holds `from` |
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, belongs to another source of the binding than the one the Read names, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, no Bind came first, or, under version 2, the source is an alias that no `reach` has mapped, or one that an `end` has ended |
@@ -997,13 +1008,16 @@ provider compares, and answers `content` or `changed`:
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
-The further fields, each required with its outcome:
+The further fields, each required with its outcome but for `next`:
 
 | Field | Type | Bounds and meaning |
 | --- | --- | --- |
 | `revision` | integer | 0 to 2^53-1; with `content`, the revision asked for, and with `changed`, the current one |
 | `key` | string | 1 to 512 bytes: the record's current key |
 | `content` | object | the memory's three text fields, below |
+| `piece` | object | the same three fields, each with what of it lies in the piece, and empty where nothing does |
+| `next` | integer | 1 to 2^53-1: the place at which the next piece begins; left out in the last piece |
+| `length` | integer | 0 to 2^53-1: the bytes of the record's three texts together |
 | `provenance` | object | where the memory comes from, below |
 
 `content` holds three strings, each required and at most 512 KiB (524,288 bytes): `category`, `summary` and
@@ -1017,6 +1031,12 @@ The further fields, each required with its outcome:
 | `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals. Under version 2 also `principal`: the record is found and read under the binding's principal alone | yes |
 | `author` | string | 1 to 256 bytes, under version 2 alone: the principal in whose name the revision was written; left out where none was named | no |
 | `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where the store names none | no |
+
+The provider chooses where a piece ends, behind one character at least where one is left and never inside one. Read from
+0 on, each piece from the `next` of the one before it, and joined text by text in that order, the pieces that one build
+answers under one pair are the `content` that it answers under it. A record that was corrected between two pieces answers
+`changed`, as every Read of a pair that is no longer current does, so no piece is of another revision than the one asked
+for.
 
 The scope, the author and the applicability are three stored values. A provider answers each as stored and derives none
 from another: a record's `author` can differ from the binding's principal, and neither `author` nor `applies_to` decides
@@ -1371,8 +1391,9 @@ the item on a correction gives. Where the build protects a record that a `captur
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. For `host_references`, `stale` says the provider cannot vouch for the host's record; reread it through the host's own access for this reader instead of sending Read. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
+| `piece` | Read | Join the pieces, each text by itself, in the order of their places. Where the answer has a `next`, read on with the same key and revision and `from` at `next` before using the record; where it has none, the record is whole: use it as its `content`. |
 | `content` of a rejected approach that has expired | Read | Use the content as history: by the expiry rule under what Find promises its time has run out, and a Find no longer names it. No member of the answer says so: the caller applies the rule to the `category` and the `summary` that it read. |
-| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. Behind a `refer`, the reference that stands was handed in at the `order` sent or above it, also where the answer names the pair sent, and its fields stand: where the host wants what it sent, it hands the record in again at an `order` above every order that it can have sent for the key. |
+| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows, and for pieces from 0. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. Behind a `refer`, the reference that stands was handed in at the `order` sent or above it, also where the answer names the pair sent, and its fields stand: where the host wants what it sent, it hands the record in again at an `order` above every order that it can have sent for the key. |
 | `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. Behind a `refer`, the key stands retired, and its last order is the `order` sent or above it: where the host still wants the reference, it hands the record in again at an `order` above every order that it can have sent for the key. Where the binding reaches no memory, as one made while memory is turned off or one whose workspace is archived, a Read answers `missing` for a record that stands. Where memory was off, a Find names it again on a binding made while memory is on; where the workspace was archived, a Find names it again once a restore ends the archive, on the same binding too. |
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. From this answer on, also behind an `end` of its last alias, each part of `assistant` that is handed in under this binding states its `source` by the rule in [Capture](#capture), which also says which part names an alias or is left out. |
 | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stood under the key once the provider had judged it. |
@@ -1426,9 +1447,10 @@ A client keeps these rules whatever the provider does:
   its reports name the request's sources, each once and in the request's order, each result names one of those
   sources, no two results name one source and key, and no result names a source whose report holds the word `denied`
   or `unavailable`; an outcome that reads as `unavailable` by its fallback alone forbids no result. `content` fits at
-  the revision asked for, and `changed` where it names another key or another revision than the request. Every other
-  answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request: the
-  client discards it, and the pending request runs on.
+  the revision asked for where the Read held no `from`; `piece` fits there where it held one, with a `next` above `from`
+  and below `length` or with none; and `changed` fits where it names another key or another revision than the request.
+  Every other answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request:
+  the client discards it, and the pending request runs on.
 - It reads the gateway's output a line at a time and keeps at most the line bound of one line: it discards an
   answer line over the bound up to its line feed, and a line that is not UTF-8 or that it cannot decode, and
   every pending request runs on.
@@ -1540,12 +1562,13 @@ Requests are closed and answers are open.
   is named. A word is a JSON string: an `outcome` that is not a string reads as an unknown outcome does, an entry of a
   capability's `operations` that is not a string is dropped as an unknown word is, and any other word that is not a
   string, `null` among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a
-  `label` of a found answer's result or of a `content` answer's provenance, the line is undecodable and the client
-  discards it. Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is
-  no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
-  provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
-  store names no principal the record applies to. A result with no `provenance` decodes, and tells the client none of
-  the three.
+  `label` of a found answer's result or of a `content` or `piece` answer's provenance, the line is undecodable and the
+  client discards it. Under version 2 a line is undecodable too, and the client discards it, where a result's
+  `provenance` is no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a
+  `content` or `piece` answer's provenance is present and is no string of 1 to 256 bytes: read as absent, a broken
+  `applies_to` would say that the store names no principal the record applies to. So it is where the `next` of a `piece`
+  is present and is no integer in its bounds: read as absent, it would say that the piece is the last. A result with no
+  `provenance` decodes, and tells the client none of the three.
   A refusal word of Bind's other than `malformed_request` on a Find, Read, `end` or `capture` answer is
   an unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
   every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those
@@ -2188,6 +2211,8 @@ says so.
   is said of a gateway started otherwise. The rules on Bind's values and on the answers to Find and Read hold in the
   tool mode too, with the capabilities listed in its Bind answer. So does every rule on what a `write` answers. The
   README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
+- On a version 2 binding the capability for `memory` lists `pieces`, and a piece of a record takes at most 10,000 bytes
+  of text on the line, escapes counted, or one character.
 - On a version 2 binding, Bind's answer adds `"retention":"durable"` to the capability for `memory` and, where the
   answer lists `host_records`, `"retention":"transient"` to its capability. On a version 1 binding this build omits
   `retention`,

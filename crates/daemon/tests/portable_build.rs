@@ -205,6 +205,7 @@ fn derived_find() -> Needed {
     Needed {
         source: "derived".to_owned(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -212,6 +213,7 @@ fn cautioned_find() -> Needed {
     Needed {
         source: CAUTIONED_SOURCE.to_owned(),
         operation: Operation::Find,
+        pieces: false,
     }
 }
 
@@ -1197,6 +1199,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         key: "a-key".to_owned(),
         revision: 1,
         deadline_ms: 1000,
+        from: None,
     });
     let answer = provider.read("g", &read).expect("a Read");
     assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
@@ -1255,6 +1258,7 @@ fn a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_
         key: "a-key".to_owned(),
         revision: 1,
         deadline_ms: 1000,
+        from: None,
     });
     let entry = ReachSource {
         source: "north".to_owned(),
@@ -1471,6 +1475,7 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
             key: "a-key".to_owned(),
             revision: 1,
             deadline_ms: 1000,
+            from: None,
         });
         let answer = provider.read("g", &read).expect("a Read");
         assert_eq!(answer.request_id, None, "{row}");
@@ -3003,6 +3008,7 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
         key: "a-key".to_owned(),
         revision: 1,
         deadline_ms: 1000,
+        from: None,
     });
     let answer = provider.read("g", &read).expect("the bound child answers");
     assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Missing));
@@ -3288,6 +3294,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         key: "a-key".to_owned(),
         revision: 1,
         deadline_ms: 1000,
+        from: None,
     });
     provider.read("g", &read).expect("the gateway answers");
     let next = provider.read("g", &read);

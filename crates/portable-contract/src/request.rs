@@ -179,6 +179,17 @@ pub struct ReadRequest {
     /// The revision the caller holds for the key.
     pub revision: u64,
     pub deadline_ms: u32,
+    /// Defined by version 2, within a revision's bounds: the place at which a piece of the record begins, in bytes of its
+    /// three texts one behind the other, for a caller that cannot take the whole at once. 0 is the start, and every other
+    /// place is the `next` of an earlier answer. A provider that holds no binding of version 2, or whose capability of
+    /// `memory` lists no [`pieces`](crate::Capability::pieces), refuses a present member with `malformed_request`, before
+    /// it weighs the handle; the decoder knows neither and leaves that check to the provider.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub from: Option<u64>,
 }
 
 /// The trusted host's request that maps aliases of its Bind to workspaces.
@@ -573,6 +584,7 @@ pub struct Malformed {
 ///
 /// - a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
 ///   `candidates: true`, before it weighs the handle;
+/// - a Read's `from`, where it holds no binding of version 2 or lists no `pieces`, before it weighs the handle;
 /// - each [`Request::Reach`], [`Request::End`], [`Request::Write`] and [`Request::Capture`], where it serves version 1
 ///   alone; where it serves version 2 too, one on a version 1 binding is `denied`;
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
@@ -719,6 +731,9 @@ impl Fault {
     /// the contract is well formed and answers `denied`.
     pub const REFER_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("refer"));
 
+    /// The fault of a Read's `from` where the provider holds no binding of version 2.
+    pub const FROM_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("from"));
+
     /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
     pub const MEMORY_REACHED_TWICE: Self = Self::of(Rule::OutOfRange, Some("sources"));
 
@@ -731,7 +746,7 @@ impl Fault {
 }
 
 /// The members of the seven request tables.
-const MEMBERS: [&str; 25] = [
+const MEMBERS: [&str; 26] = [
     "request_id",
     "versions",
     "workspace",
@@ -749,6 +764,7 @@ const MEMBERS: [&str; 25] = [
     "source",
     "key",
     "revision",
+    "from",
     "write_id",
     "put",
     "correct",
@@ -1026,6 +1042,8 @@ impl ReadRequest {
             Some("key")
         } else if self.revision > MAX_REVISION {
             Some("revision")
+        } else if self.from.is_some_and(|from| from > MAX_REVISION) {
+            Some("from")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
         } else {

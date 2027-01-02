@@ -87,6 +87,7 @@ pub(super) fn read_request(handle: &str, key: &str, revision: u64) -> ReadReques
         key: key.to_owned(),
         revision,
         deadline_ms: 5_000,
+        from: None,
     }
 }
 

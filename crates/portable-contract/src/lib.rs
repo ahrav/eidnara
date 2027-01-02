@@ -70,7 +70,8 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`, `end`, `write`, `capture` and the [`Attribution`] of a record, the words `capture`,
+/// The contract version that adds `reach`, `end`, `write`, `capture`, the `from` of a Read, its `piece` and the capability `pieces`, and the
+/// [`Attribution`] of a record, the words `capture`,
 /// `select`, `summarize`, `edit` and `infer` of Bind's `operations`, and to Bind's answer a capability's retention class
 /// and `unsupported`.
 pub const CONTRACT_VERSION_2: u32 = 2;

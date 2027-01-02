@@ -234,12 +234,15 @@ pub struct Case {
     pub steps: Vec<Step>,
 }
 
-/// A source and an operation that a provider's Bind answer lists in its capabilities.
+/// A source and an operation that a provider's Bind answer lists in its capabilities, and for a Read whether it also lists
+/// `pieces` there, without which a Read with a `from` is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Needed {
     pub source: String,
     pub operation: Operation,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pieces: bool,
 }
 
 /// One step of a case, run in the file's order: a setup statement, a store state or a call.
@@ -792,6 +795,10 @@ pub struct ReadCall {
     pub source: String,
     pub key: KeyRef,
     pub deadline_ms: u32,
+    /// Where the Read begins. The suite reads on from there to the last piece, and the pieces, behind what of the memory's
+    /// text lies ahead of the place, are the `content` that the expectation is held to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<u64>,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle_of: Option<String>,
@@ -1250,6 +1257,7 @@ impl Declared {
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
             operation: Operation::Find,
+            pieces: false,
         };
         union(&mut self.needed, &[cautioned]);
         Ok(())
@@ -1589,7 +1597,10 @@ impl Declared {
             } else if memory(false) && memory(true) {
                 return Err("a Read of memory to which the store is lost answers unavailable, and one to which it stands does not".into());
             } else {
-                needed.extend(members().map(|m| m.needs(&m.call.source, operation)));
+                needed.extend(members().map(|m| Needed {
+                    pieces: m.call.from.is_some(),
+                    ..m.needs(&m.call.source, operation)
+                }));
             }
         }
         union(&mut self.needed, &needed);
@@ -2276,6 +2287,7 @@ impl Grant {
         Needed {
             source: if alias { MEMORY_SOURCE } else { source }.to_owned(),
             operation,
+            pieces: false,
         }
     }
 
@@ -2659,6 +2671,7 @@ impl Case {
                 let needed = Needed {
                     source: source.clone(),
                     operation: Operation::Find,
+                    pieces: false,
                 };
                 if self.capability.as_ref() != Some(&needed) || !declared.classed {
                     return Err(format!(
@@ -2768,8 +2781,12 @@ impl Case {
                 }
                 (declared.gateways).insert(find.gateway.clone(), lost && !declared.paused);
                 if find.expect.user_stated.is_some() {
-                    let (source, operation) = (MEMORY_SOURCE.into(), Operation::Read);
-                    union(&mut declared.needed, &[Needed { source, operation }]);
+                    let needed = Needed {
+                        source: MEMORY_SOURCE.into(),
+                        operation: Operation::Read,
+                        pieces: false,
+                    };
+                    union(&mut declared.needed, &[needed]);
                 }
             }
             Step::Read(read) => {
@@ -2918,6 +2935,7 @@ impl ReadCall {
             key,
             revision,
             deadline_ms: self.deadline_ms,
+            from: self.from,
         };
         let extra = self.extra.clone();
         Sent { request, extra }.line()
@@ -3046,6 +3064,7 @@ impl BindCall {
                 let served = Needed {
                     source: MEMORY_SOURCE.into(),
                     operation: entry.operation,
+                    pieces: false,
                 };
                 union(&mut declared.needed, &[served]);
             }
@@ -3610,13 +3629,18 @@ impl CaptureCall {
             ));
         }
         if let Some(names) = names {
-            let source = MEMORY_SOURCE.into();
-            union(&mut declared.needed, &[Needed { source, operation }]);
+            let needed = Needed {
+                source: MEMORY_SOURCE.into(),
+                operation,
+                pieces: false,
+            };
+            union(&mut declared.needed, &[needed]);
             if self.expect == CaptureExpect::Refused(Refusal::UnsupportedUse) {
                 let refused = (self.form.named_sources()).filter(|source| *source != MEMORY_SOURCE);
                 let served = refused.map(|source| Needed {
                     source: source.to_owned(),
                     operation: Operation::Find,
+                    pieces: false,
                 });
                 union(&mut declared.needed, &served.collect::<Vec<_>>());
             }
@@ -4124,7 +4148,15 @@ impl ReadExpect {
         }
         declared.known_bound(read.handle_of.as_ref())?;
         let line = read.placeholder();
-        meetable(&line, self.refused, self.outcome.is_some(), false)?;
+        let binding = declared.bound.get(&read.gateway);
+        let reads_pieces = binding.is_some_and(|it| it.version == Some(CONTRACT_VERSION_2));
+        let unserved = read.from.is_some() && !reads_pieces;
+        meetable(&line, self.refused, self.outcome.is_some(), unserved)?;
+        if unserved && self.outcome.is_some() {
+            return Err(
+                "a Read with a `from` is refused on a gateway with no binding of version 2".into(),
+            );
+        }
         let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
         let allowed = grant.is_some_and(|grant| grant.allows(&read.source, Operation::Read));
         if !allowed && self.outcome.is_some_and(|word| word != ReadWord::Denied) {
@@ -4538,6 +4570,7 @@ pub(crate) fn source_name(source: &str) -> bool {
         key: "k".into(),
         revision: 0,
         deadline_ms: 1,
+        from: None,
     };
     let line = Sent {
         request,

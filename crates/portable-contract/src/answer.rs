@@ -1,6 +1,8 @@
 //! Answers are open: decoding ignores unknown fields and capabilities, and each unknown word decodes to the
 //! fallback the contract states for it.
 
+use std::num::NonZeroU64;
+
 use serde::de::value::StrDeserializer;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -38,8 +40,8 @@ use crate::{
 /// string, beside which one does. A transport of its own weighs the decoded string of `outcome` on the line.
 /// A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
-/// from the capabilities alone, and the answer still decodes. `retention` is a
-/// defined member under version 2 alone, and an unknown one in an answer of another version. An entry of a bound
+/// from the capabilities alone, and the answer still decodes. `retention` and `pieces` are
+/// defined members under version 2 alone, and unknown ones in an answer of another version. An entry of a bound
 /// answer's `unsupported` that is no object, that names no operation this crate knows, `infer` among the words it does
 /// not, or that holds no string as its `reason` is dropped in the same way. That member is read under version 2 alone,
 /// and one that is no list reads as absent. The decoder compares an entry with neither the Bind nor `capabilities`: a
@@ -314,10 +316,10 @@ impl Sealed for BindAnswer {
 }
 
 /// Reads one entry of `capabilities`; `None` within stands for an entry that is no capability, which is left out.
-/// `retention` is a member of it where the answer is `classed`.
+/// `retention` and `pieces` are members of it where the answer is `classed`.
 fn capability<'a>(line: &mut Reader<'a>, classed: bool) -> Option<Option<Capability>> {
     let (mut source, mut operations, mut candidates) = (None, None, Some(false));
-    let mut retention = None;
+    let (mut retention, mut pieces) = (None, Some(false));
     let mut read = |line: &mut Reader<'a>, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
@@ -325,18 +327,19 @@ fn capability<'a>(line: &mut Reader<'a>, classed: bool) -> Option<Option<Capabil
             1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
             2 => candidates = line.raw()?.parse().ok(),
             3 => retention = Some(line.string()?),
+            4 => pieces = line.raw()?.parse().ok(),
             _ => return None,
         }
         Some(())
     };
     if classed {
-        let members = ["source", "operations", "candidates", "retention"];
+        let members = ["source", "operations", "candidates", "retention", "pieces"];
         line.object(&members, &mut read)?;
     } else {
         line.object(&["source", "operations", "candidates"], &mut read)?;
     }
-    let (Some(source), Some(operations), Some(candidates), Some(retention)) =
-        (source, operations, candidates, optional(retention))
+    let (Some(source), Some(operations), Some(candidates), Some(retention), Some(pieces)) =
+        (source, operations, candidates, optional(retention), pieces)
     else {
         return Some(None);
     };
@@ -345,6 +348,7 @@ fn capability<'a>(line: &mut Reader<'a>, classed: bool) -> Option<Option<Capabil
         operations,
         candidates,
         retention,
+        pieces,
     }))
 }
 
@@ -488,7 +492,9 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        let (mut content, mut provenance) = ([None; 3], [None; 6]);
+        // Of `texts` the first three are of `content`, the others of `piece`.
+        let (mut texts, mut provenance) = ([[None; 3]; 2], [None; 6]);
+        let (mut next, mut length) = (None, None);
         let members = [
             "request_id",
             "outcome",
@@ -496,6 +502,9 @@ impl Sealed for ReadAnswer {
             "key",
             "content",
             "provenance",
+            "piece",
+            "next",
+            "length",
             "refusal",
         ];
         line.object(&members, |line, member| {
@@ -504,9 +513,10 @@ impl Sealed for ReadAnswer {
                 1 => outcome = Some(line.string()?),
                 2 => revision = self::revision(line)?,
                 3 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
-                4 => {
+                4 | 6 => {
                     let names = ["category", "summary", "rationale"];
-                    content = strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
+                    texts[usize::from(member == 6)] =
+                        strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
                 }
                 5 => {
                     let names = [
@@ -527,6 +537,8 @@ impl Sealed for ReadAnswer {
                     ];
                     provenance = strings(line, names, bounds)?;
                 }
+                7 => next = Some(self::revision(line)?.and_then(NonZeroU64::new)),
+                8 => length = self::revision(line)?,
                 _ => return None,
             }
             Some(())
@@ -537,12 +549,12 @@ impl Sealed for ReadAnswer {
         // under the outcome that carries it.
         let mut spelled = [0; WORD_BYTES.1];
         let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
-            Some("content") => {
+            Some(word @ ("content" | "piece")) => {
                 let [
                     Some(Some(category)),
                     Some(Some(summary)),
                     Some(Some(rationale)),
-                ] = content
+                ] = texts[usize::from(word == "piece")]
                 else {
                     return None;
                 };
@@ -557,7 +569,7 @@ impl Sealed for ReadAnswer {
                 };
                 let (revision, label) = (revision?, optional(label)?);
                 let attribution = attribution(stored)?;
-                ReadOutcome::Content {
+                let whole = ReadOutcome::Content {
                     revision,
                     content: MemoryContent {
                         category: category.into_string(),
@@ -572,6 +584,12 @@ impl Sealed for ReadAnswer {
                         author: attribution.author,
                         applies_to: attribution.applies_to,
                     },
+                };
+                if word == "piece" {
+                    // A `next` of no value would read as the last piece's.
+                    whole.into_piece(next.map_or(Some(None), |next| next.map(Some))?, length?)
+                } else {
+                    whole
                 }
             }
             Some("changed") => ReadOutcome::Changed {
@@ -887,6 +905,10 @@ pub struct Capability {
         deserialize_with = "word"
     )]
     pub retention: Option<Retention>,
+    /// Whether a Read of this source takes `from`. [`decode_answer`] reads the member under version 2 alone, as
+    /// `retention`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pieces: bool,
 }
 
 impl Capability {
@@ -1115,6 +1137,20 @@ pub enum ReadOutcome {
         content: MemoryContent,
         provenance: Provenance,
     },
+    /// Defined by version 2: what a Read that holds `from` is answered where one without it is answered
+    /// [`Content`](Self::Content). The pieces of a pair, each from the `next` of the one before it and the first from 0,
+    /// are its content, text by text.
+    Piece {
+        revision: u64,
+        /// What of each text lies in the piece, and an empty text where nothing does.
+        piece: MemoryContent,
+        /// The place at which the next piece begins, which is never the start; `None` in the last.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<NonZeroU64>,
+        /// The bytes of the record's three texts together.
+        length: u64,
+        provenance: Provenance,
+    },
     /// The memory is current under this key and revision; the key may differ from the one asked for.
     Changed {
         key: String,
@@ -1125,6 +1161,69 @@ pub enum ReadOutcome {
     /// Decoded also from an outcome word this crate does not know.
     #[serde(other)]
     Unavailable,
+}
+
+impl ReadOutcome {
+    /// This outcome of a Read as the answer to one that holds `from`: in the place of `content` the piece that begins
+    /// there, which takes at most `most` bytes of text on a line, escapes counted, and one character at least where one is
+    /// left. A `from` inside a character begins at that character, and one at the end or past it gives three empty texts.
+    /// Every other outcome, and each without a `from`, stays as it is.
+    #[must_use]
+    pub fn from_place(mut self, from: Option<u64>, most: usize) -> Self {
+        let (Some(from), Self::Content { content, .. }) = (from, &mut self) else {
+            return self;
+        };
+        let texts = [
+            &mut content.category,
+            &mut content.summary,
+            &mut content.rationale,
+        ];
+        let whole = texts.each_ref().map(|text| text.as_str()).concat();
+        let from = whole.floor_char_boundary(usize::try_from(from).unwrap_or(usize::MAX));
+        let mut taken = 0;
+        let mut is_past = |(at, character): &(usize, char)| {
+            taken += line_bytes(*character);
+            *at > 0 && taken > most
+        };
+        let next = whole[from..].char_indices().find(&mut is_past);
+        let to = next.map_or(whole.len(), |(at, _)| from + at);
+        let mut place = 0;
+        for text in texts {
+            let edge = |of: usize| of.saturating_sub(place).min(text.len());
+            let piece = text[edge(from)..edge(to)].to_owned();
+            place += text.len();
+            *text = piece;
+        }
+        let next = next.and_then(|_| NonZeroU64::new(to as u64));
+        self.into_piece(next, whole.len() as u64)
+    }
+
+    /// A `content` whose texts are a piece's as that `piece`.
+    fn into_piece(self, next: Option<NonZeroU64>, length: u64) -> Self {
+        match self {
+            Self::Content {
+                revision,
+                content: piece,
+                provenance,
+            } => Self::Piece {
+                revision,
+                piece,
+                next,
+                length,
+                provenance,
+            },
+            outcome => outcome,
+        }
+    }
+}
+
+/// The bytes that `character` takes in a string on a line, as the encoder writes it.
+fn line_bytes(character: char) -> usize {
+    match character {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        '\0'..='\u{1f}' => 6,
+        _ => character.len_utf8(),
+    }
 }
 
 /// The answer to a `reach`. A line's own bytes decode to it through [`decode_answer`] alone.
@@ -1639,6 +1738,24 @@ mod tests {
                     applies_to: Some(text()),
                 },
             },
+            ReadOutcome::Piece {
+                revision: 1,
+                piece: MemoryContent {
+                    category: String::new(),
+                    summary: text(),
+                    rationale: text(),
+                },
+                next: NonZeroU64::new(2),
+                length: 3,
+                provenance: Provenance {
+                    source_kind: text(),
+                    lineage: text(),
+                    label: None,
+                    scope: Scope::Workspace,
+                    author: None,
+                    applies_to: None,
+                },
+            },
             ReadOutcome::Changed {
                 key: text(),
                 revision: 2,
@@ -1650,6 +1767,7 @@ mod tests {
         for outcome in outcomes {
             match outcome {
                 ReadOutcome::Content { .. }
+                | ReadOutcome::Piece { .. }
                 | ReadOutcome::Changed { .. }
                 | ReadOutcome::Missing
                 | ReadOutcome::Denied

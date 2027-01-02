@@ -1704,6 +1704,8 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let mut with_nul = bind("m", word);
     with_nul["bind"]["versions"] = json!([2]);
     with_nul["bind"]["principal"] = json!(format!("{word}\0"));
+    let mut from = read("m", word, word, 1);
+    from["read"]["from"] = json!(0);
     let twice = format!(r#"{{"read":{{"request_id":"m","handle":"{word}","handle":"{word}"}}}}"#);
     #[rustfmt::skip]
     let rows = [
@@ -1726,8 +1728,9 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
         (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
         (with_nul.to_string().into_bytes(), "out_of_range", Some("principal")),
+        (from.to_string().into_bytes(), "not_served", Some("from")),
     ];
-    assert_eq!(rows.len(), 19);
+    assert_eq!(rows.len(), 20);
     // The list, the bare word and the line that is not UTF-8 yield no request id.
     let unnamed = [11, 15, 16];
     let mut input = Vec::new();

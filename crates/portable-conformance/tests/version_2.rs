@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 100);
+    assert_eq!(own, 101);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -79,6 +79,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         let capability = Needed {
             source: "memory".into(),
             operation,
+            pieces: false,
         };
         let name = text_of(file)["name"].as_str().expect("a name").to_owned();
         (
@@ -124,6 +125,21 @@ fn a_build_that_lists_a_word_under_one_version_alone_fails_a_run_that_binds_both
     }
 }
 
+/// A build of version 2 from before the pieces, which lists none, is not held to them, by what the file names and by the
+/// `from` of its Reads alike. A suite that asks for a Read alone fails it.
+#[test]
+fn a_build_that_lists_no_pieces_leaves_their_case_unserved() {
+    let mut case: Case = serde_json::from_value(text_of("read-in-pieces")).expect("it decodes");
+    let needed = case.capability.clone().expect("the file names it");
+    for named in [Some(needed.clone()), None] {
+        case.capability = named;
+        let mut provider = Faulty::new(Some(Fault::CutsAPiece("unlisted")));
+        let report = run(&mut provider, std::slice::from_ref(&case), "t");
+        let capability = Lacked::Capability(needed.clone());
+        assert_eq!(report.cases[0].result, CaseResult::NotServed { capability });
+    }
+}
+
 /// The build lists `capture` and `select` and no `summarize`, which the Bind lists beside `capture`, so the case is unserved.
 /// The answer is still held to naming `capture`, and to naming nothing else.
 #[test]
@@ -141,6 +157,7 @@ fn a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved() {
     let capability = Needed {
         source: "memory".into(),
         operation: Operation::Summarize,
+        pieces: false,
     };
     let unserved = CaseResult::NotServed {
         capability: Lacked::Capability(capability),
@@ -217,6 +234,10 @@ enum Fault {
     FindsARetiredRecord,
     /// A rejected approach is kept as a decision, which never expires.
     KeepsAnExpiredMemory,
+    /// What a Read with a `from` gets wrong: its `from` is passed over, or read as 0, a binding of version 1 serves it, the
+    /// last character of a piece is lost, two texts are given as one, or `length` is that of the piece. And of its
+    /// capability: `pieces` is "unlisted" under version 2, or "listed twice", under version 1 as well.
+    CutsAPiece(&'static str),
     /// A Read behind a correction answers the head's content, whatever revision it sent.
     ReadsTheHeadAtAnyRevision,
     /// A Find reports a source that the binding does not allow `complete`.
@@ -1330,7 +1351,19 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::PutsItsTextBackAtAResend, bare, 22),
         (Fault::StoresAgainAtAResend, bare, 23),
     ]);
-    let writes = writes
+    let pieces = [
+        (Fault::CutsAPiece("passes over"), 5),
+        (Fault::CutsAPiece("from 0"), 5),
+        (Fault::CutsAPiece("loses"), 5),
+        (Fault::CutsAPiece("joins"), 5),
+        (Fault::CutsAPiece("length"), 5),
+        (Fault::CutsAPiece("version 1"), 10),
+        (Fault::CutsAPiece("listed twice"), 3),
+        (Fault::ReadsTheHeadAtAnyRevision, 13),
+    ];
+    let pieces = pieces.map(|(fault, step)| (fault, "read-in-pieces", step));
+    let writes = (pieces.into_iter())
+        .chain(writes)
         .chain(effects)
         .chain(missing)
         .chain(resends)
@@ -1523,6 +1556,7 @@ fn what_a_binding_lacks_turns_on_its_words_and_the_list_and_on_nothing_its_works
     let capability = Needed {
         source: "memory".into(),
         operation: Operation::Capture,
+        pieces: false,
     };
     let unserved = CaseResult::NotServed {
         capability: Lacked::Capability(capability),
@@ -1823,6 +1857,7 @@ fn a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not
     let needed = Needed {
         source: "memory".into(),
         operation: Operation::Write,
+        pieces: false,
     };
     let mut provider = ScriptedProvider::both_versions();
     let unserved = run(&mut provider, &[case(json!([2]))], "t");
@@ -1965,6 +2000,7 @@ fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_n
     let capability = Needed {
         source: "memory".into(),
         operation: Operation::Capture,
+        pieces: false,
     };
     let result = |provider: &mut dyn Provider, versions| {
         let case = case_of_a_capture(versions, "accepted");
@@ -3076,7 +3112,11 @@ fn the_versions_that_refusals_list_agree_with_every_answer_of_the_case() {
     assert!(report.passed && report.not_served.len() == 1, "{report:?}");
     let (source, operation) = ("memory".into(), Operation::Read);
     let expected = CaseResult::NotServed {
-        capability: Lacked::Capability(Needed { source, operation }),
+        capability: Lacked::Capability(Needed {
+            source,
+            operation,
+            pieces: false,
+        }),
     };
     assert_eq!(one_result(&mut provider, "capture-by-user"), expected);
 }
@@ -3312,6 +3352,7 @@ impl Faulty {
             key: sent.key.clone(),
             revision: sent.revision,
             deadline_ms: 1000,
+            from: None,
         };
         let extra = Map::new();
         match self.inner.read(gateway, &Sent { request, extra })?.body {
@@ -3808,6 +3849,8 @@ impl Provider for Faulty {
                 {
                     *unsupported = lacks(&[Operation::Capture]);
                 }
+                Some(Fault::CutsAPiece("unlisted")) => capabilities[0].pieces = false,
+                Some(Fault::CutsAPiece("listed twice")) => capabilities[0].pieces = true,
                 Some(Fault::ListsOnVersion2Alone(operation)) => {
                     let memory = &mut capabilities[0].operations;
                     memory.retain(|listed| *listed != operation);
@@ -3863,7 +3906,9 @@ impl Provider for Faulty {
             let as_version_1 = altered.request.versions != sent.request.versions;
             let later = std::mem::replace(&mut self.has_bound, true);
             if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
-                capabilities.iter_mut().for_each(|of| of.retention = None);
+                capabilities
+                    .iter_mut()
+                    .for_each(|of| (of.retention, of.pieces) = (None, false));
                 capabilities
                     .retain(|of| *version == 2 && !as_version_1 || of.source != "host_references");
             }
@@ -4691,10 +4736,28 @@ impl Provider for Faulty {
         if self.drops(Fault::PassesOverMembersOfARead, &sent.extra) {
             sent.extra.clear();
         }
+        let fault = self.fault.filter(|_| sent.request.from.is_some());
+        let cuts = |wrong| fault == Some(Fault::CutsAPiece(wrong));
+        let passes_over = cuts("passes over") || cuts("version 1") && gateway == "h";
+        if passes_over || cuts("from 0") {
+            sent.request.from = (!passes_over).then_some(0);
+        }
+        let (loses, joins, shortens) = (cuts("loses"), cuts("joins"), cuts("length"));
         let mut answer = self.inner.read(&gateway, &sent)?;
         let ReadBody::Answered(outcome) = &mut answer.body else {
             return Ok(answer);
         };
+        if let ReadOutcome::Piece { piece, length, .. } = outcome {
+            if loses {
+                piece.summary.pop();
+            }
+            if joins {
+                piece.summary += &std::mem::take(&mut piece.rationale);
+            }
+            if shortens {
+                *length = piece.summary.len() as u64;
+            }
+        }
         if holds && matches!(outcome, ReadOutcome::Content { .. }) {
             self.read_ahead.insert(pair, answer.clone());
             return Ok(answer);

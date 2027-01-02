@@ -38,6 +38,7 @@ fn read_request(request_id: &str, handle: &str, key: &str, revision: u64) -> Rea
         key: key.to_owned(),
         revision,
         deadline_ms: 5000,
+        from: None,
     }
 }
 

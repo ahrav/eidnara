@@ -327,6 +327,7 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
         key: ranked.key,
         revision: ranked.revision,
         deadline_ms: DEADLINE_MS.1,
+        from: None,
     };
     for follow in 0..=MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {

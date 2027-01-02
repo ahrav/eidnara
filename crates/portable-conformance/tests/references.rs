@@ -376,6 +376,7 @@ impl Provider for Faulty {
                     operations: vec![Operation::Find, Operation::Write],
                     candidates: false,
                     retention: None,
+                    pieces: false,
                 });
             }
             if let Fault::Lists(source, operations, candidates, retention) = self.fault {
@@ -385,6 +386,7 @@ impl Provider for Faulty {
                     operations: operations.to_vec(),
                     candidates,
                     retention,
+                    pieces: false,
                 });
             }
         }

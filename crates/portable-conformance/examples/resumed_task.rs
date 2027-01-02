@@ -492,6 +492,7 @@ impl Gateway {
             key: key.to_owned(),
             revision,
             deadline_ms: DEADLINE_MS.1,
+            from: None,
         };
         for follow in 0..=MAX_CHANGED_FOLLOWS {
             if follow > 0 {

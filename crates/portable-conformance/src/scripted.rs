@@ -69,6 +69,9 @@ pub const DERIVED_SOURCE: &str = "derived";
 /// The rows of a source's memory one Find reads, unless the case sets its own bound.
 const DEFAULT_SCAN_BOUND: usize = 131_072;
 
+/// The most bytes of text that a piece takes on a line: few, so that a short record has several pieces.
+const PIECE_BYTES: usize = 16;
+
 /// The root under which the case's directories stand. The provider makes no file: a directory exists where a
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
@@ -197,6 +200,7 @@ impl ScriptedProvider {
             operations: vec![Operation::Find],
             candidates: false,
             retention: None,
+            pieces: false,
         };
         Self::listing(vec![
             memory_capability(),
@@ -263,6 +267,7 @@ impl ScriptedProvider {
             operations: vec![Operation::Find, Operation::Write],
             candidates: false,
             retention: Some(Retention::Reference),
+            pieces: false,
         });
         listed
     }
@@ -722,6 +727,7 @@ fn memory_capability() -> Capability {
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
         retention: Some(Retention::Durable),
+        pieces: true,
     }
 }
 
@@ -1104,9 +1110,10 @@ impl Provider for ScriptedProvider {
             lost: false,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
-        // A binding of version 1 names no retention class.
+        // A binding of version 1 names no retention class and no pieces.
         let named = |of: &Capability| Capability {
             retention: of.retention.filter(|_| version == CONTRACT_VERSION_2),
+            pieces: of.pieces && version == CONTRACT_VERSION_2,
             ..of.clone()
         };
         let body = BindBody::Bound {
@@ -1452,6 +1459,14 @@ impl Provider for ScriptedProvider {
             return Ok(ReadAnswer { request_id, body });
         }
         let request = &sent.request;
+        let bound = self.store.gateways.get(gateway).and_then(Option::as_ref);
+        if request.from.is_some() && bound.is_none_or(|it| it.version != CONTRACT_VERSION_2) {
+            let body = ReadBody::Refused {
+                refusal: Refusal::MalformedRequest,
+            };
+            let request_id = Some(request.request_id.clone());
+            return Ok(ReadAnswer { request_id, body });
+        }
         // `denied` is decided from the binding alone, before any row is looked at.
         let binding = self
             .binding(gateway, &request.handle)
@@ -1477,7 +1492,7 @@ impl Provider for ScriptedProvider {
         }
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),
-            body: ReadBody::Answered(outcome),
+            body: ReadBody::Answered(outcome.from_place(request.from, PIECE_BYTES)),
         })
     }
 
@@ -2306,6 +2321,7 @@ mod tests {
             key: "k".into(),
             revision: 0,
             deadline_ms: 1000,
+            from: None,
         };
         let sent = Sent {
             request,
