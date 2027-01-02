@@ -194,6 +194,12 @@ struct Used {
     content: MemoryContent,
 }
 
+impl Used {
+    fn bytes(&self) -> usize {
+        self.content.summary.len() + self.content.rationale.len()
+    }
+}
+
 /// The result's line: the record that the task used, or the word of the saved pair's Read where none is left, what came
 /// since where any of it was told, and whether some of it was not.
 #[derive(Serialize)]
@@ -226,8 +232,25 @@ struct Came {
     records: Option<Vec<Used>>,
     /// Some of it was not told.
     untold: bool,
-    /// What the records' texts take, with those that were read again.
+    /// What the records' texts take.
     bytes: usize,
+}
+
+impl Came {
+    /// Takes the record of `key` out, where one stands.
+    fn take_out(&mut self, key: &str) {
+        let records = self.records.get_or_insert_default();
+        if let Some(at) = records.iter().position(|record| record.key == key) {
+            self.bytes -= records.remove(at).bytes();
+        }
+    }
+
+    /// Puts the record behind the others, and takes out what an earlier Read gave of it.
+    fn push(&mut self, record: Used) {
+        self.take_out(&record.key);
+        self.bytes += record.bytes();
+        self.records.get_or_insert_default().push(record);
+    }
 }
 
 /// Why the task ends with 1: one of the phrases that the module documentation lists.
@@ -475,15 +498,17 @@ impl Gateway {
         let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
         let read = self.read(&found.source, &found.key, found.revision)?;
         let used = read.used.ok_or("the record that the Find named is gone")?;
-        // The last record of each list that still stands tells the next one. Where the walk ends ahead of the newest, the
-        // pair that it reached is saved: more comes behind it, and none less.
+        // The last record of each list that still stands tells the next one, unless a follow alone told it, which begins
+        // behind a newer revision. Where the walk ends ahead of the newest, the pair that it reached is saved: more comes
+        // behind it, and none less.
         let (mut newest, mut behind) = (None, read.since.unwrap_or_default());
         let mut walked = HashSet::new();
         for _ in 0..MAX_WALKED {
             let Some(last) = behind.pop() else {
                 break;
             };
-            if let Some(next) = self.read(&used.source, &last.key, last.revision)?.since {
+            let read = self.read(&used.source, &last.key, last.revision)?;
+            if let Some(next) = read.since.filter(|_| read.is_whole) {
                 once(&mut walked, &last)?;
                 (newest, behind) = (Some(last), next);
             }
@@ -528,8 +553,7 @@ impl Gateway {
                     came.untold |= !read.is_whole;
                     next = Some(told);
                 }
-                let records = came.records.get_or_insert_default();
-                records.retain(|earlier| earlier.key != pair.key);
+                came.take_out(&pair.key);
                 match (read.used, used) {
                     (None, Some(used)) if used.key == pair.key => return Err(moved.into()),
                     (None, _) => {}
@@ -538,11 +562,7 @@ impl Gateway {
                             return Err(moved.into());
                         }
                     }
-                    (Some(record), _) => {
-                        records.retain(|earlier| earlier.key != record.key);
-                        came.bytes += record.content.summary.len() + record.content.rationale.len();
-                        records.push(record);
-                    }
+                    (Some(record), _) => came.push(record),
                 }
             }
             behind = next.ok_or("no record that came since tells what came behind it")?;

@@ -1053,12 +1053,26 @@ fn what_a_list_leaves_open_is_said_or_ends_the_task() {
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
     assert_eq!(saved["newest"], json!({"key": "c", "revision": 4}));
     // The last record went ahead of its Read: the newest one that stands is saved, of the list ahead or of the same one.
+    // A list that a follow alone told leaves out what came between the two revisions, so the walk goes by none of it.
     let missing = |id| answer(id, json!({"outcome": "missing"}));
     for (name, answers, newest) in [
         ("ahead", [&first[..4], &[missing(5)]].concat(), "b"),
         (
             "same",
             [&first[..3], &[missing(4), content(5, 1, None)]].concat(),
+            "a",
+        ),
+        (
+            "a follow's",
+            [
+                &first[..3],
+                &[
+                    silent(changed(4, "b", 2)),
+                    telling(content(5, 2, None), &[("c", 1)]),
+                    content(6, 1, None),
+                ],
+            ]
+            .concat(),
             "a",
         ),
     ] {
@@ -1120,7 +1134,7 @@ fn what_a_list_leaves_open_is_said_or_ends_the_task() {
 /// A memory that grows behind the saved pair without end, and one whose records pass the line that a host reads. The first
 /// half saves the pair that it reached, and each later start ends with 1 and prints no part of a list. Rejects a walk with
 /// no bound, and a line past the 16 MiB at which a host's reader stops: the bytes of a text are counted ahead of their
-/// escapes, and the line's own length behind them.
+/// escapes, and the line's own length behind them. Rejects a count that keeps a text which a later Read took the place of.
 #[test]
 fn past_its_bounds_the_first_half_saves_what_it_reached_and_the_second_prints_no_part() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -1169,4 +1183,24 @@ fn past_its_bounds_the_first_half_saves_what_it_reached_and_the_second_prints_no
         }
         assert_eq!(start(&state, &answers), (1, vec![], said(lines)), "{mark}");
     }
+    // One record of 1 MiB that is corrected nineteen times is read twenty times, and printed once.
+    let field = "x".repeat(512 * 1024);
+    let long = json!({"category": "FACT", "summary": field, "rationale": field}).to_string();
+    let told = |id, revision, next| telling(content(id, revision, None), &[("m", next)]);
+    let mut answers = vec![bound("a"), told(2, 1, 1)];
+    for revision in 1..=20 {
+        let (id, file) = (revision + 2, at(&format!("again-{revision}")));
+        let line = match revision {
+            20 => content(id, 20, None),
+            _ => told(id, revision as u64, revision as u64 + 1),
+        };
+        let line = line.replace(&text().to_string(), &long);
+        std::fs::write(&file, line + "\n").expect("an answer");
+        answers.push(format!("@{}", file.display()));
+    }
+    let (code, printed, lines) = start(&state, &answers);
+    assert_eq!((code, lines), (0, said(&[CAME])));
+    let since = printed[0]["since"].as_array().expect("a list");
+    let revisions: Vec<&Value> = since.iter().map(|it| &it["revision"]).collect();
+    assert_eq!(revisions, [&json!(20)]);
 }

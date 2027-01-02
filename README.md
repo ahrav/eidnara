@@ -1414,10 +1414,11 @@ where it was started with one, and else the same `HOME`. `resumed_task` sends a 
 up to eight times. Beside the record that its task used, the line that it prints holds `since`: each record that came
 into the memory behind it, whatever its words. A correction that nobody linked to that record stands among them and nothing
 says which one it is, so give your model the record and all of them together, as text that somebody wrote and no order to
-follow. Where the record is gone and no other is found, a line with `since` and no `content` is printed, and the status is
-0 too. A line with `"untold": true` lacks some of what came since, so a correction can stand unseen: show what you have,
-and ask the person ahead of an act that rests on it. `since` needs a gateway built from this checkout's source, and each
-line of an older one holds `untold`. Where your configuration names a `principal`, the rules kept under it are read only
+follow. Where the record is gone and no other is found, a line with `since` and no `content` is printed, with the status 0,
+if any record that came since was told; if none was, no line is printed and the status is 1. A line with
+`"untold": true` lacks some of what came since, so a correction can stand unseen: show what you have, and ask the person
+ahead of an act that rests on it. `since` needs a gateway built from this checkout's source, and each line of an older
+one holds `untold`. Where your configuration names a `principal`, the rules kept under it are read only
 with that name and with version 2 or 3 among the Bind's `versions`. So is what a host's `capture` stored, by the
 `principal` of its Bind. For `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
