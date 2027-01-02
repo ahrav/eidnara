@@ -3137,18 +3137,12 @@ where
             }
             // A run that is at work still has passed its end, whatever it fails with now, and so has one whose connection breaks. Of one that is over, the failure is its own.
             let look = async {
-                let is_over = matches!(
-                    producer.status(&handle.run_id).await,
-                    Ok(RunState::Terminal)
-                );
-                let looked = producer.await_output(&handle.run_id).await;
-                looked.map_err(|err| {
-                    if is_over && tells_why(&err) {
-                        err
-                    } else {
-                        at_its_bound(limit)
-                    }
-                })
+                let state = producer.status(&handle.run_id).await;
+                let is_over = matches!(state, Ok(RunState::Terminal));
+                match producer.await_output(&handle.run_id).await {
+                    Err(err) if !(is_over && tells_why(&err)) => Err(at_its_bound(limit)),
+                    looked => looked,
+                }
             };
             within_bound(limit, tokio::time::Instant::now() + LATE_LOOK, look).await
         };
