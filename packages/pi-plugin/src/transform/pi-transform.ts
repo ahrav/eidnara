@@ -537,12 +537,17 @@ export function createPiTransform(options: PiTransformOptions) {
             // A message that is no JSON is none of the changes that are taken.
             change = null;
         }
-        return pass(change ? { ...inputs, messages: change.messages } : inputs, change);
+        return pass(
+            change ? { ...inputs, messages: change.messages } : inputs,
+            change,
+            inputs.messages,
+        );
     }
 
     async function pass(
         inputs: PiPassInputs,
         change: ChangedContext | null | undefined,
+        asked: readonly Json[],
     ): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
@@ -551,7 +556,11 @@ export function createPiTransform(options: PiTransformOptions) {
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
         const alignment = new PiAlignment(change?.own ?? inputs.messages, branch, inputs.reader);
-        noteRequestRead(inputs.sessionId, inputs.messages, (index) => alignment.idAt(index));
+        // What another extension put in goes out as well. It stands in no place of the session's own, and has no id there.
+        noteRequestRead(inputs.sessionId, asked, (index) => {
+            const place = inputs.messages.indexOf(asked[index] as Json);
+            return place < 0 ? undefined : alignment.idAt(place);
+        });
         if ("declined" in admitted) {
             // Pi sends its own array, and the next pass has to know of it. A turn that is over sends none.
             if (!inputs.routed && !inputs.turn?.aborted)

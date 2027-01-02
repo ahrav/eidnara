@@ -808,6 +808,15 @@ describe("Pi context handler under createAgentSession", () => {
                 parameters: Type.Object({}),
                 execute: async () => ({ content: [{ type: "text", text: "a lantern hums" }] }),
             });
+        // A file that another extension puts into the third request, which the daemon gets no row of.
+        const file = { role: "user", content: '<file name="/made/a">\nten\n</file>', timestamp: 1 };
+        const addsFile = (pi: { on: (event: "context", run: (event: Json) => object) => void }) =>
+            pi.on("context", ({ messages }) => {
+                const rows = messages as Json[];
+                return {
+                    messages: rows.at(-1)?.toolName === "eidnara_note" ? [...rows, file] : rows,
+                };
+            });
         // The same words again are no second memory, and then no commit.
         const memory = { action: "create", category: "CONSTRAINTS" };
         const writes = (content: string) =>
@@ -822,7 +831,7 @@ describe("Pi context handler under createAgentSession", () => {
             harness = await createTestAgentSession({
                 cwd: root,
                 tools: ["vault", "eidnara_memory", "eidnara_note"],
-                extensionFactories: [addsVault as never, eidnaraPiExtension],
+                extensionFactories: [addsVault as never, addsFile as never, eidnaraPiExtension],
             });
             harness.respond([
                 fauxAssistantMessage(fauxToolCall("vault", {}), { stopReason: "toolUse" }),
@@ -833,7 +842,7 @@ describe("Pi context handler under createAgentSession", () => {
             await harness.session.prompt("look");
             // No pass has shown the first of these, and the daemon was back for the second.
             const unshown = { results: sent[1]?.slice(-1), tools: ["vault"], sessions: [] };
-            const own = ["eidnara_memory", "eidnara_note"];
+            const own = ["eidnara_memory", "eidnara_note", "read"];
             const whole = { results: sent[2]?.slice(-2), tools: own, sessions: [] };
             const named = [unshown, unshown, whole, whole];
             expect(written).toEqual(names ? named : named.map(() => "nothing"));

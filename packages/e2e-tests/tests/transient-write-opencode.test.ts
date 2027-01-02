@@ -18,8 +18,8 @@ const LISTED = { retention: { transient_tools: ["read"] } };
 /** Stands in a file of the project, so in the result of `read`, and in what the answer asks the two tools to keep. */
 const MARKER = "zq402-amber-lantern";
 const REFUSED = "Nothing was written, because this request holds the result of a tool";
-/** A client that found no daemon looks again only this long behind the daemon's return, as in the restart test. */
-const PAST_CONNECT_BACKOFF_MS = 1_500;
+/** A client that found no daemon looks again after as long as the daemon was away, and after this long at most. */
+const LONGEST_CONNECT_BACKOFF_MS = 30_000;
 
 describe.skipIf(!prereqs.ok)(
     "a memory and a note of OpenCode's model beside a listed tool's result",
@@ -85,7 +85,8 @@ describe.skipIf(!prereqs.ok)(
                 await h.host.restartHost();
                 await awaitStore(h.host, h.env.workdir);
                 const left = (await gone) ?? 0;
-                await Bun.sleep(performance.now() - left + PAST_CONNECT_BACKOFF_MS);
+                const away = performance.now() - left;
+                    await Bun.sleep(Math.min(away, LONGEST_CONNECT_BACKOFF_MS) + 1_500);
             };
             h.resetMock();
             h.mock.addMatcher((body) => {

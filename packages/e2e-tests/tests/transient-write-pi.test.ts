@@ -26,8 +26,8 @@ const LISTED = { retention: { transient_tools: ["ls"] } };
 /** Stands in the project's directory, so in the result of `ls`, and in what the answer asks the two tools to keep. */
 const MARKER = "zq402-amber-lantern";
 const REFUSED = "Nothing was written, because this request holds the result of a tool";
-/** A client that found no daemon looks again only this long behind the daemon's return, as in the restart test. */
-const PAST_CONNECT_BACKOFF_MS = 1_500;
+/** A client that found no daemon looks again after as long as the daemon was away, and after this long at most. */
+const LONGEST_CONNECT_BACKOFF_MS = 30_000;
 
 type Message = { role?: string; toolCallId?: string };
 
@@ -105,14 +105,15 @@ describe.skipIf(!active)("a memory and a note of Pi's model beside a listed tool
                 // The daemon was shown the typed message, and ends while the model asks for the listing.
                 async () => {
                     await host.crashHost();
-                    left = Date.now();
+                    left = performance.now();
                     return assistantTurn([call("look", "ls", { path: "." })], "toolUse");
                 },
                 // The pass of the request that carries the listing found no daemon. One is back for the writes.
                 async () => {
                     await host.restartHost();
                     await awaitStore(host, project);
-                    await Bun.sleep(Date.now() - left + PAST_CONNECT_BACKOFF_MS);
+                    const away = performance.now() - left;
+                    await Bun.sleep(Math.min(away, LONGEST_CONNECT_BACKOFF_MS) + 1_500);
                     return keep("answer", `The directory holds ${MARKER}.`);
                 },
                 // The pass of this step's request has shown the daemon that the answer stands.

@@ -1666,8 +1666,8 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
-        let answers = parsed.answers.take();
-        if parsed.is_the_models_own() && self.refuses_a_write(channel, answers).await {
+        if parsed.is_the_models_own() && self.refuses_a_write(channel, parsed.answers.take()).await
+        {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
         }
         if parsed.operations.len() > MAX_OPERATIONS {

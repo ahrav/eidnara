@@ -25,7 +25,7 @@ const MAX_ANSWERED = 1024;
 const MAX_STRING_BYTES = 256;
 const MAX_SAVED = 256;
 
-/** The files with saved results so far, as JSON has them, by the tools of each. */
+/** The files with saved results so far, by the tools of each. */
 type Saved = Map<string, readonly string[]>;
 /** By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi. */
 const kept = new Map<string, { answers?: Answers; saved?: Saved }>();
@@ -35,18 +35,18 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const isSendable = (value: unknown): value is string =>
     isText(value) && Buffer.byteLength(value) <= MAX_STRING_BYTES && !/\p{Surrogate}/u.test(value);
 
-/** One result: its tools, the arguments of its call, the session that it reports for, and the files that hold all of it. */
+/**
+ * One result: its tools, the arguments of its call, `undefined` where its message lacks them, the session that it reports
+ * for, and the files that hold all of it.
+ */
 interface Result {
     readonly tools: readonly unknown[];
-    readonly input?: unknown;
+    readonly input: unknown;
     readonly session?: unknown;
     readonly files?: readonly unknown[];
 }
 /** What the model said in one step, or what came between two: `isStep` where the model said something and ended. */
-interface Stretch {
-    readonly isStep: boolean;
-    readonly results: readonly Result[];
-}
+type Stretch = { readonly isStep: boolean; readonly results: readonly Result[] };
 
 /** The tools that the tool of Pi's result `message` called, as the daemon reads them from Pi's record of a script's calls. */
 function calledTools({ nestedCalls }: Record<string, unknown>): unknown[] {
@@ -71,58 +71,58 @@ function savedCopies({ fullOutputPath, details, content }: Record<string, unknow
 
 const callId = (call: { id?: unknown; callId?: unknown }) => [call.id, call.callId].find(isText);
 
-/** The stretch of one `message` of Pi. `inputs` are the arguments of the calls so far, by the id of each. */
-function ofPi(message: Record<string, unknown>, inputs: Map<unknown, unknown[]>): Stretch {
+/** The arguments of the calls so far, by the id of each. */
+type Inputs = Map<unknown, unknown>;
+
+/** The stretch of one `message` of Pi. */
+function ofPi(message: Record<string, unknown>, inputs: Inputs): Stretch {
     const { role, content, stopReason } = message;
     const files = savedCopies(message);
-    let results: Result[] = [];
-    if (role === "toolResult")
-        results = [
-            {
-                tools: [message.toolName, ...calledTools(message)],
-                input: inputs.get(message.toolCallId),
-                files,
-            },
-        ];
-    else if (role === "bashExecution" && message.excludeFromContext !== true)
-        results = [{ tools: ["bash"], files }];
+    const results: Result[] = [];
+    if (role === "toolResult") {
+        const tools = [message.toolName, ...calledTools(message)];
+        results.push({ tools, input: inputs.get(message.toolCallId) ?? null, files });
+    } else if (role === "bashExecution" && message.excludeFromContext !== true)
+        results.push({ tools: ["bash"], input: null, files });
     else if (role === "user") {
         const parts = Array.isArray(content) ? content : [{ type: "text", text: content }];
         const first = parts.find((part) => part?.type === "text")?.text;
-        if (isText(first) && first.startsWith('<file name="/')) results = [{ tools: ["read"] }];
+        if (isText(first) && first.startsWith('<file name="/'))
+            results.push({ tools: ["read"], input: null });
     } else if (role === "assistant" && Array.isArray(content)) {
         const calls = content.filter((part) => part?.type === "toolCall");
         // Two calls of one message under one id cannot be told apart by their results.
-        for (const id of new Set(calls.map(callId)))
-            inputs.set(
-                id,
-                calls.filter((call) => callId(call) === id).map((call) => call.arguments),
-            );
+        for (const call of calls) inputs.set(callId(call), []);
+        for (const call of calls) (inputs.get(callId(call)) as unknown[]).push(call.arguments);
     }
-    return {
-        isStep: role === "assistant" && !/^(error|aborted)$/.test(String(stopReason)),
-        results,
-    };
+    const isStep = role === "assistant" && !/^(error|aborted)$/.test(String(stopReason));
+    return { isStep, results };
 }
 
 /** The result in OpenCode's `part`, by the fields that the daemon's codec reads. */
-function ofPart(part: Record<string, unknown>): Result[] {
+function ofPart(part: Record<string, unknown>, inputs: Inputs): Result[] {
     const { text, synthetic, mime, url } = part;
     const metadata = isRecord(part.metadata) ? part.metadata : {};
+    const isOwn = synthetic !== undefined && synthetic !== false;
     // A file that the user gave with the message is a result of `read`: OpenCode's own line on the read, an editor's
     // attachment (`ATTACHMENT_RECORD` in `memory-capture.ts`), or an address that is the text itself.
     if (
-        (isText(text) && synthetic && text.startsWith("Called the Read tool with the following")) ||
+        (isText(text) && isOwn && text.startsWith("Called the Read tool with the following")) ||
         metadata["eidnara-attachment"] === true ||
         (mime === "text/plain" && isText(url) && url.startsWith("data:"))
     )
-        return [{ tools: ["read"] }];
+        return [{ tools: ["read"], input: null }];
     const state = isRecord(part.state) ? part.state : {};
     const status = [state.status, part.status].find(isText);
-    if (part.type !== "tool" || (status !== "completed" && status !== "error")) return [];
+    if (part.type !== "tool") return [];
+    const id = [part.callID, part.callId, part.id].find(isText);
+    const [own] = [state.input, part.input, part.args].filter((it) => it !== undefined);
+    // A call that still runs here can have its result in a later message, without its arguments.
+    const input = own ?? inputs.get(id);
+    inputs.set(id, input);
+    if (status !== "completed" && status !== "error") return [];
     const tool = [part.tool, part.toolName, part.name].find(isText);
     const { outputPath, sessionId } = isRecord(state.metadata) ? state.metadata : {};
-    const [input] = [state.input, part.input, part.args].filter((it) => it !== undefined);
     const session = tool === "task" ? sessionId : undefined;
     return [{ tools: [tool], input, session, files: [outputPath] }];
 }
@@ -130,7 +130,7 @@ function ofPart(part: Record<string, unknown>): Result[] {
 const SAYS = new Set<unknown>(["text", "reasoning", "tool", "file"]);
 
 /** The stretches of `row`, a message of OpenCode. What the person ran stands in an assistant's message without a step. */
-function ofOpenCode({ info, parts }: Record<string, unknown>): Stretch[] {
+function ofOpenCode({ info, parts }: Record<string, unknown>, inputs: Inputs): Stretch[] {
     const { role, summary, error, time } = isRecord(info) ? info : {};
     const isEnded = !error && isRecord(time) && typeof time.completed === "number";
     const steps: Record<string, unknown>[][] = [[]];
@@ -142,34 +142,29 @@ function ofOpenCode({ info, parts }: Record<string, unknown>): Stretch[] {
         const isOne = role === "assistant" && summary !== true && step[0]?.type === "step-start";
         const hasEnd = isEnded || step.some(({ type }) => type === "step-finish");
         const isStep = isOne && hasEnd && step.some(({ type }) => SAYS.has(type));
-        return { isStep, results: step.flatMap(ofPart) };
+        return { isStep, results: step.flatMap((part) => ofPart(part, inputs)) };
     });
 }
 
-/** Whether `row` is a message of plain data, no larger than a capture can be. */
-function isPlain(row: unknown): row is Record<string, unknown> {
-    try {
-        return isRecord(row) && inspectReferenceableMessages([row]).ok;
-    } catch {
-        return false;
-    }
-}
+const stretchesOf = (row: Record<string, unknown>, inputs: Inputs): Stretch[] =>
+    Array.isArray(row.parts) ? ofOpenCode(row, inputs) : [ofPi(row, inputs)];
 
-const stretchesOf = (row: Record<string, unknown>, inputs: Map<unknown, unknown[]>): Stretch[] =>
-    Array.isArray(row.parts) ? ofOpenCode(row) : [ofPi(row, inputs)];
+/** Whether a text of a call's `input` holds `path`. The names of its fields are no texts of it. */
+const holds = (input: unknown, path: string): boolean =>
+    isText(input)
+        ? input.includes(path)
+        : typeof input === "object" && Object.values(input ?? {}).some((it) => holds(it, path));
 
 /** The tools of `result`, with those of each saved output that its arguments name. Its own files are theirs from now on. */
 function toolsOf({ tools, input, files = [] }: Result, saved: Saved): string[] {
-    const text = saved.size > 0 ? (JSON.stringify(input) ?? "") : "";
-    const read = [...saved].flatMap(([path, from]) => (text.includes(path) ? from : []));
+    const read = [...saved].flatMap(([path, from]) => (holds(input, path) ? from : []));
     // A tool can print any count of Pi's notices. Past the bound each call can name one that is not held.
     if (saved.size > MAX_SAVED) read.push(UNNAMED);
     const all = [
         ...new Set([...tools, ...read].map((tool) => (isSendable(tool) ? tool : UNNAMED))),
     ];
     for (const path of files)
-        if (saved.size <= MAX_SAVED && isText(path) && /^\/./.test(path))
-            saved.set(JSON.stringify(path).slice(1, -1), all);
+        if (saved.size <= MAX_SAVED && isText(path) && /^\/./.test(path)) saved.set(path, all);
     return all;
 }
 
@@ -201,26 +196,27 @@ export function noteRequestRead(
     // The first request in this process reads the whole array for the files. Each later one has the new results at its end.
     const saved: Saved = last.saved ?? new Map();
     const read: [number, Record<string, unknown>][] = [];
+    let lacksInput = false;
     for (let index = rows.length - 1; index >= 0; index -= 1) {
         const row = readOwnDataProperty(rows, index);
-        if (!isPlain(row)) return;
+        // No message of plain data, or one larger than a capture can be.
+        if (!inspectReferenceableMessages([row]).ok || !isRecord(row)) return;
         read.push([index, row]);
-        if (last.saved && stretchesOf(row, new Map()).some(({ isStep }) => isStep)) break;
+        const stretches = stretchesOf(row, new Map());
+        // The arguments of one in OpenCode can stand in any message ahead of it.
+        lacksInput ||= stretches.some((it) => it.results.some(({ input }) => input === undefined));
+        if (last.saved && !lacksInput && stretches.some(({ isStep }) => isStep)) break;
     }
-    const inputs = new Map<unknown, unknown[]>();
-    let waiting: { id: unknown; tools: string[]; session: unknown }[] = [];
+    const inputs: Inputs = new Map();
+    let waiting: { index: number; tools: string[]; session: unknown }[] = [];
     for (const [index, row] of read.reverse())
         for (const { isStep, results } of stretchesOf(row, inputs)) {
             if (isStep) waiting = [];
             for (const result of results)
-                waiting.push({
-                    id: idAt(index),
-                    tools: toolsOf(result, saved),
-                    session: result.session,
-                });
+                waiting.push({ index, tools: toolsOf(result, saved), session: result.session });
         }
     const answers: Answers = {
-        results: [...new Set(waiting.map(({ id }) => id).filter(isSendable))],
+        results: [...new Set(waiting.map(({ index }) => idAt(index)).filter(isSendable))],
         tools: [...new Set(waiting.flatMap(({ tools }) => tools))],
         sessions: [...new Set(waiting.map(({ session }) => session).filter(isSendable))],
     };

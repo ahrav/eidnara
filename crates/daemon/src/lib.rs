@@ -8741,12 +8741,10 @@ impl HandlerCore {
             return false;
         };
         let (store, tools) = (self.store(), binding.config.transient_tools.clone());
-        if tools.is_empty() {
-            return false;
-        }
+        let lists_one = !tools.is_empty();
         let names_one =
             move || store.is_none_or(|store| answers.name_one(&tools, &store, &binding.session));
-        kernel_routes::blocking(names_one).await.unwrap_or(true)
+        lists_one && kernel_routes::blocking(names_one).await.unwrap_or(true)
     }
 
     async fn handle_todo_state_set_value(
@@ -15970,8 +15968,10 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        let said = request.get("answers");
-        let Ok(answers) = said.map_or(Ok(None), transient::read_answers) else {
+        let Ok(answers) = request
+            .get("answers")
+            .map_or(Ok(None), transient::read_answers)
+        else {
             return invalid_params_error("eidnara_note carries malformed answers");
         };
         // Ahead of the look for a waiting step: a first pass behind that can leave one.

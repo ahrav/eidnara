@@ -96,6 +96,16 @@ describe("what a write says of the results that its step answers", () => {
         expect(said([...rows, { role: "compactionSummary" }])?.tools).toEqual(["read", "bash"]);
     });
 
+    test("each request is read as it stands, whatever the one ahead of it held in the same place", () => {
+        const first = [asked, step(), result("read"), step(), asked];
+        said(first);
+        const inserted = [...first.slice(0, 4), result("vault"), asked];
+        expect(said(inserted)).toEqual({ results: ["m4"], tools: ["vault"], sessions: [] });
+        const replaced = [...first.slice(0, 4), result("vault")];
+        expect(said(replaced)).toEqual({ results: ["m4"], tools: ["vault"], sessions: [] });
+        expect(said(first)?.tools).toEqual([]);
+    });
+
     test("in OpenCode the results of a step stand in its own message, and only an ended step answers", () => {
         const first = open(["vault"]);
         expect(said([asked, first])?.tools).toEqual(["vault"]);
@@ -137,6 +147,27 @@ describe("what a write says of the results that its step answers", () => {
         ]);
     });
 
+    test("a call names a file by a text of its arguments, which can stand in the message where it began", () => {
+        const read = (state: object) => ({ type: "tool", callID: "c2", tool: "read", state });
+        const row = (...parts: object[]) => ({
+            ...open([]),
+            parts: [{ type: "step-start" }, ...parts],
+        });
+        const saved = open(["vault"]);
+        Object.assign(saved.parts[1] as object, {
+            state: { status: "completed", metadata: { outputPath: "/made/1" } },
+        });
+        const begun = row(read({ status: "running", input: { filePath: "/made/1" } }));
+        const ended = row(read({ status: "completed" }));
+        for (const shown of [[], [saved], [saved, begun]]) {
+            forgetRequest("ses");
+            if (shown.length > 0) said(shown);
+            expect(said([saved, begun, ended])?.tools).toEqual(["read", "vault"]);
+        }
+        const names = row(read({ status: "completed", input: { "/made/1": true } }));
+        expect(said([saved, names])?.tools).toEqual(["read"]);
+    });
+
     test("a saved file is found in Pi's notice and in no other text, and in time whatever a tool prints", () => {
         const reads = (text: string, path: string) => {
             forgetRequest("ses");
@@ -154,13 +185,11 @@ describe("what a write says of the results that its step answers", () => {
         // No file's whole path: each call would name it.
         for (const none of ["a", "/", ""])
             expect(reads(`[Full output: ${none}]`, "/a")).toEqual(["read"]);
-        // A guard of how the work grows, and not of speed: an expression that looked again from each place took minutes.
-        const begun = performance.now();
+        // An expression that looked again from each place would take minutes here, past the runner's own limit.
         for (const end of ["", "]"])
             expect(reads(`[${"Full output: a (read ".repeat(20_000)}${end}`, file)).toEqual([
                 "read",
             ]);
-        expect(performance.now() - begun).toBeLessThan(4_000);
         // Past 256 files each later call can read one that is not held. One that is named again counts once.
         const lines = (count: number, distinct = count) =>
             Array.from({ length: count }, (_, at) => `[Full output: /made/${at % distinct}]`).join(
@@ -224,7 +253,9 @@ describe("what a write says of the results that its step answers", () => {
             },
             enumerable: true,
         });
-        for (const row of [planted, new Proxy(asked, {}), 7, undefined]) {
+        const revoked = Proxy.revocable(asked, {});
+        revoked.revoke();
+        for (const row of [planted, new Proxy(asked, {}), revoked.proxy, 7, undefined]) {
             expect(said([step(), result("vault")])).toBeDefined();
             expect(said([step(), result("vault"), row])).toBeUndefined();
         }

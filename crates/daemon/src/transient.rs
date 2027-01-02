@@ -896,13 +896,12 @@ pub(crate) fn read_answers<'de, D: Deserializer<'de>>(
     // By itself a struct is read from an array too.
     let member = Value::Object(Deserialize::deserialize(member)?);
     let answers: Answers = serde_json::from_value(member).map_err(D::Error::custom)?;
-    let is_bounded = [&answers.results, &answers.tools, &answers.sessions]
-        .iter()
-        .all(|list| {
-            list.len() <= MAX_ANSWERED && list.iter().all(|text| text.len() <= MAX_ENTRY_BYTES)
-        });
-    let refused = || D::Error::custom("answers is beyond its bounds");
-    is_bounded.then_some(Some(answers)).ok_or_else(refused)
+    for list in [&answers.results, &answers.tools, &answers.sessions] {
+        if list.len() > MAX_ANSWERED || list.iter().any(|text| text.len() > MAX_ENTRY_BYTES) {
+            return Err(D::Error::custom("answers is beyond its bounds"));
+        }
+    }
+    Ok(Some(answers))
 }
 
 impl Answers {

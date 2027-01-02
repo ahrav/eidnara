@@ -5175,9 +5175,24 @@ not see whether one of those messages answers the result, so it takes a write th
 under way is the transient answer. A client tells the agent to make the write in a later turn and without what the result
 said.
 
-A `kernel.commit` can carry the member `answers` beside `operations`, and a facade call of `eidnara_note` beside `name` and `arguments`. It says which results the step answers that makes the write: those in the client's own request behind the last step of the model that ended. It is an object of three arrays of strings, all required. `results` holds the id of each message that holds one. `tools` holds the tool of each, each tool that it called, and the tools of a result whose saved output it brought back; `tool` stands for one that the client cannot tell. `sessions` holds the session of each subagent whose report is among them. An array holds at most 1,024 strings of at most 256 bytes each; a member beyond these bounds or of another shape makes the body malformed: the answer is `invalid_params`, where Section 7.12 does not answer first. A client that cannot read its request leaves the member out.
+A `kernel.commit` can carry the member `answers` beside `operations`, and a facade call of `eidnara_note` beside `name`
+and `arguments`. It says which results the step answers that makes the write: those in the client's own request behind
+the last step of the model that ended. It is an object of three arrays of strings, all required. `results` holds the id
+of each message that holds one. `tools` holds the tool of each, each tool that it called, and the tools of a result
+whose saved output it brought back; `tool` stands for one that the client cannot tell. `sessions` holds the session of
+each subagent whose report is among them. An array holds at most 1,024 strings of at most 256 bytes each; a member
+beyond these bounds or of another shape makes the body malformed: the answer is `invalid_params`, where Section 7.12
+does not answer first. A client that cannot read its request leaves the member out, and one of a build that does not
+know it sends none. Such a write is judged as it would be if no client sent the member, so the daemon can take it where
+it is the transient answer and no pass has shown the result; a user who wants none of it kept asks for the write in a
+later turn. The daemon takes the client's word on the member as it does on the transcript: a client that leaves a
+transient result out of it lets in no write that would be refused without the member.
 
-On a route with a transient tool this section refuses a write whose `tools` name a transient one, one of whose `results` a pass has withheld, or one of whose `sessions` waits for the answer to a transient result, whether or not a pass has shown the daemon the request. The refusal is the one above, in the same bytes and at the same place in the order of checks; the user's own mark and an erase are not refused. The member refuses nothing else, and lets no write in that would be refused without it. On a route without a transient tool it is held to its shape and changes nothing else.
+On a route with a transient tool this section refuses a write whose `tools` name a transient one, one of whose `results`
+a pass has withheld, or one of whose `sessions` waits for the answer to a transient result, whether or not a pass has
+shown the daemon the request. The refusal is the one above, in the same bytes and at the same place in the order of
+checks; the user's own mark and an erase are not refused. The member refuses nothing else, and lets no write in that
+would be refused without it. On a route without a transient tool it is held to its shape and changes nothing else.
 
 On a route with a transient tool, or in a session in
 which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have

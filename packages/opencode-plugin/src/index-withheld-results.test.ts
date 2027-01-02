@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -304,6 +305,7 @@ test.each([
     writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
     const kernel = new FakeKernel();
     let isAway = false;
+    let shown = "";
     const written: unknown[] = [];
     spies.push(
         spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) => {
@@ -311,6 +313,7 @@ test.each([
             if (call.method === "transform.boundary") return { anchors: [] };
             if (call.method === "transform") {
                 if (isAway) throw new Error("no daemon");
+                shown = JSON.stringify(body);
                 return keptWindow(body);
             }
             if (call.method === "kernel.commit" || call.method === "eidnara_note") {
@@ -375,6 +378,21 @@ test.each([
         await send({}, { messages: [asked] });
         const whole = names ? { results: [], tools: [], sessions: [] } : "nothing";
         expect(await write()).toEqual([whole, whole]);
+        // A file that another plugin put ahead of the first prompt, as a copy of its part with the same id. It goes out, and
+        // the daemon gets no row of it.
+        mkdirSync(join(root, "data", "opencode"), { recursive: true });
+        const db = new Database(join(root, "data", "opencode", "opencode.db"));
+        db.run("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT)");
+        const stored = JSON.stringify({ type: "text", text: "look" });
+        db.run("INSERT INTO part VALUES ('p1', 'msg_1', 'ses-names', ?)", [stored]);
+        db.close();
+        const url = "data:text/plain;base64,AAAA";
+        const file = { id: "p1", type: "file", mime: "text/plain", url };
+        await send({}, { messages: [{ ...asked, parts: [file, ...asked.parts] }] });
+        expect(shown).toContain("look");
+        expect(shown).not.toContain(url);
+        const given = names ? { results: ["msg_1"], tools: ["read"], sessions: [] } : "nothing";
+        expect(await write()).toEqual([given, given]);
         isAway = true;
         await send({}, { messages: [asked, answered] });
         const unshown = names ? { results: ["msg_2"], tools: ["vault"], sessions: [] } : "nothing";
