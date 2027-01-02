@@ -739,6 +739,19 @@ impl Supervisor {
     /// Foreign-incarnation, expired, evicted, deleted, and unknown run IDs report `missing`.
     pub fn status(&self, key: &SessionKey, run_id: &str) -> Result<&'static str, RequestError> {
         let _command = self.command_permit()?;
+        self.state_of(run_id, Some(key))
+    }
+
+    /// [`Self::status`] for the daemon itself, as [`Self::end`] is its `cancel`.
+    pub fn state(&self, run_id: &str) -> Result<&'static str, RequestError> {
+        self.state_of(run_id, None)
+    }
+
+    fn state_of(
+        &self,
+        run_id: &str,
+        key: Option<&SessionKey>,
+    ) -> Result<&'static str, RequestError> {
         let mut released = Released::default();
         let mut index = lock_index(&self.inner);
         if index.closed {
@@ -748,7 +761,9 @@ impl Supervisor {
         match index.runs.get(run_id) {
             // Run IDs are sequential within an incarnation; callers must not distinguish runs outside their bound session from unknown runs.
             // A leaked run ID makes adjacent IDs guessable, so runs outside the caller's bound session report `missing`.
-            Some(run) if run.key.is_public(key) => Ok(lock_run(run).status.as_str()),
+            Some(run) if key.is_none_or(|key| run.key.is_public(key)) => {
+                Ok(lock_run(run).status.as_str())
+            }
             _ => Ok(protocol::STATUS_MISSING),
         }
     }

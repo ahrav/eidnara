@@ -1230,10 +1230,15 @@ impl HistorySummarizerProducer {
         self.subscribe_from_start(run_id, timeout).await
     }
 
+    /// The run's state, which a host that is this process is asked as it is for the run's end.
     pub async fn status(
         &mut self,
         run_id: &str,
     ) -> Result<RunState, HistorySummarizerProducerError> {
+        if let Some(supervisor) = &self.usage_supervisor {
+            let state = supervisor.state(run_id).map_err(own_host_error)?;
+            return classify_run_state(run_id, &json!({ "run_id": run_id, "state": state }));
+        }
         let route = self.ensure_command_route().await?;
         let response = self
             .unary_json(
@@ -1251,13 +1256,7 @@ impl HistorySummarizerProducer {
             let ended = ended
                 .await
                 .map_err(|_| HistorySummarizerProducerError::TimedOut)?;
-            return work_is_over(ended, run_id).map_err(|error| {
-                HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
-                    HistorySummarizerSendOutcome::Terminal,
-                    error.code,
-                    error.message,
-                ))
-            });
+            return work_is_over(ended, run_id).map_err(own_host_error);
         }
         let route = self.ensure_command_route().await?;
         self.unary_json(
@@ -1655,6 +1654,14 @@ async fn drain_subscribe(
         }
     }
     Err(HistorySummarizerProducerError::UnexpectedStreamEnd)
+}
+
+fn own_host_error(error: RequestError) -> HistorySummarizerProducerError {
+    HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+        HistorySummarizerSendOutcome::Terminal,
+        error.code,
+        error.message,
+    ))
 }
 
 /// What the end of `run` by this process's own host says of its work. An end that is not proven outranks what the run left on the disk, so behind those two verdicts the work is over.

@@ -2786,6 +2786,10 @@ async fn within_bound<T>(
     (tokio::time::timeout_at(ends_at, awaited).await).unwrap_or_else(|_| Err(at_its_bound(limit)))
 }
 
+fn is_a_bounds_end(err: &HistorySummarizerProducerError) -> bool {
+    matches!(err, HistorySummarizerProducerError::TimedOut) || err.harness_limit_ms().is_some()
+}
+
 fn at_its_bound(limit: Option<Duration>) -> HistorySummarizerProducerError {
     let timed_out = HistorySummarizerProducerError::TimedOut;
     limit.map_or(timed_out, HistorySummarizerProducerError::harness_limit)
@@ -3130,20 +3134,24 @@ where
         // Behind the harness's limit nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let limit = limit.filter(|_| by_a_model);
         let ends_at = sent + limit.unwrap_or_else(completion_wait_budget);
-        // Where the run's name came behind that end, as by a send that was repeated, the run can have ended in time: its answer, a refusal among them, stands at the host then and is read however long that takes. One that is at work still has a last second.
         let wait = async {
-            if named_at < ends_at {
-                return within_bound(limit, ends_at, producer.await_output(&handle.run_id)).await;
+            let id = &handle.run_id;
+            let now = tokio::time::Instant::now;
+            if now() < ends_at {
+                let looked = within_bound(limit, ends_at, producer.await_output(id)).await;
+                if now() < ends_at || !looked.as_ref().is_err_and(is_a_bounds_end) {
+                    return looked;
+                }
             }
-            let last = tokio::time::Instant::now() + LATE_LOOK;
-            let state = within_bound(limit, last, producer.status(&handle.run_id)).await;
-            let is_over = matches!(state, Ok(RunState::Terminal));
-            let look = producer.await_output(&handle.run_id);
-            let looked = match is_over {
-                true => look.await,
-                false => within_bound(limit, last, look).await,
+            // The run's time has passed, in the wait, in the write of the row, or ahead of its name, as where its send was repeated. It can have ended all the same: its answer, a refusal among them, stands at the host then and is read however long that takes. One that is at work is at its limit, whatever it fails with from here on, and has a last second only where its name came late.
+            let is_over = matches!(producer.status(id).await, Ok(RunState::Terminal));
+            let looked = if is_over {
+                producer.await_output(id).await
+            } else if named_at >= ends_at {
+                within_bound(limit, now() + LATE_LOOK, producer.await_output(id)).await
+            } else {
+                Err(at_its_bound(limit))
             };
-            // A run that was at work has passed its end, whatever it failed with since, and so has one whose connection broke.
             looked.map_err(|err| match is_over && tells_why(&err) {
                 true => err,
                 false => at_its_bound(limit),
@@ -11581,6 +11589,13 @@ mod tests {
     }
 
     impl TimedProvider {
+        /// The host knows the run that its last start named, and answers for no other.
+        fn holds(&self, run_id: &str) -> Result<(), HistorySummarizerProducerError> {
+            let named = format!("run-{}", self.asked.len());
+            let lost = HistorySummarizerProducerError::Protocol(format!("{run_id}, not {named}"));
+            (run_id == named).then_some(()).ok_or(lost)
+        }
+
         async fn answer(
             &self,
             within: Duration,
@@ -11676,8 +11691,9 @@ mod tests {
 
         async fn await_output(
             &mut self,
-            _run_id: &str,
+            run_id: &str,
         ) -> Result<ProducerOutput, HistorySummarizerProducerError> {
+            self.holds(run_id)?;
             self.own_waits += 1;
             if self.subscription_yields {
                 tokio::task::yield_now().await;
@@ -11693,13 +11709,18 @@ mod tests {
 
         async fn redrain_output(
             &mut self,
-            _run_id: &str,
+            run_id: &str,
         ) -> Result<ProducerOutput, HistorySummarizerProducerError> {
+            self.holds(run_id)?;
             self.second_looks += 1;
             self.answer(Duration::from_secs(60)).await
         }
 
-        async fn status(&mut self, _: &str) -> Result<RunState, HistorySummarizerProducerError> {
+        async fn status(
+            &mut self,
+            run_id: &str,
+        ) -> Result<RunState, HistorySummarizerProducerError> {
+            self.holds(run_id)?;
             let model = self.asked.last().expect("a run has begun").as_str();
             let began = self.began.expect("a run has begun");
             let takes = self.answers_after.get(model);
@@ -12104,6 +12125,30 @@ mod tests {
             assert_eq!(counts(&state), counted);
             assert_eq!(held_short(&state), [None; 4]);
         }
+    }
+
+    /// The name of a run comes ahead of its limit's end, the run is refused for its content, and the write of the row ends behind the limit. The refusal stands at the host and keeps its meaning, however long its reading takes: no next model is shown that content, and it counts for the fourth failure. It rejects a wait that is over with the limit where it has not begun yet.
+    #[tokio::test]
+    async fn a_refusal_behind_a_slow_write_keeps_its_meaning_and_goes_to_no_next_model() {
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(300));
+            123
+        };
+        let mut provider = TimedProvider {
+            start_takes: Duration::from_millis(900),
+            answers_after: BTreeMap::from([("anthropic/a", Duration::from_millis(950))]),
+            refused: Some("anthropic/a"),
+            subscription_yields: true,
+            reading_takes: Duration::from_millis(50),
+            ..Default::default()
+        };
+        let limits = serde_json::json!({"anthropic": 1_000});
+        let chain = ["anthropic/a", "openai/b"];
+        let (stored, _, state) = fire_by(limits, &chain, &mut provider, slow).await;
+        assert!(!stored);
+        assert_eq!(provider.asked, ["anthropic/a"]);
+        assert_eq!(counts(&state), Some((4, 0)));
+        assert_eq!(told_limits(&state), [None]);
     }
 
     /// The daemon's own eleven minutes count from the first send as well: an answer to the send that takes 20 seconds leaves the second look 40 of its 60. It rejects a wait and a look that each have their whole time.

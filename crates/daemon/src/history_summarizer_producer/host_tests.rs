@@ -432,7 +432,10 @@ async fn a_run_that_waits_in_the_hosts_queue_ends_by_its_cancel_however_busy_the
     }
 
     let (mut producer, _, queued) = runs.pop().unwrap();
+    // The host says of it that it waits, and it is over as soon as the host confirms the end.
+    assert_eq!(producer.status(&queued).await.unwrap(), RunState::Active);
     let ended = producer.cancel(&queued).await;
+    assert_eq!(producer.status(&queued).await.unwrap(), RunState::Terminal);
     let_go.cancel();
     for cancel in asked {
         cancel.await.unwrap().unwrap();
