@@ -1042,6 +1042,33 @@ Object.assign(groups, {
     },
 });
 
+Object.assign(groups, {
+    /** The summaries that a person asks for by a command. */
+    async wrapup() {
+        const session = await open("Wru");
+        session.talk.client().onEvent((event) => {
+            if (event.type === "extension_ui_request" && event.method === "notify")
+                log(`notice: ${String(event.message).slice(0, 200).replaceAll("\n", " | ")}`);
+        });
+        await buildUp(session, 24);
+        await say(session, "history follow-up");
+        log(`segment Wru: ${await untilSegment(session, 60_000)}`);
+        await reading(session, "before-wrapup");
+        const before = peers.closure.lines.length;
+        void session.talk
+            .client()
+            .sendCommand("prompt", { message: "/eidnara-wrapup 4" }, { timeoutMs: 300_000 })
+            .catch((error) => log(`wrapup command ended: ${String(error).slice(0, 200)}`));
+        await sleep(20_000);
+        log(`requests of the daemon behind the command: ${peers.closure.lines.length - before}`);
+        await reading(session, "after-wrapup");
+        await say(session, "a turn behind the wrapup");
+        await say(session, "closing turn");
+        await reading(session, "end");
+        await bill(session, "end");
+    },
+});
+
 const run = groups[group];
 if (!run) throw new Error(`no group ${group}`);
 try {
