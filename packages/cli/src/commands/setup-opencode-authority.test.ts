@@ -1721,6 +1721,149 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(prompts.messages.at(-1)).toBe("outro:Setup stopped: rolled back OpenCode changes.");
     });
 
+    // Rejects a first list in the later file that puts the person's other plugins out of force, and one that brings back what
+    // was out of force ahead of setup. What OpenCode takes of these files was seen in runs of 1.19.6.
+    it("setup_keeps_the_other_plugins_of_the_persons_directory_in_force", async () => {
+        const directory = dirname(opencodeConfig);
+        const own = opencodeAdapter.installedPluginEntry();
+        const names = ["config.json", "opencode.json", "opencode.jsonc"];
+        const list = (...plugin: unknown[]) => ({ plugin });
+        const put = (files: Record<string, unknown>) => {
+            for (const [name, value] of Object.entries(files))
+                writeFileSync(join(directory, name), JSON.stringify(value));
+        };
+        const run = async (files: Record<string, unknown>, variable?: string) => {
+            put(files);
+            if (variable !== undefined) process.env.OPENCODE_CONFIG_DIR = variable;
+            expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+            delete process.env.OPENCODE_CONFIG_DIR;
+            rmSync(join(root, "named"), { recursive: true, force: true });
+            return names.map((name) => {
+                const path = join(directory, name);
+                if (!existsSync(path)) return "no file";
+                const { plugin, compaction } = readJson(path);
+                rmSync(path);
+                return { plugin: plugin as unknown, auto: compaction?.auto };
+            });
+        };
+        const held = (...plugin: unknown[]) => ({ plugin, auto: undefined });
+        const folds = { plugin: undefined, auto: true };
+        const added = { plugin: [own], auto: true };
+
+        const theirs = [["theirs", { on: true }], "./beside.js"];
+        expect(await run({ "opencode.json": list(...theirs), "opencode.jsonc": {} })).toEqual([
+            "no file",
+            held(...theirs, own),
+            folds,
+        ]);
+        expect(await run({ "config.json": list(...theirs) })).toEqual([
+            held(...theirs, own),
+            "no file",
+            folds,
+        ]);
+        expect(await run({ "config.json": list("a"), "opencode.json": {} })).toEqual([
+            held("a", own),
+            folds,
+            "no file",
+        ]);
+        const named = { "opencode.json": list("@eidnara/opencode", "a"), "opencode.jsonc": {} };
+        expect((await run(named))[1]).toEqual(held("a", own));
+        const empty = { "config.json": list("a"), "opencode.json": list(), "opencode.jsonc": {} };
+        expect(await run(empty)).toEqual([held("a"), held(own), folds]);
+        const last = { ...empty, "opencode.jsonc": list("b") };
+        expect(await run(last)).toEqual([held("a"), held(), { plugin: ["b", own], auto: true }]);
+        expect(await run({ "config.json": list("a", own), "opencode.jsonc": {} })).toEqual([
+            held("a", own),
+            "no file",
+            folds,
+        ]);
+
+        // An entry of ours in a list that is out of force stands for none.
+        for (const shadowed of [{ "config.json": list(own) }, { "opencode.json": list(own) }])
+            expect((await run({ ...shadowed, "opencode.jsonc": list("mine") }))[2]).toEqual({
+                plugin: ["mine", own],
+                auto: true,
+            });
+        const emptied = { "config.json": list("a"), "opencode.json": list("b") };
+        expect((await run({ ...emptied, "opencode.jsonc": list() }))[2]).toEqual(added);
+
+        const both = { "opencode.json": list("b"), "opencode.jsonc": {} };
+        expect(await run(both, directory)).toEqual(["no file", held("b"), added]);
+        expect(await run({ "config.json": list("a"), ...both }, directory)).toEqual([
+            held("a"),
+            held("b"),
+            added,
+        ]);
+        const united = { "opencode.json": list(own), "opencode.jsonc": list("b") };
+        expect((await run(united, directory))[2]).toEqual({ plugin: ["b"], auto: true });
+        const older = { "config.json": list("a"), "opencode.jsonc": {} };
+        for (const variable of [directory, `${directory}/`, relative(process.cwd(), directory)])
+            expect(await run(older, variable)).toEqual([held("a", own), "no file", folds]);
+        expect(await run(both, join(root, "named"))).toEqual([
+            "no file",
+            held("b"),
+            { plugin: undefined, auto: undefined },
+        ]);
+        const another = join(root, "another");
+        mkdirSync(another);
+        writeFileSync(join(another, "opencode.json"), JSON.stringify(list("b")));
+        writeFileSync(join(another, "opencode.jsonc"), "{}");
+        expect(await run({}, another)).toEqual(["no file", "no file", "no file"]);
+        expect(readJson(join(another, "opencode.jsonc")).plugin as unknown).toEqual([own]);
+        for (const [lists, entries] of [
+            [{ "opencode.json": list(own), "opencode.jsonc": list("a") }, [own]],
+            [{ "opencode.json": list(own), "opencode.jsonc": {} }, undefined],
+        ] as const) {
+            writeFileSync(join(another, "opencode.jsonc"), "{}");
+            await run(lists, another);
+            expect(readJson(join(another, "opencode.jsonc")).plugin as unknown).toEqual(entries);
+        }
+
+        const broken = '{ "plugin": ["a"] "theme": "x" }';
+        writeFileSync(join(directory, "config.json"), broken);
+        writeFileSync(opencodeConfig, "{}");
+        for (const dryRun of [true, false]) {
+            const prompts = new EnterPrompts();
+            expect(await runSetup(dryRun, { io: prompts })).toBe(1);
+            expect(prompts.transcript()).toContain(join(directory, "config.json"));
+        }
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe("{}");
+
+        put({ "config.json": { plugin: "a" } });
+        for (const dryRun of [true, false])
+            expect(await runSetup(dryRun, { io: new EnterPrompts() })).toBe(1);
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe("{}");
+
+        put(older);
+        const texts = () =>
+            ["config.json", "opencode.jsonc"].map((it) =>
+                readFileSync(join(directory, it), "utf-8"),
+            );
+        const before = texts();
+        const dry = new EnterPrompts();
+        expect(await runSetup(true, { io: dry })).toBe(0);
+        expect(dry.transcript()).toContain(
+            `would add the plugin to ${join(directory, "config.json")}`,
+        );
+        let written: string[] = [];
+        const write = spyOn(atomicWrite, "replaceFileAtomic");
+        write.mockImplementation((path, text) => {
+            if (path.endsWith("tui.jsonc")) {
+                written = texts();
+                throw new Error("no room");
+            }
+            writeFileSync(path, text);
+        });
+        try {
+            rmSync(join(directory, "tui.jsonc"), { force: true });
+            expect(await runSetup(false, { io: new EnterPrompts() })).toBe(1);
+        } finally {
+            write.mockRestore();
+        }
+        expect(written.map((text, at) => text === before[at])).toEqual([false, false]);
+        expect(texts()).toEqual(before);
+    });
+
     // Rejects a setup that says "added" where it wrote nothing, and one that keeps another install's entry without a word.
     it("setup_says_what_it_kept_and_what_it_added", async () => {
         const tuiConfig = join(dirname(opencodeConfig), "tui.jsonc");
