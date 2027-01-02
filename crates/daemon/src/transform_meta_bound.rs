@@ -762,6 +762,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         carried_message => object(&inventory!(memory_store::CarriedMessage {
             message_id => mid;
             ordinal => int;
+            lacks_rows => boolean;
         }));
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
@@ -1016,6 +1017,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         carried_message: Some(memory_store::CarriedMessage {
             message_id: escaped(mid),
             ordinal: u64::MAX,
+            lacks_rows: true,
         }),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),

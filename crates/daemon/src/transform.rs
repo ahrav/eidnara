@@ -1125,6 +1125,12 @@ pub struct TransformRequest {
     /// `messages`; a CK profile carries none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_messages: Option<Vec<Arc<Value>>>,
+    /// The newest message that the user typed ahead of the window of a native profile, as the harness has it now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_ahead: Option<Arc<Value>>,
+    /// What the profile's codec makes of `message_ahead`.
+    #[serde(skip)]
+    pub(crate) ahead: Option<Arc<IngressMessage>>,
     /// Names this attempt's exact input snapshot; every `transform` request must carry one, and the
     /// response echoes it so the caller can bind the recipe to that snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1324,6 +1330,8 @@ struct TransformRequestWire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     native_messages: Option<Vec<Arc<Value>>>,
     #[serde(default)]
+    message_ahead: Option<Arc<Value>>,
+    #[serde(default)]
     base_revision: Option<crate::edit_recipe::Revision>,
     #[serde(default)]
     previous_output_revision: Option<crate::edit_recipe::Revision>,
@@ -1426,6 +1434,8 @@ impl<'de> Deserialize<'de> for TransformRequest {
             prompt_surface_tool_descriptions: wire.prompt_surface_tool_descriptions,
             prompt_surface_guidance_override: wire.prompt_surface_guidance_override,
             native_messages: wire.native_messages,
+            message_ahead: wire.message_ahead,
+            ahead: None,
             base_revision: wire.base_revision,
             previous_output_revision: wire.previous_output_revision,
             messages,
@@ -6945,18 +6955,21 @@ fn apply_once(
             .synthetic_todo = Some(stored);
     }
     // The user can have gone over to a model whose window the carried message alone is over. This answer leaves it out
-    // then, and the note of it stays. Behind the summary its rows are served, also while the window holds it.
+    // then, and the note of it stays.
+    let output_meta = served_meta.as_ref().unwrap_or(&meta);
+    let mut carried_ahead = carried_ahead_of_the_window(req, output_meta, &tag_rows);
     if let Some(carried) = &meta.carried_message {
         let coverage = revert_output_coverage(meta.coverage_ordinal, req);
         let mut live = req.projection.live_messages();
         let held = live
             .find(|message| message.mid == carried.message_id)
             .filter(|_| coverage.is_none_or(|coverage| carried.ordinal >= coverage));
-        let stored = || stored_texts(&tag_rows, &carried.message_id).into_values();
-        let text = held.map_or_else(|| stored().collect(), user_hint_message_text);
+        let served = held.map(|message| &message.ck).or(carried_ahead.as_deref());
+        let text = served.map(user_hint_message_text).unwrap_or_default();
         if estimate_tokens.count(&text) as f64 > context_limit_tokens {
             let served = served_meta.get_or_insert_with(|| meta.clone());
             served.carried_message = None;
+            carried_ahead = None;
         }
     }
     let output_meta = served_meta.as_ref().unwrap_or(&meta);
@@ -7022,7 +7035,7 @@ fn apply_once(
             true,
         )?;
     }
-    if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
+    if let Some(message) = carried_ahead {
         // Behind m0, m1 and a to-do pair that no message carries. The message has that place too where the window holds it.
         let ahead = built_output.messages.iter();
         let place = ahead.take_while(|ahead| ahead.meta.synthetic).count();
@@ -7649,8 +7662,9 @@ fn enforce_block_identity(
         // changed target would serve that earlier content. The target goes out as it is now, and
         // a later pass decides about it anew. A block that is the same still keeps what was made of
         // it: OpenCode holds a call and its output in one message, and an edit of the output is none
-        // of the call.
-        if is_changed && is_tail_mid(meta, req, mid) {
+        // of the call. The message that stands beside the summary is served as well.
+        let is_carried = (meta.carried_message.as_ref()).is_some_and(|c| c.message_id == *mid);
+        if is_changed && (is_carried || is_tail_mid(meta, req, mid)) {
             let is_outdated = |unit: &&FrozenUnit| {
                 frozen_key_target(&unit.key)
                     .is_some_and(|(unit_mid, block)| unit_mid == mid && block.is_none_or(changed))
@@ -8718,8 +8732,9 @@ fn is_typed_message(message: &IngressMessage, tools: &TransientTools) -> Option<
 
 /// The message that the answers hold from now on beside the summary that ends on the new coverage of `meta`: the newest
 /// one that the user typed, where that coverage reaches it and its text has at most `most_tokens`. Where the summary
-/// ends behind it, the next window lacks it, so each of its texts has to stand in the tag rows as the store would keep
-/// it now. A turn that began ahead of the window keeps the message that an earlier pass chose, while that fits as well.
+/// ends behind it, the next window lacks it. A native profile's request brings it then, and for any other each of its
+/// texts has to stand in the tag rows as the store would keep it now. A turn that began ahead of the window keeps the
+/// message that an earlier pass chose, while that fits as well.
 fn message_to_carry(
     req: &TransformIngress<'_>,
     meta: &ModuleMeta,
@@ -8764,14 +8779,41 @@ fn message_to_carry(
             && texts.keys().eq(stored.keys())
             && texts.values().map(kept).eq(stored.values().map(kept))
     };
+    let lacks_rows = message.ordinal < coverage && !is_stored();
     (is_typed
         && message.ordinal <= coverage
         && fits(&texts)
-        && (message.ordinal == coverage || is_stored()))
+        && (!lacks_rows || req.native_messages.is_some()))
     .then(|| memory_store::CarriedMessage {
         message_id: message.mid.clone(),
         ordinal: message.ordinal,
+        lacks_rows,
     })
+}
+
+/// The texts of `message` as they are now. A given file stands as its size where the tools withhold it, and where its row
+/// in `stored` shows that they did. Without a row it does in a session that `has_withheld` something.
+fn texts_now<'a>(
+    message: &'a IngressMessage,
+    stored: &BTreeMap<usize, &str>,
+    tools: &TransientTools,
+    has_withheld: bool,
+) -> Vec<Cow<'a, str>> {
+    let content = message.ck.content().iter().enumerate();
+    let texts = content.filter_map(|(index, block)| match block.kind() {
+        wire::BlockKind::Text { text } => {
+            let is_withheld = stored
+                .get(&index)
+                .map_or(has_withheld, |row| row.contains(wire::SIZE_OF_WITHHELD))
+                || tools.marks(block) && stored.get(&index) != Some(&&**text);
+            let cut = (block.given_file.as_ref().filter(|_| is_withheld))
+                .and_then(|place| wire::with_its_size(text, place));
+            let text = cut.map_or(Cow::Borrowed(text.as_str()), Cow::Owned);
+            (!text.trim().is_empty()).then_some(text)
+        }
+        _ => None,
+    });
+    texts.collect()
 }
 
 /// The texts of the message `mid` in `tag_rows`, as they are stored and in the order of their blocks.
@@ -8793,7 +8835,8 @@ fn tell_a_secret_together(texts: &[&str]) -> bool {
     texts.len() > 1 && served_text::masks_more_together(texts, "\n") != Some(false)
 }
 
-/// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
+/// The carried message where the served coverage ends behind it, made of its texts as the request shows them, or of its
+/// tag rows where it does not. An edit can have left nothing there that the user typed. One that the coverage ends on
 /// stands in the window. A secret can stand across two of its texts, so each is masked by what the whole tells of it as
 /// well. None is served where a scan fails, or where the texts without a break tell of something else, since a harness can
 /// join them so.
@@ -8804,7 +8847,17 @@ fn carried_ahead_of_the_window(
 ) -> Option<ServedMessage> {
     let coverage = revert_output_coverage(meta.coverage_ordinal, req)?;
     let carried = (meta.carried_message.as_ref()).filter(|carried| carried.ordinal < coverage)?;
-    let texts = Vec::from_iter(stored_texts(tag_rows, &carried.message_id).into_values());
+    let stored = stored_texts(tag_rows, &carried.message_id);
+    let cut = req.coverage.iter().flat_map(|window| &window.cut_prefix);
+    let mut shown = req.messages.iter().chain(cut).chain(&req.request.ahead);
+    let texts = match shown.find(|message| message.mid == carried.message_id) {
+        Some(message) if is_typed_message(message, &req.transient_tools) == Some(true) => {
+            texts_now(message, &stored, &req.transient_tools, meta.has_withheld)
+        }
+        None if !carried.lacks_rows => stored.into_values().map(Cow::Borrowed).collect(),
+        _ => return None,
+    };
+    let texts = Vec::from_iter(texts.iter().map(|text| &**text));
     let served = |joint| served_text::served_parts(&texts, joint);
     let texts = Some(served("\n")).filter(|texts| !texts.is_empty() && *texts == served(""))?;
     let block = |text| WireBlock::bare(wire::BlockKind::Text { text });
@@ -11739,9 +11792,8 @@ fn user_hint_text(blocks: &[wire::FlatBlock]) -> String {
     texts.collect::<Vec<_>>().join("\n")
 }
 
-fn user_hint_message_text(message: &IngressMessage) -> String {
+fn user_hint_message_text(message: &WireMessage) -> String {
     message
-        .ck
         .content()
         .iter()
         .filter_map(|block| match block.kind() {
@@ -16961,6 +17013,8 @@ pub(crate) mod tests {
             prompt_surface_tool_descriptions: BTreeMap::new(),
             prompt_surface_guidance_override: None,
             native_messages: None,
+            message_ahead: None,
+            ahead: None,
             base_revision: None,
             previous_output_revision: None,
             messages: messages.into_iter().collect(),

@@ -1553,7 +1553,8 @@ repository.
   message that the user typed last is in the request as well where a summary covers it, unless it is a command or a
   template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the
   summarizer keeps, or holds a tool's result, or is followed by a message of the user's that holds a file or a picture
-  and no text, or stands ahead of the window and its text, as it is now, is not stored whole with its tags. So the
+  and no text. It has the words that it has now, also where the window begins behind it, since the plugin sends it
+  along; where it does not, as for a message over 1 MiB with its pictures, the stored words of its tags stand for it. So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
@@ -1568,7 +1569,8 @@ repository.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in
+  use an edit is not seen. The message typed last is the exception: the summary stays, and the edited message goes out
+  beside it, or nothing of it where the edit left nothing that the user typed. A summary is in
   use from the first answer of the daemon that holds it, also where that answer was
   lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
   taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
@@ -2036,7 +2038,7 @@ repository.
   every session of the user's own as it was (ticket #2501). The daemon stores the rows of such a session's texts all
   the same and renders no tag of them, so that the message typed last is carried behind a summary, a large image stays
   and old reasoning is cleared by the age of its tag, as with the tool; a message whose texts tell of a secret only
-  together stores no text there and is not carried. The same holds for a session of the user's own
+  together stores no text there and is carried from the request alone, with the secret masked. The same holds for a session of the user's own
   whose first prompt took the tool by its own `tools`. A session that gets the agent's drops alone stores no row.
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
   map shows it. The guidance told such a subagent to call a tool that it did not have. OpenCode's configuration is the

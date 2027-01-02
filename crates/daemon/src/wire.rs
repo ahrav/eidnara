@@ -256,6 +256,9 @@ pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t 
     }
 }
 
+/// What the size of a withheld text begins with.
+pub(crate) const SIZE_OF_WITHHELD: &str = "[output withheld; bytes=";
+
 /// `text` with the size of what stands at `place` in its place, or whole where nothing does. `None` where the place does not
 /// fit. An address that holds the content above what an editor attached goes with it and is not counted.
 pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
@@ -266,7 +269,7 @@ pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Optio
     let [ahead, behind] = around(text, place);
     Some(match bytes {
         _ if held.is_empty() => text.to_owned(),
-        bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
+        bytes => format!("{ahead}{SIZE_OF_WITHHELD}{bytes}]{behind}"),
     })
 }
 

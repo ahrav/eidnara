@@ -17839,10 +17839,15 @@ fn derive_native_window(
     }
     let started_at = Instant::now();
     let native = request.native_messages.as_deref().unwrap_or_default();
-    meter
-        .charge(codec::derivation_charge(native))
-        .map_err(resident_refusal)?;
+    let ahead = request.message_ahead.as_slice();
+    for rows in [native, ahead] {
+        meter
+            .charge(codec::derivation_charge(rows))
+            .map_err(resident_refusal)?;
+    }
     let messages = derive_ck(profile, native, &request.transient_tools)?;
+    let mut ahead = derive_ck(profile, ahead, &request.transient_tools)?;
+    request.ahead = ahead.pop().map(Arc::new);
     request.messages = messages.into_iter().collect();
     Ok(Some((started_at, Instant::now())))
 }

@@ -650,6 +650,7 @@ export function createPiTransform(options: PiTransformOptions) {
                     : undefined,
             liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
+            mayBeTyped: (index) => inputs.messages[index]?.role === "user",
             ...(inputs.routed
                 ? {}
                 : {

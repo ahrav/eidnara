@@ -938,6 +938,7 @@ export function createRustModeTransform(
                     ? slots(start, end)
                     : undefined,
             userBytesAt: (index) => openCodeUserBytes(slots(index, index + 1)?.[0]),
+            mayBeTyped: (index) => Number.isFinite(openCodeUserBytes(slots(index, index + 1)?.[0])),
             besideBytes: () => added?.bytes ?? 0,
             requestTokensAt: (index) =>
                 openCodeRequestTokens(readOwnDataProperty(target, index), model),

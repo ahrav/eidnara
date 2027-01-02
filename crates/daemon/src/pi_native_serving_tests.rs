@@ -4306,6 +4306,71 @@ fn request_behind(
     request
 }
 
+/// A summary took the message typed last, and the window begins behind it. Rejects a daemon that reads nothing of the
+/// row that the request brings, one that takes a row of another message for it, and one that serves a row which its
+/// window would refuse.
+#[tokio::test(flavor = "current_thread")]
+async fn a_request_brings_the_message_ahead_of_its_window_as_it_is_now() {
+    const TYPED: &str = "Sort the pears.";
+    const EDITED: &str = "Sort nothing.";
+    for profile in ["pi", "opencode-aisdk"] {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let rows = |typed: &str| {
+            let messages = [
+                wire_with_role("m1", 1, "user", "Which fruit is in the cellar?"),
+                wire_with_role("m2", 2, "assistant", "Pears."),
+                wire_with_role("m3", 3, "user", typed),
+                wire_with_role("m4", 4, "assistant", "Sorted."),
+                wire_with_role("m5", 5, "assistant", "And done."),
+            ];
+            match profile {
+                "pi" => pi_rows(&messages),
+                _ => opencode_messages(&messages),
+            }
+        };
+        store
+            .replace_history_segments("ses", &[stored_comp(1, 1, 4, "m4", "The summary.")])
+            .unwrap();
+        let typed = rows(TYPED);
+        let request = request_behind(profile, &Value::Null, &typed, None);
+        let rendered = call_transform_request(&handler, request).await;
+        let boundary = json!({ "mid": "m4", "sequence": 1 });
+        assert_eq!(rendered["boundary"], boundary, "{rendered}");
+        let edited = rows(EDITED).swap_remove(2);
+        for (ahead, expected) in [
+            (Some(typed[2].clone()), TYPED),
+            (Some(edited), EDITED),
+            (Some(rows(EDITED).swap_remove(0)), "no message of this one"),
+        ] {
+            let request = request_behind(profile, &boundary, &typed[3..], ahead);
+            let answer = call_transform_request(&handler, request).await;
+            let array = answer["native_messages"].as_array().expect("an array");
+            let holds = |words: &str| {
+                let texts = array
+                    .iter()
+                    .map(|row| row.to_string().matches(words).count());
+                texts.sum::<usize>()
+            };
+            assert_eq!(holds(EDITED), usize::from(expected == EDITED), "{answer}");
+            let stored = expected == TYPED || (expected != EDITED && profile != "pi");
+            assert_eq!(holds(TYPED), usize::from(stored), "{answer}");
+            assert_eq!(array.last().unwrap().to_string(), typed[4].to_string());
+        }
+        if profile == "pi" {
+            let refused = json!({ "id": "m3", "message": { "role": "system", "content": "no" } });
+            let request = request_behind(profile, &boundary, &typed[3..], Some(refused));
+            let outcome = handler
+                .handle_transform_applied_for_test(test_route(7), request)
+                .await;
+            assert!(
+                matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+                "{outcome:?}"
+            );
+        }
+    }
+}
+
 /// OpenCode's own lines are put back into the answer. The message that the summary ends on is none of them, though an
 /// edit has left it all synthetic. Rejects a daemon that puts it back beside the summary, and one that loses a line.
 #[tokio::test(flavor = "current_thread")]

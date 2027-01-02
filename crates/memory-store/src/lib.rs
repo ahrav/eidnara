@@ -2890,6 +2890,9 @@ pub struct ModuleMeta {
 pub struct CarriedMessage {
     pub message_id: String,
     pub ordinal: u64,
+    /// The tag rows do not hold its words as they were when it was chosen, so only a request can bring them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lacks_rows: bool,
 }
 
 /// What the store remembers of the user's switch of capture, once for every session. The times are those of the clock,
@@ -40329,6 +40332,7 @@ mod lineage_descent_tests {
         let carried = Some(CarriedMessage {
             message_id: "m5".to_string(),
             ordinal: 5,
+            lacks_rows: true,
         });
         meta.carried_message = carried.clone();
         store

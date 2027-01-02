@@ -626,6 +626,32 @@ function hostBytesBetween(
 }
 
 /**
+ * The most that a request brings along of {@link readAhead}. A summary takes the place of no message of the user's over
+ * 96,000 tokens, and one with a picture over this goes without.
+ */
+const MAX_AHEAD_BYTES = 1024 * 1024;
+
+/**
+ * A copy of the newest message ahead of `start` that the user may have typed, as the harness has it now. The daemon can
+ * serve that one beside a summary that took it, and knows of no edit that its window does not show. Where it cannot be
+ * read, the pass goes on without it.
+ */
+function readAhead(source: TransformPassSource, start: number, lease: CaptureLease): unknown {
+    let index = start - 1;
+    while (index >= 0 && source.mayBeTyped?.(index) !== true) index -= 1;
+    try {
+        const slots = index < 0 ? undefined : source.readWindow(index, index + 1);
+        const inspection = slots && inspectReferenceableMessages(slots, MAX_AHEAD_BYTES);
+        if (!inspection?.ok || !lease.reserve(inspection.estimatedBytes)) return undefined;
+        return structuredClone(slots?.[0]);
+    } catch (error) {
+        if (error instanceof CaptureBudgetExceeded || error instanceof PassDeclined)
+            return undefined;
+        throw error;
+    }
+}
+
+/**
  * Lengths for the submitted native array: members the capture verified against the retained
  * digest keep the lengths measured when they were first sent, and only the rest are measured.
  */
@@ -866,6 +892,8 @@ export interface TransformRequestCore {
     nativeMessages: readonly unknown[];
     /** The harness's array goes on behind the window and stays in the model's request. */
     suffixFollows?: boolean;
+    /** What {@link readAhead} found. */
+    messageAhead?: unknown;
 }
 
 export function buildTransformRequest(
@@ -890,6 +918,7 @@ export function buildTransformRequest(
             : {}),
         ...(core.suffixFollows ? { suffix_follows: true } : {}),
         native_messages: core.nativeMessages,
+        ...(core.messageAhead === undefined ? {} : { message_ahead: core.messageAhead }),
     };
 }
 
@@ -1060,6 +1089,8 @@ export interface TransformPassSource {
      * pass without it gets no share over the limit.
      */
     userBytesAt?(index: number): number | null | undefined;
+    /** Whether host slot `index` is a message that the user may have typed. */
+    mayBeTyped?(index: number): boolean;
     /** The bytes that go out with either array and stand in no slot that a pass reads. */
     besideBytes?(): number;
     /**
@@ -2670,6 +2701,7 @@ export function createTransformSessionClient(
             const head = source.idOf(window[0]);
             if (boundary && head !== boundary.mid)
                 throw new PassDeclined(sessionId, "source_changed", "boundary moved");
+            const messageAhead = readAhead(source, boundaryIndex, lease);
             // A full fallback inspection walks a superset of the partial one, so it pays only the difference.
             let inspectedBytes = 0;
             const inspect = (skip: number): number[] => {
@@ -2851,6 +2883,7 @@ export function createTransformSessionClient(
                     serializerProfile: source.serializerProfile,
                     nativeMessages: messages,
                     suffixFollows: end < hostLength,
+                    messageAhead,
                 },
                 fields,
             );

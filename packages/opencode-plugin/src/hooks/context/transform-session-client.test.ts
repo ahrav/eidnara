@@ -5129,6 +5129,32 @@ describe("transform session client over a host longer than the window cap", () =
         }
     });
 
+    it("brings the newest message that the user may have typed ahead of the window, as it is at each request", async () => {
+        const host = plainHost(8);
+        const boundary = { mid: "m6", sequence: 1 };
+        const typed = (index: number) => index === 1 || index === 3 || index === 6;
+        const { send } = walk(Array.from({ length: 6 }, () => boundary));
+        const from = { ...source(host), mayBeTyped: typed };
+        // The first window begins at the first message, and no message stands ahead of it.
+        expect(await send(from)).not.toHaveProperty("message_ahead");
+        const sent = await send(from);
+        expect(ids(sent.native_messages)).toEqual(["m6", "m7", "m8"]);
+        expect(sent.message_ahead).toEqual({ id: "m4", text: "message 4" });
+
+        const message = host.values[3] as { text: string };
+        message.text = "edited";
+        const edited = await send(from);
+        expect(edited.message_ahead).toEqual({ id: "m4", text: "edited" });
+        // A copy: what the host writes behind the pass reaches no request.
+        message.text = "edited again";
+        expect(edited.message_ahead).toEqual({ id: "m4", text: "edited" });
+
+        // One that is too long stays behind, and no older one takes its place.
+        message.text = "x".repeat(1024 * 1024);
+        expect(await send(from)).not.toHaveProperty("message_ahead");
+        expect(await send(source(host))).not.toHaveProperty("message_ahead");
+    });
+
     it("holds no room for what it has only measured behind the window", async () => {
         const host = plainHost(CAP_BLOCKS + HALF_CAP_BLOCKS);
         const charged = [];

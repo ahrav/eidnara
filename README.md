@@ -237,8 +237,9 @@ sessions, and a long session keeps working inside its context window where the h
   one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
   a request at the default threshold, or than 96,000 tokens, goes under the summary as other messages do, and so does the
   text of a command or a template that you send in a session at a terminal, and in Pi the prompt of a run without a
-  terminal. Where the agent has no `eidnara_reduce` in Pi, they stay only until a summary ends behind that message, and so in
-  OpenCode without it do the words of a message whose parts name a secret only together. The output
+  terminal. Where you or a plugin edit that message, the agent has the new words from the next request on, and not the
+  old ones. A message of more than 1 MiB with its pictures is the exception: once a summary ends behind it, the agent has
+  the words that Eidnara stored of it, also behind an edit, and in Pi without `eidnara_reduce` none. The output
   of a step in which the model wrote nothing but reasoning and tool calls stays until a summary covers it, whoever asks
   for the drop, since a provider can refuse reasoning that stands alone. With a model that reasons, that can be most of
   the output.

@@ -269,6 +269,31 @@ describe("window capture and publication", () => {
         expect(output.messages).toEqual(inside);
     });
 
+    it("brings the newest message of the user ahead of the window, and passes over OpenCode's own lines and answers", async () => {
+        const sessionId = `window-ahead-${Date.now()}`;
+        const anchor = { mid: "m-4", sequence: 3 };
+        const { client, bodies } = fakeDaemon({
+            pages: () => ({ anchors: [anchor] }),
+            transform: (body) => keepAll(body, anchor),
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const host = hostArray(sessionId, 6);
+        host[2] = {
+            info: { id: "m-2", role: "user", sessionID: sessionId },
+            parts: [{ type: "text", text: "The user ran a command.", synthetic: true }],
+        };
+        host[3] = {
+            info: { id: "m-3", role: "assistant", sessionID: sessionId },
+            parts: [{ type: "text", text: "Done." }],
+        };
+        for (const text of ["as it was", "as it is now"]) {
+            host[1] = { ...message(sessionId, "m-1"), parts: [{ type: "text", text }] };
+            await transform.run(sessionId, { messages: [...host] as unknown[] });
+            expect(bodies.at(-1)?.boundary).toEqual(anchor);
+            expect(bodies.at(-1)?.message_ahead).toEqual(host[1]);
+        }
+    });
+
     it("declines a matched boundary that fails the hostile walk instead of picking another", async () => {
         const sessionId = `window-hostile-boundary-${Date.now()}`;
         const { client, bodies, cursors } = fakeDaemon({

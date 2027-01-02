@@ -1071,6 +1071,220 @@ fn an_edit_of_the_message_that_the_summary_ends_on_is_asked_who_typed_it() {
     }
 }
 
+const EDITED: &str = "Sort nothing.";
+
+/// The answer to a plugin's request, which brings `ahead`, the message that stands ahead of its window.
+fn answer_with(
+    session: &Session,
+    messages: &[IngressMessage],
+    ahead: Option<&IngressMessage>,
+) -> TransformResponse {
+    let mut request = session.request(messages);
+    request.native_messages = Some(Vec::new());
+    request.ahead = ahead.cloned().map(Arc::new);
+    session.serve(&request)
+}
+
+/// The edits of the message typed last that leave it none of the user's: the text of a command, a result whose call the
+/// summary took, and a blank.
+fn edits_that_nobody_typed() -> [IngressMessage; 3] {
+    let mut command = item("u3", 3, EDITED);
+    command.ck.content_mut()[0].not_typed = true;
+    let mut result = tool_result("u3", 3, "call-0", "three pears");
+    result.ck.role = "user".to_string();
+    result.ck.content_mut().push(text(EDITED));
+    [command, result, item("u3", 3, " ")]
+}
+
+/// A summary ends behind the message, and the window of each later pass begins behind it. Rejects a build that serves the
+/// stored words whatever became of the message, one that serves both, and one that serves an edit which nobody typed.
+#[test]
+fn a_message_ahead_of_the_window_is_served_with_the_words_that_it_has_now() {
+    const MORE: &str = "And the plums.";
+    let (secret, masked) = crate::served_text::tests::older("Sort the figs.");
+    for profile in NATIVE {
+        for has_reduce in [true, false] {
+            let mut session = Session::new(profile);
+            session.has_reduce = has_reduce;
+            let messages = window(WORDS);
+            session.pass(&messages);
+            session.summarize(&messages[4]);
+            let rendered = answer_with(&session, &messages, None);
+            assert_eq!(place_of(&rendered, WORDS), Some(2));
+            session = session.restarted();
+            let behind = &messages[4..];
+            let serve = |ahead: &IngressMessage| {
+                let answer = answer_with(&session, behind, Some(ahead));
+                assert_eq!(answer.boundary_id, "t5#0");
+                answer
+            };
+            assert_eq!(
+                json_of(serve(&messages[2]).messages()),
+                json_of(rendered.messages())
+            );
+
+            let edited = serve(&item("u3", 3, EDITED));
+            assert_eq!(texts_of(&edited.messages()[2]), [EDITED]);
+            assert_eq!(place_of(&edited, WORDS), None);
+            let mut longer = messages[2].clone();
+            longer.ck.content_mut().push(text(MORE));
+            assert_eq!(texts_of(&serve(&longer).messages()[2]), [WORDS, MORE]);
+            assert_eq!(
+                texts_of(&serve(&item("u3", 3, &secret)).messages()[2]),
+                [&masked]
+            );
+            for edit in edits_that_nobody_typed() {
+                assert_eq!(serve(&edit).messages().len(), 2, "m0 and m1 alone");
+            }
+            assert_eq!(
+                json_of(serve(&messages[2]).messages()),
+                json_of(rendered.messages())
+            );
+
+            // A request that brings another message, or none, tells nothing of an edit, so the stored words stand.
+            for ahead in [None, Some(&messages[0])] {
+                let place = place_of(&answer_with(&session, behind, ahead), WORDS);
+                assert_eq!(
+                    place,
+                    (has_reduce || profile != SerializerProfile::Pi).then_some(2)
+                );
+            }
+        }
+    }
+}
+
+/// A message whose texts tell of a secret only together has no stored text in OpenCode without the tool. Rejects a build
+/// that carries nothing of it there, and one that serves the texts as the request brings them.
+#[test]
+fn a_secret_across_two_texts_of_a_message_ahead_is_masked() {
+    let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
+    session.has_reduce = false;
+    let mut messages = window(&format!("{WORDS} The session token ="));
+    messages[2].ck.content_mut().push(text("\"a plain part\""));
+    answer_with(&session, &messages, None);
+    session.summarize(&messages[4]);
+    let rendered = answer_with(&session, &messages, None);
+    let next = answer_with(&session, &messages[4..], Some(&messages[2]));
+    for answer in [rendered, next] {
+        assert_eq!(place_of(&answer, WORDS), Some(2));
+        assert!(!json_of(answer.messages()).contains("a plain part"));
+    }
+}
+
+/// The window still holds the message as it is edited, and the next summary ends behind it. Rejects a build that serves
+/// neither text from then on, and one that falls back on the former words.
+#[test]
+fn an_edit_stays_where_the_next_summary_ends_behind_it() {
+    for profile in NATIVE {
+        for first_end in [1, 2] {
+            let session = Session::new(profile);
+            let mut messages = window(WORDS);
+            session.pass(&messages);
+            session.summarize(&messages[first_end]);
+            answer_with(&session, &messages, None);
+            messages[2] = item("u3", 3, EDITED);
+            answer_with(&session, &messages, None);
+            session.summarize(&messages[4]);
+            let rendered = answer_with(&session, &messages, None);
+            assert_eq!(rendered.boundary_id, "t5#0");
+            let next = answer_with(&session, &messages[4..], Some(&messages[2]));
+            for answer in [&rendered, &next] {
+                assert_eq!(texts_of(&answer.messages()[2]), [EDITED]);
+                assert_eq!(place_of(answer, WORDS), None);
+            }
+            let untold = answer_with(&session, &messages[4..], None);
+            assert_eq!(untold.messages().len(), 2, "m0 and m1 alone");
+            // A window that begins at the summary before shows the message, which the daemon cuts off with the rest.
+            let mut older = session.request(&messages[first_end..]);
+            older.native_messages = Some(Vec::new());
+            older.boundary = Some(Some(BoundaryAnchor {
+                mid: messages[first_end].mid.clone(),
+                sequence: 1,
+            }));
+            let older = session.serve(&older);
+            assert_eq!(older.boundary_id, "t5#0");
+            assert_eq!(texts_of(&older.messages()[2]), [EDITED]);
+        }
+    }
+}
+
+/// Where the summary ends on the message, the window holds it. Rejects a build that serves an edited message as a pass
+/// had frozen the former one.
+#[test]
+fn an_edit_of_the_message_that_the_summary_ends_on_is_served_without_what_was_frozen_of_it() {
+    for profile in NATIVE {
+        let session = Session::new(profile);
+        let mut messages = window(WORDS);
+        session.pass(&messages);
+        session.summarize(&messages[2]);
+        session.pass(&messages);
+        let loaded = session.store.load(SESSION).unwrap();
+        let mut core = loaded.core.clone();
+        (core.frozen_units).push(strip_unit("system_injected_block", "u3#0", "as it was"));
+        (session.store)
+            .commit(SESSION, loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+        assert_eq!(place_of(&session.pass(&messages), "as it was"), Some(2));
+        messages[2] = item("u3", 3, EDITED);
+        for _ in 0..2 {
+            let answer = session.pass(&messages);
+            assert_eq!(place_of(&answer, EDITED), Some(2));
+            assert_eq!(place_of(&answer, "as it was"), None);
+            assert_eq!(place_of(&answer, WORDS), None);
+        }
+    }
+}
+
+/// An edit of a message with a given file, whose text the daemon withholds where the user's list names `read`, and still
+/// does once the list names it no more. Rejects a build that hands the file on from the request, whatever the list says or
+/// said, and one that keeps the former file's size.
+#[test]
+fn a_withheld_file_of_a_message_ahead_stands_as_its_size() {
+    let given = |file: &str, words: &str| {
+        let given = format!("<file name=\"/w/a.md\">\n{file}\n</file>\n{words}");
+        let mut message = window(WORDS).swap_remove(2);
+        message.ck = decoded(SerializerProfile::Pi, vec![pi_text("u3", "user", &given)])
+            .remove(0)
+            .ck;
+        message
+    };
+    let size = "[output withheld; bytes=9]";
+    for (lists, holds) in [
+        (["read", "read"], size),
+        (["read", "bash"], size),
+        (["bash", "read"], size),
+        (["bash", "bash"], "ten plums"),
+    ] {
+        for has_reduce in [true, false] {
+            let mut session = Session::new(SerializerProfile::Pi);
+            session.has_reduce = has_reduce;
+            let mut messages = window(WORDS);
+            messages[2] = given("four figs", WORDS);
+            let serve = |list: &str, messages: &[IngressMessage], ahead: Option<IngressMessage>| {
+                let (mut request, tools) = (session.request(messages), listed(list));
+                request.transient_tools = tools.clone();
+                request.native_messages = Some(Vec::new());
+                request.ahead = ahead.map(Arc::new);
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+                ctx.transient_tools = &tools;
+                transform(&session.store, &request, &ctx).unwrap()
+            };
+            serve(lists[0], &messages, None);
+            session.summarize(&messages[4]);
+            serve(lists[0], &messages, None);
+            let answer = serve(lists[1], &messages[4..], Some(given("ten plums", EDITED)));
+            assert_eq!(place_of(&answer, EDITED), Some(2));
+            let answer = json_of(answer.messages());
+            assert!(answer.contains(holds), "{lists:?}: {answer}");
+            assert_eq!(answer.contains("ten plums"), holds != size, "{answer}");
+            assert!(
+                !answer.contains("four figs") && !answer.contains(WORDS),
+                "{answer}"
+            );
+        }
+    }
+}
+
 /// A store of an earlier release names no carried message, though its summary covers one. Such a session is served as
 /// before until its next summary, and one that carries nothing is stored as before.
 #[test]

@@ -240,6 +240,36 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
+    it("brings the row of the newest prompt ahead of the window", async () => {
+        const { call, transforms } = daemon((body) => {
+            const rows = body.native_messages as { id: string; message: { role: string } }[];
+            const answer = rows.findLast((row) => row.message.role === "assistant");
+            const boundary = answer ? { mid: answer.id, sequence: 1 } : null;
+            return { ...(keepWindow(body) as object), boundary };
+        });
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: { compaction: { enabled: false } },
+            });
+            for (const turn of ["first", "second", "third"])
+                await harness.session.prompt(`${turn} question`);
+            const [first, second, third] = transforms;
+            expect(first).not.toHaveProperty("message_ahead");
+            expect(second).not.toHaveProperty("message_ahead");
+            const prompt = (second?.native_messages as unknown[])[0];
+            expect(JSON.stringify(prompt)).toContain("first question");
+            expect(third?.boundary).toEqual({
+                mid: (second?.native_messages as { id: string }[])[1]?.id,
+                sequence: 1,
+            });
+            expect(third?.message_ahead).toEqual(prompt);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("leaves Pi's array unchanged when the daemon declines", async () => {
         const { call } = daemon(() => {
             throw new Error("daemon unavailable");
