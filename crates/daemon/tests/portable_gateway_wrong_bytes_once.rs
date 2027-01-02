@@ -353,7 +353,7 @@ fn find_serves_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes() {
     );
 }
 
-/// The commit while the log holds zeros is refused with an unknown outcome, as an unavailable store refuses it. Once
+/// The commit while the log holds zeros is refused with an unknown outcome: the store cannot show then that nothing stands. Once
 /// the log is whole again, each commit is written, and the refused statement, sent again byte for byte, is written
 /// once and then replays. A daemon whose writer keeps the zeros it read refuses every later commit, while Find and
 /// Read serve.
@@ -367,7 +367,7 @@ fn a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_by
         .as_ref()
         .expect_err("the commit over a log of zeros read none of them, so the test shows nothing");
     assert!(
-        refusal.contains("seeding outcome unknown (unavailable: store_unavailable)"),
+        refusal.contains("seeding outcome unknown (unavailable: outcome_unknown)"),
         "the commit over a log of zeros was refused with other words: {refusal}"
     );
     cold.whole_again(&whole);

@@ -556,7 +556,7 @@ struct CommitPlan {
 }
 
 pub(crate) enum CommitFailure {
-    /// The Kernel answers the error that one of its commits that stands can end in.
+    /// The Kernel answers the error that one of its commits that stands can end in, and does not show that none stands.
     OutcomeUnknown,
     Kernel(KernelError),
     Token(TokenConflict),
@@ -1572,9 +1572,17 @@ fn run(
             None => Err(CommitFailure::StorageConstraint),
         },
         // The commit stands where the store could not record that it answers for it.
-        Err(KernelError::Io) => Err(CommitFailure::OutcomeUnknown),
+        Err(KernelError::Io) if !is_absent(store, plan) => Err(CommitFailure::OutcomeUnknown),
         Err(error) => Err(CommitFailure::Kernel(error)),
     }
+}
+
+/// Whether the store shows that no commit stands under the plan's identity. It cannot of one that it could not record.
+fn is_absent(store: &KernelStore, plan: &CommitPlan) -> bool {
+    let until = Instant::now() + super::erase::READ_WAIT;
+    let receipt =
+        |read: &mut kernel::Preview<'_>| read.stored_receipt_unless_remediated(plan.intent.clone());
+    matches!(store.preview(until, receipt), Ok((_, None)))
 }
 
 /// The member that the steps behind an operator's commit add to its answer, by name.
