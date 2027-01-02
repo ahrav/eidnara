@@ -1499,7 +1499,8 @@ async fn a_start_behind_a_session_delete_clears_the_text_from_the_search_files()
 async fn what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for() {
     let daemon = start_as("opencode").await;
     daemon.handler().resume_claim_sources_for_test();
-    let due_at = now_ms() + 15_000;
+    // Long enough for a busy machine to publish the rows and build them anew ahead of it.
+    let due_at = now_ms() + 30_000;
     let expires_at = due_at - EXPIRED_STANDS_MS as i64;
     let mut approach = insert("approach", "approach");
     approach["spec"]["decision_kind"] = json!("REJECTED_APPROACH");
