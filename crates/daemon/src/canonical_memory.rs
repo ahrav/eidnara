@@ -4469,21 +4469,16 @@ mod tests {
     #[test]
     fn a_statement_stands_in_no_block_without_its_rule_whatever_the_rule_is() {
         let long = |text: &str, times| format!("User stated: {}", text.repeat(times));
-        let plan = long("Next, keep the staging port in the config. ", 24);
+        let plan = long("Next, keep the staging port in the config. ", 12);
         let early = long("Keep the staging port in the shell. ", 6);
         let between = long("Keep the staging port in the environment. ", 8);
         let last = long("Keep the staging port in the settings of the release. ", 20);
         let other = "User stated: Name each branch after its ticket.";
         let held = |stored: &[(&str, &str, Option<&str>)], budget: u32| {
             let (rows, decisions) = (stored.iter())
-                .map(|(id, text, _)| {
-                    let row = visible_row(id, "decision", SurfaceVisibility::Visible);
-                    let mut decision = decision(id, "PROJECT_RULES", text);
-                    if *id == "plan" {
-                        decision.payload.rationale =
-                            r#"{"source":"memory_capture","lifetime":"current_work"}"#.to_owned();
-                    }
-                    (row, decision)
+                .map(|(id, text, _)| match *id {
+                    "plan" => open_work(id, 1, text),
+                    _ => rule(id, text),
                 })
                 .unzip();
             let mut read = response(rows, decisions);
@@ -4511,7 +4506,7 @@ mod tests {
             ("last", last.as_str(), None),
         ];
         for stored in [&work[..], &chain[..]] {
-            let blocks: Vec<_> = (1..1_200).map(|budget| held(stored, budget)).collect();
+            let blocks: Vec<_> = (1..2_000).map(|budget| held(stored, budget)).collect();
             for (id, _, rule) in stored {
                 if let Some(rule) = rule {
                     let lacks = |block: &&std::collections::BTreeSet<String>| {
