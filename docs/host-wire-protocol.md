@@ -2945,7 +2945,7 @@ finds. Where the walk over the decisions fails, those that had a line are read b
 and each one whose message stands in the window behind the message that the summary ends on goes. Where the reads fail, the block keeps those that it had. In each case the next
 composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read, unless it composes
 m0 behind a summary and the question of that composition succeeds.
-These facts join where m0 is shorter than 256 KiB with them. From there on the pass goes as it does for a session that has
+These facts join where m0 is shorter than 256 KiB with them and without the line on whose words it holds. From there on the pass goes as it does for a session that has
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last
 section of m0:

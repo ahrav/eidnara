@@ -1047,7 +1047,6 @@ mod tests {
                 Some(dated),
             ),
             (format!("<session-history>\n{dated}"), None),
-            (M0_EMPTY_BODY.to_string(), None),
         ] {
             let m0 = format!("{quoting}\n\n{history}");
             let ahead = format!("{quoting}\n\n");
