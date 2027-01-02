@@ -217,11 +217,14 @@ fn report(
         shown: BTreeSet::new(),
         passed_by: BTreeSet::new(),
         versions_listed: false,
+        heard_handles: HashSet::new(),
         issued_handles: HashSet::new(),
         issued_work: HashSet::from([unleased().work_id]),
         classes: HashMap::new(),
         further: None,
     };
+    // What a caller sent ahead of the run is no answer of the run.
+    let _ = run.provider.binds();
     let mut reports: Vec<CaseReport> = cases
         .iter()
         .enumerate()
@@ -230,6 +233,7 @@ fn report(
             result: run.case(number, case, needs(case)),
         })
         .collect();
+    run.hear_gateways();
     // Behind the last case, since the answers of any case tell which versions the build serves. A failure ahead of the first
     // step stays: the loader refused the case, or its store did not open, which can be the fault of the case before it.
     for (number, (report, case)) in reports.iter_mut().zip(cases).enumerate() {
@@ -303,6 +307,8 @@ struct Run<'p> {
     passed_by: BTreeSet<u32>,
     /// Whether a refusal listed the versions served, so that the build serves no other.
     versions_listed: bool,
+    /// Every handle that [`Run::hear`] has heard a gateway issue. A client can hand on another in its place.
+    heard_handles: HashSet<String>,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
     /// Every `work_id` that a `work` of the run was answered, which no later one, of any case, is answered again, and that
@@ -797,7 +803,7 @@ impl Run<'_> {
                 let is_whole = encodes(body).is_ok()
                     && (HANDLE_BYTES.0..=HANDLE_BYTES.1).contains(&handle.len())
                     && handle != NO_BINDING
-                    && !self.issued_handles.contains(handle)
+                    && self.heard_handles.insert(handle.clone())
                     && (&scope.workspace, &scope.principal) == (&sent.workspace, &sent.principal);
                 (self.passed_by).extend(sent.versions.iter().filter(|v| is_whole && *v > version));
             }
@@ -808,6 +814,15 @@ impl Run<'_> {
                 self.versions_listed |= versions.is_some() && list.is_ok();
             }
         }
+    }
+
+    /// Keeps what [`Provider::binds`] tells, and returns whether it tells.
+    fn hear_gateways(&mut self) -> bool {
+        let binds = self.provider.binds();
+        for (sent, body) in binds.iter().flatten() {
+            self.hear(sent, body);
+        }
+        binds.is_some()
     }
 
     /// An answer other than `malformed_request` shows version 2 served, and `malformed_request` tells nothing. One that a
@@ -842,14 +857,11 @@ impl Run<'_> {
             extra: bind.extra.clone(),
         };
         let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed);
-        let behind = self.provider.binds();
-        for (sent, body) in behind.iter().flatten() {
-            self.hear(sent, body);
-        }
+        let is_told = self.hear_gateways();
         let answer = answer?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
-        if behind.is_none() && !malformed && !state.grants.contains_key(&bind.gateway) {
+        if !is_told && !malformed && !state.grants.contains_key(&bind.gateway) {
             self.hear(&sent.request, &answer.body);
         }
         encodes(&answer.body)?;

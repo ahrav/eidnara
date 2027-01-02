@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CaptureExpect, Case, CaseReport, CaseResult, Lacked, Opened, Provider, ProviderError, Report,
+    CaptureExpect, Case, CaseReport, CaseResult, Lacked, Opened, Provider, ProviderError,
     ScriptedProvider, Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient,
     ThroughProgram, Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
@@ -487,82 +487,166 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
     }
 }
 
+/// The program in front of "$@" that turns each offer of both versions into version 1. It runs `at_2` for a line whose
+/// Bind offers version 2 alone and for no other, and filters its gateway's output through the `sed` script `answers`.
+fn lowers(at_2: &str, answers: &str) -> Vec<OsString> {
+    let program = format!(
+        r#"exec 3>&1; sed -u 's/"versions":\[1,2\]/"versions":[1]/' | {{ while IFS= read -r line; do
+        case $line in *probe*) printf '%s\n' "$line" ;; *'"versions":[2]'*) {at_2} ;;
+        *) printf '%s\n' "$line" ;; esac; done; [ -z "$held" ] || printf '%s\n' "$held"; }} | "$@" |
+        sed -u '{answers}'"#
+    );
+    ["sh", "-c", &program, "sh"].map(OsString::from).to_vec()
+}
+
+/// The shell's answer to `$line` with the members `refusal` behind its request id, and with nothing for its gateway.
+fn refuses(refusal: &str) -> String {
+    format!(
+        r#"printf '%s\n' "$line" | sed -E 's/.*("request_id":"[^"]*").*/{{\1,{refusal}}}/' >&3"#
+    )
+}
+
+/// A case of one Bind for each offer.
+fn binds_of(offers: &[&[u32]]) -> Vec<Case> {
+    let of = |versions: &&[u32]| {
+        let [mut case] = <[Case; 1]>::try_from(bind_and_find(1000)).expect("one case");
+        case.name = format!("{versions:?}");
+        case.steps.truncate(2);
+        if let Step::Bind(bind) = &mut case.steps[1] {
+            bind.versions = versions.to_vec();
+        }
+        case
+    };
+    offers.iter().map(of).collect()
+}
+
 /// A program that fails at a Bind of version 2 fails its case, also where it has turned an earlier offer of both versions
-/// into version 1, which alone would read as a build that serves no version 2. One program hands on a line that the
-/// contract has it discard. The others keep the Bind from their gateway, which then binds nothing: one writes a line of
-/// its own, and two a refusal, the second with the versions of a build that serves version 1 alone. A program between the
-/// suite and such a one changes nothing. Over a provider of version 1 alone the second case stays not served. Rejects a run
-/// that takes what a build serves from the offer that the suite sent or from the program's answer, and a far end that
-/// leaves out what the provider behind it tells.
+/// into version 1, which alone would read as a build that serves no version 2: where it hands on a line that the contract
+/// has it discard, where it writes a line of its own ahead of its gateway's answer, and where it refuses the Bind itself,
+/// also with the versions of a build that serves version 1 alone. A client between the suite and the program changes
+/// nothing. Over a provider of version 1 alone the case is not served where the gateway said so, also behind the program's
+/// own refusal. Rejects a run that takes what a build serves from the offer that the suite sent or from the program's
+/// answer, one that looks for the gateway's answers behind a Bind alone, and a client's form that hands on none.
 #[test]
 fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
-    const LOWERS: &str = r#"s/"versions":\[1,2\]/"versions":[1]/"#;
-    /// The program in front of `"$@"` that lowers the offer, and answers a Bind of version 2 alone by `answer`, where it
-    /// is given one.
-    fn program(answer: Option<&str>) -> Vec<OsString> {
-        let answers = answer.map_or(String::new(), |answer| {
-            format!(r#"*'"versions":[2]'*) printf '%s\n' "$line" | sed {answer} >&3 ;;"#)
-        });
-        let program = format!(
-            r#"exec 3>&1; sed -u '{LOWERS}' | while IFS= read -r line; do
-            case $line in {answers} *) printf '%s\n' "$line" ;; esac; done | "$@""#
+    const HANDS_ON: &str = r#"printf '%s\n' "$line""#;
+    let malformed = refuses(r#""refusal":"malformed_request""#);
+    let lists = refuses(r#""refusal":"unsupported_version","versions":[1]"#);
+    let early = format!("echo early >&3; {HANDS_ON}");
+    // It hands the Bind to its gateway once its input ends, and keeps the answer.
+    let (late, keeps) = (format!("{malformed}; held=$line"), "/unsupported/d");
+    let (both, one) = (ScriptedProvider::both_versions, ScriptedProvider::new);
+    type Scripted = fn() -> ScriptedProvider;
+    let rows: [(Scripted, &str, &str, &str, Option<&str>); 9] = [
+        (both, HANDS_ON, "", "", Some("handle, of no byte")),
+        (both, HANDS_ON, "", "program", Some("handle, of no byte")),
+        (both, &early, "", "", Some("answer does not decode")),
+        (both, &malformed, "", "", Some("it is MalformedRequest")),
+        (
+            both,
+            &malformed,
+            "",
+            "client",
+            Some("it is MalformedRequest"),
+        ),
+        (both, &lists, "", "", Some("it is UnsupportedVersion")),
+        (one, HANDS_ON, "", "", None),
+        (one, HANDS_ON, "", "program", None),
+        (one, &late, keeps, "", None),
+    ];
+    for (inner, at_2, answers, between, fault) in rows {
+        let (scratch, program) = (
+            scratch("through-program-failed-bind"),
+            lowers(at_2, answers),
         );
-        ["sh", "-c", &program, "sh"].map(OsString::from).to_vec()
-    }
-    fn ran(inner: impl Provider + Send + 'static, program: Vec<OsString>, between: bool) -> Report {
-        let of = |versions: &[u32]| {
-            let [mut case] = <[Case; 1]>::try_from(bind_and_find(1000)).expect("one case");
-            case.name = format!("{versions:?}");
-            if let Step::Bind(bind) = &mut case.steps[1] {
-                bind.versions = versions.to_vec();
-            }
-            case
-        };
-        let cases = [of(&[1, 2]), of(&[2])];
-        let scratch = scratch("through-program-failed-bind");
-        let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        let provider = ThroughProgram::new(inner(), program, Vec::new(), scratch.clone());
         let mut provider = provider.varied(&[Variation::OutOfBounds]);
-        let report = if between {
-            let env = vec!["env".into()];
-            let mut outer = ThroughProgram::new(provider, env, Vec::new(), scratch.clone());
-            run(&mut outer, &cases, HOST_REVISION)
-        } else {
-            run(&mut provider, &cases, HOST_REVISION)
+        let mut cases = binds_of(&[&[1, 2], &[2]]);
+        if !answers.is_empty() {
+            // Its store's opening ends the program of the case before it, and it holds no Bind.
+            let read = json!({"read": {"gateway": "z", "source": "memory", "key": "unwritten", "deadline_ms": 1000,
+                "expect": {"outcome": "denied"}}});
+            let read = json!({"name": "a read", "steps": [{"workspace": {"name": "a"}}, read]});
+            cases.push(serde_json::from_value(read).expect("a case"));
+        }
+        let report = match between {
+            "program" => {
+                let env = vec!["env".into()];
+                let mut outer = ThroughProgram::new(provider, env, Vec::new(), scratch.clone());
+                run(&mut outer, &cases, HOST_REVISION)
+            }
+            "client" => run(
+                &mut ThroughClient::new(provider, Client::new),
+                &cases,
+                HOST_REVISION,
+            ),
+            _ => run(&mut provider, &cases, HOST_REVISION),
         };
         std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
-        assert_eq!(report.cases[0].result, CaseResult::Pass);
-        report
+        let others = [report.cases.first(), report.cases.get(2)];
+        for other in others.into_iter().flatten() {
+            assert_eq!(other.result, CaseResult::Pass, "{at_2} {between}");
+        }
+        match (fault, &report.cases[1].result) {
+            (Some(fault), CaseResult::Fail { reason, .. }) => {
+                assert!(reason.ends_with(fault), "{at_2} {between}: {reason}");
+            }
+            (None, CaseResult::NotServed { capability }) => {
+                assert_eq!(*capability, Lacked::Version { version: 2 });
+            }
+            (_, result) => panic!("{at_2} {between}: {result:?}"),
+        }
+        assert_eq!(report.passed, fault.is_none());
     }
-    let refused =
-        |refusal: &str| format!(r#"-E 's/.*("request_id":"[^"]*").*/{{\1,"refusal":{refusal}}}/'"#);
-    let (malformed, lists) = (
-        refused(r#""malformed_request""#),
-        refused(r#""unsupported_version","versions":[1]"#),
-    );
-    for (answer, between, fault) in [
-        (None, false, "handle, of no byte"),
-        (None, true, "handle, of no byte"),
-        (
-            Some("'s/.*/early/'"),
-            false,
-            "the program's answer does not decode",
-        ),
-        (Some(&*malformed), false, "it is MalformedRequest"),
-        (Some(&*lists), false, "it is UnsupportedVersion"),
-    ] {
-        let report = ran(ScriptedProvider::both_versions(), program(answer), between);
-        let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
-            panic!("{answer:?}: {:?}", report.cases[1]);
-        };
-        assert!(reason.ends_with(fault), "{reason}");
-        assert!(!report.passed);
+}
+
+/// What the gateway told ahead of the run excuses no failure of the run, and neither does a gateway that issues one handle
+/// twice, which its program hands on under one name. Rejects a run that hears what a caller's own Bind was answered, and one
+/// that holds a gateway's handle to those that the program handed on.
+#[test]
+fn a_gateway_s_answer_ahead_of_the_run_or_under_a_handle_issued_twice_excuses_no_failure() {
+    let scratch = scratch("through-program-excuses");
+    let of = |program| {
+        let inner = failing(Duration::from_secs(120));
+        ThroughProgram::new(inner, program, Vec::new(), scratch.clone())
+    };
+    let malformed = refuses(r#""refusal":"malformed_request""#);
+    let mut provider = of(lowers(&malformed, ""));
+    provider.open(None).expect("a store");
+    let request = json!({"request_id": "probe", "versions": [2], "workspace": "w", "principal": "p",
+        "host_session": "s", "sources": ["memory"], "operations": ["find"]});
+    let request = serde_json::from_value(request).expect("a Bind");
+    let extra = serde_json::Map::new();
+    let answer = provider.bind("g", &Sent { request, extra });
+    let listed = BindBody::Refused {
+        refusal: Refusal::UnsupportedVersion,
+        versions: Some(vec![1]),
+    };
+    assert_eq!(answer.expect("an answer").body, listed);
+    let report = run(&mut provider, &binds_of(&[&[1], &[2]]), HOST_REVISION);
+    let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
+        panic!("{report:?}");
+    };
+    assert!(reason.ends_with("it is MalformedRequest"), "{reason}");
+
+    // The second needs version 2 for its `end`.
+    let mut cases = binds_of(&[&[1], &[1, 2]]);
+    let end = json!({"end": {"gateway": "z", "expect": "denied"}});
+    (cases[1].steps).push(serde_json::from_value(end).expect("a step"));
+    for step in cases.iter_mut().flat_map(|case| &mut case.steps) {
+        if let Step::Bind(bind) = step {
+            bind.gateway = REISSUED.to_owned();
+        }
     }
-    for between in [false, true] {
-        let one = ran(ScriptedProvider::new(), program(None), between);
-        let capability = Lacked::Version { version: 2 };
-        assert_eq!(one.cases[1].result, CaseResult::NotServed { capability });
-        assert!(one.passed);
-    }
+    const RENAMES: &str = r#""$@" | sed -u 's/"handle":"[^"]*"/"handle":"renamed"/'"#;
+    let mut provider = of(["sh", "-c", RENAMES, "sh"].map(OsString::from).to_vec());
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    drop(provider);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
+        panic!("{report:?}");
+    };
+    assert!(reason.contains("an earlier Bind of the run"), "{reason}");
 }
 
 /// A client of version 1 that lacks the rule on a source's name alone, `sed` around the filter that puts the name out of
@@ -777,7 +861,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
 }
 
 /// The scripted provider, which fails every Find and Read, a Bind on the gateway [`UNBOUND`] and a close of the gateway
-/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3, waits its second field for a Bind's answer
+/// [`UNCLOSED`] with [`FAILED`], binds the gateway [`AT_3`] at version 3 and [`REISSUED`] under one handle, waits its second field for a Bind's answer
 /// and twice that for work, lists in its third each Bind, each request of version 2, each close and each restart of the store it takes, and holds
 /// each other request and a Bind on the gateway [`HELD`] for its fourth before it answers. It holds the first Find, or
 /// Bind on [`AT_3`], until its fifth, where one is given, takes a message. The list, the last call first, stands as what
@@ -810,6 +894,7 @@ const ANSWERED: usize = 5;
 const UNBOUND: &str = "a gateway whose Bind the provider fails";
 const HELD: &str = "a gateway whose Bind the provider holds";
 const UNCLOSED: &str = "a gateway whose close the provider fails";
+const REISSUED: &str = "a gateway whose every Bind the provider answers with one handle";
 const AT_3: &str = "a gateway whose Bind the provider binds at version 3";
 const LEASING: &str = "a gateway whose every `capture` the provider answers with a new piece";
 
@@ -858,6 +943,9 @@ impl Provider for Failing {
             std::thread::sleep(self.3);
         }
         let mut answer = self.0.bind(gateway, request)?;
+        if let (REISSUED, BindBody::Bound { handle, .. }) = (gateway, &mut answer.body) {
+            "one handle".clone_into(handle);
+        }
         if gateway == AT_3 {
             let gate = self.4.take();
             gate.map(|gate| gate.recv_timeout(Duration::from_secs(30)));

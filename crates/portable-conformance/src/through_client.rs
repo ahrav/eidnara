@@ -1030,6 +1030,8 @@ pub struct ThroughClient<P, C = Client> {
     opens: u64,
     vary: Vec<Variation>,
     make: Rc<dyn Fn(Answers, Requests) -> std::io::Result<C>>,
+    /// The list that each far end's [`Seen::binds`] holds.
+    binds: Arc<Mutex<Vec<(BindRequest, BindBody)>>>,
 }
 
 impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
@@ -1047,6 +1049,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             opens: 0,
             vary: Vec::new(),
             make: Rc::new(make),
+            binds: Arc::default(),
         }
     }
 
@@ -1091,7 +1094,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
                 |cause: std::io::Error| ProviderError(format!("a client's start: {cause}"));
             let (requests, written) = std::io::pipe().map_err(failed)?;
             let (answers, answered) = std::io::pipe().map_err(failed)?;
-            let seen = Retired(Arc::new(Seen::default()));
+            let seen = Retired(Arc::new(Seen {
+                binds: Arc::clone(&self.binds),
+                ..Seen::default()
+            }));
             let (inner, name, far) = (
                 Arc::clone(&self.inner),
                 gateway.to_owned(),
@@ -1206,6 +1212,10 @@ impl<P: Provider + Send + 'static, C: CaseClient + 'static> Provider for Through
 
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
+    }
+
+    fn binds(&mut self) -> Option<Vec<(BindRequest, BindBody)>> {
+        Some(std::mem::take(&mut *held(&self.binds)))
     }
 
     fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {
