@@ -832,7 +832,7 @@ async fn a_refused_archive_and_a_refused_restore_say_what_they_would_have_done()
     let refused = |act: &str, directory: Option<&Path>, line: String| {
         let mut args = vec!["--workspace", "zebrine", "--operator", OPERATOR];
         if act == "export" {
-            args.extend(["--to", "/nowhere/zebrine"]);
+            args.extend(["--to", "/nowhere/zebrine", "--no-principal"]);
         }
         args.extend(
             directory

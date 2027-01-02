@@ -2431,7 +2431,8 @@ says so.
   receiving data root. The operator names the workspace or the existing project that takes the
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
   memory came from. A record that one principal alone reads is in the file only where the operator names its principal to the
-  export, which tells of no other such record. It is carried only where the operator names its principal under
+  export, which cannot tell whether there is another such record and writes nothing for an operator who neither names a
+  principal nor says that none goes along. It is carried only where the operator names its principal under
   the receiving data root, and is that principal's there; every other such record is left behind. No approval is carried:
   a live record that is carried has the label `inferred` from the import's write on, also where it had no label before, or
   `outdated` where it is work that was ended or a statement that a later one replaced or made

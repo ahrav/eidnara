@@ -1146,6 +1146,10 @@ impl HostHandler for Scripted {
 
     async fn bind(&self, _: RouteHandle, _: RouteTarget, identity: RouteIdentity) -> BindOutcome {
         self.routes.lock().unwrap().push(identity.harness);
+        // A route that is refused here ends as one that stood.
+        let [now, most] = &mut *self.standing.lock().unwrap();
+        *now += 1;
+        *most = (*most).max(*now);
         if identity.principal.is_some() && self.refuses_persons.load(Ordering::SeqCst) {
             return BindOutcome::Reject {
                 code: "zebrine".to_owned(),
@@ -1153,9 +1157,6 @@ impl HostHandler for Scripted {
             };
         }
         *self.unshown.lock().unwrap() += 1;
-        let [now, most] = &mut *self.standing.lock().unwrap();
-        *now += 1;
-        *most = (*most).max(*now);
         BindOutcome::Accept
     }
 

@@ -583,7 +583,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]..., or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> and [--principal <name>]... or --no-principal, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -717,10 +717,18 @@ fn check_operator(operator: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The arguments of `workspace export`. The operator is asked for as by every act that takes one, and is sent nowhere.
+/// The arguments of `workspace export`. The operator is asked for as by every act that takes one, and is sent nowhere. One
+/// that names nobody has to say so, since the file is then no whole copy of a workspace in which somebody keeps a memory,
+/// and the command cannot tell whether there is one.
 fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, String> {
     let names = ["--workspace", "--directory", "--operator", "--to"];
-    let (principals, [workspace, directory, operator, to]) = named_values(args, names)?;
+    let nobody = "--no-principal";
+    let is_name = |name: &str| names.contains(&name) || name == "--principal";
+    if let Some(pair) = (args.windows(2)).find(|pair| is_name(pair[0]) && pair[1] == nobody) {
+        return Err(format!("{} requires a value", pair[0]));
+    }
+    let (names_nobody, args): (Vec<&str>, Vec<&str>) = args.iter().partition(|arg| **arg == nobody);
+    let (principals, [workspace, directory, operator, to]) = named_values(&args, names)?;
     let required = |value: Option<String>, argument| {
         value.ok_or_else(|| format!("workspace export requires {argument}"))
     };
@@ -734,7 +742,11 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
     };
     check_workspace(&export.workspace, export.directory.as_deref())?;
     check_operator(&operator)?;
-    Ok(export)
+    match (export.principals.is_empty(), names_nobody.is_empty()) {
+        (true, true) => Err("This workspace may hold memories that are kept for one person. Name each such person with `--principal <name>`, or say `--no-principal` to leave them out; nothing was written.".to_owned()),
+        (false, false) => Err("--no-principal stands beside no --principal".to_owned()),
+        _ => Ok(export),
+    }
 }
 
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
@@ -1335,14 +1347,25 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
         written
     })();
     let (status, line) = match done {
-        Ok(()) => (0, EXPORTED.to_owned()),
+        Ok(()) => {
+            let whose = match export.principals.is_empty() {
+                true => "that are kept for one person",
+                false => "of anyone you did not name",
+            };
+            (
+                0,
+                format!(
+                    "{EXPORTED}. Memories {whose} are not in this file, and this command does not say whether there are any. Do not delete the workspace before you know."
+                ),
+            )
+        }
         Err(line) => (1, line),
     };
     workspace_line(&line);
     status
 }
 
-const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; a memory kept for one person is in the file and in the counts only where --principal names that person; keep the file as you keep the data root";
+const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
 
 /// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
 /// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
@@ -1491,9 +1514,11 @@ usage: eidnara-host <command>
        but a mark of theirs is refused as well)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
-  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]...
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      [--principal <name>]... | --no-principal
       (writes one archived workspace's memories to a file with their keys and revisions; a memory kept for
-       one person is carried only where a --principal names that person, and a delete takes it all the same)
+       one person is carried only where a --principal names that person, and a delete takes it all the same;
+       an export that names nobody says --no-principal and leaves out what is kept for one person)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]... [--drop-unnamed-authors]

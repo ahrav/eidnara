@@ -545,7 +545,8 @@ fn an_export_carries_no_reference_and_counts_none() {
     assert_eq!(gateway.retire("saxifrage", 1, 1), "written");
     assert_eq!(gateway.process.finish().0, 0);
     act(&from, "archive", &[]);
-    let told = act(&from, "export", &["--to", file.to_str().unwrap()]);
+    let named = ["--to", file.to_str().unwrap(), "--no-principal"];
+    let told = act(&from, "export", &named);
     let left_out = told["left_out"].as_object().unwrap();
     assert!(left_out.values().all(|count| *count == 0), "{told}");
     assert_eq!(told["records"], 1, "{told}");

@@ -2316,17 +2316,19 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 ### Handing one workspace's memory to another data root
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
-workspace export --workspace <id> --operator <id> --to <file> [--principal <name>]...`. Run it as [Erasing one memory](#erasing-one-memory)
-says. Read the workspace first with `eidnara-host workspace show`: an id under which nothing is stored is archived as
+workspace export --workspace <id> --operator <id> --to <file>`, and behind it `--principal <name>` for each person whose
+own memories go along, or `--no-principal`. Run it as [Erasing one memory](#erasing-one-memory) says. Not kept yet: that
+this command hands over the whole workspace without the names of its people. Read the workspace first with `eidnara-host workspace show`: an id under which nothing is stored is archived as
 well and then gives a file that holds no memory. For a project that a harness works in, give the
 archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
 place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
 carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A memory that is kept
 for one person is in the file only where a `--principal` names that person, by the name that the host gives in Bind or
-that the person set as `principal`; of any other the command says nothing, so name each person whose memories go
-along. Where the workspace changes while the command reads it for a person, as by an erase or a restore, it ends with
-nothing written: run it again on the archived workspace. The file holds each memory that it carries under its key with every revision, the retired ones and the earlier
-texts among them. It
+that the person set as `principal`. The command cannot say whether there are memories of anyone else, so it refuses a run
+that names no person and does not say `--no-principal`, and the line behind each file says whose memories are not in it.
+Do not delete the workspace before you know. Where the workspace changes while the command reads it for a person, as by
+an erase or a restore, it ends with nothing written: run it again on the archived workspace. The file holds each memory
+that it carries under its key with every revision, the retired ones and the earlier texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
 kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who

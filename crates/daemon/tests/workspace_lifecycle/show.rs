@@ -611,7 +611,7 @@ fn an_unknown_word_behind_workspace_names_the_seven_acts() {
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]..., or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> and [--principal <name>]... or --no-principal, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
@@ -717,7 +717,7 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     let of_other = ["--workspace", "x", "--directory", elsewhere];
     for (act, further) in [
         ("archive", vec![]),
-        ("export", vec!["--to", file]),
+        ("export", vec!["--to", file, "--no-principal"]),
         ("restore", vec![]),
     ] {
         let args = [&of_other[..], &["--operator", OPERATOR], &further].concat();
@@ -744,7 +744,10 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
         ("restore", vec!["--operator", "o"]),
         ("delete-memory", vec!["--operator", "o"]),
         ("erase-record", vec!["--operator", "o", "--key", "rule0"]),
-        ("export", vec!["--operator", "o", "--to", to]),
+        (
+            "export",
+            vec!["--operator", "o", "--to", to, "--no-principal"],
+        ),
         ("import", vec!["--operator", "o", "--from", file]),
     ];
     for (act, further) in &acts {

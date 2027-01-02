@@ -46,7 +46,11 @@ const SUBJECT_TERM: &str =
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 const BOUND: usize = 8192;
-const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; a memory kept for one person is in the file and in the counts only where --principal names that person; keep the file as you keep the data root\n";
+/// The line behind a file that names persons, and behind one that names nobody.
+const WRITTEN: [&str; 2] = [
+    "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root. Memories of anyone you did not name are not in this file, and this command does not say whether there are any. Do not delete the workspace before you know.\n",
+    "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root. Memories that are kept for one person are not in this file, and this command does not say whether there are any. Do not delete the workspace before you know.\n",
+];
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob'`.
@@ -57,10 +61,14 @@ pub const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5c
 /// A status, a standard output and a standard error.
 pub type Ended = (i32, String, String);
 
-/// Runs the command for the memory that `named` names, with `to` as the file's place.
+/// Runs the command for the memory that `named` names, with `to` as the file's place. Where `named` holds no person the
+/// command is told so.
 pub fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     let to = to.to_str().unwrap();
-    let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
+    let mut args = [named, &["--operator", OPERATOR, "--to", to]].concat();
+    if !named.contains(&"--principal") {
+        args.push("--no-principal");
+    }
     ended_under(root, workspace_command(root, "export", &args))
 }
 
@@ -302,7 +310,8 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
         let named = persons.iter().flat_map(|name| ["--principal", name]);
         let args: Vec<&str> = ["--workspace", SUBJECT].into_iter().chain(named).collect();
         let (status, stdout, stderr) = export_of(&root, &args, &to);
-        assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
+        let written = WRITTEN[usize::from(persons.is_empty())];
+        assert_eq!((status, stderr.as_str()), (0, written), "{stdout}");
         let told = format!(
             r#"{{"records":{records},"revisions":{revisions},"retired":1,"kept_for_one_person":{kept},"left_out":{{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0}},"state":"written"}}"#
         );
@@ -360,6 +369,7 @@ async fn an_export_of_an_open_workspace_is_refused() {
         OPERATOR,
         "--to",
         "archived",
+        "--no-principal",
     ];
     let mut bare = workspace_command(&root, "export", &args);
     bare.current_dir(scratch.path());
@@ -504,6 +514,7 @@ async fn an_export_that_fails_leaves_no_file() {
         OPERATOR,
         "--to",
         to.to_str().unwrap(),
+        "--no-principal",
     ];
     let output = workspace_command(&root, "export", &args)
         .stdout(writer)
@@ -607,7 +618,7 @@ async fn the_persons_of_one_export_share_the_bound_of_one_file() {
         (status, told["records"].clone(), stderr)
     };
     archive(&root);
-    let whole = (0, json!(BOUND), WRITTEN.to_owned());
+    let whole = (0, json!(BOUND), WRITTEN[0].to_owned());
     assert_eq!(export(&["alice", "bob"], "both"), whole);
     set(&root, "restore", &["--workspace", SUBJECT]);
     keep("bob", BOUND / 2..BOUND / 2 + 1).await;
@@ -618,7 +629,7 @@ async fn the_persons_of_one_export_share_the_bound_of_one_file() {
         export(&["alice", "bob"], "more"),
         (status, Value::Null, stderr)
     );
-    let his = (0, json!(BOUND / 2 + 1), WRITTEN.to_owned());
+    let his = (0, json!(BOUND / 2 + 1), WRITTEN[0].to_owned());
     assert_eq!(export(&["bob"], "his"), his);
     assert_eq!(names(scratch.path()), ["both", "his"]);
     daemon.shutdown();
@@ -1031,7 +1042,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     .await;
     set(&root, "archive", &named);
     let (status, stdout, stderr) = export_of(&root, &named, &to);
-    assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
+    assert_eq!((status, stderr.as_str()), (0, WRITTEN[1]), "{stdout}");
     // No two counts are equal, so no two reasons can stand in each other's place.
     let told = r#"{"records":5,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":16,"disputed":5,"stale":1,"erased":2,"joined":4,"daemon_written":3},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
@@ -1199,7 +1210,7 @@ async fn the_file_never_holds_what_it_must_not() {
     let logged = std::fs::read(&log).unwrap().len();
     let named = ["--workspace", SUBJECT, "--principal", "Zelda Quill"];
     let (status, stdout, stderr) = export_all(&root, &named, &to);
-    assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
+    assert_eq!((status, stderr.as_str()), (0, WRITTEN[0]), "{stdout}");
     let file = std::fs::read_to_string(&to).unwrap();
 
     let rows = revisions(&file);
@@ -1589,6 +1600,7 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
     let state = private_dir();
     let root = root_of(&state);
     let whole = ["--workspace", "zebrine", "--operator", "zebrine"];
+    let named = [&whole[..], &["--to", "zebrine"]].concat();
     for (args, reason) in [
         (&whole[..2], "workspace export requires --operator"),
         (&whole[..], "workspace export requires --to"),
@@ -1610,6 +1622,23 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
         (
             &["--workspace", "zebrine", "--key", "zebrine"],
             "unknown workspace argument: --key",
+        ),
+        // One that names nobody has to say so, and then it names nobody.
+        (
+            &named[..],
+            "This workspace may hold memories that are kept for one person. Name each such person with `--principal <name>`, or say `--no-principal` to leave them out; nothing was written.",
+        ),
+        (
+            &[&named[..], &["--no-principal", "--principal", "zebrine"]].concat(),
+            "--no-principal stands beside no --principal",
+        ),
+        (
+            &[&named[..], &["--principal", "--no-principal"]].concat(),
+            "--principal requires a value",
+        ),
+        (
+            &[&whole[..], &["--to", "--no-principal"]].concat(),
+            "--to requires a value",
         ),
     ] {
         let (status, stdout, stderr) = ended(workspace_command(&root, "export", args));

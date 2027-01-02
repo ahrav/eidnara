@@ -1337,9 +1337,11 @@ fn help_exits_0_with_the_usage_in_lines() {
 ";
     assert!(usage.contains(delete), "{usage}");
     let export = "
-  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]...
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
+      [--principal <name>]... | --no-principal
       (writes one archived workspace's memories to a file with their keys and revisions; a memory kept for
-       one person is carried only where a --principal names that person, and a delete takes it all the same)
+       one person is carried only where a --principal names that person, and a delete takes it all the same;
+       an export that names nobody says --no-principal and leaves out what is kept for one person)
       (changes nothing in the store)
 ";
     assert!(usage.contains(export), "{usage}");
