@@ -13,6 +13,7 @@ import {
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+    letProcessEndAheadOfStarts,
     NativeLaunchError,
     type NativeNetworkSettings,
     type NativeStartupEnvelope,
@@ -372,6 +373,55 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         },
         90_000,
     );
+
+    // Rejects a start, and a wait for one, that holds a process which has nothing else to do, as at the end of a run of Pi
+    // without a terminal; a start that ends with that process; and one that answers nobody in a process that stays.
+    test("a process that lets its start go ends ahead of it, and the start runs to its end", async () => {
+        const at = (name: string) => path.join(dir, `released-${name}`);
+        const start = scriptBinary(
+            dir,
+            `touch ${at("begun")}\n${shellWait(`[ -e ${at("go")} ]`)}\ntouch ${at("ended")}\nprintf '%s\\n' '${successfulResultJson("start")}'`,
+        );
+        const harness = path.join(dir, "released-harness.ts");
+        writeFileSync(
+            harness,
+            `import { existsSync } from "node:fs";
+            import { letProcessEndAheadOfStarts } from ${JSON.stringify(path.join(import.meta.dir, "native-launcher.ts"))};
+            import { HostLifecyclePolicy } from ${JSON.stringify(path.join(import.meta.dir, "policy.ts"))};
+            const policy = new HostLifecyclePolicy({
+                env: { XDG_DATA_HOME: ${JSON.stringify(dir)} },
+                launchTarget: { kind: "test-binary", path: ${JSON.stringify(start)} },
+                outerAggregateMs: 60_000,
+                platformReaders: { platform: "linux", arch: "x64", kernelRelease: () => "6.1.0", glibcVersion: () => "2.34", procSelfFdUsable: () => true },
+            });
+            void policy.demandStart({ origin: "managed-default", capability: "context" });
+            while (!existsSync(${JSON.stringify(at("begun"))})) await new Promise((resolve) => setTimeout(resolve, 20));
+            letProcessEndAheadOfStarts();`,
+        );
+        const pi = Bun.spawn([process.execPath, harness], {
+            stdio: ["ignore", "ignore", "ignore"],
+        });
+        try {
+            // The start waits for a file that this test writes behind the end of the process.
+            expect(await Promise.race([pi.exited, Bun.sleep(20_000)])).toBe(0);
+            expect(existsSync(at("ended"))).toBe(false);
+        } finally {
+            pi.kill("SIGKILL");
+            writeFileSync(at("go"), "");
+        }
+        const end = performance.now() + 30_000;
+        while (!existsSync(at("ended"))) {
+            if (performance.now() > end) throw new Error("the start did not go on");
+            await Bun.sleep(20);
+        }
+
+        const answered = runNativeLifecycle(
+            { kind: "test-binary", path: start },
+            { command: "start", dataRoot: dir, deadlineMs: 60_000, killAfterMs: 80_000 },
+        );
+        letProcessEndAheadOfStarts();
+        expect((await answered).state).toBe("running");
+    }, 50_000);
 
     test("a time for a late child is a start's alone and no less than its deadline, or no child is spawned", async () => {
         const sentinel = path.join(dir, "late-budget-ran");

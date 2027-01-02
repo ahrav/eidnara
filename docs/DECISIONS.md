@@ -1685,9 +1685,14 @@ repository.
   with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
-  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
-  that start is the first under its data root and still copies the daemon's files, the quit waits up to three seconds
-  more, and in a terminal one, since Pi ends its process five seconds behind a lost terminal.
+  itself, also where it is the first under its data root and still copies the daemon's files. A quit in the middle of an
+  answer stops the run first, and both waits together take the three seconds. What the daemon has not taken by then
+  stays in the session's file, which is read for memory once the session is opened again, and Pi says so. From #2614
+  until #1324 a quit in such a start waited up to three seconds more, which broke what the README promises. A run
+  without a terminal, as `pi -p`, ends once nothing holds its process, and a start of the daemon held it for up to its
+  minute. So at a quit the plugin takes that hold off, and a launcher that never comes back ends itself (D105). No client
+  hands the rest in by itself later: by the README it is read only if the session is opened again. The other ends of a
+  session, as `/reload` and `/new`, have the three seconds more in such a start.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the

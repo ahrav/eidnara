@@ -2735,9 +2735,8 @@ sentence, without the name, or with it where the scan that masks secrets might n
 behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
-most for the daemon, and four where the daemon's first start under a new data root still copies its files, or six then
-in a run without Pi's terminal, as with `pi -p`. What you typed and the daemon had not taken by then is read for memory
-only if you open that session again within 48 hours.
+most for the daemon. What you typed and the daemon had not taken by then is read for memory only if you open that
+session again within 48 hours. Pi says so as it closes, on its standard error.
 
 The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
 `project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8

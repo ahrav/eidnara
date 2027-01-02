@@ -63,6 +63,7 @@ import {
     remediationForReason,
 } from "./contract";
 import {
+    holdUntilQuit,
     LATE_START_MS,
     NativeLaunchError,
     type NativeLaunchTarget,
@@ -1078,6 +1079,8 @@ export class HostLifecyclePolicy {
                     return;
                 }
                 timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
+                const settle = holdUntilQuit(timer);
+                shared.then(settle, settle);
             }
         });
     }

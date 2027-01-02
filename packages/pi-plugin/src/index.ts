@@ -88,6 +88,7 @@ import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-sta
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
+import { letProcessEndAheadOfStarts } from "@eidnara/opencode/shared/host-lifecycle/native-launcher";
 import {
     createStartRefusalAnnouncer,
     SESSION_STATE_UNSUPPORTED_NOTICE,
@@ -641,10 +642,12 @@ function logPiConfigLoad(args: {
 
 /** How long the end of a session waits for the daemon, all of its steps together. Pi's prompt is gone for that time. */
 const endWait = { forMs: 3_000 };
-/** What that wait has more while the daemon's first start under its data root still copies its files. */
+/** What that wait has more while the daemon's first start under its data root still copies its files, but at no quit. */
 const FIRST_START_END_MS = 3_000;
-/** The same at a quit of Pi's terminal. Pi ends its process five seconds after its terminal is lost, and calls that a quit too. */
-const FIRST_START_TERMINAL_END_MS = 1_000;
+/** What a quit says where the daemon has not taken all that the session said, and the way back where the session has a file. */
+const UNREAD_AT_QUIT =
+    "Eidnara's daemon had not taken all of this session when Pi closed, so its last messages may not be read for memory.";
+const READ_AT_REOPENING = "Open this session again within 48 hours to have them read.";
 /** A quit in the middle of an answer has Pi stop the run first, and the session ends right behind the run's last wait. */
 const STOP_TO_END_MS = 250;
 
@@ -2510,11 +2513,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /** A turn's checkpoint sends nothing more once `stop` says so. One that Pi goes on behind reads its
      * scope and messages as the turn ends, and sends them if `isNext` still says so behind its waits. */
-    type Turn = { stop?: () => boolean; isNext?: () => Promise<boolean>; isLast?: true };
+    type Turn = {
+        stop?: () => boolean;
+        isNext?: () => Promise<boolean>;
+        isLast?: true;
+        onUnread?: () => void;
+    };
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
      * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
-     * later, unless the session is opened again. */
+     * later, unless the session is opened again. It calls `onUnread` where the daemon has not taken that. */
     async function checkpointMemory(
         ctx: ExtensionContext,
         turn?: Turn,
@@ -2583,6 +2591,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
                 setCaptureStatus(ctx, `Memory capture: ${captureFailure(scope?.sessionId, error)}`);
+                turn?.onUnread?.();
             }
         }
         return scope;
@@ -3119,9 +3128,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const now = performance.now();
         const isOneWait = stopWait !== undefined && now - stopWait.ended <= STOP_TO_END_MS;
         const waited = stopWait && isOneWait ? now - stopWait.began : 0;
-        const isTerminalQuit = event.reason === "quit" && ctx.mode === "tui";
-        const firstStartMs = isTerminalQuit ? FIRST_START_TERMINAL_END_MS : FIRST_START_END_MS;
-        const forFirstStart = moduleClient.awaitsFirstStart?.() ? firstStartMs : 0;
+        const isQuit = event.reason === "quit";
+        const forFirstStart = !isQuit && moduleClient.awaitsFirstStart?.() ? FIRST_START_END_MS : 0;
         const deadline = setTimeout(
             () => endOverdue.abort(new Error("the session ended ahead of the daemon's answer")),
             Math.max(0, endWait.forMs + forFirstStart - waited),
@@ -3137,7 +3145,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         unusedInstructions.clear();
         turnsOver.abort(new Error("the session ended ahead of the daemon's answer"));
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
-        await checkpointMemory(ctx, { isLast: true });
+        const onUnread = () => {
+            const file = ctx.sessionManager.getSessionFile?.();
+            const back = file && existsSync(file) ? ` ${READ_AT_REOPENING}` : "";
+            // Pi has put its terminal back by now, and the standard output of a run carries the answer.
+            console.error(`[eidnara] ${UNREAD_AT_QUIT}${back}`);
+        };
+        await checkpointMemory(ctx, { isLast: true, ...(isQuit ? { onUnread } : {}) });
         typingBySession.clear();
         // The disconnect below waits until each lease is handed back. One that is not by the deadline runs out at the
         // daemon, and a call behind the end of the client begins nothing.
@@ -3162,8 +3176,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // which has bounds of its own and does not fail. Behind a quit none begins.
         disconnectKernelTransports();
         const disconnected = closeProcessHostClients();
-        await (event.reason === "quit" ? Promise.race([disconnected, overdue]) : disconnected);
+        await (isQuit ? Promise.race([disconnected, overdue]) : disconnected);
         clearTimeout(deadline);
+        // A run without a terminal ends once nothing holds its process, and a start of the daemon would hold it.
+        if (isQuit) letProcessEndAheadOfStarts();
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();
         if (event.reason === "reload")

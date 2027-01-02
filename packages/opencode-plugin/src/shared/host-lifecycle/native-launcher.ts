@@ -214,6 +214,27 @@ function letGo(child: ChildProcess, killAt: number): void {
     child.once("exit", () => clearTimeout(late));
 }
 
+/** What takes the hold of each wait for a child on this process away. */
+const holds = new Set<() => void>();
+
+/** Holds this process by `handles` until {@link letProcessEndAheadOfStarts}, or until the returned function is called. */
+export function holdUntilQuit(...handles: unknown[]): () => void {
+    const release = (): void => {
+        for (const handle of handles) (handle as { unref?(): void } | null | undefined)?.unref?.();
+    };
+    holds.add(release);
+    return () => holds.delete(release);
+}
+
+/**
+ * No start under way, and no wait for one, keeps this process from ending any more, as where a harness does not exit by
+ * itself and ends with its last handle. The start goes on by itself then. While the process stays, whoever waits is
+ * answered.
+ */
+export function letProcessEndAheadOfStarts(): void {
+    for (const release of holds) release();
+}
+
 /**
  * How long ahead of the answer a start is told that it is answered for. It ends its daemon as
  * soon as it asks for that (`was_answered_for` in `eidnara-host.rs`), and one that has let it stand just before says so
@@ -260,6 +281,9 @@ function collectChild(
                 stdoutReadFailed: false,
             });
         }, left);
+        const { stdin, stdout, stderr } = child;
+        const ended = holdUntilQuit(child, stdin, stdout, stderr, teller, timer);
+        for (const end of ["close", "error"]) child.once(end, ended);
         child.stdout?.on("data", (chunk: Buffer) => {
             stdoutLen += chunk.length;
             if (stdoutLen > MAX_STDOUT_BYTES) {

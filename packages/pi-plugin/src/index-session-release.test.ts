@@ -41,6 +41,7 @@ import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import * as launcher from "@eidnara/opencode/shared/host-lifecycle/native-launcher";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import { UNCONFIRMED_DAEMON_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "@eidnara/opencode/shared/host-lifecycle/unconfirmed-daemon";
@@ -6955,26 +6956,36 @@ describe("Pi daemon transport across runtime teardown", () => {
         mkdirSync(join(generations, "9f".repeat(32)), { recursive: true });
     }
 
-    // Rejects three seconds at the end of a session whose daemon still copies its files, six at every end or at a quit
-    // alone, and a second look at the root once the end has begun: the daemon can answer only behind its copy. The session
+    // Rejects more than three seconds at a quit, in a first start too; three at the other ends of a session whose daemon
+    // still copies its files, six at each of them, and a second look at the root once the end has begun: the daemon can
+    // answer only behind its copy. The session
     // is the first under a new root and ends three seconds behind its turn. A turn that asked the model has offered what
     // was typed ahead of that, and the end waits for this offer. One that did not has the turn's own offer waiting, which
     // the end takes back and makes anew.
     it.each([
         [
-            "hands in what it leaves, where the daemon's first start still copies",
+            "hands in at a reload what it leaves, in the daemon's first start",
             false,
             6_000,
-            true,
+            "answers",
         ],
         [
-            "gives a silent daemon six seconds, where its first start still copies",
+            "gives a silent daemon six seconds at a reload, in its first start",
             false,
             6_000,
-            false,
+            "reload",
         ],
-        ["gives a silent daemon three seconds under a root that has served", true, 3_000, false],
-    ])("the end of a session %s", async (_case, hasServed, waitsMs, answers) => {
+        ["gives a silent daemon three seconds at a reload behind that", true, 3_000, "reload"],
+        [
+            "gives it three seconds at a quit of the terminal, in its first start",
+            false,
+            3_000,
+            "tui",
+        ],
+        ["gives it three seconds at the end of a run, in its first start", false, 3_000, "print"],
+        ["gives it three seconds at the end of a run behind that", true, 3_000, "print"],
+    ])("the end of a session %s", async (_case, hasServed, waitsMs, end_) => {
+        const answers = end_ === "answers";
         serves.mockReturnValue(false);
         const answer = Promise.withResolvers<{ state: string }>();
         const { asked, call } = silentDaemon("memory.capture", answer.promise);
@@ -6985,9 +6996,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         if (hasServed) finishFirstStart();
         const ctx = {
             ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
-            mode: answers ? "tui" : "print",
+            mode: end_ === "print" ? "print" : "tui",
         };
-        const reason = answers ? "reload" : "quit";
+        const reason = answers || end_ === "reload" ? "reload" : "quit";
         const text = "We ship on Tuesdays from now on.";
         const decision = [{ id: "m1", role: "user", text }];
         const untilAsked = async (times: number) => {
@@ -7163,15 +7174,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         ["what a stopped run has left of it, right behind that run", true, true, 650, 350, "tui"],
         ["all of it, a moment later", true, true, 651, 1000, "tui"],
         ["all of it, behind a run that nobody stopped", true, false, 400, 1000, "tui"],
-        [
-            "what a stopped run has left and three seconds, in a first start",
-            false,
-            true,
-            650,
-            3350,
-            "print",
-        ],
-        ["one second more in a first start at the terminal", false, false, 400, 2000, "tui"],
+        ["what a stopped run has left of it, in a first start too", false, true, 650, 350, "print"],
+        ["no more in a first start at the terminal", false, false, 400, 1000, "tui"],
     ])("gives the end of a session %s", async (_case, hasServed, isStopped, endsAt, expected, mode) => {
         let at = 0;
         const clock = spyOn(performance, "now").mockImplementation(() => at);
@@ -7208,6 +7212,68 @@ describe("Pi daemon transport across runtime teardown", () => {
             __test.endWait.forMs = forMs;
             call.mockRestore();
             clock.mockRestore();
+        }
+    });
+
+    // Rejects a quit that leaves something behind and says nothing, one that says so behind a reload or where the daemon
+    // has all of it, a way back to a session that has no file, and a quit behind which a start of the daemon holds the
+    // process of a run without a terminal.
+    it.each([
+        ["says that what it leaves is read behind an opening within 48 hours", "quit", "file"],
+        ["names no opening where the session has no file", "quit", "no file"],
+        ["says nothing where the daemon has taken all of it", "quit", "taken"],
+        ["says nothing where nothing was said", "quit", "empty"],
+        [
+            "says nothing where the daemon refuses the session, which has its own notice",
+            "quit",
+            "foreign",
+        ],
+        ["says nothing at a reload, behind which the session goes on", "reload", "file"],
+    ])("a session's end %s", async (_case, reason, left) => {
+        const { call } = silentDaemon(left === "taken" ? "none" : "memory.capture");
+        if (left === "foreign")
+            call.mockRejectedValue(
+                Object.assign(new Error("refused"), { code: "project_mismatch" }),
+            );
+        const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
+        const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
+        const stderr = spyOn(console, "error").mockImplementation(() => undefined);
+        const letsStartsGo = spyOn(launcher, "letProcessEndAheadOfStarts");
+        const { forMs } = __test.endWait;
+        const text = "We ship on Tuesdays from now on.";
+        const branch: unknown[] = left === "empty" ? [] : [userEntry("m1", text)];
+        try {
+            const { registrations } = await typingExtension(branch);
+            finishFirstStart();
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const saved = left === "no file" ? undefined : import.meta.path;
+            Object.assign(ctx.sessionManager, { getSessionFile: () => saved });
+            __test.endWait.forMs = 61;
+            await handlerOf(registrations, "session_shutdown")({ reason }, ctx);
+            expect(call).toHaveBeenCalledTimes(left === "empty" ? 0 : 1);
+            expect(letsStartsGo).toHaveBeenCalledTimes(reason === "quit" ? 1 : 0);
+            const lost =
+                "[eidnara] Eidnara's daemon had not taken all of this session when Pi closed, so its last messages may not be read for memory.";
+            const back = "Open this session again within 48 hours to have them read.";
+            const said = { file: [[`${lost} ${back}`]], "no file": [[lost]] }[left];
+            expect(stderr.mock.calls as unknown[]).toEqual(reason === "quit" ? (said ?? []) : []);
+            if (!said || left !== "file") return;
+
+            // The next Pi that opens the session offers it ahead of its first answer.
+            call.mockRestore();
+            const { offered, call: taken } = captureCalls();
+            const next = await typingExtension(branch);
+            await handlerOf(next.registrations, "session_start")({ reason: "resume" }, ctx);
+            await handlerOf(next.registrations, "agent_end")({}, ctx);
+            taken.mockRestore();
+            expect(offered.map((message) => message.text)).toEqual([text]);
+        } finally {
+            __test.endWait.forMs = forMs;
+            letsStartsGo.mockRestore();
+            stderr.mockRestore();
+            sweep.mockRestore();
+            end.mockRestore();
+            call.mockRestore();
         }
     });
 
