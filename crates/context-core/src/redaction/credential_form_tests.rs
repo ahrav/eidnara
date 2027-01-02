@@ -644,13 +644,13 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
         &chosen(),
         "<REDACTED:token>",
     );
-    // The scan is charged for what it reads in search of a closing quote, here once the whole text.
+    // The scan is charged for what it reads in search of a closing quote and of the line's end, here the whole text for each.
     let work = |quote: &str| {
         let text = format!("key={quote}+{}", "a ".repeat(5_000));
         redactor().unwrap().scanner.scan(&text).unwrap().work_bytes
     };
     let charged = work("\"") - work("`");
-    assert!(charged >= 10_000, "{charged}");
+    assert!(charged >= 20_000, "{charged}");
     // A quote that closes behind it is the end of the value, as ever.
     let text = format!("password='{}\nIt's so.", chosen());
     assert_redacts(&text, &format!("{}\nIt", chosen()), "<REDACTED:password>");
