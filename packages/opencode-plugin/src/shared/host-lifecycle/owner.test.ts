@@ -1233,7 +1233,7 @@ describe("managed lifecycle owner", () => {
 
         writeManifest(f, {
             ...f.manifest,
-            package: { ...(f.manifest.package as object), target: "linux-arm64-gnu" },
+            package: { ...(f.manifest.package as object), target: "linux-riscv64-gnu" },
         });
         expect(() => prepare(f, true)).toThrow(/identity/);
 

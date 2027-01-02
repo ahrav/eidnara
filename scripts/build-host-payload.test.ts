@@ -161,9 +161,9 @@ describe("build-host-payload", () => {
             fakeLauncherScript(contractPath, lockSha256, "release"),
         );
         releaseAddon = join(tmp, "release-addon.cjs");
-        writeFileSync(releaseAddon, fakeAddonModule("release", "linux-x86_64"));
+        writeFileSync(releaseAddon, fakeAddonModule("release", PAYLOAD_TARGET.native_target));
         debugAddon = join(tmp, "debug-addon.cjs");
-        writeFileSync(debugAddon, fakeAddonModule("debug", "linux-x86_64"));
+        writeFileSync(debugAddon, fakeAddonModule("debug", PAYLOAD_TARGET.native_target));
         built = await buildPayload(fixture, "development", {
             outDir: join(tmp, "out"),
             launcherPath,
@@ -414,12 +414,12 @@ describe("build-host-payload", () => {
                 launcherPath,
                 addonPath: foreignAddon,
             }),
-        ).rejects.toThrow(/linux-x86_64 addon; .* reports darwin-arm64/);
+        ).rejects.toThrow(new RegExp(`${PAYLOAD_TARGET.native_target} addon; .* reports darwin-arm64`));
     });
 
     test("an addon without the estimateTokens export is refused", async () => {
         const stale = join(tmp, "stale-addon.cjs");
-        writeFileSync(stale, fakeAddonModule("release", "linux-x86_64", null));
+        writeFileSync(stale, fakeAddonModule("release", PAYLOAD_TARGET.native_target, null));
         await expect(
             buildPayload(fixture, "development", {
                 outDir: join(tmp, "out-stale"),
@@ -438,7 +438,7 @@ describe("build-host-payload", () => {
             ["throws", '() => { throw new Error("no vocabulary"); }'],
         ] as const) {
             const broken = join(tmp, `broken-${name}-addon.cjs`);
-            writeFileSync(broken, fakeAddonModule("release", "linux-x86_64", body));
+            writeFileSync(broken, fakeAddonModule("release", PAYLOAD_TARGET.native_target, body));
             await expect(
                 buildPayload(fixture, "development", {
                     outDir: join(tmp, `out-broken-${name}`),
