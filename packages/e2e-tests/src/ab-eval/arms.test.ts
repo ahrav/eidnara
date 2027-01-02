@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import lock from "../../../../release/production-inputs.lock.json";
 import { PiRpcProtocol } from "../pi-runner/rpc-client";
@@ -312,6 +321,44 @@ describe("Pi arm teardown", () => {
         } finally {
             harness.kill("SIGKILL");
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("a session's set-up", () => {
+    // The harness of an earlier session of the arm could write in the arm's root. Each place is one at which the driver
+    // writes ahead of the next session, or a directory on the way there.
+    it.each([
+        ["Pi", "home/.pi/agent/settings.json"],
+        ["Pi", "home/.pi/agent"],
+        ["Pi", "home/config/eidnara"],
+        ["OpenCode", "sbin"],
+        ["OpenCode", "sbin/opencode"],
+        ["OpenCode", "home/config/opencode.json"],
+        ["OpenCode", "home/config/eidnara/eidnara.jsonc"],
+    ])("is written through no link that stands in an arm of %s at %s", async (harness, place) => {
+        const run = realpathSync(mkdtempSync(join(tmpdir(), "ab-set-up-")));
+        const [root, next] = [join(run, "0-this"), join(run, "1-next")];
+        const context = {
+            ...{ root, resultsDir: run, workdir: run, sandboxDir: "", enforceWindow: false },
+            ...{ onCall: () => {}, fixtureBin: "/nonexistent/fixture" },
+        };
+        mkdirSync(next);
+        writeFileSync(join(next, "theirs"), "The next arm's own.");
+        try {
+            const arm =
+                harness === "Pi"
+                    ? new PiArm(armSpec("pi-off"), context)
+                    : new OpencodeArm(armSpec("oc-off"), context);
+            rmSync(join(root, place), { recursive: true, force: true });
+            mkdirSync(dirname(join(root, place)), { recursive: true });
+            const isFile = /\.json|sbin\/opencode$/.test(place);
+            symlinkSync(isFile ? join(next, "theirs") : next, join(root, place));
+            await expect(arm.openSession(1)).rejects.toThrow(`${join(root, place)} is a link`);
+            expect(readdirSync(next)).toEqual(["theirs"]);
+            expect(readFileSync(join(next, "theirs"), "utf8")).toBe("The next arm's own.");
+        } finally {
+            rmSync(run, { recursive: true, force: true });
         }
     });
 });

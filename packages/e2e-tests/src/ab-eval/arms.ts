@@ -3,6 +3,7 @@ import {
     closeSync,
     constants,
     existsSync,
+    lstatSync,
     mkdirSync,
     openSync,
     readdirSync,
@@ -13,7 +14,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
     connectionFilePath,
     managedSubtreePath,
@@ -328,6 +329,19 @@ export abstract class Arm {
     }
 
     /**
+     * Ends the arm where a link stands at one of `places` below its root, or on the way there. The driver writes a
+     * session's set-up at each by its path, outside the sandbox, and the harness of the session before could write in the
+     * root: a link of its making would lead the driver's write to another arm or out of the run. No process of that
+     * session runs here any more.
+     */
+    protected refuseLinks(places: readonly string[]): void {
+        for (const place of places)
+            for (let at = place; at !== this.ctx.root; at = dirname(at))
+                if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink())
+                    throw new Error(`${at} is a link, where the driver writes a session's set-up`);
+    }
+
+    /**
      * Appends the turn that `prompt` last ran to the log of a keyed arm; no other arm has one, and a
      * turn whose prompt reached no request was not lived. What the keyed tools returned stays out: it
      * copies rows of the log, and a search would find the copy ahead of the turn.
@@ -626,6 +640,9 @@ export class PiArm extends Arm {
     }
 
     async openSession(_index: number): Promise<void> {
+        const own = ["settings.json", "models.json", "mcp.json"];
+        const places = own.map((name) => join(this.agentDir, name));
+        this.refuseLinks([...places, join(this.configDir, "eidnara/eidnara.jsonc")]);
         this.writeConfigs();
         const { args, switches } = piArmLaunch(this.spec, ensurePiInstall(), this.modelRef);
         const env = inheritedHarnessEnv(process.env);
@@ -905,6 +922,9 @@ export class OpencodeArm extends Arm {
             extra.mcp = { [KEYED_SERVER]: server };
         }
         const sbin = join(this.ctx.root, "sbin");
+        const own = ["opencode.json", "eidnara/eidnara.jsonc"];
+        const places = own.map((name) => join(this.env.configDir, name));
+        this.refuseLinks([...places, join(sbin, "opencode")]);
         mkdirSync(sbin, { recursive: true });
         const binary = opencodeBinary();
         const launch = this.ctx.sandboxDir
