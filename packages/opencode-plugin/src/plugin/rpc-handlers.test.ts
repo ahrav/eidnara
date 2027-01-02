@@ -1416,6 +1416,14 @@ describe("registerRpcHandlers", () => {
                 expect(said?.includes("This OpenCode hands in nothing of it either")).toBe(isSeen);
                 gone.end();
             }
+            // The instance that saw the delete has let go of the session's directory, and says it all the same.
+            const alone = two(() => null, { capture: "on" });
+            alone.terminal.live.deletedSessions.add("ses-on-deleted");
+            const own = await alone.terminal.handlers.get("status-detail")?.(params);
+            expect((own as never as StatusDetail).captureStatus).toStartWith(
+                "You deleted this session, and this OpenCode hands in nothing",
+            );
+            alone.end();
             // Nor is it told of the file of its project that turned capture off, whose sentence says that what is said can be read.
             const off = two(() => otherAt, { capture: "off" });
             off.other.live.deletedSessions.add("ses-off-deleted");

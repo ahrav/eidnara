@@ -240,7 +240,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const entry = h.entries.at(-1);
         expect(entry?.level).toBe("success");
         expect(entry?.text).toContain(
-            "4 messages from its last 48 hours are queued to be read for memory now, or were before.",
+            "4 messages from its last 48 hours are queued to be read for memory now, or were known to Eidnara before.",
         );
         expect(entry?.text).toContain("Older text of the agent's");
         expect(h.offeredAgain).toEqual(["ses-1"]);

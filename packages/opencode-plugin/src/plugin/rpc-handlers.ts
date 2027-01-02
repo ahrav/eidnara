@@ -99,6 +99,7 @@ import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
 import { type NamedPerson, sessionNameLines } from "../shared/named-person";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
+import { HELD_NOTICE, openDeletionOf } from "../shared/session-deletions";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
 import { summarizerNotice } from "../shared/summarizer-failure";
 import {
@@ -1186,7 +1187,8 @@ export function registerRpcHandlers(
         if (folder) detail.checkoutNotice = [folder, detail.checkoutNotice ?? []].flat().join("\n");
         // What is said in a subagent's session is never taken, whatever a file says. Nor is what is said in a session
         // that its own instance has seen deleted, while that instance still remembers the deletion.
-        const isGone = owner?.liveSessionState.deletedSessions.has(sessionId) === true;
+        // That one has let go of the session's directory too, so nothing names it as the owner.
+        const isGone = (owner?.liveSessionState ?? liveSessionState).deletedSessions.has(sessionId);
         const offersNothing = detail.isSubagent || isGone;
         const projectOff = offersNothing ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
@@ -1208,9 +1210,14 @@ export function registerRpcHandlers(
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const changed = newNameLine(inputs.person);
         const isUnnamed = !inputs.person && !changed;
+        const isHeld =
+            isGone &&
+            rustModeModuleClient !== undefined &&
+            openDeletionOf(rustModeModuleClient, sessionId) !== undefined;
+        const heldHere = isHeld ? HELD_NOTICE : captureHeldHereText(inputs.moduleStatus);
         const capture =
             isGone && !detail.isSubagent
-                ? captureHeldHereText(inputs.moduleStatus)
+                ? heldHere
                 : captureStatusText(inputs.moduleStatus, offers === true, isUnnamed);
         if (capture !== undefined) detail.captureStatus = capture;
         // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked

@@ -1782,7 +1782,48 @@ describe("eidnara hook", () => {
             await idle();
             expect(await takeBack(hook)).toContain("Eidnara Memory: Failed");
             expect(offered()).toEqual(["native-1"]);
-            expect(await takeBack(hook)).toContain("The session's messages were offered again.");
+            expect(await takeBack(hook)).toContain("None of its messages from the last 48 hours");
+            expect(offered()).toEqual(["native-1", "native-1"]);
+        });
+
+        it.each([
+            ["at the first line", []],
+            ["behind a line that the store refused", [{ state: "store_failed" }]],
+            ["behind a line for which OpenCode named no folder", [undefined]],
+        ])("offers a session again that this OpenCode alone held back, %s", async (_when, lines) => {
+            // The daemon has forgotten the delete. Fails where the line lets go of the instance's own hold and then goes by
+            // the daemon's "not_deleted", or forgets at a line that failed that it did.
+            const words: unknown[] = [...lines, { state: "not_deleted" }];
+            let names = true;
+            const { hook, live, updated, stored, deleted, idle, offered } = unnamedHook(
+                () => {
+                    if (!names) throw new Error("starting");
+                    return own();
+                },
+                () => ({ state: "accepted", jobs: [] }),
+                () => words.shift(),
+            );
+            await updated(own());
+            stored("native-1", Date.now());
+            await idle();
+            await deleted();
+            await updated(own());
+            await idle();
+            expect(offered()).toEqual(["native-1"]);
+            for (const line of lines) {
+                names = line !== undefined;
+                const named = own().directory as string;
+                if (!names) live.namedDirectoryBySession.delete(SESSION);
+                if (!names) words.shift();
+                expect(await takeBack(hook)).not.toContain("Nothing Released Here");
+                expect(offered()).toEqual(["native-1"]);
+                names = true;
+                // OpenCode names the folder by the next line.
+                live.namedDirectoryBySession.set(SESSION, named);
+                live.sessionDirectoryBySession.set(SESSION, named);
+                await updated(own());
+            }
+            expect(await takeBack(hook)).toContain("Nothing Released Here");
             expect(offered()).toEqual(["native-1", "native-1"]);
         });
 

@@ -5620,6 +5620,7 @@ describe("capture work has a lane of its own", () => {
     test.each([
         ["session.status", { looks: true }],
         ["memory.capture.drop", { all: false, preview: true }],
+        ["memory.capture.return", {}],
     ] as const)("no prompt waits for a %s that the user asked for, and a drop waits for its count", async (held, fields) => {
         const { call, sent, open, answer } = capturing(held);
         const first = call(held, fields);

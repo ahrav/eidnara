@@ -1033,6 +1033,22 @@ describe("what a status says of memory", () => {
                 expect(of(capture)).toBeUndefined();
             for (const capture of ["on", "unanswered", "refused", "deleted"])
                 expect(of(capture, false)).toBeUndefined();
+            // A value that is no word of the daemon's counts as none, and costs the status nothing else.
+            const summarizerOff = memoryExtractionNotice(
+                { history_summarizer: { model: "provider/model", disable: true } },
+                { status: "admitted" },
+            );
+            const waiting = { waiting_messages: { count: 3, oldest_at_ms: 1 } };
+            for (const capture of [["deleted"], ["refused"], NO_TEXT])
+                for (const offered of [false, true])
+                    expect(
+                        memoryStatusText(
+                            { ...waiting, capture },
+                            summarizerOff,
+                            undefined,
+                            offered,
+                        ),
+                    ).toBe(memoryStatusText(waiting, summarizerOff, undefined, offered) as string);
         }
     });
 
@@ -1189,6 +1205,23 @@ describe("memory capture checkpoint", () => {
         await Promise.all(again);
         await offer("ses");
         expect(sent.map(([sessionId]) => sessionId)).toEqual(["ses", "other-ses", "ses", "ses"]);
+    });
+
+    it("goes by no late answer, however many other sessions were told to forget since", async () => {
+        const late = Promise.withResolvers<unknown>();
+        let sent = 0;
+        const capture = createMemoryCaptureCheckpoint({
+            call: async () => (sent++ === 0 ? late.promise : { state: "accepted", jobs: [] }),
+        });
+        const first = capture({ ...scope, messages: [message] });
+        const isForgotten = capture.untilForgotten(scope.sessionId);
+        capture.forget(scope.sessionId);
+        for (let index = 0; index < 1_100; index += 1) capture.forget(`other-${index}`);
+        expect(isForgotten()).toBe(true);
+        late.resolve({ state: "accepted", jobs: [] });
+        await first;
+        await capture({ ...scope, messages: [message] });
+        expect(sent).toBe(2);
     });
 
     it("counts no jobs of a checkpoint that did not come to its end", async () => {

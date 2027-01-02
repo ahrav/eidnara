@@ -5,7 +5,6 @@
  * be a mere reopening, so only this line says that the user means the return. No tool of a model sends it.
  */
 
-import { BoundedSessionMap } from "./bounded-session-map";
 import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { countsParts } from "./memory-capture";
@@ -32,7 +31,7 @@ export interface ReturnedInput {
     /** Sends one `memory.capture.return` on the session's route. */
     call: () => Promise<Record<string, unknown>>;
     /** Hands in again what the session holds of the last 48 hours, and answers how many jobs the daemon named for it: one for
-     * each part that is queued now or was before, and none for a part that it holds for a later pass or passes over.
+     * each part that is queued now or that it knew before, and none for a part that it holds for a later pass or passes over.
      * `undefined` where the hand-in did not come to its end, as with capture off. */
     offerAgain: () => Promise<number | undefined>;
     /** Whether the session that asked is gone. */
@@ -46,8 +45,8 @@ export interface ReturnedAnswer {
 
 /** The sessions, each in a folder, whose last line there ended with no offer that was owed: the daemon can have taken such a
  * session back behind a lost answer, and then says at the next line that no deletion holds it, or this process let go of
- * its own hold ahead of a line that failed. */
-const owed = new BoundedSessionMap<true>(64);
+ * its own hold ahead of a line that failed. Each stands for a line that a user typed, and goes with the next answer. */
+const owed = new Set<string>();
 
 function countText(named: number | undefined): string {
     if (named === undefined)
@@ -56,7 +55,7 @@ function countText(named: number | undefined): string {
         return "None of its messages from the last 48 hours was queued just now. What you type here from now on can be read for memory.";
     const [messages, are, were] =
         named === 1 ? ["message", "is", "was"] : ["messages", "are", "were"];
-    return `${named} ${messages} from its last 48 hours ${are} queued to be read for memory now, or ${were} before.${countsParts(named)}`;
+    return `${named} ${messages} from its last 48 hours ${are} queued to be read for memory now, or ${were} known to Eidnara before.${countsParts(named)}`;
 }
 
 /** `undefined` where the session that asked is gone. */
@@ -73,27 +72,25 @@ export async function takeSessionBack(input: ReturnedInput): Promise<ReturnedAns
         why = error instanceof Error ? `\n\n${error.message}` : "";
     }
     const key = `${projectRoot}\0${sessionId}`;
-    const isOwed = owed.delete(key) || input.wasHeldHere === true;
+    const isOwed = owed.has(key) || input.wasHeldHere === true;
     const isAnswered = ["returned", "not_deleted"].includes(state as string);
+    // A clear no and a call that was not sent leave what is owed as it was.
     const isLost = !isAnswered && state !== "store_failed" && !isUnsent;
-    if (isLost || (isOwed && !isAnswered)) owed.set(key, true);
+    if (isAnswered) owed.delete(key);
+    else if (isLost || isOwed) owed.add(key);
     if (input.isCancelled()) return undefined;
     if (!isAnswered)
         return {
             kind: "failed",
             text: `## Eidnara Memory: Failed\n\nNo answer says that the session was taken back. To try again, run:\n${LINE}${why}`,
         };
-    const elsewhere = `What a delete in another folder or under another name took stays out here too, until you type ${LINE} there.`;
+    const elsewhere = `What a delete for other folders alone, or under another name, took stays out here too. For that, type ${LINE} in one of those folders, under that name.`;
     if (state === "not_deleted") {
         const text = [
             "## Eidnara Memory: Nothing Released Here",
             `Eidnara's daemon found no delete of this session in this folder under this name, so it changed nothing. ${elsewhere}`,
         ];
-        if (isOwed)
-            text.push(
-                "The session's messages were offered again.",
-                countText(await input.offerAgain()),
-            );
+        if (isOwed) text.push(countText(await input.offerAgain()));
         return { kind: "not_deleted", text: text.join("\n\n") };
     }
     const named = await input.offerAgain();

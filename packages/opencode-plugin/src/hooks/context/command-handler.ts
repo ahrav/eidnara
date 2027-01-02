@@ -733,6 +733,8 @@ interface CommandHandlerDeps extends ReplyDeps {
 
 export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
     const lifetimes = deps.lifetimes ?? createCommandLifetimes();
+    /** The sessions that this instance let go of for a line, until one comes as far as the daemon's word. */
+    const letGo = new Set<string>();
 
     const isStatusCommand = (command: string): boolean => command === "eidnara-status";
     const isFlushCommand = (command: string): boolean => command === "eidnara-flush";
@@ -793,8 +795,10 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             let statusRead = false;
 
             const returned = isMemoryMark ? parseReturnedArgs(input.arguments) : undefined;
-            const wasHeldHere = returned?.ok && deps.isSessionDeleted?.(sessionId) === true;
-            if (wasHeldHere) await deps.comesBack?.(sessionId);
+            if (returned?.ok && deps.isSessionDeleted?.(sessionId)) {
+                letGo.add(sessionId);
+                await deps.comesBack?.(sessionId);
+            }
 
             const held = deps.heldNotice?.(sessionId);
             if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
@@ -848,7 +852,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             harness: "OpenCode",
                             sessionId,
                             projectRoot: project,
-                            wasHeldHere,
+                            wasHeldHere: letGo.delete(sessionId),
                             call: () => callRust(method, body, undefined, project),
                             offerAgain: async () => deps.offerAgain?.(sessionId),
                             isCancelled,

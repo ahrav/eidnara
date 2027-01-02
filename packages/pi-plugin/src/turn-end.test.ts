@@ -8,6 +8,7 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { piTypedRecordData, TYPED_RECORD } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -363,15 +364,16 @@ it("the_word_that_a_deleted_session_is_back_hands_in_again_what_was_answered_wit
 });
 
 /** The transport with a daemon that answers each checkpoint and each word that a session is back from `answers`, in order.
- * Gives the ids of each checkpoint and `word` for each word. */
-function answering(answers: unknown[]) {
+ * Gives the ids of each checkpoint and `word` for each word, and `onOffer` its messages. */
+function answering(answers: unknown[], onOffer?: (messages: { text: string }[]) => void) {
     const sent: (string[] | "word")[] = [];
     const transport = moduleTransport.HostModuleTransport.prototype;
     const route = spyOn(transport, "hasSessionRoute").mockReturnValue(true);
     const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
         const isWord = method === "memory.capture.return";
         if (!isWord && method !== "memory.capture") return { state: "ready" };
-        const { messages } = body as { messages: { id: string }[] };
+        const { messages } = body as { messages: { id: string; text: string }[] };
+        if (!isWord) onOffer?.(messages);
         sent.push(isWord ? "word" : messages.map(({ id }) => id));
         const answer = await answers.shift();
         if (answer instanceof Error) throw answer;
@@ -409,6 +411,49 @@ it("the_word_offers_the_whole_branch_also_past_an_old_entry_and_goes_on_to_at_th
     expect(sent.splice(0)).toEqual(["word", whole]);
     for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
     expect(sent).toEqual([whole]);
+});
+
+it("the_word_offers_no_text_that_the_user_did_not_type_where_the_record_of_it_is_old", async () => {
+    // A clock that was set back dates the record of what was typed below its message. Fails for a read that leaves out each
+    // entry of before the last 48 hours, records too: the stored bodies are then offered as the user's own words.
+    const pi = await openPi();
+    const old = new Date(Date.now() - 72 * HOURS_MS).toISOString();
+    const record = (id: string, text: string | null) => ({
+        id: `record-${id}`,
+        type: "custom",
+        customType: TYPED_RECORD,
+        timestamp: old,
+        data: piTypedRecordData(id, text),
+    });
+    pi.branch.push(
+        entry("expanded", "user", "The whole body of a template."),
+        record("expanded", "Ship on Tuesdays.") as never,
+        entry("sent-by-a-tool", "user", "Not typed."),
+        record("sent-by-a-tool", null) as never,
+    );
+    const texts: string[][] = [];
+    answering([{ state: "returned", session_id: SESSION }], (messages) =>
+        texts.push(messages.map(({ text }) => text)),
+    );
+    await pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    expect(texts).toEqual([["Production uses port 4567.", "Ship on Tuesdays."]]);
+});
+
+it("a_checkpoint_in_another_folder_ends_no_read_of_the_folder_of_the_word", async () => {
+    // The hand-in behind the word failed, and the session goes on in another folder ahead of the next one. Fails for a
+    // mark of the session alone, and for a read that begins behind what the other folder was handed.
+    const pi = await openPi();
+    const returned = { state: "returned", session_id: SESSION };
+    const sent = answering([returned, { state: "disabled" }]);
+    await pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    const home = pi.ctx.cwd;
+    const other = join(home, "other");
+    mkdirSync(join(other, ".git"), { recursive: true });
+    for (const cwd of [other, home, home]) {
+        pi.ctx.cwd = cwd;
+        await pi.emit("agent_end");
+    }
+    expect(sent).toEqual(["word", ["first"], ["first"], ["first"]]);
 });
 
 it("a_checkpoint_that_was_under_way_at_the_word_ends_no_read_behind_it", async () => {

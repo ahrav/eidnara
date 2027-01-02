@@ -3,7 +3,7 @@ import { HostCallError } from "./host-client/errors";
 import { parseReturnedArgs, type ReturnedInput, takeSessionBack } from "./returned-session";
 
 const ELSEWHERE =
-    "What a delete in another folder or under another name took stays out here too, until you type /eidnara-memory-mark returned there.";
+    "What a delete for other folders alone, or under another name, took stays out here too. For that, type /eidnara-memory-mark returned in one of those folders, under that name.";
 const TAKEN_BACK = `## Eidnara Memory: Session Taken Back\n\nThe delete of this session keeps none of its messages out of memory here any more, also none that came ahead of it. Deleting it again ends that. ${ELSEWHERE}`;
 const NOTHING_RELEASED = `## Eidnara Memory: Nothing Released Here\n\nEidnara's daemon found no delete of this session in this folder under this name, so it changed nothing. ${ELSEWHERE}`;
 
@@ -48,12 +48,12 @@ describe("returned", () => {
         expect(order).toEqual(["word", "offer"]);
         expect(answer).toEqual({
             kind: "returned",
-            text: `${TAKEN_BACK}\n\n2 messages from its last 48 hours are queued to be read for memory now, or were before. A long one counts as several.`,
+            text: `${TAKEN_BACK}\n\n2 messages from its last 48 hours are queued to be read for memory now, or were known to Eidnara before. A long one counts as several.`,
         });
         for (const [taken, says] of [
             [
                 1,
-                "1 message from its last 48 hours is queued to be read for memory now, or was before. It can be a part of a longer one.",
+                "1 message from its last 48 hours is queued to be read for memory now, or was known to Eidnara before. It can be a part of a longer one.",
             ],
             [0, "None of its messages from the last 48 hours was queued just now."],
             [
@@ -79,7 +79,7 @@ describe("returned", () => {
     it("offers the messages again at the line behind one with no answer, and where this process held the session itself", async () => {
         // The daemon can have taken the session back behind the lost answer. Fails where the next line goes by its
         // "not_deleted" alone, where a line of another session or folder is owed the offer, and where a clear no is.
-        const text = `${NOTHING_RELEASED}\n\nThe session's messages were offered again.\n\n2 messages`;
+        const text = `${NOTHING_RELEASED}\n\n2 messages from its last 48 hours`;
         const lost = async () => {
             throw new Error("the connection ended");
         };
@@ -117,6 +117,14 @@ describe("returned", () => {
         await answered(undefined, { call: unsent, wasHeldHere: true });
         expect(await owes()).toBe(true);
         expect(await owes()).toBe(false);
+        // However many others are owed one, and where the offer does not come to its end.
+        for (let index = 0; index < 100; index += 1)
+            await answered(undefined, { call: lost, sessionId: `ses-${index}` });
+        expect(await owes({ sessionId: "ses-0" })).toBe(true);
+        await answered(undefined, { call: lost });
+        const unfinished = await answered("not_deleted", { offerAgain: async () => undefined });
+        expect(unfinished.answer?.text).toContain("did not come to its end just now");
+        expect(unfinished.answer?.text).not.toContain("offered again");
     });
 
     it("claims nothing where no answer says so, and names the line to type again", async () => {

@@ -1757,9 +1757,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Session entries are immutable and append-only, so a branch that still ends in the last
     // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
     const checkpointedLeafBySession = new Map<string, string>();
-    /** The sessions that their user took back behind a delete, each until a checkpoint of its whole branch is accepted. An
-     * entry of before the last 48 hours ends the read of any other branch, and recent ones can stand ahead of it. */
+    /** The sessions that their user took back behind a delete, each by the folder of that line too, until a checkpoint of its
+     * whole branch is accepted there. No leaf that a checkpoint in another folder stored ends that read, nor does an entry of
+     * before the last 48 hours, which ends any other one: recent entries can stand ahead of it. */
     const readWhole = new Set<string>();
+    const wholeKey = (projectRoot: string, sessionId: string) => `${projectRoot}\0${sessionId}`;
     // The entries that a fork inherited, noted at its first start. They stay for the runtime, which Pi
     // ends at each change of session: the last checkpoint reads the branch behind
     // `session_before_switch`, which has released the session by then.
@@ -1769,10 +1771,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * that a fork inherited. A step in the tree can leave the stored leaf off the branch, or lead to
      * inherited entries that the branch did not hold at the start.
      */
-    function captureStart(sessionId: string, reader: PiBranchReader): string | undefined {
+    function captureStart(
+        sessionId: string,
+        reader: PiBranchReader,
+        isWhole = false,
+    ): string | undefined {
         const branch = branchOf(sessionId);
         branch.sync(reader);
-        const stored = checkpointedLeafBySession.get(sessionId);
+        const stored = isWhole ? undefined : checkpointedLeafBySession.get(sessionId);
         const inherited = inheritedBySession.get(sessionId);
         const isRead = (id: string) => id === stored || inherited?.has(id) === true;
         let index = branch.length - 1;
@@ -1898,7 +1904,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * The entries of the branch after `leaf`, read from the end through the session's branch
      * index; where `leaf` is not on the branch, the read stops at the first entry older than
      * `notBefore` by its own time and by its message's stamp, or with `past` leaves each such
-     * entry out and reads on: a clock that stepped back times a later entry below an earlier one,
+     * entry out and reads on, or each such message alone, since a record of what was typed can be older than its message: a clock that stepped back times a later entry below an earlier one,
      * and one that stepped back behind a message's stamp times the entry below the stamp.
      */
     function entriesAfter(
@@ -1906,7 +1912,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         reader: PiBranchReader,
         leaf: string | undefined,
         notBefore: number,
-        past = false,
+        past?: "entries" | "messages",
     ) {
         const branch = branchOf(sessionId);
         branch.sync(reader);
@@ -1919,8 +1925,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const raw: unknown = entry.type === "message" ? entry.message.timestamp : undefined;
             const stamp = typeof raw === "number" ? raw : NaN;
             if (stop < 0 && time < notBefore && !(stamp >= notBefore)) {
-                if (past) continue;
-                break;
+                if (past === undefined) break;
+                if (past === "entries" || entry.type === "message") continue;
             }
             entries.push(entry);
         }
@@ -2054,7 +2060,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing.readLeaf === undefined
                 ? Number.NEGATIVE_INFINITY
                 : Math.min(lost?.at ?? Number.POSITIVE_INFINITY, ...held.map((input) => input.at));
-        const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
+        const { entries, leaf } = entriesAfter(
+            sessionId,
+            reader,
+            typing.readLeaf,
+            notBefore,
+            "entries",
+        );
         const branch = branchOf(sessionId);
         // A cursor that the branch no longer holds. A read with none yet is taken to meet only new
         // entries, where a record is another writer's.
@@ -2581,17 +2593,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const whole = wholeKey(scope.projectRoot, scope.sessionId);
             const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
-                captureStart(scope.sessionId, ctx.sessionManager),
+                captureStart(scope.sessionId, ctx.sessionManager, readWhole.has(whole)),
                 notBefore,
-                readWhole.has(scope.sessionId),
+                readWhole.has(whole) ? "messages" : undefined,
             );
             // By then the user can have gone to another branch, or the folder to another project.
             if (turn?.isNext && !(await turn.isNext())) return undefined;
             // The checkpoint ahead of this one can have stored its leaf, and in another project's root.
-            const stored = checkpointedLeafBySession.get(scope.sessionId);
+            const stored = readWhole.has(whole)
+                ? undefined
+                : checkpointedLeafBySession.get(scope.sessionId);
             const left = entries.slice(entries.findIndex(({ id }) => id === stored) + 1);
             const offer = turn?.offer ?? { handed: false, maybeStored: false };
             const typed = typedFor(scope.sessionId);
@@ -2622,7 +2637,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // One that began ahead of the user's word that the session is back says nothing of what came ahead of it.
                 if (leaf && !isForgotten()) {
                     checkpointedLeafBySession.set(scope.sessionId, leaf);
-                    readWhole.delete(scope.sessionId);
+                    readWhole.delete(whole);
                 }
                 unconfirmedCheckpoints.delete(scope.projectRoot);
                 // A checkpoint that had nothing to send asked no daemon whose session it is.
@@ -2649,7 +2664,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = ctx.sessionManager.getSessionId();
         sendCapture.forget(sessionId);
         checkpointedLeafBySession.delete(sessionId);
-        readWhole.add(sessionId);
+        readWhole.add(wholeKey(resolveCurrentProjectDeps(ctx).projectDir, sessionId));
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         await checkpointAndDrainMemory(ctx, { offer });
         return offer.jobs;

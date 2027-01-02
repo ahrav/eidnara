@@ -2111,10 +2111,12 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * how far it has read. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
-    /** The last `forget` of each session, by a token of its own. Past the bound an offer under way counts as forgotten. */
-    const forgotten = new BoundedSessionMap<object>(64);
+    /** A token for each session that an offer is under way of, which `forget` takes the place of. Past the bound the one
+     * asked for the longest ago goes, and what is under way of its session counts as forgotten: it is sent once more. */
+    const forgotten = new BoundedSessionMap<object>(1000);
     const untilForgotten = (sessionId: string) => {
-        const last = forgotten.peek(sessionId);
+        const last = forgotten.get(sessionId) ?? {};
+        forgotten.set(sessionId, last);
         return () => forgotten.peek(sessionId) !== last;
     };
     const forget = (sessionId: string): void => {
