@@ -3722,11 +3722,12 @@ async fn a_rule_of_the_message_served_beside_a_summary_joins_in_a_window_that_ot
 /// The user goes over to a model whose window the message served beside the summary alone is over, and back, and nothing else
 /// changes: no summary comes, no memory and no flush. The first answer that leaves the message out has its rule in the block,
 /// and the first one that holds it again has the message alone, where the window has the message and where it stands in the
-/// tag rows. The pass behind each changes nothing. Rejects a look at what is sent that is made at a fold alone, which leaves the
-/// session with neither, and one that takes a message which is noted for one that is served.
+/// tag rows. So it is where the summary is the first one, and where it joins an earlier one behind the same first message. The
+/// pass behind each changes nothing. Rejects a look at what is sent that is made at a fold alone, which leaves the session
+/// with neither, a fold that keeps no word of the rule, and one that takes a message which is noted for one that is served.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_of_the_message_served_beside_a_summary_goes_and_comes_as_the_message_does() {
-    for end in [5, 6] {
+    for (end, is_first) in [(5, true), (6, true), (5, false), (6, false)] {
         let mut s = OwnSession::new().await;
         canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
         for turn in 1..=2 {
@@ -3747,7 +3748,14 @@ async fn a_rule_of_the_message_served_beside_a_summary_goes_and_comes_as_the_mes
         };
         s.pass_of(0..6, under(200_000)).await;
         s.pass_of(0..6, under(200_000)).await;
-        s.summarize(1, (1, end));
+        if is_first {
+            s.summarize(1, (1, end));
+        } else {
+            s.summarize(1, (1, 2));
+            s.flush().await;
+            s.pass_of(0..6, under(200_000)).await;
+            s.summarize(2, (3, end));
+        }
         s.flush().await;
         for limit in [200_000, 20_000, 200_000, 20_000] {
             let first = s.pass_of(0..6, under(limit)).await;
