@@ -85,8 +85,7 @@ function typedIn({ messages = [] }: ConverseBody): string[] {
     const texts = blocks.map(({ text }) => (typeof text === "string" ? text : ""));
     return texts.flatMap((text) => {
         const transcript = /<(new_messages|conversation)>\n([\s\S]*)<\/\1>/.exec(text)?.[2];
-        if (transcript === undefined)
-            return text.includes(CLAUDE_COMPACTS) || isSummary(text) ? [] : [text];
+        if (transcript === undefined) return isSummary(text) ? [] : [text];
         // `[3-4] U: «s5»a message / «s6»another`, and `[User]: a message`.
         const said = transcript.split(/^(?=\[[\w -]+\](?: [A-Z]+)?: )/m);
         const own = said.filter((line) => /^\[(?:[\d-]+\] U|User\]): /.test(line));
@@ -895,7 +894,7 @@ export class BedrockGateway {
         // A block of memory can stand in the same message, ahead of the prompt's own text.
         const holding = (messages[anchor]?.content ?? [])
             .map(({ text }) => String(text ?? ""))
-            .filter((text) => text.includes(turn.user.slice(0, 80)));
+            .filter((text) => !isSummary(text) && text.includes(turn.user.slice(0, 80)));
         const prompt = holding.includes(turn.user) ? turn.user : holding.at(-1);
         // OpenCode can sum up a turn with its prompt and asks on with a word of its own alone, which is the turn's next step.
         const key = this.scope?.key;
