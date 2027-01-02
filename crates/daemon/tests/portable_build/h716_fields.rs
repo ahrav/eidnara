@@ -715,9 +715,9 @@ fn floor(gate: &mut Gate, order: u64) -> (String, u64) {
 #[test]
 #[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
 fn h716_p_pass_that_ends_with_a_floor() {
-    for host in ["A", "C"] {
+    for host in ["A", "B", "C"] {
         let mut world = World::new();
-        let (mut records, _) = history(&world);
+        let (mut records, whole) = history(&world);
         if host == "C" {
             let renamed = records.into_iter();
             records = renamed
@@ -728,6 +728,19 @@ fn h716_p_pass_that_ends_with_a_floor() {
         let mut gate = Gate::of_references(&root);
         let mut count = Count::Clock(0);
         let from = mark(&world, &gate);
+        if host == "B" {
+            // The half of the list that is left names one record that is closed to the reader.
+            let (revision, order) = whole["k-closed"];
+            let answer = told(&gate.retire("k-closed", revision, order));
+            row(&[
+                host,
+                "floor",
+                "retire-by-list",
+                "k-closed",
+                &order.to_string(),
+                &answer,
+            ]);
+        }
         let first = count.next();
         let passed = pass(&mut gate, &records, &mut count, &mut List::new());
         rows(host, "floor", "pass", &passed);
