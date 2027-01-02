@@ -15,6 +15,7 @@ import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-test
 import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
+import { ASKED_AGAIN } from "../../testing/asked-again-table";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
 import { createEidnaraSearchTools } from "../eidnara-search/tools";
 import { createEidnaraMemoryTools } from "./tools";
@@ -1078,9 +1079,10 @@ describe("eidnara_memory anti-memory", () => {
         const ninetyDays = 90 * 24 * 60 * 60 * 1_000;
         const day = 24 * 60 * 60 * 1_000;
         const tool = harness();
+        // The second names a trigger of its own, since the same fields are answered with the memory that stands.
         for (const [callId, antiMemory] of [
             ["call-anti-ttl", payload],
-            ["call-anti-null-ttl", { ...payload, expiresAt: null }],
+            ["call-anti-null-ttl", { ...payload, trigger: "Choosing a queue", expiresAt: null }],
         ] as const) {
             const created = parseJson<CommitJson>(
                 await tool.execute(
@@ -3448,5 +3450,15 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         expect(tool.asked).toEqual([question("create"), question("create")]);
         expect([first.outcome, second.outcome]).toEqual(["applied", "already applied"]);
         expect(tool.kernel.liveRows()).toHaveLength(1);
+    });
+});
+
+describe("eidnara_memory create asked again under a new call", () => {
+    afterEach(() => setSystemTime());
+
+    test.each(ASKED_AGAIN)("%s", async (_, run) => {
+        const { kernel, transport, execute } = harness();
+        const [got, want] = await run({ kernel, transport, create: execute, clock: setSystemTime });
+        expect(got).toEqual(want);
     });
 });

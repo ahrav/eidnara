@@ -1054,7 +1054,10 @@ export function taken(given: Comparison): Comparison {
 }
 
 /** Throws where the driver cannot run `harness` with a means of the run, or the inputs state no tools for one. */
-function checkHarness(comparison: Comparison, harness: HarnessFile): void {
+export function checkHarness(
+    comparison: Pick<Comparison, "means" | "inputs">,
+    harness: HarnessFile,
+): void {
     const { name, eidnara, command } = harness;
     const asked = meansOf(comparison, harness);
     if (asked.length === 0) throw new Error(`the harness ${name} runs none of the means`);

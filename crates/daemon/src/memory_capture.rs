@@ -2936,6 +2936,10 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
+        let is_served = self.process_serves(&queue.session, &binding.reader(), false);
+        let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
+        let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
+            && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
@@ -2950,6 +2954,17 @@ impl HandlerCore {
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
+            // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session, one list and one person share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
+            let is_own = || {
+                let lineage = crate::lineage_of(&store, &queue.session, &reader);
+                lineage.is_ok_and(|(proven, mut marks)| {
+                    marks.extend(held_marks);
+                    let person = reader.principal_term();
+                    proven.unwrap_or(!is_elsewhere)
+                        && !person.is_some_and(|term| crate::refuses_person(&marks, term))
+                })
+            };
+            let is_anothers = tools.is_empty() && !is_served && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
@@ -2984,7 +2999,14 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
-            if !tools.is_empty() {
+            let withholds = !tools.is_empty()
+                || is_anothers
+                || match store.load_meta(&queue.session) {
+                    Ok(meta) => meta.has_withheld,
+                    Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
+                };
+            if withholds {
+                offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
@@ -5718,6 +5740,9 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     }
     let mut blocks = Vec::new();
     let mut code_spans = Vec::new();
+    // Pi puts what was typed on the line below the files that the user gave with it, where a paragraph begins then.
+    let typed_at = crate::codec::pi::given_files_place(text, false)
+        .and_then(|place| Some(place.end + text[place.end..].find("</file>\n")? + 8));
     let mut index = 0;
     while index < lines.len() {
         if excluded[index] || lines[index].1.trim().is_empty() {
@@ -5727,6 +5752,12 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let first = index;
         while index < lines.len() && !excluded[index] && !lines[index].1.trim().is_empty() {
             index += 1;
+            if lines
+                .get(index)
+                .is_some_and(|line| Some(line.0) == typed_at)
+            {
+                break;
+            }
         }
         blocks.push((first, index));
     }
@@ -5749,7 +5780,8 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let block = &lines[first..index];
         let (at, last) = block[block.len() - 1];
         let range = (block[0].0, at + last.len());
-        let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
+        let is_below = |above: usize| excluded[above] && typed_at != Some(range.0);
+        let bordered = first.checked_sub(1).is_some_and(is_below)
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
         let mut unclosed = inline_code_spans(text, range, &mut code_spans);
@@ -11461,6 +11493,39 @@ mod tests {
             ("Use v1. Use v1.2 later.", "Use v1.", true),
             ("Use v1.2 later.", "Use v1.", false),
             ("Intro.\n\nShip on Tuesdays.", "Ship on Tuesdays.", true),
+            // Pi puts what was typed right below the files given with it, and it counts as if an empty line stood between.
+            // No other block ends so: not one of another tag, one that is no file of Pi's, or one behind other text, and a
+            // typed closing line carries the block on to itself.
+            (
+                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<file name=\"/w/a.md\">\n[output withheld; bytes=9]\n</file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<file name=\"/w/p.png\"></file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.\n</file>\nThanks.",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<file name=\"a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<notes>\nSquash first.\n</notes>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                false,
+            ),
             // A line in a wrapped file's text that ends in a colon or holds
             // an unclosed code span leads in
             // no paragraph behind the block, whatever the file's path holds.
