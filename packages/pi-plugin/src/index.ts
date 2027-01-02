@@ -1161,9 +1161,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return typing;
     }
-    function rememberTyped(typing: SessionTyping, text: string): void {
-        typing.typed = [...typing.typed.slice(1 - MAX_WAITING_INPUTS), text];
-    }
     /** Drops the waiting events `drops` names; each marked one counts one entry fewer. */
     function dropWaiting(typing: SessionTyping, drops: (input: TypingEvent) => boolean): void {
         const kept = typing.waiting.filter((input) => !drops(input));
@@ -1186,8 +1183,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const typing = typingOf(sessionId, ctx.sessionManager);
             const { own } = typing;
             own.push({ text, given });
-            if (own.length > MAX_OWN_SENDS)
-                rememberTyped(typing, (own.shift() as { text: string }).text);
+            // One that falls out is remembered by its text, but takes the place of no line that the user typed.
+            const [lost] = own.length > MAX_OWN_SENDS ? own.splice(0, 1) : [];
+            if (lost && typing.typed.length < MAX_WAITING_INPUTS) typing.typed.push(lost.text);
         },
         turnsOver.signal,
     );
@@ -1935,7 +1933,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 seq: typing.nextSeq++,
             });
             if (source) tellNewName(sessionId, ctx);
-            if (source) rememberTyped(typing, event.text);
+            if (source) typing.typed = [...typing.typed.slice(1 - MAX_WAITING_INPUTS), event.text];
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);
@@ -2124,13 +2122,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // whatever shadows it, also under a loss mark, and that record stands.
             const recorded = rescan && branch.recorded(entry.id).length > 0;
             // An entry whose event a settle dropped is another extension's in the same cases.
-            const late = candidates(entry, typing.sent, Math.max).find(
-                (input) => input.text === text,
-            );
-            if (late && !recorded && isNobodys(text)) {
-                typing.sent.splice(typing.sent.indexOf(late), 1);
-                offers.set(entry, { text: null, at: late.at, givenBy: "extension" });
-                continue;
+            const alike = typing.sent.filter((input) => input.text === text);
+            const [late] = candidates(entry, alike, Math.max);
+            // In any other the entry can be the event's all the same, so a later entry with this text is left unmarked. Of two
+            // such events the later goes first, so that no message has a later time than its own.
+            if (late && !recorded) {
+                const isSent = isNobodys(text);
+                const spent = isSent ? alike.slice(-1) : alike;
+                typing.sent = typing.sent.filter((input) => !spent.includes(input));
+                if (isSent) {
+                    offers.set(entry, { text: null, at: late.at, givenBy: "extension" });
+                    continue;
+                }
             }
             const found = candidates(entry);
             // A kept event of the text the entry stores, not later than the entry, may have
