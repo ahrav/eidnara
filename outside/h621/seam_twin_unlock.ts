@@ -30,6 +30,10 @@ try {
     rows["8_south_offer_behind_the_delete"] = (await so.offer(part("p-1", "Cut every release from the branch zqs01."))).outcome;
     const sw = await so.work();
     rows["9_south_work"] = sw.outcome === "work" ? JSON.parse(sw.prompt).messages.map((m: any) => m.text) : sw.outcome;
+    const control = new Gateway(s, "south2");
+    await control.bind("ward", "alice", "s-2", { directory: south, existing_project: true });
+    rows["9b_south_under_another_host_session_offer"] = (await control.offer(part("p-1", "Cut every release from the branch zqs01."))).outcome;
+    await control.end();
     rows["10_north_finds_behind_the_delete"] = ((await n.find("release branch changelog zqn01 zqn02")).results ?? []).length;
     rows["11_north_offer_behind_the_souths"] = (await n.offer(part("p-3", "Tag every release on a Monday zqn03."))).outcome;
     rows["12_north_work"] = (await n.work()).outcome;
