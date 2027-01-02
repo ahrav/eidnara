@@ -11551,13 +11551,16 @@ impl HandlerCore {
             code: "transform_failed".to_owned(),
             message,
         };
-        // A descent that this pass is to make shows another array, and sets the mark for the later ones alone. None comes into a session that has folds of its own.
+        // A descent that this pass is to make shows another array, and sets the mark for the later ones alone. None comes where the harness folds, into a session that has folds of its own, or behind an edge that was answered for good.
         let descends = |meta: &ModuleMeta| {
             parsed.lineage_switched
-                && meta.lineage_descent_edge_id != parsed.descent_edge_id
+                && (binding.config.eidnara_folds() || meta.eidnara_folds == Some(true))
                 && meta.coverage_ordinal.is_none()
+                && (meta.lineage_descent_disposition.is_empty()
+                    || meta.lineage_descent_target_key != parsed.session_id)
         };
-        let asks = (pass_load.as_ref()).is_ok_and(|meta| meta.end_unseen || descends(meta));
+        let asks =
+            (pass_load.as_ref()).is_ok_and(|meta| meta.asks_what_was_withheld() || descends(meta));
         let keys = transient::keeper_keys(&binding.reader());
         let asked =
             asks.then(|| transient::withheld_ahead(&store, &keys, None, parsed.messages.iter()));

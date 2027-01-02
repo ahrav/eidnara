@@ -7754,9 +7754,12 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    meta.end_unseen &= req.suffix_follows;
-    // By it the first pass over what an earlier build withheld commits, also with nothing else to store.
-    meta.keeps_calls |= !withheld_calls(projection, req).is_empty();
+    meta.end_unseen = meta.asks_what_was_withheld() && req.suffix_follows;
+    let calls = withheld_calls(projection, req);
+    if !calls.is_empty() {
+        let calls = serde_json::to_string(&calls).expect("digests are serializable");
+        meta.keeps_calls = Some(wire::fingerprint(&calls));
+    }
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=

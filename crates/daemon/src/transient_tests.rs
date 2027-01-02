@@ -1825,13 +1825,14 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
 async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_tool() {
     let words = "amber lantern folds seven quiet maps";
     let (target, source) = ("made-target", "made-source");
-    for (tools, is_anothers, is_cut, is_known) in [
-        (listed(&[VAULT]), false, false, false),
-        (listed(&[]), false, false, false),
-        (listed(&[]), true, false, false),
-        (listed(&[]), true, true, false),
-        (listed(&[]), true, false, true),
-        (listed(&[]), true, true, true),
+    for (tools, is_anothers, is_cut, is_known, is_tried) in [
+        (listed(&[VAULT]), false, false, false, false),
+        (listed(&[]), false, false, false, false),
+        (listed(&[]), true, false, false, false),
+        (listed(&[]), true, true, false, false),
+        (listed(&[]), true, false, true, false),
+        (listed(&[]), true, true, true, false),
+        (listed(&[]), true, false, true, true),
     ] {
         let is_withheld = is_anothers || tools.matches(VAULT);
         let (handler, store, _dir, project) =
@@ -1888,6 +1889,23 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
         if is_cut {
             request["native_messages"].as_array_mut().unwrap().pop();
             request["suffix_follows"] = json!(true);
+        }
+        if is_tried {
+            // A source that an earlier build wrote can be read once that build has gone on in it.
+            let known = store.load(source).unwrap().meta.newest_live_ordinal;
+            let set = |ordinal: u64| {
+                let set = "UPDATE cache_state SET row_version=row_version+1,
+                    meta=json_set(meta, '$.newest_live_ordinal', ?1) WHERE session_id='made-source'";
+                let set =
+                    store.with_fenced_conn_for_test(|conn| conn.execute(set, [ordinal as i64]));
+                assert_eq!(set.unwrap(), 1);
+            };
+            set(0);
+            let passed = call_transform_request(&handler, request.clone()).await;
+            assert_eq!(passed["action"], "PASSTHROUGH", "{passed}");
+            let tried = store.load(target).unwrap().meta;
+            assert_eq!(tried.lineage_descent_counters.pending_build_skew, 1);
+            set(known);
         }
         let served = call_transform_request(&handler, request).await;
         assert_eq!(
@@ -5145,6 +5163,20 @@ fn bind_session(
     handler.bind_route(test_route(7), bound);
 }
 
+/// The store below `dir`, closed with its handler and opened once more, and a second handler over it.
+pub(super) async fn opened_again(
+    handler: Handler,
+    store: Arc<MemoryStore>,
+    producer: &Arc<ProducerState>,
+    dir: &Path,
+) -> (Handler, Arc<MemoryStore>) {
+    drop((handler, store));
+    let descriptor = dev_descriptor_at(dir.join("data").to_str().unwrap());
+    let store = Arc::new(MemoryStore::open(&descriptor).unwrap());
+    let handler = second_over(&store, producer, dir).await;
+    (handler, store)
+}
+
 /// A second handler over `store`, with a Kernel of its own below `dir`.
 async fn second_over(
     store: &Arc<MemoryStore>,
@@ -6351,7 +6383,8 @@ async fn pass_as(handler: &Handler, turn: &Turn, session: &str, (rows, is_cut): 
 
 /// The sessions for which the store holds the digest of a call whose result they withheld, one for each such row.
 fn keepers(store: &MemoryStore) -> Vec<String> {
-    let select = "SELECT substr(mid, instr(mid, ':') + 1) FROM block_identities WHERE instr(session_id, char(0)) ORDER BY 1";
+    let select =
+        "SELECT substr(mid, 66) FROM block_identities WHERE instr(session_id, char(0)) ORDER BY 1";
     let rows = store.with_conn_for_test(|conn| {
         (conn.prepare(select)?.query_map([], |row| row.get(0))?).collect()
     });
@@ -6413,13 +6446,11 @@ async fn a_fork_keeps_out_what_its_first_session_withheld() {
                 let to = (listed(first), is_native);
                 pass_of(&one, &whole, (&project, "first"), to, (&whole.rows, false)).await;
                 assert_eq!(keepers(&store), ["first"; 3], "{case}");
-                let second;
-                let handler = if is_restarted {
-                    second = second_over(&store, &producer, dir.path()).await;
-                    &second
-                } else {
-                    &one
+                let (handler, store) = match is_restarted {
+                    true => opened_again(one, store, &producer, dir.path()).await,
+                    false => (one, store),
                 };
+                let handler = &handler;
                 let mut stored = None;
                 for tools in lists {
                     bind_list(handler, turn, &project, tools, is_native);
@@ -6479,7 +6510,9 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
         "WITH RECURSIVE made(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM made WHERE i < 5000)
         INSERT INTO block_identities (session_id, mid, identities)
         SELECT (SELECT MIN(session_id) FROM block_identities WHERE instr(session_id, char(0))),
-            printf('%04x%060d:made', i * 13, 0), '[]' FROM made";
+            printf('%04x%060d:made', i * 13, 0), '[]' FROM made
+        UNION ALL SELECT session_id, substr(mid, 1, 64) || ';made ' || i, '[]' FROM made, block_identities
+            WHERE instr(session_id, char(0)) AND substr(mid, 65) = ':first'";
     for is_native in [false, true] {
         let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
         let whole = &turn.rows[..];
@@ -6515,7 +6548,7 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
         ] {
             if session == "a fork over more" {
                 let added = store.with_fenced_conn_for_test(|conn| conn.execute(more, []));
-                assert_eq!(added.unwrap(), 5_000);
+                assert!(added.unwrap() > 9_000);
             }
             for (at, (rows, is_cut, expected)) in windows.iter().enumerate() {
                 if (session, at) == ("a long fork", 2) {
@@ -6628,8 +6661,8 @@ async fn a_call_of_another_tool_or_another_project_is_kept() {
     }
 }
 
-/// A part that is marked as synthetic gives its message no stored identity. Its result is withheld in a fork all the same, and
-/// in its own session once the list is empty.
+/// A part that is marked as synthetic gives its message no stored identity. Its result is withheld in a fork all the same, also
+/// where a broken file stood between, and in its own session once the list is empty. Each new call of one is stored.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_withheld_result_of_a_synthetic_part_stays_withheld() {
     let mut turn = opencode_turn();
@@ -6638,15 +6671,38 @@ async fn a_withheld_result_of_a_synthetic_part_stays_withheld() {
     for part in parts {
         part["synthetic"] = json!(true);
     }
-    for session in ["first", "a fork"] {
-        let (handler, _store, dir, project) = handler_for(&turn, &[], false).await;
-        let to = (listed(&[VAULT, LEDGER]), false);
+    for (session, is_broken, is_native) in [
+        ("first", false, false),
+        ("a fork", false, false),
+        ("a fork", true, false),
+        ("a fork", false, true),
+    ] {
+        let case = format!("{session}, {is_broken}, {is_native}");
+        let (handler, store, dir, project) = handler_for(&turn, &[], is_native).await;
+        let to = |tools| (tools, is_native);
         let rows = (&*turn.rows, false);
-        pass_of(&handler, &turn, (&project, "first"), to, rows).await;
-        let to = (listed(&[]), false);
-        pass_of(&handler, &turn, (&project, session), to, rows).await;
+        let tools = || listed(&[VAULT, LEDGER]);
+        pass_of(&handler, &turn, (&project, "first"), to(tools()), rows).await;
+        if is_broken {
+            let broken = TransientTools::every();
+            pass_of(&handler, &turn, (&project, session), to(broken), rows).await;
+        }
+        pass_of(&handler, &turn, (&project, session), to(listed(&[])), rows).await;
         let found = found_below(dir.path(), &turn.needles());
-        assert_eq!(found, BTreeSet::new(), "{session}");
+        assert_eq!(found, BTreeSet::new(), "{case}");
+        // The harness runs the call again under another id, and nothing else of the window changes.
+        let before = keepers(&store).len();
+        let mut again = turn.rows.clone();
+        again[1]["parts"][0]["callID"] = json!("made-again");
+        pass_of(
+            &handler,
+            &turn,
+            (&project, "first"),
+            to(tools()),
+            (&again, false),
+        )
+        .await;
+        assert_eq!(keepers(&store).len(), before + 1, "{case}");
     }
 }
 

@@ -207,7 +207,15 @@ impl OfferedMessage {
             .flat_map(|members| members.values())
             .filter_map(Value::as_str);
         let bytes: usize = strings.map(str::len).sum();
-        2 * (entries.len() * std::mem::size_of::<Self>() + bytes)
+        let members = entries.iter().filter_map(Value::as_object);
+        let calls = members
+            .flat_map(|members| members.values())
+            .filter_map(Value::as_array);
+        // Each call is kept as the 64 digits of its digest.
+        let calls: usize = calls
+            .map(|calls| calls.len() * (64 + std::mem::size_of::<String>()))
+            .sum();
+        2 * (entries.len() * std::mem::size_of::<Self>() + bytes + calls)
     }
 
     fn split(self) -> (CaptureMessage, OfferedBeside) {
@@ -3012,7 +3020,12 @@ impl HandlerCore {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
             let is_one = |call: &String| withheld.get(call) == Some(&false);
-            offered.retain(|offered| !offered.beside.answers.iter().any(is_one));
+            // What waits for a pass below is not asked for them again.
+            offered.retain_mut(|offered| {
+                !std::mem::take(&mut offered.beside.answers)
+                    .iter()
+                    .any(is_one)
+            });
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {

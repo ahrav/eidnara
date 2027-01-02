@@ -4649,6 +4649,7 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
     for answers in [
         json!({}),
         json!([{ "id": "c" }]),
+        json!([["c", VAULT]]),
         json!([{ "id": "c".repeat(257), "tool": VAULT }]),
     ] {
         let mut message = assistant("malformed", "what it said");
@@ -4699,6 +4700,35 @@ async fn what_one_person_withheld_holds_for_no_other() {
         pass(&handler, request).await;
         assert_eq!(words_of(&store, "m1").last(), Some(&is_withheld), "{case}");
         assert_eq!(queued(&dir).is_empty(), is_withheld, "{case}");
+    }
+}
+
+/// An answer to a question or a to-do list that the answer to a listed result made is withheld for good where the list named that
+/// tool as well, and else kept: also where it is made anew once the list is empty, in a session that has seen its end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_to_a_call_of_an_answer_goes_by_the_list_when_it_is_made_anew() {
+    for (tool, is_listed) in ["question", "todowrite"]
+        .into_iter()
+        .flat_map(|tool| [(tool, false), (tool, true)])
+    {
+        let called = format!("step, call {tool}");
+        let tools = if is_listed {
+            &[VAULT, tool][..]
+        } else {
+            &[VAULT]
+        };
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", tools).await;
+        let window = |answer: &str| {
+            let first = [("m0", "ask"), ("m1", "step, call vault"), ("m2", &called)];
+            shown_as("opencode", &[&first[..], &[(answer, "step, say")]].concat())
+        };
+        pass(&handler, window("m3")).await;
+        bind(&handler, 7, &project, "opencode", &[]);
+        for answer in ["m3", "n3"] {
+            pass(&handler, window(answer)).await;
+            let word = words_of(&store, answer);
+            assert_eq!(word.last(), Some(&is_listed), "{tool}, {answer}");
+        }
     }
 }
 
@@ -4796,11 +4826,16 @@ async fn a_fork_knows_a_result_that_only_repeats_an_answers_call() {
         withheld_first(&handler, &project, listed_too, &rows).await;
         let mut message = assistant("m3", "say");
         message["answered_calls"] = json!([{ "id": rows[2]["parts"][1]["callID"], "tool": tool }]);
-        assert_eq!(
-            offer(&handler, json!([message])).await,
-            usize::from(!is_withheld),
-            "{case}"
-        );
+        let offered = offer(&handler, json!([message])).await;
+        assert_eq!(offered, usize::from(!is_withheld), "{case}");
+        // A fork that begins under a list that cannot be read says the same of it.
+        let broken = (transient::TransientTools::every(), false);
+        let (another, rows) = ((&*project, "another"), (&*rows, false));
+        pass_of(&handler, &opencode_turn(), another, broken, rows).await;
+        bind(&handler, 7, &project, "opencode", &[]);
+        message["id"] = json!("m3 again");
+        let offered = offer(&handler, json!([message])).await;
+        assert_eq!(offered, usize::from(!is_withheld), "{case}");
         // The cut window ends behind the result, so the answer comes in another one.
         for shown in [&shown[..3], &shown] {
             let mut window = shown_as("opencode", shown);

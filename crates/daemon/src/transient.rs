@@ -666,9 +666,13 @@ impl TransientAnswers {
         let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
-        // A message that has no id of its own, or is synthetic, is not known again by what is stored of it.
-        let unknown = (request.messages.iter())
-            .filter(|it| it.ck.meta.synthetic || codec::opencode::is_hashed_key(&it.mid));
+        // A message that has no id of its own, or is synthetic, is not known again by what is stored of it, and the word of a result that repeats its call does not say whether the list named its tool.
+        let repeats = |block: &WireBlock| matches!(block.kind(), BlockKind::ToolResult { tool_name, .. } if repeats_its_call(tool_name));
+        let unknown = (request.messages.iter()).filter(|it| {
+            it.ck.meta.synthetic
+                || codec::opencode::is_hashed_key(&it.mid)
+                || it.ck.content().iter().any(repeats)
+        });
         ahead.extend(withheld_ahead(
             store,
             keys,
@@ -811,6 +815,19 @@ impl TransientAnswers {
     pub(crate) fn hold(&self, mid: &str, index: usize) -> bool {
         self.is_a_summary(mid)
             || (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
+    }
+
+    /// Whether the block at `index` of `mid`, which is withheld, stays so behind the repair of a list that cannot be read.
+    fn withholds_for_good(&self, mid: &str, index: usize, block: &WireBlock) -> bool {
+        let stays =
+            |unread: &Arc<Unread>| unread.read.marks(block) || unread.staying.hold(mid, index);
+        self.unread.as_ref().is_none_or(stays)
+    }
+
+    /// Whether the result at `index` of `mid` is withheld for nothing but that it repeats an answer's call, as far as that stays.
+    fn only_repeats(&self, mid: &str, index: usize) -> bool {
+        let staying = self.unread.as_ref().map_or(self, |unread| &unread.staying);
+        staying.repeating.contains(&(mid.to_owned(), index))
     }
 
     /// Whether the message `mid` is a summary that the harness made itself and that this window withholds.
@@ -1027,21 +1044,16 @@ pub(crate) fn keeper_keys(reader: &ProjectBinding) -> Vec<String> {
 pub(crate) fn read_answered<'de, D: Deserializer<'de>>(
     member: D,
 ) -> Result<BTreeSet<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Answered {
-        id: String,
-        tool: String,
-    }
-    let calls = Vec::<Answered>::deserialize(member)?;
-    let is_long = |call: &Answered| call.id.len().max(call.tool.len()) > MAX_ENTRY_BYTES;
-    if calls.len() > MAX_ANSWERED || calls.iter().any(is_long) {
-        return Err(D::Error::custom("answered_calls is beyond its bounds"));
-    }
-    let calls = calls.iter();
-    Ok(calls
-        .map(|call| digest_of_call(&call.id, &call.tool))
-        .collect())
+    let calls = Vec::<BTreeMap<String, String>>::deserialize(member)?;
+    let digest = |call: &BTreeMap<String, String>| {
+        let (id, tool) = (call.get("id")?, call.get("tool")?);
+        let is_one = call.len() == 2 && id.len().max(tool.len()) <= MAX_ENTRY_BYTES;
+        is_one.then(|| digest_of_call(id, tool))
+    };
+    let calls = Some(calls).filter(|calls| calls.len() <= MAX_ANSWERED);
+    let digests = calls.and_then(|calls| calls.iter().map(digest).collect());
+    digests
+        .ok_or_else(|| D::Error::custom("answered_calls is of another form or beyond its bounds"))
 }
 
 /// Whether a to-do list answers a result that a pass has withheld: `answers` holds the calls that its step says it answers. One that was withheld only because it repeats its call says nothing of the list.
@@ -1054,27 +1066,29 @@ pub(crate) fn answers_withheld(
     Ok(withheld.values().any(|repeats| !repeats))
 }
 
-/// The calls whose results `projection` withholds for a cause that stays, and of each whether that is alone that it repeats an answer's call. A synthetic message has no stored identity, and under a list that cannot be read nobody can tell the cause of what is withheld in it.
+/// The calls whose results `projection` withholds for a cause that stays, and of each whether that is alone that it repeats an answer's call. A synthetic message has no stored identity.
 pub(crate) fn withheld_calls(
     projection: &FlatProjection,
     request: &TransformRequest,
 ) -> BTreeMap<String, bool> {
-    let (tools, answers) = (&request.transient_tools, &request.transient_answers);
+    let answers = &request.transient_answers;
     let transient = projection.blocks.iter().filter(|block| block.transient);
     let withheld = transient.filter(|block| {
         let message = projection.identity_by_mid.get(&block.mid);
         let own = message.and_then(|blocks| blocks.get(block.block_index));
-        own.map_or(!tools.is_unread(), is_held)
+        own.map_or_else(
+            || answers.withholds_for_good(&block.mid, block.block_index, &block.wire),
+            is_held,
+        )
     });
-    withheld
-        .filter_map(|block| {
-            let place = (block.mid.clone(), block.block_index);
-            Some((
-                call_digest(&block.wire)?,
-                answers.repeating.contains(&place),
-            ))
-        })
-        .collect()
+    let mut calls = BTreeMap::new();
+    for block in withheld {
+        if let Some(call) = call_digest(&block.wire) {
+            let repeats = answers.only_repeats(&block.mid, block.block_index);
+            *calls.entry(call).or_insert(true) &= repeats;
+        }
+    }
+    calls
 }
 
 /// The calls in `messages`, of the window of a pass that asks, whose results some session under one of `keys` ([`keeper_keys`]) has withheld, or `by` has where it names one. It asks for nothing where the window has no result. A pass asks until the store has seen the end of its session's array ([`ModuleMeta::end_unseen`]): the first pass of a fork, a clone and an edit does, and so does each later one while its windows are cut.

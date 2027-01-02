@@ -582,7 +582,8 @@ pub const PASS_SCHEDULER_TELEMETRY_MAX_BYTES: usize =
 /// What a deletion of a session took from the store.
 pub struct DeletedSession {
     /// The rows it deleted, and of the capture queue's those of the route's own queues and of the same project that name
-    /// nobody: what it took of another person or project is not told.
+    /// nobody: what it took of another person or project is not told. Those of the calls whose results the session withheld,
+    /// which stand under each project, are not counted either.
     pub rows: usize,
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
     /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
@@ -2718,15 +2719,14 @@ pub struct ModuleMeta {
     /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_withheld: bool,
-    /// Set until the store has seen a window of the session that reached the end of the array, also in the state of a session
-    /// that has no row. Until then a window can show what came into the session with its very first pass, so each pass asks
+    /// Set while each window that the store has seen of the session was cut ahead of the end of the array. Until then a window can show what came into the session with its very first pass, so each pass asks
     /// what an earlier session of the project withheld ([`MemoryStore::withheld_among`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub end_unseen: bool,
-    /// Whether a pass of this build has stored the digests of the calls that the session withheld
-    /// ([`TransformOverlayBatch::withheld_calls`]).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub keeps_calls: bool,
+    /// A digest of the calls that the newest pass over a withheld result stored ([`TransformOverlayBatch::withheld_calls`]).
+    /// By it a pass with other ones is stored, also where nothing else changes. `None` until a pass of this build stored some.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps_calls: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -2927,7 +2927,7 @@ const CAPTURE_MARK_SELECT: &str =
 
 /// Begins the key under which `block_identities` holds the calls whose results a project's sessions have withheld. The digest
 /// of the project's root stands behind it. A row's `mid` is the digest of a call, a colon and the session that withheld its
-/// result. No session has such a key, as none has [`CAPTURE_MARK_ROW`], and a build that knows nothing of these rows reads
+/// result, or a semicolon for the colon where it did only because the result repeats an answer's call. No session has such a key, as none has [`CAPTURE_MARK_ROW`], and a build that knows nothing of these rows reads
 /// each session's as before.
 const WITHHELD_CALLS: &str = "eidnara\0withheld-call:";
 /// The first key behind all that [`WITHHELD_CALLS`] begins.
@@ -2937,12 +2937,11 @@ const BEHIND_WITHHELD_CALLS: &str = "eidnara\0withheld-call;";
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
 
 impl ModuleMeta {
-    /// The state of a session of which the store has no row. A call that makes the row ahead of a pass stores it so.
-    fn of_no_row() -> Self {
-        Self {
-            end_unseen: true,
-            ..Self::default()
-        }
+    /// Whether a pass has to ask what an earlier session of the project withheld: until the store has seen a window of the
+    /// session that reached the end of the array ([`Self::end_unseen`]). A row that another call made ahead of each pass has
+    /// seen none, whichever build made it, and a reset of the folds leaves what was seen.
+    pub fn asks_what_was_withheld(&self) -> bool {
+        self.end_unseen || (self.last_committed_pass_at_ms == 0 && self.last_recut.is_none())
     }
 
     fn record_history_identity_run(&mut self, first: i64, last: i64) {
@@ -5959,10 +5958,8 @@ fn keep_withheld_calls(
     }
     let calls = serde_json::to_string(calls).map_err(stored_row_serde_error)?;
     tx.prepare_cached(
-        "INSERT INTO block_identities (session_id, mid, identities)
-         SELECT ?1, key || ':' || ?2, iif(value, '[\"repeats\"]', '[]') FROM json_each(?3) WHERE true
-         ON CONFLICT DO UPDATE SET identities='[]'
-         WHERE excluded.identities='[]' AND identities<>'[]'",
+        "INSERT OR IGNORE INTO block_identities (session_id, mid, identities)
+         SELECT ?1, key || iif(value, ';', ':') || ?2, '[]' FROM json_each(?3)",
     )?
     .execute(params![
         format!("{WITHHELD_CALLS}{project}"),
@@ -10281,10 +10278,10 @@ impl MemoryStore {
                     });
                 }
             }
-            // The session stands behind the first colon, and the digest holds none.
+            // The session stands behind the 64 digits of the digest and one sign.
             tx.execute(
                 "DELETE FROM block_identities
-                  WHERE session_id >= ?1 AND session_id < ?2 AND substr(mid, instr(mid, ':') + 1) = ?3",
+                  WHERE session_id >= ?1 AND session_id < ?2 AND substr(mid, 66) = ?3",
                 params![WITHHELD_CALLS, BEHIND_WITHHELD_CALLS, session_id],
             )?;
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
@@ -10430,7 +10427,7 @@ impl MemoryStore {
         match row {
             None => Ok(LoadedState {
                 core: CoreState::empty(),
-                meta: ModuleMeta::of_no_row(),
+                meta: ModuleMeta::default(),
                 row_version: None,
             }),
             Some((rv, core, meta_json)) => {
@@ -10553,8 +10550,8 @@ impl MemoryStore {
     }
 
     /// Which of `calls` some session under one of `keys` has withheld the results of, or `by` has where it names one
-    /// ([`TransformOverlayBatch::withheld_calls`]), and whether each did only because the result repeats an answer's call. Two
-    /// seeks for each under each key.
+    /// ([`TransformOverlayBatch::withheld_calls`]), and whether each did only because the result repeats an answer's call. At
+    /// most three seeks for each under each key.
     pub fn withheld_among(
         &self,
         keys: &[String],
@@ -10571,15 +10568,22 @@ impl MemoryStore {
         let [keys, asked] =
             asked.map(|list| list.map_err(|error| MemoryStoreError::Serde(error.to_string())));
         let (keys, asked) = (keys?, asked?);
-        let rows =
-            "SELECT 1 FROM block_identities WHERE session_id IN (SELECT value FROM json_each(?1))
-             AND mid >= asked.value || ':' || ifnull(?3, '')
-             AND mid < iif(?3 IS NULL, asked.value || ';', asked.value || ':' || ?3 || char(0))";
+        // One seek for each sign. All that one sign begins stands ahead of the next one.
+        let has = |sign: char, next: char| {
+            format!(
+                "EXISTS(SELECT 1 FROM block_identities WHERE session_id IN (SELECT value FROM json_each(?1))
+                 AND mid >= asked.value || '{sign}' || ifnull(?3, '')
+                 AND mid < iif(?3 IS NULL, asked.value || '{next}', asked.value || '{sign}' || ?3 || char(0)))"
+            )
+        };
+        let (own, repeats) = (has(':', ';'), has(';', '<'));
         Ok(self.inner.with_conn(|conn| {
-            conn.prepare_cached(
-                &format!("SELECT value, NOT EXISTS({rows} AND identities='[]') FROM json_each(?2) AS asked WHERE EXISTS({rows})"),
-            )?
-            .query_map(params![keys, asked, by], |row| Ok((row.get(0)?, row.get(1)?)))?
+            conn.prepare_cached(&format!(
+                "SELECT value, NOT {own} FROM json_each(?2) AS asked WHERE {own} OR {repeats}"
+            ))?
+            .query_map(params![keys, asked, by], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
             .collect()
         })?)
     }
@@ -10655,7 +10659,7 @@ impl MemoryStore {
             .transpose()
         })?;
         match meta_json {
-            None => Ok(ModuleMeta::of_no_row()),
+            None => Ok(ModuleMeta::default()),
             Some(meta_json) => {
                 serde_json::from_str(&meta_json).map_err(|e| MemoryStoreError::Serde(e.to_string()))
             }
@@ -10822,7 +10826,7 @@ impl MemoryStore {
                 },
                 None => LoadedState {
                     core: CoreState::empty(),
-                    meta: ModuleMeta::of_no_row(),
+                    meta: ModuleMeta::default(),
                     row_version: None,
                 },
             };
@@ -10954,7 +10958,7 @@ impl MemoryStore {
                 },
                 None => LoadedState {
                     core: CoreState::empty(),
-                    meta: ModuleMeta::of_no_row(),
+                    meta: ModuleMeta::default(),
                     row_version: None,
                 },
             };
@@ -13653,7 +13657,7 @@ impl MemoryStore {
                     };
                     (row_version, core, meta)
                 }
-                None => (NO_ROW, CoreState::empty(), ModuleMeta::of_no_row()),
+                None => (NO_ROW, CoreState::empty(), ModuleMeta::default()),
             };
             if session_id_flagged && current == NO_ROW {
                 // No `cache_state` row means this sync creates the session, so its ID is a
@@ -14866,7 +14870,7 @@ impl MemoryStore {
                     };
                     (core, meta)
                 }
-                None => (CoreState::empty(), ModuleMeta::of_no_row()),
+                None => (CoreState::empty(), ModuleMeta::default()),
             };
 
             if !target_meta.lineage_descent_disposition.is_empty()
@@ -15780,7 +15784,7 @@ impl MemoryStore {
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 has_withheld: prior_meta.has_withheld,
-                end_unseen: prior_meta.end_unseen,
+                end_unseen: prior_meta.asks_what_was_withheld(),
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();
