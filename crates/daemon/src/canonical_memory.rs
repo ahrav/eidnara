@@ -2059,7 +2059,7 @@ fn show_order(
 }
 
 /// The quotable observations among `ids` at commit `as_of`: live memory decisions of normal
-/// sensitivity, neither hidden nor pasted blocks, and stale or disputed ones only `with_marked`.
+/// sensitivity, neither hidden nor pasted blocks nor work that ended, and stale or disputed ones only `with_marked`.
 fn quotable_observations(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -2078,6 +2078,7 @@ fn quotable_observations(
             && crate::memory_capture::is_memory_decision(&row.object)
             && let Some(decision) = decision
             && !crate::memory_capture::is_pasted_text(&decision)
+            && !crate::memory_capture::has_ended(&decision)
             // Work in progress and what is for search alone are no rule.
             && (!with_marked
                 || is_positive_memory_category(&decision.decision_kind)

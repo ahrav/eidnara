@@ -463,6 +463,65 @@ async fn an_ended_plan_is_found_and_read_outdated() {
     }
 }
 
+/// A host saved the keys of two plans, and the user then stated a newer one that replaces both. The first plan's pair
+/// answers `changed` and names the newer plan, which follows it. The second's answers `changed` and names the record of
+/// its ended words, which is read `outdated`, since nothing follows that plan. It rejects a gateway that answers
+/// `missing` for a plan whose words a Find still gives.
+#[tokio::test]
+async fn each_saved_key_of_two_replaced_plans_leads_on() {
+    const FURTHER: &str = "Then move the retry budget into the client config for the importer.";
+    const NEWER: &str = "Put the retry budget in the server config instead.";
+    let daemon = Daemon::start().await;
+    write_user_file(&daemon, &json!({"history_summarizer": {"model": MODEL}}));
+    let mut saved = Vec::new();
+    for (id, text) in [("amberfinch-1", PLAN), ("amberfinch-2", FURTHER)] {
+        let message = json!([{"id": id, "role": "user", "text": text}]);
+        offer(&daemon, None, message, |prompt| {
+            decided(prompt, json!([statement(text, "current_work")]))
+        })
+        .await;
+        saved.push(pair_of(&row_of(&daemon, text).await));
+    }
+    let message = json!([{"id": "amberfinch-3", "role": "user", "text": NEWER}]);
+    offer(&daemon, None, message, |prompt| {
+        let offered = prompt["existing_memories"].as_array().expect("memories");
+        let id_of = |plan: &str| {
+            let content = format!("User stated: {plan}");
+            let row = offered.iter().find(|row| row["content"] == content);
+            row.expect("the plan is offered")["id"].clone()
+        };
+        let mut newer = statement(NEWER, "current_work");
+        newer["replaces"] = id_of(PLAN);
+        newer["also_replaces"] = json!([id_of(FURTHER)]);
+        decided(prompt, json!([newer]))
+    })
+    .await;
+    let mut gateway = daemon.unhurried().with_clock(start);
+    let bound = gateway
+        .bind(&bind_request("b-1", &[2], "ws-alpha", "p-1"))
+        .await;
+    let handle = handle_of(&bound);
+    let (ended, _) = pair_of(&row_of(&daemon, FURTHER).await);
+    for (key, current, text, label) in [
+        (&saved[0].0, (&saved[0].0, 2), NEWER, None),
+        (&saved[1].0, (&ended, 1), FURTHER, Some("outdated")),
+    ] {
+        let moved = answer(&gateway, &handle, key).await;
+        assert_eq!(
+            (&moved["outcome"], &moved["key"], &moved["revision"]),
+            (&json!("changed"), &json!(current.0), &json!(current.1)),
+            "{moved}"
+        );
+        let read = decoded(&read(&gateway, &read_request(&handle, current.0, current.1)).await);
+        assert_eq!(read["content"]["rationale"], text, "{read}");
+        assert_eq!(
+            read["provenance"].get("label"),
+            label.map(|it| json!(it)).as_ref(),
+            "{read}"
+        );
+    }
+}
+
 /// The bound of the README's sentence and of the contract's item: a plan that the user wrote as an item of a list is
 /// stored as work in progress with no approval, so the remark that it is finished supersedes it and ends nothing. Its
 /// key leads to the remark, a claim that nobody verified, and nothing reads `outdated`. It rejects a gateway that labels

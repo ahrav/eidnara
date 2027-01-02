@@ -258,7 +258,19 @@ fn anew(row: &mut Revision, here: &str) {
         let digest = tagged_digest(KEY_TAG, &[here, old]);
         format!("{kind}_{}", &digest[..32])
     };
-    row.object_id = id("mem", &row.object_id);
+    // The row that keeps the ended words of a plan beside a newer plan has the digits of the plan's id in the turned order
+    // (`id_beside` of the daemon's `memory_capture.rs`), and has them so here.
+    let beside = |id: &str| {
+        let digits = id.strip_prefix("mem_")?.chars().rev();
+        Some(format!("mem_{}", digits.collect::<String>())).filter(|turned| turned != id)
+    };
+    let is_beside = row.replaces.is_none()
+        && holds_capture_record(row)
+        && members(&row.rationale).contains_key("ended_by");
+    let plan = beside(&row.object_id).filter(|_| is_beside);
+    row.object_id = plan
+        .and_then(|plan| beside(&id("mem", &plan)))
+        .unwrap_or_else(|| id("mem", &row.object_id));
     row.decision_id = id("dec", &row.decision_id);
     row.replaces = row.replaces.as_deref().map(|old| id("mem", old));
     if !holds_capture_record(row) {
@@ -503,6 +515,48 @@ fn settled(answer: Result<Value, Failure>, id: &str) -> Result<(), Unstored> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two plans that a newer plan replaced stand with the rows of their ended words, each of which has the digits of its
+    /// plan's id in the turned order. Under another workspace's term each pair has new ids, and the one of a pair is the
+    /// other in the turned order there too. A plan that a remark ended, whose ended words follow it, and a first line that
+    /// only reads like such a row take the new ids that every other line takes.
+    ///
+    /// Rejects an import that gives the two rows of a pair new ids apart, behind which neither leads to the other.
+    #[test]
+    fn the_two_rows_of_a_replaced_plan_keep_their_relation_under_new_ids() {
+        let line = |id: &str, replaces: Option<&str>, record: Value| -> Revision {
+            serde_json::from_value(json!({
+                "object_id": id, "decision_id": id.replace("mem_", "dec_"), "replaces": replaces,
+                "revision": 1, "lineage": "memory_capture", "source_kind": SOURCE_KIND, "category": "PROJECT_RULES",
+                "sensitivity": "normal", "summary": "User stated: Next.", "rationale": record.to_string(), "state": "live",
+            }))
+            .unwrap()
+        };
+        let record = |end: Value| {
+            let mut record = json!({"source": "memory_capture", "lifetime": "current_work"});
+            record["ended_by"] = end;
+            record
+        };
+        let end = json!({"memory": "mem_0000000000000000000000000000000b", "session": "s"});
+        let moved = |id: &str, replaces: Option<&str>, record: Value| {
+            let mut row = line(id, replaces, record);
+            anew(&mut row, "there");
+            row.object_id
+        };
+        let (plan, kept) = (
+            "mem_0123456789abcdef0123456789abcd00",
+            "mem_00dcba9876543210fedcba9876543210",
+        );
+        let plain = json!({"source": "memory_capture", "lifetime": "current_work"});
+        let there = moved(plan, None, plain.clone());
+        assert_ne!(there, plan);
+        let digits: String = there["mem_".len()..].chars().rev().collect();
+        let beside = moved(kept, None, record(end.clone()));
+        assert_eq!(beside, format!("mem_{digits}"));
+        let ordinary = moved(kept, None, plain);
+        assert_ne!(ordinary, beside);
+        assert_eq!(moved(kept, Some(plan), record(end)), ordinary);
+    }
 
     /// The end of a line that never reached the daemon asks for the same command again, as one that was lost on the way
     /// does, and one that a daemon at its end did not take. A refusal of the daemon's own does not.

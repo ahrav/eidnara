@@ -48,8 +48,8 @@ fn stated_again(id: &str) -> Value {
 /// One message states a rule again, while another message waits ahead of it, and says what speaks against the rule. One
 /// row of the rule holds both: the repeat as its newest statement, and the contest. A daemon that passes the rule over
 /// for the contest once the repeat wrote its row anew drops the contest, and one that records the contest alone drops
-/// the repeat. Both name the commit that first recorded the rule, which a daemon that dates it by the row it rewrites,
-/// or by the first commit of the store, does not.
+/// the repeat. Both name the commit that first recorded the rule, whose row an earlier repeat has written anew by then: a
+/// daemon that dates the rule by the commit of the repeat, or by that of the row that it writes anew, does not.
 #[tokio::test]
 async fn a_rule_stated_again_in_a_message_that_doubts_it_holds_the_repeat_and_the_contest() {
     if ran_in_a_child(
@@ -59,6 +59,13 @@ async fn a_rule_stated_again_in_a_message_that_doubts_it_holds_the_repeat_and_th
     }
     let daemon = start().await;
     let stated = store_ahead_of_a_waiting_message(&daemon, &[NIGHTLY, RULE]).await;
+    offer_on(&daemon, PI_SESSION, ("once", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, |offered| json!([copy(offered)])).await;
+    let (_, once) = record_of(&daemon, RULE).await;
+    assert_eq!(once["stated_again"], stated_again("once"), "{once}");
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    extract_on(&daemon, opencode, no_links).await;
+    offer_on(&daemon, opencode, ("waits-too", "user", FIRST)).await;
     let both = format!("{RULE} {DOUBT}");
     offer_on(&daemon, PI_SESSION, ("again", "user", &both)).await;
     extract_on(&daemon, PI_SESSION, |offered| {
@@ -80,7 +87,7 @@ async fn a_rule_stated_again_in_a_message_that_doubts_it_holds_the_repeat_and_th
             &stated_again("again"),
             &stated[1],
             &json!({"memory": doubt, "stated_seq": stated[1], "session": SESSION}),
-            Some(2)
+            Some(3)
         ),
         "{rule}"
     );
@@ -99,7 +106,7 @@ async fn two_rules_stated_again_against_each_other_hold_their_repeats() {
     }
     for is_first in [true, false] {
         let daemon = start().await;
-        store_ahead_of_a_waiting_message(&daemon, &[FIRST, RULE, NIGHTLY]).await;
+        let stated = store_ahead_of_a_waiting_message(&daemon, &[FIRST, RULE, NIGHTLY]).await;
         let both = format!("{FIRST} {RULE}");
         offer_on(&daemon, PI_SESSION, ("again", "user", &both)).await;
         extract_on(&daemon, PI_SESSION, |offered| {
@@ -121,7 +128,8 @@ async fn two_rules_stated_again_against_each_other_hold_their_repeats() {
         }
         let (first, _) = record_of(&daemon, FIRST).await;
         let (_, nightly) = record_of(&daemon, NIGHTLY).await;
-        assert_eq!(nightly["contested_by"]["memory"], first, "{nightly}");
+        let contest = json!({"memory": first, "stated_seq": stated[2], "session": SESSION});
+        assert_eq!(nightly["contested_by"], contest, "{nightly}");
         let block = next_block(&daemon).await;
         let shown = format!("by {}: ", first.as_str().unwrap());
         assert!(block.contains(&shown), "{shown} in {block}");
@@ -171,14 +179,10 @@ async fn a_contested_rule_follows_a_repeat_whose_contests_are_not_recorded() {
         "{record}"
     );
     let (_, followed) = record_of(&daemon, FIRST).await;
-    assert_eq!(
-        (
-            &followed["contested_by"]["memory"],
-            &followed["contested_by"]["stated_seq"]
-        ),
-        (&again, &first["contested_by"]["stated_seq"]),
-        "{followed}"
-    );
+    let mut contest = first["contested_by"].clone();
+    assert_eq!(contest["session"], SECOND, "{first}");
+    contest["memory"] = again;
+    assert_eq!(followed["contested_by"], contest, "{followed}");
     daemon.shutdown().await;
 }
 
@@ -194,7 +198,7 @@ async fn a_rule_stated_again_beside_a_doubt_that_was_marked_stale_contests_by_it
         return;
     }
     let daemon = start().await;
-    store_ahead_of_a_waiting_message(&daemon, &[RULE, NIGHTLY, DOUBT]).await;
+    let stated = store_ahead_of_a_waiting_message(&daemon, &[RULE, NIGHTLY, DOUBT]).await;
     let both = format!("{RULE} {DOUBT}");
     offer_on(&daemon, PI_SESSION, ("again", "user", &both)).await;
     let work = next(&daemon).await;
@@ -223,7 +227,8 @@ async fn a_rule_stated_again_beside_a_doubt_that_was_marked_stale_contests_by_it
         "{record}"
     );
     let (_, nightly) = record_of(&daemon, NIGHTLY).await;
-    assert_eq!(nightly["contested_by"]["memory"], rule, "{nightly}");
+    let contest = json!({"memory": rule, "stated_seq": stated[1], "session": SESSION});
+    assert_eq!(nightly["contested_by"], contest, "{nightly}");
     daemon.shutdown().await;
 }
 

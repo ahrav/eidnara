@@ -134,6 +134,9 @@ function parsed({ find, read }: Answers, ...dropped: string[]): unknown {
     return { find: parse(find), read: parse(read) };
 }
 
+/** The one member that the tool mode's answer holds beside the contract's, in either form of a result. */
+const NEXT_STEPS = "next_steps";
+
 /** The verdict of a run. The case states no `label`, so the reference client's answers alone hold the harness's. */
 export function checks(
     expected: ReturnType<typeof expectedAnswers>,
@@ -142,12 +145,12 @@ export function checks(
 ) {
     return {
         "the harness's results are the case's": isDeepStrictEqual(
-            parsed(harness, "label"),
+            parsed(harness, "label", NEXT_STEPS),
             expected,
         ),
         "the reference client gave the same answers": isDeepStrictEqual(
             parsed(reference),
-            parsed(harness),
+            parsed(harness, NEXT_STEPS),
         ),
     };
 }

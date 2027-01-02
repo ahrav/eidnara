@@ -3481,7 +3481,13 @@ target it keeps, ends it: a remark that the work is finished, a
 cancellation, and a newer plan each do. Where that plan classes the
 statement `current_work` and the Kernel accepts its approval, the
 newer plan also supersedes the live work in progress it names under `replaces`, at
-the next revision, and retires each such `also_replaces` target. Lines capture
+the next revision, and retires each such `also_replaces` target. For each plan ended this way,
+explicit search serves its former words and category in a separate labeled record. Its `ended_by` names the
+ending plan and session. The chain answer for the former ID names this record as `ended_copy` (Section 7.12); it is not
+the successor of the primary target. A portable reader following a further, retired target's key can
+reach its ended record. No automatic surface serves those words, including as a quotation in a contest.
+That record begins at revision 1, and its id holds the digits of the plan's last id in the turned order, so that each
+of the two ids gives the other with no text. It is no reference memory of a later extraction. Lines capture
 appends to the stored text do not change whether the quotation is a whole
 statement, but a fact whose stored text keeps such a line is not eligible for
 approval. The other checks of a replacement apply as they do to any
@@ -3501,12 +3507,9 @@ when it refuses. The ended
 fact is superseded by a fact of the same text and category, admitted
 labeled, whose rationale holds `ended_by`, an object with `memory` (the
 ending fact's id, as it was when the statement ended) and `session` (the session whose message ended it), and
-no `contested_by`, except where an approved newer plan ended it: that fact is a row of its own
-beside the newer plan, at revision 1; the newer plan is the next revision of the fact it names under `replaces`, and the head
-of its chain; and the chain's answer for each fact that it ended so names the same-text fact (`ended_copy`, Section
-7.12). Such a row is no reference memory of a later extraction. In either case the ended fact's statement record is
-retired, and the same-text fact cites again the
-evidence a contested fact's successor cites (below). Explicit search serves
+no `contested_by`; its statement record is retired, and it cites again the
+evidence a contested fact's successor cites (below). Where an approved newer plan ended it, the separate record (above) is
+that fact, and no successor. Explicit search serves
 the ended fact and no automatic surface does. Work in progress the Kernel still serves on `auto_inject` is therefore
 live in a later session when its own session, and every session since,
 ended with no statement of the user ending it under this rule: a request the user reports
@@ -3620,7 +3623,7 @@ the message contradicts. A quotation under `Assistant reported:` or `Relayed tex
 records no contest, even through `duplicate_of`, if the lookup above fails, finds
 a rejected or quarantined match but no approved match, or reaches a bound without
 finding either. A contest recorded through live work in progress
-names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target the commit replaced, retired, or settled is passed over. A repeat that settles no contest records the same message's otherwise eligible contest on its successor, which then holds `stated_again`, `stated_seq` and `contested_by`. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its replacements, retirements and settlements, and a target the commit replaced, retired, or settled is passed over. A repeat that settles no contest records the same message's otherwise eligible contest on its successor, which then holds `stated_again`, `stated_seq` and `contested_by`; where it takes no contest along, it is written ahead of each contest that names its fact. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
@@ -4729,12 +4732,12 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hops":1025,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution, the member `"ended_copy": string` for a plan that a newer plan replaced and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true`, each in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution, the member `"ended_copy": string` for a plan that a newer plan replaced and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true`, each in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4747,11 +4750,14 @@ to answer: an entry resolves for a hidden head as for a served one, and
 the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
 object into it. So an object and the successor that alone corrected it resolve
-to the same entry, an object made by merging several is a first id of its own,
+to the same entry but for `ended_copy`, below, an object made by merging several is a first id of its own,
 and an object folded into an existing one by a later commit keeps its own
 `first_id` and leaves the other's as it was. `head_first_id` is where the same
 walk from the head ends, and differs from `first_id` only where the way to the
-head crosses such a merge or fold. A later commit can change the head members
+head crosses such a merge or fold. `head_hops` is the number of steps of that
+walk from the head: 0 where the head is its own `head_first_id`, one more for
+each object on the way that alone was superseded into the next, and never more
+than the bound of a walk below. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
 `caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
@@ -4769,7 +4775,8 @@ that admission holds the head disputed, `outdated` where it holds it stale,
 and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+the same entry without one fits. `head_hops` is a member of every resolved
+entry, and its bytes count toward the cap as well.
 
 What the two paragraphs above say that an entry does not tell of a hidden head
 holds for a request that does not ask for it. A request whose `head_hidden` is
@@ -4784,17 +4791,19 @@ bytes count toward the reply's byte cap as those of `caution` do. A request
 without the member, or with `false`, asks for none: no entry of its reply
 carries `head_hidden`, and none is charged a byte for it.
 
-`ended_copy` is the object id of the row that keeps the words of the named id as
-ended, beside the approved newer plan that superseded or retired it (Section
-7.9). An entry carries it where the named id is live no more, it is a row of
-such a plan, one that a contest or a repeat wrote anew later among them, and the
-bound project holds the row. Every other entry leaves it out: one of a plan that
-another statement ended, whose chain leads to the ended words, and one of a plan
-that an earlier build replaced, which kept no such row, among them. It is no head
-member: what its row is by now, and whether a surface serves it, is for
+`ended_copy` is the object id of the separate record that keeps the words of the
+named id as ended, beside the approved newer plan that superseded or retired it
+(Section 7.9). An entry carries it where the named id is live no more, it is a row
+of such a plan, one that at most 16 contests or repeats wrote anew later among
+them, and the bound project holds the record, with the same text. Every other
+entry leaves it out: one of a plan that another statement ended, whose chain leads
+to the ended words, one of a plan that an earlier build replaced, which kept no
+such record, and one whose text an erase overwrote, among them. It is no head
+member: what its record is by now, and whether a surface serves it, is for
 `kernel.read` to answer. Its bytes count toward the reply's byte cap as those of
-`caution` do, and its reads, at most one of the named object and one of the row,
-stand outside the row total.
+`caution` do. Its reads stand outside the row total: for each of at most 17 rows,
+from the named one on, one of the row and one by the id beside it, and one of each
+of the two texts.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers
@@ -5098,7 +5107,7 @@ it, and refuses a query of more than 1,024 bytes; a consumer that wants segments
 
 ### 7.16 Erasing a record's text
 
-`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record under the record's own scope on whose approval a revision was admitted, and retires the record and those statement records where they are live. An erase removes each stored `author` and `applies_to` from the revisions and statement records whose text it replaces, so a `kernel.read` of such a row carries neither member at any `as_of`. An erase on a route that names another principal or none does not reach a record that the daemon keeps for one principal alone: it answers `invalid:not_found`, while the text stands and its principal reads it. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. An erase leaves the scope of each row as it stands, so of a record that the daemon keeps for one principal alone the store still holds the digest of that principal's name (Section 7.2), and the request's own commit of each `kernel.commit` applied on a route that names a principal, an erase among them, keeps in its stored operation key the digest of the name that its route gives. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
+`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. Where an approved newer plan ended a plan (Section 7.9), the record of its ended words and the plan's record are one here, and an erase that names an id of either replaces the text of both. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record under the record's own scope on whose approval a revision was admitted, and retires the record and those statement records where they are live. An erase removes each stored `author` and `applies_to` from the revisions and statement records whose text it replaces, so a `kernel.read` of such a row carries neither member at any `as_of`. An erase on a route that names another principal or none does not reach a record that the daemon keeps for one principal alone: it answers `invalid:not_found`, while the text stands and its principal reads it. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. An erase leaves the scope of each row as it stands, so of a record that the daemon keeps for one principal alone the store still holds the digest of that principal's name (Section 7.2), and the request's own commit of each `kernel.commit` applied on a route that names a principal, an erase among them, keeps in its stored operation key the digest of the name that its route gives. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
 
 Each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written: an `erase_decision` beside any other operation, a second one among them; an `operator_id` that is blank or outside 1 to 512 bytes; a preview that holds an `erase_decision`. An `erase_decision` that is none of these and whose `project_root` is not, byte for byte, the resolved form of the root that the route was opened with, as the bind resolved it (Section 8.2), answers `invalid:project_mismatch`, as an `erase_project` does (Section 7.17), whatever its `object_id` names, also with nothing written and ahead of that look-up. One that passes both and whose `object_id` names a statement record or a row of the domains `named-files`, `block-order` and `host-references`, and the row is one of the bound project, answers `invalid:invalid_input`, also with nothing written and ahead of that look-up. An `object_id` that names no decision of the bound project answers `invalid:not_found`, and so does an `object_id` of a record of which a revision was admitted on the approval of a statement record that the route does not read; nothing is written, and the record's text stands.
 

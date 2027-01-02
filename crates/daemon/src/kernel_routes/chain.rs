@@ -32,7 +32,7 @@ use super::project::ScopeFilter;
 use super::{KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
-use crate::memory_capture::kept_plan_id;
+use crate::memory_capture::{MAX_STATEMENT_REWRITES, id_beside, keeps_words_of};
 use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.chain";
@@ -98,8 +98,13 @@ const _: () = assert!(
     4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS,
     "a plain chain at the hop bound must resolve from each member asked first"
 );
+/// The corrections that the portable contract's release 1 promises to follow, at which the portable gateway refuses
+/// a further `correct`: the count that the figures of the promise above are worked from.
+const PROMISED_CORRECTIONS: usize = portable_contract::RELEASE_1_CORRECTIONS_BOUND as usize;
 const _: () = assert!(
-    4 * 65_000 - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS && 65_001 <= MAX_CHAIN_HOPS,
+    4 * PROMISED_CORRECTIONS - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS
+        // One hop more than the count, for a record merged into the first id, still fits a walk.
+        && PROMISED_CORRECTIONS < MAX_CHAIN_HOPS,
     "the documented promise and the rows it leaves for later folds must fit the row total, and its walks the hop bound"
 );
 
@@ -167,6 +172,10 @@ pub(crate) enum ChainEntry {
         head_first_id: String,
         /// The head's `source_revision`.
         head_revision: i64,
+        /// The hops of the head's own backward walk, from the head to
+        /// `head_first_id`: the corrections on the way from the record's first
+        /// version to its head.
+        head_hops: usize,
         /// Whether the head has no invalidating commit.
         head_live: bool,
         /// Whether the explicit-search surface serves no row of the live head, as
@@ -607,15 +616,26 @@ impl Walks<'_, '_> {
         }
     }
 
-    /// The row that capture wrote beside a newer plan for the words of the object `id`, where its `row` is live no more, it
-    /// is a plan of the user's, and the project holds such a row. The reads stand outside the walks' row total: one of the
-    /// named decision, and for a plan one of the row.
+    /// The row that capture wrote beside a newer plan for the words of the object `id`, where its `row` is live no more
+    /// and the project holds such a row ([`id_beside`]) for it or for a row that a contest or a repeat of the same words
+    /// wrote behind it. The reads stand outside the walks' row total: two at most for each of 17 rows, and one of each text.
     fn ended_copy(&mut self, id: &str, row: &SupersessionRow) -> Result<Option<String>, Stop> {
-        let ended = row.invalidated_commit_seq;
-        let plan = ended.and_then(|_| self.envelope.decision_content(id).ok());
-        let copy = plan.and_then(|plan| kept_plan_id(&plan, row.created_commit_seq));
-        let held = copy.as_deref().map(|copy| self.in_project(copy));
-        Ok(held.transpose()?.flatten().and(copy))
+        let ended = row.invalidated_commit_seq.map(|_| id.to_owned());
+        let (mut at, mut next) = (ended, row.superseded_by.clone());
+        for _ in 0..=MAX_STATEMENT_REWRITES {
+            let Some(copy) = at.as_deref().and_then(id_beside) else {
+                break;
+            };
+            if self.in_project(&copy)?.is_some() {
+                let kept = self.envelope.decision_content(&copy)?;
+                let plan = self.envelope.decision_content(id)?;
+                return Ok(keeps_words_of(&kept, &plan).then_some(copy));
+            }
+            at = next.take();
+            let row = at.as_deref().map(|at| self.envelope.supersession_row(at));
+            next = row.transpose()?.flatten().and_then(|row| row.superseded_by);
+        }
+        Ok(None)
     }
 
     /// The resolved entry of `named_id`: its head, then its own first id,
@@ -654,6 +674,7 @@ impl Walks<'_, '_> {
             );
         }
         Ok(ChainEntry::Resolved {
+            head_hops: head_back.as_ref().map_or(own.hops, |back| back.hops),
             head_first_id: head_back.map_or_else(|| own.first_id.clone(), |back| back.first_id),
             first_id: own.first_id,
             head_id: head.id,

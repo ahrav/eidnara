@@ -4154,6 +4154,69 @@ async fn a_pasted_block_beside_a_correction_leaves_the_contest_to_the_correction
     }
 }
 
+/// A later message stated a plan against the rule, and a newer plan then replaced it. The plan's ended words are kept in a
+/// row that cites that message, and a revise cites it against the rule. That row contests nothing, so the rule stands
+/// with no contest and no block quotes the ended plan. A review that takes the row for the memory which the message
+/// stored has the rule's line quote it, with no word that it ended. One that keeps the words with no citation of the
+/// message lets go of what they rest on, and the revise does not reach the row at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_ended_words_of_a_replaced_plan_contest_no_statement_in_a_review() {
+    const MOVE: &str = "Next, move the cut of release branches from main from Thursday to Tuesday.";
+    const NEWER: &str =
+        "Move the cut of release branches from main to the first of each month instead.";
+    for apply in [ReviewApply::Contest, ReviewApply::Apply] {
+        let rig = Rig::open(apply).await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, MOVE)
+            .await;
+        let cited = || {
+            let plan =
+                memory_auto_delivery_tests::memory_id(&rig.handler, &rig.project, &stated(MOVE));
+            let kernel = rig.handler.kernel.kernel_store().unwrap();
+            let max = std::num::NonZeroUsize::new(8).unwrap();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let rows = kernel.preview(until, |preview| {
+                preview.linked_decision_evidence(&plan, max)
+            });
+            let rows = rows.unwrap().1.into_iter();
+            rows.map(|row| row.evidence_id).collect::<Vec<_>>()
+        };
+        let mut of_plan = Vec::new();
+        for (id, plan) in [("later-1", MOVE), ("later-2", NEWER)] {
+            if id == "later-2" {
+                of_plan = cited();
+            }
+            let messages = [(id, "user", plan)];
+            memory_auto_delivery_tests::capture(
+                &rig.handler,
+                SECOND,
+                "s2",
+                &messages,
+                |_, existing| {
+                    let older = existing.iter().find(|row| row["content"] == stated(MOVE));
+                    vec![memory_auto_delivery_tests::plan_replacing(plan, older)]
+                },
+            )
+            .await;
+        }
+        let labeled = "labeled".to_string();
+        assert!(
+            rig.search().await.contains(&(stated(MOVE), labeled)),
+            "{apply:?}"
+        );
+        assert!(!of_plan.is_empty());
+        assert_eq!(cited(), of_plan, "{apply:?}");
+        rig.flagged(&[REVISE_CITING_LATER]);
+        assert_eq!(rig.drain().await, 1, "{apply:?}");
+        let block = rig.block().await;
+        assert!(block.contains(&stated(THURSDAY)), "{apply:?}: {block}");
+        assert!(
+            !block.contains("contested") && !block.contains(MOVE),
+            "{apply:?}: {block}"
+        );
+    }
+}
+
 /// A pasted block is no subject of a review. The key that stores it says no model judges the copy, so selection passes it whatever later memory shares its subject, while the same later statement brings to review the user's rule and the labeled fact the assistant reported: two reviews run, and the stored copy is the memory of none of their requests.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_pasted_block_is_no_subject_of_a_review() {

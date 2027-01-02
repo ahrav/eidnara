@@ -2068,6 +2068,22 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory and for
   `host_references`, for each by itself, so a Find over several of them can count up to the bound in each.
+- A bound on how long an `end` waits on the deadlines of the lines ahead of it, where the section on [End](#end)
+  promises none. This build answers a Find, a Read, a `write` or a `capture` `unavailable`, with no call to the
+  daemon, where it waited longer than its deadline and the client's grace of 250 milliseconds, as
+  [How a request is checked](#how-a-request-is-checked) allows, unless a check answers it first, as an `offer` is
+  refused with `unsupported_use` for the `source` of a part. A line that is taken up ahead of that has its whole
+  deadline, and the gateway gives the daemon no longer for it. So behind such lines alone the last of them has run out
+  of its own time at most twice the longest of their deadlines and that grace once, 10,250 milliseconds where each
+  deadline is 5,000, behind the gateway's read of the `end`. The figure bounds when that happens, by the gateway's own
+  clock and where it gets to run, and not what the daemon is given for all of them. What the gateway does itself
+  stands outside it, with no bound: its work on the lines, the writing of their answers, and a Bind, a `reach` or
+  another `end` ahead, the release of what that `end` ended included. It holds while the host reads the answers, since
+  a gateway whose output is full waits, and while the gateway serves on: where a line ahead finds the daemon lost, the
+  `end` has no answer, as that section gives. The gateway holds at most 1,024 lines ahead of its work. Their bytes,
+  without the line feeds, count as 1 MiB together at most, a longer line within the line bound as the whole of that,
+  and one over the line bound, which is discarded, as one byte. It reads one line more, which waits for room. It reads
+  an `end` behind those, and this time begins, only as it takes up the lines ahead.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
@@ -2105,8 +2121,11 @@ says so.
   stored the record, a later part of `user` can correct it, if the output of that part's work names the record as the
   one it replaces; the operator's erase that Deployment describes, with the principal that the record is kept for,
   takes it out. A `correct` is also refused with
-  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`;
-  those facts alone do not prevent a `retire`. A `put` or a `correct` whose binding names a principal that the store's
+  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the record
+  has had 65,000 corrections or more on the way from its first version in the store;
+  those facts alone do not prevent a `retire`. A host that may not read cannot tell by a Read whether a `correct` whose
+  answer it lost went in, and sends a new one only on a person's word. A `put` or a `correct` whose binding names a
+  principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
   effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string
   `memory_capture`, the form of the record that the product's capture writes, Read answers in its place that object's
@@ -2222,7 +2241,7 @@ says so.
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.
 - A Read whose first lookup shows that there is no record, no live head, or a head hidden on explicit search sends the
-  daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret.
+  daemon no further request but for the key of a plan whose ended words stand under a key of their own (below), where the record's id holds nothing that the build's scanner takes for a secret.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
 - The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
   memory that the product captured as work in progress of the user's own and that a later statement of the user ended
@@ -2232,7 +2251,10 @@ says so.
   stored text, by the form of the record that the product's capture writes, behind the lookup of its key. For such a
   memory this replaces what the sections above say of `inferred` for an approval that was withdrawn and of `outdated`
   as the mark of a stale record; the caller's action for the word stands: use it as history, and look for the current
-  fact. Its key stays its own: a Read of it gives the ended work or that statement and names no record that took its
+  fact. Work that an approved newer plan of the user ended is such a record too, under a key of its own: a Read of the key
+  that the plan had answers `changed` and names the newer plan where that took its place, and the key of the ended words
+  where the newer plan ended it beside another one. In every other case its key stays its own: a Read of it gives the
+  ended work or that statement and names no record that took its
   place, so a caller that meets the label looks for the current fact with a Find.
 - The label `outdated` also for a statement of the user that the product read behind a later one of hers: one that
   she typed before a statement which speaks against it or against a part of it. Capture stores it beside the later

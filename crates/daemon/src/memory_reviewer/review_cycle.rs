@@ -1708,9 +1708,11 @@ pub(crate) fn later_memory_citing(
             .decisions_for_objects_as_of_within_budget(&citing, tip, &budget)
             .map_err(CycleError::Kernel)?
             .into_iter()
-            // A pasted block is kept for explicit search alone, and a contest shows an excerpt of the contesting memory in the block, so a pasted block contests nothing.
+            // A pasted block and work that ended are kept for explicit search alone, and a contest shows an excerpt of the contesting memory in the block, so neither contests anything.
             .filter(|row| {
-                row.created_commit_seq > stated && !crate::memory_capture::is_pasted_text(row)
+                row.created_commit_seq > stated
+                    && !crate::memory_capture::is_pasted_text(row)
+                    && !crate::memory_capture::has_ended(row)
             })
             .map(|row| {
                 (
