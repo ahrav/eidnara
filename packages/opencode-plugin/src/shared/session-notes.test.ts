@@ -9,6 +9,7 @@ import {
     copyFileSync,
     cpSync,
     existsSync,
+    linkSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -127,6 +128,35 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
         expect(await atTheReturn()).toEqual([]);
         expect(filesIn("deletions")).toEqual([]);
         expect(noted()).toEqual(["ses_kept"]);
+    });
+
+    // Rejects one that is given up where the daemon kept the session under the root of a worktree that is gone by now, and
+    // one that is asked for there without the look of its own.
+    test("is deleted at the root of a worktree that went with it, and not once it is back", async () => {
+        openCode(adds("ses_gone", at("tree", "api")));
+        note(aProcess(), "ses_gone");
+        openCode(deletesSession("ses_gone"));
+        endProcess();
+        const later = aProcess();
+        const { deleteSession } = later;
+        const refused: string[] = [];
+        let isBack = true;
+        later.deleteSession = async (id, root, mayGo) => {
+            if (root === at("tree")) return deleteSession(id, root, mayGo);
+            refused.push(root);
+            if (isBack) openCode(adds("ses_gone", at("tree", "api")));
+            throw new HostCallError("terminal", "another root", "session_unresolved");
+        };
+        await resendDeletions(later);
+        expect([refused, later.asked]).toEqual([[at("tree", "api")], []]);
+        expect(filesIn("deletions")).toEqual([]);
+
+        note(later, "ses_gone");
+        openCode(deletesSession("ses_gone"));
+        isBack = false;
+        await resendDeletions(later);
+        expect(later.asked).toEqual([["ses_gone", at("tree")]]);
+        expect(filesIn("deletions")).toEqual([]);
     });
 
     // Rejects a note that holds more of a session than its deletion needs.
@@ -341,15 +371,15 @@ describe("a session that was not deleted", () => {
             },
         ],
         [
-            "in the same file at another path",
+            "in the same file and directory at another path, as in a snapshot of the disk",
             () => {
                 copyFileSync(database(), aside());
-                process.env.OPENCODE_DB = at("moved.db");
-                renameSync(database(), at("moved.db"));
-                openCode(deletesSession("ses_gone"), at("moved.db"));
+                renameSync(at("data", "opencode"), at("moved"));
+                process.env.OPENCODE_DB = at("moved", "opencode.db");
+                openCode(deletesSession("ses_gone"), process.env.OPENCODE_DB);
                 return () => {
                     delete process.env.OPENCODE_DB;
-                    renameSync(at("moved.db"), database());
+                    renameSync(at("moved"), at("data", "opencode"));
                     copyFileSync(aside(), database());
                 };
             },
@@ -359,6 +389,22 @@ describe("a session that was not deleted", () => {
             () => {
                 const made = copy();
                 return away(() => renameSync(made, database()));
+            },
+        ],
+        [
+            "in the same file alone, without the log that holds the latest sessions",
+            () => {
+                const [folder, whole] = [at("data", "opencode"), at("whole")];
+                copyFileSync(database(), aside());
+                renameSync(folder, whole);
+                mkdirSync(folder);
+                linkSync(join(whole, "opencode.db"), database());
+                openCode(deletesSession("ses_gone"));
+                return () => {
+                    rmSync(folder, { recursive: true });
+                    renameSync(whole, folder);
+                    copyFileSync(aside(), database());
+                };
             },
         ],
         [
@@ -515,9 +561,28 @@ describe("a session that was not deleted", () => {
         expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
     });
 
+    // Rejects a look that takes a database which it may not reach for one that is not there, and lets what waits be read.
+    test.skipIf(isRoot)(
+        "keeps what waits unread while the database's folder is closed to it",
+        async () => {
+            const warned = spyOn(log, "warn").mockImplementation(() => {});
+            const running = aProcess();
+            chmodSync(at("data", "opencode"), 0o000);
+            try {
+                for (let round = 0; round < 2; round++) await resendDeletions(running);
+                expect(isDeletionOpen(running, at("code"))).toBe(true);
+                expect(warned).toHaveBeenCalledTimes(1);
+            } finally {
+                chmodSync(at("data", "opencode"), 0o700);
+            }
+            await resendDeletions(running);
+            expect(isDeletionOpen(running, at("code"))).toBe(false);
+        },
+    );
+
     // Rejects a failed look that reads as one which found nothing: what a deleted session said could then be read. And a
     // hold for a database of another release, which would keep back for good what is typed.
-    test("keeps what waits unread while the database cannot be read, and not for one of another form", async () => {
+    test("keeps what waits unread while the database cannot be read, and not for one of another form or none", async () => {
         spyOn(log, "warn").mockImplementation(() => {});
         const running = aProcess();
         const restore = away(() => writeFileSync(database(), "no database".repeat(1_000)));
@@ -532,6 +597,10 @@ describe("a session that was not deleted", () => {
         await resendDeletions(running);
         expect(isDeletionOpen(running, at("code"))).toBe(false);
         openCode("ALTER TABLE session RENAME TO sessions;");
+        await resendDeletions(running);
+        expect(isDeletionOpen(running, at("code"))).toBe(false);
+        sessionDb.closeReadOnlySessionDb();
+        rmSync(database());
         await resendDeletions(running);
         expect(isDeletionOpen(running, at("code"))).toBe(false);
     });

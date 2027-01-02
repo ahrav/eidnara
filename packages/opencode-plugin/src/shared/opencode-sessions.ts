@@ -1,7 +1,8 @@
 /** What OpenCode's own database says of its sessions, by which one is found that was deleted while nobody heard of it. */
 
 import { realpathSync, statSync } from "node:fs";
-import { refreshOpenCodeDbPresence, withReadOnlySessionDb } from "../hooks/context/read-session-db";
+import { dirname } from "node:path";
+import { withReadOnlySessionDb } from "../hooks/context/read-session-db";
 import { log } from "./logger";
 import { isRecord } from "./record-type-guard";
 
@@ -16,8 +17,9 @@ export interface HeldSession {
 
 interface HeldSessions {
     path: string;
-    /** Tells this database from another one by its path, its inode and the time of its first migration: a new one at the old
-     * path has another time, and a copy that is moved there another inode. */
+    /** Tells this database from another one by its path, its inode, that of its directory and the time of its first
+     * migration. A new one at the old path has another time, and a copy that is moved there another inode. Where the file
+     * alone is mounted elsewhere, its directory lacks the log that holds the latest sessions. */
     database: string;
     all: () => HeldSession[];
     one: (sessionId: string) => HeldSession | undefined;
@@ -50,11 +52,10 @@ let isUnread = false;
 export const areSessionsUnread = (): boolean => isUnread;
 
 /** What `read` makes of OpenCode's database, and `undefined` where there is none, or it cannot be read or has another form:
- * that says nothing of any session. */
+ * that says nothing of any session. One that is not there can be named otherwise, so a later look finds none either. */
 export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefined {
     try {
         isUnread = false;
-        if (!refreshOpenCodeDbPresence()) return undefined;
         return withReadOnlySessionDb((db, opened) => {
             // The rows come from the file that was opened, and its name can lead to another one by now.
             const path = realpathSync(opened.path);
@@ -65,7 +66,7 @@ export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefi
             if (typeof at !== "number") throw new AnotherForm("it names no first migration");
             return read({
                 path,
-                database: JSON.stringify([path, String(ino), at]),
+                database: JSON.stringify([path, String(ino), statSync(dirname(path)).ino, at]),
                 all: () => db.prepare(SESSIONS).all().map(decode),
                 one: (id) => {
                     const row = db.prepare(`${SESSIONS} WHERE id = ?`).get(id);
@@ -76,7 +77,10 @@ export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefi
             });
         });
     } catch (error) {
-        isUnread = !(error instanceof AnotherForm || /no such (table|column)/.test(String(error)));
+        const isAbsent = isRecord(error) && ["ENOENT", "ENOTDIR"].includes(String(error.code));
+        const isOfAnotherForm =
+            error instanceof AnotherForm || /no such (table|column)/.test(String(error));
+        isUnread = !isAbsent && !isOfAnotherForm;
         warnOnce("whether a session was deleted while Eidnara was away cannot be told:", error);
         return undefined;
     }

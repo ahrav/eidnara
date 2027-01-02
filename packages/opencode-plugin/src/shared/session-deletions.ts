@@ -281,7 +281,7 @@ export function noteGoneSessions(client: DeletingClient): void {
         try {
             for (const projectRoot of new Set(roots))
                 writeNote({ sessionId, projectRoot, notedAt: Date.now(), store, owner });
-            forgetSession(client, sessionId);
+            forgetSession(client, sessionId, owner);
         } catch (error) {
             for (const root of roots) unnotedRoots.add(root);
             sessionLog.warn(sessionId, "its deletion while Eidnara was away is not noted:", error);
@@ -336,7 +336,8 @@ async function send(
  * Deletes a session in the daemon. The note is on disk before this returns its promise, so a process
  * that ends ahead of the daemon's answer leaves it for the next one. The request waits for that of `earlier`, a deletion
  * of the same session at another root: behind an answer the session's routes are closed, those of a second request too.
- * `unnoted` says in the log what becomes of a deletion whose note cannot be written.
+ * `unnoted` says in the log what becomes of a deletion whose note cannot be written. One that nobody heard of has an
+ * `owner`.
  */
 export async function deleteDaemonSession(
     client: DeletingClient,
@@ -344,9 +345,11 @@ export async function deleteDaemonSession(
     projectRoot: string,
     earlier?: Promise<void>,
     unnoted = "so it is sent now, and found again only where the session was noted",
+    owner?: string,
 ): Promise<void> {
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
+    if (owner !== undefined) deletion.owner = owner;
     const file = noteFile(deletion);
     let isNoted = false;
     try {
@@ -395,11 +398,18 @@ async function sendNoted(client: DeletingClient, sessionId?: string): Promise<vo
             await send(client, file, deletion);
         } catch (error) {
             if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
-                // A process that did not run the session knows only the root that it finds now. What nobody heard of was
-                // noted at the checkout's root already.
-                const former = deletion.owner ? undefined : formerRoot(deletion.projectRoot);
+                // A process that did not run the session knows only the root that it finds now.
+                const former = formerRoot(deletion.projectRoot);
                 if (former) {
-                    await deleteDaemonSession(client, deletion.sessionId, former).catch(() => {});
+                    const { sessionId, owner } = deletion;
+                    await deleteDaemonSession(
+                        client,
+                        sessionId,
+                        former,
+                        undefined,
+                        undefined,
+                        owner,
+                    ).catch(() => {});
                     dropNote(file, deletion);
                     continue;
                 }

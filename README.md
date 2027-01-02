@@ -521,7 +521,8 @@ To take the memory to another machine:
 4. On the new machine remove `$XDG_DATA_HOME/eidnara/context`, or move it out of `eidnara` to keep it: two stores cannot
    be joined, so what that machine remembered is not in the copy. Then put a whole copy of the `context` from here in
    its place, made with `cp -a` or the like. A file of the former store that stays beside the copy can damage it. Where
-   `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
+   `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700. Remove the folder `sessions` from the
+   copy: it notes which sessions OpenCode has on the old machine.
 5. Open the harness on the new machine.
 
 Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. The copy holds the memory
@@ -1822,9 +1823,11 @@ this: its session file holds the newest summaries and keeps every message.
    on, since one that nobody noted can be missed:
 
    - Eidnara has no note of the session, as where this release had not started with Eidnara on while the session was
-     there, or where the database has another form than that of OpenCode 1.19.6.
+     there, or where the database has another form than that of OpenCode 1.19.6. So it is too where OpenCode keeps its
+     sessions in another file than `opencode.db`, as a build of your own does, and `OPENCODE_DB` does not name it.
    - You brought the session back under its id, as by an import.
    - You moved OpenCode's database in that time, removed it or put a copy in its place.
+   - The session ran in a folder below its checkout's root, and the disk of that checkout is not mounted at that start.
    - Eidnara has noted the session in another database of OpenCode's too, as in a copy, and that file still stands.
    - Another session has an earlier time in the database than in its note. That is so behind an older copy of the
      database, an import of an older export, or a clock that was set back. Then no session that is missing counts as
@@ -1833,10 +1836,10 @@ this: its session file holds the newest summaries and keeps every message.
    Step 3 of [Taking Eidnara out](#taking-eidnara-out) says what to do about such a session. Where you changed your
    `principal` or `host.connection_file` in that time, the deletion is made once the earlier one is back in your file. A
    session that is only in another database of OpenCode's, as one that `OPENCODE_DB` names, or only on another machine
-   is not deleted by this. But take care with an older copy of OpenCode's database: where you write it over the file, as
-   `cp` does, and no session in it has an earlier time than its note, each session that the copy lacks counts as
-   deleted, and what Eidnara stored of it does not come back. Put such a copy at a path of its own and name it with
-   `OPENCODE_DB`.
+   is not deleted by this. But take care with an older copy of OpenCode's database: where you put it at the file's path, as
+   `cp` or an older snapshot of the disk does, and no session in it has an earlier time than its note, each session that
+   the copy lacks can count as deleted, and what Eidnara stored of it does not come back. Put such a copy at a path of its
+   own and name it with `OPENCODE_DB`.
 
    Turn it on by changing the file, not
    by removing it: [the capture settings](#configuration) name the cases in which it can be read. A file

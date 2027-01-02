@@ -95,12 +95,14 @@ export function noteSession(client: NotingClient, sessionId: string, projectRoot
     });
 }
 
-/** Takes away the note of a session whose deletion is noted. */
-export function forgetSession(client: NotingClient, sessionId: string): void {
-    readHeldSessions(({ database }) => {
-        const name = nameOf(sessionId, ownerOf(client, database));
-        rmSync(join(notesDirectory(), name), { force: true });
-    });
+/** Takes away the note of a session whose deletion is noted: that of `owner`, or the client's own. */
+export function forgetSession(client: NotingClient, sessionId: string, owner?: string): void {
+    const of = owner ?? readHeldSessions(({ database }) => ownerOf(client, database));
+    try {
+        if (of) rmSync(join(notesDirectory(), nameOf(sessionId, of)), { force: true });
+    } catch (error) {
+        warnOnce("the note of a deleted session stays, so its deletion is sent again:", error);
+    }
 }
 
 /** Whether the notes of `owner` are the client's over OpenCode's present database, and `undefined` while that cannot be
@@ -150,7 +152,7 @@ export function goneSessions(client: NotingClient): (HeldSession & { owner: stri
         if (older.length > 0) {
             if (lacking.length > 0)
                 log.warn(
-                    "OpenCode's database is an older copy of itself, so no session that it lacks counts as deleted",
+                    "a session in OpenCode's database is older than Eidnara's note of it, as in an older copy, so none that it lacks counts as deleted",
                 );
             for (const name of lacking) rmSync(join(notesDirectory(), name), { force: true });
             for (const session of older) write({ ...session, path }, owner);
