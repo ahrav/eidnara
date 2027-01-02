@@ -5,6 +5,7 @@
 //! `lease_expires_at` is an absolute queue deadline no later than [`REVIEW_QUEUE_LIFETIME_MS`] after `recorded_at`; the public one-hour lease cap and renewal path are unchanged, and `renew_staging_run` refuses review runs. Reads require completed run and candidate states and a matching stored digest; a live read also requires the caller's binding and a deadline strictly after both the caller's clock and the store clock, while a selected read judges the deadline against the selection time and returns the stored binding for the caller to compare. Restaging, reads, expiry, abandonment, and hold transfer never move a deadline. The existing staging sweep abandons unsealed rows at the deadline; the existing thirty-day terminal cleanup deletes sealed rows.
 
 use std::collections::BTreeSet;
+use std::time::Instant;
 
 use context_core::redaction::redact_durable_text;
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
@@ -18,6 +19,7 @@ use super::redaction::{RedactedField, contains_redaction_placeholder};
 use super::source_identity::identity_digest;
 use super::{CachedSql, KernelError, KernelStore, current_time_ms, map_sqlite};
 use crate::cas::is_artifact_digest;
+use crate::open::AcquireLimit;
 
 /// Queue deadline bound for a review input, measured from `recorded_at`.
 pub const REVIEW_QUEUE_LIFETIME_MS: i64 = 24 * 60 * 60 * 1_000;
@@ -918,6 +920,53 @@ impl KernelStore {
             },
             dependencies,
         })
+    }
+
+    /// Puts the marker of an operator's erase in the place of the payload of each subject and each proposal of the project that `holds` its words, whatever became of its run, and owes a truncation of the log. A job or a settlement that names such a row by its digest is refused it as [`ReviewReadRefusal::Changed`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::Deadline`] where no reader, or the writer, was free by `deadline`, with nothing written, and storage errors.
+    pub fn blank_staged_reviews(
+        &self,
+        project_digest: &str,
+        holds: &dyn Fn(&str) -> bool,
+        deadline: Instant,
+    ) -> Result<(), KernelError> {
+        let limit = AcquireLimit::until(deadline);
+        let reader = self.lock_reader_within(&limit)?;
+        let rows = "SELECT candidate_id,payload,provenance_witness FROM candidates WHERE candidate_kind IN (?1,?2)";
+        let mut rows = reader.prepare_cached(rows).map_err(map_sqlite)?;
+        let mut rows = rows
+            .query([REVIEW_SUBJECT_KIND, REVIEW_PROPOSAL_KIND])
+            .map_err(map_sqlite)?;
+        let mut held = Vec::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let (payload, witness) = (row.get_ref(1), row.get_ref(2));
+            let bytes = |cell: rusqlite::Result<rusqlite::types::ValueRef<'_>>| {
+                cell.and_then(|cell| Ok(cell.as_bytes()?.to_vec()))
+            };
+            let witness = bytes(witness).map_err(map_sqlite)?;
+            let is_ours = decode_witness(&witness)
+                .is_some_and(|(binding, _)| binding.project_digest == project_digest);
+            let payload = bytes(payload).map_err(map_sqlite)?;
+            if is_ours && holds(&String::from_utf8_lossy(&payload)) {
+                held.push(row.get::<_, String>(0).map_err(map_sqlite)?);
+            }
+        }
+        drop(rows);
+        if held.is_empty() {
+            return Ok(());
+        }
+        let mut writer = self.lock_writer_within(&limit)?;
+        let tx = crate::retention::begin_fenced_write(&mut writer, self.lease_epoch())?;
+        for id in &held {
+            let blank = "UPDATE candidates SET payload=CAST(?1 AS BLOB) WHERE candidate_id=?2";
+            tx.execute_cached(blank, [crate::OPERATOR_REDACTION_PLACEHOLDER, id])
+                .map_err(map_sqlite)?;
+        }
+        self.owe_log_truncation();
+        tx.commit().map_err(map_sqlite)
     }
 
     /// The binding a sealed, unexpired staged row was written under, without asserting one: the caller that holds only the job row learns which scope and owner the subject belongs to before it reads. No payload byte leaves.

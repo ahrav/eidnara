@@ -29,8 +29,10 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest,
-    CommitIntent, DecisionSpec, KernelError, KernelStore, LiveDescriptor,
-    MemoryReviewerHoldBinding, ProviderEgress, Sensitivity,
+    ByteRange, CommitIntent, DecisionSpec, ExtractedFact, KernelError, KernelStore, LiveDescriptor,
+    MemoryReviewerHoldBinding, ProviderEgress, ReviewBinding, ReviewOwner, ReviewPayload,
+    ReviewReadRefusal, ReviewStagedReference, ReviewStagingSpec, ReviewSubject, Sensitivity,
+    SourceDependency, SourceSpan, StagingTerminalState, SubjectOrigin,
 };
 use memory_store::MemoryStore;
 use rusqlite::{Connection, OpenFlags};
@@ -1173,6 +1175,96 @@ async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_sta
     let gone = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(gone["erase"], done());
     assert_ended(&daemon, &message, &text);
+}
+
+/// Stages `text` as the one fact of a review's subject `id` of the project `digest`, as the summarizer hands one on.
+fn staged(
+    store: &KernelStore,
+    digest: &str,
+    id: &str,
+    text: &str,
+) -> (ReviewStagedReference, ReviewBinding) {
+    let binding = ReviewBinding {
+        project_digest: digest.to_owned(),
+        domain_id: "memory".to_owned(),
+        owner: ReviewOwner::Job {
+            job_id: id.to_owned(),
+        },
+        subject_source: SourceDependency {
+            source_kind: "session".to_owned(),
+            source_id: SESSION.to_owned(),
+            source_revision: 1,
+        },
+        reference_sources: Vec::new(),
+    };
+    let whole = ByteRange { start: 0, end: 4 };
+    let payload = ReviewPayload::Subject(ReviewSubject {
+        facts: vec![ExtractedFact {
+            text: text.to_owned(),
+            spans: vec![SourceSpan {
+                alias: "s1".to_owned(),
+                start: 0,
+                end: 4,
+            }],
+        }],
+        origins: vec![SubjectOrigin {
+            alias: "s1".to_owned(),
+            message_id: "m2".to_owned(),
+            ordinal: 2,
+            block_ids: vec!["m2#0".to_owned()],
+            block_hashes: vec!["0".repeat(64)],
+            ranges: vec![whole],
+        }],
+    });
+    let now = now_ms();
+    let reference = store.stage_review_input(ReviewStagingSpec {
+        extraction_run_id: format!("run-{id}"),
+        candidate_id: id.to_owned(),
+        producer: "history_summarizer".to_owned(),
+        binding: binding.clone(),
+        payload,
+        recorded_at: now,
+        queue_deadline_at: now + 60_000,
+        dependencies: None,
+    });
+    let ended =
+        store.finish_staging_run(&format!("run-{id}"), StagingTerminalState::Completed, now);
+    ended.expect("the run ends");
+    (reference.expect("the subject"), binding)
+}
+
+/// The facts of a session that wait for a review say a memory's words. The erase puts the marker in their place, and the
+/// review is refused them; what another review of the project reads, and one of another project, stays. Rejects an erase that
+/// leaves the staged facts, one that takes those of the whole store, and one that leaves their old bytes to the log.
+#[tokio::test]
+async fn an_erase_blanks_the_facts_that_wait_for_a_review() {
+    let daemon = start_opencode().await;
+    let (store, said) = (daemon.store(), prose("said", 12));
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    write(&daemon, "note", vec![note]).await;
+    let (ours, theirs) = (daemon.project_digest(), "a".repeat(64));
+    let fact = format!("The user says {said}");
+    let [held, other, foreign] = [
+        (&ours, "held", &fact),
+        (&ours, "other", &prose("others", 12)),
+        (&theirs, "foreign", &fact),
+    ]
+    .map(|(digest, id, text)| staged(&store, digest, id, text));
+    let read = |(reference, binding): &(ReviewStagedReference, ReviewBinding)| {
+        store
+            .read_review_input(reference, binding, now_ms())
+            .map(|_| ())
+    };
+    assert_eq!(read(&held), Ok(()));
+
+    erased_record(&daemon, "note").await;
+    assert_eq!(read(&held), Err(ReviewReadRefusal::Changed.into()));
+    assert_eq!((read(&other), read(&foreign)), (Ok(()), Ok(())));
+    let needle = said.split(' ').next().unwrap();
+    let kernel = vec![KERNEL_STORE.to_owned()];
+    let held = cells(daemon.data_home(), kernel, needle);
+    let foreign = (KERNEL_STORE.to_owned(), "candidates".to_owned());
+    assert_eq!(held, [foreign]);
 }
 
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It

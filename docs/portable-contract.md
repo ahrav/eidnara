@@ -2348,7 +2348,8 @@ says so.
   of its text that Section 7.16 of `docs/host-wire-protocol.md` does not look for, what a session that is still open sends
   again behind the erase and the store held no text of, on a build that makes no such cut the Memory Store's capture queue and stored histories or
   prompts of sessions that were shown the record, a note, a cited source message while a live source descriptor or
-  another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
+  another live row still cites it, staged review facts and review proposals that wrote no revision of the record, but for those that
+  hold the words that a build's Section 7.16 overwrites there, a
   statement record (the store's own record of words that it approved as the user's own statement) that stands under
   another scope than the record and on whose approval a revision of the record was admitted, host copies such as
   backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. On a build

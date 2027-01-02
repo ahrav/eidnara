@@ -756,12 +756,17 @@ impl WaitingMessages {
         };
         self.abandon_holders(memory, &gate, (queue, &texts), until)?;
         drop(gate);
-        // A session that names its person gives no source message, so the queue of the project alone is asked about.
+        // A session that names its person gives no source message and nothing to review, so the queue of the project alone is
+        // asked about.
         let is_cut = memory.cut_sessions(root, &texts, until)?
             && (queue.contains(':') || {
                 let erased = ErasedWords::new(&texts).map_err(|_| unreadable())?;
+                let holds = |staged: &str| erased.cut_json(staged).is_some();
                 let ended = source_capture::retire_erased(kernel, queue, &erased, until);
-                ended.map_err(|_| StoreError::Deadline)?
+                let blanked = kernel.blank_staged_reviews(queue, &holds, until.0);
+                ended
+                    .and_then(|ended| blanked.map(|()| ended))
+                    .map_err(|_| StoreError::Deadline)?
             });
         if is_cut {
             memory.settle_cuts(owed, true, until.0)?;
