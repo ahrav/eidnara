@@ -1555,7 +1555,10 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
             sessionId: "s",
             projectRoot: "/project",
             leftOut: () => [...noted.open],
-            metDeletions: () => noted.met,
+            metDeletions: () => {
+                for (const id of noted.open) if (!noted.met.includes(id)) noted.met.push(id);
+                return noted.met;
+            },
         };
         const flush = (run: NativeCaptureExecutor) => flushMemoryCapture({ call }, scope, run);
         return { noted, asked, flush };
@@ -1590,6 +1593,21 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         expect(await daemon.flush(executor)).toBe("ready");
         expect(daemon.asked).toEqual([undefined, CANCELLED, named]);
         expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual(prompts as string[]);
+    });
+
+    // Another process notes it, and has it confirmed while the model's session is made. Rejects a drain that looks no more
+    // until the prompt.
+    it("looks for deletions as the work arrives", async () => {
+        const daemon = daemonWithWork((method) => {
+            if (method === "memory.capture.next" && daemon.noted.met.length === 0)
+                daemon.noted.open = ["gone"];
+        });
+        const h = harness({ onCreate: () => void (daemon.noted.open = []) });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        expect(await daemon.flush(executor)).toBe("ready");
+        expect(daemon.asked).toEqual([undefined, CANCELLED, ["gone"]]);
+        expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual([]);
     });
 
     // Rejects an executor that is asked for nothing, a failure that counts against the model and ends the drain, and a verdict

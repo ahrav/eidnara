@@ -16166,7 +16166,7 @@ describe("rust-mode guidance fetch", () => {
                 "this process",
                 "another one",
             ])("has the work of a claim go back where %s has noted a deletion that is confirmed by then", async (by) => {
-                const { hook, daemon, note, sent } = laterProcess();
+                const { hook, home, daemon, sent } = laterProcess();
                 const idle = (sessionID: string) =>
                     hook.event({ event: { type: "session.idle", properties: { sessionID } } });
                 const claim = Promise.withResolvers<object | void>();
@@ -16176,13 +16176,15 @@ describe("rust-mode guidance fetch", () => {
                     const properties = { info: { id: "ses-gone" } };
                     await hook.event({ event: { type: "session.deleted", properties } });
                 } else {
-                    await note("ses-gone");
-                    const notes = join(getEidnaraStorageDir(), "deletions");
-                    const [name = ""] = readdirSync(notes);
-                    const text = readFileSync(join(notes, name), "utf8");
-                    // As if it were another note than the one that this process wrote.
-                    const other = { ...JSON.parse(text), notedAt: 1 };
-                    writeFileSync(join(notes, name), JSON.stringify(other));
+                    const projectRoot = join(home, "repo");
+                    const note = { sessionId: "ses-gone", projectRoot, notedAt: 1 };
+                    const named = JSON.stringify([null, note.sessionId, projectRoot]);
+                    const name = `${createHash("sha256").update(named).digest("hex")}.json`;
+                    mkdirSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
+                    writeFileSync(
+                        join(getEidnaraStorageDir(), "deletions", name),
+                        JSON.stringify(note),
+                    );
                     await resendDeletions({ deleteSession: async () => {} });
                 }
                 await Bun.sleep(0);
