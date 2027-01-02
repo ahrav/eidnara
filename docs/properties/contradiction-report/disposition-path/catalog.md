@@ -598,7 +598,8 @@ event SEP objectId`, followed at the PR A tip by the evidence flags
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#memoryMarkOperationId`), and both
 command callers pass it in (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
 `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`). A user's command given again
-under a recorded identity is judged anew under a fresh one
+under a recorded identity is judged anew under a fresh one, and under the
+identity of an earlier send of the line that has no verdict where one is open
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
