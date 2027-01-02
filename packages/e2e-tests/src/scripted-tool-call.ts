@@ -77,6 +77,29 @@ export function findToolResultText(harness: { mock: MockProvider }, callId: stri
     return null;
 }
 
+/**
+ * Has the mock's model make `calls` from now on, one in each answer to a request that offers the tool, and no call behind
+ * them. An earlier script of the mock is dropped with the requests that it captured.
+ */
+export function scriptToolCalls(
+    mock: MockProvider,
+    calls: readonly { id: string; name: string; input: Record<string, unknown> }[],
+): void {
+    const waiting = [...calls];
+    mock.reset();
+    mock.addMatcher((body) => {
+        const [next] = waiting;
+        if (next === undefined || !publishedToolName(body, next.name)) return null;
+        waiting.shift();
+        return {
+            content: [{ type: "tool_use", ...next }],
+            stop_reason: "tool_use" as const,
+            usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+        };
+    });
+    mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+}
+
 let scriptedCallCounter = 0;
 
 /**

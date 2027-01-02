@@ -687,6 +687,22 @@
             ]
         },
         {
+            "path": "tests/transient-roads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "three roads of the real Pi by which a tool in `retention.transient_tools` left something behind or said nothing (#1324): a line that the agent reads from the file of a command's whole output, which a script was told of, and a line behind the first 80 KiB of a given file stand in no file below Eidnara's data directory, and the agent reads in the result of its to-do call that the list is not kept where the call stands in the answer to the listed tool; with no tool listed each line is found and the result is the list alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/transient-todo-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same to-do call in the real OpenCode, whose own tool gives the result (#1324)",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/two-people-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the same two people in OpenCode, each on a server of her own with its own plugin",

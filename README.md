@@ -2580,19 +2580,23 @@ such a text with `store()` and prints it from a later script, which calls no lis
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
 output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
+Pi names the file to which it saves the output of `bash` or of a script by the tool, `pi-bash-…` or `pi-codemode-…`. While the list names that tool, Eidnara keeps out what the agent reads from such a file by that name also where a script ran the command, and where the result has left the conversation.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
-Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
+Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
 While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
 Of a slash command that a skill or a prompt of an MCP server brings, OpenCode's notice looks at the words that you type behind it alone.
 
-While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
-stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
-which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
-script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
+While a tool is listed, Eidnara stores no to-do list from the request that carries it. Where Eidnara summarizes the
+session, a later request that goes to the end of the conversation, and for which it renders the history anew, brings the
+newest list that the agent wrote with the to-do tool itself and not from a script, from the messages that no summary
+covers, unless that list was written in an answer that is withheld. The agent does not have such a list behind a summary,
+and the result of its to-do call says so, and that it can write the list once more in a later turn. Like a memory that is
+written in such an answer, the list passes without that word where Eidnara has not seen the listed tool's result yet or
+where later messages already followed it. In Pi a script cannot call Eidnara's `todowrite`.
 
 What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
 a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list
