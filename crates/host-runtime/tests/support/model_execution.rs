@@ -176,7 +176,7 @@ impl LlmExecutionBackend for ScriptedBackend {
 /// Real-loopback host whose tertiary is the supplied ModelExecution component, with
 /// the fixed direct-profile catalog shape (context, local_embeddings, model_execution).
 ///
-/// The host requires Linux because `support::local_embeddings::EchoPrimary` is Linux-gated and LocalEmbeddings ships only for `linux-x64-gnu`.
+/// The host requires Linux because `support::local_embeddings::EchoPrimary` is Linux-gated and LocalEmbeddings ships for the supported platforms alone.
 #[cfg(target_os = "linux")]
 pub async fn start_model_execution_host(
     component: ModelExecutionComponent,

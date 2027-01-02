@@ -27,7 +27,9 @@ import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { ownPlatform } from "@eidnara/opencode/shared/platform";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -2420,27 +2422,28 @@ describe("Pi doctor", () => {
         const lost =
             "Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions.";
         const toSetup = "o fetch one, run `eidnara setup --harness pi`, which leaves your Pi ";
-        const onX64 = process.platform === "linux" && process.arch === "x64";
+        const isSupported = ownPlatform() !== undefined;
 
         const none = await run();
         expect(none.output).toContain(
             `WARN The daemon's own Pi calls need Pi ${anyRelease(releases)} under Node.js ${productionInputs.harness_runtimes.node} from nodejs.org, and this one does not bring them: this is Pi 99.0.0. ${lost}`,
         );
-        expect(none.output.includes(toSetup)).toBe(onX64);
+        expect(none.output.includes(toSetup)).toBe(isSupported);
         place = { refused: "It is open to others." };
         expect((await run()).output).not.toContain(toSetup);
         place = { root: data };
         fetched = "torn";
         const torn = await run();
         expect(torn.output).toContain(
-            "this is Pi 99.0.0, and what setup fetched for them is damaged, or of a release that this ",
+            "this is Pi 99.0.0, and what setup fetched for them is damaged, for another machine, or of a release that this ",
         );
         expect(torn.output).toContain(lost);
-        expect(torn.output.includes(toSetup)).toBe(onX64);
+        expect(torn.output.includes(toSetup)).toBe(isSupported);
 
         // A copy from before goes by its name, and the daemon looks at it.
-        const [oldest = productionInputs.harnesses.pi] = [productionInputs.harnesses.pi];
-        const copy = join(managedSubtreePath(data), "harness-closures", oldest.closure.sha256);
+        const [oldest] = lockedHarnessClosures("pi");
+        if (oldest === undefined) throw new Error("the lock names no Pi");
+        const copy = join(managedSubtreePath(data), "harness-closures", oldest.manifest_sha256);
         mkdirSync(copy, { recursive: true });
         writeFileSync(join(copy, "manifest.json"), "{}");
         fetched = undefined;
@@ -2449,7 +2452,9 @@ describe("Pi doctor", () => {
             `INFO The daemon has a copy of Pi ${oldest.version} for its own Pi calls from an earlier session, and compares each file of it as it starts. It gets no other from here, since this one does not bring them: this is Pi 99.0.0.`,
         );
         expect(copied.output).not.toContain(lost);
-        expect(copied.output.includes(`To fetch Pi ${releases.at(-1)} for them, run `)).toBe(onX64);
+        expect(copied.output.includes(`To fetch Pi ${releases.at(-1)} for them, run `)).toBe(
+            isSupported,
+        );
 
         for (const release of releases) {
             fetched = release;
@@ -2458,7 +2463,7 @@ describe("Pi doctor", () => {
             // An update of Eidnara can name a newer Pi than the one that setup fetched.
             const isOlder = release !== releases.at(-1);
             expect(output.includes(` To fetch Pi ${releases.at(-1)} for them, run `)).toBe(
-                onX64 && isOlder,
+                isSupported && isOlder,
             );
         }
         // This Pi goes first, whatever is there beside it.

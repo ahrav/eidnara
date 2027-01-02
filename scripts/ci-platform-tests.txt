@@ -1,0 +1,76 @@
+# The tests that `ci-platform.sh` runs by name. A line holds a kind and a name;
+# a new test joins by a line.
+#
+# test        a test target of the workspace, by the name that `cargo test --test` takes
+# crate       a whole crate: its unit tests and each of its test targets
+# repeated    a test of `shm-transport` that runs 200 times in a release build
+# end-to-end  a file of `packages/e2e-tests`
+# installed   an ignored test of `lifecycle_cli` or `harness_closure` that takes an
+#             installed OpenCode or Pi
+# only        a platform's target, a test of a target above that runs there alone, and
+#             the reason; on each other platform the job's summary names it
+
+# A real daemon process: its start, its stop and what its status says.
+test lifecycle_cli
+test lifecycle_status_query
+test host_power_cut_states
+test route_open_load
+test hidden_pairs
+# The gateway on a real daemon.
+test portable_gateway
+test portable_build
+test portable_isolation
+test portable_release_root
+test portable_gateway_runtime_paths
+test portable_gateway_power_cut
+test portable_gateway_hung_project
+test portable_gateway_other_build
+test portable_gateway_descriptor_shortage
+test portable_gateway_full_volume_log
+test portable_gateway_start_read_fault
+test portable_gateway_thread_shortage
+test portable_gateway_slow_store
+# The contract's cases through a program, and on its pinned build.
+test release
+test through_program
+# What the Kernel's store asks of the file system, by `strace`.
+test kernel_commit_record_trace
+
+# These start the daemon of another build, which is the contract's pinned one, a
+# program for x64. ARM64 has none before its first release. Then the package of
+# that release is the other build there, and these lines go.
+only linux-x64-gnu a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root no build of an earlier release
+only linux-x64-gnu the_pinned_build_refuses_a_well_formed_capture_under_its_request_id no build of an earlier release
+only linux-x64-gnu a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store no build of an earlier release
+only linux-x64-gnu this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it no build of an earlier release
+only linux-x64-gnu a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one no build of an earlier release
+only linux-x64-gnu the_pinned_build_binds_and_refuses_as_the_contract_says no build of an earlier release
+only linux-x64-gnu the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists no build of an earlier release
+only linux-x64-gnu the_pinned_build_has_one_program_through_a_program_and_behind_another_launcher no build of an earlier release
+only linux-x64-gnu a_data_root_whose_daemon_did_not_stop_stays_and_is_named no build of an earlier release
+
+# The ring between two processes, and the host that serves it.
+crate shm-transport
+crate host-runtime
+# It reads each byte of each frame. With the order of the publication weakened it
+# failed in 17 to 35 of 200 runs on ARM64. A weakened return of a block and a
+# weakened wake failed in none. The Miri job holds the publication and the return.
+repeated two_process_stream_delivers_every_frame_whole_and_in_order
+
+# A fold, a rule of an earlier session and a search, in each harness.
+end-to-end tests/standing-rules-opencode.test.ts
+end-to-end tests/standing-rules-pi.test.ts
+end-to-end tests/pi-rust-folding.test.ts
+# The search on the built payload, with its model.
+end-to-end tests/payload-fused-search.test.ts
+
+# The daemon with the installed OpenCode and Pi.
+installed a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start
+installed a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has
+installed a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock
+installed a_join_leaves_the_selection_of_a_successor
+installed a_model_call_goes_through_the_proxy_of_the_daemons_start
+installed a_model_call_trusts_the_certificates_of_the_daemons_start
+installed a_start_makes_a_copy_anew_that_a_power_failure_tore
+installed pi_and_opencode_share_a_daemon_in_either_start_order
+installed pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer

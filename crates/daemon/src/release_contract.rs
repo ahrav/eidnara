@@ -26,6 +26,18 @@ pub fn release_contract_sha256() -> &'static str {
     })
 }
 
+/// What a build names of its row of the contract's `platforms.supported`.
+pub struct Platform {
+    /// The contract's spelling of the platform, which a payload and each generation staged from it carry.
+    pub target: &'static str,
+    /// The npm package that holds the platform's payload.
+    pub package: &'static str,
+}
+
+/// The row for the target of this build, which `build.rs` writes; `None` on a platform that is not supported.
+pub const BUILD_PLATFORM: Option<Platform> =
+    include!(concat!(env!("OUT_DIR"), "/build_platform.rs"));
+
 /// Release version, the daemon crate's version.
 pub const RELEASE_VERSION: &str = env!("CARGO_PKG_VERSION");
 

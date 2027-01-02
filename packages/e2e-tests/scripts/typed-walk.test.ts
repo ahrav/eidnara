@@ -430,7 +430,9 @@ describe("the typed walk", () => {
                 await expect(start()).rejects.toThrow();
                 process.kill(Number(readFileSync(pid, "utf8")));
             }
-            const endless = hostTask("sh", ["-c", "yes >&2 & exec yes"], env);
+            // Bun reads on for as long as a pipe holds more, ahead of everything else, so each burst has a pause behind it.
+            const spill = "while head -c 1000000 /dev/zero | tr '\\0' y; do sleep 0.01; done";
+            const endless = hostTask("sh", ["-c", `(${spill}) >&2 & ${spill}; exit 1`], env);
             await expect(endless.begin()).rejects.toThrow("no half-way line");
             await expect(endless.resume()).rejects.toThrow("the host's task ended with");
         } finally {

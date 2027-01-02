@@ -862,7 +862,7 @@ async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
 }
 
 /// The shipped host with a status call of one project's config held, as a file system that does not answer holds it.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 mod shipped {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};

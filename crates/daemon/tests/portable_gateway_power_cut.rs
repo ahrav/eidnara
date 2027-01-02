@@ -27,11 +27,11 @@
 //! Read answers `unavailable`.
 //!
 //! The test needs `strace` on the `PATH`; where it is missing the test fails and says so. Like the lifecycle
-//! tests that start the binary, this file compiles for Linux on x86-64 with glibc alone. Found by the outside
+//! tests that start the binary, this file compiles for the supported platforms alone. Found by the outside
 //! seat `outside-attack-faults` (h83) of the portable memory interface campaign; its commands and figures stand
 //! in its finding `OUTSIDE-attack-empty-lease-file-behind-a-power-cut`.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

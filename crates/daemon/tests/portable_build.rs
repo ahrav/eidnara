@@ -4,7 +4,7 @@
 //! Bind, Find and Read against the started build. The release set runs a second time through the contract crate's
 //! client in front of the build provider, and through that client with each of the planted faults of
 //! `portable-conformance/tests/faulty`. Like the lifecycle tests that start the binary, this file compiles
-//! for Linux on x86-64 with glibc alone, where the development payload's self-exec gate is read. It also runs the lane
+//! for the supported platforms alone, where the development payload's self-exec gate is read. It also runs the lane
 //! of generated sequences on a real build, with the generator and runner of `portable_gateway/sequences.rs`, which the
 //! `portable_gateway` tests share and whose in-memory half, the planted defects, stands there.
 //!
@@ -13,7 +13,7 @@
 //! is checked against that launcher's SHA-256, and the launcher's text against the binary's, each computed here with
 //! `sha2`, beside the provider's and the launcher's own `sha256sum`.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 #[path = "support/cargo_build.rs"]

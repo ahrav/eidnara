@@ -2946,7 +2946,8 @@ prefault walk and no 4096 literal in the layout. The source tree's history
 (`a5568707` fixing only `verify_prefaulted` while `Layout::new` stayed on 4096,
 and the `mincore` mismatch of 16386 entries sized against 4097 written) is the
 defect class this record guards against. CI (`.github/workflows/ci.yml`) runs
-Linux x86-64 only, so nothing executes this crate under a non-4096 page.
+this crate on x86-64 and on aarch64 Linux, both with pages of 4096 bytes, so
+nothing executes it under another page size.
 Existing check: none names a non-4096 page. `residency_vector_len` is a pure
 function of `(mapping_len, page_size)` and the reclamation tests
 (`reclaimed_pages_leave_residency_and_reuse_as_zeroes`,

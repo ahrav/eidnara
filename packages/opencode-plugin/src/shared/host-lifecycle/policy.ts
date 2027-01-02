@@ -93,9 +93,6 @@ export const STORAGE_HARD_BUDGET_MS = 5_000;
 export const OBSERVATION_HARD_BUDGET_MS = 5_000;
 /** Fresh Linux request-to-authenticated-transport outer aggregate (hard). */
 export const OUTER_AGGREGATE_MS = 60_000;
-export function aggregateForTarget(_target: "linux-x64-gnu"): number {
-    return OUTER_AGGREGATE_MS;
-}
 
 export type LifecycleCommand = "start" | "stop" | "restart" | "status" | "doctor";
 
@@ -1008,9 +1005,7 @@ export class HostLifecyclePolicy {
     }
 
     private compatibilityAggregateMs(): number {
-        if (this.outerAggregateMs !== undefined) return this.outerAggregateMs;
-        const platform = this.platformGate();
-        return platform.ok ? aggregateForTarget(platform.target) : OUTER_AGGREGATE_MS;
+        return this.outerAggregateMs ?? OUTER_AGGREGATE_MS;
     }
 
     /** A policy deadline is not caller detachment, so its expiry surfaces as a plain error. */
@@ -1152,9 +1147,7 @@ export class HostLifecyclePolicy {
         if (failure === "data_dir_insecure" || failure === "data_dir_too_long") {
             return { ok: false, result: localResult(command, false, "unavailable", failure) };
         }
-        // The gate already resolved which qualified target this host is, so the
-        // aggregate comes from that rather than from a Linux-shaped default.
-        const aggregate = this.outerAggregateMs ?? aggregateForTarget(platform.target);
+        const aggregate = this.outerAggregateMs ?? OUTER_AGGREGATE_MS;
         const deadlineMs = aggregate - (monotonicNow() - startedAt);
         if (deadlineMs <= 0) {
             // Preflight consumed the whole budget, so the operation is out of

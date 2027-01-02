@@ -26,7 +26,7 @@ use host_runtime::{
 };
 use host_runtime::{CompositeComponent, PrimaryComponent};
 use rustix::fs::OFlags;
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 use rustix::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use serde_json::Value;
 
@@ -674,7 +674,7 @@ async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon(
 }
 
 /// A restart that brings its payload is the way from another build's daemon to this build's.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_restart_with_a_payload_puts_this_build_in_the_place_of_another_wires_daemon() {
     let host = TestHost::start(&format!("{WIRE}{}", "0".repeat(64))).await;
@@ -1038,10 +1038,10 @@ fn answer_of(command: Child) -> (i32, Value) {
 }
 
 /// A development payload, which `restart` stages as its successor ahead of its handshake.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 struct DevPayload(tempfile::TempDir);
 
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 impl DevPayload {
     /// The environment that admits the payload's launcher.
     const ENV: (&str, &str) = ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
@@ -1064,13 +1064,13 @@ impl DevPayload {
 }
 
 /// `restart` with a development payload.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn restart_with_dev_payload(host: &TestHost) -> (i32, Value, Duration) {
     let payload = DevPayload::new();
     run_with(host.root.path(), &payload.restart(), &[DevPayload::ENV])
 }
 
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn assert_no_effects(result: &Value) {
     assert_eq!(
         result["effects"],
@@ -1134,7 +1134,7 @@ async fn stop_answers_no_timeout_where_the_probe_behind_the_handshake_reads_anot
 /// Z1's bound for `start` and `restart`, gated as their Z1 rows: each keeps the answer it had where the probe behind
 /// its handshake reads wedged, `restart` with both effects false. A command whose own no-answer arm answers the
 /// timeout for every probe but a stopped one fails here.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn start_and_restart_answer_no_timeout_where_the_probe_behind_the_handshake_reads_another_state()
  {
@@ -1173,7 +1173,7 @@ async fn stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_r
 /// socket is gone and at one whose proof fails under the publication's key, `restart` with both effects false. A
 /// command that renames
 /// its own failed connect a timeout fails here.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn start_and_restart_keep_authentication_failed_for_a_connect_that_fails_for_another_reason()
 {
@@ -1390,7 +1390,7 @@ async fn stop_says_that_each_connection_of_the_daemon_is_taken() {
 
 /// So do `start`, which a terminal runs ahead of its first message, and `restart`, with both effects false. Gated as
 /// the other tests of the two.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn start_and_restart_say_that_each_connection_of_the_daemon_is_taken() {
     let mut host = TestHost::start("healthy").await;
@@ -1406,7 +1406,7 @@ async fn start_and_restart_say_that_each_connection_of_the_daemon_is_taken() {
 /// and its first connect, while a client takes each connection. Where its selection cannot be stored either, it ends
 /// what it started, which it can ask for nothing. A wait that reads a full daemon as one that has not published ends it
 /// at its deadline, under every session that it serves.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahead_of_it() {
     if !cfg!(debug_assertions) {
@@ -1470,7 +1470,7 @@ async fn a_start_leaves_its_daemon_to_the_clients_that_took_each_connection_ahea
 
 /// Z1 for `start`, at the release's target as the other start tests: against a daemon stopped by a signal `start`
 /// answers `startup_timeout` with the state `running` and the publication check failed, and the daemon still stands.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn start_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout() {
     let mut host = TestHost::start("healthy").await;
@@ -1482,7 +1482,7 @@ async fn start_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout(
 /// Z1 for `restart`, gated as `start`: against a daemon stopped by a signal `restart` answers `shutdown_timeout` with
 /// both effects false, the state `running` and the publication check failed, and the daemon still stands. `restart`
 /// stages its successor from a development payload ahead of its handshake.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout() {
     let mut host = TestHost::start("healthy").await;
@@ -1494,7 +1494,7 @@ async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeou
 
 /// A `start` behind whose spawn a directory of the namespace opened to others ends what it started, answers `wedged` and
 /// says on standard error which directory it was. A gate holds the command between its spawn and its first connect.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory() {
     a_start_names_the_directory_that_opened_at("EIDNARA_START_CONNECT_GATE", true);
@@ -1502,7 +1502,7 @@ fn a_start_whose_namespace_turned_insecure_behind_its_spawn_names_the_directory(
 
 /// The same for a directory that opened ahead of the spawn, where a start that says nothing answers the same word and
 /// leaves no daemon either. A gate holds the command behind the resolution of its generation.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_whose_namespace_turned_insecure_ahead_of_its_spawn_names_the_directory() {
     a_start_names_the_directory_that_opened_at("EIDNARA_START_RESOLVED_GATE", false);
@@ -1511,7 +1511,7 @@ fn a_start_whose_namespace_turned_insecure_ahead_of_its_spawn_names_the_director
 /// Holds a `start` at `gate`, opens `eidnara/lifecycle` to others there, and reads the answer `wedged`, the one line of
 /// standard error with that directory, and no publication. The answer names a daemon's version where the start
 /// `spawned` one, so a start without its look ahead of the spawn, which the look behind it would answer for, fails.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn a_start_names_the_directory_that_opened_at(gate_name: &str, spawned: bool) {
     use std::os::unix::fs::PermissionsExt;
 
@@ -1564,7 +1564,7 @@ fn a_start_names_the_directory_that_opened_at(gate_name: &str, spawned: bool) {
 }
 
 /// Stages `launcher` as the launcher of a payload under `dir`: the tree the command stages, unbound by a manifest.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn payload_with_launcher(dir: &Path, launcher: &Path) -> String {
     use std::os::unix::fs::PermissionsExt;
     let staged = dir.join("payload/bin/eidnara-host");
@@ -1579,7 +1579,7 @@ fn payload_with_launcher(dir: &Path, launcher: &Path) -> String {
 /// `start`, from the real payload, answers `started` at the root its predecessor left free. The child is awk, which
 /// takes its argument `serve` as a program that matches no line and so reads its input to the end. A wait that never
 /// reads the child's end waits out the cap and fails here.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_whose_own_child_has_ended_answers_at_once() {
     if !cfg!(debug_assertions) {
@@ -1639,7 +1639,7 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
 /// come to its spawn, it spawns none; one whose daemon is not published ends it, and so does one whose daemon serves
 /// already, as while a slow disk holds the write of the selection. The same start that hears nothing keeps its daemon.
 /// That a later start uses the files and copies none is `a_start_of_the_staged_payload_copies_nothing`.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
     use host_runtime::generation::GenerationStore;
@@ -1759,10 +1759,10 @@ fn a_start_that_was_answered_for_leaves_the_files_and_no_daemon() {
 
 /// Kills, when dropped, the process whose id the closure reads: a daemon that is no child of this test, wherever
 /// the test ends.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 struct Killed<'a, F: Fn() -> Option<u32>>(&'a Path, F);
 
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 impl<F: Fn() -> Option<u32>> Drop for Killed<'_, F> {
     fn drop(&mut self) {
         let Some(pid) = (self.1)().and_then(|pid| i32::try_from(pid).ok()) else {
@@ -1786,7 +1786,7 @@ impl<F: Fn() -> Option<u32>> Drop for Killed<'_, F> {
 /// host holds the root, as the child of a launcher that died would hold it. `start` waits on and answers
 /// `lifecycle_busy` with the state `running` once the other host has published. A wait that leaves wherever its own
 /// child has ended answers `startup_timeout` while the other host is still starting, and fails here.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_whose_own_child_has_ended_waits_on_where_another_child_holds_the_root() {
     if !cfg!(debug_assertions) {
@@ -1857,7 +1857,7 @@ async fn stop_keeps_its_answer_for_a_call_with_no_outcome_behind_an_answered_han
 /// gives the second, its stop's, no answer. A gate holds the command ahead of that connect while the host is stopped
 /// by a signal: `shutdown_timeout` with both effects false, the state `running` and the publication check failed,
 /// and the daemon still stands. A stop phase that leaves the check passing, or reports the stop committed, fails here.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn restart_answers_a_daemon_that_gives_its_stops_handshake_no_answer_as_a_timeout() {
     let mut host = TestHost::start("healthy").await;
@@ -1890,7 +1890,7 @@ async fn restart_answers_a_daemon_that_gives_its_stops_handshake_no_answer_as_a_
 /// the command authenticated that daemon moments before. A gate holds the command ahead of the cleanup stop's connect
 /// while the daemon it started is stopped by a signal; resumed, the daemon stops on the next `stop`.
 /// A start that was answered for meanwhile, as `SIGUSR1` tells it, ends that daemon as its own child and leaves none.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_running() {
     if !cfg!(debug_assertions) {
@@ -1969,7 +1969,7 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
 /// stands. A check that drops its error answers `wedged` with nothing on standard error. With that write bit
 /// on the managed directory beneath the root instead, each keeps `wedged` and names that directory: a check that lets
 /// the root's refusal alone through answers `already_running` there, or goes on to its stop.
-#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_its_own_words() {
     use std::os::unix::fs::PermissionsExt;

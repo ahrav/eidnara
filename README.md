@@ -656,7 +656,7 @@ daemon's embedding lane reports ready. CI runs it on every change to the native 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
 absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. The two `overrides` entries
 make the plugins resolve the shared-memory addon and
-the native payload from the tarballs, so both have to stay:
+the native payload from the tarballs, so both have to stay. On x64 this is the file:
 
 ```json
 {
@@ -673,6 +673,29 @@ the native payload from the tarballs, so both have to stay:
   }
 }
 ```
+
+On ARM64 it is this one:
+
+```json
+{
+  "name": "eidnara-install",
+  "private": true,
+  "dependencies": {
+    "@eidnara/cli": "file:T/eidnara-cli-0.1.0.tgz",
+    "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
+    "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz",
+    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
+  },
+  "overrides": {
+    "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-shm-native-0.1.0.tgz"
+  }
+}
+```
+
+Its last line keeps npm from asking the registry for the package of the other machine, and has to stay as well. What lies
+under that name is a copy of the addon, which nothing uses. The daemon's package is `host-linux-arm64-gnu`:
+`ls node_modules/@eidnara` shows it behind the install.
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
 place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of

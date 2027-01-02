@@ -1,6 +1,6 @@
 //! These tests verify ModelExecution supervisor behavior with backend gates and, where they can, paused Tokio time; the others wait in real time.
 
-// ModelExecution conformance drives a LocalEmbeddings primary, which ships only for `linux-x64-gnu`.
+// ModelExecution conformance drives a LocalEmbeddings primary, which ships for the supported platforms alone.
 #![cfg(target_os = "linux")]
 mod support;
 

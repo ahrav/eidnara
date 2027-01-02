@@ -1,5 +1,7 @@
 /** What the commands of the standing comparison say of themselves: their usage, the plan of a run, and how a run ended. */
+
 import { join, resolve } from "node:path";
+import { SUPPORTED_TARGETS } from "../payload-package";
 import { cargoBuildExampleArgs, DIRECT_HOST_FIXTURE } from "../rust-runner/daemon-examples";
 import { ARM_NAMES, armSpec } from "./arms";
 import { AGES, type Comparison, KINDS, meansOf } from "./compare";
@@ -114,7 +116,7 @@ export const COMPARE_FLAGS = {
 export const COMPARE_USAGE = [
     "eval:compare runs one comparison of a harness alone, with a keyed lookup and with Eidnara, on a workflow's fresh and aged project. It needs: a harness file for each harness, a workflow file, a model the provider answers for, and, for a run of record (`--kind`), the sandbox, a payload manifest for the production search route and a clean checkout. A run with Eidnara, its memory on or off, needs `opencode` 1.19.6, the pinned `node` and `npm` on PATH, also where the one harness is Pi. `--plan` prints the cells, the sessions, the turns and the probes and starts nothing; it ends with the run's own line where the run would refuse a harness for a means or the inputs for their tools.",
     "The arms of a run of record answer a search by the production search route. An installation by the README alone answers every search from the stored rows, so a figure of such a run is no figure of that installation.",
-    "Behind the arms it builds and runs the isolation target, which needs Linux x64 gnu and Rust 1.98 with `cargo-nextest`.",
+    `Behind the arms it builds and runs the isolation target, which needs ${SUPPORTED_TARGETS} and Rust 1.98 with \`cargo-nextest\`.`,
     "A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`: without it the target's probe 5.17 does not run, its case is short and the run has no gate object.",
     "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off.",
     "",

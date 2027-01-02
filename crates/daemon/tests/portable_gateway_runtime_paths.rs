@@ -39,9 +39,9 @@
 //! minute; `strace` reads the binary's symbols again for each stack, about 0.4 s a call. A data root longer than
 //! 84 bytes fails it at its start.
 //!
-//! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
+//! Like the lifecycle tests that start the binary, this file compiles for the supported platforms alone.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 #[path = "support/cargo_build.rs"]

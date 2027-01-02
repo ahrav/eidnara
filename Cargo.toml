@@ -15,6 +15,7 @@ members = [
     "crates/retrieval",
     "crates/daemon",
     "crates/eval-core",
+    "crates/platform-table",
     "crates/portable-gateway",
     "crates/portable-contract",
     "crates/portable-conformance",
@@ -64,6 +65,7 @@ retrieval = { path = "crates/retrieval" }
 tokenizer = { path = "crates/tokenizer" }
 host-runtime = { path = "crates/host-runtime" }
 lease = { path = "crates/lease" }
+platform-table = { path = "crates/platform-table" }
 portable-contract = { path = "crates/portable-contract" }
 power-cut = { path = "crates/power-cut" }
 shm-transport = { path = "crates/shm-transport", default-features = false }

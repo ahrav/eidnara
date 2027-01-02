@@ -214,6 +214,48 @@ fn provider_credential_matrix_matches_the_published_doc() {
     );
 }
 
+/// The contract's supported platforms.
+fn supported_platforms() -> Vec<serde_json::Value> {
+    let contract: serde_json::Value =
+        serde_json::from_str(daemon::release_contract::RELEASE_CONTRACT_JSON)
+            .expect("release contract parses");
+    let rows = contract["platforms"]["supported"].as_array();
+    rows.expect("contract lists supported platforms").clone()
+}
+
+fn target_of(row: &serde_json::Value) -> &str {
+    row["target"].as_str().expect("platform target")
+}
+
+/// The target of the row for the machine that this test is built for, by what the compiler says of it and not by what
+/// `build.rs` wrote.
+fn target_here() -> Option<String> {
+    let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    let libc = if cfg!(target_env = "gnu") {
+        "glibc"
+    } else {
+        ""
+    };
+    supported_platforms()
+        .iter()
+        .find(|row| row["native_target"] == machine.as_str() && row["libc"] == libc)
+        .map(|row| target_of(row).to_owned())
+}
+
+/// A build for a machine with a row has that row, and with it `cfg(supported_platform)`. Without the cfg the tests that
+/// it gates are left out without a word.
+#[test]
+fn a_build_for_a_supported_machine_has_its_row_and_the_cfg() {
+    let platform = daemon::release_contract::BUILD_PLATFORM;
+    assert_eq!(
+        platform.map(|platform| platform.target.to_owned()),
+        target_here()
+    );
+    assert_eq!(cfg!(supported_platform), target_here().is_some());
+}
+
+/// Each supported platform has a closure for each release that the lock names, whose digest is the one that the daemon
+/// computes, and a build embeds those of its own platform. A platform that is listed ahead of its closures fails here.
 #[test]
 fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
     let lock: serde_json::Value =
@@ -223,78 +265,75 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
     let harnesses = lock["harnesses"]
         .as_object()
         .expect("lock publishes a harnesses object");
-    let locked: Vec<(&str, &serde_json::Value)> = harnesses
+    let locked: Vec<(&str, &str, &serde_json::Value)> = harnesses
         .iter()
         .flat_map(|(name, first)| {
             std::iter::once(first)
                 .chain(first["also_qualified"].as_array().into_iter().flatten())
-                .map(move |entry| (name.as_str(), entry))
+                .map(move |entry| {
+                    let version = entry["version"].as_str().expect("the release's version");
+                    (name.as_str(), version, entry)
+                })
         })
         .collect();
-    assert_eq!(
-        daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
-            .iter()
-            .map(|(name, digest, _)| (*name, Some(*digest)))
-            .collect::<Vec<_>>(),
-        locked
-            .iter()
-            .map(|(name, entry)| (*name, entry["closure"]["sha256"].as_str()))
-            .collect::<Vec<_>>(),
-        "the embedded closures are the locked ones, each harness's first and then its also_qualified"
-    );
     let releases: std::collections::BTreeSet<_> = locked
         .iter()
-        .map(|(name, entry)| (*name, entry["version"].as_str()))
+        .map(|(name, version, _)| (*name, *version))
         .collect();
     assert_eq!(releases.len(), locked.len(), "each release is locked once");
-    for ((name, digest, bytes), (_, entry)) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+    let here = target_here();
+    let embedded = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES;
+    assert_eq!(
+        embedded.len(),
+        here.as_ref().map_or(0, |_| locked.len()),
+        "a build embeds the closures of its platform"
+    );
+    for (row, (at, (name, version, entry))) in supported_platforms()
         .iter()
-        .zip(&locked)
+        .flat_map(|row| locked.iter().enumerate().map(move |one| (row, one)))
     {
-        let manifest: ClosureManifest =
-            serde_json::from_str(bytes).expect("qualified closure manifest parses");
-        assert_eq!(
-            manifest.harness, *name,
-            "embedded manifest for {name} must declare that harness"
-        );
-        assert_eq!(
-            manifest_digest(&manifest).expect("manifest validates and digests"),
-            *digest,
-            "Rust-derived canonical digest for {name} must equal the embedded digest"
-        );
-        let closure = &entry["closure"];
-        assert_eq!(
-            closure["sha256"].as_str(),
-            Some(*digest),
-            "lock digest for {name} must equal the embedded digest"
-        );
-        assert_eq!(closure["qualified"], serde_json::json!(true));
-        assert_eq!(
-            entry["version"].as_str(),
-            Some(manifest.version.as_str()),
-            "lock version for {name} must equal the embedded manifest's version"
-        );
-        assert_eq!(
-            harnesses[*name]["package"].as_str(),
-            Some(manifest.package.as_str()),
-            "lock package for {name} must equal the embedded manifest's package"
-        );
+        let target = target_of(row);
+        let closure = &lock["platforms"][target]["closures"][name][version];
         let manifest_path = closure["manifest_path"]
             .as_str()
-            .expect("lock names the manifest path");
+            .unwrap_or_else(|| panic!("the lock has no closure of {name} {version} for {target}"));
+        let digest = closure["sha256"].as_str().expect("the closure's digest");
         let on_disk = std::fs::read_to_string(format!(
             "{}/../../{manifest_path}",
             env!("CARGO_MANIFEST_DIR")
         ))
         .expect("locked manifest path is readable");
+        if here.as_deref() == Some(target) {
+            assert!(
+                embedded[at] == (*name, digest, on_disk.as_str()),
+                "the embedded closures are the locked ones, each harness's first and then its also_qualified: {name} {version}"
+            );
+        }
+        let manifest: ClosureManifest =
+            serde_json::from_str(&on_disk).expect("qualified closure manifest parses");
         assert_eq!(
-            on_disk, *bytes,
-            "embedded manifest for {name} must be the file the lock names"
+            manifest.harness, *name,
+            "manifest for {name} must declare that harness"
+        );
+        assert_eq!(
+            manifest_digest(&manifest).expect("manifest validates and digests"),
+            digest,
+            "Rust-derived canonical digest for {name} {version} on {target} must equal the locked digest"
+        );
+        assert_eq!(closure["qualified"], serde_json::json!(true));
+        assert_eq!(
+            *version, manifest.version,
+            "lock version for {name} must equal the manifest's version"
+        );
+        assert_eq!(
+            harnesses[*name]["package"].as_str(),
+            Some(manifest.package.as_str()),
+            "lock package for {name} must equal the manifest's package"
         );
         // The lock's anchors let a parent resolve each source root from its own
         // process paths without reading the manifest; each anchor must name the
         // manifest's executable, interpreter, or entrypoint node for that root.
-        let anchors = closure["anchors"]
+        let anchors = entry["closure"]["anchors"]
             .as_object()
             .expect("lock closure publishes anchors");
         assert_eq!(
@@ -402,23 +441,24 @@ fn the_pi_manifest_path_names_the_locked_pi_and_node_releases() {
     let node = lock["harness_runtimes"]["node"]
         .as_str()
         .expect("lock names the Node release");
-    let first = &lock["harnesses"]["pi"];
-    let also = first["also_qualified"].as_array().into_iter().flatten();
-    for entry in std::iter::once(first).chain(also) {
-        let pi = entry["version"]
-            .as_str()
-            .expect("lock names the Pi release");
-        assert_eq!(
-            entry["closure"]["manifest_path"].as_str(),
-            Some(format!("release/harness-closures/pi-linux-x64-{pi}-node-{node}.json").as_str()),
-            "the Pi manifest's file name must carry its release and harness_runtimes.node"
-        );
+    for row in supported_platforms() {
+        let machine = |key: &str| row[key].as_str().expect("the row's machine").to_owned();
+        let platform = format!("{}-{}", machine("os"), machine("cpu"));
+        let closures = &lock["platforms"][target_of(&row)]["closures"]["pi"];
+        for (pi, closure) in closures.as_object().expect("the platform's Pi closures") {
+            let name = format!("pi-{platform}-{pi}-node-{node}.json");
+            assert_eq!(
+                closure["manifest_path"].as_str(),
+                Some(format!("release/harness-closures/{name}").as_str()),
+                "the Pi manifest's file name must carry its platform, its release and harness_runtimes.node"
+            );
+        }
     }
 }
 
-/// `production-inputs.lock.json` repeats the contract's platform floors,
-/// install layouts, and model lane. Pinning each copy independently lets them
-/// drift; this holds the two files to one value.
+/// `production-inputs.lock.json` repeats the contract's install layouts and model
+/// lane, and holds one block for each platform of the contract. Pinning each copy
+/// independently lets them drift; this holds the two files to one value.
 #[test]
 fn lock_platform_blocks_match_the_release_contract() {
     let contract: serde_json::Value =
@@ -433,40 +473,23 @@ fn lock_platform_blocks_match_the_release_contract() {
         "lock install layouts must equal the contract's"
     );
 
-    for key in ["execution_provider", "id", "platforms"] {
+    for key in ["execution_provider", "id"] {
         assert_eq!(
             lock["model_lane"][key], contract["model_lane"][key],
             "lock model_lane.{key} must equal the contract's"
         );
     }
 
-    let supported = contract["platforms"]["supported"]
-        .as_array()
-        .expect("contract lists supported platforms");
-    let floors = lock["platform_floors"]
-        .as_object()
-        .expect("lock lists platform floors");
+    let blocks = lock["platforms"].as_object().expect("the lock's platforms");
+    let supported = supported_platforms();
     assert_eq!(
-        floors.len(),
-        supported.len(),
-        "lock floors and contract platforms must cover the same target set"
+        blocks
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        supported.iter().map(target_of).collect(),
+        "the lock has one block for each supported platform"
     );
-    for platform in supported {
-        let target = platform["target"].as_str().expect("platform target");
-        let floor = &floors[target];
-        assert_eq!(
-            floor["glibc_min"], platform["glibc_min"],
-            "glibc floor for {target}"
-        );
-        assert_eq!(
-            floor["kernel_min"], platform["kernel_min"],
-            "kernel floor for {target}"
-        );
-        assert_eq!(
-            floor["procfs_self_fd_exec"], platform["capabilities"]["procfs_self_fd_exec"],
-            "procfs capability for {target}"
-        );
-    }
 }
 
 /// The published `closure_manifest_schema` mirrors `host_runtime::harness_closure`'s
@@ -656,6 +679,8 @@ fn committed_f32_bundle_matches_the_approved_identities_and_the_lock() {
         serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
             .expect("production inputs lock parses");
     let inputs = &lock["inputs"];
+    let x64 = &lock["platforms"]["linux-x64-gnu"];
+    let ort = &x64["inputs"]["ort_runtime"];
     let pinned = |key: &str| {
         (
             inputs[key]["sha256"].as_str().expect("sha256").to_owned(),
@@ -684,14 +709,14 @@ fn committed_f32_bundle_matches_the_approved_identities_and_the_lock() {
         );
     }
     assert_eq!(
-        pinned("ort_runtime"),
+        (&ort["sha256"], &ort["size_bytes"]),
         (
-            "ffc84d48e845cf0b562ba4ea5ca32aaafc0d4069019fef4f63095b307d0270ad".to_owned(),
-            22_065_056
+            &serde_json::json!("ffc84d48e845cf0b562ba4ea5ca32aaafc0d4069019fef4f63095b307d0270ad"),
+            &serde_json::json!(22_065_056)
         )
     );
     assert_eq!(
-        inputs["ort_runtime"]["archive"],
+        ort["archive"],
         serde_json::json!({
             "member": "onnxruntime-linux-x64-1.24.2/lib/libonnxruntime.so.1.24.2",
             "sha256": "43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6",
@@ -700,7 +725,7 @@ fn committed_f32_bundle_matches_the_approved_identities_and_the_lock() {
     );
     assert_eq!(lock["model_lane"]["id"], "gte-modernbert-base-f32");
     assert_eq!(
-        lock["package_size_limits_bytes"]["@eidnara/host-linux-x64-gnu"]["unpacked_max"],
+        x64["package_size_limits_bytes"]["unpacked_max"],
         900 * 1024 * 1024
     );
 }

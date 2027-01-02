@@ -22,7 +22,7 @@
 //! and is held to that table, and to a start that goes on where the reservation is refused. Found by the outside seat
 //! `outside-explore-system` (h102) of the same campaign.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

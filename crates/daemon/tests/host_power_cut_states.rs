@@ -18,7 +18,7 @@
 //! EIDNARA_TEST_POWER_CUT_EVERY=1 cargo test --locked -p daemon --test host_power_cut_states
 //! ```
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

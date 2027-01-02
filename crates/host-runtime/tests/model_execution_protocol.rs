@@ -1,6 +1,6 @@
 //! The wire shape matches JSON `HistorySummarizerProducer` sends and parses.
 
-// ModelExecution conformance drives a LocalEmbeddings primary, which ships only for `linux-x64-gnu`.
+// ModelExecution conformance drives a LocalEmbeddings primary, which ships for the supported platforms alone.
 #![cfg(target_os = "linux")]
 mod support;
 

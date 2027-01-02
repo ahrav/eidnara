@@ -75,8 +75,28 @@ describe("host inputs", () => {
         };
     }
 
-    test("the committed lock names every staged input with an https or repo source and a unique payload path", () => {
-        const inputs = lockedInputs(rootDir);
+    /** The archives of ONNX Runtime 1.24.2 as its release page names them, and the library in each. */
+    const RUNTIMES = {
+        "linux-x64-gnu": {
+            archive: {
+                member: "onnxruntime-linux-x64-1.24.2/lib/libonnxruntime.so.1.24.2",
+                sha256: "43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6",
+                size_bytes: 8123282,
+            },
+            sha256: "ffc84d48e845cf0b562ba4ea5ca32aaafc0d4069019fef4f63095b307d0270ad",
+        },
+        "linux-arm64-gnu": {
+            archive: {
+                member: "onnxruntime-linux-aarch64-1.24.2/lib/libonnxruntime.so.1.24.2",
+                sha256: "6715b3d19965a2a6981e78ed4ba24f17a8c30d2d26420dbed10aac7ceca0085e",
+                size_bytes: 7135756,
+            },
+            sha256: "e18fe095919d8613ead3a31ff78212bde4fad929418a9b48f49d61c829ed5c82",
+        },
+    };
+
+    test.each(Object.entries(RUNTIMES))("the committed lock names every staged input of %s with an https or repo source and a unique payload path", (target, runtime) => {
+        const inputs = lockedInputs(rootDir, target);
         expect(inputs.map((input) => input.key)).toEqual([
             "bundle_manifest",
             "config",
@@ -94,12 +114,7 @@ describe("host inputs", () => {
         expect(model?.sha256).toBe("947f31df7effaeec4edb57c50e4ed7e0f2034d9336063f92615b92e3e0d24d78");
         expect(model?.size_bytes).toBe(596392315);
         const ort = inputs.find((input) => input.key === "ort_runtime");
-        expect(ort?.archive).toEqual({
-            member: "onnxruntime-linux-x64-1.24.2/lib/libonnxruntime.so.1.24.2",
-            sha256: "43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6",
-            size_bytes: 8123282,
-        });
-        expect(ort?.sha256).toBe("ffc84d48e845cf0b562ba4ea5ca32aaafc0d4069019fef4f63095b307d0270ad");
+        expect(ort).toMatchObject(runtime);
         for (const input of inputs.filter((candidate) => candidate.source.startsWith("repo:"))) {
             const bytes = readFileSync(join(rootDir, input.source.slice("repo:".length)));
             expect({ key: input.key, size: bytes.length, sha256: sha256(bytes) }).toEqual({

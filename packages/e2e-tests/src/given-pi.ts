@@ -11,23 +11,13 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import productionInputs from "../../../release/production-inputs.lock.json";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 
 const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 
-interface LockedRelease {
-    readonly version: string;
-    readonly closure: { readonly sha256: string };
-}
-
-/** Declared, since the type that the compiler reads from the lock has `also_qualified` only while Pi has one. */
-const LOCKED: LockedRelease & { readonly also_qualified?: readonly LockedRelease[] } =
-    productionInputs.harnesses.pi;
-
 /** The digest by which the daemon keeps its copy of Pi `version`, where the lock names that release. */
 export const lockedPiDigest = (version: string): string | undefined =>
-    [LOCKED, ...(LOCKED.also_qualified ?? [])].find((release) => release.version === version)
-        ?.closure.sha256;
+    lockedHarnessClosures("pi").find((release) => release.version === version)?.manifest_sha256;
 
 export interface GivenPi {
     /** The directory of its package. */

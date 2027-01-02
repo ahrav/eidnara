@@ -13,6 +13,7 @@ import {
     type PinnedFile,
 } from "./harness-closure-fit";
 import { fetchedPiPath, fetchedPiRoots, resolveLifecycleDataRoot } from "./host-lifecycle/paths";
+import { lockedPlatform } from "./platform";
 import type { Withheld } from "./runner-notice";
 
 interface ClosureAnchor<From extends string> {
@@ -24,9 +25,10 @@ interface ClosureAnchor<From extends string> {
 export interface HarnessClosure {
     /** The release of the harness that the closure pins. */
     readonly version: string;
+    /** The file of this repository that lists the closure's files. */
+    readonly manifest_path: string;
     readonly manifest_sha256: string;
     readonly source_roots: readonly string[];
-    readonly platforms: readonly string[];
     readonly anchors: Readonly<
         Record<string, ClosureAnchor<"executable" | "interpreter" | "entrypoint">>
     >;
@@ -40,9 +42,7 @@ export type ClosureHarness = (typeof CLOSURE_HARNESSES)[number];
 interface LockedRelease {
     readonly version: string;
     readonly closure: {
-        readonly sha256: string;
         readonly source_roots: readonly string[];
-        readonly platforms: readonly string[];
         readonly anchors: Readonly<Record<string, ClosureAnchor<string>>>;
     };
 }
@@ -53,16 +53,19 @@ const LOCKED_HARNESSES: Readonly<
 > = productionInputs.harnesses;
 
 /**
- * The closures the lock qualifies for `harness`: the one of the release that CI runs, then those of
- * `also_qualified`. Each carries the digest the daemon pins, the source
- * roots, the platforms, and one anchor per root naming which process path
+ * The closures the lock qualifies for `harness` on this machine's platform: the one of the release that CI runs, then
+ * those of `also_qualified`, and none where the platform is not supported. Each carries the digest the daemon pins, the
+ * source roots, and one anchor per root naming which process path
  * (executable, interpreter, or entrypoint) resolves that root and the
  * path the anchor file has inside it. An executable is the root itself,
  * under any name.
  */
 export function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[] {
     const locked = LOCKED_HARNESSES[harness];
-    return [locked, ...(locked.also_qualified ?? [])].map(({ version, closure }) => {
+    const own = lockedPlatform()?.closures[harness] ?? {};
+    return [locked, ...(locked.also_qualified ?? [])].flatMap(({ version, closure }) => {
+        const pinned = own[version];
+        if (pinned?.qualified !== true) return [];
         const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
         for (const [root, anchor] of Object.entries(closure.anchors)) {
             if (
@@ -82,9 +85,9 @@ export function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[]
         }
         return {
             version,
-            manifest_sha256: closure.sha256,
+            manifest_path: pinned.manifest_path,
+            manifest_sha256: pinned.sha256,
             source_roots: closure.source_roots,
-            platforms: closure.platforms,
             anchors,
         };
     });
@@ -106,11 +109,6 @@ function closureCandidate(
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
     | { withheld: string; otherRelease?: true } {
-    const platform =
-        process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
-    if (platform === undefined || !closure.platforms.includes(platform)) {
-        return { withheld: `the closure is qualified for ${closure.platforms.join(", ")} only` };
-    }
     const sourceRoots: Record<string, string> = {};
     for (const root of closure.source_roots) {
         const anchor = closure.anchors[root];
@@ -232,6 +230,8 @@ export function runnerOffer(
     interpreterVersion: string,
     fetchedAt: () => string | undefined = fetchedDirectory,
 ): RunnerOffer {
+    if (closures.length === 0)
+        return { withheld: { reason: "no release is pinned for this machine's platform" } };
     // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
     // release than the one that runs here.
     const attempts = closures.map((closure) =>

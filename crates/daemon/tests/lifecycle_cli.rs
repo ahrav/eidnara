@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 // ModelExecution cannot initialize outside environments that provide `/proc`, so spawned daemons cannot publish there.
 //
 // Linux-gated tests require a published daemon or an observed lifecycle state; argument-parsing and version-metadata tests resolve no data root and remain portable.
-// Tests that start or restart a daemon are gated to the release contract's supported target (`linux-x64-gnu`, mirroring `build_target`); on any other Linux host `start` reports `unsupported_platform` before touching the root, which `start_on_an_unsupported_target_reports_unsupported_platform_without_effects` checks.
+// Tests that start or restart a daemon are gated to the supported platforms of the release contract (`BUILD_PLATFORM`); on any other Linux host `start` reports `unsupported_platform` before touching the root, which `start_on_an_unsupported_target_reports_unsupported_platform_without_effects` checks.
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(target_os = "linux")]
@@ -30,19 +30,23 @@ const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 /// The 60s aggregate cap still applies.
 const PHASE_CAP_MS: &str = "30000";
 /// Wall-clock budget for in-test waits on daemon-side transitions, aligned with the widened phase cap.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const BUDGET: Duration = Duration::from_secs(30);
 
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
+    "1351e6483750730579c583688f1ec484333ef7fc0c6b27af869f562b98789504";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
+    "671e7b63f730586653ccb171b6d16f0c4f916a7bea1adf066a524d2281a10945";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const KEY_NAME: &str = "OPENAI_API_KEY";
+/// The platform of the daemon under test, whose name a payload and each generation of it carry.
+#[cfg(supported_platform)]
+const PLATFORM: daemon::release_contract::Platform =
+    daemon::release_contract::BUILD_PLATFORM.expect("a supported platform");
 
 /// The line of a command whose output a full device refused.
 #[cfg(target_os = "linux")]
@@ -133,7 +137,7 @@ fn run_with_envelope_and_env(
 }
 
 /// Runs the test seeder with `statement` under the data root `root`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn seed_with(root: &Path, statement: &str) -> CliOutput {
     use support::gateway_process::{ended, seeding_command};
     let (code, stdout, stderr) = ended(seeding_command(root, statement));
@@ -196,7 +200,7 @@ fn assert_cause_line<'a>(out: &'a CliOutput, reason: &str, path: &Path) -> &'a s
 
 /// What no line may hold of a running daemon's two files under `running`: each string of them of eight bytes or more,
 /// and each array of bytes, which are the key and the daemon's id of the connection file, in hexadecimal digits.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn values_of_the_daemons_files(running: &Path) -> Vec<String> {
     let mut held = Vec::new();
     for name in [
@@ -234,7 +238,7 @@ fn effects(value: &Value) -> (bool, bool) {
     )
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn write_payload(dir: &Path) {
     std::fs::create_dir_all(dir.join("bin")).expect("payload bin dir");
     std::fs::write(dir.join("bin/tool"), b"#dev-binary-bytes").expect("payload tool");
@@ -244,7 +248,7 @@ fn write_payload(dir: &Path) {
 }
 
 /// Dev payloads launch through `EIDNARA_HOST_TEST_ALLOW_SELF_EXEC`, a gate compiled only into debug builds.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn require_debug_build() {
     if !cfg!(debug_assertions) {
         panic!(
@@ -259,7 +263,7 @@ fn coordination_dir(root: &Path) -> PathBuf {
 }
 
 /// The first line of the log of the daemon under `root` that holds `words`, waited for up to [`BUDGET`].
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn wait_for_log_line(root: &Path, words: &str) -> String {
     let log = coordination_dir(root).join("eidnara.log");
     let deadline = Instant::now() + BUDGET;
@@ -281,7 +285,7 @@ fn wait_for_log_line(root: &Path, words: &str) -> String {
 }
 
 /// Holds that the portable contract's "Deployment" has each of `sentences`, with the section's white space joined.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn assert_deployment_says(sentences: &[String]) {
     let document = include_str!("../../../docs/portable-contract.md");
     let section = document
@@ -297,7 +301,7 @@ fn assert_deployment_says(sentences: &[String]) {
 /// Asks `status` of the daemon under `root`, whose open of one store was refused, for up to [`BUDGET`] until it exits
 /// other than 0, and holds the answer: exit 1 with `reason`, and the failing check `id` alone behind the lifecycle's two.
 /// The daemon answers `host.status` from its last health sample, which can be of the moment ahead of the refusal.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn assert_status_fails(root: &Path, id: &str, reason: &str) {
     let deadline = Instant::now() + BUDGET;
     let out = loop {
@@ -322,7 +326,7 @@ fn assert_status_fails(root: &Path, id: &str, reason: &str) {
     );
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn daemon_id(root: &Path) -> [u8; 16] {
     let publication = host_runtime::runtime_dir_path(Some(root))
         .expect("runtime dir")
@@ -332,19 +336,19 @@ fn daemon_id(root: &Path) -> [u8; 16] {
         .daemon_id
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn try_flock_exclusive(path: &Path) -> bool {
     support::flock::try_exclusive(path)
 }
 
 /// Stops an active daemon on drop so failed assertions do not leak it.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 struct DaemonJanitor {
     root: PathBuf,
     active: bool,
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 impl Drop for DaemonJanitor {
     fn drop(&mut self) {
         if self.active {
@@ -460,9 +464,13 @@ fn version_and_release_info_are_side_effect_free() {
         assert_eq!(String::from_utf8_lossy(&gone.stdout), sum_of_copy);
     }
     // Under the dynamic loader the image that runs is the loader, whose sum is no build's.
-    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    #[cfg(supported_platform)]
     {
-        let mut loader = Command::new("/lib64/ld-linux-x86-64.so.2");
+        // The one that started this program: its name holds the processor.
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("this program's maps");
+        let mut words = maps.split_whitespace();
+        let loader = words.find(|word| word.contains("/ld-linux-"));
+        let mut loader = Command::new(loader.expect("a dynamic loader"));
         let loaded = loader.args([BIN, "--version"]).output().expect("runs");
         assert_eq!(loaded.status.code(), Some(1), "{loaded:?}");
         assert_eq!(String::from_utf8_lossy(&loaded.stdout), release);
@@ -517,10 +525,7 @@ fn probe_on_empty_root_reports_stopped_without_mutation() {
     );
 }
 
-#[cfg(all(
-    target_os = "linux",
-    not(all(target_arch = "x86_64", target_env = "gnu"))
-))]
+#[cfg(all(target_os = "linux", not(supported_platform)))]
 #[test]
 fn start_on_an_unsupported_target_reports_unsupported_platform_without_effects() {
     let root = tempfile::tempdir().expect("root");
@@ -537,7 +542,7 @@ fn start_on_an_unsupported_target_reports_unsupported_platform_without_effects()
     );
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn start_without_staged_payload_fails_closed_in_production_mode() {
     let root = tempfile::tempdir().expect("root");
@@ -553,7 +558,7 @@ fn start_without_staged_payload_fails_closed_in_production_mode() {
     assert!(!data.join("eidnara").join("run").exists());
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn restart_start_failure_from_stopped_reports_false_false() {
     let root = tempfile::tempdir().expect("root");
@@ -683,7 +688,7 @@ fn a_start_that_hangs_ends_itself() {
     drop(holder);
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn start_waits_for_a_concurrent_lifecycle_transaction_to_finish() {
     require_debug_build();
@@ -783,7 +788,7 @@ fn emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedg
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn dev_payload_without_explicit_test_self_exec_fails_closed() {
     let root = tempfile::tempdir().expect("root");
@@ -859,7 +864,7 @@ fn a_record_outside_the_shape_is_stale_evidence_for_every_command() {
 
 /// `restart` resolves the successor before stopping; otherwise it can commit `stop` without committing `start` and leave no takeover.
 /// `restart` leaves the running daemon serving when successor resolution fails.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn restart_preflights_the_successor_before_committing_the_stop() {
     require_debug_build();
@@ -947,7 +952,7 @@ async fn restart_preflights_the_successor_before_committing_the_stop() {
     janitor.active = false;
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
     let project = root.join("project");
     std::fs::create_dir_all(&project).expect("project root");
@@ -987,7 +992,7 @@ async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
     serde_json::from_slice(&response.body).expect("status JSON")
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn full_dev_mode_lifecycle_roundtrip() {
     use support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
@@ -1235,7 +1240,7 @@ async fn full_dev_mode_lifecycle_roundtrip() {
 
 /// The child process of [`stop_succeeds_beside_a_stopped_peer_with_unread_answers`]; see
 /// [`support::stopped_peer::ask_and_stop`].
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "the child process of stop_succeeds_beside_a_stopped_peer_with_unread_answers"]
 async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
@@ -1244,11 +1249,11 @@ async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
 
 /// The most the shipped host's `stop` may take beside a stopped peer: the 2 s stall bound, the rest of the teardown and
 /// a loaded machine's scheduling, short of the 10 s shutdown deadline.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const STOP_BESIDE_A_PEER: Duration = Duration::from_secs(8);
 
 /// What the daemon's log says of a client that the stall rule retired.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const STALL_LINE: &str = "eidnara-host: closed a connection that left answers unread past the stall bound while another \
                           answer or the host's stop waited";
 
@@ -1258,7 +1263,7 @@ const STALL_LINE: &str = "eidnara-host: closed a connection that left answers un
 /// 10 s shutdown deadline. Nothing here asks for bytes of that budget ahead of the stop, since such a wait would retire
 /// the client first. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host runtime's dispatch tests
 /// holds the stop's answer to the terminal reserve.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
     require_debug_build();
@@ -1344,7 +1349,7 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
 }
 
 /// The envelope both credentialed lifecycle tests use for a start that carries two credential rows.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn merged_envelope() -> Value {
     serde_json::json!({
         "schema": 2,
@@ -1356,7 +1361,7 @@ fn merged_envelope() -> Value {
 }
 
 /// Path of the active harness selection under one data root.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn selection_path(data: &Path) -> PathBuf {
     data.join("eidnara")
         .join("harness-closures")
@@ -1364,7 +1369,7 @@ fn selection_path(data: &Path) -> PathBuf {
 }
 
 /// The selection of the start of the daemon that runs, with the harnesses that joins have brought it since.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn selected_and_joined(data: &Path) -> Value {
     let selection = std::fs::read(selection_path(data)).expect("active selection");
     let mut held: Value = serde_json::from_slice(&selection).expect("selection json");
@@ -1381,7 +1386,7 @@ fn selected_and_joined(data: &Path) -> Value {
 }
 
 /// The names in the closure store of what joins have brought daemons.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn joined_files(data: &Path) -> Vec<String> {
     let store = selection_path(data);
     let store = std::fs::read_dir(store.parent().expect("closure root")).expect("closure root");
@@ -1397,19 +1402,28 @@ fn joined_files(data: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The lock's closure digest for `harness`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-fn locked_closure_digest(harness: &str) -> String {
+/// The lock's closure digest for `version` of `harness` on this build's platform.
+#[cfg(supported_platform)]
+fn closure_digest_of(harness: &str, version: &Value) -> String {
     let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
         .expect("production inputs lock");
-    lock["harnesses"][harness]["closure"]["sha256"]
+    let version = version.as_str().expect("the locked release's version");
+    lock["platforms"][PLATFORM.target]["closures"][harness][version]["sha256"]
         .as_str()
         .expect("locked closure digest")
         .to_owned()
 }
 
+/// The lock's closure digest for the first release of `harness`.
+#[cfg(supported_platform)]
+fn locked_closure_digest(harness: &str) -> String {
+    let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+        .expect("production inputs lock");
+    closure_digest_of(harness, &lock["harnesses"][harness]["version"])
+}
+
 /// The lock's entries for the Pi releases it qualifies: that of the release installed at `install`, and another one.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn locked_pi_and_another(install: &Path) -> (Value, Value) {
     let package = install.join("node_modules/@earendil-works/pi-coding-agent/package.json");
     let package: Value = serde_json::from_slice(&std::fs::read(package).expect("installed Pi"))
@@ -1430,7 +1444,7 @@ fn locked_pi_and_another(install: &Path) -> (Value, Value) {
 /// How a model call for `harness` ends on a running daemon that holds no credential: with the code of the refusal for a
 /// harness the daemon lacks, or with the message of the run it starts for one it holds. That run opens the harness's
 /// closure and ends at the missing credential, ahead of any process of the harness.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn model_call_end(data: &Path, harness: &str, session: &str) -> String {
     let publication = host_runtime::runtime_dir_path(Some(data))
         .expect("runtime dir")
@@ -1493,7 +1507,7 @@ fn model_call_end(data: &Path, harness: &str, session: &str) -> String {
 /// names the qualified digest over sources that hold none of the pinned bytes, as a fitting Pi package run by another
 /// Node binary presents it. A start also joins where the selection names a harness whose closure is gone from disk, with
 /// and without a candidate for that harness.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_join_stands_without_a_harness_it_cannot_copy() {
     require_debug_build();
@@ -1578,7 +1592,7 @@ fn a_join_stands_without_a_harness_it_cannot_copy() {
 
 /// A start hands the daemon the address of the user's Bedrock gateway, and a join changes nothing of it. The status
 /// shows its host, and nothing that the commands print or the daemon logs holds the password in it.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_start_takes_the_users_bedrock_address_and_a_join_keeps_it() {
     require_debug_build();
@@ -1659,7 +1673,7 @@ async fn a_start_takes_the_users_bedrock_address_and_a_join_keeps_it() {
 
 /// A start hands the daemon the user's proxy and a copy of their certificates, and neither a join nor a second daemon that
 /// finds the place taken changes them. No output, no log and no status answer holds the password of the proxy's address.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_start_takes_the_users_network_settings_and_a_join_changes_none() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
@@ -1786,14 +1800,14 @@ async fn a_start_takes_the_users_network_settings_and_a_join_changes_none() {
 }
 
 /// A closure root that the release qualification names in the environment.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn named_closure_root(name: &str) -> PathBuf {
     PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} names a closure root")))
 }
 
 /// A join leaves out a harness that it cannot copy and answers as any join, so a root that lacks a file is named here.
 /// The daemon takes a package that is not under Pi from beside it, where Pi's own installer lays it, and so does this.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn require_sources(digest: &str, root_name: &str, root: &Path) {
     let (harness, _, bytes) = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
         .iter()
@@ -1824,7 +1838,7 @@ fn require_sources(digest: &str, root_name: &str, root: &Path) {
 }
 
 /// The envelope of an OpenCode session without credentials, over the pinned bytes.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn opencode_envelope() -> Value {
     let runtime = named_closure_root("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT");
     require_sources(&locked_closure_digest("opencode"), "runtime", &runtime);
@@ -1838,7 +1852,7 @@ fn opencode_envelope() -> Value {
 }
 
 /// The digest of the generation that a start under `data` selected.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn current_digest(data: &Path) -> String {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
     let store = GenerationStore::open_probe(Some(data)).expect("store");
@@ -1849,13 +1863,13 @@ fn current_digest(data: &Path) -> String {
     digest
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn observed(data: &Path) -> host_runtime::LifecycleProbe {
     host_runtime::probe_lifecycle(Some(data), &host_runtime::ProbeFreshness::default())
         .expect("probe")
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn await_state(data: &Path, state: host_runtime::LifecycleState) {
     let deadline = Instant::now() + BUDGET;
     while observed(data).state != state {
@@ -1866,7 +1880,7 @@ fn await_state(data: &Path, state: host_runtime::LifecycleState) {
 
 /// A daemon that no launcher of this root started: `serve` with the generation `digest`, no harness and `credentials`.
 /// Returns once it runs, with its own selection written.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn serve_unlaunched(data: &Path, digest: &str, credentials: Value) -> std::process::Child {
     let mut child = Command::new(BIN)
         .arg("serve")
@@ -1903,7 +1917,7 @@ fn serve_unlaunched(data: &Path, digest: &str, credentials: Value) -> std::proce
 /// build that was started with a key that the session does not show, also where it shows another one, and one whose store
 /// cannot take the copy. Each answer has a warning that says why. The same envelope brings the harness to a daemon without
 /// a key.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
 fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
@@ -1962,7 +1976,7 @@ fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
                     expected_sha256: None,
                 }],
                 &StageMeta {
-                    target: "linux-x64-gnu".to_owned(),
+                    target: PLATFORM.target.to_owned(),
                     release_contract_sha256: daemon::release_contract::release_contract_sha256()
                         .to_owned(),
                     inputs_lock_sha256: "b".repeat(64),
@@ -2042,7 +2056,7 @@ fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
 
 /// A start that is held between its copy and its commit, while its daemon is killed and another one takes the root,
 /// writes nothing over the selection of that one, and what it writes is of the daemon that is gone.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
 fn a_join_leaves_the_selection_of_a_successor() {
@@ -2121,7 +2135,7 @@ fn a_join_leaves_the_selection_of_a_successor() {
 /// harness's start joins with `already_running`, copies its closure and names it beside the selection, and the daemon that
 /// runs takes that harness in at the next call for it. A later join changes nothing, also one of a session of the other
 /// qualified Pi release, which the daemon goes on without. Its log names the release that it runs. A restart keeps both.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
             EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
@@ -2130,12 +2144,8 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
     let pi_install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let pi_runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let (pi, other_pi) = locked_pi_and_another(&pi_install);
-    let digest_of = |entry: &Value| {
-        let digest = entry["closure"]["sha256"].as_str();
-        digest.expect("locked closure digest").to_owned()
-    };
-    let pi_digest = digest_of(&pi);
-    let other_pi_digest = digest_of(&other_pi);
+    let pi_digest = closure_digest_of("pi", &pi["version"]);
+    let other_pi_digest = closure_digest_of("pi", &other_pi["version"]);
     // The layout of `npm install --global --prefix P`, whose root is `P/lib`: Pi's packages lie below Pi's own directory.
     require_sources(&pi_digest, "pi-install", &pi_install);
     require_sources(&pi_digest, "runtime", &pi_runtime);
@@ -2253,20 +2263,20 @@ fn pi_and_opencode_share_a_daemon_in_either_start_order() {
 }
 
 /// A local port that keeps the first line of each request that comes in and refuses it, so nothing leaves the machine.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 struct Door {
     address: String,
     lines: std::sync::mpsc::Receiver<String>,
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const REFUSED: &[u8] = b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const DOOR_DRAIN: &str = "drain test door";
 
 /// The first line of a request, once its head is read.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn first_line(request: &mut impl std::io::BufRead) -> Option<String> {
     let mut first = None;
     loop {
@@ -2280,7 +2290,7 @@ fn first_line(request: &mut impl std::io::BufRead) -> Option<String> {
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn door() -> Door {
     use std::io::BufReader;
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a local port");
@@ -2306,7 +2316,7 @@ fn door() -> Door {
 }
 
 /// With the child reaped, a last connection to a sequential `door()` comes behind its queued requests.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn drain_door(door: Door) -> Vec<String> {
     let address = door.address.parse().expect("door address");
     let mut signal =
@@ -2329,7 +2339,7 @@ fn drain_door(door: Door) -> Vec<String> {
 /// A company's proxy: it ends the encrypted connection to Anthropic itself, under an authority of its own, whose
 /// certificate stands beside it as PEM. It keeps the first line of each request, those inside such a connection among
 /// them, and refuses them all.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn opening_door() -> (Door, String) {
     use std::io::BufReader;
     use std::sync::Arc;
@@ -2396,14 +2406,14 @@ fn opening_door() -> (Door, String) {
 }
 
 /// The envelope of a Pi session without credentials, over the pinned bytes.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn pi_envelope() -> Value {
     let install = named_closure_root("EIDNARA_PI_CLOSURE_INSTALL_ROOT");
     let runtime = named_closure_root("EIDNARA_PI_CLOSURE_RUNTIME_ROOT");
     let (pi, _) = locked_pi_and_another(&install);
-    let digest = pi["closure"]["sha256"].as_str().expect("closure digest");
-    require_sources(digest, "pi-install", &install);
-    require_sources(digest, "runtime", &runtime);
+    let digest = closure_digest_of("pi", &pi["version"]);
+    require_sources(&digest, "pi-install", &install);
+    require_sources(&digest, "runtime", &runtime);
     serde_json::json!({
         "schema": 2,
         "pi": {
@@ -2413,7 +2423,7 @@ fn pi_envelope() -> Value {
     })
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 enum AfterWitness {
     LeaveRunning,
     CancelAndWait,
@@ -2422,7 +2432,7 @@ enum AfterWitness {
 /// Has the daemon under `data` call `model`, a provider and a name, for a session of `harness` that holds the daemon's
 /// own `credentials`. Waits for a request that begins with `wanted` at `door`, then settles the run if requested. Gives
 /// the requests that came in ahead of it.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn await_model_call(
     data: &Path,
     harness: &str,
@@ -2511,7 +2521,7 @@ fn await_model_call(
 }
 
 /// A daemon that `first` starts and `second` joins, each envelope with the same credentials.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn started_and_joined(root: &Path, first: &Value, second: &Value) -> (PathBuf, DaemonJanitor) {
     let data = root.join("data");
     let payload = root.join("payload");
@@ -2535,7 +2545,7 @@ fn started_and_joined(root: &Path, first: &Value, second: &Value) -> (PathBuf, D
 
 /// A Bedrock call of Pi comes in at the address that the daemon was started with: where Pi started it, and where Pi
 /// joined a daemon that OpenCode had started and brought itself along. The address of the session that joins gets none.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
             EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
@@ -2589,7 +2599,7 @@ fn a_bedrock_call_of_pi_comes_in_at_the_address_of_the_daemons_start() {
 /// Each harness's provider CONNECT reaches the proxy of the daemon's starter in both start orders.
 /// After the run settles, neither retry nor a queued observation can hide a request to the join proxy.
 /// Up to its cancel behind the first provider CONNECT, OpenCode sends the starter's proxy no other request.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
             EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
@@ -2655,7 +2665,7 @@ fn a_model_call_goes_through_the_proxy_of_the_daemons_start() {
 
 /// Behind a company's proxy that opens the encrypted connection, a model call of either harness comes through where the
 /// daemon was started with that authority's certificate, and ends at the handshake where it was started without.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_PI_CLOSURE_INSTALL_ROOT, EIDNARA_PI_CLOSURE_RUNTIME_ROOT and \
             EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
@@ -2718,7 +2728,7 @@ fn a_model_call_trusts_the_certificates_of_the_daemons_start() {
 /// or names the digest alone, and a fresh start selects the copy that the store has, also behind a start by Pi. A
 /// daemon that runs without the harness stays without it at a restart that names the digest alone. A join that does so
 /// brings it the copy, and stands without the harness where a byte of the copy has changed or the copy is gone.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
 fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
@@ -2819,7 +2829,7 @@ fn a_fresh_start_behind_an_upgrade_of_opencode_selects_the_copy_it_has() {
 /// The power goes behind the selection of a fresh start and ahead of the disk: the selection is there, and the copy that
 /// it names has lost bytes. The next start finds that by the hash and makes the copy anew. It answers as any start does,
 /// with no word of it for the user.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 #[ignore = "requires EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT; release qualification"]
 fn a_start_makes_a_copy_anew_that_a_power_failure_tore() {
@@ -2889,7 +2899,7 @@ fn a_start_makes_a_copy_anew_that_a_power_failure_tore() {
 }
 
 /// The words between the reason and `path` in the one line that a refused command writes beside its JSON line.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn cause_of(refused: &CliOutput, path: &Path) -> String {
     let answer = refused.json();
     let reason = answer["reason"].as_str().expect("a reason");
@@ -2906,7 +2916,7 @@ fn cause_of(refused: &CliOutput, path: &Path) -> String {
 /// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
 /// refused before the incumbent stops, and a start finds it refused with no daemon. The answer is the one for a missing
 /// payload, with the cause on standard error, and changes to the one for an invalid payload once a staged file changes.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_retained_generation_of_another_inputs_lock_is_refused() {
     use host_runtime::generation::{CurrentProfile, GenerationStore, SourceSpec, StageMeta};
@@ -2961,7 +2971,7 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     let own_contract = daemon::release_contract::release_contract_sha256();
     stage(
         Path::new(BIN),
-        "linux-x64-gnu",
+        PLATFORM.target,
         own_contract,
         &"b".repeat(64),
     );
@@ -3105,8 +3115,8 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     let small = payload.join("bin/tool");
     let mut causes = BTreeSet::from([another_build]);
     for (target, release_contract) in [
-        ("linux-arm64-gnu", own_contract),
-        ("linux-x64-gnu", &*"d".repeat(64)),
+        ("linux-riscv64-gnu", own_contract),
+        (PLATFORM.target, &*"d".repeat(64)),
     ] {
         stage(&small, target, release_contract, own_lock);
         let start = run(&data, &["start"]);
@@ -3129,7 +3139,7 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
 
 /// Serve refuses a Ready snapshot whose digest this build does not qualify before it publishes, for either harness,
 /// and its log names the harness and the reason ahead of the stable startup error.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
@@ -3176,7 +3186,7 @@ fn serve_logs_why_it_refuses_an_unqualified_ready_snapshot() {
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn credentialed_start_and_restart_refuse_changed_or_merged_credentials() {
     require_debug_build();
@@ -3351,7 +3361,7 @@ fn credentialed_start_and_restart_refuse_changed_or_merged_credentials() {
     janitor.active = false;
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn stale_selector_is_cleared_by_stop_and_survives_cleanup_faults() {
     require_debug_build();
@@ -3531,7 +3541,7 @@ fn stale_selector_is_cleared_by_stop_and_survives_cleanup_faults() {
     std::fs::remove_file(&selection).expect("committed-stop cleanup fixture removal");
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn malformed_selector_is_cleared_by_stop_and_replaced_by_a_fresh_start() {
     require_debug_build();
@@ -3596,7 +3606,7 @@ fn malformed_selector_is_cleared_by_stop_and_replaced_by_a_fresh_start() {
     );
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn spawn_failures_name_their_cause_on_stderr() {
     require_debug_build();
@@ -3637,7 +3647,7 @@ fn spawn_failures_name_their_cause_on_stderr() {
 
 /// A file without the right to execute stands for a file system that lets no program run: the system refuses both with
 /// the same errno. Rejects `internal_error` for that, and the file system's reason for a file that is no program.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_failure_is_not() {
     require_debug_build();
@@ -3692,7 +3702,7 @@ fn a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_fai
 
 /// A daemon that runs under the default data root of a new home directory below `root`: the installed product's
 /// stand-in, which a launch whose `XDG_DATA_HOME` is no absolute path must leave alone. The janitor holds that root.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn daemon_under_home(root: &Path) -> (PathBuf, DaemonJanitor) {
     require_debug_build();
     let home = root.join("home");
@@ -3708,7 +3718,7 @@ fn daemon_under_home(root: &Path) -> (PathBuf, DaemonJanitor) {
     (home, janitor)
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory() {
     use support::gateway_process::{GatewayProcess, bind, gateway_command};
@@ -3749,7 +3759,7 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
 /// the fifth. The host writes the cause of a refusal there from a thread of its own and waits at most 100 ms for it, so a
 /// loaded machine can leave one run without the line; a build that never writes it gives none here either, and the
 /// caller's comparison fails. `launch` holds what each run prints on standard output.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn until_told<O>(launch: impl Fn() -> O, told: impl Fn(&O) -> bool) -> O {
     let mut out = launch();
     for _ in 1..5 {
@@ -3765,7 +3775,7 @@ fn until_told<O>(launch: impl Fn() -> O, told: impl Fn(&O) -> bool) -> O {
 /// with `reason` and `remediation`, and two further ones with the same words behind their prefix. The files that the last
 /// one names do not exist, so a build that reads them ahead of the root fails here. A lifecycle command that printed no
 /// cause runs again, by [`until_told`]; the two further ones write their line themselves.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn assert_root_refused(
     launch: impl Fn(&[&str]) -> std::process::Output,
     reason: &str,
@@ -3808,7 +3818,7 @@ fn assert_root_refused(
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
     use std::os::unix::ffi::OsStrExt as _;
@@ -3917,7 +3927,7 @@ fn assert_still_empty(homes: &[PathBuf]) {
 /// daemon, a build whose command says the refusal and goes to the daemon under the root without the `..` all the same
 /// fails at the count of the daemon's connections, and one that keeps a refused value in a file under that root fails at
 /// the look through its files.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is()
 {
@@ -4040,7 +4050,7 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
 /// text `..` fails here at a name that begins or ends with it, and a refusal ahead of the one for a value that is not
 /// absolute fails at `../share`. The line quotes a value as the line of a value that is not absolute quotes it: a build
 /// that prints a byte that is no UTF-8 as a replacement character fails at the last row.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn the_refusal_of_a_parent_component_takes_that_component_alone() {
     use std::ffi::OsString;
@@ -4160,7 +4170,7 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
 
 /// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
 /// leads to.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory_behind_it() {
     require_debug_build();
@@ -4210,7 +4220,7 @@ fn a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory
 /// The launcher hands the daemon a configuration home whose name is no UTF-8 as its bytes. A gateway bound there finds
 /// nothing while the user's file turns memory off, and the memory once the file says `true`, which is the control. A
 /// launcher that takes the name through `std::env::var` leaves the variable out, and the daemon finds no user file.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8() {
     use std::os::unix::ffi::OsStrExt;
@@ -4503,7 +4513,7 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         }
     }
     // On another target a `start` is refused for the platform, ahead of its payload and with no line.
-    if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {
+    if cfg!(supported_platform) {
         let fresh = root.path().join("fresh");
         let named = [
             "start",
@@ -4568,7 +4578,7 @@ fn run_with_held_input(command: &str, data: &Path) -> (CliOutput, Duration) {
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn data_root_of(root: &Path, bytes: usize) -> PathBuf {
     let base = root.join("d");
     let base = base.to_str().expect("a UTF-8 temporary path");
@@ -4580,7 +4590,7 @@ fn data_root_of(root: &Path, bytes: usize) -> PathBuf {
 }
 
 /// `serve` under `root` with the startup envelope of a launcher that selected the generation `digest`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn serve(root: &Path, digest: &str) -> CliOutput {
     let envelope =
         serde_json::json!({"schema": 3, "data_dir": root, "payload_manifest_digest": digest});
@@ -4590,7 +4600,7 @@ fn serve(root: &Path, digest: &str) -> CliOutput {
 /// `serve` writes its own lines itself, on the thread that ends the process: while nobody reads a full standard error
 /// it waits there, and both lines arrive once the pipe is read. A line that is handed to the log's writer thread is
 /// lost here, since the process ends while that thread waits for room.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error() {
     use std::io::Read as _;
@@ -4636,7 +4646,7 @@ fn serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error
 /// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
 /// socket address holds a path of at most 107 bytes: 84 bytes are the most a data root may take. Under one of 85 every
 /// command that resolves the root says so at once and leaves nothing behind. The daemon of the next test runs at 84.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written() {
     require_debug_build();
@@ -4731,7 +4741,7 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
 }
 
 /// The answer a data root gets that the rule of owner, mode and link refuses at `directory`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
     assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
     let answer = refused.json();
@@ -4751,10 +4761,10 @@ fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
 
 /// A directory that everybody may write, until the value is dropped: ahead of a janitor declared before it, whose `stop`
 /// would be refused under that directory.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 struct OthersWrite<'a>(&'a Path);
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 impl<'a> OthersWrite<'a> {
     fn start(directory: &'a Path) -> Self {
         let mode = std::fs::Permissions::from_mode(0o777);
@@ -4763,7 +4773,7 @@ impl<'a> OthersWrite<'a> {
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 impl Drop for OthersWrite<'_> {
     fn drop(&mut self) {
         let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
@@ -4774,7 +4784,7 @@ impl Drop for OthersWrite<'_> {
 /// runtime's own error in the log. While everybody may write the root's parent, every command answers the refused
 /// root, not the daemon; with the mode put back, the daemon is reached again, also by a gateway that started meanwhile.
 /// Behind its stop a `serve` that finds the socket's name taken ends the runtime by another error, and leaves that one too.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
@@ -4875,7 +4885,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
 /// A data root that everybody may write is refused with words of its own, and nothing is written there. A root spelled
 /// with `..`, insecure evidence beneath the root and a root that is not UTF-8 have theirs; standard error names what each
 /// was refused for.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     use std::os::unix::ffi::OsStrExt as _;
@@ -5033,7 +5043,7 @@ fn a_closed_coordination_directory_below_the_root_is_restored() {
 /// the command names it. With that one closed the same daemon reads healthy: no command touched it. The two files have
 /// two causes, so a line with one word for every wedge fails here, and no line holds one of
 /// [`values_of_the_daemons_files`], so a cause that quotes the daemon's id or its key does.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
     require_debug_build();
@@ -5115,7 +5125,7 @@ fn a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file() {
 /// Where no daemon runs, the look answers what a start answers on the same tree, and changes no mode. A coordination
 /// directory that others can read is tightened by the start; one that they can write, and `eidnara/lifecycle` that they
 /// can read, are refused by both.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
     require_debug_build();
@@ -5182,7 +5192,7 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// the envelope answers the end of its wait of five seconds in place of the root's reason. A directory above the root
 /// that does not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an
 /// envelope.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
     require_debug_build();
@@ -5232,7 +5242,7 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
 /// absent and of the other two that the publication is foreign. Nothing is written under any of them. It names a
 /// directory above the root that does not open as well, where one that takes the rule's refusals alone says in two
 /// lines that the marker is absent.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
     let root = tempfile::tempdir().expect("root");
@@ -5309,7 +5319,7 @@ fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
     assert_eq!(entries(&below), 0);
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {
     use daemon::projection_lifecycle::{
@@ -5533,7 +5543,7 @@ fn a_start_whose_envelope_is_too_long_or_of_an_unknown_schema_is_an_internal_err
     }
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sigint_runs_ordered_daemon_teardown() {
     let root = tempfile::tempdir().expect("root");
@@ -5591,7 +5601,7 @@ async fn sigint_runs_ordered_daemon_teardown() {
     assert!(probe.lifetime_lock_free);
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn retained_generation_restarts_after_source_payload_deletion() {
     let root = tempfile::tempdir().expect("root");
@@ -5648,14 +5658,14 @@ fn file_sha256(path: &Path) -> String {
 }
 
 /// [`write_payload_bound_to`] this build's `eidnara-host`.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn write_bound_payload(dir: &Path) -> String {
     write_payload_bound_to(dir, Path::new(BIN))
 }
 
 /// Writes a development payload bound by `payload-manifest.json`: `program` as the launcher and one notices file.
 /// Returns the digest of the manifest's bytes.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn write_payload_bound_to(dir: &Path, program: &Path) -> String {
     let launcher = dir.join("payload/bin/eidnara-host");
     let notices = dir.join("payload/notices.txt");
@@ -5682,7 +5692,7 @@ fn write_payload_bound_to(dir: &Path, program: &Path) -> String {
         "release_contract_sha256": daemon::release_contract::release_contract_sha256(),
         "production_inputs_lock_sha256": daemon::production_inputs::production_inputs_lock_sha256(),
         "mode": "development",
-        "package": {"name": "@eidnara/host-linux-x64-gnu", "version": version, "target": "linux-x64-gnu"},
+        "package": {"name": PLATFORM.package, "version": version, "target": PLATFORM.target},
         "platform_floor": {},
         "local_embeddings": "absent",
         "launcher": "payload/bin/eidnara-host",
@@ -5699,7 +5709,7 @@ fn write_payload_bound_to(dir: &Path, program: &Path) -> String {
 /// A start that names the running generation's source payload manifest reads only that generation's manifest: it
 /// answers `already_running` with current proof for the same daemon before and after a staged file changes. Once
 /// the daemon stops, a retained launch of that generation refuses the changed file and publishes no daemon.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_changed_file() {
     require_debug_build();
@@ -5873,7 +5883,7 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
 /// Each way in which a payload is refused has a cause of its own beside the one JSON line, with the path of what was
 /// refused, and no cause repeats a byte of the manifest. The digest is of the manifest without its last newline, so
 /// the sum of the whole file is refused as any other wrong digest, and the right one passes that check.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest() {
     require_debug_build();
@@ -5999,7 +6009,7 @@ fn a_serve_with_nothing_on_its_standard_input_names_the_command_to_run() {
 
 /// A data home in which a start staged the payload of [`write_bound_payload`] and a stop ended its daemon: the
 /// payload's directory, the arguments of that start, and the staged notices file.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn stage_a_bound_payload(
     root: &Path,
     janitor: &mut DaemonJanitor,
@@ -6031,7 +6041,7 @@ fn stage_a_bound_payload(
     (payload, start, notices)
 }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn start_and_stop(janitor: &mut DaemonJanitor, start: &[String]) {
     let args: Vec<&str> = start.iter().map(String::as_str).collect();
     let out = run(&janitor.root, &args);
@@ -6045,7 +6055,7 @@ fn start_and_stop(janitor: &mut DaemonJanitor, start: &[String]) {
 
 /// A start of the payload that is staged already reads none of the payload's files, so it copies nothing and asks for
 /// no free room: staging takes the size of each file ahead of either.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_of_the_staged_payload_copies_nothing() {
     use std::os::unix::fs::MetadataExt as _;
@@ -6066,7 +6076,7 @@ fn a_start_of_the_staged_payload_copies_nothing() {
 
 /// A staged file that was damaged is put right by a start of its payload, and by no command while a daemon runs from
 /// that generation or the projection's record, which can name it, cannot be read.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_stages_a_damaged_payload_anew() {
     require_debug_build();
@@ -6124,7 +6134,7 @@ fn a_start_stages_a_damaged_payload_anew() {
 
 /// A start takes the generation that its payload gives, and not a whole one that records the same source payload and
 /// holds other bytes.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_uses_no_other_generation_of_the_same_source_label() {
     use host_runtime::generation::{CurrentProfile, GenerationStore, SourceSpec, StageMeta};
@@ -6176,7 +6186,7 @@ fn a_start_uses_no_other_generation_of_the_same_source_label() {
 
 /// Two simultaneous `start` commands against one data root race for `transaction.lock`.
 /// Exactly one starts the daemon; the other observes the winner (or its in-flight transaction) and never spawns a second incarnation.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn concurrent_starts_admit_exactly_one_daemon() {
     require_debug_build();
@@ -6259,7 +6269,7 @@ fn concurrent_starts_admit_exactly_one_daemon() {
 /// seed and Find reach open stores; the context store can report ready while the Kernel store still opens. `root`
 /// holds `project`, the directory the readiness route binds; the route's harness label leaves the selection as the
 /// start wrote it, since the daemon writes that file at start and at stop alone.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 async fn wait_for_storage(data: &Path, root: &Path) {
     let publication = host_runtime::runtime_dir_path(Some(data))
         .expect("runtime dir")
@@ -6311,7 +6321,7 @@ async fn wait_for_storage(data: &Path, root: &Path) {
 }
 
 /// A file's bytes and the identity of the inode that holds them, so a rewrite with equal bytes still differs.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
     use std::os::unix::fs::MetadataExt as _;
     let metadata = std::fs::symlink_metadata(path).expect("the file's metadata");
@@ -6326,7 +6336,7 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
 
 /// The regular files under `root` whose bytes hold `text`. An entry that is gone by the time it is read holds nothing:
 /// a running daemon may remove one of its own.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn files_holding(root: &Path, text: &[u8]) -> Vec<PathBuf> {
     let mut holding = Vec::new();
     let mut pending = vec![root.to_path_buf()];
@@ -6381,7 +6391,7 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String
 /// The connections the daemon has activated since it started, as `host.status` counts them. Every connection the
 /// daemon admits and sets up adds one, as a gateway's Bind and the probe of a `start` command do; a client it
 /// authenticates and gives no connection adds none, and `status` of a running daemon opens one for its query.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 async fn activated_connections(observer: &host_runtime::Client) -> u64 {
     let status = observer.host_status().await.expect("host.status");
     status.shared_memory["activation"]["completed"]
@@ -6398,7 +6408,7 @@ async fn activated_connections(observer: &host_runtime::Client) -> u64 {
 /// the daemon is stopped, a gateway under the same data root, where the staged payload a start
 /// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable`, starts nothing and
 /// leaves every entry under the data root as it was (I3).
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_stops() {
     use support::gateway_process::{
@@ -6543,7 +6553,7 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
 
 /// The entries of the context store's directory under `data` that are no member of the store's database family, no
 /// lease sidecar and not the kernel store's directory, with the bytes each holds.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn beside_the_context_store(data: &Path) -> Vec<(String, u64)> {
     let directory = data.join("eidnara").join("context");
     let mut found = Vec::new();
@@ -6570,7 +6580,7 @@ fn beside_the_context_store(data: &Path) -> Vec<(String, u64)> {
 }
 
 /// The process id the lifecycle record under `data` names, where the record stands and reads.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn recorded_daemon(data: &Path) -> Option<i32> {
     let record = data
         .join("eidnara/run")
@@ -6583,7 +6593,7 @@ fn recorded_daemon(data: &Path) -> Option<i32> {
 
 /// Ends the process `pid` by SIGKILL and waits until it is gone, or a zombie with no thread but its first. The first
 /// thread reads as a zombie while others still exit, and those hold the lifecycle locks that `status` reads.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn kill_and_wait(pid: i32) {
     // SAFETY: `kill` has no memory effects; `pid` names the daemon the test started under its own data root.
     unsafe { libc::kill(pid, libc::SIGKILL) };
@@ -6603,7 +6613,7 @@ fn kill_and_wait(pid: i32) {
 /// that it serves. A host at its load can hold the daemon for the five seconds that a Find waits at the most. The
 /// answer names the gap `deadline` then, or is `unavailable` with no page read, and the Find is asked again under an id
 /// of its own. Each other answer is returned with the id of its try, for the caller to judge.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn first_find(
     session: &mut support::gateway_process::GatewayProcess,
     request_id: &str,
@@ -6637,7 +6647,7 @@ fn first_find(
 /// and reads the memory, and `stop` is `stopped`. The store's directory holds no more than it did ahead of the kills:
 /// the start behind them removes the copy that the second daemon made. Where no start did, each such end added one
 /// whole copy of the store.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_store_behind_a_later_start()
  {
@@ -6781,7 +6791,7 @@ async fn a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_stor
 
 /// Ends the daemon under `data` by `end`, which is given its process id, and waits until that process is gone or is a
 /// zombie, the state behind the last `) ` of its stat line, so that no write of it follows the return.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
     let publication = host_runtime::runtime_dir_path(Some(data))
         .expect("runtime dir")
@@ -6806,7 +6816,7 @@ fn end_and_wait(data: &Path, end: impl FnOnce(&str)) {
 /// serves the store as it stands, which is the way back
 /// that the line names. The fault was found by the outside seat `outside-attack-hardening` (h81) of the portable memory
 /// interface campaign.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before() {
     use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read, text};
@@ -6928,7 +6938,7 @@ async fn a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behin
 /// refuses further on, so a `serve` that passed over the directory would end with that refusal's words. The data root's
 /// name holds a line feed and an escape character, which stand escaped in the line that names the directory, so the
 /// line stays one.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
     use host_runtime::generation::{CurrentProfile, GenerationStore};
@@ -6985,7 +6995,7 @@ fn serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
 /// A daemon started from a shell with a low soft limit on open files raises it to what sixteen connections need. Where
 /// the hard limit is lower than that it takes all of it, says the present and the needed number once in its log, and
 /// says them in `host.status`, where doctor reads them.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
     require_debug_build();
@@ -7056,7 +7066,7 @@ async fn a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not() {
 
 /// The memory store's baseline before #1242, byte for byte: the one `crates/memory-store/baseline.sql` of the
 /// default branch held up to `aa24ff383` (24 November 2026), and so the baseline of a store that build wrote.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 const BASELINE_OF_AN_EARLIER_BUILD: &str =
     include_str!("../../memory-store/tests/fixtures/prior_baseline.sql");
 
@@ -7067,7 +7077,7 @@ const BASELINE_OF_AN_EARLIER_BUILD: &str =
 ///
 /// Fails a `status` that asks the running daemon for the artifact store's latch alone, and one whose query got no
 /// reply, which warns of that instead.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote() {
     use support::gateway_process::{GatewayProcess, bind, find, handle_of};
@@ -7150,7 +7160,7 @@ fn status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_buil
 /// A data root whose `eidnara/context/store.db` the engine reads as malformed: the open refuses the store at its first
 /// attempt, as the log's first line of it says, and the `status` behind it fails on `readiness.storage` with
 /// `storage_unavailable`. A daemon that tries such a store again writes the attempt's line, which has other first words.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
     require_debug_build();
@@ -7247,7 +7257,7 @@ fn a_usage_error_exits_2_where_standard_error_has_lost_its_reader() {
 /// exits 1 where standard error refuses the line that names the cause, as it does where standard error takes it
 /// (`spawn_failures_name_their_cause_on_stderr`). A command that writes the cause with `eprintln!`, ahead of the
 /// result, ends with exit 101 and no result on a full disk under the file that holds standard error.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the_cause() {
     require_debug_build();
@@ -7285,7 +7295,7 @@ fn a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the
 /// successor does not spawn answers its result, with the stop it committed, where standard error refuses the line
 /// that names the cause. One that ends with exit 101 and no result leaves its caller untold that the daemon it
 /// asked to restart is stopped.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_standard_error_refuses_the_cause()
  {
@@ -7351,7 +7361,7 @@ fn a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_sta
 /// daemon and 0 for `stop`. An answer printed with `println!` ends each with 101 and a panic text on standard error.
 /// On a full device each exits 1 and says so on standard error: a `stop` that exits 0 there passes an empty file off as
 /// its answer, and one that says nothing leaves its caller to guess.
-#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[cfg(supported_platform)]
 #[test]
 fn a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read() {
     let scratch = tempfile::tempdir().expect("a scratch directory");

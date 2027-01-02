@@ -42485,7 +42485,7 @@ mod tests {
     }
 
     /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool calls and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread; a lookup that the test makes itself, and the bind's reads of both, on the same thread, show that the record sees one. A memory tool call is sent ahead of any pass of the process, behind a pass, and by a new route of the session once the close of its first has left its proof to the store: the store resolves the root on the blocking pool, where the record shows its read. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
-    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    #[cfg(supported_platform)]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread"]
     #[tokio::test(flavor = "current_thread")]
     async fn behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread() {
@@ -65770,11 +65770,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea"
+            "1351e6483750730579c583688f1ec484333ef7fc0c6b27af869f562b98789504"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d"
+            "671e7b63f730586653ccb171b6d16f0c4f916a7bea1adf066a524d2281a10945"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
@@ -65849,15 +65849,14 @@ mod release_contract_tests {
     fn exact_platform_floors_are_fixed_in_the_authored_contract() {
         let contract = contract();
         let supported = contract["platforms"]["supported"].as_array().unwrap();
-        let linux = supported
-            .iter()
-            .find(|platform| platform["target"] == json!("linux-x64-gnu"))
-            .expect("linux platform row");
-        assert_eq!(linux["kernel_min"], json!("4.18"));
-        assert_eq!(linux["glibc_min"], json!("2.28"));
-        assert_eq!(linux["capabilities"]["procfs_self_fd_exec"], json!(true));
-        assert_eq!(linux["local_embeddings"], json!("certified_cpu"));
-        assert_eq!(supported.len(), 1);
+        let targets: Vec<&Value> = supported.iter().map(|row| &row["target"]).collect();
+        assert_eq!(targets, ["linux-x64-gnu", "linux-arm64-gnu"]);
+        for linux in supported {
+            assert_eq!(linux["kernel_min"], json!("4.18"));
+            assert_eq!(linux["glibc_min"], json!("2.28"));
+            assert_eq!(linux["capabilities"]["procfs_self_fd_exec"], json!(true));
+            assert_eq!(linux["local_embeddings"], json!("certified_cpu"));
+        }
         assert_eq!(
             contract["platforms"]["unsupported_reason"],
             json!("unsupported_platform")

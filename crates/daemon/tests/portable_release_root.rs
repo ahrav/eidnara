@@ -4,7 +4,7 @@
 //! pinned one. This build's first daemon over the root is killed once its store is open. This build writes no memory, so
 //! the way back shows release 1 its own memories alone.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

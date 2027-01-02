@@ -13,14 +13,16 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import lock from "../../../../release/production-inputs.lock.json";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { realDirectory, requireOwnedPath, requireTrustedAncestors } from "../atomic-publish";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
 /** The release lock names each closure's manifest, so a moved pin needs no edit here. */
-const OPENCODE_MANIFEST = join(REPO_ROOT, lock.harnesses.opencode.closure.manifest_path);
-const PI_MANIFEST = join(REPO_ROOT, lock.harnesses.pi.closure.manifest_path);
+const [OPENCODE] = lockedHarnessClosures("opencode");
+const [PI] = lockedHarnessClosures("pi");
+const OPENCODE_MANIFEST = join(REPO_ROOT, OPENCODE?.manifest_path ?? "");
+const PI_MANIFEST = join(REPO_ROOT, PI?.manifest_path ?? "");
 const REDIRECT_EXTENSION = "extensions/bedrock-redirect.mjs";
 
 interface ClosureNode {
@@ -96,6 +98,7 @@ export function detectHarnessRuntimeSources():
 export function pinnedOpencodeOnPath():
     | { ok: true; root: string; binary: string }
     | { ok: false; reason: string } {
+    if (!OPENCODE) return { ok: false, reason: "no OpenCode is pinned for this machine" };
     const opencode = readManifest(OPENCODE_MANIFEST);
     const opencodePath = onPath("opencode");
     if (!opencodePath) return { ok: false, reason: "opencode is not on PATH" };
@@ -119,6 +122,7 @@ export function requireStartedOpencode(
 
 /** The `node` on PATH is the runtime the Pi closure pins; `root` holds its binary. */
 export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; reason: string } {
+    if (!PI) return { ok: false, reason: "no Pi is pinned for this machine" };
     const pi = readManifest(PI_MANIFEST);
     const nodePath = onPath("node");
     if (!nodePath) return { ok: false, reason: "node is not on PATH" };
@@ -181,7 +185,7 @@ function ownerPrivateDirectory(path: string): boolean {
 
 /** Where `ensurePiInstall` leaves the pinned Pi, installed or not. */
 export function piInstallRoot(cacheRoot = defaultPiInstallCache()): string {
-    return join(realDirectory(cacheRoot), `pi-${lock.harnesses.pi.closure.sha256}`, "lib");
+    return join(realDirectory(cacheRoot), `pi-${PI?.manifest_sha256}`, "lib");
 }
 
 /**

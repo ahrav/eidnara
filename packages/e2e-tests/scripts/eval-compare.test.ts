@@ -3,6 +3,7 @@
  * of the test's own. The driver is the real one but where a test says otherwise. No daemon runs, no process of the
  * isolation target or of the scorer starts, and no call leaves the loopback.
  */
+
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -38,6 +39,7 @@ import type { Start } from "../src/ab-eval/isolation-run";
 import { readJsonl } from "../src/ab-eval/results";
 import { launcher } from "../src/ab-eval/sandbox";
 import { COMPARE_FLAGS } from "../src/ab-eval/usage";
+import { SUPPORTED_TARGETS } from "../src/payload-package";
 import { type Given, main } from "./eval-compare";
 
 setDefaultTimeout(120_000);
@@ -296,7 +298,7 @@ describe("eval:compare", () => {
             ["--kind", "held_out"],
         );
         const detail = "unsupported operating system";
-        await refusal(`this host is not Linux x64 gnu (${detail})`, [], {
+        await refusal(`this host is not ${SUPPORTED_TARGETS} (${detail})`, [], {
             platform: () => ({ ok: false, reason: "unsupported_platform", detail }),
         });
         // A file that the checkout ignores leaves `git status` empty.
@@ -1067,7 +1069,7 @@ describe("eval:compare", () => {
         return [run.status, run.stderr];
     };
 
-    // The script itself asks this host what it is, and starts nothing on another than Linux x64 gnu.
+    // The script itself asks this host what it is, and starts nothing on one that is not supported.
     const here = it.skipIf(!checkPlatform().ok);
 
     here(
