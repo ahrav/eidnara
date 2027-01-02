@@ -2028,7 +2028,7 @@ fn history_segment_content_redacts_and_new_message_identities_reject() {
             said: None,
         })
         // A key that makes its `key = value` pair a secret assignment is dropped, and so is a
-        // key the scanner rewrites. The words of the user's are scanned by themselves and behind the key.
+        // key the scanner rewrites. The words of the user are scanned behind the key.
         .chain([
             Claim {
                 key: "db.port".to_string(),

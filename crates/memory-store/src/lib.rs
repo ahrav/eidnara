@@ -6170,12 +6170,11 @@ fn prepare_history_segment(
     Ok(prepared)
 }
 
-/// Scans each claim's key, value, anchor, and the user's words as a field of its
-/// own, never the JSON blob, redacting rather than rejecting so a claim never
+/// Scans each claim's key, value, and anchor as a field of its own, and the user's
+/// words behind the key, never the JSON blob, redacting rather than rejecting so a claim never
 /// fails its segment's write; drops an anchor the redacted trimmed `p1` no longer
-/// contains, so a stored anchor always lies inside the stored `p1`; drops a
-/// claim whose key the scanner rewrites or whose `key = value` pair it flags;
-/// and scans the user's words behind the key too.
+/// contains, so a stored anchor always lies inside the stored `p1`; and drops
+/// a claim whose key the scanner rewrites or whose `key = value` pair it flags.
 fn prepare_claims(
     claims: &[Claim],
     p1: &str,
@@ -6206,8 +6205,7 @@ fn prepare_claims(
         let said = match claim.said.as_deref() {
             Some(said) => {
                 let named = format!("{key} = ");
-                let pair = format!("{named}{}", scan("claim_said", said)?);
-                let pair = scan("claim_pair", &pair)?;
+                let pair = scan("claim_said", &format!("{named}{said}"))?;
                 pair.strip_prefix(&named).map(str::to_owned)
             }
             None => None,
