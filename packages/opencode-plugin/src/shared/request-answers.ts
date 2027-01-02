@@ -43,7 +43,7 @@ const named = (tool: unknown): string => (isSendable(tool) ? tool : UNNAMED);
  * repeats (`repeats_its_call` in the daemon), so that says nothing of the step behind it, and its place is not told.
  */
 const placeIn = (message: unknown, place: number, tool = ""): string | undefined => {
-    const isTold = isText(message) && !/^(question|todowrite)$/i.test(tool);
+    const isTold = isText(message) && tool !== "question" && !/^todowrite$/i.test(tool);
     return isTold ? `${message}#${place}` : undefined;
 };
 
@@ -225,7 +225,8 @@ export function waitingIn(rows: readonly unknown[], callId?: string): Answers | 
     const known = new Map<Result, number>();
     let waiting = new Set<Result>();
     let ahead: Set<Result> | undefined;
-    for (const row of rows.filter(isRecord)) {
+    for (const row of rows) {
+        if (!isRecord(row)) return undefined;
         for (const { isStep, calls, results } of stretchesOf(row, inputs)) {
             // A later turn can use an id again, and the last one is the call under way.
             if (callId !== undefined && calls.includes(callId)) ahead = new Set(waiting);
@@ -300,11 +301,13 @@ export function callsAhead(rows: readonly unknown[], callId: string) {
 
 /** What all of these say together. */
 function union(...all: Answers[]): Answers {
-    const results = [...new Set(all.flatMap((one) => one.results))];
+    // A write of more results than the bound is judged by their tools.
+    const results = all.flatMap((one) => one.results).slice(0, MAX_ANSWERED);
     const tools = [...new Set(all.flatMap((one) => one.tools))];
     const sessions = [...new Set(all.flatMap((one) => one.sessions))];
-    const most = Math.max(results.length, tools.length, sessions.length);
-    return most > MAX_ANSWERED ? UNTOLD : { results, tools, sessions };
+    return Math.max(tools.length, sessions.length) > MAX_ANSWERED
+        ? UNTOLD
+        : { results, tools, sessions };
 }
 
 /**
@@ -337,8 +340,14 @@ export async function answersAt(
 ): Promise<Answers> {
     // Ahead of the wait, in which the user can stop the turn and send the next request.
     const sent = noted.get(sessionId)?.answers;
-    const reading = Promise.try(read).catch(() => Promise.try(read));
-    const messages = await reading.catch(() => undefined);
-    const own = Array.isArray(messages) && callId ? waitingIn(messages, callId) : undefined;
-    return own && sent ? union(own, sent) : (own ?? sent ?? UNTOLD);
+    const reading = async (): Promise<unknown[]> => {
+        const rows = await read();
+        return Array.isArray(rows) ? rows : Promise.reject(new Error("no messages"));
+    };
+    const messages = await reading()
+        .catch(reading)
+        .catch(() => undefined);
+    const own = messages && callId ? waitingIn(messages, callId) : undefined;
+    // Another plugin can have taken a part out of the request, and then a place there is none in what the daemon has stored.
+    return own && sent ? union(own, { ...sent, results: [] }) : (own ?? sent ?? UNTOLD);
 }
