@@ -20,8 +20,10 @@ slot with `render_memory_updates` over those rows.
 `crates/daemon/src/m1_compose.rs::render_memory_updates` computes
 `live_claims` over the loaded rows and emits one `MarkerForm::Entry` per claim
 on them, in row and claim order, each carrying its key's live value and
-ordinal, or those of the claim itself where it lifts the key, inside `<memory-updates>` after `PRECEDENCE_SENTENCE`. It returns an
-empty string when the rows carry no claims.
+ordinal, inside `<memory-updates>` after `PRECEDENCE_SENTENCE`. Under the key of a rule
+that the baseline in force or one of the rows states, a claim carries the user's own
+words and its own ordinal, and one without words of hers gives no entry. It returns an
+empty string when no claim gives one.
 
 `crates/daemon/src/m1_compose.rs::m1_revision_signal_timed` hashes
 `max_history_segment_seq` into the in-session revision, so any new segment

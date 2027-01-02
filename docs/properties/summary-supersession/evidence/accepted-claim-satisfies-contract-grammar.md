@@ -24,27 +24,24 @@ an alias the frozen table does not resolve; a cited range that is not a span
 of the presented bytes containing the value; and an alias ordinal outside
 every accepted segment. It keeps the anchor only when it is non-empty,
 within `CLAIM_ANCHOR_MAX_BYTES`, and contained in the segment's trimmed
-`p1`. An anchor that reads as a `Lifted` status line
-(`crates/daemon/src/history_open_items.rs::is_lifted_line`) is kept only
-when the value is non-empty, the value lies inside the cited span within one
-of the alias's `user_text` ranges, and the anchor is a whole `Lifted` line of
-that `p1` (`lifted_line_of`); otherwise the claim is dropped, as is a claim
-whose anchor reads as such a line and fails the bound or the containment, or is
-the line of another key than the claim's, also where the claim's value is right. A
-claim on the whole line of another key whose value a line of that `p1` that is no
-`Lifted` line holds too, not within a longer word, is kept and stores no anchor. A
-claim under the key of a `Lifted` line of that `p1` is dropped too unless its
-kept anchor reads as the `Lifted` line of its key, whatever anchor it offers
-or none, so the claim of a refused lift stores no value for its key. A claim
-that keeps its own key's line stores what the user said around the value
-(`crates/daemon/src/history_summarizer_citations.rs#said`), and one whose value shares
-no word with the key (`crates/daemon/src/history_summarizer_citations.rs#speaks_of`) is
-returned apart, for its line alone, and not stored. Claims that lift one key and cite
-different messages all stay, since nothing tells which message lifts it, and of
-two that cite one message the one on the earlier `Lifted` line. Any other later
-claim for a key removes the earlier one, then each
-segment is truncated to `CLAIMS_PER_SEGMENT`. The position in the vector is
-the index.
+`p1`. Where the value lies inside the cited span within one of the alias's
+`user_text` ranges (`crates/daemon/src/history_summarizer_citations.rs#typed_around`),
+the claim stores what the user said around it, masked together with the text
+beside it (`crates/daemon/src/history_summarizer_citations.rs#said`). A claim under the
+key of a `Constraint` or `Lifted` line of that `p1` is dropped where it has no
+such words, whatever anchor it offers or none, so a tool's words are no value of
+the key. An anchor that reads as a `Lifted` status line
+(`crates/daemon/src/history_open_items.rs::is_lifted_line`) is kept only as a
+whole `Lifted` line of the claim's own key in that `p1` (`lifted_line_of`). A
+claim that offers another key's line is dropped, unless it has the user's words, the
+line is a whole one of that `p1`, and a line that is no `Lifted` line holds the
+value too, not within a longer word; then it stores no anchor. Under the key of a
+`Constraint` or `Lifted` line the claims on different words of the user's all
+stay, in the order of the messages, since nothing tells which of them lift the
+rule, and of two on the same words the one on the earlier `Lifted` line. Any
+other later claim for a key removes the earlier one. Each segment then keeps
+`CLAIMS_PER_SEGMENT`: the older words under one key leave first, and then the last
+in emitted order. The position in the vector is the index.
 
 `crates/daemon/src/chunk_text.rs::user_text_ranges` computes the ranges for
 `crates/daemon/src/history_summarizer_chunk.rs::message_part`: the byte
@@ -134,7 +131,7 @@ rewritten-key case in
 exercises this.
 
 Tests for the `Lifted` anchor rule:
-`crates/daemon/src/history_open_items_tests.rs::{a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message,
+`crates/daemon/src/history_open_items_tests.rs::{a_lift_has_words_beside_the_constraint_only_where_its_claim_cites_a_user_message,
 a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing,
 a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_other_text,
 a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_counts_for_nothing,
@@ -147,7 +144,9 @@ a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
 `crates/daemon/src/history_open_items_tests.rs#no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history`,
 `crates/daemon/src/history_open_items_tests.rs#a_tools_lift_takes_nothing_from_the_users_own`,
 `crates/daemon/src/history_open_items_tests.rs#a_lift_is_stored_with_the_words_around_it`,
-`crates/daemon/src/history_summarizer_citations.rs#words_speak_of_a_rule_by_a_word_of_its_key`,
+`crates/daemon/src/history_open_items_tests.rs#the_words_around_a_lift_hold_no_part_of_a_secret`,
+`crates/daemon/src/history_open_items_tests.rs#a_summary_keeps_the_newest_words_under_a_rule`,
+`crates/daemon/src/history_open_items_tests.rs#a_tools_output_is_no_value_of_the_users_rule`,
 `crates/daemon/src/codec/mod.rs::tests::a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash`,
 `crates/daemon/src/codec/pi.rs#the_typed_line_is_read_on_the_rows_first_text_block`,
 `crates/daemon/src/chunk_text.rs::tests::{the_users_words_are_the_prose_outside_the_layouts_filled_runs,

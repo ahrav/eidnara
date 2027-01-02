@@ -23,9 +23,10 @@ slice being sorted. The map is a `BTreeMap`.
 `crates/daemon/src/decay_render.rs::corrections_for` maps each segment to the
 claims whose `(sequence, idx)` differs from their key's live position, each
 carrying the claim's own anchor and key with the live claim's value and
-ordinal. Output order is segment order, then claim order. A claim that lifts its
-key gives no correction (`crates/daemon/src/history_open_items.rs#lifts`): its line stays
-as it is, and `crates/daemon/src/history_open_items.rs#owned_rows` puts the lifts behind a
+ordinal. Output order is segment order, then claim order. Under the
+key of a rule that a row states, only claims with the user's words are read
+(`crates/daemon/src/history_open_items.rs#shown_value`), and
+`crates/daemon/src/history_open_items.rs#owned_rows` puts what she said behind a
 constraint in the place of the corrections under its key, in the row that states it.
 
 `crates/daemon/src/decay_render.rs::render_rows` zips each segment with its

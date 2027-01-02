@@ -707,8 +707,8 @@ repository.
   permission in a subagent reaches no event and stays out. An answer that the daemon refuses is offered again when the
   turn ends, as a prompt is, so what is typed in between reaches the daemon ahead of it. In a session that never comes
   to rest again after a refused offer, the answer waits until the session comes to rest in a later process, within 48
-  hours. The summarizer's lift evidence reads neither: a constraint that the user lifts only in a typed answer or in a
-  line comment stays in the folded history.
+  hours. The summarizer's lift evidence reads neither: where the user lifts a constraint only in a typed answer or in a
+  line comment, her words do not stand beside it in the folded history.
 - Evidence: the shared cases in `packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json`, which
   both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by
   a read of the binary); `answers to OpenCode's question tool` in
@@ -3443,22 +3443,23 @@ serve versions 1 and 2 already.
     person's message. The price is that a person who sets a name no longer sees the files of her own unnamed sessions.
     Evidence: `crates/daemon/src/named_files_tests.rs#two_people_and_a_session_with_no_name_each_list_their_own_file`
     and `crates/daemon/src/named_files_tests.rs#a_record_from_before_stays_with_no_person_beside_a_named_persons_own`.
-  - **A lift of a constraint that the daemon refuses stays in the summary as `Unconfirmed lift (key): …`, and where the
-    fullest tier holds that line, no claim of that segment under its key is stored but one that keeps another lift of it
-    (#2735).** Stored without its anchor, as before, a refused lift's claim became the key's newest value: a tool's
-    words read as the current value of what the person had typed, and they undid a lift that she had typed. Beside a
-    tool's `Lifted` line of the same key her own line keeps its form and its claim since #1324. Evidence:
+  - **The claim of a lift that cites no words of the user's is not stored (#2735).** Stored without its anchor, as before,
+    it became the key's newest value: a tool's words read as the current value of what the person had typed, and they
+    undid a lift that she had typed. Its line stayed in the summary as `Unconfirmed lift (key): …`, and since #1324 each
+    `Lifted` line does. Evidence:
     `crates/daemon/src/history_open_items_tests.rs#the_request_behind_a_refused_lift_tells_of_no_lift` and
     `crates/daemon/src/history_open_items_tests.rs#a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key`.
-  - **A constraint of the user's stays in the history behind a lift, and the row that holds it lists what the user said in
-    the message that the lift cites (#1324).** A lift had taken the constraint out (#1215), and any words of the user's
-    were proof enough for the line of a tool: thanks, the rule said anew, or a sentence cited behind its "do not". No
-    check here can tell a lift from its contrary, so none takes a constraint away. A lift whose cited words share no word
-    with the constraint's key reads as `Unconfirmed lift (key): …` and is not listed, with the words behind it: a lift in
-    other words, or in another script than the key's, reads so too. The price is the constraint's line and some 100 to
-    400 bytes beside it. Evidence:
-    `crates/daemon/src/history_open_items_tests.rs#no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history`
-    and `crates/daemon/src/history_open_items_tests.rs#a_tools_lift_takes_nothing_from_the_users_own`.
+  - **A constraint of the user's stays in the history, and beside it stand her own later sentences and no reading of them
+    (#1324).** A lift had taken the constraint out (#1215), and any words of the user's were proof enough for the line of
+    a tool: thanks, the rule said anew, or a sentence cited behind its "do not". A check that asked for a word of the
+    rule in hers still took "And still no bug fixes, please" for a lift, and missed one in other words or in another
+    language. So the daemon judges none: the agent reads the rule, and behind it `later, the user said: "…"` for each
+    message of hers that a claim under the rule's key cites. What a claim under that key cites from a tool, a file or a
+    page is not shown as its value. The price is the constraint's line and, for each of at most eight messages, the
+    cited words with up to 120 bytes of hers on each side, or twice that where they stand at two places. Evidence:
+    `crates/daemon/src/history_open_items_tests.rs#no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history`,
+    `crates/daemon/src/history_open_items_tests.rs#a_tools_lift_takes_nothing_from_the_users_own` and
+    `crates/daemon/src/history_open_items_tests.rs#a_tools_output_is_no_value_of_the_users_rule`.
   - **Which text in a user's message nobody typed is told to the summarizer by the record of its origin, and never by
     its words (#2737).** Such a text stands in a mark, `[not typed: "…"]`, with its own double quotes and the brackets
     `«` and `»` turned into single quotes, so that it cannot close the mark. One with no record, as a plugin's text in
