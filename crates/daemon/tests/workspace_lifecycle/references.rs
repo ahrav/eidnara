@@ -8,8 +8,9 @@
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -21,8 +22,8 @@ use daemon::kernel_route_fixtures::{
 };
 use host_runtime::RouteHandle;
 use kernel::{
-    ArtifactGcFault, ArtifactIngestRequest, ArtifactStorageStep, EventKind, Sensitivity,
-    SourceClass, TaintClass,
+    ArtifactGcFault, ArtifactIngestRequest, ArtifactStorageStep, EventKind, KernelError,
+    KernelStore, Sensitivity, SourceClass, TaintClass,
 };
 use serde_json::{Value, json};
 
@@ -261,6 +262,21 @@ fn count_tries(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
             errno
         });
     checkpoints
+}
+
+/// Has each later try of a truncating checkpoint tell `comes`, stand until the sender of `shut` is gone, and fail. It stands
+/// there ahead of the store's writer, so it holds up no commit: a maintenance pass that comes stands beside whatever a test
+/// sends. A hook is out of its place while it runs, so each puts the gate back for the next.
+fn hold_checkpoints(store: &Arc<KernelStore>, comes: Sender<()>, shut: Arc<Mutex<Receiver<()>>>) {
+    let held = Arc::downgrade(store);
+    store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+        if let Some(store) = held.upgrade() {
+            hold_checkpoints(&store, comes.clone(), Arc::clone(&shut));
+        }
+        let _ = comes.send(());
+        let _ = shut.lock().unwrap().recv();
+        Some(rustix::io::Errno::IO.raw_os_error())
+    });
 }
 
 /// [`count_tries`] behind a checkpoint that pays what the store owes from its open on, which a maintenance pass of the
@@ -920,24 +936,33 @@ async fn a_text_that_another_build_left_in_a_retired_row_goes() {
         left.unwrap();
         assert_stands(root, &[key, field]);
     }
-    let tries = count_checkpoints(&daemon, true);
-    let gone_by = [refer("owing", 1, 1, &["teakrudder"]), retire("owing", 1, 1)];
-    for (at, operation) in gone_by.into_iter().enumerate() {
-        let answer = send(&daemon, alice, &format!("owing-{at}"), operation).await;
-        let expected = ["available", "unavailable"][at];
-        assert_eq!(state_kind(&answer), expected, "{answer}");
-    }
+    // Nothing is owed here, so no maintenance pass tries: the one that comes to the gate is the control's.
+    let store = daemon.store();
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.checkpoint_truncate(soon), Ok(true));
+    let ((open, shut), (comes, came)) = (channel(), channel());
+    hold_checkpoints(&store, comes, Arc::new(Mutex::new(shut)));
+    let control = Arc::clone(&store);
+    let control = std::thread::spawn(move || control.checkpoint_truncate(soon));
+    came.recv_timeout(Duration::from_secs(20))
+        .expect("a try comes to the gate");
+    store.owe_log_truncation();
     for order in [6, 7] {
-        let late = refer("lanternquay", 3, order, &["cobaltmooring"]);
-        let told = told(&daemon, alice, &format!("late-{order}"), late).await;
+        let (key, late) = (
+            format!("late-{order}"),
+            refer("lanternquay", 3, order, &["cobaltmooring"]),
+        );
+        let told = told(&daemon, alice, &key, late);
+        let told = tokio::time::timeout(Duration::from_secs(20), told).await;
+        let told = told.expect("a late hand-in stands at the gate of a checkpoint");
         assert_eq!(told, json!({"outcome": "retired", "order": 7}));
     }
-    assert!(daemon.store().owes_log_truncation());
-    assert_eq!(tries.load(SeqCst), 1);
+    assert!(store.owes_log_truncation());
     assert_stands(root, &["lanternquay", "cobaltmooring"]);
+    drop(open);
+    assert_eq!(control.join().unwrap(), Err(KernelError::Io));
 
-    let step = ArtifactStorageStep::LogTruncate;
-    daemon.store().on_storage_step_for_test(step, || None);
+    store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, || None);
     let checkpoints = count_checkpoints(&daemon, false);
     assert_eq!(
         told(&daemon, alice, "retire", retire("lanternquay", 3, 7)).await,
