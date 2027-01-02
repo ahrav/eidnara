@@ -231,11 +231,16 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             ),
         };
         for (const { refusedFor, servedLastApplied } of casesOf({
-            refusedFor: ["half", "form", "large", "changed", "failed"],
+            refusedFor: ["half", "form", "large", "changed", "failed", "unwritten"],
             servedLastApplied: [false, true],
         }))
             texts[`refused for ${refusedFor}, ${servedLastApplied}`] = passes.refusedNotice(
-                { kind: "declined", refusedFor, servedLastApplied },
+                {
+                    kind: "declined",
+                    refusedFor,
+                    servedLastApplied,
+                    ...(servedLastApplied ? { hasMemoryBlock: true as const } : {}),
+                },
                 harness,
             );
         for (const [name, value] of [
