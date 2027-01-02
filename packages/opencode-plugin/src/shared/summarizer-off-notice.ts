@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { dirname, join } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { namesModel } from "../config/fold-authority";
 import { writeFileAtomicSync } from "./atomic-file";
-import { getEidnaraStorageDir, ownDirectory } from "./data-path";
+import { getEidnaraStorageDir, isBehindLink } from "./data-path";
 import { getHarness } from "./harness";
 import { log } from "./logger";
 import {
@@ -89,18 +89,13 @@ export function tellSummarizerOff(
 ): boolean {
     if (notice === undefined) return false;
     const file = join(getEidnaraStorageDir(), "notices", `summarizer-off-${getHarness()}`);
-    const ownFolder = () => ownDirectory(getEidnaraStorageDir(), "notices");
-    const isMarked = () => {
-        try {
-            return existsSync(join(ownFolder(), basename(file)));
-        } catch {
-            return false;
-        }
-    };
-    if (told.has(file) || isMarked() || !show(notice)) return false;
+    // A mark behind a link is none, and none is made there.
+    const isLinked = isBehindLink(getEidnaraStorageDir(), "notices");
+    if (told.has(file) || (!isLinked && existsSync(file)) || !show(notice)) return false;
     told.add(file);
+    if (isLinked) return true;
     try {
-        mkdirSync(ownFolder(), { recursive: true, mode: 0o700 });
+        mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, "");
     } catch (error) {
         log(

@@ -1451,6 +1451,28 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
     });
 
+    // Rejects an opening that reads the queue though nobody can tell which sessions are gone, and one that never reads it
+    // again while the link stands: what is typed would wait for memory until it is given up.
+    it("says that a link keeps the record from being read, holds the opening, and reads the queue at the next message", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
+            const data = process.env.XDG_DATA_HOME ?? "";
+            const record = join(data, "eidnara", "context", "opened-pi");
+            renameSync(record, join(data, "disk"));
+            symlinkSync(join(data, "disk"), record);
+            const first = await open("first-behind-it");
+            expect(drains()).toBe(0);
+            expect(first.ui.notify.mock.calls).toEqual([
+                [
+                    "Eidnara cannot tell which sessions you deleted in Pi: a link stands for one of Eidnara's directories, as `eidnara doctor` shows. This opening reads none of what waits, and your next message lets a model read it.",
+                    "warning",
+                ],
+            ]);
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(1);
+        });
+    });
+
     // Rejects a mark that is written with the notice, or where Pi is quit: the opening behind one that ended with no
     // message would read what waits, though nobody has answered the notice with a message or with the command.
     it("holds and tells again behind an opening that told and ended with no message", async () => {

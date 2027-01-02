@@ -138,6 +138,7 @@ function removeNote(file: string): void {
 function readNote(file: string): Deletion | undefined {
     let text: string;
     try {
+        ownDirectory(getEidnaraStorageDir(), "deletions");
         text = readRegularFileSync(file, MAX_NOTE_BYTES);
     } catch {
         return undefined;
@@ -293,8 +294,8 @@ export async function deleteDaemonSession(
     const file = join(notesDirectory(), noteNames(deletion)[0]);
     let isNoted = false;
     try {
-        const notes = ownDirectory(getEidnaraStorageDir(), "deletions");
-        mkdirSync(notes, { recursive: true, mode: 0o700 });
+        ownDirectory(getEidnaraStorageDir(), "deletions");
+        mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
         isNoted = true;
     } catch (error) {

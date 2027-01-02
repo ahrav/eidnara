@@ -257,20 +257,22 @@ export function isLink(at: string): boolean {
 }
 
 /**
- * The directory `names` below `storage`, for a part of a plugin that makes it and uses it by its path. Throws where a link
- * stands in its place or in that of one above it, from `eidnara` down, since the contract has each link below the data
- * root refused. A link that is set between this look and the use of the path is not seen.
+ * Whether a link stands in the place of the directory `names` below `storage` or of one above it, from `eidnara` down. The
+ * contract has each link below the data root refused, and a plugin uses its own directories by their paths, so each asks
+ * ahead of a use. A link that is set between this look and that use is not seen.
  */
+export function isBehindLink(storage: string, ...names: string[]): boolean {
+    const below = names.map((_, at) => path.join(storage, ...names.slice(0, at + 1)));
+    return [path.dirname(storage), storage, ...below].some(isLink);
+}
+
+/** That directory, or an error where it {@link isBehindLink}. */
 export function ownDirectory(storage: string, ...names: string[]): string {
-    let at = path.dirname(storage);
-    for (const name of [path.basename(storage), ...names, ""]) {
-        if (isLink(at))
-            throw new Error(
-                "a link stands for one of Eidnara's directories, as `eidnara doctor` shows",
-            );
-        at = path.join(at, name);
-    }
-    return at;
+    if (isBehindLink(storage, ...names))
+        throw new Error(
+            "a link stands for one of Eidnara's directories, as `eidnara doctor` shows",
+        );
+    return path.join(storage, ...names);
 }
 
 /**

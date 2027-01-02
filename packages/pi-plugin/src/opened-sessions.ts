@@ -9,8 +9,10 @@ import {
     statSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
 import { getEidnaraStorageDir, ownDirectory } from "@eidnara/opencode/shared/data-path";
+import { getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 
 const MAX_NOTE_BYTES = 64 * 1024;
@@ -156,6 +158,10 @@ export function noteGoneTold(
     for (const sessionId of untoldGoneSessions(projectRoot, current, person))
         if (told.includes(sessionId)) writeFileAtomicSync(toldFile(sessionId, person), "");
 }
+
+/** What an opening says, in the place of {@link goneNotice}, where the record cannot be read. */
+export const unreadRecordNotice = (error: unknown): string =>
+    `Eidnara cannot tell which sessions you deleted in Pi: ${shownPlainText(getErrorMessage(error), 200)}. This opening reads none of what waits, and your next message lets a model read it.`;
 
 /** What an opening behind a deletion says of `count` such sessions, in the place of reading what waits. */
 export function goneNotice(count: number): string {

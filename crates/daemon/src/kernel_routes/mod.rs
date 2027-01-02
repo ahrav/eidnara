@@ -525,8 +525,7 @@ async fn last_failure_line(
 
 /// What the log says of a store's `directory` in whose place a link stands, which no store follows, or `None`.
 pub(crate) fn linked_directory(directory: &Path) -> Option<String> {
-    let found = std::fs::symlink_metadata(directory).ok()?;
-    found.is_symlink().then(|| {
+    directory.is_symlink().then(|| {
         format!(
             "{directory:?} is a symbolic link, and the store needs the directory itself here: close every harness and \
              stop the daemon, then move the directory back, or take the link away"
@@ -536,8 +535,8 @@ pub(crate) fn linked_directory(directory: &Path) -> Option<String> {
 
 /// What a line adds at its end behind an open that answered [`KernelError::Io`]: each regular file among
 /// `kernel.sqlite`, `kernel.sqlite-wal` and `kernel.sqlite-shm` for which the process lacks write access, with its
-/// mode, or the link that stands in the place of `leases`. Empty where there is none, and for every other error. The metadata calls run on the blocking pool: on a
-/// runtime worker they would hold it while a volume stalls.
+/// mode, or the link that stands in the place of `leases`. Empty where there is none, and for every other error. The
+/// metadata calls run on the blocking pool: on a runtime worker they would hold it while a volume stalls.
 async fn unwritable_files(root: &Path, error: KernelError) -> String {
     use rustix::{fs::Access, io::Errno};
     use std::os::unix::fs::PermissionsExt as _;

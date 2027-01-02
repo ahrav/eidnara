@@ -184,6 +184,7 @@ import {
     noteGoneTold,
     noteOpened,
     toldFile,
+    unreadRecordNotice,
     untoldGoneSessions,
 } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
@@ -2467,10 +2468,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const deletesNone =
             daemonSessionDeps.isNamedDaemon === true || loaded.unreadUserFile !== undefined;
         const isTellable = ctx.hasUI && !deletesNone;
-        const untold = isTellable
-            ? untoldGoneSessions(scope.projectRoot, scope.sessionId, nameIn(scope))
-            : [];
-        if (untold.length > 0) ctx.ui.notify(goneNotice(untold.length), "warning");
+        const person = nameIn(scope);
+        let untold: string[] = [];
+        let notice: string | undefined;
+        try {
+            if (isTellable) untold = untoldGoneSessions(scope.projectRoot, scope.sessionId, person);
+        } catch (error) {
+            // Any session can be gone then, so this opening holds as behind one that is.
+            untold = [""];
+            notice = unreadRecordNotice(error);
+        }
+        if (untold.length > 0) ctx.ui.notify(notice ?? goneNotice(untold.length), "warning");
         toldAtOpening.set(scope.sessionId, untold);
         return untold.length > 0;
     }

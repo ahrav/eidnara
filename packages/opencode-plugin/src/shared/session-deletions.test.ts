@@ -26,6 +26,7 @@ import { log, sessionLog } from "./logger";
 import {
     deleteDaemonSession,
     isDeletionOpen,
+    openDeletionOf,
     otherStoreNotice,
     resendDeletions,
     settleDeletions,
@@ -137,6 +138,22 @@ describe("deletions the daemon has not confirmed", () => {
         await deleteDaemonSession(client, "sent-once", project);
         expect(client.deleted()).toEqual(["sent-once"]);
         expect(readdirSync(moved)).toEqual(["hers.json"]);
+    });
+
+    it("keeps a deletion open that it read ahead of the link, and drops no damaged note behind it", async () => {
+        const own = join(getEidnaraStorageDir(), "deletions");
+        await deleteWhileOff("known");
+        const [name = ""] = readdirSync(own);
+        const last = JSON.parse(readFileSync(join(own, name), "utf-8"));
+        const moved = join(project, "disk");
+        renameSync(own, moved);
+        leaveLink(own, moved);
+        writeFileSync(join(moved, name), "{}");
+        expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
+        expect(readdirSync(moved)).toEqual([name]);
+        // As of a directory that cannot be read, a deletion of any project can be noted there.
+        rmSync(join(moved, name));
+        expect(isDeletionOpen(daemon(), project)).toBe(true);
     });
 
     it("is noted ahead of the daemon's answer, by id and directory alone", async () => {

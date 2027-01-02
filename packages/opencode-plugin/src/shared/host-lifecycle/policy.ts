@@ -584,10 +584,10 @@ export function linkObstacle(dataRoot: string, names = OPENED_AS_OWN): string | 
 export function pluginLink(dataRoot: string): string | undefined {
     const link = linkObstacle(dataRoot, OF_A_PLUGIN);
     if (link !== undefined) return link;
-    const ports = `${STORES}/rpc`;
     try {
-        const projects = readdirSync(join(dataRoot, ports)).map((name) => `${ports}/${name}`);
-        return linkObstacle(dataRoot, projects);
+        const projects = readdirSync(join(dataRoot, STORES, "rpc"));
+        const names = projects.map((project) => `${STORES}/rpc/${project}`);
+        return linkObstacle(dataRoot, names);
     } catch {
         return undefined;
     }
