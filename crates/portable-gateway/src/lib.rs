@@ -1017,14 +1017,14 @@ impl<D: Daemon> Gateway<D> {
     /// comes too late to be asked, is `unavailable` and sends no commit.
     ///
     /// Otherwise a `put` adds a record as the memory tool writes one, with the binding's principal as its author, a
-    /// `correct` writes a later revision of the pair's record under its source kind, lineage and scope, and a `retire`
+    /// `correct` writes the next revision of the pair's record under its source kind, lineage and scope, and a `retire`
     /// retires that record, each by one `kernel.commit` on Bind's own route. A `write` that took effect before in the same
     /// store, under the same workspace identity, principal and `write_id`, answers `written` as it did, and one with other
     /// members, or whose text was
     /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
     /// record that capture wrote, and a
-    /// `correct` that the commit cannot write as a later revision of the record, is refused with `record_protected`.
+    /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
     /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
     /// its store does not take.

@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
-    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, UNRESOLVED, Who, assert_missing, content,
-    ended, found, import, real_build, replies, set,
+    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, UNRESOLVED, Who, content, ended, found,
+    import, real_build, replies, set,
 };
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
@@ -256,12 +256,16 @@ async fn case6_identical_names() {
 
     let (mut globex, handle) = other.bound(1, &admin).await;
     assert_eq!(found(&mut globex, &handle, "release"), set(&[&theirs]));
-    assert_missing(&mut globex, &handle, &launch);
+    assert_eq!(
+        theirs, launch,
+        "equal names give equal keys under two data roots"
+    );
+    content(&mut globex, &handle, &launch, heron);
     table.same(
         "6.9",
         "a data root for each: globex sends the same Bind under its own root, looks for a launch note and reads \
          acme's key",
-        "its own note alone; the two notes of one name and two texts have two keys, and acme's is `missing`",
+        "its own note alone; the two notes' keys and revisions are equal, and the Read answers globex's text",
         "its own alone",
     );
     ended(globex);

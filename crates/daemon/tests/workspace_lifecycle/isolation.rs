@@ -242,24 +242,13 @@ impl Scene {
         for (place, person, count) in RECORDS {
             for number in 0..count {
                 let memory = place.memory();
-                let words_of = |memory| format!("{COMMON} {number} of {memory:?} for {person:?}");
-                let text = words_of(memory);
-                // A note of one name has one key under both roots where it is put with one text. The namesake's is put
-                // with the subject's, and its own text then stands under that key.
-                let put_as = match memory {
-                    (1, SUBJECT) => words_of(OURS.memory()),
-                    _ => text.clone(),
-                };
-                let written = scene.write(place, person, put(&number.to_string(), &put_as));
-                let mut key = printed_pair(&written);
-                if put_as != text {
-                    key.1 = scene.correct(place, person, &key, &text);
-                }
+                let words = format!("{COMMON} {number} of {memory:?} for {person:?}");
+                let written = scene.write(place, person, put(&number.to_string(), &words));
                 scene.records.push(Record {
                     memory,
                     person,
-                    key,
-                    text,
+                    key: printed_pair(&written),
+                    text: words,
                 });
             }
         }
@@ -269,9 +258,12 @@ impl Scene {
             let of = |record: &Record| record.memory == OURS.memory() && record.person == person;
             let last = scene.records.iter().rposition(of);
             let last = last.expect("a record of the kind");
+            let (key, revision) = &scene.records[last].key;
             let words = format!("{}, corrected", scene.records[last].text);
-            let later = scene.correct(OURS, person, &scene.records[last].key, &words);
-            scene.records[last].key.1 = later;
+            let predecessor = json!({"object_id": key, "revision": revision});
+            let correct = json!({"predecessor": predecessor, "memory": text(&words)});
+            let corrected = scene.write(OURS, person, json!({"correct": correct}));
+            scene.records[last].key.1 = printed_pair(&corrected).1;
             scene.records[last].text = words;
         }
         let keys = |memory| -> BTreeSet<&str> {
@@ -285,13 +277,6 @@ impl Scene {
             "{namesakes:?}"
         );
         scene
-    }
-
-    /// Corrects the record of `key` at `place` to `words`, and answers the revision at which its key is read then.
-    fn correct(&self, place: Place, person: Option<&str>, key: &Key, words: &str) -> u64 {
-        let predecessor = json!({"object_id": key.0, "revision": key.1});
-        let correct = json!({"predecessor": predecessor, "memory": text(words)});
-        printed_pair(&self.write(place, person, json!({"correct": correct}))).1
     }
 
     /// What the command prints for one statement at `place`, for `person` alone where one is given.
@@ -448,14 +433,9 @@ impl Reader {
             assert!(answer.get("refusal").is_none(), "{who:?}: {answer}");
         }
         let (finds, reads) = answers.split_at(LIMITS.len());
-        let (mut served, mut named) = (Served::new(), Vec::new());
+        let mut served = Served::new();
         for (key, answer) in keys.iter().zip(reads) {
             if missing(answer) {
-                continue;
-            }
-            // The key stands under the other root too, at a revision of its own: this one names its own pair and no text.
-            if answer["outcome"] == "changed" {
-                named.push((answer["key"].clone(), answer["revision"].clone()));
                 continue;
             }
             let summary = answer["content"]["summary"].as_str().unwrap_or_default();
@@ -468,10 +448,6 @@ impl Reader {
             );
             let provenance = answer["provenance"].clone();
             served.insert(key.clone(), (summary.to_owned(), provenance));
-        }
-        for (key, revision) in named {
-            let own = served.keys().any(|it| key == it.0 && revision == it.1);
-            assert!(own, "{who:?}: {key} {revision}");
         }
         for (limit, find) in LIMITS.into_iter().zip(finds) {
             assert_eq!(find["sources"], self.whole(), "{who:?}: {find}");
@@ -571,18 +547,15 @@ const ACTS: [Act; 9] = [
         run: |scene| {
             let mut records = scene.records.iter();
             let twin = records.find(|record| record.memory == NEW_NAMESAKE.memory());
-            let twin = twin.expect("its namesake's record");
+            let key = twin.expect("its namesake's record").key.clone();
             // Its reader binds and looks ahead of the write. It rejects a route that keeps what its first request
             // found, which serves this reader nothing behind the write.
             let mut reader = scene.first_look((NEW, "liam")).0;
-            let mut pair = printed_pair(&scene.write(NEW, None, put("0", &twin.text)));
-            assert_eq!(pair, twin.key);
             let words = format!("{COMMON} of a first write");
-            pair.1 = scene.correct(NEW, None, &pair, &words);
-            let keys = [scene.keys(), vec![pair.clone()]].concat();
-            let look = reader.look(&keys);
-            let served = reader.served(&keys, &look);
-            assert_eq!(served, Served::from([(pair, (words, provenance(None)))]));
+            assert_eq!(printed_pair(&scene.write(NEW, None, put("0", &words))), key);
+            let look = reader.look(&scene.keys());
+            let served = reader.served(&scene.keys(), &look);
+            assert_eq!(served, Served::from([(key, (words, provenance(None)))]));
             Some(reader)
         },
         subject: Behind::TheFirstLook,

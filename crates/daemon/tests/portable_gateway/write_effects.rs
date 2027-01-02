@@ -142,11 +142,8 @@ pub(super) fn pair_of(answer: &Value) -> Pair {
     (key, answer["revision"].as_u64().expect("a revision"))
 }
 
-/// The pair of the `written` answer to a `correct` of `pair`: its key, at a later revision.
-pub(super) fn corrected(answer: &Value, pair: &Pair) -> Pair {
-    let later = pair_of(answer);
-    assert!(later.0 == pair.0 && later.1 > pair.1, "{pair:?}: {answer}");
-    later
+pub(super) fn next((key, revision): &Pair) -> Pair {
+    (key.clone(), revision + 1)
 }
 
 /// The kernel's store of the running daemon, to read what a write left there.
@@ -342,29 +339,26 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
     let mut daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let first = pair_of(&writer.write("put", put("a velvet harbor")).await);
-    let mut sends = vec![("put", put("a velvet harbor"), first.clone())];
-    for (at, write_id) in (1..).zip(["correct", "later", "retire"]) {
-        let pair = sends[at - 1].2.clone();
-        let form = match write_id {
-            "correct" => correct(&pair, "a velvet quay"),
-            "later" => correct(&pair, "a velvet pier"),
-            _ => retire(&pair),
-        };
+    let (second, third) = (next(&first), next(&next(&first)));
+    let sends = [
+        ("put", put("a velvet harbor"), &first),
+        ("correct", correct(&first, "a velvet quay"), &second),
+        ("later", correct(&second, "a velvet pier"), &third),
+        ("retire", retire(&third), &third),
+    ];
+    for at in 1..sends.len() {
+        let (write_id, form, pair) = &sends[at];
         let answer = writer.write(write_id, form.clone()).await;
-        let pair = match write_id {
-            "retire" => pair_of(&answer),
-            _ => corrected(&answer, &pair),
-        };
-        sends.push((write_id, form, pair.clone()));
+        assert_eq!(answer, named("written", pair), "{write_id}");
         let tip = daemon.tip().await;
         let later = Writer::bound(&daemon, "p-1", &format!("s-{at}-later")).await;
-        for (write_id, form, pair) in &sends {
+        for (write_id, form, pair) in &sends[..=at] {
             let again = later.write_within(write_id, form.clone(), 2500).await;
             assert_eq!(again, named("written", pair), "{write_id} behind {at}");
             for other in [
                 put("a woollen harbor"),
                 correct(&first, "a woollen quay"),
-                correct(pair, "a woollen quay"),
+                correct(&third, "a velvet quay"),
                 retire(&first),
             ] {
                 let answer = later.write(write_id, other).await;
@@ -423,7 +417,8 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let first = pair_of(&writer.write("put", put("a velvet harbor")).await);
-    let second = pair_of(
+    let second = next(&first);
+    pair_of(
         &writer
             .write("correct", correct(&first, "a velvet quay"))
             .await,
@@ -505,7 +500,7 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         let later = correct(&first, "a velvet quay");
         for off in [
             made_off.write("later", later.clone()).await,
-            made_off.write("new", retire(&first)).await,
+            made_off.write("new", retire(&next(&first))).await,
         ] {
             assert_eq!(off, said("denied"));
         }
@@ -535,10 +530,10 @@ async fn a_binding_made_while_memory_is_off_writes_nothing_until_it_ends() {
         assert_eq!(again.found("velvet").await, [&*first.0]);
         // The binding made while memory was off was told `denied` for each of these, which spent no `write_id`.
         let answer = again.write("later", later).await;
-        let second = corrected(&answer, &first);
+        assert_eq!(answer, named("written", &next(&first)));
         assert_eq!(again.found("quay").await, [&*first.0]);
-        let owed = again.write("new", retire(&second)).await;
-        assert_eq!(owed, named("written", &second));
+        let owed = again.write("new", retire(&next(&first))).await;
+        assert_eq!(owed, named("written", &next(&first)));
         assert_eq!(again.found("velvet").await, Vec::<String>::new());
         for writer in [made_on, made_off, silent, again] {
             end(&daemon, writer.gateway).await;
@@ -577,7 +572,8 @@ async fn an_archive_denies_each_write_until_its_restore() {
         let answer = writer.write("put", put("a velvet harbor")).await;
         assert_eq!(answer, named("written", &first));
     }
-    corrected(&behind.write("correct", later).await, &first);
+    let answer = behind.write("correct", later).await;
+    assert_eq!(answer, named("written", &next(&first)));
 }
 
 /// The refusals and the look-up of an earlier write rest on no Read of the binding's: one whose Bind did not list `read`
@@ -605,10 +601,7 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
         (correct(&unwritten, "a kite"), said("missing")),
         (correct(&first, "a kite"), named("changed", &second)),
         (retire(&first), named("changed", &second)),
-        (
-            retire(&(second.0.clone(), second.1 + 1)),
-            named("changed", &second),
-        ),
+        (retire(&next(&second)), named("changed", &second)),
     ] {
         assert_eq!(writer.write("new", form.clone()).await, answer, "{form}");
     }
@@ -678,10 +671,7 @@ async fn a_rule_the_person_typed_stands_in_the_next_session_behind_every_write()
             captured.push(id);
         }
         let tip = daemon.tip().await;
-        for id in captured {
-            let revision = "SELECT source_revision FROM object_registry WHERE object_id = ?1";
-            let revision = store(&daemon).query_row(revision, [&id], |row| row.get::<_, i64>(0));
-            let captured = (id, u64::try_from(revision.unwrap()).unwrap());
+        for captured in captured.into_iter().map(|id| (id, 1)) {
             let read = writer.read(&captured).await;
             let scope = if principal.is_some() {
                 "principal"
@@ -775,12 +765,12 @@ async fn a_correct_that_could_not_keep_what_its_record_is_is_refused() {
             format!("correct {kind} {scope}"),
             correct(&pair, "a wool kite"),
         );
+        let written = named("written", &next(&pair));
         let applies_to = (scope == "principal").then_some("p-1");
         let before = writer.read(&pair).await["provenance"]["applies_to"].clone();
         assert_eq!(before, json!(applies_to), "{id}");
-        let written = writer.write(&id, form.clone()).await;
-        let later = corrected(&written, &pair);
-        let provenance = writer.read(&later).await["provenance"].clone();
+        assert_eq!(writer.write(&id, form.clone()).await, written, "{id}");
+        let provenance = writer.read(&next(&pair)).await["provenance"].clone();
         assert_eq!(provenance["applies_to"], json!(applies_to), "{id}");
         let lineage = if scope == "principal" {
             "tool_failures"
@@ -1059,19 +1049,11 @@ async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told(
         ("a-stool", correct(&first, "a velvet quay"), "written"),
         ("a-shelf", correct(&first, "a velvet pier"), "changed"),
         ("a-shelf", retire(&unwritten), "missing"),
-        ("a-shelf", Value::Null, "written"),
+        ("a-shelf", retire(&next(&first)), "written"),
     ];
     let mut words = vec!["bound", "written"];
-    let mut current = first.clone();
     for (at, (write_id, form, word)) in sends.into_iter().enumerate() {
-        // The last send retires what the correction left.
-        let form = Some(form)
-            .filter(|form| !form.is_null())
-            .unwrap_or_else(|| retire(&current));
         let answer = gateway.exchange(&line(&format!("w-{}", at + 1), &handle, write_id, form));
-        if write_id == "a-stool" {
-            current = corrected(&answer, &first);
-        }
         let said = answer.get("outcome").or(answer.get("refusal"));
         assert_eq!(said, Some(&json!(word)), "{answer}");
         words.push(word);
@@ -1149,32 +1131,6 @@ pub(super) fn operation_key(principal: &str, write_id: &str) -> String {
     daemon::kernel_route_fixtures::sha256_hex(&bytes)
 }
 
-/// The revision of a `correct` is the number that the pair and the id of the row it stored give, and nothing else of the
-/// store: here a secret record of the same lineage stands at a far higher one, of which no answer tells. The number is worked
-/// here as the shared rows of `context-core` are. Rejects one drawn or counted above the highest that the store holds.
-#[tokio::test]
-async fn a_hidden_record_changes_nothing_of_a_corrections_revision() {
-    let daemon = Daemon::start().await;
-    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
-    let ahead = json!({"source_revision": 1_u64 << 52, "sensitivity": "secret"});
-    let hidden = insert_decision("hidden", "a hidden ledger", ahead);
-    daemon
-        .commit(Path::new(ALPHA_ROOT), "hidden", vec![hidden])
-        .await;
-    let first = pair_of(&writer.write("put", put("a velvet harbor")).await);
-    let answer = writer
-        .write("correct", correct(&first, "a velvet quay"))
-        .await;
-    let row = object_of(&daemon, "a velvet quay");
-    let mut bytes = b"eidnara.memory.revision.v1".to_vec();
-    bytes.extend((row.len() as u64).to_be_bytes());
-    bytes.extend(row.as_bytes());
-    let digest = daemon::kernel_route_fixtures::sha256_hex(&bytes);
-    let drawn = u64::from_str_radix(&digest[..16], 16).unwrap();
-    let revision = 2 + drawn % (((1 << 53) - 1 - 2) / 1024 + 1);
-    assert_eq!(answer, named("written", &(first.0, revision)));
-}
-
 /// The review round's C3. An object of the project holds a write's operation key as its id, live, superseded or retired.
 /// A `correct` and a `retire` under that `write_id` are judged by their own pair: written once, and answered again from
 /// the receipt. A stale pair and an unwritten key, which reach the second look-up, get their own words and write nothing.
@@ -1211,21 +1167,16 @@ async fn an_object_under_a_writes_operation_key_decides_nothing_of_the_write() {
             let id = format!("{state} {is_retire}");
             plant(&id, state).await;
             let first = pair_of(&writer.write(&format!("first {id}"), put(&id)).await);
-            let form = match is_retire {
-                true => retire(&first),
-                false => correct(&first, "a velvet quay"),
+            let (form, written) = match is_retire {
+                true => (retire(&first), first.clone()),
+                false => (correct(&first, "a velvet quay"), next(&first)),
             };
             let tip = daemon.tip().await;
-            let answers = [
-                writer.write(&id, form.clone()).await,
-                writer.write(&id, form).await,
-            ];
-            assert_eq!(answers[0], answers[1], "{id}");
-            match is_retire {
-                true => assert_eq!(answers[0], named("written", &first), "{id}"),
-                false => drop(corrected(&answers[0], &first)),
+            for _ in 0..2 {
+                let answer = writer.write(&id, form.clone()).await;
+                assert_eq!(answer, named("written", &written), "{id}");
+                assert_eq!(daemon.tip().await, tip + 1, "{id}");
             }
-            assert_eq!(daemon.tip().await, tip + 1, "{id}");
         }
     }
     plant("stale", "live").await;

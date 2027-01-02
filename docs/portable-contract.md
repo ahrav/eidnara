@@ -1306,19 +1306,9 @@ host, the gateway and the daemon within one store. Within one store, a key and a
 content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `source_kind` and
 `lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
 secrets in it. Under version 2 the pair names one `scope`, one `author` and one `applies_to` as well. The label is no
-part of this: it is current as of each answer.
-
-For `memory` the rule on a pair holds behind a restore of the store from a backup as well. A pair that was saved ahead of
-the restore is read as any other: `content` where the restored store holds the record at that revision, `changed` where
-it holds it at another, and `missing` where it holds no such record. For that, a provider gives no new text a pair that
-the time behind the backup can be expected to have given: it does not count a correction's revision on from the one
-ahead, and does not take the pair of a `put` from its `write_id` alone. The default branch's build draws them. A text that
-is written behind the restore meets the pair of another text of that time with a chance of 1 in 2^43, about 8.8 × 10^12,
-for each pair that the time gave the record, and under that chance a saved pair can answer `content` with the later text.
-A build ahead of this rule counts, and what it gave is outside both versions behind a restore: where such a build gave
-the pair, and such a build corrects the record anew or takes another text under the same `write_id`, or where an import
-brings a record that such builds corrected in two stores, the pair can answer `content` with another text. No answer
-tells a host of the restore.
+part of this: it is current as of each answer. A store restored from a
+backup is outside both versions: a pair saved ahead of the restore can then answer `content` with another text, and no
+answer tells a host of the restore.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
 out, with no record from below the limit in its place, and its source reports `partial` with `read_interrupted`,

@@ -352,14 +352,14 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
         writer: "bob",
     };
     let moved = state(&daemon, "bob", &correct, SeedStanding::Authored).await;
-    let moved = moved.expect("his correction of her workspace note is written");
-    let read = hers.read(&authored.object_id, moved.revision).await;
+    moved.expect("his correction of her workspace note is written");
+    let read = hers.read(&authored.object_id, 2).await;
     assert_eq!(read["provenance"]["author"], "bob", "{read}");
     let found = decoded(&hers.find("moved", 4).await);
     let by_bob = json!([{
         "source": "memory",
         "key": authored.object_id,
-        "revision": moved.revision,
+        "revision": 2,
         "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"},
     }]);
@@ -434,11 +434,10 @@ async fn a_correction_that_would_change_a_records_reader_is_refused() {
     assert_eq!(read["content"]["summary"], text, "{read}");
     let taken = state(&daemon, "alice", &correct("alice"), SeedStanding::Own).await;
     let second = taken.expect("her correction is written");
-    assert!(second.revision > 1);
-    let changed =
-        json!({"outcome": "changed", "key": first.object_id, "revision": second.revision});
+    assert_eq!(second.revision, 2);
+    let changed = json!({"outcome": "changed", "key": first.object_id, "revision": 2});
     assert_eq!(hers.read(&first.object_id, 1).await, changed);
-    let read = hers.read(&first.object_id, second.revision).await;
+    let read = hers.read(&first.object_id, 2).await;
     assert_eq!(read["provenance"]["scope"], "principal", "{read}");
     assert_eq!(read["provenance"]["applies_to"], "alice", "{read}");
     // A retirement names the record alone. A route that names nobody does not reach her note, and her own route
@@ -702,7 +701,7 @@ async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
         let found = decoded(&bob.find("second", 4).await);
         let result = &found["results"][0];
         let as_found = json!({"object_id": result["key"], "revision": result["revision"]});
-        let key = json!({"object_id": first.object_id, "revision": second.revision});
+        let key = json!({"object_id": first.object_id, "revision": 2});
         assert_eq!(as_found, key, "{found}");
         // The older print and the pair that Find gives name the row that has ended. With an `author` each is refused for
         // the lineage where the rule holds, and not as one that is gone.

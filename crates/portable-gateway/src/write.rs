@@ -12,7 +12,6 @@
 
 use std::time::Instant;
 
-use context_core::revision::next_revision;
 use portable_contract::{
     CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, Provenance, PutForm,
     ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
@@ -25,19 +24,15 @@ use crate::identity::{new_handle, tagged_digest};
 use crate::read::judged;
 use crate::route::{Commit, Daemon, Rows};
 use crate::seed::{
-    Intent, PRODUCER, SOURCE_KIND, SeedMemory, committed, confirms, decision, object_id, rejection,
+    Intent, PRODUCER, SOURCE_KIND, SeedMemory, committed, confirms, decision, rejection,
 };
 
-/// The domain tag of the digest that a write's operation key is. Stores hold receipts under such keys, so it never changes.
+/// The domain tag of the digest that a write's operation key is and its new ids are taken from. Stores hold receipts under
+/// such keys, so it never changes.
 const KEY_TAG: &[u8] = b"eidnara.portable.write.v1";
 
 /// The domain tag of a write's request digest, which stores hold too.
 const REQUEST_TAG: &[u8] = b"eidnara.portable.write.request.v1";
-
-/// The domain tag of the digest that the ids of a write's row begin with. The gateway knows the row in a receipt by it.
-const ROW_TAG: &[u8] = b"eidnara.portable.write.row.v1";
-
-const _: () = assert!(MAX_REVISION == context_core::revision::MAX_REVISION);
 
 /// The audit cause of a write's commit.
 const CAUSE: &str = "portable_write";
@@ -132,6 +127,13 @@ struct Change<'a> {
     key: &'a str,
     revision: u64,
     content: Option<&'a MemoryContent>,
+}
+
+impl Change<'_> {
+    /// The answer where the change took effect: the record's new pair, or the pair that was retired.
+    fn written(self) -> WriteBody {
+        written(self.key, self.revision + u64::from(self.content.is_some()))
+    }
 }
 
 fn written(key: &str, revision: u64) -> WriteBody {
@@ -270,34 +272,12 @@ impl<D: Daemon> Sending<'_, D> {
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {
         let memory = tool_memory(content);
-        let (spec, _) = decision(&self.new_row(), &memory, 1, false);
+        let (spec, new) = decision(&self.key, &memory, 1, false);
         let operation = json!({"op": "insert_decision", "spec": spec});
-        let stored = |answer: &Value| Some(written(self.row(answer)?, 1));
-        let said = self.commit(operation, SOURCE_KIND, false, stored);
+        let written = written(&new.object_id, new.revision);
+        let object_id = Some(&*new.object_id);
+        let said = self.commit(operation, SOURCE_KIND, object_id, false, written);
         said.await?.ok()
-    }
-
-    /// What the ids of the row that this send would store are taken from. They are another send's in no history of the store:
-    /// behind a store that was put back from an earlier copy, a `write_id` that the caller gives to another text stores it
-    /// under no key and no revision that the lost time gave. The daemon keeps the row of the first send that took effect.
-    fn new_row(&self) -> String {
-        let named = tagged_digest(ROW_TAG, &[&self.key]);
-        format!("{}{}", &named[..16], &new_handle()[..16])
-    }
-
-    /// The object id of the row that this write stored, of those that `answer` names.
-    fn row<'a>(&self, answer: &'a Value) -> Option<&'a str> {
-        let named = tagged_digest(ROW_TAG, &[&self.key]);
-        let begins = format!("mem_{}", &named[..16]);
-        let mut ids =
-            (answer["tokens"].as_array()?.iter()).filter_map(|it| it["object_id"].as_str());
-        let id = ids.find(|id| id.starts_with(&begins) || *id == self.earlier_row())?;
-        confirms(answer, Some(id)).then_some(id)
-    }
-
-    /// The object id that a build before this one gave the row of this write. Its receipts name it.
-    fn earlier_row(&self) -> String {
-        object_id(&self.key)
     }
 
     async fn change(&self, change: Change<'_>) -> Option<WriteBody> {
@@ -368,12 +348,8 @@ impl<D: Daemon> Sending<'_, D> {
         let Some(content) = change.content else {
             let known = head.map(|(id, _)| id);
             let operation = json!({"op": "retire_decision", "object_id": id});
-            let stored = |answer: &Value| {
-                confirms(answer, known).then(|| written(change.key, change.revision))
-            };
-            return self
-                .commit(operation, SOURCE_KIND, is_look_up, stored)
-                .await;
+            let commit = self.commit(operation, SOURCE_KIND, known, is_look_up, change.written());
+            return commit.await;
         };
         let mut memory = tool_memory(content);
         let mut is_own = false;
@@ -381,19 +357,11 @@ impl<D: Daemon> Sending<'_, D> {
             (memory.source_kind, memory.lineage) = (&kept.source_kind, &kept.lineage);
             is_own = kept.scope == Scope::Principal;
         }
-        let revision_of = |row: &str| match row == self.earlier_row() {
-            true => change.revision + 1,
-            false => next_revision(change.revision, row, &[]),
-        };
-        let row = self.new_row();
-        let revision = revision_of(&object_id(&row));
-        let (spec, _) = decision(&row, &memory, revision, is_own);
+        let (spec, new) = decision(&self.key, &memory, change.revision + 1, is_own);
         let operation = json!({"op": "supersede_decision", "replaced_object_id": id, "spec": spec});
-        let stored = |answer: &Value| {
-            let row = self.row(answer)?;
-            Some(written(change.key, revision_of(row)))
-        };
-        self.commit(operation, memory.source_kind, is_look_up, stored)
+        let object_id = Some(&*new.object_id);
+        let kind = memory.source_kind;
+        self.commit(operation, kind, object_id, is_look_up, change.written())
             .await
     }
 
@@ -417,15 +385,16 @@ impl<D: Daemon> Sending<'_, D> {
         decoded(self.budget, source.is_own, sent.await, |_| true).ok()?
     }
 
-    /// Sends `operation` alone. `Ok` holds the answer: where the operation took effect, now or when it was first sent, what
-    /// `stored` reads from the daemon's, and `None` where that does not confirm it. `Err` is the daemon's other refusal,
-    /// `<kind>:<reason>`, by which this send wrote nothing.
+    /// Sends `operation` alone. `Ok` holds the answer, `written` where the operation took effect, now or when it was first
+    /// sent. `Err` is the daemon's other refusal, `<kind>:<reason>`, by which this send wrote nothing.
+    /// `object_id` is the object that the answer has to name, where the caller knows it.
     async fn commit(
         &self,
         operation: Value,
         source_kind: &str,
+        object_id: Option<&str>,
         is_look_up: bool,
-        stored: impl FnOnce(&Value) -> Option<WriteBody>,
+        written: WriteBody,
     ) -> Option<Result<WriteBody, String>> {
         let answer = self.send(operation, source_kind, is_look_up).await?;
         // Only a stored receipt answers a look-up, which writes nothing itself.
@@ -434,7 +403,7 @@ impl<D: Daemon> Sending<'_, D> {
             // The key is spent under another digest, or the text that its write stored was erased.
             Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),
             Some((kind, reason)) => Some(Err(format!("{kind}:{reason}"))),
-            None => stored(&answer).filter(|_| is_told).map(Ok),
+            None => (is_told && confirms(&answer, object_id)).then_some(Ok(written)),
         }
     }
 }

@@ -784,8 +784,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     });
     faded.unwrap();
     let reviewed = accept_revision(&daemon, "reviewable").await;
-    let last = (1 << 53) - 1;
-    let behind = supersede(&reviewed, "behindreview", last, &prose("behindreview", 12));
+    let behind = supersede(&reviewed, "behindreview", 9, &prose("behindreview", 12));
     write(&daemon, "behind", vec![behind]).await;
     let evidence = |key: &str, class: Sensitivity| ArtifactIngestRequest {
         domain_id: "memory".to_owned(),

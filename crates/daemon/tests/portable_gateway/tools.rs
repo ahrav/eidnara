@@ -1366,7 +1366,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let correct = json!({"workspace": workspace, "write": {"correct": {"predecessor": kept,
         "memory": text("a lantern stands lit")}}});
     let head = seeded(&daemon, &correct.to_string()).await;
-    assert!(head["revision"].as_u64() > Some(1), "{head}");
+    assert_eq!(head["revision"], 2);
 
     let bound = ["--scan-bound", "1"];
     let mut plain = started(&daemon, &bound).await;

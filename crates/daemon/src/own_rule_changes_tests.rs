@@ -637,7 +637,6 @@ async fn a_new_rule_that_nobody_approved_is_not_quoted() {
     s.0.change("revise", |envelope| {
         let mut spec = statement(&scope, "mem-revised", 3_000);
         spec.payload.summary = "Skip the tags.".to_owned();
-        spec.source_revision = i64::MAX;
         envelope.supersede_decision(&copy, spec)?;
         admit_capture(envelope, "mem-revised", None).map(drop)
     });

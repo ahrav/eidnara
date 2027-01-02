@@ -46,7 +46,7 @@ fn run(program: &Path, data_root: &Path, args: &[&str]) -> (i32, Vec<Value>, Vec
     (code, printed, said)
 }
 
-/// A `put` prints a pair that a Read answers; the same command again prints that pair; a `correct` of it prints a later
+/// A `put` prints a pair that a Read answers; the same command again prints that pair; a `correct` of it prints the next
 /// revision; a Read of the first pair follows `changed` to the correction; and behind a `retire` a Read of it is `missing`
 /// and ends with 1. A second `correct` of the first pair is answered `changed` and ends with 1. With `--existing-project`
 /// the record is the mapped project's, and a start without it does not reach it; a record that the provider stated in that
@@ -104,19 +104,19 @@ fn the_reference_writer_writes_corrects_reads_and_retires_on_a_real_build() {
                 "a made-up reason",
             ])
         };
-        let (code, corrected, said) = correct("a-stool", "a velvet quay");
-        let revision = corrected[0]["revision"].as_u64().expect("a revision");
-        assert!(revision > 1);
-        let printed = json!({"outcome": "written", "key": key, "revision": revision});
-        assert_eq!((code, corrected, said), (0, vec![printed.clone()], vec![]));
-        let changed = json!({"outcome": "changed", "key": key, "revision": revision});
+        let corrected = json!({"outcome": "written", "key": key, "revision": 2});
+        assert_eq!(
+            correct("a-stool", "a velvet quay"),
+            (0, vec![corrected], vec![])
+        );
+        let changed = json!({"outcome": "changed", "key": key, "revision": 2});
         let stale = correct("a-shelf", "a velvet pier");
         assert_eq!(stale, (1, vec![changed.clone()], vec![]));
-        let (code, reads, said) = run(&["read", &key, "1"]);
+        let (code, printed, said) = run(&["read", &key, "1"]);
         assert_eq!((code, said), (0, vec![]));
-        assert_eq!((reads.len(), &reads[0]), (2, &changed), "{reads:?}");
-        assert_eq!(reads[1]["content"], content("a velvet quay"));
-        assert_eq!(reads[1]["provenance"]["author"], "reference-writer");
+        assert_eq!((printed.len(), &printed[0]), (2, &changed), "{printed:?}");
+        assert_eq!(printed[1]["content"], content("a velvet quay"));
+        assert_eq!(printed[1]["provenance"]["author"], "reference-writer");
         if !mapped.is_empty() {
             let unmapped = self::run(&program, &data_root, &["ws-writer", "read", &key, "1"]);
             assert_eq!(unmapped, (1, vec![json!({"outcome": "missing"})], vec![]));
@@ -125,13 +125,13 @@ fn the_reference_writer_writes_corrects_reads_and_retires_on_a_real_build() {
             assert_eq!(printed[0]["content"]["summary"], "a copper lantern");
         }
 
-        let revision = revision.to_string();
+        let retired = json!({"outcome": "written", "key": key, "revision": 2});
         assert_eq!(
-            run(&["retire", "a-table", &key, &revision]),
-            (0, vec![printed], vec![])
+            run(&["retire", "a-table", &key, "2"]),
+            (0, vec![retired], vec![])
         );
         let missing = vec![json!({"outcome": "missing"})];
-        assert_eq!(run(&["read", &key, &revision]), (1, missing, vec![]));
+        assert_eq!(run(&["read", &key, "2"]), (1, missing, vec![]));
     }
     provider.stop().expect("the daemon stops");
 }

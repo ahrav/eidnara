@@ -17,7 +17,7 @@ use super::tools::{
     request, result, writing_launch,
 };
 use super::write_effects::{WORKSPACE, correct, line, object_of, pair_of, protect, put, retire};
-use super::write_effects::{corrected, named, writing};
+use super::write_effects::{named, next, writing};
 use super::{ALPHA_ROOT, Daemon};
 
 /// The arguments of the write `write_id` of `form`.
@@ -137,11 +137,12 @@ async fn a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_ret
     assert_eq!(read["provenance"]["lineage"], "eidnara_memory", "{read}");
     assert_eq!(read["provenance"]["label"], "inferred", "{read}");
 
-    let answered = answer(
+    let corrected = answer(
         &mut server,
         &write_call(3, "a-stool", &correct(&pair, "a velvet quay")),
     );
-    let second = corrected(&answered, &pair);
+    let second = next(&pair);
+    assert_eq!(corrected, named("written", &second));
     let tip = daemon.tip().await;
     for (write_id, form) in [
         ("a-shelf", correct(&pair, "a velvet pier")),
@@ -153,20 +154,20 @@ async fn a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_ret
     assert_eq!(daemon.tip().await, tip, "a stale pair commits nothing");
 
     let object = object_of(&daemon, "a velvet quay");
-    let revision = second.1 + 1;
-    let revised = vec![supersede(&object, "mem-revised", "a velvet mole", revision)];
+    let revised = vec![supersede(&object, "mem-revised", "a velvet mole", 3)];
     daemon
         .commit(Path::new(ALPHA_ROOT), "revised", revised)
         .await;
     let third = found(&mut server).expect("the revised record");
-    assert_eq!(third, (second.0.clone(), second.1 + 1));
+    assert_eq!(third, next(&second));
     let read = answer(&mut server, &read_call(5, &json!(third.0), third.1));
     assert_eq!(read["content"]["summary"], "a velvet mole", "{read}");
     let fourth = answer(
         &mut server,
         &write_call(6, "a-bench", &correct(&third, "a velvet dock")),
     );
-    let fourth = corrected(&fourth, &third);
+    let fourth = pair_of(&fourth);
+    assert_eq!(fourth, next(&third));
     let retired = answer(&mut server, &write_call(7, "a-table", &retire(&fourth)));
     assert_eq!(retired, named("written", &fourth));
     assert_eq!(found(&mut server), None);
@@ -490,21 +491,16 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         ("record_protected", ask("a-chair", correct(&stated, "a paper kite"))),
         ("record_protected", ask("a-chair", retire(&stated))),
         ("malformed_request", nameless),
-        // At the revision that the correction above is answered.
-        ("written", ask("a-table-gone", retire(&current))),
+        ("written", ask("a-table-gone", retire(&next(&current)))),
         ("written", ask("a-bench", put("a woollen kite"))),
         ("written", ask("a-note", correct(&hers, "a tin flute"))),
         ("unavailable", ask("a-chair", put("a paper boat"))),
     ];
     let mut words: Vec<&str> = asks.iter().map(|(word, _)| *word).collect();
-    let mut later = 0;
-    for (id, (word, mut asked)) in (1..).zip(asks) {
-        if asked["write"]["write_id"] == "a-table-gone" {
-            asked["write"]["retire"]["revision"] = json!(later);
-        }
+    for (id, (word, asked)) in (1..).zip(asks) {
         if word == "unavailable" {
-            // The row ahead wrote a later revision of her own record, which is hers alone as the first was.
-            let read = super::support::gateway_process::read("r-1", &handle, &hers.0, later);
+            // The row ahead wrote the next revision of her own record, which is hers alone as the first was.
+            let read = super::support::gateway_process::read("r-1", &handle, &hers.0, 2);
             let own = plain.exchange(&read);
             assert_eq!(own["provenance"]["scope"], "principal", "{own}");
             daemon.fixture.kill();
@@ -519,13 +515,8 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
             Some(_) => format!("{says} {OF_A_PUT}"),
             None => format!("{says} {OF_A_CHANGE}"),
         };
-        let is_correction = word == "written" && !asked["write"]["correct"].is_null();
         let line = compared(&mut plain, &mut server, id, asked, &[says]);
         assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
-        if is_correction {
-            let answered: Value = serde_json::from_str(&line).expect("an answer");
-            later = answered["revision"].as_u64().expect("a revision");
-        }
     }
     words.sort_unstable();
     words.dedup();

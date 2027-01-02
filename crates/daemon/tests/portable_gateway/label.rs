@@ -178,7 +178,7 @@ async fn each_caution_is_found_and_read_with_its_word() {
         revision: successor.revision,
         ..corrected
     };
-    assert!(corrected.revision > 1);
+    assert_eq!(corrected.revision, 2);
     let verified = Written {
         object_id: format!("mem_{}", "0b".repeat(16)),
         revision: 1,

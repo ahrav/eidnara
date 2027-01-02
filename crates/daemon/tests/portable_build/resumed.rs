@@ -150,15 +150,14 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
             rationale: RATIONALE.to_owned(),
         };
         let corrected = provider.seed(&correct).expect("the memory is corrected");
-        let corrected = corrected.expect("a pair");
-        let changed = result("changed", &stored.key, corrected.revision, CORRECTED);
+        let changed = result("changed", &stored.key, 2, CORRECTED);
         assert_eq!(
             again.ended(),
             (0, vec![changed], said(&[CHANGED])),
             "{name}"
         );
 
-        let Stored { key, revision } = corrected;
+        let Stored { key, revision } = corrected.expect("a pair");
         let retire = Statement::Retire { key, revision };
         provider.seed(&retire).expect("the memory is retired");
         put(&mut provider, name, SUMMARY, None);

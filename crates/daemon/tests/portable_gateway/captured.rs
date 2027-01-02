@@ -30,16 +30,9 @@ pub(super) async fn found<D: Seam>(gateway: &Gateway<D>, handle: &str, query: &s
     results.iter().map(key).collect()
 }
 
-/// The answer of a Read of `key` at revision 1, or at the one that the first such Read names: a captured record's own is
-/// drawn.
-pub(super) async fn answer<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &str) -> Value {
-    let first = decoded(&read(gateway, &read_request(handle, key, 1)).await);
-    match (first["key"].as_str(), first["revision"].as_u64()) {
-        (Some(named), Some(revision)) if first["outcome"] == "changed" && named == key => {
-            decoded(&read(gateway, &read_request(handle, key, revision)).await)
-        }
-        _ => first,
-    }
+/// The answer of a Read of `key` at revision 1.
+async fn answer<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &str) -> Value {
+    decoded(&read(gateway, &read_request(handle, key, 1)).await)
 }
 
 /// The session and the model of the capture, and what the four messages say: a list item under its line, a sentence
@@ -390,7 +383,7 @@ pub(super) async fn ended_plan(daemon: &Daemon) -> Pair {
     report_done(daemon).await;
     let (ended_id, revision) = pair_of(&row_of(daemon, PLAN).await);
     assert_ne!(ended_id, key);
-    assert!(revision > stated_at);
+    assert_eq!((stated_at, revision), (1, 2));
     (key, revision)
 }
 
@@ -417,9 +410,9 @@ async fn labeled<D: Seam>(gateway: &Gateway<D>, handle: &str) -> Vec<(Pair, Opti
         .collect()
 }
 
-/// Reads the plan's `key` at a revision that is not the current one, and follows the `changed` pair, which is `current`.
+/// Reads the plan's `key` at revision 1, at which it was stated, and follows the `changed` pair, which is `current`.
 async fn followed<D: Seam>(gateway: &Gateway<D>, handle: &str, current: &Pair) -> Value {
-    let moved = decoded(&read(gateway, &read_request(handle, &current.0, 1)).await);
+    let moved = answer(gateway, handle, &current.0).await;
     let changed =
         json!({"request_id": "r-1", "outcome": "changed", "key": current.0, "revision": current.1});
     assert_eq!(moved, changed);

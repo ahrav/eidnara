@@ -5643,7 +5643,7 @@ async fn a_report_that_the_memory_tool_revised_and_a_person_took_out_stays_out()
                 "decision_id": "dec-revised", "object_id": "mem-revised", "domain_id": "memory",
                 "decision_kind": "PROJECT_RULES",
                 "payload": {"summary": row_of(AGENT, REPORTED_LINE, "").0, "rationale": reason},
-                "source_id": "memory_capture", "source_revision": i64::MAX,
+                "source_id": "memory_capture", "source_revision": 2,
             }});
             let answer = commit_operation(&handler, &project, "revise", revise).await;
             assert_eq!(answer["state"]["kind"], "available", "{case}: {answer}");
@@ -13682,8 +13682,7 @@ async fn a_failed_command_is_recorded_for_search_replaced_by_its_next_failure_an
         .iter()
         .find(|row| row["object"]["source_id"] == format!("tool_failure:{digest}"))
         .unwrap();
-    let revision = superseding["object"]["source_revision"].as_i64();
-    assert!(revision > Some(2), "{superseding}");
+    assert_eq!(superseding["object"]["source_revision"], 2);
 
     // An earlier run seen late changes nothing, and neither does a pass
     // that predates the failure or shares its millisecond.
@@ -14779,7 +14778,7 @@ async fn a_retired_record_gives_way_to_the_next_later_failure_of_its_command() {
         "a retired record suppresses no later failure"
     );
     let row = &served_memory_rows(&handler, (SECOND, "s2"), &project).await[0];
-    assert!(row["object"]["source_revision"].as_i64() > Some(2), "{row}");
+    assert_eq!(row["object"]["source_revision"], 2);
     retire_live_record("retire-second").await;
     forget_failure_memo(&handler);
     assert_eq!(
@@ -15316,10 +15315,7 @@ async fn a_judgment_whose_reads_a_restore_replaced_writes_nothing_and_is_judged_
         .map(|row| row["object"]["source_revision"].as_i64())
         .collect();
     assert_eq!(revisions.len(), 2, "{live:?}");
-    assert!(
-        revisions.iter().any(|revision| *revision > Some(2)),
-        "the first command's lineage"
-    );
+    assert!(revisions.contains(&Some(2)), "the first command's lineage");
     // The first call's receipt stands in the restored history.
     assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 0);
 }
@@ -16564,8 +16560,7 @@ async fn the_generic_commit_route_writes_no_row_on_a_failure_lineage() {
         .filter(|row| row["object"]["source_id"] == lineage.as_str())
         .collect();
     assert_eq!(on_lineage.len(), 1, "{on_lineage:?}");
-    let revision = on_lineage[0]["object"]["source_revision"].as_i64();
-    assert!(revision > Some(2), "{on_lineage:?}");
+    assert_eq!(on_lineage[0]["object"]["source_revision"], 2);
     let retire =
         json!({"op": "retire_decision", "object_id": on_lineage[0]["object"]["object_id"]});
     let retired = commit_operation(&handler, &project, "retire", retire).await;
@@ -19622,8 +19617,7 @@ fn memory_rows(handler: &Handler, project: &Path) -> Vec<(String, String, i64, V
 }
 
 /// Every memory row the Kernel's store holds, served or not, as `(summary,
-/// place, state)`, in the order of their commits. The place is 1 for the
-/// first row of a record and 2 for one that took another's. The state says whether
+/// revision, state)`, in the order of their commits. The state says whether
 /// the row is live, superseded by another row, or retired with no successor,
 /// and whether its record holds `ended_by`. It reads a store whose memories
 /// capture wrote, each with a JSON object as its record.
@@ -19636,9 +19630,8 @@ fn stored_memories(handler: &Handler) -> Vec<(String, i64, &'static str)> {
     .unwrap();
     let mut select = database
         .prepare(
-            "SELECT d.decision_payload,
-                    1+EXISTS(SELECT 1 FROM object_registry p WHERE p.superseded_by=r.object_id),
-                    d.invalidated_commit_seq IS NULL, r.superseded_by IS NULL
+            "SELECT d.decision_payload, r.source_revision, d.invalidated_commit_seq IS NULL,
+                    r.superseded_by IS NULL
              FROM decisions d JOIN object_registry r ON r.object_id = d.object_id
              WHERE r.domain_id = 'memory' ORDER BY d.created_commit_seq, d.object_id",
         )
@@ -26227,8 +26220,10 @@ async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves()
     fail_cargo_test(&handler, &project, 0..1).await;
     let (first, ..) = served().await;
     fail_cargo_test(&handler, &project, 1..LINKS + 1).await;
-    let (live, before, _) = served().await;
-    let current = resolved(&first, &live, before);
+    let links = LINKS as i64 + 1;
+    let (live, revision, _) = served().await;
+    assert_eq!(revision, links);
+    let current = resolved(&first, &live, links);
     assert_eq!(
         chain_entries_of(&handler, &project, &[&live, &first]).await,
         json!([current, current])
@@ -26237,11 +26232,10 @@ async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves()
     // One failed run more, in the seventeenth session of the project.
     fail_cargo_test(&handler, &project, LINKS + 1..LINKS + 2).await;
     let (live, revision, visibility) = served().await;
-    assert!((before + 1..1 << 53).contains(&revision), "{revision}");
-    assert_eq!(visibility, "labeled");
+    assert_eq!((revision, visibility.as_str()), (links + 1, "labeled"));
     // The live record, and the first record, whose id is the key a host
     // stored while the chain was short.
-    let current = resolved(&first, &live, revision);
+    let current = resolved(&first, &live, links + 1);
     assert_eq!(
         chain_entries_of(&handler, &project, &[&live, &first]).await,
         json!([current, current]),

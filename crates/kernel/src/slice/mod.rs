@@ -2,10 +2,9 @@ mod alignment;
 mod read;
 mod write;
 
-use context_core::revision::next_revision;
 use serde::{Deserialize, Serialize};
 
-use super::{KernelError, Sensitivity};
+use super::Sensitivity;
 
 pub use alignment::{ALIGNMENT_DEPENDENCY_KIND, AlignmentRebuild, AlignmentRow, AlignmentSnapshot};
 pub use read::{
@@ -57,28 +56,6 @@ pub struct DecisionSpec {
     pub source_id: String,
     pub source_revision: i64,
     pub sensitivity: Sensitivity,
-}
-
-impl DecisionSpec {
-    /// The same decision at the revision that [`next_revision`] draws for its object and its content behind `previous`, or
-    /// [`KernelError::InvalidInput`] where none follows that one.
-    pub fn drawn_behind(mut self, previous: i64) -> Result<Self, KernelError> {
-        let DecisionPayload { summary, rationale } = &self.payload;
-        let texts = [&*self.decision_kind, summary, rationale];
-        self.source_revision =
-            revision_behind(previous, &self.object_id, &texts).ok_or(KernelError::InvalidInput)?;
-        Ok(self)
-    }
-}
-
-/// [`next_revision`] over a stored revision, 0 where the row follows none; `None` where no stored one follows it.
-pub(crate) fn revision_behind(previous: i64, object_id: &str, texts: &[&str]) -> Option<i64> {
-    i64::try_from(next_revision(
-        u64::try_from(previous).ok()?,
-        object_id,
-        texts,
-    ))
-    .ok()
 }
 
 /// Human-readable classification and optional versioned detail for an observation.

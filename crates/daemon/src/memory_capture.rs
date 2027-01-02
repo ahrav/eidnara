@@ -7061,10 +7061,11 @@ fn rewrite_statement(
             },
             source_kind: CAPTURE_SOURCE_KIND.into(),
             source_id: CAPTURE_SOURCE_ID.into(),
-            source_revision: 0,
+            source_revision: revision
+                .checked_add(1)
+                .ok_or(kernel::KernelError::InvalidInput)?,
             sensitivity: kernel::Sensitivity::Normal,
-        }
-        .drawn_behind(revision)?,
+        },
     )?;
     cite::append_citations(
         envelope,
@@ -7549,7 +7550,7 @@ pub(crate) fn record_reviewed_sentence(
         rationale["speaker"] = json!(speaker);
     }
     let summary = reviewed_text(sentence.speaker, sentence.sentence);
-    let spec = kernel::DecisionSpec {
+    envelope.insert_decision(kernel::DecisionSpec {
         decision_id: format!("dec_{hex}"),
         object_id: id.clone(),
         domain_id: "memory".into(),
@@ -7564,11 +7565,9 @@ pub(crate) fn record_reviewed_sentence(
         },
         source_kind: CAPTURE_SOURCE_KIND.into(),
         source_id: CAPTURE_SOURCE_ID.into(),
-        source_revision: 0,
+        source_revision: 1,
         sensitivity: kernel::Sensitivity::Normal,
-    };
-    // A model chose the category, and the id names the sentence alone.
-    envelope.insert_decision(spec.drawn_behind(0)?)?;
+    })?;
     if !approve {
         kernel_routes::commit::admit_capture(envelope, &id, None)?;
         return Ok(id);
@@ -8774,8 +8773,7 @@ fn write_captured_memories(
         // capture's own records.
         let mut captured = Vec::new();
         let mut ended = Vec::new();
-        // The id names the message, and a model wrote the text.
-        let mut previous = 0;
+        let mut source_revision = 1;
         for (target, primary, work, live) in named {
             let revision = checked_capture_target(envelope, project, output, target, true)?;
             match (work, revision) {
@@ -8785,7 +8783,9 @@ fn write_captured_memories(
                 }
                 _ if labeled && live => kept.push(target),
                 (_, Some(revision)) if primary => {
-                    previous = revision;
+                    source_revision = revision
+                        .checked_add(1)
+                        .ok_or(kernel::KernelError::InvalidInput)?;
                     superseded = Some(target);
                     captured.push(target);
                 }
@@ -8882,10 +8882,9 @@ fn write_captured_memories(
             },
             source_kind: CAPTURE_SOURCE_KIND.into(),
             source_id: CAPTURE_SOURCE_ID.into(),
-            source_revision: 0,
+            source_revision,
             sensitivity: kernel::Sensitivity::Normal,
-        }
-        .drawn_behind(previous)?;
+        };
         if superseded.is_some() {
             refuse_occupied_successor(envelope, id)?;
         }
@@ -17842,66 +17841,6 @@ mod tests {
         (source, output)
     }
 
-    /// One message captured in two histories of a store, as ahead of a copy's put back and behind it. Its memory has one id
-    /// in both, and a revision that no other text, category or reason has: what a model wrote differently is another pair,
-    /// and what it wrote the same is the same one. So it is with a sentence that a session review records, whose category
-    /// a model chose. Rejects a first revision that is 1 whatever was stored.
-    #[test]
-    fn a_message_captured_anew_with_another_text_has_another_first_pair() {
-        let dir = tempfile::tempdir().unwrap();
-        let project = ProjectBinding::new(dir.path());
-        let sentence = "The release cut is on Tuesday.";
-        let histories = std::cell::Cell::new(0);
-        let pair = |write: &dyn Fn(&kernel::KernelStore) -> String| {
-            histories.set(histories.get() + 1);
-            let root = dir.path().join(format!("kernel-{}", histories.get()));
-            let kernel = kernel::KernelStore::open(root).unwrap();
-            let id = write(&kernel);
-            let revision = object_state(&kernel, &id).unwrap().object.source_revision;
-            (id, revision)
-        };
-        let captured = |edit: &dyn Fn(&mut CapturedMemory)| {
-            pair(&|kernel| {
-                let (source, mut plan) = stated_job("job-1", &[sentence.to_owned()]);
-                edit(&mut plan.memories[0]);
-                publish_plan(kernel, &project, &source, &plan);
-                published_id(&source, 0)
-            })
-        };
-        let reviewed = |category: &str| {
-            pair(&|kernel| {
-                let sentence = ReviewedSentence {
-                    session: "s1",
-                    message: "m1",
-                    text: sentence,
-                    sentence,
-                    category,
-                    speaker: Some(Speaker::User),
-                    current_work: false,
-                };
-                let intent = crate::kernel_route_fixtures::intent("review");
-                let record = |envelope: &mut kernel::Envelope<'_>| {
-                    record_reviewed_sentence(envelope, &project, &sentence, false)
-                };
-                kernel.commit(intent, record).unwrap().result
-            })
-        };
-        let lost = captured(&|_| {});
-        assert_eq!(captured(&|_| {}), lost);
-        for edit in [
-            (&|memory: &mut CapturedMemory| memory.content = "Dana cuts the release.".into())
-                as &dyn Fn(&mut CapturedMemory),
-            &|memory| memory.category = "DECISION".into(),
-            &|memory| memory.lifetime = Some(Lifetime::Status),
-        ] {
-            let anew = captured(edit);
-            assert!(anew.0 == lost.0 && anew.1 != lost.1, "{anew:?} {lost:?}");
-        }
-        let [lost, again, anew] = ["PROJECT_RULES", "PROJECT_RULES", "DECISION"].map(reviewed);
-        assert_eq!(again, lost);
-        assert!(anew.0 == lost.0 && anew.1 != lost.1, "{anew:?} {lost:?}");
-    }
-
     /// The plan quotes the message as the user typed it, so the Kernel's own redaction is what
     /// keeps the value out of the stored summary and record.
     #[test]
@@ -20051,7 +19990,7 @@ mod tests {
                 category: "CONFIG_VALUES".into(),
                 content,
                 can_replace: true,
-                source_revision: object_state(&kernel, id).unwrap().object.source_revision,
+                source_revision: 1,
                 created_commit_seq: object_state(&kernel, id).unwrap().object.created_commit_seq,
                 automatic,
                 contested: false,
@@ -22002,11 +21941,6 @@ mod tests {
         let state = stored(&statement);
         if owner.is_none() {
             assert!(result.is_ok(), "{case}: a free id commits: {result:?}");
-            let drawn = stored(&id).source_revision;
-            assert!(
-                drawn > state.source_revision + 1,
-                "{case}: {drawn} is counted"
-            );
             assert_eq!(state.superseded_by, Some(id), "{case}");
             return;
         }
@@ -22865,7 +22799,6 @@ mod tests {
         )
         .unwrap();
         let old = current(&kernel, &project);
-        let old_revision = old.source_revision;
         let mut corrected = memory("Staging port is now 8765.");
         corrected.replaces = Some(old.id.clone());
         publish(
@@ -22883,7 +22816,7 @@ mod tests {
         );
         let latest = current(&kernel, &project);
         assert_eq!(latest.content, "Staging port is now 8765.");
-        assert!(latest.source_revision > old_revision);
+        assert_eq!(latest.source_revision, 2);
         let mut repeated = memory("Staging port is now 8765.");
         repeated.duplicate_of = Some(latest.id.clone());
         assert_eq!(

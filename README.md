@@ -1212,11 +1212,8 @@ build with its `--payload-dir` and digest. What the later build stored is then g
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
 that session to delete; mark, retire or drop the rest again. A host that saved a memory's key and revision after you
-made the copy reads them as before: the answer is `changed` with the pair that stands, or `missing`. So it is once that
-memory is corrected anew, since a build of this checkout's source draws a correction's revision from 8.8 × 10^12 numbers
-and does not count it on. An earlier build, as the pinned build of release 1, gives the next number: where such a build
-gave the pair and such a build runs again, drop the pair and search again, since once that memory is corrected anew, the
-saved pair can answer `content` with another text. A workspace that was archived after the copy was made is
+made the copy drops them and searches again: once that memory is corrected anew, the saved pair can answer `content`
+with another text. A workspace that was archived after the copy was made is
 open again: archive it once more, where that build has the command. An older build does not read the archive's state,
 so under the same data root it serves an archived workspace. Where a memory's text was erased or a project's
 memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17

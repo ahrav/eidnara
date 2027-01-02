@@ -2130,9 +2130,9 @@ struct Row<'a> {
     id: String,
     /// The operation key the Kernel logs the commit under.
     key: String,
-    /// The command's lineage, and the newest revision on it, which the row's own follows.
+    /// The command's lineage, and the revision the row takes on it.
     lineage: &'a str,
-    previous: Option<i64>,
+    revision: i64,
     /// The live row the new one takes the place of.
     target: Option<&'a str>,
     payload: kernel::DecisionPayload,
@@ -2230,15 +2230,15 @@ impl Writer<'_> {
             }
             [first, ..] => Some(first),
         };
-        let (previous, stored) = match head {
-            None => (None, None),
+        let (revision, stored) = match head {
+            None => (1, None),
             Some(row) => {
                 let unread = Judged::Left(
                     "the newest decision of the command's lineage is no record of this recorder",
                 );
-                if row.source_revision == i64::MAX {
+                let Some(revision) = row.source_revision.checked_add(1) else {
                     return Ok(unread);
-                }
+                };
                 if row.superseded_by.is_some() || !is_record_id(&row.object_id) {
                     return Ok(unread);
                 }
@@ -2268,7 +2268,7 @@ impl Writer<'_> {
                 if unit.at_ms <= stored.at_ms {
                     return Ok(Judged::Nothing);
                 }
-                (Some(row.source_revision), Some((row, payload, stored)))
+                (revision, Some((row, payload, stored)))
             }
         };
         let live = stored
@@ -2307,7 +2307,7 @@ impl Writer<'_> {
             id,
             key,
             lineage: &lineage,
-            previous,
+            revision,
             target,
             payload,
         };
@@ -2336,7 +2336,7 @@ impl Writer<'_> {
             id,
             key,
             lineage,
-            previous,
+            revision,
             target,
             payload,
         } = row;
@@ -2369,12 +2369,8 @@ impl Writer<'_> {
             payload,
             source_kind: CAPTURE_SOURCE_KIND.into(),
             source_id: lineage.to_owned(),
-            source_revision: 1,
+            source_revision: revision,
             sensitivity: kernel::Sensitivity::Normal,
-        };
-        let spec = match previous {
-            Some(previous) => spec.drawn_behind(previous)?,
-            None => spec,
         };
         // What the commit's operation refuses, and how the call is judged
         // then.
@@ -4186,13 +4182,13 @@ mod tests {
             &observed("make"),
             &failure(Some(1), Excerpt::Kept(Vec::new())),
         );
-        let commit = |call: &str, previous, target: Option<&str>, payload| {
+        let commit = |call: &str, revision, target: Option<&str>, payload| {
             let id = record_id(writer.scope, "s1", "entry-1", call);
             let row = Row {
                 key: writer.record_key("s1", &id).unwrap(),
                 id: id.clone(),
                 lineage: &lineage,
-                previous,
+                revision,
                 target,
                 payload,
             };
@@ -4221,21 +4217,16 @@ mod tests {
         // On a new lineage.
         for (call, summary) in [("call-a", true), ("call-b", false)] {
             let tip = kernel.tip().unwrap();
-            assert_eq!(commit(call, None, None, with(summary)).1, changed, "{call}");
+            assert_eq!(commit(call, 1, None, with(summary)).1, changed, "{call}");
             assert_eq!(kernel.tip().unwrap(), tip, "{call}");
         }
-        let (first, wrote) = commit("call-1", None, None, clean.clone());
+        let (first, wrote) = commit("call-1", 1, None, clean.clone());
         assert_eq!(wrote, Judged::Wrote);
-        let revision_of = |id: &str| {
-            let (_, state) = kernel.object_states(&[id.to_owned()]).unwrap();
-            state[0].as_ref().unwrap().object.source_revision
-        };
-        let first_at = Some(revision_of(&first));
         assert_eq!(live(), std::slice::from_ref(&first));
         // In place of the live record, which stays live.
         for (call, summary) in [("call-c", true), ("call-d", false)] {
             let tip = kernel.tip().unwrap();
-            let judged = commit(call, first_at, Some(&first), with(summary)).1;
+            let judged = commit(call, 2, Some(&first), with(summary)).1;
             assert_eq!(judged, changed, "{call}");
             assert_eq!(kernel.tip().unwrap(), tip, "{call}");
             assert_eq!(live(), std::slice::from_ref(&first), "{call}");
@@ -4249,7 +4240,7 @@ mod tests {
                 id: first.clone(),
                 key: writer.record_key("s1", key).unwrap(),
                 lineage: &lineage,
-                previous: first_at,
+                revision: 2,
                 target,
                 payload: clean.clone(),
             };
@@ -4257,7 +4248,7 @@ mod tests {
             assert_eq!(kernel.tip().unwrap(), tip);
         };
         foreign("another-key", None);
-        let (second, wrote) = commit("call-2", first_at, Some(&first), clean.clone());
+        let (second, wrote) = commit("call-2", 2, Some(&first), clean.clone());
         assert_eq!(wrote, Judged::Wrote);
         assert_eq!(live(), std::slice::from_ref(&second));
         foreign("a-third-key", Some(&second));
@@ -4265,7 +4256,7 @@ mod tests {
         // A live row at a later revision of the lineage holds the id the
         // next record plans, while the record it would take the place of
         // is live: both rows stay live and the commit logs no receipt.
-        let (third, wrote) = commit("call-3", Some(revision_of(&second)), None, clean.clone());
+        let (third, wrote) = commit("call-3", 5, None, clean.clone());
         assert_eq!(wrote, Judged::Wrote);
         assert_eq!(live(), [third.clone(), second.clone()]);
         let tip = kernel.tip().unwrap();
@@ -4274,7 +4265,7 @@ mod tests {
             id: third.clone(),
             key: key.clone(),
             lineage: &lineage,
-            previous: Some(revision_of(&second)),
+            revision: 3,
             target: Some(&second),
             payload: clean.clone(),
         };
