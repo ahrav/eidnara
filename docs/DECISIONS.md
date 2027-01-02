@@ -3233,9 +3233,19 @@ serve versions 1 and 2 already.
     An abort that OpenCode records with no error, as one ahead of the assistant's message or between two tries at a
     provider, stays `model_failed`: an answer with no error names no cause. Behind such an error the researcher of
     `/eidnara-aug` asks no further model of its list: in a run, OpenCode had carried out a cancel and the next model
-    was asked behind it. Evidence: "submits no failure for three aborts by OpenCode, and then the message's answer"
-    in `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts`, "asks no further model of the
-    list where OpenCode ended the researcher's session by its own cancel" in
+    was asked behind it. Until #1324 what the researcher had written by then was taken for its answer. It is dropped
+    since, as is each other answer of the researcher with an error or without the finish `stop`: a fragment is no
+    finding. In a run over OpenCode 1.19.6, "Temporary files take the pre", cut at the model's output limit, had gone to
+    the agent as what the memory says. By their code, OpenCode 1.15.0 and 1.19.6 record `stop` for `end_turn`,
+    `stop_sequence` and `pause_turn` of Anthropic, the first two of Bedrock, `stop` of the OpenAI form, a Responses
+    answer that names no reason to be incomplete, Google's `STOP`, and Cohere's `COMPLETE` and `STOP_SEQUENCE`. A word
+    that they do not know is recorded as `other` in 1.15.0, and in runs over 1.15.12 and later as `unknown`. So is the
+    end of a stream that broke off, so a whole answer behind such a word cannot be told from a part, and is refused. In
+    runs over 1.18.35 and 1.19.6 it reached nobody before either, since OpenCode asks the model again behind `unknown`.
+    Evidence: "submits no failure for three aborts by OpenCode, and then the message's answer" in
+    `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts`, "asks no further model of the list
+    where OpenCode ended the researcher's session by its own cancel" and "takes no answer that was cut off for a
+    finding, and asks the next model of the list" in
     `packages/opencode-plugin/src/features/context/context-researcher/agent.test.ts`, and
     `crates/daemon/tests/capture_model_faults.rs#cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine`.
   - **A name that is written and not in force is told, and nothing is refused (#2676).** Where a `principal` stands in
