@@ -44,9 +44,18 @@ import {
 } from "./daemon";
 import { runDoctor as runDoctorHere } from "./doctor-opencode";
 
+/** The project of a test that names none. A run with `force` repairs files there, and the process's own directory is a developer's. */
+let ownProject: string | undefined;
+
 /** Reads no daemon, so no test depends on the install of this machine. A test of the daemon's line passes its own `daemonStorage`. */
-const runDoctor: typeof runDoctorHere = (options) =>
-    runDoctorHere({ daemonStorage: async () => undefined, ...options });
+const runDoctor: typeof runDoctorHere = (options) => {
+    ownProject ??= makeTempDir("eidnara-doctor-project-");
+    return runDoctorHere({ daemonStorage: async () => undefined, cwd: ownProject, ...options });
+};
+
+/** The loader's line on the user's `file` where its list of transient tools cannot be read. */
+const unreadList = (file: string, cause: string) =>
+    `[user config] ${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`;
 
 const ENV_KEYS = [
     "HOME",
@@ -82,6 +91,7 @@ afterEach(() => {
     }
     originalEnv.clear();
     globalThis.fetch = originalFetch;
+    ownProject = undefined;
     for (const dir of tempDirs.splice(0)) {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -684,7 +694,7 @@ describe("doctor OpenCode conflict repair", () => {
                     `${eidnaraConfig}: not valid UTF-8, so Eidnara's daemon does not read it`,
                 );
                 expect(warns.filter((m) => m.includes("transient"))).toEqual([
-                    `[user config] ${eidnaraConfig}: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`,
+                    unreadList(eidnaraConfig, "the file does not read as a JSON object"),
                 ]);
                 expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toEqual([]);
                 const nobody = warns.filter((m) =>
@@ -713,13 +723,13 @@ describe("doctor OpenCode conflict repair", () => {
             const listed = () => [...warns, ...errors].filter((m) => m.includes("retention"));
             writeFileSync(eidnaraConfig, `{ ${twice} }`);
             for (const lines of [errors, successes, warns]) lines.length = 0;
-            await runDoctor({ force: true });
+            await runDoctor({});
             expect(listed()).toEqual([
-                `[user config] ${eidnaraConfig}: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`,
+                unreadList(eidnaraConfig, "/retention stands more than once"),
             ]);
             writeFileSync(eidnaraConfig, `{ ${twice}, "no_such_key": 1 }`);
             for (const lines of [errors, successes, warns]) lines.length = 0;
-            expect(await runDoctor({ force: true })).toBe(1);
+            expect(await runDoctor({})).toBe(1);
             expect(listed()).toEqual([]);
             const refusal = `Could not load Eidnara config: Unknown Eidnara configuration key "no_such_key" in ${eidnaraConfig}.`;
             expect(errors.filter((m) => m.startsWith(refusal))).toHaveLength(1);

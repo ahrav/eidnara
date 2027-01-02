@@ -189,6 +189,10 @@ afterEach(() => {
     }
 });
 
+/** The loader's line on the user's `file` where its list of transient tools cannot be read. */
+const unreadList = (file: string, cause: string) =>
+    `[user config] ${file}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`;
+
 describe("Pi doctor", () => {
     const storageResult = (status: string, reason: string, remediation: string | null) =>
         ({
@@ -1098,9 +1102,7 @@ describe("Pi doctor", () => {
             [["bash"], []],
             [
                 "bash",
-                [
-                    `warn:WARN [user config] ${user}: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`,
-                ],
+                [`warn:WARN ${unreadList(user, "/retention/transient_tools is not an array")}`],
             ],
         ] as const) {
             writeFileSync(user, JSON.stringify({ retention: { transient_tools } }));
@@ -1111,10 +1113,7 @@ describe("Pi doctor", () => {
         // Where Pi refuses the configuration, that refusal alone stands: the load that failed gave no line.
         const twice = '"retention": { "transient_tools": ["bash"] }, "retention": {}';
         for (const [text, line] of [
-            [
-                `{ ${twice} }`,
-                `warn:WARN [user config] ${user}: /retention stands more than once, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again; where the daemon reads another file, that file decides what is kept`,
-            ],
+            [`{ ${twice} }`, `warn:WARN ${unreadList(user, "/retention stands more than once")}`],
             [
                 `{ ${twice}, "no_such_key": 1 }`,
                 `Pi Eidnara config does not load: Unknown Eidnara configuration key "no_such_key" in ${user}.`,
