@@ -365,7 +365,7 @@ Optional `consumer_identity` is `{module_id, launch_nonce}`. Optional `consumer_
 
 Managed callers may also include `identity.provider_addresses`, a map from a provider to where the caller's harness sends that provider's calls: an address, where the harness's own configuration changes nothing of the provider but the address, or `not_moved`, where the harness sends them to the provider's own address, or for a provider that the harness's configuration only switches off or that the user has no credential for, which it does not call. For `amazon-bedrock` the value is `not_moved` alone, and it says that the harness's own configuration of its providers names no other address for it than the one its environment names; where the calls of the host's Pi children go is the `bedrock` object's to say (Section 13.7). Where the harness's own configuration moves it, the caller states no entry, and the host makes no Bedrock call for that route. A provider without an entry is one of which the caller states nothing, and the host reads it neither as `not_moved` nor as an address; `null` in the member's place reads as an absent member, and an empty object states nothing. A member that is neither an object nor `null`, a member or a key stated twice, a key outside the four or a value outside the form of Section 7.1 refuses the whole `route.open` as `invalid_control_request`, with a fixed message that holds no part of the member, so a caller states no entry for an address outside that form. The host keeps in memory, for each harness and provider, the first entry that an accepted route of the harness brings under a claim for that provider that is the host's own, or that is the first claim standing in the host's place (above), for as long as it runs. A route without an entry for the provider leaves that place free, and so do a refused `route.open` and a route whose claim for the provider is another, the 64 zeros included, or is missing: such a route states its entry for itself alone. An entry of a route agrees with the kept one where both are `not_moved` or both are the same bytes; a missing entry agrees with nothing, and no entry agrees where the host keeps none. The host makes a route's model call for a provider only where the route's claim for it is the host's own, the route's entry for it agrees with the kept one, and that entry is `not_moved`. The daemon's own route for a model call carries the entries of the binding that the call is made for where the two name one harness, and none where they name two. The memory reviewer's calls under the deployment owner's activation record (Section 7.6) belong to no route: the host makes one for a project only while that project has an open route of `opencode` or `pi` to the `context` module and each such route states `not_moved` for the provider of the call, and for `amazon-bedrock` only where the `bedrock` object names no `endpoint`. An address grants no authority and can hold a secret in its path: no log and no error holds one, and a status shows no more of it than Section 7.6 says.
 
-Optional `identity.principal` names the principal on whose behalf the route is opened. A client writes the member only where it names a principal, so the compact canonical request above, which names none, stays 167 UTF-8 bytes. The member is a claim that any holder of the connection key may make with any value; it is not the local security principal of Section 2, and it grants nothing. It selects which records the route serves: a record that the daemon keeps for one principal alone is served only on a route of the record's project that names that principal, and on a route that names another principal or none it is treated as a record of another project is. An `erase_project` includes such a record, and `kernel.project.show` counts it where it is a live decision of the domain `memory`, even on a route of the project that names another principal or none (Sections 7.17 and 7.19). `kernel.project.export` answers the revisions of such a record there too, or counts the record in `left_out` (Section 7.23). The member also decides which sessions the requests of the route are refused (below), and no `route.open` is refused for it.
+Optional `identity.principal` names the principal on whose behalf the route is opened. A client writes the member only where it names a principal, so the compact canonical request above, which names none, stays 167 UTF-8 bytes. The member is a claim that any holder of the connection key may make with any value; it is not the local security principal of Section 2, and it grants nothing. It selects which records the route serves: a record that the daemon keeps for one principal alone is served only on a route of the record's project that names that principal, and on a route that names another principal or none it is treated as a record of another project is. An `erase_project` includes such a record, and `kernel.project.show` counts it where it is a live decision of the domain `memory`, even on a route of the project that names another principal or none (Sections 7.17 and 7.19). `kernel.project.export` answers the revisions of such a record there too, or counts the record in `left_out` (Section 7.23). The member also decides which sessions the requests of the route are refused (below), and no `route.open` is refused for it. It names as well the person whose profile a `state_sync` of the route brings. A profile is no such record: the daemon keeps it for the person alone, gives it to that person's sessions in every project, and no `erase_project` takes it (Section 7.25).
 
 The daemon keeps a record for one principal alone under a scope of two terms: the project's term and one exact `entity` term. The `entity` value is `principal:` followed by the 64 lowercase hexadecimal digits of the SHA-256 digest of the concatenation of the ASCII bytes `eidnara.principal.v1`, the decoded principal's UTF-8 byte length as an unsigned eight-byte big-endian integer, and those UTF-8 bytes unchanged. For `alice`, the 33 input bytes are the 20 ASCII bytes of `eidnara.principal.v1`, then `00 00 00 00 00 00 00 05`, then `61 6c 69 63 65`; the `entity` value is `principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5`. A row of a `kernel.read` page carries its scope as `scope_id`: `project:` and the 64 lowercase hexadecimal digits of the project's digest for a record kept for the project, and that string, a colon and the `entity` value above for one kept for one principal alone. A client tells the two apart by the term `:principal:` and reads nothing else from it; a row whose `scope_id` is `null` or of another form is neither.
 
@@ -2790,8 +2790,7 @@ the user's from a paragraph of plain prose, whatever other paragraphs, lists or 
 a quoted line or a heading, inside a fence or text a harness puts into the message (a file Pi wraps), or on a line that
 touches such a fence or text, it is kept for explicit search unless it repeats a fact the store holds, is not delivered
 as a statement of its own, and corrects nothing; a reading (above) can judge otherwise of a list that is the whole
-message. What a Pi user typed beside given files (below) begins on the line right below the last one's block, and
-touches none. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
+message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
 text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block
 with the label `User stated:` and its exact words, and a later statement of the user replaces it (below). A proposal of
 a user source may carry `lifetime`, the extractor's class of how long the statement holds: `lasting`, a rule,
@@ -2952,11 +2951,10 @@ m0 more than once puts one serve on record, that of the block in its answer. Whe
 section of m0:
 one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
-Where the route names a person and that person has profile rows, `<user-profile>` is at the start of m0, or right behind
-`<project-docs>`, and a changed profile stands in m1 as `<new-user-profile>` until m0 is composed with those lines. A route
-that names nobody is given none and stores none. Rows an earlier build stored with no name are given to nobody until an
-operator names their person. Section 7.25 says how a host brings a profile and how an operator does that; this build's
-plugins send none. The text in these three sections is escaped, a
+Where the route names a person who has profile rows, m0 is composed with them, and a changed profile stands in m1 as
+`<new-user-profile>` until m0 is composed with those lines. A route that names nobody is given none and stores none. Rows an
+earlier build stored with no name are given to nobody until an operator names their person. Section 7.25 says which sessions
+of the person are given a profile, how a host brings one and how an operator names a person; this build's plugins send none. The text in these three sections is escaped, a
 blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
@@ -4657,10 +4655,12 @@ document does not define: its request keys and the `state` member of every answe
 `crates/daemon/src/kernel_routes/mod.rs` and `kernel_routes/state.rs`; Sections 7.16 and 7.17 define
 `erase.state` separately, and Section 7.20 `archive.state`.
 
-Beside the envelope's keys the body has one member, `ids`, an array of 1 to 64
-strings, each an object id. A body without `ids`, with an `ids` that is not an
-array of strings, with no id or more than 64, or with any other member is
-refused with `invalid_params`. The route's state is answered before the body is
+Beside the envelope's keys the body has the member `ids`, an array of 1 to 64
+strings, each an object id, and may have the member `head_hidden`, a boolean
+that asks for the entry member of that name, below; absent, it is `false`. A
+body without `ids`, with an `ids` that is not an array of strings, with no id
+or more than 64, with a `head_hidden` that is not a boolean, or with any other
+member is refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration for which the
@@ -4703,12 +4703,12 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hops":1025,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4725,7 +4725,10 @@ to the same entry, an object made by merging several is a first id of its own,
 and an object folded into an existing one by a later commit keeps its own
 `first_id` and leaves the other's as it was. `head_first_id` is where the same
 walk from the head ends, and differs from `first_id` only where the way to the
-head crosses such a merge or fold. A later commit can change the head members
+head crosses such a merge or fold. `head_hops` is the number of steps of that
+walk from the head: 0 where the head is its own `head_first_id`, one more for
+each object on the way that alone was superseded into the next, and never more
+than the bound of a walk below. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
 `caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
@@ -4743,7 +4746,21 @@ that admission holds the head disputed, `outdated` where it holds it stale,
 and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+the same entry without one fits. `head_hops` is a member of every resolved
+entry, and its bytes count toward the cap as well.
+
+What the two paragraphs above say that an entry does not tell of a hidden head
+holds for a request that does not ask for it. A request whose `head_hidden` is
+`true` asks each resolved entry for one member more. Such an entry carries
+`"head_hidden": true` where the head is live, the redactor does not flag its
+id, and the read of the explicit-search surface by that id, with which
+`caution` begins, finds no row of the head or a row that the surface hides.
+Every other resolved entry of such a request leaves the member out, and its
+absence does not say that a surface serves the head: that is `kernel.read`'s
+to answer, as for a hidden head whose id the redactor flags. The member's
+bytes count toward the reply's byte cap as those of `caution` do. A request
+without the member, or with `false`, asks for none: no entry of its reply
+carries `head_hidden`, and none is charged a byte for it.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers
@@ -5202,16 +5219,20 @@ A profile is what a host has learned of a person and not of a project. Two membe
 
 | Member | Type | Meaning |
 | --- | --- | --- |
-| `user_profile` | optional array of strings | The whole profile, in order. It takes the place of every line that the store holds for that person, whatever session, project or harness brought it. An empty array ends the profile: none of its lines stays in the store. A body without the member leaves the lines as they are. |
-| `user_profile_version` | optional unsigned integer | The host's own number for the profile, kept for the session. An open session is told of a change by it alone: where it is another than the one that m0 was composed with, the next m1 holds the changed profile. |
+| `user_profile` | optional array of strings | The whole profile, in order. It takes the place of every line that the store holds for that person, whatever session, project or harness brought it. An empty array ends the profile: no row of it stays in the store. A body without the member leaves the lines as they are. |
+| `user_profile_version` | optional unsigned integer | The host's own number for the profile, kept for the session. It signals a change and names no lines: where it is another than before, the session's m1 is due to be composed anew, which the next pass that may change what the model is sent does. |
 
-On a route that names nobody both members are passed over, whatever their type: the rest of the body is applied, the answer is that of a body without them, and nothing of either is stored. On a route that names a person, a member of another type answers `invalid_params`, and lines over the bound answer `state_sync_failed`. Each refuses the whole body, and nothing of it is written. The bound is 524,288 bytes for all lines, each counted as it is stored, with its secrets masked, and one byte more. In a paged seed each batch may carry both members. The lines follow one another in the order of the batches, and the last version stated counts. Where the batches came on routes of two persons, what came on another route than the last batch's person's is left out.
+`null` in the place of either member reads as an absent member. On a route that names nobody both members are passed over, whatever their type: the rest of the body is applied, the answer is that of a body without them, and nothing of either is stored. On a route that names a person, a member of another type answers `invalid_params`, and lines over a bound, or that the scan for secrets cannot read, answer `state_sync_failed`. Each refuses the whole body, and nothing of it is written. The bounds are 4,096 lines, and 524,288 bytes for all lines together, each counted with one byte more: as they are sent, and again as they are stored, with their secrets masked. In a paged seed each batch may carry both members, and the bounds hold for all of its lines. The lines follow one another in the order of the batches, and the last version stated counts. Where the batches came on routes of two persons, what came on another route than the last batch's person's is left out. A batch that brings a profile, and the last batch of any seed, is the same batch again only on a route of the same person.
 
-The daemon stores the lines in the Memory Store with the person's `entity` value of Section 7.2 and not with the name, also on a route whose memory is off. They go to each session of that person whose memory and automatic injection are on, in every project, but for a subagent's session that Section 7.12 serves the `<project-memory>` block alone. Each of the two sections holds the lines that fit 4,000 tokens, in order, each counted with 4 tokens more; a line that does not fit is left out, and a later one can fit. A changed profile with no line is an empty `<new-user-profile>` in m1, and m0 then has no section. Another open session of the person has the changed lines when its own m0 is composed next, or behind a `state_sync` of its own with another version.
+While the route's memory is off (Section 7.12), the daemon takes neither member. It applies the rest of the body, and its answer has the member `"user_profile":"disabled"`, which an answer has in no other case. Nothing of the two is stored, and what the store holds of the person stays, also where the array was empty. The daemon does not take the profile up by itself later: once memory is on, the host has to send it again, the empty array included. A paged seed brings one profile. Where memory was off for a batch that carried either member for the last batch's person, or is off at the last batch, none of it is taken, and the answer to the last batch has the member.
+
+The daemon stores the lines in the Memory Store with the person's `entity` value of Section 7.2 and not with the name. All sessions of the person share them. The daemon applies the bodies in the order in which it takes them, whatever session brings them, and the last array applied stands. It compares no version with the stored lines, so an older array that comes behind a newer one takes its place. The lines go to each session of that person whose memory and automatic injection are on, in every project, but for a session marked `is_subagent` while Eidnara holds its fold authority, which is served the `<project-memory>` block alone (Section 7.9). Each of the two sections holds the lines that fit 4,000 tokens and 32,000 bytes, in order, each counted as it is given out, escaped and with its secrets masked, and with 4 tokens more; a line that does not fit is left out, and a later one can fit. A control character in a line, a line break among them, is given out as a blank.
+
+m0 holds the lines as they were stored when it was composed. Each m1 that is composed behind it, for whatever reason, holds the whole profile as it is stored by then, where it is another than the one in m0. Where no line of it stands any more, that is an empty `<new-user-profile>`, and the next m0 has no section. So an open session has a change at the first pass that composes its m1 or its m0, and a new version makes m1 due. Without one, as for another open session of the person, that is the first such pass that something else causes. A session that Eidnara folds and that has no summary yet composes no m1 anew, and has the change with its next m0. A pass that defers serves the m0 and the m1 of before. The store keeps these two as they were composed, with each line in them, until they are composed anew or their session is deleted, also where an empty array has ended the profile.
 
 An m0 or an m1 that an earlier build composed names no person for the profile in it, and is served without that section. Where a mask over a secret has taken an end of the section along, a pass that must leave the section out serves one placeholder in the place of that m0 or m1. No deletion of a session or of a project's memories takes a profile: the empty array does.
 
-An earlier build kept one profile for everybody, in rows that name nobody. `user_profile.give` is the operator's method that names their person: `{"method":"user_profile.give","session_id": string,"project_root": string}` on a route bound with harness `cli` that names a principal, which `eidnara-host profile give --principal <name>` sends. Any other route answers `invalid_params`. It copies those lines, in their order, into the profile of the person whom the route names and answers `{"kind":"given","lines": n}`. A person who has a line already keeps the profile, and the answer is the terminal `has_profile`; where no row without a name stands it is `no_unnamed_profile`. Neither writes anything. The rows without a name stay and are still given to nobody, so a name that was mistyped can be followed by the right one. What a wrong name of a real person was given is that person's from then on, and an empty `user_profile` on that person's route ends it. An open session of the person has the lines when its m0 is composed next. The command prints the answer as one JSON line and exits 0 for `given` alone.
+An earlier build kept one profile for everybody, in rows that name nobody. `user_profile.give` is the operator's method that names their person: `{"method":"user_profile.give","session_id": string,"project_root": string}` on a route bound with harness `cli` that names a principal, which `eidnara-host profile give --principal <name>` sends. Any other route answers `invalid_params`. It copies those lines, in their order, into the profile of the person whom the route names and answers `{"kind":"given","lines": n}`. A person who has a line already keeps the profile, and the answer is the terminal `has_profile`; where no row without a name stands it is `no_unnamed_profile`. Neither writes anything. The rows without a name stay and are still given to nobody, so a name that was mistyped can be followed by the right one. What a wrong name of a real person was given is that person's from then on, and an empty `user_profile` on that person's route ends it. The bounds on a profile hold for these lines as well: where they are over one, or the scan for secrets cannot read them, the answer is `state_sync_failed`, and nothing is written. An open session of the person has the lines when its m1 or its m0 is composed next. The method asks nothing of the memory switch, which governs what a host brings: the lines are as old as the earlier build, and they are given to no session while memory is off. The command prints the answer as one JSON line and exits 0 for `given` alone.
 
 ## 8. Host and handler lifecycle
 

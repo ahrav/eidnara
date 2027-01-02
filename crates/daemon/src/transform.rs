@@ -37,8 +37,8 @@ use crate::m1_compose::{
 };
 use crate::memory_render::{
     CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, NEW_USER_PROFILE_SECTION,
-    USER_PROFILE_SECTION, delivered_changes, render_delivered_memory_block_with, render_m0,
-    render_user_profile, without_user_profile,
+    USER_PROFILE_SECTION, delivered_changes, holds_user_profile,
+    render_delivered_memory_block_with, render_m0, render_user_profile, without_user_profile,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -693,27 +693,33 @@ impl ProducerContext<'_> {
         self.memory_enabled && self.memory_auto_inject
     }
 
-    /// The section `tag` of the profile of the person whom the pass's route names. It is empty on a route that names nobody,
-    /// whoever's rows the store holds, and where memory is not injected.
-    fn user_profile(&self, store: &MemoryStore, tag: &str) -> Result<String, MemoryStoreError> {
+    /// The section of m0 that holds the profile of the person whom the pass's route names, and the one of m1. Both are empty
+    /// on a route that names nobody, whoever's rows the store holds, and where memory is not injected.
+    fn user_profile(&self, store: &MemoryStore) -> Result<[String; 2], MemoryStoreError> {
         let Some(person) = (self.memory_reader.as_deref()).filter(|_| self.injects_memory()) else {
-            return Ok(String::new());
+            return Ok(Default::default());
         };
         let lines = store.load_user_profile(person)?;
         let count = crate::token_cache::cached_estimate_tokens;
-        Ok(render_user_profile(&lines, tag, count))
+        Ok([USER_PROFILE_SECTION, NEW_USER_PROFILE_SECTION]
+            .map(|tag| render_user_profile(&lines, tag, count)))
     }
 
-    /// What m1 says of a profile that changed since m0 was composed: all of it, as it is now.
+    /// What m1 says of a profile that is not the one in m0: all of it, as it is now. The lines decide and not their version,
+    /// which another session of the person does not move. The profile in an m0 of an earlier build is served to nobody.
     fn changed_user_profile(
         &self,
         store: &MemoryStore,
+        core: &CoreState,
         meta: &ModuleMeta,
     ) -> Result<String, MemoryStoreError> {
-        if meta.user_profile_version == meta.m1_user_profile_version {
-            return Ok(String::new());
-        }
-        self.user_profile(store, NEW_USER_PROFILE_SECTION)
+        let [in_m0, in_m1] = self.user_profile(store)?;
+        let m0 = core.frozen_units.iter().find(|unit| unit.key == "m0");
+        let m0 = m0.filter(|_| meta.user_profile_is_readers);
+        let is_told = m0.map_or(in_m0.is_empty(), |m0| {
+            holds_user_profile(&m0.frozen_payload, &in_m0)
+        });
+        Ok(if is_told { String::new() } else { in_m1 })
     }
 
     fn injected_memory(&self) -> Option<&CanonicalMemoryRead> {
@@ -832,6 +838,7 @@ fn freeze_project_memory(
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
     meta.user_profile_is_readers = true;
+    meta.changed_profile_is_readers = true;
     match ctx.injected_memory()? {
         CanonicalMemoryRead::Available(read) => Some((read.served_set(), read.report())),
         CanonicalMemoryRead::Withheld(_) => None,
@@ -2447,7 +2454,7 @@ fn compose_m0_for_context(
     ctx: &ProducerContext<'_>,
 ) -> Result<crate::m0_compose::M0Composition, MemoryStoreError> {
     let (rows, row_handle) = ctx.project_memory_block();
-    let profile = ctx.user_profile(store, USER_PROFILE_SECTION)?;
+    let [profile, _] = ctx.user_profile(store)?;
     compose_m0(store, inputs, &profile, rows, row_handle, estimate_tokens)
 }
 
@@ -3957,7 +3964,7 @@ fn compose_additive_m0(
     let mut m0_bytes = render_m0(
         &M0Inputs {
             project_docs: &docs.rendered_block,
-            user_profile: &ctx.user_profile(store, USER_PROFILE_SECTION)?,
+            user_profile: &ctx.user_profile(store)?[0],
             covered_system_messages: &[],
             history_segments: &[],
             names_left_out: false,
@@ -4357,11 +4364,13 @@ fn apply_additive_only(
                 ctx.note_project_path,
                 &req.session_id,
                 &additive_meta,
-                &ctx.changed_user_profile(store, &meta)?,
+                &ctx.changed_user_profile(store, &core, &meta)?,
                 meta.expiry_cutoff_ms,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
             )?;
+            #[cfg(test)]
+            run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
             // reloads the signal and reclaims the notes this pass left unacked.
@@ -4387,7 +4396,13 @@ fn apply_additive_only(
                 ctx,
             )?;
             meta.memory_disabled = !ctx.memory_enabled;
-            meta.m1_revision = applied_m1_signal.in_session_revision(frozen_memory_revision);
+            meta.changed_profile_is_readers = meta.project_memory_reader == ctx.memory_reader;
+            // As on the folding path.
+            meta.m1_revision = if note_deliveries.is_empty() {
+                m1_revision
+            } else {
+                applied_m1_signal.in_session_revision(frozen_memory_revision)
+            };
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
@@ -6410,7 +6425,7 @@ fn apply_once(
                     ctx.note_project_path,
                     &req.session_id,
                     &meta,
-                    &ctx.changed_user_profile(store, &meta)?,
+                    &ctx.changed_user_profile(store, &core, &meta)?,
                     meta.expiry_cutoff_ms,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
@@ -6670,13 +6685,16 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
-                    // An empty m1 took no note, so it is what the pass planned with. A note that turned ready since then still
+                    meta.changed_profile_is_readers =
+                        meta.project_memory_reader == ctx.memory_reader;
+                    // An m1 that took no note is what the pass planned with. A note that turned ready since then still
                     // moves the next pass's digest.
-                    meta.m1_revision = if m1_body == M1_PLACEHOLDER {
+                    meta.m1_revision = if note_deliveries.is_empty() {
                         current_m1_digest
                     } else {
                         m1_digest(&applied_m1_signal)
                     };
+                    meta.m1_user_profile_version = loaded.meta.user_profile_version;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     meta.m1_pending_since_ms = None;
                 }
@@ -6855,8 +6873,7 @@ fn apply_once(
                 "m1" => crate::m1_compose::notes(&served_text::served(&unit.frozen_payload)).into(),
                 _ => continue,
             };
-            let stored = std::mem::replace(&mut unit.frozen_payload, text);
-            composed.insert(0, (unit.key.clone(), stored));
+            serve_in_place(unit, text, &mut composed);
         }
         timings.compose_m0m1 += elapsed_ms(compose_started_at);
     }
@@ -8191,8 +8208,8 @@ fn serve_in_place(unit: &mut FrozenUnit, text: String, composed: &mut Vec<(Strin
 }
 
 /// Takes the user's profile out of the answer, unless m0 was composed for the person whom the route names and memory is
-/// injected. An m0 of an earlier build says of no person that the profile in it is hers, so that one goes out on no route.
-/// The stored m0 and m1 keep what they have, as in [`leave_out_other_notes`].
+/// injected. An m0 or an m1 of an earlier build says of no person that the profile in it is hers, so that one goes out on
+/// no route. The stored m0 and m1 keep what they have, as in [`leave_out_other_notes`].
 fn leave_out_other_profile(
     meta: &ModuleMeta,
     ctx: &ProducerContext<'_>,
@@ -8200,16 +8217,16 @@ fn leave_out_other_profile(
     composed: &mut Vec<(String, String)>,
 ) {
     let is_hers = ctx.memory_reader.is_some() && ctx.memory_reader == meta.project_memory_reader;
-    if is_hers && meta.user_profile_is_readers && ctx.injects_memory() {
-        return;
-    }
+    let is_given = is_hers && ctx.injects_memory();
     for unit in &mut core.frozen_units {
-        let tag = match unit.key.as_str() {
-            "m0" => USER_PROFILE_SECTION,
-            "m1" => NEW_USER_PROFILE_SECTION,
+        let (tag, is_readers) = match unit.key.as_str() {
+            "m0" => (USER_PROFILE_SECTION, meta.user_profile_is_readers),
+            "m1" => (NEW_USER_PROFILE_SECTION, meta.changed_profile_is_readers),
             _ => continue,
         };
-        if let Some(text) = without_user_profile(&unit.frozen_payload, tag) {
+        if !(is_given && is_readers)
+            && let Some(text) = without_user_profile(&unit.frozen_payload, tag)
+        {
             serve_in_place(unit, text, composed);
         }
     }

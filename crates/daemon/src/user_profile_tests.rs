@@ -36,23 +36,14 @@ fn brings(store: &MemoryStore, session: &str, profile: Value, version: u64) -> V
     })
 }
 
-/// The stored m0 and m1 of `session` behind a pass on `channel`, and that pass's action.
-async fn passed(
-    handler: &Handler,
-    store: &MemoryStore,
-    channel: u16,
-    session: &str,
-) -> (String, [String; 2]) {
+/// The action of a pass of `session` on `channel`, and the m0 and the m1 that it is answered.
+async fn passed(handler: &Handler, channel: u16, session: &str) -> (String, [String; 2]) {
     let mut window = request(vec![ck("m1", 1, "first prompt")]);
     window["session_id"] = json!(session);
     let answer = call_transform_request_on_channel(handler, channel, window).await;
-    let units = store.load(session).unwrap().core.frozen_units;
-    let text = |key| units.iter().find(|unit| unit.key == key).unwrap();
-    let action = answer["action"].as_str().unwrap().to_owned();
-    (
-        action,
-        ["m0", "m1"].map(|key| text(key).frozen_payload.clone()),
-    )
+    let units = [0, 1].map(|unit| synthetic_text(&answer, unit));
+    assert!(units.iter().all(|unit| !unit.is_empty()), "{answer}");
+    (answer["action"].as_str().unwrap().to_owned(), units)
 }
 
 /// Each row of the table of profiles: whose it is by its `status`, and its line.
@@ -89,7 +80,7 @@ async fn a_persons_changed_profile_reaches_her_open_session_and_her_next_one() {
         assert_eq!(answer["ok"], json!(true), "{answer}");
     };
     bring(FRENCH, 1).await;
-    let (action, [m0, _]) = passed(&handler, &store, 7, "ses").await;
+    let (action, [m0, _]) = passed(&handler, 7, "ses").await;
     assert_eq!(action, "HARD");
     let section = |tag: &str, line: &str| format!("<{tag}>\n- {line}\n</{tag}>");
     let opening = format!("{}\n\n", section("user-profile", FRENCH));
@@ -97,13 +88,13 @@ async fn a_persons_changed_profile_reaches_her_open_session_and_her_next_one() {
 
     bring(DANISH, 2).await;
     assert!(store.arm_soft_refresh("ses").unwrap());
-    let (action, [kept, m1]) = passed(&handler, &store, 7, "ses").await;
+    let (action, [kept, m1]) = passed(&handler, 7, "ses").await;
     assert_eq!((&*action, kept), ("SOFT", m0));
     let changed = section("new-user-profile", DANISH);
     let changed = format!("<session-history-since>\n{changed}\n</session-history-since>");
     assert_eq!(m1, changed);
 
-    let (_, [m0, _]) = passed(&handler, &store, 8, "next").await;
+    let (_, [m0, _]) = passed(&handler, 8, "next").await;
     let opening = format!("{}\n\n", section("user-profile", DANISH));
     assert!(m0.starts_with(&opening), "{m0}");
 }
@@ -169,7 +160,7 @@ async fn a_profile_is_given_to_its_own_person_alone_in_each_project() {
         assert_eq!(rows(&store), stored, "{round}");
         for &(project, person) in &places {
             let (channel, session) = opens(project, person, round);
-            let (_, units) = passed(&handler, &store, channel, &session).await;
+            let (_, units) = passed(&handler, channel, &session).await;
             let given = given.get(person).copied().flatten();
             for line in [FRENCH, DANISH, UNNAMED, "Answers in Greek."] {
                 let holds = units.concat().contains(line);
@@ -181,28 +172,59 @@ async fn a_profile_is_given_to_its_own_person_alone_in_each_project() {
     }
 }
 
+/// A line that is few tokens can be many bytes. The daemon takes it, and m0 holds what the 32,000 bytes have room for.
+/// Rejects a section that no m0 can be stored with, by which each pass of hers would fail.
+#[tokio::test(flavor = "current_thread")]
+async fn a_long_line_of_few_tokens_ends_no_session_of_hers() {
+    let (handler, store, _dir) = daemon_with(&[(7, 0, "ses", Some("alice"))]);
+    let blanks = " ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES - FRENCH.len() - 2);
+    let body = brings(&store, "ses", json!([blanks, FRENCH]), 1);
+    let answer = call_dispatch_request_on_channel(&handler, 7, body).await;
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    let (_, [m0, _]) = passed(&handler, 7, "ses").await;
+    let section = format!("<user-profile>\n- {FRENCH}\n</user-profile>\n\n");
+    assert!(m0.starts_with(&section), "{m0}");
+}
+
 /// The batches of a paged seed can come on two routes of one session that no pass has marked yet. What the first brought of
-/// a profile is its own person's, so it is not stored for whoever sends the last; her own two batches make one profile, with
-/// the version that came last. Rejects an assembly that goes by the last route alone, and one that keeps the last batch.
+/// a profile is its own person's, so neither it nor its version is taken for whoever sends the last; her own two batches
+/// make one profile, with the version stated last. A batch is the same one again only on a route of the same person, and on
+/// a route that names nobody also with other profile members. Rejects an assembly that goes by the last route alone, one
+/// that keeps the last batch, and a digest of the bytes alone.
 #[tokio::test(flavor = "current_thread")]
 async fn a_seeds_batches_bring_a_profile_to_the_person_of_their_own_route() {
-    for (last, stored, version) in [
-        (Some("alice"), vec![FRENCH, DANISH], 3),
-        (Some("bob"), vec![DANISH], 3),
-        (None, vec![], 0),
+    for (last, late, stored, version) in [
+        (Some("alice"), Some(3), vec![FRENCH, DANISH], 3),
+        (Some("alice"), None, vec![FRENCH, DANISH], 2),
+        (Some("bob"), Some(3), vec![DANISH], 3),
+        (Some("bob"), None, vec![DANISH], 0),
+        (None, Some(3), vec![], 0),
     ] {
+        let case = format!("{last:?} {late:?}");
         let (handler, store, _dir) =
             daemon_with(&[(7, 0, "ses", Some("alice")), (8, 0, "ses", last)]);
+        *handler.collector_now.lock().unwrap() = Some(Instant::now());
+        let send = async |channel, batch: &Value| answer_on(&handler, channel, batch.clone()).await;
         let mut first = seed_batch(0, 2, 0, 0);
         first["user_profile"] = json!([FRENCH]);
         first["user_profile_version"] = json!(2);
-        let staged = call_dispatch_request_on_channel(&handler, 7, first).await;
-        assert_eq!(staged["staged"], json!(true), "{last:?}: {staged}");
+        for _ in 0..2 {
+            let staged = send(7, &first).await;
+            assert!(staged.contains("\"staged\":true"), "{case}: {staged}");
+        }
         let mut second = seed_batch(1, 2, 0, 0);
         second["user_profile"] = json!([DANISH]);
-        second["user_profile_version"] = json!(3);
-        let applied = call_dispatch_request_on_channel(&handler, 8, second).await;
-        assert_eq!(applied["shadow_seq"], json!(1), "{last:?}: {applied}");
+        if let Some(late) = late {
+            second["user_profile_version"] = json!(late);
+        }
+        let applied = send(8, &second).await;
+        assert!(applied.contains("\"shadow_seq\":1"), "{case}: {applied}");
+        assert_eq!(send(8, &second).await, applied, "{case}");
+        let other = send(7, &second).await;
+        assert_eq!(other == applied, last == Some("alice"), "{case}: {other}");
+        second["user_profile"] = json!([FRENCH]);
+        let changed = send(8, &second).await;
+        assert_eq!(changed == applied, last.is_none(), "{case}: {changed}");
         let term = if last == Some("bob") {
             BOBS_TERM
         } else {
@@ -211,66 +233,257 @@ async fn a_seeds_batches_bring_a_profile_to_the_person_of_their_own_route() {
         let expected: Vec<_> = (stored.iter())
             .map(|line| (term.to_owned(), (*line).to_owned()))
             .collect();
-        assert_eq!(rows(&store), expected, "{last:?}");
+        assert_eq!(rows(&store), expected, "{case}");
         let meta = store.load("ses").unwrap().meta;
-        assert_eq!(meta.user_profile_version, version, "{last:?}");
+        assert_eq!(meta.user_profile_version, version, "{case}");
     }
 }
 
-/// An empty list ends her profile, and a body without the member leaves it. A member of another type, and lines past the
-/// store's bound, are refused with nothing written. A secret in a line is stored masked. Rejects an empty list that is read
-/// as none, and a bound that is asked behind the write.
+/// A first batch that his route hands in again is not hers: it would be acknowledged, and its lines left out behind his
+/// last one. Short lines take their room in the list that is kept. Rejects a digest without the person, and a charge of
+/// the body's bytes alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_staged_profile_is_its_senders_and_is_charged_as_it_is_kept() {
+    let routes = [(7, 0, "ses", Some("alice")), (8, 0, "ses", Some("bob"))];
+    let (handler, _store, _dir) = daemon_with(&routes);
+    *handler.collector_now.lock().unwrap() = Some(Instant::now());
+    let mut first = seed_batch(0, 2, 0, 0);
+    first["user_profile"] = json!([FRENCH]);
+    assert!(
+        answer_on(&handler, 7, first.clone())
+            .await
+            .contains("\"staged\":true")
+    );
+    let his = answer_on(&handler, 8, first.clone()).await;
+    assert!(
+        his.starts_with("state_sync_seed_digest_mismatch: "),
+        "{his}"
+    );
+
+    first["user_profile"] = json!(vec![""; 1_000]);
+    let bytes = first.to_string().len();
+    handler.state_sync_seeds.lock().unwrap().max_staged_bytes = 2 * bytes;
+    let refused = answer_on(&handler, 7, first).await;
+    assert!(
+        refused.starts_with("state_sync_seed_buffer_overflow: "),
+        "{refused}"
+    );
+}
+
+/// An empty list ends her profile; a body without the member, or with `null` in its place, leaves it, and a version by
+/// itself is taken. A member of another type, and lines past a bound, are refused with nothing written: the lines and
+/// their bytes are counted ahead of the mask, and the bytes again behind it. A secret is stored masked, also one that
+/// stands on several lines. Rejects an empty list that is read as none, a version that is taken with lines alone or reset
+/// without one, a scan of each line alone, and a bound that is asked behind the write or behind the mask alone.
 #[tokio::test(flavor = "current_thread")]
 async fn an_empty_list_ends_a_profile_and_a_refused_one_changes_nothing() {
     let (handler, store, _dir) = daemon_with(&[(7, 0, "ses", Some("alice"))]);
-    let send = async |profile: Option<Value>| {
-        let mut body = brings(&store, "ses", Value::Null, 1);
-        match profile {
-            Some(profile) => body["user_profile"] = profile,
-            None => drop(body.as_object_mut().unwrap().remove("user_profile")),
-        }
+    let send = async |members: Value| {
+        let mut body = brings(&store, "ses", Value::Null, 0);
+        let body_members = body.as_object_mut().unwrap();
+        body_members.retain(|name, _| !name.starts_with("user_profile"));
+        body_members.extend(members.as_object().unwrap().clone());
         answer_on(&handler, 7, body).await
     };
-    let lines = || -> Vec<String> { rows(&store).into_iter().map(|(_, line)| line).collect() };
+    let stands = |lines: &[&str], version: u64| {
+        let stored = rows(&store).into_iter().map(|(_, line)| line);
+        assert_eq!(stored.collect::<Vec<_>>(), lines);
+        assert_eq!(
+            store.load("ses").unwrap().meta.user_profile_version,
+            version
+        );
+    };
     let secret = ["password=", "hunter-two"].concat();
-    assert!(
-        send(Some(json!([FRENCH, secret])))
-            .await
-            .contains("\"ok\":true")
-    );
+    let accepted = async |members: Value| {
+        let answer = send(members).await;
+        assert!(
+            answer.contains("\"ok\":true") && !answer.contains("user_profile"),
+            "{answer}"
+        );
+    };
+    accepted(json!({ "user_profile": [FRENCH, secret], "user_profile_version": 1 })).await;
     let kept = [FRENCH, "password=<REDACTED:password>"];
-    assert_eq!(lines(), kept);
+    stands(&kept, 1);
 
-    let long = "a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 4);
+    let bound = memory_store::MAX_DURABLE_TEXT_BYTES;
+    let half = "a ".repeat(bound / 4);
+    let masked_short = format!("{secret}{}", "x".repeat(bound));
+    let grows = vec![&*secret; memory_store::MAX_USER_PROFILE_LINES];
+    let fills = bound / grows.len() - secret.len() - 1;
+    let grows: Vec<String> = grows
+        .iter()
+        .map(|line| format!("{} {line}", "b".repeat(fills - 1)))
+        .collect();
     let before = store.load("ses").unwrap();
     for (profile, refusal) in [
         (json!({ "line": DANISH }), "invalid_params: "),
         (json!([DANISH, 7]), "invalid_params: "),
-        (json!([long, long, DANISH]), "state_sync_failed: "),
+        (json!([half, half]), "state_sync_failed: "),
+        (json!([masked_short]), "state_sync_failed: "),
+        (json!(grows), "state_sync_failed: "),
+        (
+            json!(vec![""; memory_store::MAX_USER_PROFILE_LINES + 1]),
+            "state_sync_failed: ",
+        ),
     ] {
-        let refused = send(Some(profile)).await;
+        let refused = send(json!({ "user_profile": profile, "user_profile_version": 2 })).await;
         assert!(refused.starts_with(refusal), "{refused}");
-        assert_eq!(lines(), kept, "{refused}");
+        stands(&kept, 1);
         assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
     }
-    assert!(send(None).await.contains("\"ok\":true"));
-    assert_eq!(lines(), kept);
-    assert!(send(Some(json!([]))).await.contains("\"ok\":true"));
-    assert_eq!(lines(), Vec::<String>::new());
+    accepted(json!({})).await;
+    stands(&kept, 1);
+    accepted(json!({ "user_profile": null, "user_profile_version": null })).await;
+    stands(&kept, 1);
+    accepted(json!({ "user_profile_version": 5 })).await;
+    stands(&kept, 5);
+    accepted(json!({ "user_profile": [] })).await;
+    stands(&[], 5);
+
+    let key = [
+        ["-----BEGIN RSA ", "PRIVATE KEY-----"].concat(),
+        "MIIEowIBAAKCAQEA7bq0".repeat(3),
+        "x1qT5cJ0aPz9LrV2kQ8s".repeat(3),
+    ];
+    accepted(json!({ "user_profile": key })).await;
+    let stored = rows(&store);
+    assert_eq!(stored.len(), key.len());
+    for line in &key[1..] {
+        assert!(
+            stored.iter().all(|(_, kept)| !kept.contains(line.as_str())),
+            "{stored:?}"
+        );
+    }
+    accepted(json!({ "user_profile": [half, half[2..]] })).await;
+    stands(&[&half, &half[2..]], 5);
 }
 
-/// A route whose memory, or its automatic injection alone, is off stores her profile, and its sessions are not given it. The
-/// open session has it out at its next pass and in again once the switch is back. Rejects a switch that is asked at the
-/// write, and one that the composition of m0 or the answer does not ask.
+/// While her route's memory is off the daemon takes no profile. Its answer says so, and the rest of the body is applied:
+/// the to-do list and the summary. What the store holds of her stays, and the empty list ends nothing. Once memory is on,
+/// her sessions are given what stood before, until the host sends the profile again. Rejects a build that stores it, one
+/// that refuses the body, one that says nothing, and one that has the refused lines turn up later.
 #[tokio::test(flavor = "current_thread")]
-async fn a_profile_is_stored_and_not_given_while_memory_or_its_injection_is_off() {
+async fn a_profile_that_comes_while_memory_is_off_is_refused_by_a_word_and_the_rest_is_taken() {
+    for before in [None, Some(DANISH)] {
+        let (handler, store, dir) = daemon_with(&[
+            (7, 0, "ses", Some("alice")),
+            (8, 0, "next", Some("alice")),
+            (9, 0, "later", Some("alice")),
+        ]);
+        let switch = |on: bool| {
+            let root = dir.path().join("project-0");
+            let mut bound = binding(root.to_str().unwrap(), "ses");
+            bound.principal = Some("alice".to_owned());
+            bound.config.memory_enabled = on;
+            handler.bind_route(test_route(7), bound);
+        };
+        let send = async |body: Value| call_dispatch_request_on_channel(&handler, 7, body).await;
+        if let Some(line) = before {
+            send(brings(&store, "ses", json!([line]), 1)).await;
+        }
+        let stood: Vec<_> = before
+            .map(|line| (ALICES_TERM.to_owned(), line.to_owned()))
+            .into_iter()
+            .collect();
+        switch(false);
+        for (sequence, profile) in [(1, json!([FRENCH])), (2, json!([]))] {
+            let mut body = brings(&store, "ses", profile, 7);
+            body["last_todo_state"] = json!(format!("to-do {sequence}"));
+            body["history_segments"] = json!([{
+                "sequence": sequence, "start_message": sequence, "end_message": sequence, "content": "Built the walls.",
+            }]);
+            let answer = send(body).await;
+            assert_eq!(
+                (&answer["ok"], &answer["user_profile"]),
+                (&json!(true), &json!("disabled"))
+            );
+            assert_eq!(rows(&store), stood);
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(meta.last_todo_state, Some(format!("to-do {sequence}")));
+            assert_eq!(meta.user_profile_version, u64::from(before.is_some()));
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), sequence);
+        }
+        // A body that brings none is answered as ever.
+        let mut body = brings(&store, "ses", Value::Null, 7);
+        body.as_object_mut()
+            .unwrap()
+            .retain(|name, _| !name.starts_with("user_profile"));
+        assert_eq!(send(body).await.get("user_profile"), None);
+
+        switch(true);
+        let (_, units) = passed(&handler, 8, "next").await;
+        assert!(!units.concat().contains(FRENCH), "{units:?}");
+        assert_eq!(
+            units.concat().contains(DANISH),
+            before.is_some(),
+            "{units:?}"
+        );
+        let answer = send(brings(&store, "ses", json!([FRENCH]), 7)).await;
+        assert_eq!(
+            (&answer["ok"], answer.get("user_profile")),
+            (&json!(true), None)
+        );
+        assert_eq!(rows(&store), [(ALICES_TERM.to_owned(), FRENCH.to_owned())]);
+        let (_, [m0, _]) = passed(&handler, 9, "later").await;
+        assert!(m0.contains(FRENCH) && !m0.contains(DANISH), "{m0}");
+    }
+}
+
+/// A paged seed brings one profile. Where memory was off for a batch that held a part of it, or is off at the last, none of
+/// it is taken, and the last answer says so, also when it is asked again. Rejects a profile that is stored in part, and a
+/// switch that is asked at the last batch alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_seed_whose_profile_came_in_part_while_memory_was_off_brings_none() {
+    for (on, taken) in [
+        ([true, true], true),
+        ([false, true], false),
+        ([true, false], false),
+    ] {
+        let (handler, store, dir) = daemon_with(&[(7, 0, "ses", Some("alice"))]);
+        *handler.collector_now.lock().unwrap() = Some(Instant::now());
+        let mut answer = Value::Null;
+        for (index, line) in [FRENCH, DANISH].into_iter().enumerate() {
+            let root = dir.path().join("project-0");
+            let mut bound = binding(root.to_str().unwrap(), "ses");
+            bound.principal = Some("alice".to_owned());
+            bound.config.memory_enabled = on[index];
+            handler.bind_route(test_route(7), bound);
+            let mut batch = seed_batch(index, 2, 0, 0);
+            batch["user_profile"] = json!([line]);
+            answer = call_dispatch_request_on_channel(&handler, 7, batch.clone()).await;
+            assert_eq!(answer["ok"], json!(true), "{on:?}: {answer}");
+            if index == 1 {
+                let again = call_dispatch_request_on_channel(&handler, 7, batch).await;
+                assert_eq!(again, answer, "{on:?}");
+            }
+        }
+        let refused = (!taken).then(|| json!("disabled"));
+        assert_eq!(
+            answer.get("user_profile"),
+            refused.as_ref(),
+            "{on:?}: {answer}"
+        );
+        assert_eq!(rows(&store).len(), if taken { 2 } else { 0 }, "{on:?}");
+    }
+}
+
+/// A route whose automatic injection is off stores her profile, and its sessions are not given it. So is an open session
+/// whose memory goes off. It has the profile out at its next pass and in again once the switch is back. Rejects a switch of
+/// the injection that is asked at the write, and one of either that the composition of m0 or the answer does not ask.
+#[tokio::test(flavor = "current_thread")]
+async fn a_profile_is_not_given_while_memory_or_its_injection_is_off() {
     let switches: [fn(&mut DaemonConfig); 2] = [
         |config| config.memory_enabled = false,
         |config| config.memory_auto_inject = false,
     ];
     for (at, turn_off) in switches.into_iter().enumerate() {
         let hers = Some("alice");
-        let (handler, store, dir) = daemon_with(&[(7, 0, "ses", hers), (8, 0, "next", hers)]);
+        let routes = [
+            (7, 0, "ses", hers),
+            (8, 0, "next", hers),
+            (9, 0, "sends", hers),
+        ];
+        let (handler, store, dir) = daemon_with(&routes);
         // With a Kernel the read of the project's memory shows a pass that memory is on again.
         handler.kernel.set_expected(true);
         let (kernel, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
@@ -278,7 +491,7 @@ async fn a_profile_is_stored_and_not_given_while_memory_or_its_injection_is_off(
             .kernel
             .open(kernel, policy, handler.cancel.clone())
             .await;
-        let rebind = |channel, session, off: bool| {
+        let rebind = |channel, session, off: bool, turn_off: fn(&mut DaemonConfig)| {
             let root = dir.path().join("project-0");
             let mut bound = binding(root.to_str().unwrap(), session);
             bound.principal = hers.map(str::to_owned);
@@ -287,18 +500,22 @@ async fn a_profile_is_stored_and_not_given_while_memory_or_its_injection_is_off(
             }
             handler.bind_route(test_route(channel), bound);
         };
-        rebind(8, "next", true);
-        let body = brings(&store, "next", json!([FRENCH]), 1);
-        let answer = call_dispatch_request_on_channel(&handler, 8, body).await;
-        assert_eq!(answer["ok"], json!(true), "{at}: {answer}");
+        rebind(9, "sends", true, switches[1]);
+        let body = brings(&store, "sends", json!([FRENCH]), 1);
+        let answer = call_dispatch_request_on_channel(&handler, 9, body).await;
+        assert_eq!(
+            (&answer["ok"], answer.get("user_profile")),
+            (&json!(true), None)
+        );
         let stored = [(ALICES_TERM.to_owned(), FRENCH.to_owned())];
         assert_eq!(rows(&store), stored, "{at}");
-        let (_, units) = passed(&handler, &store, 8, "next").await;
+        rebind(8, "next", true, turn_off);
+        let (_, units) = passed(&handler, 8, "next").await;
         assert!(!units.concat().contains("user-profile>"), "{at}: {units:?}");
 
         for (off, given) in [(false, true), (true, false), (false, true)] {
-            rebind(7, "ses", off);
-            let (action, units) = passed(&handler, &store, 7, "ses").await;
+            rebind(7, "ses", off, turn_off);
+            let (action, units) = passed(&handler, 7, "ses").await;
             assert_eq!(action, "HARD", "{at} {off}");
             assert_eq!(units.concat().contains(FRENCH), given, "{at}: {units:?}");
         }
@@ -335,7 +552,7 @@ async fn an_operator_gives_the_unnamed_lines_to_the_person_that_the_route_names(
         assert!(refused.starts_with("invalid_params: "), "{refused}");
         assert_eq!(rows(&store), unnamed, "{channel}");
     }
-    let (_, units) = passed(&handler, &store, 8, "hers-before").await;
+    let (_, units) = passed(&handler, 8, "hers-before").await;
     assert!(!units.concat().contains("user-profile>"), "{units:?}");
 
     assert_eq!(give(13).await, r#"{"kind":"given","lines":1}"#);
@@ -344,7 +561,7 @@ async fn an_operator_gives_the_unnamed_lines_to_the_person_that_the_route_names(
         (10, "his", false),
         (11, "nobodys", false),
     ] {
-        let (_, units) = passed(&handler, &store, channel, session).await;
+        let (_, units) = passed(&handler, channel, session).await;
         assert_eq!(
             units.concat().contains(UNNAMED),
             given,

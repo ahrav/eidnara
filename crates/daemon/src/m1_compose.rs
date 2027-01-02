@@ -32,7 +32,9 @@ pub fn m1_row_cap(usable_hard: Option<u64>) -> usize {
 /// `revision` is a digest over ALL byte-affecting m1 render inputs such that the
 /// rendered bytes are a pure function of what the digest covers: if the bytes
 /// would differ, `revision` differs. NEVER a max-id counter (a same-id update
-/// changes bytes without raising a max id).
+/// changes bytes without raising a max id). Of the user's profile it covers the
+/// version that the session was told and not the lines, which another session of
+/// the person can change: an m1 that is rendered holds the lines as they are then.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct M1RevisionSignal {
     pub revision: u64,

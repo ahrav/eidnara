@@ -1267,9 +1267,12 @@ struct ModuleStateSyncWire {
     user_profile: Option<Vec<String>>,
     #[serde(default)]
     user_profile_version: Option<u64>,
-    /// The `entity` term of the person whose route sent this body. The batches of a seed can come on two routes.
+    /// The `entity` term of the person whose route sent this body, and whether that route's memory was off. The batches of a
+    /// seed can come on two routes, and the switch can move between them.
     #[serde(skip)]
     sent_for: Option<String>,
+    #[serde(skip)]
+    memory_off: bool,
     /// None means omitted; Some(None) is an explicit workspace clear.
     #[serde(default, deserialize_with = "deserialize_nullable")]
     workspace: Option<Option<ModuleWorkspaceWire>>,
@@ -13039,14 +13042,22 @@ impl HandlerCore {
             Ok(Ok(Some(0))) => json!({ "kind": "terminal", "terminal": "no_unnamed_profile" }),
             Ok(Ok(Some(lines))) => json!({ "kind": "given", "lines": lines }),
             Ok(Ok(None)) => json!({ "kind": "terminal", "terminal": "has_profile" }),
-            _ => return store_unavailable_error(),
+            Ok(Err(ModuleStateSyncError::Store(MemoryStoreError::Store(_)))) | Err(_) => {
+                return store_unavailable_error();
+            }
+            Ok(Err(error)) => {
+                return PreparedOutcome::Error {
+                    code: "state_sync_failed".to_string(),
+                    message: error.to_string(),
+                };
+            }
         })
     }
 
     async fn handle_state_sync_value(
         &self,
         channel: RouteHandle,
-        request: Value,
+        mut request: Value,
     ) -> PreparedOutcome {
         const ENVELOPE_FIELDS: [&str; 5] = [
             "seed_id",
@@ -13067,16 +13078,15 @@ impl HandlerCore {
             .iter()
             .filter(|field| request.get(**field).is_some())
             .count();
-        let mut body = request.clone();
-        // A profile is a person's. On a route that names nobody its members are passed over, as any that is not known.
-        if let Some(body) = body.as_object_mut()
+        // A profile is a person's. On a route that names nobody its members are passed over, as if the body had none.
+        if let Some(body) = request.as_object_mut()
             && let Ok(binding) = self.state_sync_binding(channel, None)
             && binding.principal.is_none()
         {
             body.remove("user_profile");
             body.remove("user_profile_version");
         }
-        let decoded = serde_json::from_value(body);
+        let decoded = serde_json::from_value(request.clone());
         if let Ok(binding) = self.state_sync_binding(channel, None)
             && let Err(outcome) = self.ask_again(asked, &binding).await
         {
@@ -13098,6 +13108,7 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         parsed.sent_for = binding.reader().principal_term().map(str::to_owned);
+        parsed.memory_off = !binding.memory_on();
         let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
@@ -13161,7 +13172,14 @@ impl HandlerCore {
                 "seed_id must contain 1..={STATE_SYNC_SEED_MAX_ID_BYTES} bytes"
             ));
         }
-        let digest = state_sync_seed_content_digest(&request);
+        let mut digest = state_sync_seed_content_digest(&request);
+        // Equal bytes are another batch on another person's route: where they bring a profile, and where they end the seed,
+        // since the person of the last batch is the one whose lines count.
+        if let Some(person) = &parsed.sent_for
+            && (parsed.brings_profile() || seed_complete)
+        {
+            digest = format!("{digest}:{person}");
+        }
         {
             let seeds = self.state_sync_seeds.lock().expect("state sync seed mutex");
             if let Some(completed) = seeds
@@ -13243,8 +13261,10 @@ impl HandlerCore {
             };
         }
 
+        // A short line takes more room in the list that is kept than in the body.
+        let lines = parsed.user_profile.as_ref().map_or(0, Vec::capacity);
         let batch_bytes = match serde_json::to_vec(&request) {
-            Ok(bytes) => bytes.len(),
+            Ok(bytes) => bytes.len() + lines * size_of::<String>(),
             Err(error) => {
                 self.discard_state_sync_seed(&binding.session);
                 return invalid_params_error(error.to_string());
@@ -13561,6 +13581,7 @@ impl HandlerCore {
         store: &MemoryStore,
         mut parsed: ModuleStateSyncWire,
     ) -> PreparedOutcome {
+        let refuses_profile = parsed.memory_off && parsed.brings_profile();
         let note_evaluation_available = parsed.note_evaluation_available.unwrap_or(false);
         let workspace_present = parsed.workspace.is_some();
         let workspace = parsed.workspace.take().flatten();
@@ -13639,7 +13660,8 @@ impl HandlerCore {
                 seed.last_execute_ordinal,
             )
         });
-        let user_profile = (parsed.sent_for.as_deref()).map(|person| UserProfileSync {
+        let person = parsed.sent_for.as_deref().filter(|_| !refuses_profile);
+        let user_profile = person.map(|person| UserProfileSync {
             person,
             lines: parsed.user_profile.as_deref(),
             version: parsed.user_profile_version,
@@ -13744,7 +13766,7 @@ impl HandlerCore {
                     binding.kernel_project.root(),
                     note_evaluation_available,
                 );
-                respond(json!({
+                let mut answer = json!({
                     "ok": true,
                     "shadow_generation": result.shadow_generation,
                     "shadow_seq": result.shadow_seq,
@@ -13758,7 +13780,11 @@ impl HandlerCore {
                     "todo_synthetic_anchor_seeded": result.todo_synthetic_anchor_seeded,
                     "emergency_latches_seeded": result.emergency_latches_seeded,
                     "strip_seeds_skipped": result.strip_seeds_skipped,
-                }))
+                });
+                if refuses_profile {
+                    answer["user_profile"] = json!("disabled");
+                }
+                respond(answer)
             }
             Err(ModuleStateSyncError::GenerationMismatch { expected, found }) => {
                 PreparedOutcome::Error {
@@ -14808,9 +14834,8 @@ impl MemoryClassifierRuntime {
                 marker.attempt_index
             )));
         };
-        // The runtime keys a run by `(project_root, harness, session)`, so the
-        // probe uses the identity the attempt was dispatched under, not the
-        // route the retry arrived on.
+        // The harness is part of a run's identity, so the probe uses the identity the attempt was
+        // dispatched under, not the route the retry arrived on.
         let is_own = route.harness == marker.harness;
         let credential_fingerprints = shown_by(is_own, route.credential_fingerprints);
         let provider_addresses = shown_by(is_own, route.provider_addresses);
@@ -19658,6 +19683,12 @@ fn assemble_transform_pages(mut pages: Vec<Value>) -> Result<Value, String> {
     Ok(final_page)
 }
 
+impl ModuleStateSyncWire {
+    fn brings_profile(&self) -> bool {
+        self.user_profile.is_some() || self.user_profile_version.is_some()
+    }
+}
+
 fn assemble_state_sync_seed(
     mut batches: Vec<ModuleStateSyncWire>,
     generation: u64,
@@ -19673,39 +19704,29 @@ fn assemble_state_sync_seed(
     let mut drop_seeds = Vec::new();
     let mut pending_agent_drops = Vec::new();
     let mut auto_search_hint_decisions = Vec::new();
-    let mut note_nudge_anchors = Vec::new();
-    let mut note_nudge_anchors_present = false;
+    let mut note_nudge_anchors: Option<Vec<_>> = None;
     let mut strip_seeds = Vec::new();
     let mut user_profile: Option<Vec<String>> = None;
     let mut user_profile_version = None;
+    let mut memory_off = final_batch.memory_off;
     for batch in batches.iter_mut().chain([&mut final_batch]) {
         if batch.sent_for == sent_for {
+            // A profile that is taken in part is another profile.
+            memory_off |= batch.memory_off && batch.brings_profile();
             if let Some(lines) = batch.user_profile.take() {
                 user_profile.get_or_insert_default().extend(lines);
             }
             user_profile_version = batch.user_profile_version.or(user_profile_version);
         }
-    }
-    for mut batch in batches {
         history_segments.append(&mut batch.history_segments);
         drop_seeds.append(&mut batch.drop_seeds);
         pending_agent_drops.append(&mut batch.pending_agent_drops);
         auto_search_hint_decisions.append(&mut batch.auto_search_hint_decisions);
-        if let Some(anchors) = batch.note_nudge_anchors {
-            note_nudge_anchors_present = true;
-            note_nudge_anchors.extend(anchors);
+        if let Some(anchors) = batch.note_nudge_anchors.take() {
+            note_nudge_anchors.get_or_insert_default().extend(anchors);
         }
         strip_seeds.append(&mut batch.strip_seeds);
     }
-    history_segments.append(&mut final_batch.history_segments);
-    drop_seeds.append(&mut final_batch.drop_seeds);
-    pending_agent_drops.append(&mut final_batch.pending_agent_drops);
-    auto_search_hint_decisions.append(&mut final_batch.auto_search_hint_decisions);
-    if let Some(anchors) = final_batch.note_nudge_anchors {
-        note_nudge_anchors_present = true;
-        note_nudge_anchors.extend(anchors);
-    }
-    strip_seeds.append(&mut final_batch.strip_seeds);
     ModuleStateSyncWire {
         session_id: final_batch.session_id,
         shadow_generation: generation,
@@ -19720,6 +19741,7 @@ fn assemble_state_sync_seed(
         user_profile,
         user_profile_version,
         sent_for,
+        memory_off,
         workspace: final_batch.workspace,
         last_todo_state: final_batch.last_todo_state,
         project_memory_epoch: final_batch.project_memory_epoch,
@@ -19728,7 +19750,7 @@ fn assemble_state_sync_seed(
         drop_seed_skipped: final_batch.drop_seed_skipped,
         pending_agent_drops,
         pending_agent_drops_skipped: final_batch.pending_agent_drops_skipped,
-        note_nudge_anchors: note_nudge_anchors_present.then_some(note_nudge_anchors),
+        note_nudge_anchors,
         auto_search_hint_decisions,
         auto_search_hint_skipped: final_batch.auto_search_hint_skipped,
         user_hints_replace_session: final_batch.user_hints_replace_session,
@@ -48875,10 +48897,10 @@ mod tests {
             .unwrap()
     }
 
-    /// A body with the user's profile is served as one without it, also where neither member has the type that an earlier
-    /// build took: the rest is applied, a row that such a build stored stays as it is, the stored versions stay, and no
-    /// statement of the call names the table of such rows. Rejects a refusal, a kept write of either member, and a read
-    /// of the rows that is left in the call.
+    /// On a route that names nobody a body with the user's profile is served as one without it, also where neither member
+    /// has the type that an earlier build took: the rest is applied, a row that such a build stored stays as it is, the
+    /// stored versions stay, and no statement of the call names the table of such rows. Rejects a refusal, a kept write of
+    /// either member, and a read of the rows that is left in the call.
     #[tokio::test(flavor = "current_thread")]
     async fn a_state_sync_with_a_profile_is_served_as_one_without_it() {
         for (profile, version) in [
@@ -48948,11 +48970,11 @@ mod tests {
     }
 
     /// A seed's last batch needs no `user_profile_version`, and any batch may hold one and a profile, of which nothing is
-    /// stored. Each other name that the last batch alone may hold is refused ahead of it, `workspace` among them, and the
-    /// last batch is refused without each name that it must carry. Rejects lists left as they are, a list of what only the
-    /// last batch may hold that lost any name beside the profile's version, and a list of what it must carry that lost
-    /// `seed_boundary_id` or `workspace`. The other three names of that list are refused by their types as well where the
-    /// last batch lacks them, so the test does not tell their loss from the list.
+    /// stored on a route that names nobody, as here. Each other name that the last batch alone may hold is refused ahead of
+    /// it, `workspace` among them, and the last batch is refused without each name that it must carry. Rejects lists left as
+    /// they are, a list of what only the last batch may hold that lost any name beside the profile's version, and a list of
+    /// what it must carry that lost `seed_boundary_id` or `workspace`. The other three names of that list are refused by
+    /// their types as well where the last batch lacks them, so the test does not tell their loss from the list.
     #[tokio::test(flavor = "current_thread")]
     async fn a_paged_seed_is_taken_with_and_without_a_profile_version() {
         let versioned = |index: usize, holds: bool| {

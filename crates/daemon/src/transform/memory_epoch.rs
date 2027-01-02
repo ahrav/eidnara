@@ -85,7 +85,10 @@ impl Session {
     /// Lays `ROW` in the stored units as an earlier build composed its one profile for everybody: in m0 at the start or right
     /// behind the documents, and in m1 ahead of the notes.
     fn lay_an_earlier_builds_profile(&self) {
-        self.rewrite_meta(|meta| meta.user_profile_is_readers = false);
+        self.rewrite_meta(|meta| {
+            meta.user_profile_is_readers = false;
+            meta.changed_profile_is_readers = false;
+        });
         self.rewrite_core(|core| {
             for unit in &mut core.frozen_units {
                 let text = &mut unit.frozen_payload;
@@ -1649,12 +1652,17 @@ fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
 /// of the section along leaves a placeholder in the place of the text. Rejects a stored pair that is served as it is.
 #[test]
 fn a_profile_that_an_earlier_build_composed_is_served_on_no_route() {
-    for (profile, reader) in NATIVE
-        .into_iter()
-        .flat_map(|profile| [(profile, None), (profile, Some(HERS))])
-    {
-        let case = format!("{profile} {reader:?}");
+    for (profile, folds, reader) in NATIVE.into_iter().flat_map(|profile| {
+        [
+            (profile, true, None),
+            (profile, true, Some(HERS)),
+            (profile, false, None),
+            (profile, false, Some(HERS)),
+        ]
+    }) {
+        let case = format!("{profile}, folds {folds}, {reader:?}");
         let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
         ctx.memory_reader = reader.map(str::to_owned);
         ctx.project_memory = canonical_read(5, &[FIRST]);
         let s = behind_a_fold(Session::with_context(profile, ctx));
@@ -1688,10 +1696,49 @@ fn a_profile_that_an_earlier_build_composed_is_served_on_no_route() {
     }
 }
 
+/// An m0 of an earlier build is served without the profile in it, and a `SOFT` of this build behind it tells her own in m1,
+/// at that pass and at the one that defers behind it. A `HARD` then has it in m0. Rejects one record for both texts, by
+/// which her new delta is cut out of each answer until the `HARD`.
+#[test]
+fn behind_an_m0_of_an_earlier_build_m1_tells_her_profile() {
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, true), (profile, false)])
+    {
+        let case = format!("{profile}, folds {folds}");
+        let mut s = behind_a_fold(Session::new(profile, folds));
+        add_ready_note(&s);
+        assert_eq!(s.pass_over(&FOLDED_WINDOW, 150_000, false).action, "SOFT");
+        s.replace_in_stored_units(&format!("{}\n\n", section("user-profile", PROFILE)), "");
+        s.lay_an_earlier_builds_profile();
+        s.rewrite_meta(|meta| meta.user_profile_version += 1);
+        for (tokens, action) in [(150_000, "SOFT"), (1_000, "SOFT+")] {
+            let pass = s.pass_over(&FOLDED_WINDOW, tokens, false);
+            assert_eq!(pass.action, action, "{case}");
+            let (m0, m1) = (m0_bytes(&pass), m1_bytes(&pass));
+            assert!(!m0.contains("user-profile"), "{case}: {m0}");
+            assert!(
+                m1.contains(&section("new-user-profile", PROFILE)),
+                "{case}: {m1}"
+            );
+            assert!(!m1.contains(ROW), "{case}: {m1}");
+        }
+        s.cfg = "cfg-2";
+        let hard = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+        assert!(
+            m0_bytes(&hard).starts_with(&section("user-profile", PROFILE)),
+            "{case}"
+        );
+        assert!(!m1_bytes(&hard).contains("user-profile"), "{case}");
+    }
+}
+
 /// Her profile changes behind an open session: m1 says all of it at the next `SOFT` and at each one behind that, ahead of
 /// the notes, until a `HARD` composes m0 with the new lines. A profile that is emptied is said to be, by a section with no
-/// line, and m0 then has none. Rejects a delta that one `SOFT` takes for shown, as the release did, one that holds the new
-/// line beside the old, and an emptied profile that nothing tells.
+/// line, and m0 then has none. The lines decide and not their version: lines that came under the version that m0 was
+/// composed with are told, and a new version of the lines in m0 is not. Rejects a delta that one `SOFT` takes for shown,
+/// as the release did, one that holds the new line beside the old, an emptied profile that nothing tells, and a delta that
+/// two versions call for.
 #[test]
 fn a_changed_profile_stands_in_m1_until_m0_is_composed_with_it() {
     for (profile, folds) in NATIVE
@@ -1735,13 +1782,28 @@ fn a_changed_profile_stands_in_m1_until_m0_is_composed_with_it() {
             assert_eq!(m0_bytes(&hard).contains(&told), !lines.is_empty());
             assert!(!served(&hard).contains(PROFILE), "{case} {cfg}");
             assert!(!served(&hard).contains("new-user-profile"), "{case} {cfg}");
+            for raised in [0, 1] {
+                s.rewrite_meta(|meta| meta.user_profile_version += raised);
+                add_ready_note(&s);
+                let behind = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+                assert_eq!(behind.action, "SOFT", "{case} {cfg}");
+                let m1 = m1_bytes(&behind);
+                assert!(
+                    m1.contains(SHOWN_NOTE) && !m1.contains("user-profile"),
+                    "{m1}"
+                );
+            }
         }
         assert!(!served(&s.pass_over(&FOLDED_WINDOW, 1_000, false)).contains("user-profile"));
+        lay_profile(&s.store, HERS, &lines);
+        add_ready_note(&s);
+        let same_version = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert!(m1_bytes(&same_version).contains(changed), "{case}");
     }
 }
 
-/// A person's pass that composes m0, and one that renders m1 behind a changed profile, each read that person's rows by one
-/// statement, whatever the table holds of others; a pass that defers reads none. Rejects a read of the whole table that is
+/// A person's plain `HARD` composes m0 once and her plain `SOFT` renders m1 once, and each reads that person's rows by one
+/// statement, whatever the table holds of others; a plain pass that defers reads none. Rejects a read of the whole table that is
 /// sifted behind it, and one on each pass.
 #[test]
 fn a_persons_pass_reads_that_persons_profile_alone() {
@@ -2005,16 +2067,21 @@ fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
 
 /// A note turns ready once a `SOFT` has asked for the ready ones and found none. Its m1 is empty, and the next bust brings
 /// the note with no flush. The session's two profile versions are equal, as every new session's are, or an earlier build's
-/// `state_sync` raised one ahead of that `SOFT`. Rejects a digest read behind the claim, at each `SOFT`, only where the
-/// versions are equal or only where they differ: it counts the note as shown.
+/// `state_sync` raised one ahead of that `SOFT`, or that `SOFT` tells a changed profile and no note. Rejects a digest read
+/// behind the claim, at each `SOFT`, only where the versions are equal, only where they differ or only where m1 is not
+/// empty: it counts the note as shown.
 #[test]
 fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust() {
     const ID: &str = "ready-behind-the-claim";
-    for (profile, raised) in NATIVE
-        .into_iter()
-        .flat_map(|profile| [(profile, false), (profile, true)])
-    {
-        let case = format!("{profile}, raised {raised}");
+    for (profile, folds, raised, told) in NATIVE.into_iter().flat_map(|profile| {
+        [
+            (profile, true, false, false),
+            (profile, true, true, false),
+            (profile, true, true, true),
+            (profile, false, true, true),
+        ]
+    }) {
+        let case = format!("{profile}, folds {folds}, raised {raised}, told {told}");
         let dir = tempfile::tempdir().unwrap();
         let store = std::sync::Arc::new(store(dir.path()));
         store
@@ -2022,6 +2089,8 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
             .unwrap();
         let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
         ctx.project_memory = canonical_read(5, &[FIRST]);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.memory_reader = Some(HERS.to_owned());
         let pass = |input_tokens: u64| {
             let window = (1..).zip(FOLDED_WINDOW);
             let window = window.map(|(ordinal, id)| item(id, ordinal, "live prompt"));
@@ -2031,6 +2100,9 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
             transform(&store, &request, &ctx).unwrap()
         };
         assert_eq!(pass(1_000).action, "HARD", "{case}");
+        if told {
+            lay_profile(&store, HERS, &[PROFILE]);
+        }
         super::deferred_notes::ready_note(&store, "git:proj", NOTE);
         store
             .execute_tag_sql_for_test("UPDATE notes SET status = 'pending'")
@@ -2063,6 +2135,7 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
         let empty = pass(150_000);
         assert_eq!(empty.action, "SOFT", "{case}");
         assert!(!served(&empty).contains(SHOWN_NOTE), "{case}");
+        assert_eq!(served(&empty).contains(PROFILE), told, "{case}");
         let meta = store.load(ID).unwrap().meta;
         assert!(!meta.soft_refresh_pending, "{case}");
         let next = pass(150_000);
