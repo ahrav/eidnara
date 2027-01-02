@@ -26,7 +26,7 @@ relative or the resolved path did not exist yet, and the provider otherwise igno
 | `path_exists` | `path`, optional `gone` | The path exists, or does not exist when `gone` is true. A missing path is an observation, not an error. |
 | `mtime_after` | `path`, `since_ms` | The readable path's mtime is later than `since_ms`. Each later mtime is a new occurrence. |
 | `git_commit_after` | `repo_path`, optional `ref`, `sha` | The local ref (default `HEAD`) is a strict descendant of `sha`. Each newly observed descendant commit is a new occurrence. |
-| `git_tag_matching` | `repo_path`, `pattern`, optional `above` | A newly observed local tag matches Git's tag-list glob and, when supplied, is semantically newer than `above` (SemVer 2.0.0 precedence with exact numeric identifiers and ASCII order for alphanumeric ones). `above` must be a valid SemVer version; a tag that is not one never counts as newer. `pattern` must not start with `-`. A tag listing above 16 MiB is `git_error`. |
+| `git_tag_matching` | `repo_path`, `pattern`, optional `above` | A newly observed local tag matches Git's tag-list glob and, when supplied, is semantically newer than `above` (SemVer 2.0.0 precedence with exact numeric identifiers and ASCII order for alphanumeric ones). `above` must be a valid SemVer version; a tag that is not one never counts as newer. `pattern` must not start with `-`. A tag listing above 16 MiB is `git_error`, and so is one from which Git left out a tag that it could not read, or that lacks a tag of an earlier poll which Git, from 2.43 on, cannot look up. |
 
 The scalar is opaque to callers and must be passed back unchanged. It is a scalar-diff value
 (observed-vs-stored, emit-on-change) that records the last state of each predicate. The wire

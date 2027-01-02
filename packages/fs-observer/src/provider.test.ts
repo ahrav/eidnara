@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,9 @@ import {
 
 const execFileAsync = promisify(execFile);
 const temporaryDirectories: string[] = [];
+// `git show-ref --exists` stands from Git 2.43 on; an older Git cannot tell a failed look-up from a missing tag.
+const gitVersion = execFileSync("git", ["--version"], { encoding: "utf8" }).match(/\d+/g) ?? [];
+const gitLooksTagsUp = Number(gitVersion[0]) > 2 || Number(gitVersion[1]) >= 43;
 
 async function temporaryDirectory(prefix = "fs-observer-"): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -273,6 +276,33 @@ describe("git predicates", () => {
         expect(returned.events[0]?.id).not.toBe(third.events[0]?.id);
     });
 
+    // Rejects a poll that stores a tip which is no descendant yet, so that the tip is never told once a fetch shows
+    // its history; one that tells a matching tip at every poll; and one that sets the count back where no tip
+    // matches, so that a tip which is left and reached again is told under the id of its first event.
+    test("git_commit_after fires when fetching history first connects the same tip to its base", async () => {
+        const { repo, firstSha } = await createRepository();
+        await git(repo, "branch", "base");
+        const tip = await commit(repo, "two\n");
+        const client = await temporaryDirectory();
+        await git(client, "clone", "--no-local", "--depth=1", "--no-single-branch", repo, ".");
+        const config = { kind: "git_commit_after", repo_path: client, sha: firstSha } as const;
+        const shallow = await poll(config);
+        expect(shallow.events).toHaveLength(0);
+
+        await git(client, "fetch", "--unshallow", "origin");
+        const complete = await poll(config, shallow.scalar);
+        expect(complete.events.map((event) => event.observed.sha)).toEqual([tip]);
+        expect((await poll(config, complete.scalar)).events).toHaveLength(0);
+
+        await git(client, "checkout", "--quiet", "--detach", firstSha);
+        const left = await poll(config, complete.scalar);
+        expect(left.events).toHaveLength(0);
+        await git(client, "checkout", "--quiet", "main");
+        const returned = await poll(config, left.scalar);
+        expect(returned.events.map((event) => event.observed.sha)).toEqual([tip]);
+        expect(returned.events[0]?.id).not.toBe(complete.events[0]?.id);
+    });
+
     test("git_tag_matching tracks new matching tags and semver thresholds", async () => {
         const { repo } = await createRepository();
         await git(repo, "tag", "other-1.0.0");
@@ -307,6 +337,46 @@ describe("git predicates", () => {
         expect(recreated.events.map((event) => event.observed)).toEqual([{ tag: "v2.0.0" }]);
         expect(recreated.events[0]?.id).not.toBe(next.events[0]?.id);
     });
+
+    // Rejects a poll that stores the list which Git cut, so that the tag is told a second time once it can be read.
+    test("git_tag_matching refuses a listing that Git says skipped a tag", async () => {
+        const { repo } = await createRepository();
+        await git(repo, "tag", "v1");
+        await git(repo, "tag", "v2");
+        const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
+        const before = await poll(config);
+        const broken = join(repo, ".git", "refs", "tags", "v2");
+        await writeFile(broken, "");
+        // No scalar names the tag here, so the look-up of a stored tag is not what refuses this poll.
+        await expect(poll(config)).rejects.toMatchObject({ code: "git_error" });
+        await expect(poll(config, before.scalar)).rejects.toMatchObject({ code: "git_error" });
+        await rm(broken);
+        await git(repo, "tag", "v2");
+        expect((await poll(config, before.scalar)).events).toHaveLength(0);
+    });
+
+    // Rejects a poll that takes an empty list for the whole one where the tags' directory cannot be read, so that
+    // each tag is told again once it can.
+    test.skipIf(process.platform !== "linux" || process.getuid?.() === 0 || !gitLooksTagsUp)(
+        "git_tag_matching does not forget a tag behind an unreadable directory",
+        async () => {
+            const { repo } = await createRepository();
+            await git(repo, "tag", "v1");
+            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
+            const before = await poll(config);
+            expect(before.events.map((event) => event.observed.tag)).toEqual(["v1"]);
+            const directory = join(repo, ".git", "refs", "tags");
+            await chmod(directory, 0o000);
+            try {
+                await expect(poll(config, before.scalar)).rejects.toMatchObject({
+                    code: "git_error",
+                });
+            } finally {
+                await chmod(directory, 0o700);
+            }
+            expect((await poll(config, before.scalar)).events).toHaveLength(0);
+        },
+    );
 
     test("git_tag_matching rejects an option-like pattern instead of passing it to git", async () => {
         const { repo } = await createRepository();

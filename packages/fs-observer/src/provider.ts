@@ -188,7 +188,8 @@ async function evaluatePredicate(
             const fires = isAfter && previous?.state !== currentSha;
             const occurrence = fires ? nextOccurrence(previous) : (previous?.occurrence ?? 0);
             return {
-                state: currentSha,
+                // A tip that is no descendant yet is not stored, so that it is told once a fetch shows its history.
+                state: isAfter ? currentSha : null,
                 occurrence,
                 events: fires
                     ? [
@@ -229,6 +230,13 @@ async function evaluatePredicate(
                 ? previous.state.filter((tag): tag is string => typeof tag === "string")
                 : [];
             const prior = new Set(previousTags);
+            const listed = new Set(tags);
+            const lost = previousTags.find((tag) => !listed.has(tag));
+            // A stored tag that the list lacks is gone, or Git could not look it up; a list behind a failed look-up
+            // is no observation. Git knows `--exists` from 2.43 on, and an older one takes the tag as gone.
+            if (lost !== undefined && (await tagLookupFailed(pathAtUse, lost))) {
+                throw new ProviderError("git_error", `Git could not look up the tag ${lost}`);
+            }
             let occurrence = previous?.occurrence ?? 0;
             const events = tags
                 .filter((tag) => !prior.has(tag))
@@ -363,16 +371,25 @@ async function pathExists(path: string): Promise<boolean> {
 async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<string> {
     const repoPath = await pathAtUse();
     try {
-        const { stdout } = await execFileAsync("git", ["-C", repoPath, ...args], {
+        const { stdout, stderr } = await execFileAsync("git", ["-C", repoPath, ...args], {
             encoding: "utf8",
             env: GIT_ENV,
             maxBuffer: GIT_OUTPUT_MAX_BYTES,
         });
+        // A listing ends with 0 where Git left out a ref that it could not read, and says so on standard error.
+        if (args[0] === "tag" && stderr.includes("ignoring broken ref")) throw new Error(stderr);
         return stdout.trim();
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new ProviderError("git_error", `Could not inspect ${repoPath}: ${message}`);
     }
+}
+
+/** Whether Git could not look a tag up: `show-ref --exists` ends with 1 then, and with 2 for a tag that is gone. */
+async function tagLookupFailed(pathAtUse: () => Promise<string>, tag: string): Promise<boolean> {
+    const asked = ["-C", await pathAtUse(), "show-ref", "--exists", `refs/tags/${tag}`];
+    const ended = await execFileAsync("git", asked, { env: GIT_ENV }).catch((error) => error);
+    return ended.code === 1;
 }
 
 async function gitIsAncestor(
