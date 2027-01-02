@@ -283,7 +283,7 @@ describe("drop-waiting", () => {
             [
                 2,
                 true,
-                "2 messages that a model has read already stay, and a memory of them can still be saved. To drop them too, type this line in a session of the project:",
+                "2 messages that a model has read already stay, and a memory of them can still be saved. To drop them too, type this line in a session of each of their projects:",
             ],
         ] as const) {
             const line = all ? "drop-waiting all" : "drop-waiting";
@@ -334,7 +334,7 @@ describe("drop-waiting", () => {
             call: async () => ({ state: "waiting", count: 0, elsewhere: 0 }),
         });
         expect(none?.text).toBe(
-            '## Eidnara Memory: Nothing Waits\n\nNo message of this project in Pi ("/work/a") that a model has read waits for its memory to be saved.',
+            '## Eidnara Memory: Nothing Waits\n\nNo message of this project in Pi ("/work/a") that a model has read waits for its memory to be saved.\n\nTo be asked about those that wait to be read, run:\n/eidnara-memory-mark drop-waiting',
         );
         for (const [state, says] of [
             ["outdated", "This yes does not fit the messages that wait now."],
@@ -350,9 +350,10 @@ describe("drop-waiting", () => {
     });
 
     it("asks for no one project where the harness named none, and drops those of all", async () => {
-        for (const line of ["drop-waiting", "drop-waiting --yes"]) {
+        for (const line of ["drop-waiting", "drop-waiting --yes", "drop-waiting read"]) {
             const { sent, call } = daemon(2, 1);
             const answer = await answerTo(line, { call, project: undefined });
+            expect(answer?.text).toEndWith(`/eidnara-memory-mark ${line.replace(" --yes", "")}`);
             expect(sent).toEqual([]);
             expect(answer?.kind).toBe("no_project");
             expect(answer?.text).toContain("Nothing was dropped.");

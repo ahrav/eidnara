@@ -994,7 +994,8 @@ What a fresh install does:
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that is at a model already. It says how many messages stay
   because a model has read them: a memory of these can still be saved. `/eidnara-memory-mark drop-waiting read`, typed in a
-  session of their project, asks about them and drops them too. So ahead of such a change type both lines. Where Eidnara manages a session's context
+  session of their project, asks about them and drops them too. So ahead of such a change type both lines, this one first: a message can lose what a
+  model has read of it to a conflict and wait to be read again, and the other line says what it leaves. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode with Eidnara's
   plugin loaded and your configuration file in order, and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed.
@@ -2158,8 +2159,9 @@ status 2 and erases nothing.
 
 For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
 and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
-you said. Then drop the messages that wait to be read, with `/eidnara-memory-mark drop-waiting`, and those that a model has
-read and whose memories are not saved yet, with `/eidnara-memory-mark drop-waiting read`. Each takes those of
+you said. Then drop the messages that a model has read and whose memories are not saved yet, with
+`/eidnara-memory-mark drop-waiting read`, and behind that those that wait to be read, with
+`/eidnara-memory-mark drop-waiting`, and go on until this one says `Nothing Waits` and names none that stays. Each takes those of
 the project in that harness under the `principal` that you have set, or under none where you have set none. A message
 that waits under another name, or under none where you have set one, stays. End every session that typed the text or was
 shown it, or every session of the project where

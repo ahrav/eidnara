@@ -31926,15 +31926,20 @@ mod tests {
         );
     }
 
-    /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off,
-    /// here of a message that a model has read,
+    /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off
     /// is answered `dropped` all the same, since its rows are cleared, and the next pass behind the reader truncates the
     /// log. A stored message of the session that holds the same word stays as it is. It fails a drop that answers
     /// `store_failed` for a truncation that did not run, one that forgets it then, and one that keeps the capture gate while
-    /// its truncation waits.
+    /// its truncation waits. Both hold for a drop of unread messages and for one of messages that a model has read.
     #[tokio::test]
     async fn a_drop_whose_truncation_a_reader_holds_off_is_dropped_and_truncated_by_the_next_pass()
     {
+        for prepared in [false, true] {
+            assert_a_held_off_truncation_comes_with_the_next_pass(prepared).await;
+        }
+    }
+
+    async fn assert_a_held_off_truncation_comes_with_the_next_pass(prepared: bool) {
         const MARKER: &str = "zebra-quartz-7731";
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
@@ -31993,9 +31998,12 @@ mod tests {
         assert_eq!(of_the_stored_message, [1, 0, 0]);
 
         capture("production", &marked).await;
-        let queued = store.pending_memory_captures(&capture_key(&project), "opencode", now_ms());
-        let planned = store.prepare_memory_capture(queued.unwrap()[0].row(), "[]");
-        assert!(planned.unwrap().is_some());
+        if prepared {
+            let queued =
+                store.pending_memory_captures(&capture_key(&project), "opencode", now_ms());
+            let planned = store.prepare_memory_capture(queued.unwrap()[0].row(), "[]");
+            assert!(planned.unwrap().is_some());
+        }
         let reader = rusqlite::Connection::open(&database).unwrap();
         reader.execute_batch("BEGIN").unwrap();
         let read: i64 = reader
@@ -32017,7 +32025,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let mut answer = std::pin::pin!(drop_waiting(true));
+        let mut answer = std::pin::pin!(drop_waiting(prepared));
         tokio::select! {
             biased;
             () = lets_go => {}
@@ -32025,7 +32033,8 @@ mod tests {
         }
         let at_once = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
         assert!(at_once.is_err(), "the truncation waits: {at_once:?}");
-        assert_eq!(answer.await, dropped);
+        let expected = if prepared { dropped } else { dropped_unread };
+        assert_eq!(answer.await, expected);
         assert!(marks()[1] > 0, "the reader keeps the text in the log");
         assert_eq!(waiting(), 0, "the row is cleared all the same");
         capture("later", "Use port 4322 for the rest.").await;

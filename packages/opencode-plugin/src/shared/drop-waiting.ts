@@ -232,7 +232,7 @@ export async function dropWaitingMessages(
         if (elsewhere === 0) return [];
         const [wait, them] = elsewhere === 1 ? ["waits", "it"] : ["wait", "these"];
         const how = read
-            ? `type this line in a session of its project:\n${again}`
+            ? `type this line in a session of ${elsewhere === 1 ? "its project" : "each of their projects"}:\n${again}`
             : `run:\n${line} ${ALL_WORD}`;
         return [`${elsewhere} more ${wait} in other projects. To drop ${them} too, ${how}`];
     };
@@ -240,7 +240,8 @@ export async function dropWaitingMessages(
     const stay = ({ left }: Waiting): string[] => {
         if (left === 0) return [];
         const [stays, them] = left === 1 ? ["stays", "it"] : ["stay", "them"];
-        const how = all ? "type this line in a session of the project:" : "run:";
+        const whose = left === 1 ? "its project" : "each of their projects";
+        const how = all ? `type this line in a session of ${whose}:` : "run:";
         return [
             `${messages(left)} that a model has read already ${stays}, and a memory of ${them} can still be saved. To drop ${them} too, ${how}\n${line} ${READ_WORD}`,
         ];
@@ -264,6 +265,8 @@ export async function dropWaitingMessages(
             ...stay(waiting),
             ...later(waiting),
             ...others(waiting),
+            // A conflict takes a message from the ones that were read back to those that are not.
+            ...(read ? [`To be asked about those that wait to be read, run:\n${line}`] : []),
         ].join("\n\n"),
     });
 
@@ -271,7 +274,7 @@ export async function dropWaitingMessages(
     if (!all && input.project === undefined) {
         return {
             kind: "no_project",
-            text: `## Eidnara Memory: Not Dropped\n\n${input.harness} did not say for certain which project this session belongs to. Nothing was dropped. Start ${input.harness} again, open this session and run:\n${line}`,
+            text: `## Eidnara Memory: Not Dropped\n\n${input.harness} did not say for certain which project this session belongs to. Nothing was dropped. Start ${input.harness} again, open this session and run:\n${again}`,
         };
     }
     let { through } = input.args;

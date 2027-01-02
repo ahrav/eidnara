@@ -9616,6 +9616,36 @@ async fn a_yes_covers_no_message_whose_plan_met_a_conflict_since_the_question() 
     assert_eq!(queue_row(&store, &job).4, "");
 }
 
+/// Of three messages a model has read the first and the last, and the question counts these. Then the first saves its memory
+/// and the second is read: as many wait, with the same last one. The yes drops nothing. Rejects a bound that holds the
+/// number of the counted and the last of them alone.
+#[tokio::test]
+async fn a_yes_to_the_drop_of_what_was_read_names_each_message() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let messages = [
+        ("m1", "user", THURSDAY),
+        ("m2", "user", PNPM),
+        ("m3", "user", TUESDAY),
+    ];
+    let jobs = enqueue(&handler, FIRST, "s1", &messages).await;
+    let key = capture_key(&project);
+    let row = |at: usize| store.capture_row_for_test(&key, &jobs[at]);
+    let is_read = |at: usize| {
+        assert!(store.begin_memory_capture_attempt(row(at), 0).unwrap());
+        store.prepare_memory_capture(row(at), "[]").unwrap();
+    };
+    is_read(0);
+    is_read(2);
+    let counted = drop_read(&handler, None).await;
+    assert_eq!(counted["count"], 2);
+    assert!(store.complete_memory_capture(row(0), 7).unwrap());
+    is_read(1);
+    let outdated = json!({"state": "outdated"});
+    assert_eq!(drop_read(&handler, Some(&counted)).await, outdated);
+    let counted = drop_read(&handler, None).await;
+    assert_eq!(drop_read(&handler, Some(&counted)).await["count"], 2);
+}
+
 /// The drop of what a model has read takes the message whose memory is written, with its text and its plan, and no later
 /// claim saves that memory. The one that no model has read still waits. A yes that answers the other question, or its own a
 /// second time, drops nothing. It rejects a drop that passes over the plan, one that clears the text alone, one that takes
@@ -9630,9 +9660,10 @@ async fn a_drop_of_what_was_read_takes_a_written_memory_and_no_later_claim_saves
         drop_read(&handler, None).await,
     );
     assert_eq!(
-        json!([counted["count"], counted["elsewhere"], counted["prepared"]]),
-        json!([1, 0, null])
+        json!([counted["count"], counted["elsewhere"]]),
+        json!([1, 0])
     );
+    assert_eq!(counted.get("prepared"), None);
     let outdated = json!({"state": "outdated"});
     assert_eq!(drop_read(&handler, Some(&of_unread)).await, outdated);
     assert_eq!(drop_waiting(&handler, Some(&counted)).await, outdated);
@@ -9664,18 +9695,19 @@ async fn a_drop_of_what_was_read_takes_a_written_memory_and_no_later_claim_saves
 #[tokio::test]
 async fn a_held_capture_gate_holds_up_the_drop_of_what_was_read_alone() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let unread = enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
     let job = enqueue_with_a_plan(&handler, &store, &project).await;
     let whole = queue_row(&store, &job);
     let counted = drop_read(&handler, None).await;
     let gate = hold_capture_gate(&handler);
     let beside = async {
         assert_eq!(drop_read(&handler, None).await, counted);
-        let unread = drop_waiting(&handler, None).await;
-        drop_waiting(&handler, Some(&unread)).await
+        let counted = drop_waiting(&handler, None).await;
+        drop_waiting(&handler, Some(&counted)).await
     };
     let beside = tokio::time::timeout(Duration::from_secs(60), beside).await;
     assert_eq!(beside.expect("it waits for no gate")["count"], 1);
+    assert_eq!(queue_row(&store, &unread[0]).4, "");
     let mut busy = std::pin::pin!(drop_read(&handler, Some(&counted)));
     let at_once = tokio::time::timeout(Duration::from_millis(100), &mut busy).await;
     assert!(at_once.is_err(), "it waits for the gate: {at_once:?}");
@@ -9717,12 +9749,13 @@ async fn a_drop_of_what_was_read_holds_the_gate_over_no_wait_of_the_store_withou
     });
     is_taken.recv().unwrap();
     let busy = drop_read(&handler, Some(&counted));
+    let began = Instant::now();
     let holds = async {
         while !gate_is_held(&handler) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
-        gate_is_held(&handler)
+        gate_is_held(&handler) || began.elapsed() >= memory_capture::COMMIT_WAIT
     };
     let longest = memory_capture::COMMIT_WAIT * 4;
     let (busy, holds) = tokio::join!(
