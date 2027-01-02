@@ -6104,9 +6104,10 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
             assert_eq!(reads.count(), expected, "{case}");
             if tools.is_empty() {
                 let of_the_state = work.iter().filter(|work| work.sql.contains("cache_state"));
+                // One of them is no cost of the list: it asks whether the turn stores another state than the one it found.
                 assert_eq!(
                     of_the_state.count(),
-                    if is_native { 12 } else { 13 },
+                    if is_native { 13 } else { 14 },
                     "{case}"
                 );
             }
