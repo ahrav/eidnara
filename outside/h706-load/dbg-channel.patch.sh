@@ -4,8 +4,8 @@
 set -e
 cd "${1:?a worktree}"
 r=crates/shm-transport/src/backend/ring.rs
-python_free_marker='    /// `has_data` checks for a published frame using `consumed_local` and the verified'
-grep -q "$python_free_marker" $r
+anchor_line='    /// `has_data` checks for a published frame using `consumed_local` and the verified'
+grep -q "$anchor_line" $r
 perl -0pi -e 's{(    /// `has_data` checks for a published frame using `consumed_local` and the verified\n)}{    /// Seat h706 probe: (data-wake generation, parked marker, whether a frame is visible).\n    pub fn debug_data_wake(&self) -> (u64, u64, bool) {\n        let (generation, parked) = match self.retained.data_wake() {\n            Ok(wake) => (wake.generation.load(Ordering::SeqCst), wake.parked.load(Ordering::SeqCst)),\n            Err(_) => (u64::MAX, u64::MAX),\n        };\n        let consumed = self.consumed_local.get();\n        let visible = self.verified_published(consumed).map(|published| published != consumed).unwrap_or(false);\n        (generation, parked, visible)\n    }\n\n$1}' $r
 g=packages/shm-native/src/lib.rs
 cat >> $g <<'RS'

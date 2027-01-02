@@ -53,3 +53,9 @@ Added later:
   parked marker, whether a frame is visible, the addon's `data_armed`). `dbg-index.patch` is the `index.ts` part of the
   counters; the perl lines for `index.ts` in `dbg-patch.sh` break on their braces and the script stops after the Rust
   files.
+
+Last: `soak.ts` takes `restart-daemon` (the daemon restarted by its own command about every 20 s; a gateway that
+ends at a restart is counted and no anomaly, and an `unavailable` beside a restart is counted by itself);
+`wsoak.ts` hands `H706_PADS` and `H706_METHOD` on to its clients; `wclient.ts` gives its connection up on
+`generation_retired`, on a request that was not sent for another cause than its own `memory_cap`, and behind three
+rounds of `deadline_expired`, and no longer on `server_busy`.

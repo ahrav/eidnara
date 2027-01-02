@@ -77,7 +77,8 @@ function account(kind: string, a: Answer, s: Slot, deadline: number, t0: number)
     }
     if (outcome === "unavailable" || outcome.includes("unavailable")) {
       s.lastUnavailableAt = t1;
-      if (dmn === 0 && self === 0 && !chaos.has("duty-daemon") && !chaos.has("quota-daemon") && !chaos.has("duty-gw") && !chaos.has("quota-gw") && !s.relay) anomaly("unavailable_with_both_ends_running", { slot: s.name, kind, ms: Math.round(a.ms), outcome, id: o.request_id });
+      if (chaos.has("restart-daemon") && nearRestart()) bump(`${kind}.unavailable_at_a_restart`);
+      else if (dmn === 0 && self === 0 && !chaos.has("duty-daemon") && !chaos.has("quota-daemon") && !chaos.has("duty-gw") && !chaos.has("quota-gw") && !s.relay) anomaly("unavailable_with_both_ends_running", { slot: s.name, kind, ms: Math.round(a.ms), outcome, id: o.request_id });
     }
   }
   return outcome;
@@ -193,7 +194,7 @@ async function burst(s: Slot) {
 async function slotLoop(s: Slot) {
   while (performance.now() < tEnd) {
     if (!s.gw || s.gw.ended) {
-      if (s.gw && killedGen.get(s.i) !== s.gen) anomaly("gateway_ended_by_itself", { slot: s.name, gen: s.gen, exit: s.gw.exitCode, daemon_stopped_now: stoppedNow.has(daemonPid) });
+      if (s.gw && killedGen.get(s.i) !== s.gen) { if (restartWindow()) bump("gateway_ended_at_a_restart"); else anomaly("gateway_ended_by_itself", { slot: s.name, gen: s.gen, exit: s.gw.exitCode, daemon_stopped_now: stoppedNow.has(daemonPid) }); }
       if (!(await startGateway(s))) continue;
     }
     if (s.relay && s.recs.length >= 20) await burst(s);
@@ -213,6 +214,26 @@ async function chaosStopGateway() {
     if (!s.gw || s.gw.ended || performance.now() >= tEnd) continue;
     const pid = s.gw.pid;
     stop(pid); await sleep(stand()); cont(pid);
+  }
+}
+// The daemon is restarted by its own command while the gateways ask. A gateway that finds its daemon lost ends, as the
+// contract gives it; its host binds a new one.
+let lastRestartFrom = -1e12, lastRestartTo = -1e12;
+const nearRestart = () => performance.now() - lastRestartFrom < 120000 && (lastRestartTo < lastRestartFrom || performance.now() - lastRestartTo < 8000);
+const restartWindow = () => performance.now() - lastRestartFrom < 60000 && (lastRestartTo < lastRestartFrom || performance.now() - lastRestartTo < 15000);
+async function chaosRestartDaemon() {
+  while (performance.now() < tEnd) {
+    await sleep(gap(Number(process.env.H706_RESTART_GAP_MS ?? "20000")));
+    if (performance.now() >= tEnd) break;
+    lastRestartFrom = performance.now();
+    const p = spawn([`${import.meta.dir}/daemon.sh`, root, "restart"], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env } as Record<string, string> });
+    const [outText, code] = await Promise.all([new Response(p.stdout as any).text(), p.exited]);
+    lastRestartTo = performance.now();
+    let wordOf = `exit ${code}`;
+    try { const j = JSON.parse(outText); wordOf = `${j.state}/${j.reason}`; } catch {}
+    bump("chaos.restarts"); bump(`restart.${wordOf}`);
+    appendFileSync(`${out}/restarts.jsonl`, JSON.stringify({ from: Math.round(lastRestartFrom - t00), to: Math.round(lastRestartTo - t00), answer: wordOf }) + "\n");
+    if (lastRestartTo - lastRestartFrom > (maxMs["restart"]?.ms ?? 0)) maxMs["restart"] = { ms: Math.round(lastRestartTo - lastRestartFrom), at: Math.round(lastRestartFrom - t00), note: wordOf };
   }
 }
 async function chaosKillGateway() {
@@ -247,6 +268,7 @@ const loops: Promise<void>[] = slots.map((s) => slotLoop(s));
 if (chaos.has("stop-daemon")) loops.push(chaosStopDaemon());
 if (chaos.has("stop-gw")) loops.push(chaosStopGateway());
 if (chaos.has("kill-gw")) loops.push(chaosKillGateway());
+if (chaos.has("restart-daemon")) loops.push(chaosRestartDaemon());
 await Promise.all(loops);
 clearInterval(ticker);
 // The unfair part is over: every end runs again.
