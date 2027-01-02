@@ -741,7 +741,8 @@ fn an_answer_that_differs_outside_a_binds_handle_is_counted() {
 /// served outcome is neither, and counts as the answer that it stands in.
 #[test]
 fn an_equal_refusal_fails_and_a_records_text_is_none() {
-    let called = |answer: Value| {
+    let called = |mut answer: Value| {
+        answer["next_steps"] = json!([]);
         let text = answer.to_string();
         json!({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": text}]}})
     };

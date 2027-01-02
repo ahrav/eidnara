@@ -779,11 +779,15 @@ async fn each_message_gets_the_reply_of_its_arm() {
         let offer = json!({"protocolVersion": revision, "capabilities": {}, "clientInfo": client});
         request(id, "initialize", offer).to_string()
     };
+    let missing = refused_for("The argument `query` is missing.");
     let without_arguments = json!({
         "content": [
-            {"type": "text", "text": r#"{"request_id":"call-1","refusal":"malformed_request"}"#},
-            {"type": "text", "text": refused_for("The argument `query` is missing.")},
+            {"type": "text", "text": format!(
+                r#"{{"request_id":"call-1","refusal":"malformed_request","next_steps":["{missing}"]}}"#
+            )},
+            {"type": "text", "text": missing},
         ],
+        "structuredContent": {"request_id": "call-1", "refusal": "malformed_request", "next_steps": [missing]},
         "isError": true,
     });
     let (parse, invalid) = ((-32700, "Parse error"), (-32600, "Invalid request"));
@@ -980,7 +984,9 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         if reply["id"] == 3 {
             // The answer's own `content` is taken out of both its copies, and nothing else of the reply.
             let result = &mut reply["result"];
-            let mut copy = answer_in(result);
+            let block = result["content"][0]["text"].as_str().expect("a text");
+            let mut copy: Value = serde_json::from_str(block).expect("the first block is JSON");
+            assert!(copy == result["structuredContent"], "the two copies differ");
             for answer in [&mut copy, &mut result["structuredContent"]] {
                 let content = answer.as_object_mut().expect("an answer").remove("content");
                 assert!(content.as_ref() == Some(&written), "the content is another");
@@ -1457,8 +1463,8 @@ fn sentence(word: &str) -> String {
 }
 
 /// Each answer word: the result's first text block is, but for the request id, the answer of a plain gateway to the same
-/// request, and `structuredContent` is the same answer with the other blocks' texts as `next_steps`; the second block is
-/// the answer's sentence; a third stands where that answer carries a label, `inferred` for each memory here; and
+/// request with the other blocks' texts as `next_steps`, and `structuredContent` is the same JSON; the second block is the
+/// answer's sentence; a third stands where that answer carries a label, `inferred` for each memory here; and
 /// `isError` stands for `malformed_request` alone. The word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
 /// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
 /// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and ends it with status
@@ -1529,9 +1535,9 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         let blocks = result["content"].as_array().expect("the blocks");
         let steps: Vec<&Value> = blocks[1..].iter().map(|block| &block["text"]).collect();
         assert_eq!(result["structuredContent"]["next_steps"], json!(steps));
-        let mut structured = result["structuredContent"].clone();
-        structured.as_object_mut().unwrap().remove("next_steps");
-        assert_eq!(structured, answer, "{word}");
+        let first: Value = serde_json::from_str(blocks[0]["text"].as_str().expect("a text"))
+            .expect("the first block is JSON");
+        assert_eq!(result["structuredContent"], first, "{word}");
         let labeled = plainly.to_string().contains(r#""label""#);
         assert_eq!(blocks.len(), if labeled { 3 } else { 2 }, "{result}");
         assert!(labeled || word != "partial", "{plainly}");
@@ -1563,12 +1569,13 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     assert_eq!(plain.finish().0, 1);
 }
 
-/// The result of an answer that is no refusal: its `line`, a block for each of `behind`, and as `structuredContent` the
-/// line's JSON with the texts of `behind` as its member `next_steps`, and nothing else.
+/// The result of an answer that is no refusal: its `line`, as written but for one member behind its last, `next_steps`, a
+/// list of `behind`; a block for each of `behind`; and as `structuredContent` the JSON of the first block. Nothing else.
 fn answered(line: &str, behind: &[String]) -> Value {
-    let mut structured: Value = serde_json::from_str(line).expect("an answer line is JSON");
-    structured["next_steps"] = json!(behind);
-    let blocks: Vec<Value> = std::iter::once(line)
+    let open = line.strip_suffix('}').expect("an answer line");
+    let line = format!(r#"{open},"next_steps":{}}}"#, json!(behind));
+    let structured: Value = serde_json::from_str(&line).expect("an answer line is JSON");
+    let blocks: Vec<Value> = std::iter::once(&*line)
         .chain(behind.iter().map(String::as_str))
         .map(|text| json!({"type": "text", "text": text}))
         .collect();
@@ -1576,10 +1583,10 @@ fn answered(line: &str, behind: &[String]) -> Value {
 }
 
 /// Sends `asked` to the plain gateway and the call that asks the same to the tool server, whose call `id` it is by the
-/// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind` and
-/// nothing else, but for `structuredContent`, as [`answered`] has it, and for `isError` where the answer is
-/// `malformed_request`. A result whose `structuredContent` lacks a member of the answer, a sentence or the label's lines
-/// fails, and so does one that leaves the member out. Returns the plain gateway's line.
+/// server's own count. The result is that of the plain gateway's line, byte for byte, as [`answered`] has it, and nothing
+/// else but `isError` where the answer is `malformed_request`. A result whose `structuredContent` or first block lacks a
+/// member of the answer, a sentence or the label's lines fails, and so does one that serializes the line anew. Returns the
+/// plain gateway's line.
 pub(super) fn compared(
     plain: &mut Process,
     server: &mut Process,
@@ -2071,7 +2078,11 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
             let answer =
                 json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
             let first = result["content"][0]["text"].as_str().expect("a text");
-            assert_eq!(result, answered(first, behind), "{version}: {bind}");
+            let (line, _) = first
+                .split_once(r#","next_steps":"#)
+                .expect("the next steps");
+            let whole = answered(&format!("{line}}}"), behind);
+            assert_eq!(result, whole, "{version}: {bind}");
             assert_eq!(answer_in(&result), answer, "{version}: {bind}");
         }
         let record =

@@ -4261,7 +4261,8 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
 /// The example `tool_caller` passes on what the contract's decoder takes for an answer, and ends at anything else in the
 /// first text block: an answer without its request id, which the program would otherwise put in by itself, one that
 /// repeats a member, and a text that is none. A shell stands in the server's place and gives the block under the right
-/// id of the call. The controls are an answer with a result, an empty one and a refusal that names no request id.
+/// id of the call. The controls are an answer with a result, an empty one and a refusal that names no request id,
+/// each with the mode's own `next_steps`, which the program takes out.
 #[test]
 fn the_tool_caller_ends_at_a_first_block_that_is_no_answer() {
     let program = example_of(&["--workspace", "--all-features"], "tool_caller");
@@ -4297,7 +4298,8 @@ while read -r line; do :; done
     ] {
         let mut expected: Value = serde_json::from_str(&answer).expect("JSON");
         expected["request_id"] = "f-1".into();
-        let (status, printed) = answers(&answer);
+        let open = answer.strip_suffix('}').expect("an object");
+        let (status, printed) = answers(&format!(r#"{open},"next_steps":["Read it."]}}"#));
         let [printed] = printed.as_slice() else {
             panic!("{answer}: {printed:?}")
         };

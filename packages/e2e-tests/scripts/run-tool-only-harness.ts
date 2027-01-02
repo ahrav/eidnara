@@ -134,7 +134,7 @@ function parsed({ find, read }: Answers, ...dropped: string[]): unknown {
     return { find: parse(find), read: parse(read) };
 }
 
-/** The member that the tool mode's `structuredContent` holds beside the contract's, where a harness hands that on. */
+/** The one member that the tool mode's answer holds beside the contract's, in either form of a result. */
 const NEXT_STEPS = "next_steps";
 
 /** The verdict of a run. The case states no `label`, so the reference client's answers alone hold the harness's. */

@@ -6201,8 +6201,8 @@ async fn a_listing_and_a_refused_write_call_make_no_call_of_the_daemon() {
 }
 
 /// A Read's content whose two texts each stand at the contract's bound is whole in both copies of a tool result:
-/// `structuredContent`, but for its member `next_steps`, and the JSON of the first text block are each the answer, with
-/// the texts as the daemon's row holds them. The summary is of characters that JSON escapes, of more than one byte and
+/// `structuredContent` and the JSON of the first text block are one, and but for `next_steps` the answer, with the texts as
+/// the daemon's row holds them. The summary is of characters that JSON escapes, of more than one byte and
 /// outside the basic plane, and the rationale of the character JSON writes longest, so the answer's line passes three
 /// million characters. A result whose text block is cut short of that, or holds another character for one outside ASCII,
 /// differs.
@@ -6237,10 +6237,12 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     // A copy that differs is not printed: each holds more than a megabyte.
     let result = &replies[0]["result"];
     assert!(answer_in(result) == answer, "the first block differs");
-    let mut structured = result["structuredContent"].clone();
-    let steps = structured.as_object_mut().expect("an answer");
-    assert!(steps.remove("next_steps").is_some_and(|it| it.is_array()));
-    assert!(structured == answer, "the structured copy differs");
+    let block = result["content"][0]["text"].as_str().expect("a text");
+    let block: Value = serde_json::from_str(block).expect("the first block is JSON");
+    assert!(
+        result["structuredContent"] == block,
+        "the structured copy differs"
+    );
 }
 
 /// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its

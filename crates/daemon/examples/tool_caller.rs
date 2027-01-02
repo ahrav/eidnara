@@ -7,10 +7,10 @@
 //! request as the launch and the arguments behind it, and shakes hands with it. The Bind's answer holds `version` and
 //! `capabilities` as the server's log has them, a handle of the program's own and the line's scope; a launch that does
 //! not bind is answered with the log's refusal. A Find or a Read is one call, without the members the server states
-//! itself, and the JSON of its result's first text block is the answer, under the line's request id. The server works
-//! each call under its launch's one deadline, the default, and not under the line's. The program ends at the end of its
-//! input, with status 0 where its server then ended with 0 or no launch bound, and else with 1; a server that ends
-//! earlier shows at the next line alone.
+//! itself, and the JSON of its result's first text block, less the tool mode's own `next_steps`, is the answer, under
+//! the line's request id. The server works each call under its launch's one deadline, the default, and not under the
+//! line's. The program ends at the end of its input, with status 0 where its server then ended with 0 or no launch
+//! bound, and else with 1; a server that ends earlier shows at the next line alone.
 //! A line that it gives no call ends it with status 1: one the contract does not define, a second Bind, a line of any
 //! operation but Bind, Find and Read, and a Find or a Read under another handle.
 //!
@@ -119,6 +119,8 @@ impl Server {
         decode_answer::<T>(text.as_bytes()).ok_or("the first text block is no answer")?;
         let mut answer: Value = serde_json::from_str(text)?;
         let members = answer.as_object_mut().ok_or("the result holds no answer")?;
+        // The tool mode's own member, which the contract's answer has not.
+        members.remove("next_steps");
         members.insert("request_id".to_owned(), request_id);
         Ok(answer)
     }
