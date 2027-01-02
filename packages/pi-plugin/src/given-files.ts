@@ -130,10 +130,3 @@ export function filesAgain(
 /** `files` as the daemon counts them, in the bytes of `text`. */
 export const filesInBytes = (text: string, files: GivenFiles): number[] =>
     files.map((place) => Buffer.byteLength(text.slice(0, place)));
-
-/** Whether a list of transient tools takes `read`, whose result a given file counts as. */
-export function namesRead(names: readonly string[] = []): boolean {
-    return names.some((name) =>
-        name.endsWith("*") ? "read".startsWith(name.slice(0, -1)) : name === "read",
-    );
-}

@@ -3712,7 +3712,35 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
     let shown = ["[/w/a:4]\n[output withheld; bytes=81]", TYPED];
     let parts = json!([typed, attached]);
     turns.push((given_turn(opencode_turn(), parts, shown, both, vec![]), 2));
+    // OpenCode's plugin has a record of what a resource of an MCP server holds, of a picture that no line stands ahead of, and
+    // of what a shell line printed in the text of a command, which counts as a result of `bash`.
+    let record = |tool: &str, at: Value| json!({ "eidnara-given": { "tools": [tool], "at": at } });
+    let [mut line, mut held] = read_parts("", &format!("{WHISTLE}\n{KETTLE}"));
+    line["text"] = json!("Reading MCP resource: ledger (harbor://ledger)");
+    held["metadata"] = record("read", Value::Null);
+    let mut pasted = file("image/png", &format!("data:image/png;base64,{PICTURE}"));
+    pasted["metadata"] = record("read", Value::Null);
+    let parts = json!([typed, pasted, line, held]);
+    let shown = ["[output withheld; bytes=81]", TYPED];
+    let turn = given_turn(opencode_turn(), parts, shown, both, vec![PICTURE]);
+    turns.push((turn, 3));
+    let text = format!("Sum ü {WHISTLE}\n{KETTLE} and {TYPED}");
+    let digest = &*format!("{:x}", sha2::Sha256::digest(&text)).leak();
+    let mut metadata = record("bash", json!([7, 88, text.len()]));
+    metadata["eidnara-typed"] = json!(format!("/ledger {TYPED}"));
+    metadata["eidnara-typed-ran"] = json!(digest);
+    let parts = json!([{ "type": "text", "text": text, "metadata": metadata }]);
+    let shown = [
+        &*format!("Sum ü [output withheld; bytes=81] and {TYPED}").leak(),
+        TYPED,
+    ];
+    let turn = given_turn(opencode_turn(), parts, shown, both, vec![digest]);
+    turns.push((turn, 2));
     for (case, (turn, marked)) in turns.iter().enumerate() {
+        let (tool, another) = match case == turns.len() - 1 {
+            true => ("bash", "read"),
+            false => ("read", "bash"),
+        };
         let native = |kept: &Kept| {
             let served: Value = serde_json::from_str(&kept.served).unwrap();
             served["native_messages"].clone()
@@ -3731,7 +3759,7 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
                 "{case}: {text}: {sent}"
             );
         }
-        let kept = keep(turn, listed(&["read"])).await;
+        let kept = keep(turn, listed(&[tool])).await;
         assert_eq!(kept.found, BTreeSet::new(), "{case}");
         assert_eq!(native(&kept), native(&plain), "{case}");
         for shown in turn.shown {
@@ -3744,7 +3772,7 @@ async fn a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone() {
                 kept.prompts
             );
         }
-        let other = keep(turn, listed(&["bash"])).await;
+        let other = keep(turn, listed(&[another])).await;
         assert_eq!(native(&other), native(&plain), "{case}");
         // The summarizer is shown the message as with no list, with the file and what was typed.
         assert_eq!(other.prompts, plain.prompts, "{case}");

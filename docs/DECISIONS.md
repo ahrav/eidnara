@@ -3402,6 +3402,20 @@ serve versions 1 and 2 already.
     `crates/daemon/src/transient_tests.rs#a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone`,
     `crates/daemon/src/codec/pi.rs#a_row_that_names_the_place_of_its_given_files_is_taken_at_its_word`,
     `packages/pi-plugin/src/given-files.test.ts` and `packages/e2e-tests/tests/given-file-pi.test.ts`.
+  - **In OpenCode each part that holds what a person gave carries its own record, and the daemon goes by that (#1324).** A
+    picture, an MCP resource, an editor's file in a slash command and a shell line's output show nothing in the stored
+    parts that tells them from her words, or their rule would read each old message anew. OpenCode 1.19.6 stores a part as
+    `chat.message` hands it back, a picture's and a subagent command's `metadata` too, which its own types do not name: the
+    end-to-end test holds that against a new version. Of a command the plugin fills the template as OpenCode does and
+    records what stands between the known words; where it does not find them, the whole text. No command is refused.
+  - **Behind the first file that an editor puts into a slash command nothing is kept while the list names `read`, also no
+    word that she typed there (#1324).** OpenCode joins all to one line with no mark at a file's end. The file on the disk
+    does not tell it either: an editor sends its buffer, and lines that she has added at the end and not saved would stand
+    behind the disk's text as her words do. She is told each time to type ahead of the file. An editor shows neither
+    OpenCode's toast nor the answer of `/eidnara-status`, so there Eidnara's log alone says it. Evidence for both:
+    `packages/opencode-plugin/src/shared/given-parts.test.ts`, `packages/e2e-tests/tests/given-file-opencode.test.ts`,
+    `crates/daemon/src/codec/opencode.rs#a_part_goes_by_the_plugins_record_of_what_was_given` and
+    `crates/daemon/src/transient_tests.rs#a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone`.
   - **Of the holds on a captured message, a memory review's alone keeps it past its 30 days (#2758).** The search index
     and a backup need the file alone, and the collector keeps that while either names it. The index takes a new hold at
     each start of the daemon, so with its hold counted a message that no memory cites did not end. Evidence:

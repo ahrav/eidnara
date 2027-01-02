@@ -155,6 +155,14 @@
             ]
         },
         {
+            "path": "tests/given-file-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what the user gives with a message to the real OpenCode while retention.transient_tools names read and bash (#1324): a resource of an MCP server, a file of an editor behind a slash command, what a shell line in the text of a command prints, in a subagent and in a prompt of an MCP server too, and a picture with the model's answer to it; behind a fold no file below the daemon's data directory and no request of the summarizer holds a line or a digest of it, while what was typed stands there; with an empty list they hold it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/given-file-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a file that the user gives with a message to the real Pi, at a terminal or beside piped input, while retention.transient_tools names read (#1324): behind a fold no file below the daemon's data directory and no request of the summarizer holds a line of it, also where the file holds the line that closes its block or has more than 80 KiB, while what was typed beside it is whole in both and goes to memory alone; with an empty list each of them holds the line",

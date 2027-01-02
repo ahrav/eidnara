@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, truncateSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
-import { besideGivenFiles, filesAgain, filesInBytes, givenFiles, namesRead } from "./given-files";
+import { besideGivenFiles, filesAgain, filesInBytes, givenFiles } from "./given-files";
 
 let root: string;
 beforeAll(() => {
@@ -211,15 +211,4 @@ it("the files keep their place in a message that was changed around them", () =>
     ]);
     expect(filesInBytes("üöne", [1, 2])).toEqual([2, 4]);
     expect(filesAgain(text.replace("\none\n", "\ntwo\n"), text, files)).toBeUndefined();
-});
-
-it("a list takes a given file by the name of `read` or a beginning of it", () => {
-    for (const [names, takes] of [
-        [["read"], true],
-        [["bash", "re*"], true],
-        [["reader", "rea", "read_*", "Read"], false],
-        [[], false],
-        [undefined, false],
-    ] as const)
-        expect(namesRead(names), String(names)).toBe(takes);
 });

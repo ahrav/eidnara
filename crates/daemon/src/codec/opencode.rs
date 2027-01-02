@@ -192,12 +192,33 @@ fn role_of(message: &Value) -> String {
         .unwrap_or_else(|| "user".to_string())
 }
 
-/// Whether each of `parts`, those of a message of `role`, holds a file that the user gave: the text that OpenCode marks as its
+/// The plugin's record on a part that what a person gave in it counts as a result of these tools, and where in the part's text
+/// that stands: the bytes ahead of it, those up to its end, and those of the whole text. Without the three it is all of it.
+#[derive(Clone, Default, serde::Deserialize)]
+struct Given {
+    tools: Box<[String]>,
+    at: Option<[usize; 3]>,
+}
+
+impl Given {
+    /// The record of `part`. One that cannot be read counts for each list, and for all of the part.
+    fn of(part: &Value) -> Option<Self> {
+        let record = part.get("metadata")?.get("eidnara-given")?;
+        let read = serde::Deserialize::deserialize(record).ok();
+        Some(read.unwrap_or_else(|| Self {
+            tools: Box::new([UNNAMED_TOOL.to_owned()]),
+            at: None,
+        }))
+    }
+}
+
+/// For each of `parts`, those of a message of `role`, whether it holds what the user gave, by [`Given`], which names no tool where
+/// the plugin has none: the text that OpenCode marks as its
 /// own directly behind a line of its on a read, and a file part whose address is the file itself, as of a picture or under
 /// `opencode run --attach`, directly behind either. A text in such an address is one at any place, since OpenCode reads each
 /// and orders the parts by their ids, of which its app makes the file's first. What an editor attached is one by the plugin's
 /// record of that alone, which a prompt typed in the form of an attachment has too.
-fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
+fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<Option<Given>> {
     if role != "user" {
         return Vec::new();
     }
@@ -211,30 +232,50 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
         let is_attached = is_text && is_editor_attachment(part.get("metadata"));
         is_read = is_line && is_own;
         is_line = text.is_some_and(|text| text.starts_with(READ_OF_A_GIVEN_FILE));
-        is_read || is_attached || (is_behind && holds_it && !is_text)
+        let is_given = is_read || is_attached || (is_behind && holds_it && !is_text);
+        Given::of(part).or_else(|| is_given.then(Given::default))
     });
     given.collect()
 }
 
-/// The place in `text`, that of a given `part`, of what was read: all of it, but for the line with the name that stands above
-/// what an editor attached. An address that holds the content is no name.
-fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
+/// The place in `text`, that of a given `part`, of what was read: as the plugin's record has it where that is of this text, and
+/// else all of it, but for the line with the name that stands above what an editor attached. An address that holds the content
+/// is no name.
+fn what_was_read(part: &Value, text: &str, given: &Given) -> std::ops::Range<usize> {
+    if let Some([start, end, all]) = given.at
+        && all == text.len()
+        && text.get(start..end).is_some()
+    {
+        return start..end;
+    }
     let is_attached = |_: &usize| is_editor_attachment(part.get("metadata"));
     let name = text.find('\n').filter(|_| !text.starts_with("[data:"));
     (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
-/// `message`, a native row, with the size of each given file in its text's place and nothing of it in its address, or `None`
-/// where it holds none. Each part stays at its index.
-pub(crate) fn without_given_files(message: &Value) -> Option<Value> {
+/// `message`, a native row, with the size of what was given of `tools` in its text's place and nothing of it in its address, or
+/// `None` where it holds none. Each part stays at its index.
+pub(crate) fn without_given_files(message: &Value, tools: &TransientTools) -> Option<Value> {
     let given = parts_of_given_files(&role_of(message), message["parts"].as_array()?);
-    let mut cut = given.contains(&true).then(|| message.clone())?;
+    let is_one = |given: &Option<Given>| given.as_ref().is_some_and(|it| tools.take(&it.tools));
+    let mut cut = given.iter().any(is_one).then(|| message.clone())?;
     let parts = cut["parts"].as_array_mut()?.iter_mut().zip(given);
-    for (part, _) in parts.filter(|(_, is_given)| *is_given) {
-        if let Some(text) = part["text"].as_str().filter(|_| part["type"] == "text") {
-            part["text"] = crate::wire::with_its_size(text, &what_was_read(part, text))?.into();
-        } else {
-            part["url"] = "data:".into();
+    for (part, given) in parts.filter(|(_, given)| is_one(given)) {
+        // The record that a shell line ran is a digest of the text.
+        if let Some(Value::Object(metadata)) = part.get_mut("metadata") {
+            metadata.remove("eidnara-typed-ran");
+        }
+        let key = match part["type"].as_str() {
+            Some("text") => "text",
+            Some("subtask") => "prompt",
+            _ => {
+                part["url"] = "data:".into();
+                continue;
+            }
+        };
+        if let Some(text) = part[key].as_str() {
+            let place = what_was_read(part, text, &given.unwrap_or_default());
+            part[key] = crate::wire::with_its_size(text, &place)?.into();
         }
     }
     Some(cut)
@@ -370,7 +411,7 @@ fn decode_rows<'a, E>(
         let given = parts_of_given_files(&role, parts);
 
         for (part_index, part) in parts.iter().enumerate() {
-            let is_given = given.get(part_index) == Some(&true);
+            let is_given = given.get(part_index).cloned().flatten();
             let part_type = part
                 .get("type")
                 .and_then(Value::as_str)
@@ -381,7 +422,7 @@ fn decode_rows<'a, E>(
                         .then(|| string_field(part, "text"))
                         .flatten()
                         .unwrap_or_default();
-                    let read = what_was_read(part, &text);
+                    let read = is_given.as_ref().map(|it| what_was_read(part, &text, it));
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     block.is_added = crate::harness_sources::is_added_text(part);
@@ -391,7 +432,8 @@ fn decode_rows<'a, E>(
                     if let (true, Some(Value::Object(it))) = (block.is_added, metadata) {
                         it.remove("eidnara-typed-ran");
                     }
-                    block.given_file = is_given.then(|| Box::new(read));
+                    block.given_file = read.map(Box::new);
+                    block.called_tools = is_given.unwrap_or_default().tools;
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
@@ -428,11 +470,14 @@ fn decode_rows<'a, E>(
                 "file" | "image" => {
                     let media = media_from_part(part);
                     let mut block = WireBlock::bare(BlockKind::Media(media));
-                    block.given_file = is_given.then(|| Box::new(0..0));
+                    block.given_file = is_given.is_some().then(|| Box::new(0..0));
+                    block.called_tools = is_given.unwrap_or_default().tools;
                     blocks.push(block, part_index, part, "file");
                 }
                 "step-start" | "step-finish" | "subtask" => {
-                    let block = opaque_block(part_type, part.clone(), None);
+                    let mut block = opaque_block(part_type, part.clone(), None);
+                    block.given_file = is_given.is_some().then(|| Box::new(0..0));
+                    block.called_tools = is_given.unwrap_or_default().tools;
                     blocks.push(block, part_index, part, part_type);
                 }
                 "compaction" => {
@@ -449,7 +494,8 @@ fn decode_rows<'a, E>(
                 // An ignored text part stays in the window as an opaque `text` block.
                 _ => {
                     let mut block = opaque_block(part_type, part.clone(), opaque_arc(part));
-                    block.given_file = is_given.then(|| Box::new(0..0));
+                    block.given_file = is_given.is_some().then(|| Box::new(0..0));
+                    block.called_tools = is_given.unwrap_or_default().tools;
                     blocks.push(block, part_index, part, part_type);
                 }
             }
@@ -1806,6 +1852,69 @@ pub(crate) mod tests {
         }
     }
 
+    /// The plugin's record names the tools whose result a part counts as, and the place in its text. Of a text of another length,
+    /// behind a place inside a character, and behind a record that cannot be read nothing is kept, the last under each list.
+    #[test]
+    fn a_part_goes_by_the_plugins_record_of_what_was_given() {
+        let text = "Sum ü ten and so";
+        let whole = "[output withheld; bytes=17]";
+        let given = |tools: Value, at: Value| json!({ "tools": tools, "at": at });
+        let tools = |list: &[&str]| {
+            let tier = json!({ "retention": { "transient_tools": list } });
+            TransientTools::read(Some(&tier)).unwrap()
+        };
+        for (record, listed, shown) in [
+            (
+                given(json!(["bash"]), json!([7, 10, 17])),
+                "bash",
+                "Sum ü [output withheld; bytes=3] and so",
+            ),
+            (given(json!(["bash"]), json!([7, 10, 17])), "read", text),
+            (
+                given(json!(["read", "bash"]), json!([7, 10, 17])),
+                "ba*",
+                "Sum ü [output withheld; bytes=3] and so",
+            ),
+            (given(json!(["bash"]), json!([7, 10, 16])), "bash", whole),
+            (given(json!(["bash"]), json!([5, 10, 17])), "bash", whole),
+            (given(json!(["bash"]), json!([10, 7, 17])), "bash", whole),
+            (given(json!(["bash"]), Value::Null), "bash", whole),
+            (json!({ "tools": ["bash"] }), "bash", whole),
+            (json!({ "tools": [] }), "read", whole),
+            (json!({ "at": [7, 10, 17] }), "vault", whole),
+            (given(json!(["bash"]), json!([7, 10])), "vault", whole),
+            (json!("bash"), "vault", whole),
+        ] {
+            let metadata = json!({ "eidnara-given": record, "eidnara-typed-ran": "a digest" });
+            let parts = json!([
+                { "type": "text", "text": text, "metadata": metadata },
+                { "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA", "metadata": metadata },
+                { "type": "subtask", "prompt": text, "metadata": metadata }
+            ]);
+            let row = |role: &str| json!({ "info": { "id": "m", "role": role }, "parts": parts });
+            let (tools, is_kept) = (tools(&[listed]), shown == text);
+            assert_eq!(tools.without_results(&row("assistant")), None, "{record}");
+            let cut = tools.without_results(&row("user"));
+            assert_eq!(cut.is_none(), is_kept, "{record} {listed}");
+            let cut = cut.unwrap_or_else(|| row("user"));
+            assert_eq!(cut["parts"][0]["text"], shown, "{record} {listed}");
+            assert_eq!(cut["parts"][2]["prompt"], shown, "{record} {listed}");
+            assert_eq!(cut.to_string().contains("AAAA"), is_kept);
+            assert_eq!(cut.to_string().contains("a digest"), is_kept);
+            let message = decode_opencode(&[row("user")]).messages.remove(0);
+            let blocks = message.ck.content();
+            assert_eq!(blocks.len(), 3);
+            for block in blocks {
+                assert_eq!(tools.marks(block), !is_kept, "{record} {listed}");
+            }
+            if !is_kept {
+                let place = blocks[0].given_file.as_deref().unwrap();
+                let cut = crate::wire::with_its_size(text, place);
+                assert_eq!(cut.as_deref(), Some(shown), "{record} {listed}");
+            }
+        }
+    }
+
     /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
     /// what stands below it.
     #[test]
@@ -1830,7 +1939,7 @@ pub(crate) mod tests {
                 json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
             let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
             assert_eq!(
-                without_given_files(&row).unwrap()["parts"][0]["text"],
+                without_given_files(&row, &TransientTools::every()).unwrap()["parts"][0]["text"],
                 shown
             );
             let message = decode_opencode(&[row]).messages.remove(0);

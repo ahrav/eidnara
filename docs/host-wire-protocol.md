@@ -3394,7 +3394,23 @@ alone: the first answer behind it is a transient answer, and the user's message 
 it is the `synthetic` text part directly behind a `synthetic` one whose text begins
 `Called the Read tool with the following input: `, and the one file part directly behind either, if its `url` begins with
 `data:`; a file part whose `mime` is `text/plain` and whose `url` begins so is one at any place, and so is a text part that
-holds `true` under `eidnara-attachment` in its `metadata`, from behind its first line. In a `user` message of Pi
+holds `true` under `eidnara-attachment` in its `metadata`, from behind its first line. So is each part of a `user`
+message of OpenCode that holds the plugin's record under `eidnara-given` in its `metadata`,
+`{"tools": [string, ...], "at": [integer, integer, integer]}`: it is taken for a result of each tool that `tools` names, of
+`read` where it names none. `at` is the place in the part's text, as three counts of UTF-8 bytes: those ahead of it, those up
+to its end, and those of the whole text. Without `at`, or where the three do not fit the text, it is all of the part: of a
+`text` part its text, of a `subtask` part its `prompt`, of a `file` part its `url`. A record of another shape counts for
+each list that names a tool, and for all of the part. The OpenCode plugin writes the record as the message or the command is
+handed to it, only while the user's list takes the tool or cannot be read, so a message from ahead of that has none. Under
+`read` it marks each `file` part whose `url` begins with `data:`; each `synthetic` text and each such file behind a
+`synthetic` text that begins `Reading MCP resource: `, up to the next part that is neither; and in the text of a command
+which an editor (`opencode acp`) sent, also in the prompt of `/eidnara-aug`, all behind the name of the first attached file,
+since nothing there tells the file's end, and with that prompt the text that was found for it. Under `bash` it marks in the
+text of a command what stands from the first shell line, `!` and a text between backquotes, to the end of what the last one
+printed. It knows that place by the words of the filled template ahead of it and behind it, and marks the whole text where
+these are not there or where neither the configuration nor OpenCode's list of commands has the template; such a text has
+the record `eidnara-typed-ran` (section 7.9) too, by which the typed line stays. The `subtask` part of a command that runs in a subagent is marked whole, and the first
+message of the subagent's session, which is the same text, with the place. In a `user` message of Pi
 whose first text begins with `<file name="/`, it is one place in that text, and the
 message's images. The place runs from behind the opening to the `</file>` that closes the block, or the last of the
 blocks where others of this form directly follow, without one line feed at each end, but with the one behind the opening
@@ -3406,7 +3422,7 @@ behind the opening, the next line that is `</file>` and a line feed alone, or `<
 of the text, closes a block, and else the first `</file>` at the end of a line; a text whose first block nothing closes
 holds no given file, and its message's images stay. In the row and for the History Summarizer,
 `[output withheld; bytes=N]` stands for the N bytes of a text part or place that is
-not empty, and nothing for a file part or an image. What source capture retains of a Pi message or of such an attachment, and what
+not empty, and nothing for a file part or an image. What source capture retains of a Pi message, of such an attachment or of a text with that record, and what
 `memory.capture` queues of a Pi message, have it too; no other such part of an OpenCode message comes to either. All else
 in the message is kept, each typed word with it; only a message typed in Pi's form, or one sent from an editor whose first
 line is that of an attachment, is itself read as a given file.

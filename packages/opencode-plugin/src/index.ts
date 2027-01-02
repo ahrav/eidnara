@@ -60,6 +60,15 @@ import { type ConflictResult, detectConflicts } from "./shared/conflict-detector
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
+import {
+    type Given,
+    markGivenInCommand,
+    markGivenParts,
+    namesTool,
+    readsResource,
+    runsShellLine,
+    type Takes,
+} from "./shared/given-parts";
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
@@ -234,26 +243,16 @@ function routeToast(message: string): TuiToast {
     };
 }
 
-/** OpenCode 1.19.6 runs what the first matches in a command's text, and writes the second ahead of what it read of an MCP resource. */
-const SHELL_LINE = /!`[^`]+`/;
-const TYPED_WORDS = /(?:\[Image\s+\d+\]|"[^"]*"|'[^']*'|[^\s"']+)/gi;
-const READS_RESOURCE = "Reading MCP resource: ";
-/** What a person is told of each: she gave it beside a listed tool, and `retention.transient_tools` does not reach it. */
+/** What a person is told of each where her list names a tool and not the one whose result it counts as. */
 const KEPT_TITLE = "⚠️ Eidnara keeps this text";
 const SHELL_LINE_KEPT =
-    "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
+    "`retention.transient_tools` does not name `bash`, so it does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out from now on, list `bash` and start OpenCode again.";
 const RESOURCE_KEPT =
-    "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
-
-/** The text of a command as OpenCode 1.19.6 fills it ahead of its shell lines, by its own rule: each `$N` takes a typed word, the highest the rest, then `$ARGUMENTS` the whole; where the template has neither, the words follow it. */
-function filledCommand(template: string, typed: string): string {
-    const words = (typed.match(TYPED_WORDS) ?? []).map((word) => word.replace(/^["']|["']$/g, ""));
-    const last = Math.max(0, ...Array.from(template.matchAll(/\$(\d+)/g), ([, at]) => Number(at)));
-    const word = (n: number) => (n === last ? words.slice(n - 1).join(" ") : (words[n - 1] ?? ""));
-    const filled = template.replaceAll(/\$(\d+)/g, (_, at) => word(Number(at)));
-    const isGiven = /\$\d/.test(template) || template.includes("$ARGUMENTS") || !typed.trim();
-    return isGiven ? filled.replaceAll("$ARGUMENTS", typed) : `${filled}\n\n${typed}`;
-}
+    "`retention.transient_tools` does not name `read`, so it does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out from now on, list `read` and start OpenCode again.";
+/** What she is told each time that an editor put a file into a command: no word of hers is in it, since a log has it too. */
+const PASSED_TITLE = "⚠️ Eidnara passed over part of your message";
+const BEHIND_A_FILE_PASSED =
+    "Eidnara cannot tell where a file ends that your editor puts into a slash command, so it keeps nothing of what stands behind the file's name there. If words of yours stand there, send them again in a message of their own, and type them ahead of the file the next time.";
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -564,16 +563,22 @@ const server: Plugin = async (ctx) => {
     const loggedKept = new Set<string>();
     /** Says `message` where `isGiven`, while the list names a tool or cannot be read: once in the log, and in the session's
      * terminal until one has taken it. It holds nothing of what was given, and a notice that fails holds no prompt back. */
-    const tellKept = (sessionId: string, message: string, isGiven: () => unknown): void => {
+    const tellKept = (
+        sessionId: string,
+        message: string,
+        isGiven: () => unknown,
+        title = KEPT_TITLE,
+        which = "",
+    ): void => {
         try {
-            const told = `${sessionId} ${message}`;
+            const told = `${sessionId} ${message}${which}`;
             const isOff = !eidnara || !loadedPluginConfig.withholdsResults;
             if (isOff || toldKept.has(told) || !isGiven()) return;
             addBoundedSession(toldKept, told);
             if (!loggedKept.has(told)) log.warn(`[eidnara] ${message}`);
             addBoundedSession(loggedKept, told);
             const lasts = { variant: "warning", duration: LONG_NOTICE_DURATION_MS } as const;
-            const toast = { title: KEPT_TITLE, message, ...lasts };
+            const toast = { title, message, ...lasts };
             // A terminal without Eidnara's part names no session, and OpenCode's own toast reaches it.
             const show = () =>
                 (notifySession("toast", toast, sessionId) && holdScreen(toast.duration)) ||
@@ -583,6 +588,37 @@ const server: Plugin = async (ctx) => {
         } catch {
             // Nothing of what was thrown is logged: it can quote what was given.
             log.warn("[eidnara] a notice of what the list does not reach was not shown");
+        }
+    };
+
+    let passedOver = 0;
+    /** Says each time that what stands behind a file of an editor's goes with it. */
+    const tellPassed = (sessionId: string, isPassed: boolean): void =>
+        tellKept(
+            sessionId,
+            BEHIND_A_FILE_PASSED,
+            () => isPassed,
+            PASSED_TITLE,
+            ` ${(passedOver += 1)}`,
+        );
+    /** Whether the user's list takes `tool`. One that cannot be read takes each. */
+    const takes: Takes = (tool) => {
+        const names = loadedPluginConfig.config.retention?.transient_tools ?? [];
+        const isListed = names.length === 0 || namesTool(names, tool);
+        return !!eidnara && loadedPluginConfig.withholdsResults && isListed;
+    };
+    const handed = new Map<unknown, Given>();
+    /** The template of a command where the configuration or OpenCode's list of commands has it. That of an MCP prompt is in neither. */
+    const templateOf = async (command: string): Promise<string | undefined> => {
+        try {
+            const own = hostConfig?.command?.[command]?.template;
+            if (own !== undefined) return own;
+            const query = { directory: ctx.directory };
+            const { data } = await ctx.client.command.list({ query });
+            const template: unknown = data?.find(({ name }) => name === command)?.template;
+            return typeof template === "string" ? template : undefined;
+        } catch {
+            return undefined;
         }
     };
 
@@ -713,22 +749,35 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
+            // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
+            const isOwn = Object.hasOwn(getEidnaraBuiltinCommands(), input.command);
             const ran = () => {
-                // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
-                if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
-                const template = hostConfig?.command?.[input.command]?.template;
-                return SHELL_LINE.test(filledCommand(template ?? "", input.arguments));
+                const template = isOwn ? "" : hostConfig?.command?.[input.command]?.template;
+                return !isOwn && runsShellLine(template ?? "", input.arguments);
             };
-            tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
+            if (!takes("bash")) tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
-            markShellLineRan(output, ran);
+            const given =
+                !isOwn && (takes("bash") || takes("read"))
+                    ? markGivenInCommand(
+                          output.parts ?? [],
+                          await templateOf(input.command),
+                          input.arguments,
+                          process.env.OPENCODE_CLIENT === "acp",
+                          takes,
+                          handed,
+                      )
+                    : undefined;
+            tellPassed(input.sessionID, given?.tools.includes("read") === true);
+            // Of a text that is withheld whole, the line that she typed is all that stays.
+            markShellLineRan(output, () => (given !== undefined && !given.at) || ran());
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
-            const isRead = (part: (typeof output.parts)[number]) =>
-                part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
-            tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
+            if (!takes("read"))
+                tellKept(input.sessionID, RESOURCE_KEPT, () => readsResource(output.parts));
+            tellPassed(input.sessionID, markGivenParts(output?.parts ?? [], takes, handed));
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

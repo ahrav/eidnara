@@ -88,6 +88,7 @@ import {
 } from "@eidnara/opencode/shared/credential-notice";
 import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
+import { namesTool } from "@eidnara/opencode/shared/given-parts";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -175,7 +176,7 @@ import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
 import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
-import { besideGivenFiles, givenFiles, namesRead, OPENS_A_FILE } from "./given-files";
+import { besideGivenFiles, givenFiles, OPENS_A_FILE } from "./given-files";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, listedModels, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -881,7 +882,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     /** Whether the user's list takes a given file, which counts as a result of `read`. One that cannot be read takes all. */
     const withholdsFiles = ({ config, unreadTransientTools }: ResolvedPiProjectDeps): boolean =>
-        unreadTransientTools !== undefined || namesRead(config.retention?.transient_tools);
+        unreadTransientTools !== undefined ||
+        namesTool(config.retention?.transient_tools ?? [], "read");
 
     // Pi resolves runtime dependencies per cwd because /cd and multi-root sessions can switch projects while registrations remain process-wide.
     // The memoized project-dependency accessor resolves project-sensitive configuration for the active cwd.

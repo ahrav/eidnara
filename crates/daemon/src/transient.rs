@@ -141,8 +141,16 @@ impl TransientTools {
                 let called_tools = block.called_tools.iter().map(String::as_str);
                 self.match_a_result(tool_name, called_tools)
             }
-            _ if block.given_file.is_some() => self.matches(FILE_TOOL),
+            _ if block.given_file.is_some() => self.take(&block.called_tools),
             _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
+        }
+    }
+
+    /// Whether what the user gave is transient that counts as a result of `tools`, or of [`FILE_TOOL`] where there are none.
+    pub(crate) fn take(&self, tools: &[String]) -> bool {
+        match tools {
+            [] => self.matches(FILE_TOOL),
+            tools => tools.iter().any(|tool| self.matches(tool)),
         }
     }
 
@@ -235,9 +243,7 @@ impl TransientTools {
                 .map(|(key, value)| (key.clone(), without(self, value, key == "message", true)));
             return Some(Value::Object(cut.collect()));
         }
-        let without_files = (self.matches(FILE_TOOL))
-            .then(|| codec::opencode::without_given_files(record))
-            .flatten();
+        let without_files = codec::opencode::without_given_files(record, self);
         let record = without_files.as_ref().unwrap_or(record);
         let parts = record
             .get("parts")

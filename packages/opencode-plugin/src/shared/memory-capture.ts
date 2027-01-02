@@ -1163,6 +1163,12 @@ function withoutAttachments(args: string): string {
     return start < 0 ? args : args.slice(0, start).trimEnd();
 }
 
+/** Where in an editor's command arguments the content of the first attachment begins, `undefined` where they hold none. */
+export function attachedFrom(args: string): number | undefined {
+    const name = EDITOR_ATTACHMENT_IN_ARGUMENTS.exec(args);
+    return name ? name.index + name[0].length : undefined;
+}
+
 /** A text part of the message's own: neither synthetic nor ignored, and no line comment. */
 function sourceTextPart(value: unknown): (Record<string, unknown> & { text: string }) | undefined {
     const part = record(value);
