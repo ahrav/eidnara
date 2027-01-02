@@ -2680,7 +2680,7 @@ under it can be read later once the line is out and a session of that time goes 
 again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
 hours of it.
 In OpenCode, what you typed behind a command's name is read later too, and without the name where that command is no
-longer there.
+longer there, unless the scan that masks secrets might need the name.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 `memory.enabled` at `false` in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has
 no line on saving to memory. The tool goes by your file as the harness read it when it loaded the plugin: an OpenCode
@@ -2760,7 +2760,8 @@ With `memory.auto_capture` on, whoever posts a message or a command to your Open
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; with `opencode run --attach` give the sentence as separate words behind a bare `--` that follows the options, since OpenCode takes an option's name in it for an option, and an argument that holds a space arrives in quotation marks, so that capture can take it for a quotation and keep it for search alone; `opencode run` on its own cannot state a rule, and neither can `pi -p`, since a script gives its prompt
 as well as a person does. What you type behind the name of a command, a prompt template or a skill is kept as your
-sentences. The one directly behind the name is kept with the name ahead of it, and typed again without the name it is no
+sentences. The one directly behind the name is kept with the name ahead of it (in OpenCode mostly without it where that
+command is no longer there), and typed again without the name it is no
 second one. A name that you type alone is kept as nothing. What you type behind the name of a command that runs in
 a subagent, as in `/review main`, is offered to memory once, as you submit it. If the daemon refuses it or cannot be
 reached, or you quit first, it can be

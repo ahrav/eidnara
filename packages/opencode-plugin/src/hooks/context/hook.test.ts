@@ -978,8 +978,11 @@ describe("eidnara hook", () => {
             useTempDataHome("capture-subtask-");
             const { submit, idle, offered } = subtaskHook();
             const parts = [subtask()];
+            const submittedAt = 1_798_000_000_000;
+            const clock = spyOn(Date, "now").mockReturnValue(submittedAt);
             await submit("native-one", ARGUMENTS, parts);
             await submit("native-two", ARGUMENTS, [subtask()]);
+            clock.mockRestore();
             await idle();
             await idle();
             expect(parts).toEqual([subtask()]);
@@ -991,7 +994,7 @@ describe("eidnara hook", () => {
             for (const { id, created_at_ms } of lines) {
                 expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
                 // OpenCode gives the hook no time, and the daemon can pass over a message without one.
-                expect(Math.abs(Date.now() - (created_at_ms ?? 0))).toBeLessThan(60_000);
+                expect(created_at_ms).toBe(submittedAt);
             }
             expect(new Set(lines.map(({ id }) => id)).size).toBe(2);
         });
@@ -3549,32 +3552,36 @@ describe("eidnara hook", () => {
             ["100 other sessions at a checkpoint", 0, 100, 3, 1, 4, 1],
             // A session the map dropped waits twice again behind a listing that still fails.
             ["100 other sessions and a listing that still fails", 0, 100, 1000, 3, 6, 0],
-        ])("behind the two waits, with %s, offers the comment as the whole read finds it", async (_, stored, others, failures, after, whole, offered) => {
-            useTempDataHome("capture-command-behind-the-bound-");
-            const fake = createFakeModuleClient(({ method }) => ({
-                state: method === "memory.capture.next" ? "ready" : "accepted",
-            }));
-            const transcript: unknown[] = [
-                commentedCommand("native-command"),
-                plainMessage("native-plain"),
-            ];
-            const { hook, client } = createCaptureHook(fake, transcript);
-            const reads = storedTranscripts(client, { [SESSION]: transcript });
-            listing(client, failures);
-            for (let checkpoint = 0; checkpoint < 3; checkpoint += 1)
-                await hook.event(idleOf(SESSION));
-            // The two waits read the whole transcript, and so does the checkpoint that passes.
-            expect(reads[SESSION]).toBe(3);
-            for (let index = 0; index < stored; index += 1)
-                transcript.push(plainMessage(`later-${index}`));
-            for (let index = 0; index < others; index += 1)
-                await hook.event(idleOf(`other-${index}`));
-            for (let checkpoint = 0; checkpoint < after; checkpoint += 1)
-                await hook.event(idleOf(SESSION));
-            await hook.memoryCaptureDrain.settle();
-            expect(reads[SESSION]).toBe(whole);
-            expect(commentOffers(fake)).toBe(offered);
-        });
+        ])(
+            "behind the two waits, with %s, offers the comment as the whole read finds it",
+            async (_, stored, others, failures, after, whole, offered) => {
+                useTempDataHome("capture-command-behind-the-bound-");
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const transcript: unknown[] = [
+                    commentedCommand("native-command"),
+                    plainMessage("native-plain"),
+                ];
+                const { hook, client } = createCaptureHook(fake, transcript);
+                const reads = storedTranscripts(client, { [SESSION]: transcript });
+                listing(client, failures);
+                for (let checkpoint = 0; checkpoint < 3; checkpoint += 1)
+                    await hook.event(idleOf(SESSION));
+                // The two waits read the whole transcript, and so does the checkpoint that passes.
+                expect(reads[SESSION]).toBe(3);
+                for (let index = 0; index < stored; index += 1)
+                    transcript.push(plainMessage(`later-${index}`));
+                for (let index = 0; index < others; index += 1)
+                    await hook.event(idleOf(`other-${index}`));
+                for (let checkpoint = 0; checkpoint < after; checkpoint += 1)
+                    await hook.event(idleOf(SESSION));
+                await hook.memoryCaptureDrain.settle();
+                expect(reads[SESSION]).toBe(whole);
+                expect(commentOffers(fake)).toBe(offered);
+            },
+            60_000,
+        );
 
         it.each([
             // Neither accepted checkpoint held the watermark, so the command's checkpoint holds it

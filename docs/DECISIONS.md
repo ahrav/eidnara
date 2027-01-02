@@ -414,11 +414,17 @@ repository.
   a slash: a first build that did took a path for a name, and two lines for one. Each check of a quotation reads the words
   alone, in their own places: read as a part of the first sentence, the name kept every fifth statement of 372 from
   approval, and seven of ten where it stood on a line of its own. The name stands ahead of the statement that opens the
-  words only where the row's text is written, and the rationale says where the words begin.
+  words only where the row's text is written, and the rationale says where the words begin. No frozen plan tells the name
+  of a row that it changes, since no publication reads it there and the release before would refuse the plan. A name is
+  bounded at 128 bytes, well below the 240 characters of a statement that the line of a contest quotes.
 - The name waits with the words in the `text` of the queue's row, behind a mark and the count of its bytes (`row_text`,
   `named_text` of `memory-store`). The table has no column for it, and a new one would refuse each store there is. Held
   in memory alone, as a message's time is, it would be lost by a start, and a rule that was rejected behind a name could
-  come back. One place writes the mark and one reads it; a message that opens with it gets a count of 0. Read by the
+  come back. One place writes the mark and one reads it, and the row's job id says alone that it stands there: the id digests
+  the words, and where a name stands ahead of them it has a part of its own for the name (`named_job_id`). So a text that
+  opens with the mark is read as it came, also one that an earlier build wrote, the same words behind two names under one
+  message's id are two sources once the rows are done and their texts gone, and words with no name are a replay of the
+  same behind any. Read by the
   release `eidnara-2026.12.29`, such a row is the mark, the count and the line: a quotation of the line or of its words is
   stored for the search alone, one that takes the mark in is approved with it, and the line that the plugin of that
   release offers again within 48 hours is a message of its own.

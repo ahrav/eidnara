@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,6 +30,7 @@ import {
     NativeCaptureError,
     noticeFailedExtraction,
     noticeUnreadText,
+    offeredLine,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
@@ -1107,6 +1108,39 @@ describe("memory capture checkpoint", () => {
         expect(calls).toHaveLength(3);
     });
 
+    it("sends an edit of a command's name, and the same words with the name and without it once", async () => {
+        const named = (name: string) => ({
+            ...message,
+            text: `${name}Keep audit logging.`,
+            ...(name && { words_at: name.length }),
+        });
+        for (const [first, again, calls] of [
+            ["/enable ", "/disable ", 2],
+            ["/enable ", "/enable ", 1],
+            ["/enable ", "", 1],
+            ["", "/enable ", 1],
+        ] as const) {
+            const call = mock(async () => ({ state: "accepted" }));
+            const capture = createMemoryCaptureCheckpoint({ call });
+            for (const name of [first, again]) await capture({ ...scope, messages: [named(name)] });
+            expect(call, `${first}and then ${again}`).toHaveBeenCalledTimes(calls);
+        }
+    });
+
+    it("keeps a short rule whole behind a name with much white space, and makes plain text of what leaves no room", () => {
+        for (const [spaces, isNamed] of [
+            [16_384, true],
+            [49_147, true],
+            [49_148, false],
+        ] as const) {
+            const text = `/ship${" ".repeat(spaces)}Always tag.`;
+            const offer = { ...message, ...offeredLine({ text, wordsAt: 5 + spaces }) };
+            expect(offer.words_at).toBe(isNamed ? 5 + spaces : undefined);
+            const ids = [...captureFragments(offer)].map(({ id }) => id);
+            expect(ids.includes(message.id), `${spaces}`).toBe(isNamed);
+        }
+    });
+
     it("offers no message again behind an answer that names a job for one of two", async () => {
         const calls: unknown[] = [];
         const capture = createMemoryCaptureCheckpoint({
@@ -1564,6 +1598,14 @@ describe("capture native source adapters", () => {
         ["/ship Use tabs.", undefined, undefined],
         ["Use tabs.", undefined, undefined],
         ...[0, -1, 1.5, 16, "6", null].map((at) => ["/ship Use tabs.", at, undefined] as const),
+        // A place in the name, between the halves of a character, behind blanks, or behind no slash: the daemon refuses each.
+        ["/ship Use tabs.", 3, undefined],
+        ["/ship \u{1f600} Use tabs.", 7, undefined],
+        ["/\u{1f600} Use tabs.", 2, undefined],
+        ["   Use tabs.", 3, undefined],
+        ["Use tabs.", 4, undefined],
+        ["/ Use tabs.", 2, undefined],
+        ["/release\ufeffUse tabs.", 9, 11],
     ])("reads the line of a Pi record, %j, with the words at %p as offered at byte %p", (text, wordsAt, words_at) => {
         const message = { role: "user", content: "A body.", timestamp: 1_000 };
         const data = { entry: "m", text, wordsAt };
@@ -1575,6 +1617,18 @@ describe("capture native source adapters", () => {
         expect([...piCaptureMessages(entries)]).toStrictEqual([
             words_at === undefined ? offer : { ...offer, words_at },
         ] as CaptureMessage[]);
+    });
+
+    // A record of another extension can hold a line whose words are the stored body. Behind a record that takes the entry
+    // out it puts nothing back, and a pairing of this process outranks both.
+    it("puts no body back into the user's words by a record whose words equal it", () => {
+        const body = "Always tag.";
+        const line = { text: `/t ${body}`, wordsAt: 3 };
+        const other = { text: "/other", wordsAt: 6 };
+        expect(piUserOffer(body, undefined, [{ text: null }, line])).toMatchObject({ text: null });
+        expect(piUserOffer(body, undefined, [other, line])).toMatchObject(other);
+        expect(piUserOffer(body, undefined, [line])).toMatchObject(line);
+        expect(piUserOffer(body, line, [{ text: null }])).toMatchObject(line);
     });
 
     it("dates a message of more parts than a call takes arguments", () => {
@@ -1988,6 +2042,34 @@ describe("capture native source adapters", () => {
             ["release\t", RULE, [], RULE],
         ])("is read from an earlier build's mark of %j with the arguments %j, where %j are listed", (name, args, known, offer) => {
             expect(read(name, args, known, true).map((text) => text.trimStart())).toEqual([offer]);
+        });
+
+        // The server takes a part's metadata as it is posted. A number that stands behind no white space would cut the name,
+        // the words or a character, and take one command for another, whose comment would then be offered.
+        it.each([
+            ["/ship Use tabs.", 3, "/ship ¦Use tabs.", false],
+            ["/ship Use tabs.", 5, "/ship ¦Use tabs.", false],
+            ["/ship \u{1f600} tabs.", 7, "/ship ¦\u{1f600} tabs.", false],
+            ["/shipX Use tabs.", 6, "Use tabs.", true],
+        ])("is read as a mark with no number where %j has the number %p", (line, at, offer, isHeld) => {
+            const mark = { "eidnara-typed": line, "eidnara-words-at": at };
+            const comment = { comment: "Name it well.", path: "a.ts" };
+            const parts = [
+                { type: "text", id: "p1", text: "The body.", metadata: mark },
+                {
+                    type: "text",
+                    id: "p2",
+                    text: "A comment.",
+                    synthetic: true,
+                    metadata: { opencodeComment: comment },
+                },
+            ];
+            const message = { info: { id: "command", role: "user" }, parts };
+            const unknown = mock();
+            const options = { commands: new Set(["ship"]), unknown };
+            const offers = [...openCodeCaptureMessages([message], options)].map(barred);
+            expect(offers).toEqual(isHeld ? [offer] : [offer, comment.comment]);
+            expect(unknown).toHaveBeenCalledTimes(isHeld ? 1 : 0);
         });
 
         it("is the arguments alone for /eidnara-aug, which sends them as a prompt", () => {

@@ -48,6 +48,8 @@ export interface MockResponse {
      */
     usage?: MockUsage;
     delayMs?: number;
+    /** The answer waits until this is settled. */
+    until?: Promise<unknown>;
     /** `model` overrides the response model; otherwise the response echoes the request model. */
     model?: string;
     /** The stream closes after this many SSE frames, before `message_stop`, as a provider disconnect does. */
@@ -382,6 +384,7 @@ export class MockProvider {
             if (scripted.delayMs && scripted.delayMs > 0) {
                 await Bun.sleep(scripted.delayMs);
             }
+            await scripted.until;
             captured.responseCompletedAt = Date.now();
             return serve(produced);
         }

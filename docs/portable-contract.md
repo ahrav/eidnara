@@ -1904,7 +1904,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   deadline is at least twice what its longest look-up took. An undamaged store that the
   pinned build alone wrote holds none of these records;
 - no proof of who typed a captured memory: the integrations offer the capture the line that the user typed where they
-  can tell it from the stored message, and otherwise the stored text, so a memory with no label can hold text that a
+  can tell it from the stored message (of a command that OpenCode no longer lists, the words behind its name), and
+  otherwise the stored text, so a memory with no label can hold text that a
   harness or a command wrote. A memory that an earlier build captured keeps its text;
 - the marks `rejected`, `contradicted` and `quarantined` are words of this build's store and no rule for another
   provider. Events of the product, no requests of the contract, set them. Filed through the product's own commit

@@ -36,7 +36,7 @@ interface PiEntryRow {
 interface PiMarkedRow extends PiEntryRow {
     /**
      * `false` on the row of a user message entry whose offer, as memory capture reads it, is not
-     * the stored text: typed text that differs, or nothing. Nothing covers text the user did
+     * the stored text, as a line or as the words behind a command's name: typed text that differs, or nothing. Nothing covers text the user did
      * not type and also text the user typed unchanged whose entry the plugin could not pair with
      * its typing event, so `false` says that the plugin does not offer the stored text as typed,
      * not that the user did not type it. Absent where the plugin holds no such record.
@@ -45,8 +45,9 @@ interface PiMarkedRow extends PiEntryRow {
     /**
      * The typed words the entry's stored text begins with, beside `userTyped: false`, as the send of
      * `/eidnara-aug` stores the prompt ahead of the researcher's block, and as the body of a prompt
-     * template that opens with its arguments does. Absent where the offer is blank or ends inside a
-     * surrogate pair, and where the stored text does not begin with it.
+     * template that opens with its arguments does. Of a command it is the line, or else the words behind the
+     * name. Absent where the offer is blank or ends inside a surrogate pair, and where the stored text begins with
+     * neither.
      */
     readonly typedLine?: string;
 }

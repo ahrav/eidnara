@@ -514,8 +514,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     );
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
-    // The names of this instance's commands, so that capture offers a part's mark with the name, and a line comment beside
-    // it, only for one: those it ran, and those the server lists, read once a transcript is to be offered.
+    // The names of this instance's commands, so that capture offers a line comment beside a part's mark only for one, and
+    // the mark's name, where the scan for secrets does not need it: those it ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
     // The directories whose listing answered; another directory's listing is asked on its own.
     const listedDirectories = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);

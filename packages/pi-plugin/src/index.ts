@@ -1946,7 +1946,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // In a Pi that gives no list, or fails to, no line is a command's, and the event is kept in any case.
             let wordsAt: number | undefined;
             try {
-                wordsAt = piWordsAt(event.text, pi.getCommands?.() ?? []);
+                if (event.text.startsWith("/"))
+                    wordsAt = piWordsAt(event.text, pi.getCommands?.() ?? []);
             } catch {}
             typing.waiting.push({
                 text: event.text,

@@ -47,7 +47,6 @@ interface CaptureJob {
     message_id: string;
     role: string;
     text: string;
-    created_at_ms: number;
 }
 
 /** The capture sources the daemon queued for `sessionId`, read from its store file. */
@@ -64,7 +63,7 @@ function captureJobs(dataDir: string, sessionId: string): CaptureJob[] {
             if (!table) continue;
             return db
                 .query<CaptureJob, [string]>(
-                    "SELECT message_id, role, text, created_at_ms FROM memory_capture_jobs WHERE session_id = ? ORDER BY rowid",
+                    "SELECT message_id, role, text FROM memory_capture_jobs WHERE session_id = ? ORDER BY rowid",
                 )
                 .all(sessionId);
         } finally {
@@ -80,6 +79,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
     let stack: HermeticHostStack | undefined;
     let hostRoot: string | undefined;
     let dataDir: string;
+    const looked = Promise.withResolvers<void>();
 
     beforeAll(async () => {
         hostRoot = noteFixtureRoot(
@@ -114,10 +114,10 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
                     git_commit_indexing: { enabled: false },
                 },
             },
-            // Each model answer waits, so the line is queued while the first model call is open.
+            // The first model answer waits until the test has looked at the queue.
             mockDefault: {
                 text: "Release notes drafted.",
-                delayMs: 4_000,
+                until: looked.promise,
                 usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 100 },
             },
         });
@@ -130,7 +130,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         if (hostRoot) removeFixtureRoot(hostRoot);
     });
 
-    it("offers the typed line of a prompt template, not its body, before the model call and at the run's end", async () => {
+    it("offers the typed line of a prompt template, not its body, before the first model answer and at the run's end", async () => {
         const sessionId = (await h.getState()).sessionId;
         if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
         const turn = h.sendPrompt(TYPED, { timeoutMs: 120_000 });
@@ -142,15 +142,10 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
             },
             60_000,
             () => JSON.stringify(captureJobs(dataDir, sessionId)),
-        );
-        // The row tells when the source came: the look above can come later than the model's answer.
+        ).finally(looked.resolve);
         expect(early.map((job) => job.text)).toEqual([QUEUED]);
         const result = await turn;
         expect(result.assistantText).toBe("Release notes drafted.");
-        const answeredAt = h.mock.requests()[0]?.responseCompletedAt;
-        expect(early[0]?.created_at_ms, "queued ahead of the first model answer").toBeLessThan(
-            Number(answeredAt),
-        );
         // The model was sent the template's body, as Pi expands it.
         expect(JSON.stringify(h.mock.requests()[0]?.body)).toContain(TEMPLATE_SENTENCE);
         const jobs = captureJobs(dataDir, sessionId);
