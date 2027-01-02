@@ -473,7 +473,7 @@ fn a_reader_is_counted_no_decision_under_another_entity_term() {
             (0, 0),
             Ok((1, 1)),
         ),
-        ("'exact',NULL,NULL", (0, 0), corrupt.clone()),
+        ("'exact',NULL,NULL", (0, 0), corrupt),
         ("'of-a-later-build','principal:a',NULL", (0, 0), corrupt),
     ] {
         raw.execute_batch(&format!(
