@@ -374,4 +374,90 @@ mod tests {
             assert_eq!(got.unwrap_or(Value::Null), *expected, "{}", case["name"]);
         }
     }
+
+    /// A tree of one test's own under the temporary directory. Its removal opens `closed` again first, so that it
+    /// reaches below it.
+    struct Closed {
+        root: PathBuf,
+        closed: PathBuf,
+    }
+
+    impl Drop for Closed {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt as _;
+            let open = std::fs::Permissions::from_mode(0o700);
+            let _ = std::fs::set_permissions(&self.closed, open);
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// A `.git` whose lookup fails for another cause than absence says nothing of the checkout, so the Bind is
+    /// refused. Here `.git` is a link into a directory that the user may not search, which answers `EACCES`, as a
+    /// mount that stopped answering answers `EIO` for the entry itself. Rejects a search that reads the failed lookup
+    /// as no entry and binds the directory itself, or the checkout above it, as another project: a `write` under
+    /// such a binding is stored there, also where the checkout's own file turns memory off. The link whose target
+    /// is absent is the control: it is no entry, and the search goes on above it.
+    #[test]
+    fn a_git_lookup_that_fails_for_another_cause_than_absence_refuses_the_bind() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        let made = std::env::temp_dir().join(format!("git-lookup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&made);
+        std::fs::create_dir(&made).expect("the tree's directory is new");
+        let root = std::fs::canonicalize(&made).expect("the tree's directory resolves");
+        let tree = Closed {
+            closed: root.join("closed"),
+            root,
+        };
+        let root = &tree.root;
+        for above in root.ancestors() {
+            assert!(
+                !above.join(".git").exists(),
+                "{} holds .git; point TMPDIR outside every checkout",
+                above.display()
+            );
+        }
+        for dir in [
+            "closed/gitdir",
+            "repo/pkg/app",
+            "outer/.git",
+            "outer/inner/src",
+            "absent/pkg/app",
+        ] {
+            std::fs::create_dir_all(root.join(dir)).expect("a directory is made");
+        }
+        let unreadable = root.join("closed/gitdir");
+        std::os::unix::fs::symlink(&unreadable, root.join("repo/.git")).expect("a link is made");
+        std::os::unix::fs::symlink(&unreadable, root.join("outer/inner/.git"))
+            .expect("a link is made");
+        std::os::unix::fs::symlink("gone", root.join("absent/.git")).expect("a link is made");
+        std::fs::set_permissions(&tree.closed, std::fs::Permissions::from_mode(0o000))
+            .expect("the directory is closed");
+        let lookup = std::fs::metadata(root.join("repo/.git"));
+        let fails =
+            matches!(&lookup, Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied);
+        // A user that may search every directory, as root may, meets no failed lookup here, and the test shows nothing.
+        let is_root = std::fs::metadata(root).is_ok_and(|made| made.uid() == 0);
+        assert!(
+            fails || is_root,
+            "the lookup through a closed directory answered {lookup:?}"
+        );
+        if !fails {
+            return;
+        }
+        assert_eq!(
+            mapped_root(&root.join("repo/pkg/app"), None),
+            None,
+            "a folder below a checkout whose .git cannot be looked up"
+        );
+        assert_eq!(
+            mapped_root(&root.join("outer/inner/src"), None),
+            None,
+            "a checkout inside a checkout, whose own .git cannot be looked up"
+        );
+        assert_eq!(
+            mapped_root(&root.join("absent/pkg/app"), None),
+            Some(root.join("absent/pkg/app")),
+            "a link whose target is absent is no entry"
+        );
+    }
 }
