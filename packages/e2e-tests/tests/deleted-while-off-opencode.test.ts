@@ -1,14 +1,16 @@
 /**
- * A session that a person deletes in OpenCode while Eidnara is off (#2384), by the road of an installed build: she types
- * a rule in each of three sessions, which wait to be read for memory, sets `"enabled": false` in her own file, runs
- * `opencode session delete` for two of them, whose process ends at once, and turns Eidnara on again. A plugin that is
- * off and hears of no deletion fails, and so does one that notes it behind a timer which the process's end cuts off: the
- * first start hands both sentences to the model, and the store keeps both words. One whose note holds the project's
- * queue for good, or whose deletion goes by the project, fails on the session that she kept.
+ * A session that a person deletes in OpenCode while Eidnara is away, by the road of an installed build: she types a rule
+ * in each of three sessions, which wait to be read for memory, has Eidnara go away, runs `opencode session delete` for
+ * two of them, whose process ends at once, and has it back. It is away in three ways: `"enabled": false` stands in her
+ * own file (#2384); its entry is out of OpenCode's settings; or it is off and the volume of its store is not mounted, as
+ * which the store's directory stands elsewhere meanwhile (#1324). A plugin that is off and hears of no deletion fails the
+ * first, and so does one that notes it behind a timer which the process's end cuts off. One that goes by what it heard
+ * alone fails the other two: the first start hands both sentences to the model, and the store keeps both words. One whose
+ * note holds the project's queue for good, or whose deletion goes by the project, fails on the session that she kept.
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import {
@@ -29,7 +31,11 @@ const KEPT = "Write every changelog entry under the heading kp93.";
 const WORDS = ["zq17", "hx42", "kp93"];
 const TABLES = "SELECT name FROM sqlite_master WHERE type='table'";
 
-describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off", () => {
+describe.skipIf(!prereqs.ok).each([
+    ["is off", "off"],
+    ["has its entry out of OpenCode's settings", "out"],
+    ["is off and the volume of its store is not mounted", "unmounted"],
+])("an OpenCode session deleted while Eidnara %s", (_, way) => {
     let h: RustTestHarness<HermeticHostStack>;
 
     // The mock's plain answer forms no extraction, so what is typed ahead of the scripted model waits on.
@@ -73,10 +79,11 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
     /** `opencode session delete` of the installed OpenCode with the built plugin, as she runs it at a shell. */
     function deleteAtShell(sessionId: string): void {
         // OpenCode reads its project directory from `PWD` ahead of its own, and each command has locks of its own. The
-        // plugin's log goes where the fixture's own does.
+        // plugin's log lies apart from the store, as an installed plugin's does.
         const cwd = h.env.workdir;
         const state = join(h.env.cacheDir, sessionId);
-        const extraEnv = { PWD: cwd, XDG_STATE_HOME: state, EIDNARA_LOG_PATH: h.logPath };
+        const log = join(h.env.cacheDir, "deletes.log");
+        const extraEnv = { PWD: cwd, XDG_STATE_HOME: state, EIDNARA_LOG_PATH: log };
         const env = openCodeChildEnv(h.env, { fixtureKey: true, extraEnv });
         const options = { cwd, env, timeout: 60_000, killSignal: "SIGKILL" } as const;
         const command = ["opencode", "session", "delete", sessionId];
@@ -100,16 +107,35 @@ describe.skipIf(!prereqs.ok)("an OpenCode session deleted while Eidnara is off",
         );
 
         await h.opencode.kill();
-        const file = userEidnaraConfigPath(h.env);
-        const off = { ...JSON.parse(readFileSync(file, "utf8")), enabled: false };
-        writeFileSync(file, JSON.stringify(off));
+        // The start behind writes both files anew.
+        const change = (file: string, member: object) =>
+            writeFileSync(
+                file,
+                JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...member }),
+            );
+        if (way === "out") change(join(h.env.configDir, "opencode.json"), { plugin: [] });
+        else change(userEidnaraConfigPath(h.env), { enabled: false });
         const deleted = sessions.slice(0, 2);
+        const store = join(h.env.dataDir, "eidnara");
+        const elsewhere = join(h.env.cacheDir, "volume");
+        if (way === "unmounted") {
+            // The daemon stands still meanwhile, as one that has ended.
+            await h.host.pauseHost();
+            renameSync(store, elsewhere);
+        }
         for (const session of deleted) deleteAtShell(session);
-        // Nothing is deleted while Eidnara is off: a note names each deleted session and no other, and each word stands.
-        const notes = join(h.env.dataDir, "eidnara", "context", "deletions");
+        if (way === "unmounted") {
+            expect(existsSync(store)).toBe(false);
+            renameSync(elsewhere, store);
+            await h.host.resumeHost();
+        }
+        // Nothing is deleted while Eidnara is away, and each word stands. The plugin that is off notes each deleted
+        // session and no other, and where no plugin or no store is there nothing is noted.
+        const notes = join(store, "context", "deletions");
         const read = (name: string) => JSON.parse(readFileSync(join(notes, name), "utf8"));
-        const noted = () => [...new Set(readdirSync(notes).map((name) => read(name).sessionId))];
-        expect(noted().sort()).toEqual([...deleted].sort());
+        const names = () => (existsSync(notes) ? readdirSync(notes) : []);
+        const noted = () => [...new Set(names().map((name) => read(name).sessionId))].sort();
+        expect(noted()).toEqual(way === "off" ? [...deleted].sort() : []);
         expect(places()).toEqual(expect.arrayContaining(stands));
 
         const model = new ScriptedModel([...RULES, KEPT]);

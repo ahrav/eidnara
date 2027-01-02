@@ -1,6 +1,7 @@
 /**
  * A session that is deleted in OpenCode while the plugin is loaded and off (#2384): its event hook notes the deletion as a
- * plugin with Eidnara on does whose daemon does not answer, and asks no daemon. Each test loads the plugin anew.
+ * plugin with Eidnara on does whose daemon does not answer, and asks no daemon. And one that is deleted while no plugin
+ * hears of it (#1324), which the next start with Eidnara on finds. Each test loads the plugin anew.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
@@ -8,10 +9,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as identity from "./features/context/project-identity";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import { closeReadOnlySessionDb } from "./hooks/context/read-session-db";
 import { getDataDir } from "./shared/data-path";
 import { defaultConnectionFilePath } from "./shared/host-lifecycle/paths";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
+import {
+    addsSession,
+    deletesSession,
+    inOpenCode,
+    makeOpenCodeDatabase,
+} from "./testing/opencode-database";
 import * as plugin from "./testing/plugin-server";
 
 const client = {
@@ -86,6 +94,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
     });
 
     afterEach(() => {
+        closeReadOnlySessionDb();
         for (const spy of spies) spy.mockRestore();
         identity.__setProjectIdentityTestHooks({});
         restoreEnv();
@@ -171,9 +180,9 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(said(takeNotes())).toEqual(own("managed-default"));
     });
 
-    // Rejects a look that takes a refused lookup for a store that is absent, and a line of the log that says of a lost
-    // deletion that it is sent. Root passes every lookup, so it cannot run it.
-    test.skipIf(isRoot)("says that a deletion is lost whose note cannot be written", async () => {
+    // Rejects a look that takes a refused lookup for a store that is absent, and a line of the log that says of a deletion
+    // which is not noted that it is sent. Root passes every lookup, so it cannot run it.
+    test.skipIf(isRoot)("says what becomes of a deletion that cannot be noted", async () => {
         lay(STORE);
         configure({ enabled: false });
         const warned = spyOn(logger.sessionLog, "warn");
@@ -182,7 +191,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         const lines = warned.mock.calls.map(([session, words]) => `${session}: ${words}`);
         warned.mockRestore();
         expect([takeNotes(), asked()]).toEqual([[], [0, 0, 0]]);
-        expect(lines.filter((line) => line.includes("lost")).length).toBe(own("").length);
+        expect(lines.filter((line) => line.includes("to find it")).length).toBe(own("").length);
         expect(lines.filter((line) => line.includes("sent"))).toEqual([]);
     });
 
@@ -197,5 +206,80 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         configure({ enabled: false });
         await hear();
         expect([fs.readFileSync(at(STORE, path), "utf8"), asked()]).toEqual(["hers", [0, 0, 0]]);
+    });
+
+    /** The sessions that are noted for a later look whether they were deleted. */
+    function noted(): string[] {
+        const directory = at(STORE, "sessions");
+        const names = fs.existsSync(directory) ? fs.readdirSync(directory) : [];
+        const read = (name: string) => fs.readFileSync(join(directory, name), "utf8");
+        return names.map((name) => JSON.parse(read(name)).id).sort();
+    }
+
+    // Rejects the build of today, one that notes a session behind the call that hands it over or at the next start alone,
+    // one whose look stands behind the first drain, and one that asks a daemon at its start.
+    test.each([
+        ["its entry is out of OpenCode's settings", "out"],
+        ["it refuses her configuration file", "refused"],
+        ["it is off and the volume of its store is away", "unmounted"],
+    ])("is found by the next start with Eidnara on where %s", async (_, way) => {
+        const database = at("data", "opencode", "opencode.db");
+        makeOpenCodeDatabase(database);
+        inOpenCode(database, addsSession("ses_old", folder()) + addsSession("ses_kept", folder()));
+        configure({});
+        const load = async () =>
+            (await plugin.freshPluginServer())({ directory: at("checkout"), client });
+        const first = await load();
+        expect(noted()).toEqual(["ses_kept", "ses_old"]);
+        // A session of this process, which is noted by the time of its first call.
+        inOpenCode(database, addsSession("ses_gone", folder()));
+        const atCalls: [string, boolean][] = [];
+        spies[1]?.mockImplementation(async ({ sessionId }: { sessionId: string }) => {
+            atCalls.push([sessionId, noted().includes(sessionId)]);
+            throw new Error("the daemon is off");
+        });
+        const transform = first["experimental.chat.messages.transform"] as (
+            input: unknown,
+            output: unknown,
+        ) => Promise<void>;
+        const message = {
+            info: { id: "msg_1", role: "user", sessionID: "ses_gone", time: { created: 1 } },
+            parts: [{ id: "prt_1", type: "text", text: "Always run clippy." }],
+        };
+        await transform({}, { messages: [message] }).catch(() => {});
+        expect(atCalls.length).toBeGreaterThan(0);
+        expect(atCalls.filter(([, isNoted]) => !isNoted)).toEqual([]);
+        await plugin.disposeInstance(first, at("checkout"));
+        expect(takeNotes()).toEqual([]);
+
+        if (way === "refused") {
+            configure({ no_such_key: 1 });
+            expect(await load()).toEqual({});
+        }
+        if (way === "unmounted") {
+            configure({ enabled: false });
+            fs.renameSync(at("data/eidnara"), at("volume"));
+        }
+        for (const id of ["ses_old", "ses_gone"]) inOpenCode(database, deletesSession(id));
+        if (way === "unmounted") {
+            // The plugin hears of two deletions, and no store stands.
+            await hear();
+            expect(fs.existsSync(at("data/eidnara"))).toBe(false);
+            fs.renameSync(at("volume"), at("data/eidnara"));
+        }
+        expect(takeNotes()).toEqual([]);
+
+        configure({});
+        const before = asked();
+        const second = await load();
+        const notes = said(takeNotes());
+        expect(asked().slice(0, 2)).toEqual(before.slice(0, 2));
+        expect(notes).toEqual(
+            ["ses_gone", "ses_old"].flatMap((id) =>
+                [at("checkout"), folder()].map((root) => `${id} ${root} managed-default`),
+            ),
+        );
+        expect(noted()).toEqual(["ses_kept"]);
+        await plugin.disposeInstance(second, at("checkout"));
     });
 });

@@ -81,7 +81,8 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
-import { noteDeletion, settleDeletions } from "./shared/session-deletions";
+import { noteDeletion, noteGoneSessions, settleDeletions } from "./shared/session-deletions";
+import { noteHeldSessions, noteSession } from "./shared/session-notes";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -380,6 +381,11 @@ const server: Plugin = async (ctx) => {
         },
         addresses,
     );
+    const { call } = moduleClient;
+    moduleClient.call = (args) => {
+        noteSession(moduleClient, args.sessionId);
+        return call(args);
+    };
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
 
@@ -395,6 +401,11 @@ const server: Plugin = async (ctx) => {
         pluginUrl: import.meta.url,
     });
     const eidnara = hooks.eidnara;
+    if (pluginConfig.enabled && eidnara) {
+        // Ahead of every drain, which could read what a session has said that was deleted while Eidnara was away.
+        noteGoneSessions(moduleClient);
+        noteHeldSessions(moduleClient);
+    }
 
     const tools = createToolRegistry({
         directory: ctx.directory,

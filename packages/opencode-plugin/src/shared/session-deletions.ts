@@ -11,13 +11,19 @@
  * of another one also answers for a session it never held.
  * While it counts as open for a client's store, that client starts no drain of its project, and holds a session
  * that comes back under its id: the request names no time, so it would delete what that one has stored since.
+ * A deletion that OpenCode reported to nobody, as where Eidnara's entry is out of its settings, is found by
+ * {@link noteGoneSessions} and noted as any other.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { physicalIdentityPath, readGitEntry } from "../features/context/project-identity";
+import {
+    physicalIdentityPath,
+    readGitEntry,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getDataDir, getEidnaraStorageDir } from "./data-path";
@@ -27,6 +33,7 @@ import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
 import { log, sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
+import { forgetSession, goneSessions, type NotingClient } from "./session-notes";
 import { withTimeout } from "./with-timeout";
 
 const MAX_NOTE_BYTES = 64 * 1024;
@@ -70,7 +77,7 @@ function formerRoot(root: string): string | undefined {
     return readGitEntry(at) || !existsSync(at) ? at : formerRoot(at);
 }
 
-type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession" | "store">;
+type DeletingClient = NotingClient & Pick<RustModeModuleClient, "deleteSession" | "closeSession">;
 type CallingClient = DeletingClient & Pick<RustModeModuleClient, "call">;
 
 /** The deletions whose request this process has under way, each with the file of its note, its client and the end of
@@ -237,6 +244,29 @@ export function otherStoreNotice(client: DeletingClient, projectRoot: string) {
     return { project, message };
 }
 
+/** The file of a deletion's note, which stands there from its writing until the daemon has answered. */
+const noteFile = (deletion: Deletion) => join(notesDirectory(), noteNames(deletion)[0]);
+
+function writeNote(deletion: Deletion): void {
+    mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
+    writeFileAtomicSync(noteFile(deletion), JSON.stringify(deletion));
+}
+
+/** Notes the deletion of each session that was deleted while nobody heard of it, at the roots of its directory, as of one
+ * whose daemon did not answer. One whose note cannot be written is found again. */
+export function noteGoneSessions(client: DeletingClient): void {
+    for (const { id: sessionId, directory } of goneSessions(client)) {
+        try {
+            const roots = [directory, resolveProjectRootDirectory(directory)].map(physical);
+            for (const projectRoot of new Set(roots))
+                writeNote({ sessionId, projectRoot, notedAt: Date.now(), store: client.store });
+            forgetSession(client, sessionId);
+        } catch (error) {
+            sessionLog.warn(sessionId, "its deletion while Eidnara was away is not noted:", error);
+        }
+    }
+}
+
 /** Drops the note of a deletion that is over. A newer one of the same session, root and store stands in the same file, and stays. */
 function dropNote(file: string, deletion: Deletion): void {
     if (isDeepStrictEqual(readNote(file), deletion)) removeNote(file);
@@ -286,16 +316,16 @@ export async function deleteDaemonSession(
     sessionId: string,
     projectRoot: string,
     earlier?: Promise<void>,
-    unnoted = "so it is sent once",
+    unnoted = "so it is sent now, and found again in a later round",
 ): Promise<void> {
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
-    const file = join(notesDirectory(), noteNames(deletion)[0]);
+    const file = noteFile(deletion);
     let isNoted = false;
     try {
-        mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
-        writeFileAtomicSync(file, JSON.stringify(deletion));
+        writeNote(deletion);
         isNoted = true;
+        forgetSession(client, sessionId);
     } catch (error) {
         sessionLog.warn(sessionId, `its deletion is not noted, ${unnoted}:`, error);
     }
@@ -307,17 +337,17 @@ export async function deleteDaemonSession(
  * user's file names is noted always: its directories can be away in that minute. For the default store none is written
  * where neither the directory of its connection file stands nor the store's own beside it, as the release lays them, so
  * that a machine on which Eidnara has stored nothing gets no directory. A lookup that is refused counts as standing, and
- * a data root that is refused has no such file and goes by the directory that the notes lie in. A note that cannot be
- * written is lost, and the log says so. */
+ * a data root that is refused has no such file and goes by the directory that the notes lie in. A deletion that is not
+ * noted is left to the next start with Eidnara on ({@link noteGoneSessions}). */
 export function noteDeletion(store: string | undefined, sessionId: string, roots: Set<string>) {
     const file = defaultConnectionFilePath(getDataDir);
     const run = file && dirname(file);
     const signs = run ? [run, join(dirname(run), STORAGE_SUBDIRECTORY)] : [getEidnaraStorageDir()];
     if (store === "managed-default" && signs.every((at) => touchedAt(at) === undefined)) return;
     const off = { store, deleteSession: () => Promise.reject(new Error("no daemon is asked")) };
-    const lost = "and it is lost, since this plugin asks no daemon";
+    const unnoted = "so the next start with Eidnara on has to find it";
     for (const root of roots)
-        deleteDaemonSession(off, sessionId, root, undefined, lost).catch(() => {});
+        deleteDaemonSession(off, sessionId, root, undefined, unnoted).catch(() => {});
 }
 
 /**
@@ -328,6 +358,7 @@ export function noteDeletion(store: string | undefined, sessionId: string, roots
  * of them up. A `sessionId` has the deletions of that session alone sent.
  */
 async function sendNoted(client: DeletingClient, sessionId?: string): Promise<void> {
+    noteGoneSessions(client);
     for (const file of noteFiles()) {
         const deletion = readNote(file);
         if (!deletion || !isForStoreOf(client, deletion)) continue;

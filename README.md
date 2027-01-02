@@ -990,8 +990,8 @@ What a fresh install does:
   of every project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session's context
-  window, the words stay in that session's stored history, until the session is deleted in OpenCode with Eidnara's
-  plugin loaded and your configuration file in order, and on Pi until
+  window, the words stay in that session's stored history, until the session is deleted in OpenCode, also
+  [while Eidnara is off or taken out](#turning-eidnara-off), and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed.
 
   From a shell, `eidnara projects` shows up to 256 projects of your data root, with their memory counts and what
@@ -1812,8 +1812,16 @@ this: its session file holds the newest summaries and keeps every message.
    OpenCode runs with Eidnara on again over the same data and its daemon has answered: the deletion is sent when the
    first turn ends there or, with capture on and a summarizer model named, the first session is opened. Until then it
    stays in the store, where a review, if you turned one on, can read it; the memories that were made of the session
-   stay. Where the plugin is
-   taken out of OpenCode, or refuses your configuration file, nobody notes the deletion: delete such a session before.
+   stay. The same holds for a session that you delete in OpenCode while nobody can note it: while the plugin is taken
+   out of OpenCode or refuses your configuration file, or while Eidnara's data directory lies on a disk that is not
+   mounted. The next start of OpenCode with Eidnara on finds the deletion, since Eidnara notes which sessions OpenCode's
+   database holds. It does not find one that you deleted before this release had started in OpenCode once with that
+   session there, nor one from a time in which you moved OpenCode's database or put a copy of it in its place; step 3 of
+   [Taking Eidnara out](#taking-eidnara-out) says what to do about such a session. Where you changed your `principal` in
+   that time, the deletion is made once the earlier one is back in your file. A session that is only in another database
+   of OpenCode, as one that `OPENCODE_DB` names, or only on another machine is not deleted by this. Nor is one that an
+   older copy lacks which you wrote over the file of OpenCode's database, as `cp` does, if a session in that copy had gone
+   on since the copy was made. Where none had, a session that the copy lacks counts as deleted.
    Turn it on by changing the file, not
    by removing it: [the capture settings](#configuration) name the cases in which it can be read. A file
    that does not parse is no way to turn memory off: it loads with `enabled` on, no new session is folded, and memory is
@@ -1987,9 +1995,10 @@ session goes on.
    any in another config of yours, such as a project's. In `opencode.json(c)` also delete `auto` and `prune` under
    `compaction` where they are `false` and you had not set them yourself. Setup writes them for Eidnara, and while
    `auto` is `false` OpenCode compacts no session by itself. The list above names what else Eidnara can have changed.
-   A session that you delete in OpenCode while the entry is out stays in Eidnara's store, a message that waited
-   included, and a later install reads it; delete it before you take the entry out. Where you have deleted one
-   meanwhile, write `"memory": { "auto_capture": false }` into your user file before you open OpenCode with the entry
+   A session that you delete in OpenCode while the entry is out is deleted in Eidnara's store too once the entry is back,
+   a message that waited included, as step 2 of [Turning Eidnara off](#turning-eidnara-off) says. That step names the
+   sessions whose deletion is not found: what Eidnara stored of one stays, and a later install reads it. Where you have
+   deleted such a session, write `"memory": { "auto_capture": false }` into your user file before you open OpenCode with the entry
    back, type `/eidnara-memory-mark drop-waiting` in a session of that project and then the line that it names, which ends
    in `--yes`. Once the reply says `Dropped` or `Nothing Waits`, take the setting out again. No message of the project that
    waited in OpenCode under the name in force there is then read for memory, those of its other sessions included. A review,

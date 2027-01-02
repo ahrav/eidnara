@@ -571,7 +571,7 @@
         {
             "path": "tests/deleted-while-off-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "a session deleted while Eidnara is off (#2384): three sessions of the installed OpenCode with the built plugin each hold a typed rule that waits to be read for memory; behind `\"enabled\": false` in the user's file, `opencode session delete` of two of them at a shell and a start with Eidnara on again, the daemon's store and its memory hold neither deleted session's word in any table, the model that reads for memory was handed neither sentence, and the kept session's sentence is read from the queue and is one memory",
+            "rationale": "a session deleted while Eidnara is off (#2384) or away (#1324): three sessions of the installed OpenCode with the built plugin each hold a typed rule that waits to be read for memory; behind `\"enabled\": false` in the user's file, the plugin's entry out of OpenCode's settings, or the first with the store's directory elsewhere, as an unmounted volume, `opencode session delete` of two of them at a shell and a start with Eidnara on again, the daemon's store and its memory hold neither deleted session's word in any table, the model that reads for memory was handed neither sentence, and the kept session's sentence is read from the queue and is one memory",
             "contract_refs": ["U5-PORT"]
         },
         {
