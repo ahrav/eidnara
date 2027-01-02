@@ -136,6 +136,10 @@ interface LoadedConfigFile extends ConfigKeySource {
     unreadPath?: string;
     /** The one warning on a project's file of which the noes to memory alone count. */
     onlyNoes?: string;
+    /** Whether the daemon cannot read the file, and so refuses it whoever could write it. */
+    isUnreadByDaemon?: boolean;
+    /** As in {@link MemoryOptOutTier}. */
+    isCaptureMisread?: boolean;
     /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
     unreadBeside?: string;
 }
@@ -179,6 +183,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             tokensSubstituted: scope === "user",
             unread: screen.unread,
             unreadBeside: screen.unread ? undefined : read.unreadBeside,
+            isUnreadByDaemon: refusals.length > 0,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -220,6 +225,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                 scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
             ...optOutsBeside(beside),
             unreadPath: path,
+            isUnreadByDaemon: read?.rejections.length !== 0,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],
@@ -546,7 +552,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const projectPath = findTierFile(eidnaraProjectConfigBasePath(cwd));
     if (projectPath) {
         const loaded = loadConfigFile(projectPath, "project");
-        if (loaded) loadedFiles.push(whatCountsOfProject(cwd, loaded, loaded.loadOutcome));
+        if (loaded) loadedFiles.push(whatCountsOfProject(loaded, loaded.loadOutcome));
     }
 
     // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path

@@ -1827,9 +1827,11 @@ describe("doctor OpenCode read-only checks", () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
-        const checkout = makeTempDir("eidnara-doctor-project-");
+        // Inside a directory of the test's own, since the test opens the checkout to others.
+        const checkout = join(makeTempDir("eidnara-doctor-project-"), "checkout");
         const sub = join(checkout, "sub");
-        for (const dir of [".git", ".eidnara", "sub"]) mkdirSync(join(checkout, dir));
+        for (const dir of [".git", ".eidnara", "sub"])
+            mkdirSync(join(checkout, dir), { recursive: true });
         const atRoot = join(checkout, ".eidnara", "eidnara.jsonc");
         writeJsonc(atRoot, { no_such_key: 1 });
         const told: string[] = [];
@@ -2671,7 +2673,7 @@ describe("doctor OpenCode below a checkout's root", () => {
         const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
             warnings.push(unjudged(message));
         });
-        const line = `[project config] ${join(repo, ".eidnara", "eidnara.jsonc")} can only turn a memory switch or the review off: ${repo}, its .eidnara directory or the file is not yours alone.`;
+        const line = `[project config] ${join(repo, ".eidnara", "eidnara.jsonc")} can only turn a memory switch, the review or the shortening of older text off: ${repo}, its .eidnara directory or the file is not yours alone.`;
         const read = async (mode: number) => {
             chmodSync(repo, mode);
             warnings.length = 0;

@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { inspectPluginConfig, sessionOwnFile } from "../../config";
+import { projectFileSaysNo, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
@@ -200,19 +200,14 @@ async function firstRootOf(
 
 /**
  * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
- * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked. It
- * asks what the file says and not whose it is: a key that no schema holds can be a no, which the daemon hears there.
+ * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked. This
+ * look asks what the file says and not whose it is: a key that no schema holds can be a no, which the daemon hears there.
  */
 export function folderFileSaysNo(directory: string): boolean {
     const folder = physical(directory);
     try {
-        if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return false;
-        const { memoryOffSources = [], captureOffSources = [] } = inspectPluginConfig(
-            folder,
-            undefined,
-            false,
-        ).config;
-        return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
+        const root = resolveProjectRootDirectory(folder);
+        return sessionOwnFile(folder, root) !== undefined && projectFileSaysNo(folder);
     } catch {
         return true;
     }

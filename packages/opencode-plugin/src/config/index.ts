@@ -34,6 +34,7 @@ import {
     loadedOffSources,
     type MemoryOptOutTier,
     memoryOptOutTier,
+    memorySwitchIn,
     noesAlone,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -128,6 +129,10 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     unreadPath?: string;
     /** The one warning on a project's file of which the noes to memory alone count. */
     onlyNoes?: string;
+    /** Whether the daemon cannot read the file, and so refuses it whoever could write it. */
+    isUnreadByDaemon?: boolean;
+    /** As in {@link MemoryOptOutTier}. */
+    isCaptureMisread?: boolean;
     /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
     unreadBeside?: string;
 }
@@ -171,7 +176,8 @@ function loadConfigFileDetailed(
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
         );
-        return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
+        const unread = { unreadPath: configPath, isUnreadByDaemon: true };
+        return { ...failed, ...optOutsBeside(beside), ...unread };
     }
     return loadConfigTextDetailed(configPath, rawText, source, refusals, unreadBeside);
 }
@@ -224,6 +230,7 @@ function loadConfigTextDetailed(
             tokensSubstituted: source === "user",
             unread: screen.unread,
             unreadBeside: screen.unread ? undefined : unreadBeside,
+            isUnreadByDaemon: refusals.length > 0,
             config,
             warnings: [
                 ...substitutionWarnings,
@@ -260,7 +267,7 @@ function loadConfigTextDetailed(
             readByTheDaemon,
         );
         if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
-        return { ...failed, writtenText: rawText };
+        return { ...failed, writtenText: rawText, isUnreadByDaemon: refusals.length > 0 };
     }
 }
 
@@ -595,14 +602,24 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself where it is in use as a project of its own, so a file there that is not the root's still counts for
- * them then. Below a root of another account's the plugin takes its noes to memory as well, and nothing else of it. The
- * first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon does on such a
- * route. The next names an unread `eidnara.json` beside it.
+ * them then. The first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon
+ * does on such a route. The next names an unread `eidnara.json` beside it. Below a root of another account's the plugin
+ * takes the file's noes to memory as well, and nothing else of it.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const left = sessionOwnFile(directory, root);
     const loaded = loadPluginConfigDetailed(root, left);
+    // The root's own file can be the user's alone below `directory` and not below `root`, behind a link to its `.eidnara`.
+    if (left === undefined && loaded.admission.status === "admitted") {
+        loaded.admission = loadProjectTierAdmission(directory);
+        const refused = withdrawUnresolvedFoldAuthority(loaded.config, loaded.admission);
+        if (refused.length > 0)
+            loaded.config.configWarnings = [
+                ...refused.map((w) => `[config] ${w}`),
+                ...(loaded.config.configWarnings ?? []),
+            ];
+    }
     if (left !== undefined) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there. While the daemon would refuse the file, no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
@@ -644,25 +661,42 @@ function loadUserTier(): LoadedConfigFileDetailed | null {
     return path === undefined ? null : loadConfigFileDetailed(path, "user");
 }
 
-/** What counts of the project's file of `directory`, or all of it where it is not `judged`, and `null` where there is none. */
-function loadProjectTier(directory: string, judged = true): LoadedConfigFileDetailed | null {
+/** The project's file of `directory` as it stands, whoever can write it, and `null` where there is none. */
+function readProjectTier(directory: string): LoadedConfigFileDetailed | null {
     const path = findTierFile(eidnaraProjectConfigBasePath(directory));
-    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "project");
-    return loaded && judged ? whatCountsOfProject(directory, loaded, loaded.outcome) : loaded;
+    return path === undefined ? null : loadConfigFileDetailed(path, "project");
+}
+
+/** What counts of the project's file of `directory`, and `null` where there is none. */
+function loadProjectTier(directory: string): LoadedConfigFileDetailed | null {
+    const loaded = readProjectTier(directory);
+    return loaded && whatCountsOfProject(loaded, loaded.outcome);
+}
+
+/**
+ * Whether the project's file of `directory` says no to memory or to capture, in any form that the daemon takes for one, or
+ * gives no object. It asks what the file says and not what counts of it. It throws for a key that no schema holds.
+ */
+export function projectFileSaysNo(directory: string): boolean {
+    const loaded = readProjectTier(directory);
+    if (loaded === null) return false;
+    const { raw, unread } = memoryOptOutTier("project", loaded, loaded.outcome);
+    dropRemovedConfigKeys(loaded.config);
+    assertKnownConfigKeys(loaded.config, loaded);
+    const says = [
+        raw.enabled,
+        ...(["enabled", "auto_capture"] as const).map((key) => memorySwitchIn(raw, key)),
+    ];
+    return unread === true || says.some((it) => it !== undefined && it !== true);
 }
 
 /**
  * `ownFile` is a session's own file beside the project's of `directory`. Its noes to memory count where another account
- * owns that root, and nothing else of it. A caller that asks what the project's file says, and not what counts of it, leaves
- * it not `judged`.
+ * owns that root, and nothing else of it.
  */
-export function inspectPluginConfig(
-    directory: string,
-    ownFile?: string,
-    judged = true,
-): LoadResultDetailed {
+export function inspectPluginConfig(directory: string, ownFile?: string): LoadResultDetailed {
     const userLoaded = loadUserTier();
-    const projectLoaded = loadProjectTier(directory, judged);
+    const projectLoaded = loadProjectTier(directory);
     const session =
         ownFile && isOfAnother(directory) ? loadConfigFileDetailed(ownFile, "project") : null;
     const sessionNoes = optOutTierOf(session).map(noesAlone);
@@ -869,21 +903,23 @@ export function unknownUserKeyRefusal(): string | undefined {
     return undefined;
 }
 
-/** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */
+/**
+ * The project tier's verdict alone. An unknown key leaves it unresolved with the refusal message as the reason, but in a
+ * file that another account can write, which {@link whatCountsOfProject} has judged.
+ */
 export function loadProjectTierAdmission(directory: string): ConfigAdmission {
     const loaded = loadProjectTier(directory);
+    if (loaded === null) return admissionOf();
     try {
-        if (loaded) {
-            dropRemovedConfigKeys(loaded.config);
-            assertKnownConfigKeys(loaded.config, loaded);
-        }
+        dropRemovedConfigKeys(loaded.config);
+        assertKnownConfigKeys(loaded.config, loaded);
     } catch (error) {
         return {
             status: "unresolved",
             reason:
                 error instanceof RefusedConfigError
                     ? error.message
-                    : `${shownFilePath(loaded?.path ?? directory)}: ${error instanceof Error ? error.message : String(error)}`,
+                    : `${shownFilePath(loaded.path)}: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
     return admissionOf(loaded);

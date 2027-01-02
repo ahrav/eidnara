@@ -235,20 +235,34 @@ async fn a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_o
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
 }
 
-/// The daemon holds a version of the project's file that leaves memory on. Then others can write the project's root and the
-/// file is emptied: that version stands in for it no more, so a new binding serves nothing, and one made ahead of that goes
-/// on. A daemon that lets the held version stand in under any root serves both, and one that asks at a request neither.
+/// The daemon read a version of the project's file that leaves memory on while the user alone could write it. Then others
+/// can write the project's root and the file is emptied: that version stands in for it, so a new binding is served as
+/// before. A version that is read while others can write the root does not: once the user alone can write it again and the
+/// file is emptied, a new binding serves nothing, and one made ahead of that goes on. A daemon that lets any held version
+/// stand in serves it, one that lets none serves the first no more, and one that asks at a request ends the earlier one.
 #[tokio::test]
-async fn a_binding_made_over_an_emptied_file_of_a_root_that_others_can_write_serves_nothing() {
+async fn a_version_read_while_others_can_write_the_root_stands_in_for_no_emptied_file() {
     let daemon = Daemon::start().await;
-    let project = checkout(&daemon, "checkout");
+    let outer = private_dir();
+    let project = checkout_in(outer.path(), "checkout");
+    let open = |mode| std::fs::set_permissions(&project, std::fs::Permissions::from_mode(mode));
+    open(0o755).unwrap();
     daemon.plugin_put(&project, KEPT).await;
     let file = project_tier(&daemon, &project);
     switch_memory(&daemon, &project, &file, ON).await;
+    for path in [&file, file.parent().unwrap()] {
+        let mode = if path.is_dir() { 0o755 } else { 0o644 };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
     let request = mapped("b-1", "ws-fault", &project);
-    let mut ahead = daemon.gateway().with_clock(start);
+    open(0o777).unwrap();
+    Fault::Empty.begin(&file);
+    let mut ahead = daemon.unhurried().with_clock(start);
     let handle = handle_of(&ahead.bind(&request).await);
-    std::fs::set_permissions(&project, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert_served(&answers(&ahead, &handle, KEPT).await, KEPT);
+
+    switch_memory(&daemon, &project, &file, ON).await;
+    open(0o755).unwrap();
     Fault::Empty.begin(&file);
     assert_none(&served(&daemon, &request, KEPT).await);
     assert_served(&answers(&ahead, &handle, KEPT).await, KEPT);

@@ -8,6 +8,8 @@ import {
     misreadUnseen,
     misreadWithoutAnOwner,
     placeOfTheLook,
+    readsOfUnreadPair,
+    UNREAD_PAIR,
 } from "@eidnara/opencode/config/__tests__/users-own";
 import { loadPiConfigDetailed } from "./index";
 
@@ -30,13 +32,19 @@ it("a link counts by its target, and one in the place of the file is refused as 
     expect(misreadLinks(load)).toEqual([]);
 });
 
-// Rejects a loader that says beside the one warning that an `eidnara.json` is not read.
-it("the one warning stands in place of the line on an eidnara.json beside the file", () => {
+// Rejects a start that stops over a key of a file that others can write beside the user's own unread one, and a refusal
+// that the first loses over it.
+it("an unread file keeps its refusal beside one that others can write", () => {
+    expect(readsOfUnreadPair(load)).toEqual(UNREAD_PAIR);
+});
+
+// Rejects a loader that drops the line on an `eidnara.json` which is not read where others can write it.
+it("the line on an eidnara.json beside the file stands whoever can write the two", () => {
     expect(misreadPair(load)).toEqual([]);
 });
 
-// Rejects a look by which that is a "no" below the user's own root, and one that passes for it below another.
-it("a file that cannot be looked at is refused below the user's own root alone", () => {
+// Rejects a look by which a root that others can write takes the refusal away.
+it("a file that cannot be read is refused below any root", () => {
     expect(misreadUnseen(load)).toEqual([]);
 });
 

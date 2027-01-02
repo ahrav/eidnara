@@ -1,5 +1,5 @@
-import { constants, existsSync, lstatSync, statSync } from "node:fs";
-import { dirname } from "node:path";
+import { statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
 import { othersCanRename } from "../shared/safe-ancestor";
@@ -17,6 +17,7 @@ import {
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
     shownFilePath,
+    UnknownConfigKeyError,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
@@ -742,6 +743,8 @@ export interface MemoryOptOutTier {
     unread?: boolean;
     /** The file that gave no object, where `path` is that of the `eidnara.json` beside it, whose values `raw` holds. */
     unreadPath?: string;
+    /** Whether {@link noesAlone} wrote its `false` at `memory.auto_capture` in the place of a value of a wrong form. */
+    isCaptureMisread?: boolean;
 }
 
 /**
@@ -768,9 +771,11 @@ export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffS
         const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
         return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
     });
+    // A no in a wrong form names no file, so it holds until a new start, also beside a written one.
+    const isMisread = tiers.some((tier) => tier.isCaptureMisread);
     return {
         memoryOffSources: memoryOffSources(tiers),
-        captureOffSources: memoryOffSources(tiers, "auto_capture"),
+        captureOffSources: isMisread ? undefined : memoryOffSources(tiers, "auto_capture"),
         ...(isOffByUser && { isOffByUser }),
     };
 }
@@ -805,17 +810,25 @@ export function memoryOptOutTier(
         path: string;
         unread?: boolean;
         unreadPath?: string;
+        isCaptureMisread?: boolean;
         config: Record<string, unknown>;
     },
     outcome: LoadOutcome,
 ): MemoryOptOutTier {
-    const { path, unreadPath, config } = loaded;
+    const { path, unreadPath, isCaptureMisread, config } = loaded;
     const unread =
         loaded.unread ||
         outcome === "project-file-parse-error" ||
         outcome === "project-file-io-error";
     const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
-    return { tier, raw: { enabled: config.enabled, memory }, path, unread, unreadPath };
+    return {
+        tier,
+        raw: { enabled: config.enabled, memory },
+        path,
+        unread,
+        unreadPath,
+        isCaptureMisread,
+    };
 }
 
 /**
@@ -843,77 +856,96 @@ export function noesAlone(tier: MemoryOptOutTier): MemoryOptOutTier {
     const memory: Record<string, unknown> = {};
     for (const key of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) if (isOff(key)) memory[key] = false;
     if (isOff("auto_search.enabled")) memory.auto_search = { enabled: false };
-    return { ...tier, raw: Object.keys(memory).length > 0 ? { memory } : {} };
+    const isCaptureMisread = memorySwitchIn(tier.raw, "auto_capture") === "misread";
+    return { ...tier, raw: Object.keys(memory).length > 0 ? { memory } : {}, isCaptureMisread };
 }
 
 /**
- * Whether what stands at a path is the user's and no other account can write it. What root owns is not the user's. The
- * sticky bit excuses nothing, since it lets others put a file beside one's own. The mode of a link says nothing.
+ * Whether an entry of the file system is the user's and no other account can write it, by its owner and its mode. What root
+ * owns is not the user's. The sticky bit excuses nothing, since it lets others put a file beside one's own.
  * `is_users_alone` in `crates/daemon/src/config.rs` is the same rule, and `users-own-vectors.json` holds the cases of both.
  */
 export function isUsersAlone(
-    entry: { mode: number; uid: number; gid: number },
+    { mode, uid, gid }: { mode: number; uid: number; gid: number },
     user: { uid: number | undefined; gid: number | undefined },
 ): boolean {
-    const mode = (entry.mode & constants.S_IFMT) === constants.S_IFLNK ? 0 : entry.mode & 0o777;
-    return entry.uid === user.uid && !othersCanRename({ mode, gid: entry.gid }, user, false);
+    return uid === user.uid && !othersCanRename({ mode: mode & 0o777, gid }, user, false);
 }
 
-/** Whether another account than the process's owns what stands at `path`, or nobody can tell. */
+/**
+ * Whether another account than the process's owns what stands at `path`, or the look at it fails. The path is folded as a
+ * loader folds that of the file below it.
+ */
 export function isOfAnother(path: string): boolean {
     try {
-        return ![undefined, statSync(path).uid].includes(process.getuid?.());
+        return ![undefined, statSync(resolve(path)).uid].includes(process.geteuid?.());
     } catch {
         return true;
     }
 }
 
-/** The status of what stands at `path`, behind a link too, or of a link that leads nowhere. */
-const statusOf = (path: string) => (existsSync(path) ? statSync : lstatSync)(path);
-
-/**
- * Whether `root`, its `.eidnara` directory and the project's `file` there are each the user's alone. A failed look says
- * no, but for one at a `file` whose read failed as well: it gave nothing that another could have written. `look` judges a
- * linked `file` by its target, and as `lstatSync` by the link.
- */
-function isProjectUsersAlone(root: string, file: string, isUnreadable = false, look = statusOf) {
+/** Whether the project's `file`, its `.eidnara` directory and the root above are each the user's alone. A failed look says no. */
+function isProjectUsersAlone(file: string): boolean {
     const user = { uid: process.geteuid?.(), gid: process.getegid?.() };
-    const isOwn = (path: string, status = statusOf, isOwnUnseen = false): boolean => {
-        try {
-            return isUsersAlone(status(path), user);
-        } catch {
-            return isOwnUnseen;
-        }
+    try {
+        return [dirname(dirname(file)), dirname(file), file].every((path) =>
+            isUsersAlone(statSync(path), user),
+        );
+    } catch {
+        return false;
+    }
+}
+
+/** A project's word against the shortening of older text: its `false`, and a length, which counts where it is higher. */
+function compressionVeto({ terse_text_compression: block }: Record<string, unknown>) {
+    if (!isPlainObject(block)) return {};
+    const { enabled, min_chars } = block;
+    const veto = {
+        ...(enabled === false && { enabled }),
+        ...(min_chars !== undefined && { min_chars }),
     };
-    return isOwn(root) && isOwn(dirname(file)) && isOwn(file, look, isUnreadable);
+    return { terse_text_compression: veto };
 }
 
 /**
- * What a loader goes on with of the project's file at `root`, which it read as `loaded` with that `outcome`. Of a file
- * that another account can write, or put in its place, the noes to memory alone count: the rest is neither merged nor
- * judged, and it withdraws no fold authority. `onlyNoes` is then the one warning on it, in place of the load's own; a
- * file that gives no object keeps those, which say why memory is off. The daemon judges a link in the place of the file by
- * itself and refuses it, so where that is the user's own the refusal stays.
+ * What a loader goes on with of the project's file, which it read as `loaded` with that `outcome`. Of a file that another
+ * account can write, or put in its place, the noes to memory and the word against the shortening of older text count. The
+ * rest is neither merged nor judged, and a key that no schema holds refuses nothing. `onlyNoes` is then the one warning on
+ * it, in place of the load's own; a file that gives no object keeps those, which say why memory is off. Where the daemon
+ * can read the file it withdraws no fold authority; where it cannot (`isUnreadByDaemon`), the refusal stands.
  */
 export function whatCountsOfProject<
-    T extends Parameters<typeof memoryOptOutTier>[1] & {
-        warnings: string[];
-        authorityRejections: string[];
-        onlyNoes?: string;
-    },
->(root: string, loaded: T, outcome: LoadOutcome): T {
-    const file = loaded.unreadPath ?? loaded.path;
-    if (isProjectUsersAlone(root, file, outcome === "project-file-io-error")) return loaded;
-    const isRefused = isProjectUsersAlone(root, file, false, lstatSync);
-    const { raw, unread } = noesAlone(memoryOptOutTier("project", loaded, outcome));
-    const told = `${shownFilePath(file)} can only turn a memory switch or the review off: ${shownFilePath(root)}, its .eidnara directory or the file is not yours alone.`;
+    T extends Parameters<typeof memoryOptOutTier>[1] &
+        ConfigKeySource & {
+            warnings: string[];
+            authorityRejections: string[];
+            isUnreadByDaemon?: boolean;
+            onlyNoes?: string;
+        },
+>(loaded: T, outcome: LoadOutcome): T {
+    const { path, config } = loaded;
+    const { enabled, principal } = config;
+    if (isProjectUsersAlone(path)) return loaded;
+    const tier = memoryOptOutTier("project", loaded, outcome);
+    const { raw, unread, isCaptureMisread } = noesAlone(tier);
+    dropRemovedConfigKeys(config);
+    const groups = unknownConfigKeyGroups(parseEidnaraConfig(config));
+    const { keys } = new UnknownConfigKeyError(groups, loaded);
+    const unknown = keys.length > 0 ? ` Eidnara does not know "${keys.join('", "')}" in it.` : "";
+    const told = `${shownFilePath(path)} can only turn a memory switch, the review or the shortening of older text off: ${shownFilePath(dirname(dirname(path)))}, its .eidnara directory or the file is not yours alone.${unknown}`;
     return {
         ...loaded,
-        config: raw,
+        isCaptureMisread,
+        // A name and a switch of the product's that stand there are told, and never heard.
+        config: {
+            ...raw,
+            ...compressionVeto(config),
+            ...(principal !== undefined && { principal }),
+            ...(enabled !== undefined && { enabled }),
+        },
         warnings: unread ? loaded.warnings : [],
-        authorityRejections: isRefused ? loaded.authorityRejections : [],
+        authorityRejections: loaded.isUnreadByDaemon ? loaded.authorityRejections : [],
         onlyNoes: unread ? undefined : told,
-        unreadBeside: undefined,
     };
 }
 

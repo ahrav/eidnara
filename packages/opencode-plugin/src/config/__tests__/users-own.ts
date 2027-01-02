@@ -76,17 +76,18 @@ export function withProject<T>(
 
 /** The one warning on such a file. */
 const lookOf = (root: string, file: string) =>
-    `[project config] ${file} can only turn a memory switch or the review off: ${root}, its .eidnara directory or the file is not yours alone.`;
+    `[project config] ${file} can only turn a memory switch, the review or the shortening of older text off: ${root}, its .eidnara directory or the file is not yours alone.`;
 
 interface Reading {
     /** `enabled`, `auto_promote`, `auto_capture` and `auto_search.enabled` of `memory`. */
     switches: boolean[];
     temporal: boolean;
-    /** Whether older text is shortened, which a project may turn off and not on. */
+    /** Whether older text is shortened, which a project may turn off and not on, and the length from which on. */
     shortens: boolean;
+    from: number;
     admission: ConfigAdmission["status"];
     /** The warnings that name the file or speak of the project's: the look's own, and any other. */
-    named: Array<"the look" | "another">;
+    named: Array<"the look" | "the look and the key" | "another">;
 }
 
 interface Row {
@@ -106,16 +107,22 @@ function misreadRows(load: Load, rows: readonly Row[]) {
             (root, file) => {
                 const { config, admission, warnings } = load(root);
                 const { enabled, auto_promote, auto_capture, auto_search } = config.memory;
+                const look = lookOf(root, file);
+                const lines: Record<string, Reading["named"][number]> = {
+                    [look]: "the look",
+                    [`${look} Eidnara does not know "no_such_key" in it.`]: "the look and the key",
+                };
                 const reads: Reading = {
                     switches: [enabled, auto_promote, auto_capture, auto_search.enabled],
                     temporal: config.temporal_awareness,
                     shortens: config.terse_text_compression.enabled,
+                    from: config.terse_text_compression.min_chars,
                     admission: admission.status,
                     named: warnings
                         .filter(
                             (line) => line.includes(file) || line.startsWith("[project config]"),
                         )
-                        .map((line) => (line === lookOf(root, file) ? "the look" : "another")),
+                        .map((line) => lines[line] ?? "another"),
                 };
                 if (Bun.deepEquals(reads, shouldRead)) return [];
                 const shown = modes.map((mode) => mode.toString(8));
@@ -129,11 +136,13 @@ function misreadRows(load: Load, rows: readonly Row[]) {
 
 const OFF = [false, false, false, false];
 const ON = [true, true, true, true];
+const LOOK: Reading["named"] = ["the look"];
 /** Of a file that is not the user's alone and says no to each switch. */
 const NOES_ALONE: Reading = {
     switches: OFF,
     temporal: true,
     shortens: false,
+    from: 500,
     admission: "admitted",
     named: ["the look"],
 };
@@ -144,7 +153,8 @@ const EACH_NO =
 
 /**
  * Each of the three in turn open to every account, and a root whose sticky bit protects its entries from a rename alone.
- * Then a wrong form, which is a no as well, and a file with a "yes" and an "off" of another kind against the user's own.
+ * Then each switch alone, a wrong form, which is a no as well, a "yes" against the user's own, and a word on the shortening
+ * of older text, which counts where it keeps more of it whole.
  */
 const KEEPS_ITS_NO: readonly Row[] = [
     { modes: OPEN_ROOT, text: EACH_NO, shouldRead: NOES_ALONE },
@@ -160,16 +170,81 @@ const KEEPS_ITS_NO: readonly Row[] = [
         shouldRead: { ...NOES_ALONE, switches: ON },
     },
     {
+        // A project's file turns Eidnara off in no harness, and the line on the switch says so.
         modes: OPEN_ROOT,
-        user: '{ "memory": { "auto_search": { "enabled": false } }, "terse_text_compression": { "enabled": true } }',
-        text: '{ "memory": { "auto_search": { "enabled": true } }, "terse_text_compression": { "enabled": false } }',
-        shouldRead: { ...NOES_ALONE, switches: [true, true, true, false], shortens: true },
+        text: '{ "enabled": false }',
+        shouldRead: { ...NOES_ALONE, switches: ON, named: ["the look", "another"] },
     },
+    {
+        // No name is in force, and the line on the one that stands there says so.
+        modes: OPEN_ROOT,
+        text: '{ "principal": "alice" }',
+        shouldRead: { ...NOES_ALONE, switches: ON, named: ["another", "the look"] },
+    },
+    ...[
+        { says: '"auto_promote": false', switches: [true, false, true, true] },
+        { says: '"auto_capture": false', switches: [true, true, false, true] },
+        { says: '"auto_search": { "enabled": false }', switches: [true, true, true, false] },
+    ].map(({ says, switches }) => ({
+        modes: OPEN_ROOT,
+        text: `{ "memory": { ${says} } }`,
+        shouldRead: { ...NOES_ALONE, switches },
+    })),
+    {
+        modes: OPEN_ROOT,
+        user: '{ "memory": { "auto_search": { "enabled": false } } }',
+        text: '{ "memory": { "auto_search": { "enabled": true } } }',
+        shouldRead: { ...NOES_ALONE, switches: [true, true, true, false] },
+    },
+    ...[
+        { says: '"enabled": false', shortens: false, from: 900, named: LOOK },
+        { says: '"min_chars": 1200', shortens: true, from: 1200, named: LOOK },
+        // The user's own length tells that this one is lower, so the line on it stands as for a file that counts whole.
+        {
+            says: '"min_chars": 200',
+            shortens: true,
+            from: 900,
+            named: [...LOOK, "another" as const],
+        },
+        { says: '"enabled": true', shortens: true, from: 900, named: LOOK },
+    ].map(({ says, shortens, from, named }) => ({
+        modes: OPEN_ROOT,
+        user: '{ "terse_text_compression": { "enabled": true, "min_chars": 900 } }',
+        text: `{ "terse_text_compression": { ${says} } }`,
+        shouldRead: { ...NOES_ALONE, switches: ON, shortens, from, named },
+    })),
 ];
 
 export const misreadNoes = (load: Load) => misreadRows(load, KEEPS_ITS_NO);
 
-/** With an `eidnara.json` beside the file. The line on it stands where the file counts, and the look's alone where it does not. */
+/**
+ * With the user's own `eidnara.jsonc` a directory, which cannot be read, and an `eidnara.json` beside it that others can
+ * write. What a load says of the two: the switches of memory, and the reason of the refusal, which the first alone gives.
+ */
+export const readsOfUnreadPair = (load: Load) =>
+    withProject(OWN, "{}", (root, file) => {
+        rmSync(file);
+        mkdirSync(file);
+        const beside = join(root, ".eidnara", "eidnara.json");
+        writeFileSync(beside, '{ "no_such_key": 1, "memory": { "auto_promote": false } }');
+        chmodSync(beside, 0o666);
+        const { config, admission } = load(root);
+        const reason = admission.status === "unresolved" ? admission.reason : "";
+        return {
+            isPromoting: config.memory.auto_promote,
+            isOn: config.memory.enabled,
+            namesTheFirst: reason.includes(file),
+            namesTheKey: reason.includes("no_such_key"),
+        };
+    });
+export const UNREAD_PAIR = {
+    isPromoting: false,
+    isOn: false,
+    namesTheFirst: true,
+    namesTheKey: false,
+};
+
+/** With an `eidnara.json` beside the file. The line on it stands whoever can write the two. */
 export const misreadPair = (load: Load) =>
     misreadRows(
         (root) => {
@@ -177,7 +252,11 @@ export const misreadPair = (load: Load) =>
             return load(root);
         },
         [
-            { modes: OPEN_ROOT, text: EACH_NO, shouldRead: NOES_ALONE },
+            {
+                modes: OPEN_ROOT,
+                text: EACH_NO,
+                shouldRead: { ...NOES_ALONE, named: ["the look", "another"] },
+            },
             {
                 modes: OWN,
                 text: EACH_NO,
@@ -187,8 +266,8 @@ export const misreadPair = (load: Load) =>
     );
 
 /**
- * A linked `.eidnara` counts by its target. So does the text of a linked file, whose refusal stays where the root and
- * `.eidnara` are the user's alone, since the daemon refuses the link there and folds no new session.
+ * A linked `.eidnara` counts by its target. So does the text of a linked file, whose refusal stays below any root, since
+ * the daemon reads no such link and folds no new session while it stands.
  */
 export const misreadLinks = (load: Load) =>
     misreadRows(load, [
@@ -215,10 +294,14 @@ export const misreadLinks = (load: Load) =>
             },
         },
         {
-            modes: [0o777, 0o755, 0o666],
+            modes: OPEN_ROOT,
             linked: "file",
             text: EACH_NO,
-            shouldRead: NOES_ALONE,
+            shouldRead: {
+                ...NOES_ALONE,
+                admission: "unresolved",
+                named: ["the look", "another"],
+            },
         },
     ]);
 
@@ -236,10 +319,14 @@ export function misreadWithoutAnOwner(load: Load) {
 /**
  * A plain file in the place of `.eidnara`: the project's file can be neither looked at nor read, and has the load's lines.
  * Then a root that nobody may search, which fails the look at `.eidnara`, and a file that nobody may read below an open
- * root. Root searches and reads both.
+ * root. Nobody can tell what such a file says, so each is refused whoever could write it. Root searches and reads both.
  */
 export const misreadUnseen = (load: Load) => {
-    const unread: Reading = { ...NOES_ALONE, named: ["another", "another"] };
+    const unread: Reading = {
+        ...NOES_ALONE,
+        admission: "unresolved",
+        named: ["another", "another", "another"],
+    };
     const isRoot = process.geteuid?.() === 0;
     return [
         ...misreadRows(
@@ -249,15 +336,7 @@ export const misreadUnseen = (load: Load) => {
                 return load(root);
             },
             [
-                {
-                    modes: OWN,
-                    text: "",
-                    shouldRead: {
-                        ...unread,
-                        admission: "unresolved",
-                        named: ["another", "another", "another"],
-                    },
-                },
+                { modes: OWN, text: "", shouldRead: unread },
                 { modes: OPEN_ROOT, text: "", shouldRead: unread },
             ],
         ),
@@ -275,7 +354,7 @@ export const misreadUnseen = (load: Load) => {
 
 /**
  * Where the look's line stands among the warnings of a load whose user's file has six of its own. The line on that file's
- * tools alone stands ahead of it, since the doctors print the first four.
+ * tools stands ahead of it, and one on a name that is not in force would, since the doctors print the first four.
  */
 export const placeOfTheLook = (load: Load): number =>
     withProject(
@@ -300,6 +379,6 @@ export const misreadRefusals = (load: Load) =>
         {
             modes: OPEN_ROOT,
             text: '{ "no_such_key": 1 }',
-            shouldRead: { ...NOES_ALONE, switches: ON },
+            shouldRead: { ...NOES_ALONE, switches: ON, named: ["the look and the key"] },
         },
     ]);

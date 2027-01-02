@@ -415,7 +415,7 @@ export function captureNoStands(
     const root = sessionConfigRoot(directory);
     if (!isRouted || sessionConfigRoot(named) !== root) return true;
     try {
-        const now = inspectPluginConfig(root, sessionOwnFile(directory, root)).config;
+        const now = inspectPluginConfig(root, sessionOwnFile(named, root)).config;
         return now.isOffByUser === true || !memoryAutoCaptureEnabled(now);
     } catch {
         return true;
