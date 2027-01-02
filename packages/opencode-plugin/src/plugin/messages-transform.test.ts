@@ -60,6 +60,21 @@ describe("what a request leaves for the writes of its step", () => {
         expect(await told()).toEqual(["tool"]);
     });
 
+    it("is left alone by a request whose session has an id of no letters", async () => {
+        const handler = createMessagesTransformHandler({ eidnara: null, withholdsResults: true });
+        const other = givenOutput();
+        (other.messages[0] as { info: { sessionID: string } }).info.sessionID = "ses_other";
+        await handler({}, givenOutput());
+        await handler({}, other);
+        const nobodys = makeOutput();
+        (nobodys.messages[0] as { info: { sessionID: string } }).info.sessionID = "";
+        await handler({}, nobodys);
+        for (const session of ["ses_test", "ses_other"])
+            expect((await answersAt(session, "c1", () => undefined)).tools).toEqual(["read"]);
+        expect((await answersAt("", "c1", () => undefined)).tools).toEqual(["tool"]);
+        forgetRequest("ses_other");
+    });
+
     it("is of the request that began last, whichever goes out last", async () => {
         const waits = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
         let begun = 0;
@@ -88,7 +103,7 @@ describe("what a request leaves for the writes of its step", () => {
             },
             enumerable: true,
         });
-        for (const row of [planted, null, { parts: [] }, { info: { sessionID: "" }, parts: [] }]) {
+        for (const row of [planted, null, { parts: [] }]) {
             await handler({}, givenOutput());
             const messages = [row as unknown as Message];
             expect(await handler({}, { messages })).toBe(messages);

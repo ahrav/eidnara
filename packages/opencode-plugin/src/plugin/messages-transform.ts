@@ -55,10 +55,11 @@ export function createMessagesTransformHandler(args: {
         }
         const first = readOwnDataProperty(readOwnDataProperty(output, "messages"), "0");
         const session = readOwnDataProperty(readOwnDataProperty(first, "info"), "sessionID");
-        const id = typeof session === "string" && session !== "" ? session : undefined;
+        const id = typeof session === "string" ? session : undefined;
         // One that an instance with a list kept of the session is of an earlier request.
         if (id !== undefined) forgetRequest(id);
-        const goesOut = args.withholdsResults ? noteRequest(id) : undefined;
+        // An id of no letters names nobody.
+        const goesOut = args.withholdsResults && id !== "" ? noteRequest(id) : undefined;
         const eidnara = args.getEidnara ? args.getEidnara() : args.eidnara;
         try {
             await eidnara?.["experimental.chat.messages.transform"]?.(input, output);

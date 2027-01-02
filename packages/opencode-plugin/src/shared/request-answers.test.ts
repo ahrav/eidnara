@@ -315,7 +315,9 @@ describe("what a write says of the results that its step answers", () => {
         const under = step(call("c2", "/made/b"), call("c3", "/made/c"));
         const rows = [...ahead, under, result("bash", { toolCallId: "c2" })];
         expect(waitingIn(rows, "c3")?.tools).toEqual(["vault"]);
-        expect(waitingIn(rows, "c1")?.tools).toEqual([]);
+        // An earlier step used the id, and the call under way does not stand there yet.
+        expect(waitingIn(rows, "c1")).toBeUndefined();
+        expect(waitingIn([...ahead, step()], "c1")).toBeUndefined();
         expect(waitingIn(rows, "c4")).toBeUndefined();
         // The id of a text in OpenCode is none of a call.
         const text = {
@@ -336,6 +338,12 @@ describe("what a write says of the results that its step answers", () => {
             state: { status: "running" },
         } as never);
         expect(waitingIn([open(["vault"]), now], "c9")?.tools).toEqual(["vault"]);
+        // What the person runs meanwhile is no step of the model's.
+        const ran = {
+            info: { role: "assistant" },
+            parts: [{ type: "tool", callID: "p1", tool: "bash", state: { status: "completed" } }],
+        };
+        expect(waitingIn([open(["vault"]), now, ran], "c9")?.tools).toEqual(["vault"]);
         const later = {
             ...now,
             parts: [...open(["ledger"]).parts, { type: "step-finish" }, ...now.parts],
@@ -420,6 +428,11 @@ describe("what a write says", () => {
         const unread = [() => undefined, () => [new Proxy(asked, {})], () => [asked], refuses];
         for (const read of unread) expect(await answersAt("ses", "c1", read)).toEqual(untold);
         expect(await answersAt("ses", undefined, () => own)).toEqual(untold);
+        let asks = 0;
+        await answersAt("ses", undefined, () => {
+            asks += 1;
+        });
+        expect(asks).toBe(0);
         let reads = 0;
         // OpenCode's client can answer an error in the place of the messages.
         for (const end of [refuses, () => undefined, () => [...own, null], () => [asked]]) {

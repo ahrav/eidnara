@@ -188,7 +188,8 @@ function ofOpenCode({ info, parts }: Record<string, unknown>, inputs: Inputs): S
             return result ? [{ ...result, at, isAnswered }] : [];
         });
         if ((role ?? "user") === "user" && holdFile(step)) results.push({ tools: ["read"] });
-        return { isStep, calls: step.filter(({ type }) => type === "tool").map(partId), results };
+        const calls = step.filter(({ type }) => isOne && type === "tool").map(partId);
+        return { isStep, calls, results };
     });
 }
 
@@ -220,8 +221,9 @@ export function waitingIn(rows: readonly unknown[], callId?: string): Answers | 
     for (const row of rows) {
         if (!isRecord(row)) return undefined;
         for (const { isStep, calls, results } of stretchesOf(row, inputs)) {
-            // A later turn can use an id again, and the last one is the call under way.
+            // A later turn can use an id again, and the call under way stands in the newest step.
             if (callId !== undefined && calls.includes(callId)) ahead = new Set(waiting);
+            else if (isStep || calls.length > 0) ahead = undefined;
             if (isStep) waiting = new Set();
             for (const read of results) {
                 // A tool can print any count of Pi's notices, and a call behind more can name one that is not looked at.
@@ -294,13 +296,12 @@ export async function answersAt(
     const sent = noted.get(sessionId)?.answers;
     const reading = async (): Promise<Answers> => {
         const rows = await read();
-        const own = Array.isArray(rows) && callId ? waitingIn(rows, callId) : undefined;
+        const own = Array.isArray(rows) ? waitingIn(rows, callId) : undefined;
         // One that holds no such call, or more than messages, is no read of it.
         return own ?? Promise.reject(new Error("no such call"));
     };
-    const own = await reading()
-        .catch(reading)
-        .catch(() => undefined);
+    const told = callId ? reading().catch(reading) : undefined;
+    const own = await told?.catch(() => undefined);
     // Another plugin can have taken a part out of the request, and then a place there is none in what the daemon has stored.
     return own && sent ? union(own, { ...sent, results: [] }) : (own ?? sent ?? UNTOLD);
 }
