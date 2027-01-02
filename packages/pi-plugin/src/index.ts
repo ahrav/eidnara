@@ -2563,7 +2563,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
      * later, unless the session is opened again. It calls `onUnread` where the daemon has not confirmed that, with the
-     * reason where the daemon takes the session for another one's and no screen has said so before. */
+     * reason where the daemon takes the session for another one's. */
     async function checkpointMemory(
         ctx: ExtensionContext,
         turn?: Turn,
@@ -2631,10 +2631,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope && refusesForeignSession(error)) {
-                // A quit comes behind the screen, which then shows nothing more.
-                const wasTold = foreignSessions.get(scope.sessionId)?.told;
+                // A quit comes behind the screen, and Pi can have replaced the context, which then throws.
+                onUnread?.(foreignSessionNotice());
                 tellForeignSession(ctx, scope);
-                if (!wasTold) onUnread?.(foreignSessionNotice());
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
@@ -3195,6 +3194,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         turnsOver.abort(new Error("the session ended ahead of the daemon's answer"));
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         const onUnread = (notice?: string) => {
+            // The standard output of a run carries the answer. Behind a quit by hand Pi has put its terminal back by now,
+            // and behind a signal it has not.
+            if (notice) return console.error(`[eidnara] ${notice}`);
             let file: string | undefined;
             try {
                 file = ctx.sessionManager.getSessionFile?.();
@@ -3202,11 +3204,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Pi throws on a context that it has replaced. The notice then names no way back.
             }
             const back = file && existsSync(file) ? ` ${READ_LATER}` : "";
-            // The standard output of a run carries the answer. Behind a quit by hand Pi has put its terminal back by now,
-            // and behind a signal it has not.
-            console.error(`[eidnara] ${notice ?? `${UNREAD_AT_QUIT}${back}`}`);
+            console.error(`[eidnara] ${UNREAD_AT_QUIT}${back}`);
         };
-        await checkpointMemory(ctx, { isLast: true, ...(isQuit ? { onUnread } : {}) });
+        await checkpointMemory(ctx, { isLast: true, ...(isQuit ? { onUnread } : {}) }).catch(
+            (error) => warnFailed(undefined, "memory checkpoint of a session's end failed:", error),
+        );
         typingBySession.clear();
         // The disconnect below waits until each lease is handed back. One that is not by the deadline runs out at the
         // daemon, and a call behind the end of the client begins nothing.

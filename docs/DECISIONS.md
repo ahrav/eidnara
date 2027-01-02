@@ -1694,8 +1694,10 @@ repository.
   nothing holds its process, and a start of the daemon held it for up to its minute. So at a quit the plugin takes that
   hold off, and a launcher that never comes back ends itself (D105). It cuts the connections to the daemon that have not
   closed by then. What can still hold the process is the plugin's own work on the launcher: its first copy, which it
-  writes to the disk itself, and the check of the copy ahead of the first start of each process. No client hands the rest in by itself later: by the README it is read only if the session is opened again. The
-  other ends of a session, as `/reload` and `/new`, have the three seconds more in such a start.
+  writes to the disk itself, and the check of the copy ahead of the first start of each process; and a connection that
+  is being set up, for the two seconds at most that its handshake has. No client hands the rest in by itself later: by
+  the README it is read only if the session is opened again. The other ends of a session, as `/reload` and `/new`,
+  have the three seconds more in such a start.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the

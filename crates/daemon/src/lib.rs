@@ -64904,13 +64904,19 @@ mod tests {
             let answer = call_transform_request(&handler, request).await;
             assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
             join_transform_firing(&handler).await;
-            answer["messages"].to_string()
+            let served = answer["messages"].as_array().unwrap().iter();
+            served.map(Value::to_string).collect::<Vec<_>>()
         };
         for tokens in [45_000; 8].into_iter().chain([48_000, 48_000]) {
             let served = ask(tokens).await;
             let words = "word ".repeat(800);
-            let lost =
-                (1..=80).find(|n| !served.contains(&format!("message {n} {}", words.trim_end())));
+            // Each message has one of its own: as many hold such a text as there are texts.
+            let holding = served.iter().filter(|one| one.contains("word word"));
+            assert_eq!(holding.count(), 80, "{tokens}");
+            let lost = (1..=80).find(|n| {
+                let whole = format!("message {n} {}", words.trim_end());
+                !served.iter().any(|one| one.contains(&whole))
+            });
             assert_eq!(lost, None, "{tokens}");
         }
         assert_eq!(store.load_history_segments("ses").unwrap(), []);

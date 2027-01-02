@@ -156,6 +156,9 @@ impl UserConsent<CaptureWord> {
         let consent = self.clone();
         Self(Arc::new(move || {
             let word = consent.word();
+            if !word.is_yes() {
+                return word;
+            }
             let store = kernel.kernel_store();
             if store.is_ok_and(|store| archive::refuse(&store, &digest).is_ok()) {
                 word

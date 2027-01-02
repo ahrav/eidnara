@@ -7217,8 +7217,8 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     // Rejects a quit that leaves something behind and says nothing; one that says so behind a reload, where the daemon has
-    // all of it or where nobody knows of anything to hand in; a way back to a session with no file; a refusal that a run
-    // without a screen is not told; an end that a context which Pi has replaced cuts off; and a quit that lets go of the
+    // all of it or where nobody knows of anything to hand in; a way back to a session with no file; a refusal that is
+    // not said, for want of a screen or since one has told it; one that reads the context first; an end that a context which Pi has replaced cuts off; and a quit that lets go of the
     // daemon's starts and connections ahead of its last checkpoint, or that does not.
     it.each([
         ["says that what it leaves is read where the session goes on", "quit", "file"],
@@ -7229,7 +7229,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         ["says nothing where nothing was said", "quit", "empty"],
         ["says nothing where the session cannot be read", "quit", "unreadable"],
         ["says a refusal that is first met behind the screen", "quit", "foreign"],
-        ["says nothing more where a screen has told the refusal", "quit", "foreign, told"],
+        ["says the refusal again that a screen has told", "quit", "foreign, told"],
+        ["says the refusal where Pi replaces the context behind it", "quit", "foreign, replaced"],
         ["says the refusal where there is no screen", "quit", "foreign, no screen"],
         ["says nothing at a reload, behind which the session goes on", "reload", "file"],
     ])("a session's end %s", async (_case, reason, left) => {
@@ -7263,14 +7264,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             const model = { provider: "openai", id: "test" };
             const over = (manager: unknown) => ({
                 ...captureContext({ model }),
+                cwd: dir,
                 sessionManager: manager,
-                hasUI: left !== "foreign, no screen",
+                get hasUI() {
+                    if (left === "foreign, replaced" && call.mock.calls.length > 0) isReplaced();
+                    return left !== "foreign, no screen";
+                },
             });
-            const ctx = over(session);
-            if (left === "no file") session.getSessionFile = () => undefined;
             const isReplaced = () => {
                 throw new Error("the context was replaced");
             };
+            const ctx = over(session);
+            if (left === "no file") session.getSessionFile = () => undefined;
             if (left === "replaced") session.getSessionFile = isReplaced;
             if (left === "unreadable") session.getSessionId = isReplaced;
             __test.endWait.forMs = 61;
@@ -7298,6 +7303,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                 gone: lost,
                 replaced: lost,
                 foreign: refused,
+                "foreign, told": refused,
+                "foreign, replaced": refused,
                 "foreign, no screen": refused,
             };
             const lines = stderr.mock.calls.map(([line]) => String(line));
