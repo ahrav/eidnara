@@ -1133,10 +1133,7 @@ async fn session_lane_holds_one_waiter_refuses_a_third_and_runs_in_arrival_order
     };
     gate.wait_entered().await;
 
-    // The waiter sends the message as the active pass did, with another count of tokens for its commit: a request
-    // that shows another text under the stored segment takes the segment away, and that is no part of this order.
-    let mut second_input = same_session_pass(&handler, &project, 32, "active pass");
-    second_input["usage"]["current_total_input_tokens"] = json!(46_000);
+    let second_input = same_session_pass(&handler, &project, 32, "waiting pass");
     let mut waiting =
         Box::pin(handler.handle_transform_with_runner(test_route(32), second_input, &*runner));
     park(&mut waiting).await;
