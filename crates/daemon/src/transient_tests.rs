@@ -1825,11 +1825,13 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
 async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_tool() {
     let words = "amber lantern folds seven quiet maps";
     let (target, source) = ("made-target", "made-source");
-    for (tools, is_anothers, is_cut) in [
-        (listed(&[VAULT]), false, false),
-        (listed(&[]), false, false),
-        (listed(&[]), true, false),
-        (listed(&[]), true, true),
+    for (tools, is_anothers, is_cut, is_known) in [
+        (listed(&[VAULT]), false, false, false),
+        (listed(&[]), false, false, false),
+        (listed(&[]), true, false, false),
+        (listed(&[]), true, true, false),
+        (listed(&[]), true, false, true),
+        (listed(&[]), true, true, true),
     ] {
         let is_withheld = is_anothers || tools.matches(VAULT);
         let (handler, store, _dir, project) =
@@ -1865,6 +1867,13 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
             let request = native_cache_request("made-other", window[1..].to_vec(), Vec::new());
             let request = serde_json::to_value(request).unwrap();
             call_transform_request_on_channel(&handler, 9, request).await;
+        }
+        if is_known {
+            let first = vec![ck("earlier", 1, "a turn")];
+            let request = native_cache_request(target, first, Vec::new());
+            let request = serde_json::to_value(request).unwrap();
+            call_transform_request(&handler, request).await;
+            assert!(!store.load(target).unwrap().meta.end_unseen);
         }
         let mut request = native_cache_request(target, window, Vec::new());
         request.tool_present = true;

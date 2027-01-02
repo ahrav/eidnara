@@ -298,6 +298,30 @@ pub(crate) fn is_prompt(message: &IngressMessage) -> bool {
     message.ck.role == "user" && !message.ck.content().iter().all(is_result)
 }
 
+/// Whether the stored list is an argument of a transient answer among `blocks`: a hook can hand it over ahead of the pass that
+/// shows whose answer its call stands in. The call is known by its id. Where the state names the message, or nothing, it is
+/// the one that wrote this very list.
+pub(crate) fn stored_list_is_withheld(meta: &ModuleMeta, blocks: &[FlatBlock]) -> bool {
+    let owner = meta.last_todo_state_owner_message_id.as_ref();
+    let stored = || normalize_todo_state_json(meta.last_todo_state.as_deref()?);
+    let wrote_it = |input| {
+        let list = todo_state_from_input(input).map(bounded_todo_state);
+        let hash = list.as_deref().map(todo_state_hash);
+        list.is_some() && (list == stored() || hash == meta.last_todo_state_hash)
+    };
+    let mut calls = blocks
+        .iter()
+        .filter(|block| block.transient && meta.last_todo_state.is_some());
+    calls.any(|block| match block.wire.kind() {
+        BlockKind::ToolCall {
+            id, name, input, ..
+        } if is_injected_todo_tool(name) => {
+            owner == Some(id) || owner.is_none_or(|owner| *owner == block.mid) && wrote_it(input)
+        }
+        _ => false,
+    })
+}
+
 /// What a pass over the whole array says of the message that owns `last_todo_state`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TodoOwner {

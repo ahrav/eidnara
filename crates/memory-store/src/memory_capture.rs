@@ -2414,6 +2414,64 @@ impl MemoryStore {
         Ok(projects)
     }
 
+    /// Takes back what was queued of `session_id` in the queues `own` as the model's words, where `is_one` says of the
+    /// message's id that it is not to be kept: a source that waits is abandoned with its text and its plan, as
+    /// [`Self::abandon_captures_of_session`] does it. Answers the queue and the job of each that was published, which the
+    /// caller ends in the Kernel and hands to [`Self::forget_published_captures`]. The caller holds the daemon's capture
+    /// commit gate, so no source is published meanwhile.
+    ///
+    /// # Errors
+    ///
+    /// Fails where a read or the write does, with nothing written.
+    pub fn take_back_captures(
+        &self,
+        session_id: &str,
+        own: &[String],
+        is_one: impl Fn(&str) -> bool,
+        now_ms: i64,
+    ) -> Result<Vec<(String, String)>, MemoryStoreError> {
+        let _unread = self.hold_unread_captures();
+        let rows = "SELECT project,job_id,message_id,commit_seq IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND role='assistant' AND abandoned_at_ms IS NULL";
+        let rows: Vec<((String, String), String, bool)> = self.inner.with_conn(|conn| {
+            let mut rows = conn.prepare_cached(rows)?;
+            let rows = rows.query_map([session_id], |row| {
+                Ok(((row.get(0)?, row.get(1)?), row.get(2)?, row.get(3)?))
+            })?;
+            rows.collect()
+        })?;
+        let is_taken = |((queue, _), message, _): &((String, String), String, bool)| {
+            own.contains(queue) && is_one(message)
+        };
+        let (waiting, published): (Vec<_>, Vec<_>) =
+            (rows.into_iter().filter(is_taken)).partition(|(.., waits)| *waits);
+        if !waiting.is_empty() {
+            let waiting = waiting.into_iter().map(|(row, ..)| row).collect();
+            self.abandon_captures(None, CAPTURE_DROPPED, now_ms, |_| Ok(waiting))?;
+        }
+        Ok(published.into_iter().map(|(row, ..)| row).collect())
+    }
+
+    /// Deletes the rows of published sources whose memories the caller has ended, so that no later call finds them.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the write does, with nothing written.
+    pub fn forget_published_captures(
+        &self,
+        jobs: Vec<(String, String)>,
+    ) -> Result<(), MemoryStoreError> {
+        let rows = jobs.into_iter().map(|(queue, job)| (queue, job, false));
+        let taken = DeletedCaptures {
+            rows: rows.collect(),
+            own: 0,
+            projects: BTreeSet::new(),
+        };
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+            delete_taken(tx.tx(), &self.memory_capture_said_at, &taken)?;
+            Ok(WriteDisposition::Applied(()))
+        })
+    }
+
     /// Abandons the sources that `pending` finds, each named by its project and job, with `code` in the place of an
     /// error, and answers how many they were. The caller holds the unread guard ([`Self::hold_unread_captures`]).
     fn abandon_captures(

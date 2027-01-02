@@ -3001,8 +3001,8 @@ impl HandlerCore {
                 .collect();
             let withholds = !tools.is_empty()
                 || is_anothers
-                || match store.may_withhold(&queue.session, reader.digest()) {
-                    Ok(withholds) => withholds,
+                || match store.load_meta(&queue.session) {
+                    Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
             if withholds {
@@ -8265,6 +8265,19 @@ pub(crate) fn live_successor(
 }
 
 /// The commit of `job` by the plan `frozen`: one source has one key, whatever the plan is, and the digest is the plan's.
+/// The event of a memory made of the model's words that another message says too. Its summary is the job of that message.
+pub(crate) const SUPPORT_EVENT_KIND: &str = "memory_capture_support";
+
+/// The id of the memory that capture writes for the one at `index` of a job's plan.
+pub(crate) fn captured_memory_id(job: &str, index: usize) -> String {
+    use sha2::{Digest, Sha256};
+    let id = format!(
+        "mem_{:x}",
+        Sha256::digest(format!("{job}:{index}").as_bytes())
+    );
+    id[..36].to_owned()
+}
+
 fn capture_intent(
     project: &ProjectBinding,
     job: &CaptureJob,
@@ -8525,7 +8538,6 @@ fn write_captured_memories(
     plan: &Publication<'_>,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<String, kernel::KernelError> {
-    use sha2::{Digest, Sha256};
     let &Publication {
         project,
         job,
@@ -8708,6 +8720,20 @@ fn write_captured_memories(
                 if standing || repeats_plan {
                     reaffirmed.push((target, &memory.content));
                 }
+                // A later pass can show the message of the model's that the row was made of to be one that is not kept.
+                if let Some(held) = earlier.get(target).filter(|_| captured)
+                    && after_label(&held.payload.summary, ASSISTANT_REPORTED).is_some()
+                {
+                    let supports = kernel::DecisionEventSpec {
+                        event_kind: SUPPORT_EVENT_KIND.into(),
+                        payload: kernel::DecisionEventPayload {
+                            summary: job.job_id.clone(),
+                        },
+                        evidence_id: None,
+                        recorded_at,
+                    };
+                    envelope.append_decision_event(&held.decision_id, supports)?;
+                }
                 continue;
             }
         }
@@ -8806,11 +8832,7 @@ fn write_captured_memories(
             Some(found) => &*found,
             slot => slot.insert(cite::Citation::lookup(envelope, job, settlement)?),
         };
-        let id = format!(
-            "mem_{:x}",
-            Sha256::digest(format!("{}:{index}", job.job_id).as_bytes())
-        );
-        let id = &id[..36];
+        let id = &*captured_memory_id(&job.job_id, index);
         let decision_id = format!("dec_{}", &id[4..]);
         let mut rationale: serde_json::Map<String, Value> = [
             ("source", json!(CAPTURE_SOURCE_ID)),

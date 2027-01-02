@@ -8771,7 +8771,6 @@ impl HandlerCore {
             &normalized,
             owner_message_id,
             &state_hash,
-            binding.kernel_project.digest(),
             route_lineage(&binding.reader()),
         ) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
@@ -11506,7 +11505,11 @@ impl HandlerCore {
             code: "transform_failed".to_owned(),
             message,
         };
-        let asks = pass_load.as_ref().is_ok_and(|meta| meta.end_unseen);
+        // A descent that this pass is to make shows another array, and sets the mark for the later ones alone.
+        let descends = |meta: &ModuleMeta| {
+            parsed.lineage_switched && meta.lineage_descent_edge_id != parsed.descent_edge_id
+        };
+        let asks = (pass_load.as_ref()).is_ok_and(|meta| meta.end_unseen || descends(meta));
         let asked = asks.then(|| {
             let project = binding.kernel_project.digest();
             transient::withheld_ahead(&store, project, &parsed.messages)
@@ -11552,12 +11555,7 @@ impl HandlerCore {
         );
         // On a route with a transient tool, and where this session or an earlier one of the project has withheld something of the window, no message is a source until a pass that holds it has committed.
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
-        // So does what is offered while this pass runs, where the door asks for its end.
-        let holds = asks && {
-            let project = binding.kernel_project.digest();
-            !matches!(store.may_withhold(&parsed.session_id, project), Ok(false))
-        };
-        let after_commit = if !withholds && !holds && !self.holds_a_fragment(&binding) {
+        let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }
@@ -11771,7 +11769,8 @@ impl HandlerCore {
         }
         // A pass that wrote nothing shows nothing new. What an earlier one has shown can still wait for room in the queue.
         let left = env.after_commit.lock().expect("after-commit mutex").take();
-        if left.is_some() && !is_passed_through(&pass.result.response) {
+        if let Some(left) = left.filter(|_| !is_passed_through(&pass.result.response)) {
+            self.take_back_answers(&env.binding, Arc::new(left.shown));
             self.queue_shown_fragments(&env.binding, None);
         }
         if !env.parsed.is_subagent {
@@ -13595,10 +13594,19 @@ impl HandlerCore {
                 ))
             }
         };
-        // As `todo_state.set` stores none there: what is stored stays.
-        let withholds = store.may_withhold(&binding.session, binding.kernel_project.digest());
-        let keeps_todo =
-            !binding.config.transient_tools.is_empty() || !matches!(withholds, Ok(false));
+        // As `todo_state.set` stores none there: what is stored stays. The store sees to a session that has withheld something.
+        let keeps_todo = !binding.config.transient_tools.is_empty();
+        if keeps_todo {
+            parsed.last_todo_state = match store.load_meta(&binding.session) {
+                Ok(meta) => meta.last_todo_state,
+                Err(error) => {
+                    return PreparedOutcome::Error {
+                        code: "store_load_failed".to_string(),
+                        message: error.to_string(),
+                    };
+                }
+            };
+        }
         let emergency_latches = parsed.emergency_latches.map(|seed| {
             (
                 seed.last_input_sample,

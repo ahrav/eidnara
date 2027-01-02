@@ -28,7 +28,7 @@ use crate::history_segment_coverage::{M0ContentEpoch, fold_m0_content_epoch};
 use crate::injection::{
     ArrayView, InjectionOutcome, TodoOwner, advance_injection_from_meta,
     capture_todo_state_on_bust, id_digest, injection_pending_after_capture, is_synthetic_todo_id,
-    note_the_place_of_the_list,
+    note_the_place_of_the_list, stored_list_is_withheld,
 };
 use crate::m0_compose::{compose_m0, scannable_m0};
 use crate::m1_compose::{
@@ -5450,7 +5450,9 @@ fn apply_once(
         begins_behind_a_fold: matches!(req.boundary, Some(Some(_))),
     };
     let todo_owner_under = |meta: &ModuleMeta, coverage: Option<u64>| {
-        if todo_active && may_remove_folds {
+        if stored_list_is_withheld(meta, &projection.blocks) {
+            TodoOwner::Undone
+        } else if todo_active && may_remove_folds {
             TodoOwner::of(meta, array, coverage)
         } else {
             TodoOwner::Unchanged
@@ -7751,6 +7753,9 @@ fn apply_ingress_scalars(
     projection: &FlatProjection,
 ) {
     meta.end_unseen &= req.suffix_follows;
+    if stored_list_is_withheld(meta, &projection.blocks) {
+        TodoOwner::Undone.note(meta);
+    }
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=

@@ -1367,7 +1367,7 @@ fn first_row_by(store: &MemoryStore, session: &str, root: &Path, person: Option<
         person,
     };
     let list = r#"[{"content":"a","status":"in_progress","priority":"high"}]"#;
-    let set = store.set_todo_state_by_route(session, list, "m1", "hash", "", Some(route));
+    let set = store.set_todo_state_by_route(session, list, "m1", "hash", Some(route));
     set.unwrap();
 }
 

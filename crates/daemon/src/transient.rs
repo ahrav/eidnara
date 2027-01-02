@@ -453,9 +453,13 @@ impl TransientAnswers {
                     let call = execution_id(block, id);
                     // Two calls can have one id, and a result ends the newest.
                     if let Some(newest) = open.iter().rposition(|(id, _)| *id == Some(call)) {
-                        // A step that broke off and has a result has run its calls, so one without a result has lost it.
+                        // A step that broke off and has a result has run its calls, so one of its own without a result has lost it.
                         let has_run = open.remove(newest).1 == 0;
-                        let lost = open.iter_mut().filter(|(_, by)| has_run && *by == 0);
+                        let place = |call: &str| naming.get(call).map(|(at, _)| *at);
+                        let is_lost = |(id, by): &&mut (Option<&str>, usize)| {
+                            has_run && *by == 0 && id.and_then(place) == place(call)
+                        };
+                        let lost = open.iter_mut().filter(is_lost);
                         lost.for_each(|(_, by)| *by = step);
                     }
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);

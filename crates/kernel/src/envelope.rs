@@ -1130,6 +1130,24 @@ impl Envelope<'_> {
         Ok(false)
     }
 
+    /// The summary of each event of `event_kind` of the decision `object_id`, live or retired, in their order.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors, one for a payload that does not decode among them.
+    pub fn decision_event_summaries(
+        &self,
+        object_id: &str,
+        event_kind: &str,
+    ) -> Result<Vec<String>, KernelError> {
+        let sql = "SELECT json_extract(CAST(e.event_payload AS TEXT),'$.summary') FROM decisions d
+             JOIN decision_events e ON e.decision_id=d.decision_id
+             WHERE d.object_id=?1 AND e.event_kind=?2 ORDER BY e.event_ordinal";
+        let mut statement = self.tx.prepare_cached(sql).map_err(map_sqlite)?;
+        let rows = statement.query_map([object_id, event_kind], |row| row.get(0));
+        rows.and_then(Iterator::collect).map_err(map_sqlite)
+    }
+
     /// Whether a live decision or observation whose scope `accepts` takes names the anchor `anchor_id`; an unscoped
     /// one offers no scope. One read over the two indexes by anchor ends at the first scope taken, however many rows
     /// name the anchor behind it, and offers each scope once.
