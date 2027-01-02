@@ -319,11 +319,18 @@ pub fn check_claim_set(
         };
         let offered = candidate.anchor.as_deref();
         let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
-        let states_value =
-            |line: &str| line.contains(value) && !crate::history_open_items::is_lifted_line(line);
-        let is_restated = anchor.is_some() && p1.lines().any(states_value);
+        // Within a longer word or number, as `80` in `8080` or in `80.5`, the value is not stated.
+        let states_value = |line: &str| {
+            !crate::history_open_items::is_lifted_line(line)
+                && line.match_indices(value).any(|(at, _)| {
+                    let behind = line[at + value.len()..].trim_start_matches(['.', '-']);
+                    !line[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
+                        && !behind.starts_with(char::is_alphanumeric)
+                })
+        };
+        let is_restated = || anchor.is_some() && p1.lines().any(states_value);
         let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);
-        if !keeps_own_lift && (p1.lines().any(lifts_key) || (offers_lift && !is_restated)) {
+        if !keeps_own_lift && (p1.lines().any(lifts_key) || (offers_lift && !is_restated())) {
             continue;
         }
         let anchor = anchor.filter(|_| keeps_own_lift || !offers_lift);

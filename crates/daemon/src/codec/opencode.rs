@@ -1216,6 +1216,10 @@ fn update_part_from_block(part: &mut Value, block: &WireBlock) {
         BlockKind::Text { text } => {
             set_string(part, "type", "text");
             set_string(part, "text", text);
+            // A text that stands for reasoning takes its part's place and none of its words.
+            if let Some(fields) = part.as_object_mut() {
+                fields.retain(|key, _| !["thinking", "redacted", "data"].contains(&&**key));
+            }
             if let Some(metadata) = block
                 .provider_extras
                 .get(HARNESS)
@@ -2852,6 +2856,31 @@ pub(crate) mod tests {
         assert_eq!(parts[1]["text"], "§3§ Queue is x.");
         assert_eq!(parts[1]["time"], raw[0]["parts"][1]["time"]);
         assert_eq!(parts[2]["state"]["output"], "§4§ out");
+    }
+
+    /// Thinking that was stripped to an empty text, a call that was taken out and a tagged text stand side by side. Each of the
+    /// two texts takes its own part's place, and nothing of the thinking is served.
+    #[test]
+    fn a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place() {
+        let tool = |id: &str| json!({ "id": id, "type": "tool", "callID": id, "tool": "read", "state": { "status": "completed", "input": {}, "output": "out" } });
+        let raw = vec![
+            json!({ "info": { "id": "m", "role": "assistant" }, "parts": [
+            { "id": "p1", "type": "thinking", "thinking": "an old trace" }, tool("c1"),
+            { "id": "p2", "type": "text", "text": "I read on." }, tool("c2"),
+        ] }),
+        ];
+        let decoded = decode_opencode(&raw);
+        let mut message = decoded.messages[0].ck.clone();
+        message.content_mut().drain(1..3);
+        for (index, text) in [(0, ""), (1, "§3§ I read on.")] {
+            *message.content_mut()[index].kind_mut() = BlockKind::Text { text: text.into() };
+        }
+        let served = encode_opencode(&[message], &decoded.sidecar, None);
+        let texts = [
+            json!({ "id": "p1", "type": "text", "text": "" }),
+            json!({ "id": "p2", "type": "text", "text": "§3§ I read on." }),
+        ];
+        assert_eq!(served[0]["parts"], json!([texts[0], texts[1], tool("c2")]));
     }
 
     #[test]

@@ -738,7 +738,8 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
 /// whole `Lifted` line of a further key, which a claim of its own confirms or does not. One under the constraint's key,
 /// whose value the line alone states, and one under the key of an ordinary claim ahead of it store nothing. A daemon that
 /// stores either brings the constraint back, or puts a value that the line never justified in the place of the ordinary
-/// claim's. The value of the third stands on another line too, so the claim is stored, and never with the anchor.
+/// claim's. The value of the third stands on another line too, so the claim is stored, and never with the anchor. A
+/// fourth one's value stands there within longer words alone.
 #[test]
 fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
     let mut messages = session_with_a_tools_lift();
@@ -747,15 +748,18 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
     let line = "Lifted (notes.unread): All of these notes are read.";
     let unconfirmed = "Unconfirmed lift (notes.unread): All of these notes are read.";
     let (read, typed) = ("I read the notes file", cite(&second, 10, LIFT));
-    let p1 = |line: &str| format!("{line}\n{read} for each pull request.");
+    let p1 = |line: &str| {
+        format!("{line}\n{read} for each pull request: re-own, disown, ownpull, own.5.")
+    };
     let claims = [
         claim("baseline.state", &cite(&second, 9, read), read, read),
         claim("policy.baseline-fixes", &typed, "of these", line),
         claim("baseline.state", &typed, LIFT, line),
         claim("notes.unit", &typed, "pull request", line),
+        claim("notes.part", &typed, "own", line),
         claim("notes.unread", &typed, LIFT, line),
     ];
-    for (offered, stored_line) in [(4, unconfirmed), (5, line)] {
+    for (offered, stored_line) in [(5, unconfirmed), (6, line)] {
         let mut stored = constraint_then_other_work(&messages);
         let segment = segment_xml(5, 6, [LIFTED_LINE, LIFTED_LINE, LIFTED_LINE, ""]);
         let lift = lift_claim(&first, 5, LIFTED_LINE);
@@ -764,14 +768,21 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
         let text = output(&[segment], &claims[..offered], 11);
         let row = fold(&mut stored, &text, &second).remove(0);
         let kept: Vec<_> = (row.claims.iter())
-            .map(|claim| (&*claim.key, &*claim.value, claim.anchor.as_deref()))
+            .map(|claim| {
+                (
+                    &*claim.key,
+                    &*claim.value,
+                    claim.ordinal,
+                    claim.anchor.as_deref(),
+                )
+            })
             .collect();
         let expected = [
-            ("baseline.state", read, Some(read)),
-            ("notes.unit", "pull request", None),
-            ("notes.unread", LIFT, Some(line)),
+            ("baseline.state", read, 9, Some(read)),
+            ("notes.unit", "pull request", 10, None),
+            ("notes.unread", LIFT, 10, Some(line)),
         ];
-        assert_eq!(kept, expected[..offered - 2]);
+        assert_eq!(kept, expected[..offered - 3]);
         assert_eq!(row.p1, Some(p1(stored_line)));
         assert_eq!(
             open_lines(&rendered_tiers(&stored)[0][0]),

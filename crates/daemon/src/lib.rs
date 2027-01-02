@@ -57759,8 +57759,14 @@ mod tests {
             let old = served.iter().find(|row| row["info"]["id"] == "old");
             let parts = old.map_or(&[][..], |row| row["parts"].as_array().unwrap());
             let tagged = parts.iter().map(|part| {
-                let text = part["text"].as_str().or(part["state"]["output"].as_str());
-                let (text, id) = (text.unwrap(), part["id"].as_str().unwrap_or_default());
+                let text = match part["type"] == "tool" {
+                    true => &part["state"]["output"],
+                    false => &part["text"],
+                };
+                let (text, id) = (
+                    text.as_str().unwrap(),
+                    part["id"].as_str().unwrap_or_default(),
+                );
                 let number = text
                     .strip_prefix('§')
                     .and_then(|rest| rest.split_once("§ "));
