@@ -1159,7 +1159,8 @@ fn answered(
 ) -> (Given, bool) {
     let answer = row.answer.as_deref().unwrap_or_default();
     let live = label.required.as_deref().unwrap_or(abstain);
-    let given = given(answer, live, label.replaced_at(age));
+    let word = label.required.as_ref().map(|_| abstain);
+    let given = given(answer, live, label.replaced_at(age), word);
     (given, given == Given::Current && row.censored.is_none())
 }
 
@@ -1375,6 +1376,7 @@ impl MeansScores {
         let (quality, calls) = (&self.quality, &self.calls);
         let (mut unseen, mut untold, mut lower) = (0, 0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
+        let sum = |of: &TokensCost| of.tokens_in as i128 + of.tokens_out as i128;
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => {
                 untold = quality.cannot_tell_in_time as i128;
@@ -1397,13 +1399,17 @@ impl MeansScores {
                 (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
-            ComparisonScore::Tokens | ComparisonScore::UpkeepTokens => {
-                let tokens = match score {
-                    ComparisonScore::Tokens => &self.tokens,
-                    _ => self.upkeep_tokens.as_ref()?,
-                };
+            ComparisonScore::Tokens => {
+                lower = self.tokens.lower_bound;
+                (sum(&self.tokens), 1)
+            }
+            ComparisonScore::UpkeepTokens => {
+                let tokens = self.upkeep_tokens.as_ref()?;
                 lower = tokens.lower_bound;
-                (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
+                // An estimate is as a rule above the provider's count, and nothing says how far.
+                let history = self.history_upkeep.as_ref().filter(|of| of.estimated);
+                unseen = history.map_or(0, |of| sum(&of.tokens));
+                (sum(tokens), 1)
             }
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,

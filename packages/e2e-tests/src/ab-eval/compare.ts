@@ -563,13 +563,15 @@ async function toolStages(arm: Arm, body: ConverseBody | undefined, prompt: stri
     const rows = await storedRows(host, identity);
     const texts = new Map(rows.map(({ id, summary }) => [id, summary]));
     const messages = body?.messages ?? [];
-    /** The answers of the tool mode behind a message, each in the first line of its result. */
+    const own = arm.serverTools();
+    /** The answers of the tool mode behind a message, each in the first line of its result. Another tool can print the like. */
     const given = (start: number) =>
-        turnExchanges(messages, start).map(({ output }) => {
+        turnExchanges(messages, start).flatMap(({ name, output }) => {
+            if (!own.includes(name)) return [];
             const answer: any = parsed(output.split("\n", 1)[0] ?? "") ?? {};
             const { results = [], content: { summary = "", rationale = "" } = {} } = answer;
             const named: string[] = results.map(({ key }: { key: string }) => texts.get(key) ?? "");
-            return { named, read: `${summary}\n${rationale}`.trim() };
+            return [{ named, read: `${summary}\n${rationale}`.trim() }];
         });
     const text = (of: string[]) => ({ text: of.filter(Boolean).join("\n") });
     const ofTask = given(promptAt(messages, prompt)).flatMap(({ named, read }) => [...named, read]);

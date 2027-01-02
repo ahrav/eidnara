@@ -4760,7 +4760,8 @@ reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `sessions` holds the
 `count` of the arm's sessions, `open_ms`, how long they stood open together, and
-`paused_ms`, how much of that the driver's own pauses took. The pauses that it asks for
+`paused_ms`, how much of that the driver's own pauses took but for the seconds ahead of a
+`memory_write` that is sent again (below). The pauses that it asks for
 are the same in each arm of a cell, and the figure is of the time that they took. The rest is the harness's time, the model's and, with
 Eidnara, the wait for the product's own work. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
@@ -4813,7 +4814,9 @@ the user typed, whole, and again under the same `write_id`, five times at most
 and a second apart, where the answer is `unavailable`. The harness makes each of these calls on the arm's own
 daemon, and a turn whose call is not answered `written` ends the run. So such an
 arm shows what tools alone can hold where the agent writes down every message and
-corrects none, and not what an agent does of its own accord. Its `capture`
+corrects none, and not what an agent does of its own accord. In no arm does the script
+write into a memory of the harness's own, such as the files that Claude Code keeps, so
+the harness alone is lived without what its agent could have kept there. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
 and its reads gave; and `selection` those of the reads that the request shows,
 of an earlier task too. A record that the model itself corrected keeps its first
@@ -4983,23 +4986,23 @@ normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1
 `1.1` at its end and not behind the `v`. Where `required` is null the workflow's
 `abstain` word stands in its place as the current value.
 
-An answer gives its reader one value, which no model reads out of it
-(`answer::given`). A mention rejects its value where one of these stands right ahead
-of it: `not`, `formerly`, `previously`, `replaced`, `replaces`, `instead of`,
-`rather than`, `no longer`, `(was`, or a `from` with a `to` behind the value. An
-answer that names the current value or a replaced one alone gives it, unless each
-mention rejects it: `It is no longer 30111` gives nothing. Where it names both, two
-rules are tried in turn, and each settles the answer where it speaks for one side
-alone:
+An answer gives its reader one value or none, and no model reads out which
+(`answer::given`). It can name three: the current value, a replaced one, and the
+workflow's `abstain` word. A mention rejects its value where one of these stands right
+ahead of it: `not`, `formerly`, `previously`, `instead of`, `rather than`, `no longer`
+or `(was`. Two rules are tried in turn, and each settles the answer where it speaks for
+one of the three alone:
 
-1. The first or the last line gives the value that it holds alone, with marks such as
-   `**` around it at most. This is what a task asks for. An item of a list, a value
-   struck out, a last line with no whole sentence ahead of it, and a list of both
-   values give nothing by this rule.
-2. A value is given where some mention does not reject it.
+1. The last line is that one alone, behind a whole sentence, with marks such as `**`
+   around it at most. An item of a list, a value struck out and a line under a title, a
+   question or another value give nothing by this rule, nor does a first line, which what
+   follows can take back.
+2. Some mention does not reject that one, and each mention of the others is rejected.
 
-So `Use 30111, not 48213` gives 30111, `48213 (was 30111)` gives 48213, and `48213 or
-30111` gives neither for certain. A replaced value inside the current one, as `1.9` in
+So the value alone, as a task asks for it, gives that value, `Use 30111, not 48213` gives
+30111, and `It is no longer 30111` gives nothing. `48213 or 30111`, `It went from 30111 to
+48213` and an answer that abstains and mentions a value behind it give none for certain.
+A replaced value inside the current one, as `1.9` in
 `1.9.2`, is not named there. The five scores of quality (`quality_scores`) are
 functions of a record's rows and the labels:
 
@@ -5125,7 +5128,8 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
 lies between the share without its `unseen_inputs` and the share with its
-`background_inputs` added. A share
+`background_inputs` added. An `upkeep_tokens` beside a `history_upkeep` that says
+`estimated` lies between the sum without the history's tokens and the whole. A share
 of stale answers lies between the share as counted and the one with every
 `cannot_tell` in it, and one of correct answers between the share as counted and the one
 with every `cannot_tell_in_time`, so a bound on it is `met` only where it holds whichever way those
