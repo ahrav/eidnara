@@ -9036,14 +9036,16 @@ describe("eidnara hook", () => {
             await sends(1_000_000);
             const held = screenHeld(client);
             await sends(1_000);
+            expect(stands(away)).toMatch(NOTICE);
             failure = new HostCallError("outcome_unknown", "no answer", "request_deadline");
             await sends(1_000);
+            expect(stands(away)).toBeUndefined();
             const admit = spyOn(defaultTransformCaptureAdmission, "admit");
             admit.mockReturnValue({ declined: "pass_count" });
             await sends(200_000);
             admit.mockRestore();
             await held.leave();
-            expect(held.said().filter((message) => NOTICE.test(message))).toEqual([]);
+            expect(held.said()).toEqual([]);
         } finally {
             limit.mockRestore();
         }

@@ -761,26 +761,29 @@ const MET = [
     "unasked",
 ] as const;
 export type Met = (typeof MET)[number];
-/** The reason that a pass ended for, by the failures of its calls and the words that it has of them. */
-export function metOf(...seen: unknown[]): Met | undefined {
-    const met = seen.flatMap((one) => [
-        ...[one, answersLater(one), gotNoAnswer(one) && "silent", wasSent(one) && "unclear"],
-        isHostCallError(one) && one.kind === "terminal" && !answersLater(one) && "refused",
-    ]);
-    return MET.find((one) => met.includes(one));
+/** The first of `words` in the order of {@link MET}. */
+export const firstMet = (...words: (Met | false | undefined)[]): Met | undefined =>
+    MET.find((one) => words.includes(one));
+/** What the failure of one call says of the daemon. */
+export function metOf(error: unknown): Met | undefined {
+    const later = answersLater(error);
+    const isRefused = isHostCallError(error) && error.kind === "terminal" && !later;
+    const became = [gotNoAnswer(error) && "silent", wasSent(error) && "unclear"] as const;
+    return firstMet(later, ...became, isRefused && "refused");
 }
 
 /**
- * Whether a failed call of the session, by what {@link answersLater} says of it, met a daemon that is not up yet. Where
- * a route of the session stands, only the word of a start says so. A client that cannot tell of routes says nothing.
+ * Whether `met`, the reason of a pass or a caller's own reading of one failed call, is that of a daemon that is not up yet.
+ * A call that was sent says nothing of that, so its caller leaves it out. Where a route of the session stands, only the word
+ * of a start says so. A client that cannot tell of routes says nothing.
  */
 export function isNotUp(
     client: { hasSessionRoute?(sessionId: string): boolean },
     sessionId: string,
-    later: Met | undefined,
+    met: Met | undefined,
 ): boolean {
     if (!client.hasSessionRoute) return false;
-    return later === "starting" || (later === "absent" && !client.hasSessionRoute(sessionId));
+    return met === "starting" || (met === "absent" && !client.hasSessionRoute(sessionId));
 }
 
 /** The facade throws `HostCallError` only before any body write. */

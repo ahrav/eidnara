@@ -40,6 +40,7 @@ import {
     validateInvocation,
 } from "./invocation-budget";
 import {
+    firstMet,
     isModuleTransportGenerationChangedResult,
     isNotUp,
     type Met,
@@ -478,7 +479,10 @@ export interface TransformSessionState {
     waitedAt?: { readonly boundary: TransformBoundary | null } | undefined;
     /** The newest message of the request that waited last. Another try of that request does not wait. */
     waitedFor?: string | undefined;
-    /** A request waited for the daemon in vain. No other one does until a pass was applied. */
+    /**
+     * A request waited for the daemon in vain, and `true` where the user was told so. No other one waits until a pass was
+     * applied.
+     */
     hasWaitedInVain?: boolean;
     /** The daemon has named a fold of the session to this process. A move of the user can have taken it away since. */
     hasFolded?: boolean;
@@ -913,7 +917,9 @@ const LAST_APPLIED_DECLINES: ReadonlySet<PassDeclineReason> = new Set([
  */
 export class PassDeclined extends Error {
     readonly logLevel: "debug" | "warn";
-    /** The failure of the call that the pass ended at, or what {@link metOf} has for it. */
+    /** What the pass met of the daemon, where it met any. */
+    met: Met | undefined;
+    /** The failure of the call that the end of a wait cut off. */
     behind: unknown;
     constructor(
         sessionId: string,
@@ -1221,8 +1227,12 @@ export function refusedNotice(
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
 
+/** What a pass that ended with `error` met of the daemon. */
+const metBy = (error: unknown): Met | undefined =>
+    error instanceof PassDeclined ? error.met : metOf(error);
+
 /** What {@link Met} says of a daemon that no wait mends. */
-const IN_VAIN: readonly (Met | undefined)[] = ["failed", "full", "refused", undefined];
+const NO_WAIT_MENDS: readonly (Met | undefined)[] = ["failed", "full", "refused", undefined];
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1834,7 +1844,7 @@ export function createTransformSessionClient(
                 sessionId,
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
-            end.behind = cut;
+            if (!source.turn?.aborted) end.behind = cut;
             return end;
         };
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
@@ -2467,7 +2477,7 @@ export function createTransformSessionClient(
                 const remainingMs = Math.floor(deadline - performance.now());
                 if (remainingMs <= 0) {
                     const late = new PassDeclined(sessionId, "discovery_declined", "time budget");
-                    late.behind = before === undefined ? "unasked" : "absent";
+                    late.met = before === undefined ? "unasked" : "absent";
                     throw late;
                 }
                 let reply: unknown;
@@ -2494,7 +2504,7 @@ export function createTransformSessionClient(
                         String(error),
                         "warn",
                     );
-                    failed.behind = error;
+                    failed.met = metOf(error);
                     throw failed;
                 }
                 assertCurrentPass();
@@ -2925,12 +2935,12 @@ export function createTransformSessionClient(
                         response.status !== "ok" &&
                         response.status !== "boundary_unknown")
                 ) {
-                    assertCurrentPass();
                     const refused = new PassDeclined(
                         sessionId,
                         busy ? "daemon_session_busy" : "daemon_status_unrecognized",
                     );
-                    if (busy) refused.behind = "unclear";
+                    if (busy) refused.met = "unclear";
+                    assertCurrentPass(refused);
                     throw refused;
                 }
                 return { response };
@@ -3281,7 +3291,7 @@ export function createTransformSessionClient(
                 state.boundary = nextBoundary;
                 state.initialized = true;
                 state.consecutiveFailures = 0;
-                state.hasWaitedInVain = false;
+                state.hasWaitedInVain = undefined;
                 state.bare = undefined;
                 state.refused = undefined;
                 // Only now: until this one has gone out, the one before it stands.
@@ -3369,13 +3379,12 @@ export function createTransformSessionClient(
             const isUnreadable = reason === "history_unreadable";
             // The daemon's word is told also where the look at what was served last has failed since. A pass that was stopped
             // or overtaken ends as that alone.
-            const refusal = ended && !isOver && reason !== "cleared" ? ended.error : error;
+            const last = ended && !isOver && reason !== "cleared" ? ended.error : error;
+            // The end of a wait says less than the call that it cut off.
+            const refusal = (last instanceof PassDeclined && last.behind) || last;
             // A wait that told of a daemon without an answer has met none, whatever its last call says beside that.
             const isInVain = reason === "answer_late" && rerun?.absent?.isTold;
-            const ends = [refusal, error].map((one) =>
-                one instanceof PassDeclined ? one.behind : one,
-            );
-            const met = metOf(...ends, isInVain && "absent");
+            const met = firstMet(metBy(refusal), metBy(error), isInVain && "absent");
             // Until somebody acts no pass can say which memories still hold.
             const isWithoutMemory = met === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
@@ -3442,6 +3451,7 @@ export function createTransformSessionClient(
             // and one that the daemon was only asked for by its count has not waited yet.
             const isWhole = servedFrom === "raw" && !isOver;
             const until = waitsUntil ?? performance.now() + summaryWait.forMs;
+            const hasTime = performance.now() + summaryWait.everyMs < until;
             const canWait =
                 isWhole &&
                 state.nativeAuthority !== true &&
@@ -3456,11 +3466,11 @@ export function createTransformSessionClient(
                 (canWait && Boolean(rerun?.absent || rerun?.ahead));
             if (
                 isTooLong &&
-                !IN_VAIN.includes(met) &&
-                // The messages themselves are at fault, as two of one id, and the daemon mends none.
-                reason !== "unsupported_source" &&
-                !state.hasWaitedInVain &&
-                performance.now() + summaryWait.everyMs < until
+                !NO_WAIT_MENDS.includes(met) &&
+                // What the pass read of the messages is at fault, as two of one id, and no daemon mends that.
+                !doesNotFit(caught) &&
+                state.hasWaitedInVain === undefined &&
+                hasTime
             ) {
                 const wasTold = rerun?.absent?.isTold === true;
                 if (!wasTold && met !== "unasked") tellWait(met === "starting" ? met : "absent");
@@ -3489,9 +3499,11 @@ export function createTransformSessionClient(
                     sessionId,
                     `a request that is too long goes out whole: ${met ?? reason ?? "another failure"}${state.hasWaitedInVain ? ", behind a wait in vain" : ""}`,
                 );
-            if (rerun?.absent?.isTold && !isOver && !hasBegun) {
-                state.hasWaitedInVain = true;
-                if (isWhole) tellWait(met === "failed" || met === "full" ? met : "unanswered");
+            // The last output can go out ahead of the end of the wait, and then the daemon had no time to come back.
+            if (rerun?.absent && !isOver && !hasBegun && (isWhole || !hasTime)) {
+                state.hasWaitedInVain ||= rerun.absent.isTold;
+                if (isWhole && rerun.absent.isTold)
+                    tellWait(met === "failed" || met === "full" ? met : "unanswered");
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {

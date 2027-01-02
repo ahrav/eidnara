@@ -71,6 +71,7 @@ import {
     configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
+    firstMet,
     HostModuleTransport,
     harnessForParentPackage,
     isModuleCallBodyValid,
@@ -1124,6 +1125,24 @@ describe("the connection of one process", () => {
             expect(opens).toBe(2);
             expect(dials()).toHaveLength(2);
         });
+    });
+
+    // Rejects an order that goes by which of two was seen first, and one that is not that of what stays, what became of the
+    // call, and what a moment can change.
+    test.each([
+        ["failed", "full"],
+        ["full", "silent"],
+        ["silent", "refused"],
+        ["refused", "unclear"],
+        ["unclear", "starting"],
+        ["starting", "absent"],
+        ["absent", "unasked"],
+        ["failed", "absent"],
+    ] as const)("of %s and %s the first is the reason, whichever was seen first", (first, second) => {
+        expect([firstMet(first, second), firstMet(second, undefined, first)]).toEqual([
+            first,
+            first,
+        ]);
     });
 
     // Rejects a sign that takes the lost opening of a route for a call that the daemon had.

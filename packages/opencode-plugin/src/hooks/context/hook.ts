@@ -1680,7 +1680,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const memoryNoticed = new BoundedSessionMap<string>(MAX_OPEN_OUTAGES);
     /** The same of a daemon that gave no answer, or was lost behind the request, until it was told of one that answers again. */
     const answerNoticed = new BoundedSessionMap<string>(MAX_OPEN_OUTAGES);
-    /** Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
+    /**
+     * Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. While an
+     * entry stands, no standing notice comes to its turn. An empty one is of a request with no pass behind such a request,
+     * and what that one took back stays so.
+     */
     const ended = new BoundedSessionMap<string[]>(MAX_TRACKED_SESSIONS);
     const noticeOnce = (
         noticed: Noticed,

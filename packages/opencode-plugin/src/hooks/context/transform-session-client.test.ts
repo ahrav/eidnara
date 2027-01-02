@@ -10,6 +10,7 @@ import { canonicalJsonLength } from "./edit-recipe";
 import { chargeInvocation } from "./invocation-budget";
 import { untilAborted } from "./module-transport";
 import {
+    CaptureBudgetExceeded,
     type CaptureLease,
     inspectReferenceableMessages,
     TransformCaptureAdmission,
@@ -4348,32 +4349,132 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a wait that the failed look at what was served last takes away from a request that is too long, and one for
     // messages that no daemon takes.
-    it("waits behind a failed look at what was served last, but not where two messages have one id", async () => {
-        for (const hasTwoOfOneId of [false, true]) {
+    it.each([
+        ["the array moved", true],
+        ["other sessions hold the room", true],
+        ["two messages have one id", false],
+        ["the array is more than a pass can hold", false],
+    ])("waits behind a failed look at what was served last only where the next try can be better: %s", async (what, waits) => {
+        const host = longHost(11);
+        const { send, told, looks, passes, asked } = lone(host, NOW, false);
+        looks.push(page);
+        for (const mid of ["m1", "m3", "m8"]) passes.push(foldReply({ mid, sequence: 1 }));
+        expect((await send()).kind).toBe("applied");
+        host.values.push({ id: "m12", text: HUNDRED });
+        expect((await send()).kind).toBe("applied");
+        const before = asked().length;
+        host.values[2] = { id: what.startsWith("two") ? "m4" : "edited", text: HUNDRED };
+        looks.push(starts, page);
+        // The look fails so at the first try alone.
+        let reads = 0;
+        const readWindow = (from: number, to: number) => {
+            const isFirst = reads++ === 0;
+            if (isFirst && what.startsWith("other"))
+                throw new CaptureBudgetExceeded("window", true);
+            if (isFirst && what.includes("more than")) throw new CaptureBudgetExceeded("window");
+            return host.values.slice(isFirst && what.endsWith("moved") ? from + 1 : from, to);
+        };
+        const { kind } = await send({ readWindow });
+        const waited = ["transform.boundary", "transform.boundary", "transform"];
+        expect([kind, asked().slice(before), told]).toEqual(
+            waits ? ["applied", waited, ["starting"]] : ["declined", ["transform.boundary"], []],
+        );
+    });
+
+    // Rejects a wait that is forgotten where nobody was told of it, since no try had time left to ask the daemon.
+    it("waits no second time behind a wait in which it never came to ask", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
             const host = longHost(11);
-            const { send, told, looks, passes, asked } = lone(host, NOW, false);
-            looks.push(page);
-            for (const mid of ["m1", "m3", "m8"]) passes.push(foldReply({ mid, sequence: 1 }));
-            expect((await send()).kind).toBe("applied");
-            host.values.push({ id: "m12", text: HUNDRED });
-            expect((await send()).kind).toBe("applied");
-            const before = asked().length;
-            host.values[2] = { id: hasTwoOfOneId ? "m4" : "edited", text: HUNDRED };
-            looks.push(starts, page);
-            // The array moves under the look, and stands at the next try.
-            let reads = 0;
-            const readWindow = (from: number, to: number) => {
-                const moves = !hasTwoOfOneId && reads++ === 0;
-                return host.values.slice(moves ? from + 1 : from, to);
+            const wait = { forMs: 20_000, everyMs: 0, lastMs: 0 };
+            const { send, told, asked } = lone(host, wait, false);
+            let tries = 0;
+            const preflight = async () => {
+                tries += 1;
+                advance(6_000);
+                return "/project";
             };
-            const { kind } = await send({ readWindow });
-            const waited = ["transform.boundary", "transform.boundary", "transform"];
-            expect([kind, asked().slice(before), told]).toEqual(
-                hasTwoOfOneId
-                    ? ["declined", ["transform.boundary"], []]
-                    : ["applied", waited, ["starting"]],
-            );
-        }
+            expect((await send({ preflight })).kind).toBe("declined");
+            expect(tries).toBeGreaterThan(1);
+            const before = tries;
+            host.values.push({ id: "m12", text: HUNDRED });
+            expect((await send({ preflight })).kind).toBe("declined");
+            expect([tries - before, asked(), told]).toEqual([1, [], []]);
+        });
+    });
+
+    // Rejects a wait that counts as in vain where the last form went out with time left.
+    it("waits again behind one that the last form ended ahead of its time", async () => {
+        const host = longHost(9);
+        const { send, told, looks, passes } = lone(host, NOW, false);
+        looks.push(page);
+        const answers = foldReply({ mid: "m1", sequence: 1 });
+        passes.push(
+            answers,
+            answers,
+            starts,
+            starts,
+            starts,
+            foldReply({ mid: "m8", sequence: 2 }),
+        );
+        expect((await send()).kind).toBe("applied");
+        host.values.push({ id: "m10", text: HUNDRED });
+        expect((await send()).kind).toBe("applied");
+        host.values.push({ id: "m11", text: HUNDRED });
+        let tries = 0;
+        const publicationRejection = () => (tries++ === 0 ? "no room" : null);
+        expect(await send({ publicationRejection })).toMatchObject({ servedLastApplied: true });
+        tries = 0;
+        expect((await send({ publicationRejection })).kind).toBe("applied");
+        expect(told).toEqual(["starting", "starting"]);
+    });
+
+    // Rejects "not up yet" for a daemon that answered, and was busy.
+    it("says that no daemon is missing where it is busy, and where the wait ends at that", async () => {
+        const busy = () => ({ status: "session_busy" });
+        const fits = lone(longHost(2), NOW, false);
+        fits.looks.push(page);
+        fits.passes.push(busy);
+        const bare = { kind: "declined", servedLastApplied: false } as const;
+        expect(await fits.send()).toEqual(bare);
+        await onStoppedClock({ jest, spyOn }, async () => {
+            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+            const { send, told, looks, passes } = lone(longHost(11), wait, false);
+            looks.push(lost, page);
+            passes.push(() => {
+                // The time is over, and the timer that ends the call has yet to run.
+                const end = performance.now() + 40;
+                spyOn(performance, "now").mockImplementation(() => end);
+                return busy();
+            });
+            expect(await send()).toEqual(bare);
+            expect(told).toEqual(["absent", "unanswered"]);
+        });
+    });
+
+    // Rejects an end of the wait that hides what the daemon says of the session.
+    it.each([
+        ["transform.boundary", "session_unresolved", { sessionUnresolved: "said so" }],
+        ["transform", "session_unresolved", { sessionUnresolved: "said so" }],
+        ["transform", "session_state_unsupported", { sessionStateUnsupported: true }],
+    ])("says what the daemon refuses the session for where the wait ends at that: %s, %s", async (method, code, said) => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+            for (const isStopped of [false, true]) {
+                const { send, looks, passes, turn } = lone(longHost(11), wait, false);
+                const refuse = () => {
+                    if (isStopped) turn.abort();
+                    advance(40);
+                    throw new HostCallError("terminal", "said so", code);
+                };
+                looks.push(lost, method === "transform" ? page : refuse);
+                passes.push(refuse);
+                expect(await send()).toEqual({
+                    kind: "declined",
+                    servedLastApplied: false,
+                    ...(isStopped ? {} : said),
+                });
+            }
+        });
     });
 
     // Rejects a wait in vain that is forgotten where what was served last went out behind it.
