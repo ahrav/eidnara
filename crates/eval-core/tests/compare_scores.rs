@@ -1284,6 +1284,7 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
         (AtMost, 10_332, NotMeasured),
         (AtMost, 331, NotMet),
         (AtLeast, 332, Met),
+        (AtLeast, 333, NotMeasured),
         (AtLeast, 25_332, NotMeasured),
         (AtLeast, 25_333, NotMet),
     ] {
