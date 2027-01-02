@@ -386,7 +386,7 @@ fn decode_rows<'a, E>(
                     block.not_typed = not_typed || !is_own;
                     block.is_added = crate::harness_sources::is_added_text(part);
                     block.is_given_to_a_run =
-                        not_typed && is_own && crate::harness_sources::is_prompt_of_a_run(&block);
+                        not_typed && is_own && crate::harness_sources::is_given_to_a_run(part);
                     block.given_file = is_given.then(|| Box::new(read));
                     blocks.push(block, part_index, part, "text");
                 }

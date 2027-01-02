@@ -105,6 +105,7 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
+    isFirstMessageOfProcess,
     type MemoryCaptureDrain,
     type MemoryCaptureFlushResult,
     type MemoryCaptureScope,
@@ -1242,6 +1243,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         showCurrentStartNotices();
         try {
             if (!ctx.hasUI) return;
+            // A process with an interface is no run, also for a session in it that has none, as a subagent's.
+            isFirstMessageOfProcess();
             tellSummarizerOff(offNotice?.shown, (notice) => {
                 ctx.ui.notify(notice, "warning");
                 return true;
@@ -1883,8 +1886,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
+    /**
+     * Whether an input is the message that a `pi -p` was started with. A client of Pi's SDK, where a person can type, has the
+     * same `mode` and `hasUI`; Pi's command line alone names its process `pi`. In a session that is under way the message can
+     * be the user's next one, typed at a shell.
+     */
+    const isLaunch = (source: string, ctx: ExtensionContext): boolean =>
+        isFirstMessageOfProcess() &&
+        ctx.hasUI === false &&
+        source === "interactive" &&
+        process.title === "pi" &&
+        !ctx.sessionManager.getEntries().some(({ type }) => type === "message");
     pi.on("input", (event, ctx) => {
         try {
+            const givenBy = isLaunch(event.source, ctx) ? "run" : undefined;
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
@@ -1912,7 +1927,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
-                givenBy: ctx.hasUI !== true && source ? "run" : undefined,
+                givenBy,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });

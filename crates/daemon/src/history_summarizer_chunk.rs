@@ -1558,10 +1558,11 @@ fn media_placeholder(media: &crate::wire::MediaBlock) -> String {
         crate::wire::MediaKind::File => "file",
         crate::wire::MediaKind::Document => "document",
     };
-    match media.filename.as_deref() {
+    // A name can hold a line break, behind which its rest would read as a line of the chunk.
+    normalize_text(&match media.filename.as_deref() {
         Some(filename) => format!("[media:{kind} {} {filename}]", media.media_type),
         None => format!("[media:{kind} {}]", media.media_type),
-    }
+    })
 }
 
 fn has_text_parts(message: &FlatMessage<'_>) -> bool {
@@ -4596,8 +4597,8 @@ mod digest_chunk_tests {
         assert_eq!(claim.value, quoted);
     }
 
-    /// Beside a tag, the rest of a part stands, the tag's own white space with it: a file's name and type reach the
-    /// chunk with their white space as it is. A pattern of ASCII white space fails here, and so does an escape of every
+    /// Beside a tag, the rest of a part stands, the tag's own white space with it, which is a space for each run of it in
+    /// a file's name and type as in any text. A pattern of no white space fails here, and so does an escape of every
     /// `<` of a part that holds a tag.
     #[test]
     fn a_tag_changes_nothing_but_its_own_bracket() {
@@ -4610,7 +4611,8 @@ mod digest_chunk_tests {
             source: json!({"type": "data_base64", "data": "stable-bytes"}),
         });
         let (prompt, built) = prompt_of(&[msg("u1", 1, "user", vec![image])]);
-        let shown = "[media:image image/png;\tq=1 a <n> [/\t\u{3000}new_messages\n> \"b\" [New_Messages\u{a0}>.png]";
+        let shown =
+            "[media:image image/png; q=1 a <n> [/ new_messages > \"b\" [New_Messages >.png]";
         assert_eq!(built.chunk.aliases.aliases[0].presented, shown);
         assert!(prompt.contains(shown), "{prompt}");
     }

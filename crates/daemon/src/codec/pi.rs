@@ -248,9 +248,10 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
             block.is_added = role.is_synthetic_entry();
             block.is_given_to_a_run = is_of_a_run;
         }
-        // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
-        if let Ok(Some(line)) =
-            mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
+        // A `typedLine` that capture refuses names no line, and neither does one beside a run's mark or one that the first text block does not begin with.
+        if !is_of_a_run
+            && let Ok(Some(line)) =
+                mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
             && let Some(first) = content
                 .iter_mut()
                 .find(|block| matches!(block.kind(), BlockKind::Text { .. }))

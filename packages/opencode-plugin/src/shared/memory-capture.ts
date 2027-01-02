@@ -137,6 +137,10 @@ export const TYPED_RECORD = "eidnara-typed";
  */
 export const TYPED_AT = "eidnara-typed-at";
 
+/** The key beside {@link TYPED_RECORD} there whose value `run` says that an `opencode run` was started with the message. Its
+ * `false` does not say so: a command's line that no mark can hold has it too. The daemon reads both. */
+const GIVEN_BY = "eidnara-given-by";
+
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
     let first: number | undefined;
@@ -159,7 +163,7 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
-    /** Who gave Pi the text where nobody typed it into the session: `run` for what a run without an interface was given. */
+    /** Who gave Pi the text where nobody typed it into the session: `run` for the message that a `pi -p` was started with. */
     givenBy?: "run";
 }
 
@@ -1234,23 +1238,34 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
 }
 
 /**
- * Marks each text part of a message nobody typed with `false`, over a command's line; synthetic
- * and ignored parts stay unmarked.
+ * Marks each text part of a message nobody typed with `false`, over a command's line, and that of the
+ * message a run was started with as given to it; synthetic and ignored parts stay unmarked.
  */
-export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
-    markOpenCodeParts(false, parts);
+export function markOpenCodeUntypedParts(parts: Iterable<unknown>, isLaunch = false): void {
+    markOpenCodeParts(false, parts, isLaunch ? { [GIVEN_BY]: "run" } : {});
 }
 
 /** Whether a part took the mark. */
-function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
+function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>, beside = {}): boolean {
     let marked = false;
     for (const value of parts) {
         const part = sourceTextPart(value);
         if (!part) continue;
-        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark, ...beside };
         marked = true;
     }
     return marked;
+}
+
+/** By a symbol, for the reason of {@link UNREAD_NOTICE_SHOWN}. */
+const FIRST_MESSAGE_CAME = Symbol.for("eidnara.first-message-came");
+
+/** Whether this is the first call in the process. Each user message asks, and a run was started with the first one. */
+export function isFirstMessageOfProcess(): boolean {
+    const came = globalThis as Record<symbol, unknown>;
+    const isFirst = came[FIRST_MESSAGE_CAME] !== true;
+    came[FIRST_MESSAGE_CAME] = true;
+    return isFirst;
 }
 
 /** The id of the last message whose text can no longer change: a user message, or an

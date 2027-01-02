@@ -269,9 +269,10 @@ sessions, and a long session keeps working inside its context window where the h
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
-  as the output of a `!` command in Pi or a file attached in OpenCode, and that the prompt of a `pi -p`, or of an
-  `opencode run` of its own, with what was piped into it, is that run's task and no standing rule of yours. The agent is
-  told that the later statement holds, beside the history and in the tool's answer.
+  as the output of a `!` command in Pi or a file attached in OpenCode. Where a `pi -p`, or an `opencode run` of its own,
+  began the session, it is told that this prompt, with what was piped into it, is that run's task and no standing rule of
+  yours. The prompt of a run that goes on with a session reads as yours there, and so does one that another Pi extension
+  changed. The agent is told that the later statement holds, beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
   you press Escape, until it is answered or its time limit ends. When you quit the harness or it is killed, or you leave

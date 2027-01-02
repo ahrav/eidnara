@@ -286,6 +286,9 @@ struct ToolBlock<'a> {
 /// The key of the OpenCode plugin's record on a text part's `metadata`.
 const TYPED_RECORD: &str = "eidnara-typed";
 
+/// The key beside it that says who gave the text: `"run"` for the message a run was started with.
+const GIVEN_BY: &str = "eidnara-given-by";
+
 /// The key of the time beside it at which the user typed the prompt that the plugin's `/eidnara-aug` sent as this part later.
 const TYPED_AT: &str = "eidnara-typed-at";
 
@@ -438,6 +441,14 @@ fn untyped_mark(part: &Value) -> bool {
 pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
     let metadata = crate::chunk_text::opencode_metadata(block);
     metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
+}
+
+/// Whether the plugin's records on a text part say that it is the message a run was started with: [`GIVEN_BY`] holds `"run"`
+/// beside the `false` of [`TYPED_RECORD`]. That `false` alone stands on other messages too.
+pub(crate) fn is_given_to_a_run(part: &Value) -> bool {
+    let record = |key| part.get("metadata").and_then(|metadata| metadata.get(key));
+    record(TYPED_RECORD) == Some(&Value::Bool(false))
+        && record(GIVEN_BY).is_some_and(|by| by == "run")
 }
 
 /// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.

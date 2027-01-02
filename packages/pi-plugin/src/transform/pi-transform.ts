@@ -96,7 +96,7 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
  * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
- * that is not blank and the text begins with it, and the offer's `givenBy`. Its `typedAt` is the offer's time,
+ * that is not blank and the text begins with it, or in its place the offer's `givenBy`. Its `typedAt` is the offer's time,
  * where it has one.
  */
 export function entryRow(
@@ -126,8 +126,9 @@ export function entryRow(
                     (offer as string & { isWellFormed(): boolean }).isWellFormed()
                         ? { typedLine: offer }
                         : {};
-                const given = givenBy && { givenBy };
-                return { ...row, userTyped: false, ...line, ...given, ...typedAt, message };
+                // What a run was given holds no line of the user's.
+                const origin = givenBy ? { givenBy } : line;
+                return { ...row, userTyped: false, ...origin, ...typedAt, message };
             }
             return { ...row, ...typedAt, message };
         }

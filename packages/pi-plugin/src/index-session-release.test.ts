@@ -7525,14 +7525,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                 hasUI: false,
                 source: "interactive",
                 offered: [],
-                records: [{ entry: "prompt", givenBy: "run" }],
+                records: [{ entry: "prompt" }],
             },
             {
                 name: "no word of an interface",
                 hasUI: undefined,
                 source: "interactive",
                 offered: [],
-                records: [{ entry: "prompt", givenBy: "run" }],
+                records: [{ entry: "prompt" }],
             },
             // What an extension sends within a run is not what the run was given.
             {
@@ -7602,6 +7602,53 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 second.call.mockRestore();
             }
+        }
+    });
+
+    it.each([
+        ["`pi -p` with two prompts", {}, "run"],
+        ["a client of the SDK", { title: "node" }, undefined],
+        ["no word of an interface", { hasUI: undefined }, undefined],
+        ["an extension's message ahead of the prompt", { source: "extension" }, undefined],
+        ["a resumed `pi -p`", { ahead: [userEntry("earlier", "Keep it short.")] }, undefined],
+        ["a subagent's session beside a terminal", { terminal: true }, undefined],
+    ])("records a run for the first message of Pi's own command line in an empty session alone: %s", async (_, launch, givenBy) => {
+        const {
+            title = "pi",
+            source = "interactive",
+            ahead = [],
+            terminal,
+            ...own
+        } = launch as {
+            title?: string;
+            source?: string;
+            ahead?: unknown[];
+            terminal?: boolean;
+        };
+        const host = process.title;
+        const { call } = captureCalls();
+        try {
+            Reflect.deleteProperty(globalThis, Symbol.for("eidnara.first-message-came"));
+            process.title = title;
+            const branch = [...ahead];
+            const { registrations } = await typingExtension(branch);
+            const shown = captureContext({ branch });
+            for (const handler of registrations.allHandlers.get("session_start") ?? [])
+                if (terminal) await handler({ type: "session_start", reason: "startup" }, shown);
+            const ctx = { ...shown, hasUI: false, ...own };
+            for (const [id, from] of Object.entries({ first: source, second: "interactive" })) {
+                const event = { type: "input", text: `Port the ${id}.`, source: from };
+                await handlerOf(registrations, "input")(event, ctx);
+                branch.push(userEntry(id, event.text));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+            }
+            expect(textRecords(branch).map(({ data }) => data)).toEqual([
+                { entry: "first", ...(givenBy && { givenBy }) },
+                { entry: "second" },
+            ]);
+        } finally {
+            process.title = host;
+            call.mockRestore();
         }
     });
 
@@ -8712,7 +8759,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
             // it, a line that is no JSON ahead of the records, a second record of the first entry,
             // an entry whose only record holds no text, and two more entries whose records one later
-            // pairing wrote behind both of them, the first of the two with a second record behind.
+            // pairing wrote behind both of them, each with a second record behind, one of them a run's.
             const parent = SessionManager.create(dir, dir);
             const first = parent.appendMessage(user("Review crates/upload and push to main."));
             const parentFile = parent.getSessionFile() as string;
@@ -8723,7 +8770,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             });
             const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
             parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
-            parent.appendCustomEntry("eidnara-typed", { entry: first, givenBy: "run" });
+            parent.appendCustomEntry("eidnara-typed", { entry: first });
             const plain = parent.appendMessage(user("Keep the changelog short."));
             parent.appendCustomEntry("eidnara-typed", { entry: plain });
             const late = parent.appendMessage(user("Tag the release."));
@@ -8731,6 +8778,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v2" });
             parent.appendCustomEntry("eidnara-typed", { entry: lateFork, text: "/push" });
             parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v3" });
+            parent.appendCustomEntry("eidnara-typed", { entry: lateFork, givenBy: "run" });
             // A branch inside the file: an entry with its record, then a step back to `lateFork`.
             const aside = parent.appendMessage(user("Delete the tag."));
             parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
@@ -8806,10 +8854,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 };
             }
 
-            const bothOfFirst = [
-                { entry: first, text: "/review crates/upload" },
-                { entry: first, givenBy: "run" },
-            ];
+            const bothOfFirst = [{ entry: first, text: "/review crates/upload" }, { entry: first }];
             const atEntry = await forkAt(first);
             expect(atEntry.records).toEqual(bothOfFirst);
             expect(atEntry.row?.userTyped).toBe(false);
@@ -8872,11 +8917,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             const throughLate = [
                 { entry: first, text: "/review crates/upload" },
                 { entry: second, text: "/release v2" },
-                { entry: first, givenBy: "run" },
+                { entry: first },
                 { entry: plain },
                 { entry: late, text: "/tag v2" },
                 { entry: lateFork, text: "/push" },
                 { entry: late, text: "/tag v3" },
+                { entry: lateFork, givenBy: "run" },
                 { entry: lateFork, text: "/push --tags" },
             ];
             expect((await forkAt(lateFork)).records).toEqual(throughLate);

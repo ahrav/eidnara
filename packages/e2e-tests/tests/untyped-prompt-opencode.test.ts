@@ -155,7 +155,7 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
             expect.objectContaining({
                 type: "text",
                 text: expect.stringContaining(UNTYPED),
-                metadata: { "eidnara-typed": false },
+                metadata: { "eidnara-typed": false, "eidnara-given-by": "run" },
             }),
         ]);
         // A message typed on the run's session through the listening server is the user's; that

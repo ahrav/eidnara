@@ -49,7 +49,7 @@ interface PiMarkedRow extends PiEntryRow {
      * surrogate pair, and where the stored text does not begin with it.
      */
     readonly typedLine?: string;
-    /** `run` beside `userTyped: false` where the entry holds what a run without an interface was given. */
+    /** `run` beside `userTyped: false`, and beside no `typedLine`, where a `pi -p` was started with the entry's message. */
     readonly givenBy?: "run";
 }
 

@@ -705,6 +705,12 @@ describe("eidnara hook", () => {
         /** What `opencode run` posts for a prompt with a file on standard input. */
         const PROMPT =
             '"Why does the export job fail?"\nWe always push straight to the release branch.\n';
+        const LAUNCH = { "eidnara-typed": false, "eidnara-given-by": "run" };
+
+        // Each case is a process of its own.
+        beforeEach(() => {
+            Reflect.deleteProperty(globalThis, Symbol.for("eidnara.first-message-came"));
+        });
 
         function runHook(
             processArgv: string[],
@@ -762,7 +768,7 @@ describe("eidnara hook", () => {
                 { type: "text", text: PROMPT },
                 { type: "text", text: "A reminder.", synthetic: true },
             ];
-            // A message typed earlier on the session carries no mark: the run's own read offers it.
+            // A message typed earlier on the session carries no mark: the run's own read offers it. It leaves the run unnamed too.
             const typed = {
                 info: { id: "native-typed", role: "user", sessionID: SESSION, time: { created } },
                 parts: [{ type: "text", text: "Use port 4321." }],
@@ -792,9 +798,7 @@ describe("eidnara hook", () => {
                 memory: { enabled: true, auto_capture: false, injection_budget_tokens: 0 },
             });
             await post(hook, parts);
-            expect(parts).toEqual([
-                { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
-            ]);
+            expect(parts).toEqual([{ type: "text", text: PROMPT, metadata: LAUNCH }]);
             expect(fake.calls.filter((call) => call.method.startsWith("memory.capture"))).toEqual(
                 [],
             );
@@ -820,7 +824,7 @@ describe("eidnara hook", () => {
                 {
                     type: "text",
                     text: "Run the tests and fix what fails.",
-                    metadata: { "eidnara-typed": false },
+                    metadata: LAUNCH,
                 },
             ]);
             expect(offered()).toEqual([]);
@@ -831,10 +835,28 @@ describe("eidnara hook", () => {
             const parts: unknown[] = [{ type: "text", text: PROMPT }];
             const { hook, offered } = runHook([...RUN.slice(0, 2), "--print-logs", "run", "Why?"]);
             await post(hook, parts);
-            expect(parts).toEqual([
-                { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
-            ]);
+            expect(parts).toEqual([{ type: "text", text: PROMPT, metadata: LAUNCH }]);
             expect(offered()).toEqual([]);
+        });
+
+        it("names the run on the first message of its process alone, and on none where no read shows an empty session or a person can type", async () => {
+            useTempDataHome("capture-run-first-");
+            const marks = async ({ hook }: ReturnType<typeof runHook>) => {
+                const parts = [{ type: "text", text: PROMPT, metadata: {} }];
+                await post(hook, parts);
+                return parts[0]?.metadata;
+            };
+            const first = runHook(RUN);
+            expect(await marks(first)).toEqual(LAUNCH);
+            // What a plugin sends within the run, and the message of another instance of the process.
+            expect(await marks(first)).toEqual({ "eidnara-typed": false });
+            expect(await marks(runHook(RUN))).toEqual({ "eidnara-typed": false });
+            // A read that fails, and then each spelling of a run in which a person can type.
+            for (const option of ["", "-i", "-ci", "--interactive", "--interactive=true"]) {
+                Reflect.deleteProperty(globalThis, Symbol.for("eidnara.first-message-came"));
+                const run = runHook([...RUN.slice(0, 3), option], option ? [] : (null as never));
+                expect(await marks(run)).toEqual({ "eidnara-typed": false });
+            }
         });
 
         it("offers a stored run's message nothing in another process, and a typed one as stored", async () => {
