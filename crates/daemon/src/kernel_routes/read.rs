@@ -535,9 +535,9 @@ struct Page {
     /// Whether the read left rows out before the byte budget of the encoding applied. The encoder reads it for a plain
     /// page alone: a matching page is truncated where it answers a next position.
     truncated: bool,
-    /// On a matching page, how many of the decisions of its domain that its walk reached and the surface served at
-    /// `known_as_of` were erased since, and whose words the walk may have missed by that; 0 on every other page.
-    overtaken: usize,
+    /// On a matching page, where the decisions of its domain stand that its walk listed and the surface served at
+    /// `known_as_of`, and that were erased since, ahead of the test of their text or of its read; none on every other page.
+    overtaken: Vec<VisibleRow>,
 }
 
 impl From<ReadResponse> for Page {
@@ -555,7 +555,7 @@ impl From<ReadResponse> for Page {
             tip: response.tip,
             rows,
             truncated: response.truncated,
-            overtaken: 0,
+            overtaken: Vec::new(),
         }
     }
 }
@@ -708,7 +708,7 @@ fn newest_page(
         tip,
         rows,
         truncated,
-        overtaken: 0,
+        overtaken: Vec::new(),
     })
 }
 
@@ -1202,23 +1202,23 @@ fn matching_page(
             Some(lists),
         )
     };
-    // An erase behind the walk can only have taken a candidate's text from the reads by id. It moved the tip, so a store
-    // that stood still asks for nothing. The serving view says which of the erased ones this route was served, so a decision
-    // that is hidden from it is not counted.
-    let overtaken = |next: Option<&ReadCursor>| {
-        let mut ids = walk.marked.clone();
-        if store.snapshot_tip_within_budget(budget)? > walk.tip {
+    // At the tip no row that the walk lists is retired, so none was erased ahead of it. An erase behind it can only have
+    // taken a candidate's text from the reads by id; it moved the tip, so a store that stood still asks for nothing. The
+    // serving view says which of the erased ones this route was served, so a decision that is hidden from it is not counted.
+    let overtaken = || {
+        let mut ids = match requested < walk.tip {
+            true => walk.marked.clone(),
+            false => Vec::new(),
+        };
+        if !listed.is_empty() && store.snapshot_tip_within_budget(budget)? > walk.tip {
             ids.extend(ids_of(&walk.candidates));
         }
         if ids.is_empty() {
-            return Ok(0);
+            return Ok(Vec::new());
         }
         let erased = store.erased_decisions(&ids, requested, Some(budget))?;
         let erased: Vec<String> = erased.into_iter().collect();
-        let ends_at = next.map(ReadCursor::position);
-        let stood = visible(&erased)?.rows.into_iter();
-        let is_reached = |row: &VisibleRow| ends_at.is_none_or(|end| !end.precedes(&row.object));
-        Ok::<_, KernelError>(stood.filter(is_reached).count())
+        Ok::<_, KernelError>(visible(&erased)?.rows)
     };
     let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
     if let Some((rows, count)) = ranked {
@@ -1227,7 +1227,7 @@ fn matching_page(
             tip: walk.tip,
             rows,
             truncated: walk_end.is_some(),
-            overtaken: overtaken(walk_end.as_ref())?,
+            overtaken: overtaken()?,
         };
         return Ok((page, walk_end, Some(count)));
     }
@@ -1278,7 +1278,7 @@ fn matching_page(
         tip: walk.tip,
         rows,
         truncated: next.is_some(),
-        overtaken: overtaken(next.as_ref())?,
+        overtaken: overtaken()?,
     };
     Ok((page, next, None))
 }
@@ -1922,8 +1922,10 @@ fn encode(
                     body.extend_from_slice(format!(",\"{member}\":{count}").as_bytes());
                 }
             }
-            if page.overtaken > 0 {
-                body.extend_from_slice(format!(",\"overtaken\":{}", page.overtaken).as_bytes());
+            let is_reached = |row: &&VisibleRow| next.is_none_or(|end| !end.precedes(&row.object));
+            let overtaken = page.overtaken.iter().filter(is_reached).count();
+            if overtaken > 0 {
+                body.extend_from_slice(format!(",\"overtaken\":{overtaken}").as_bytes());
             }
             body.reserve(rows.len() + 128);
             body.extend_from_slice(b",\"rows\":[");
@@ -2043,7 +2045,7 @@ impl HandlerCore {
                 tip: 0,
                 rows: Vec::new(),
                 truncated: false,
-                overtaken: 0,
+                overtaken: Vec::new(),
             };
             return page_outcome(encode_page(&page, parsed.gated));
         };
@@ -2329,7 +2331,7 @@ mod tests {
                 (row("decision", "memory-clean"), Some(stored(&clean))),
             ],
             truncated: false,
-            overtaken: 0,
+            overtaken: Vec::new(),
         };
         let expected = encoded(&page(content(&masked)), false);
         for old in [stored(&old), content(&old), stored(&old)] {
@@ -2377,7 +2379,7 @@ mod tests {
             tip: 4,
             rows: rows.to_vec(),
             truncated: false,
-            overtaken: 0,
+            overtaken: Vec::new(),
         };
         for pager in [
             Pager::plain(true),
@@ -3315,7 +3317,7 @@ mod tests {
                 (row("observation", "notes"), None),
             ],
             truncated: true,
-            overtaken: 0,
+            overtaken: Vec::new(),
         };
         for (gated, truncated) in [(true, true), (false, false)] {
             page.truncated = truncated;
@@ -3371,7 +3373,7 @@ mod tests {
             tip: 7,
             rows,
             truncated: false,
-            overtaken: 0,
+            overtaken: Vec::new(),
         }
     }
 
@@ -3966,7 +3968,8 @@ mod tests {
 
     /// A page that ranked its rows and that the encoder cuts, which the rows' weights keep [`ranked_rows`] from: with
     /// fewer rows than its count it is an error, and with as many it ends at the cut, names its last row and carries
-    /// neither count. The same rows within the budget carry their count.
+    /// neither count. The same rows within the budget carry their count. Of two records that lost their text the cut page
+    /// counts the one ahead of its last row, and the whole one both.
     #[test]
     fn a_ranked_page_the_encoder_cuts_is_an_error_below_its_count_and_carries_no_count_at_it() {
         let page = |bytes: usize| {
@@ -3977,12 +3980,17 @@ mod tests {
                 decision.payload.summary = "s".repeat(bytes);
                 (row, Some(PageDecision::from_row(decision)))
             });
+            let lost = ["0", "aa"].map(|id| {
+                let mut lost = row("decision", "memory");
+                lost.object.object_id = id.to_owned();
+                lost
+            });
             Page {
                 known_as_of: 1,
                 tip: 1,
                 rows: rows.into(),
                 truncated: false,
-                overtaken: 0,
+                overtaken: lost.into(),
             }
         };
         let body = |page: &Page, count| {
@@ -4000,11 +4008,12 @@ mod tests {
             let next = json!({"created_commit_seq": 1, "object_id": "a"});
             assert_eq!((&cut["next"], &cut["truncated"]), (&next, &json!(true)));
             assert!(cut.get("ranked").is_none() && cut.get("ranked_at_most").is_none());
+            assert_eq!(cut["overtaken"], 1);
         }
         let whole = body(&page(10), RankedCount::Ranked(3)).unwrap();
         assert_eq!(
-            (&whole["ranked"], &whole["truncated"]),
-            (&json!(3), &json!(false))
+            (&whole["ranked"], &whole["truncated"], &whole["overtaken"]),
+            (&json!(3), &json!(false), &json!(2))
         );
     }
 
@@ -4942,15 +4951,19 @@ mod tests {
             };
             let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
             let at = Some(as_of);
-            let (page, next, _) = matching_page(
+            let (page, next, count) = matching_page(
                 &store, &project, surface, at, before, &matching, &lists, &budget,
             )
             .unwrap();
-            let ids = page
-                .rows
-                .iter()
-                .map(|(row, _)| row.object.object_id.clone());
-            (ids.collect::<Vec<_>>(), page.overtaken, next)
+            let end = next.as_ref().map(ReadCursor::position);
+            let body = encode(&page, Pager::Matching { next: end, count }, &|| false).unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            let rows = body["rows"].as_array().unwrap().iter();
+            let ids = rows.map(|row| row["object"]["object_id"].as_str().unwrap().to_owned());
+            let lost = body
+                .get("overtaken")
+                .map_or(0, |lost| lost.as_u64().unwrap());
+            (ids.collect::<Vec<_>>(), lost, next)
         };
         let count = |surface, as_of, query: &str, top| {
             read(surface, as_of, None, query, MAX_READ_ROWS, top).1

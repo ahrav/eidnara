@@ -430,7 +430,8 @@ impl KernelStore {
         let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
         let sql = format!(
             "SELECT object_id FROM decisions
-             WHERE object_id IN (SELECT value FROM json_each(?1)) AND ?2<invalidated_commit_seq AND {}",
+             WHERE object_id IN (SELECT value FROM json_each(?1))
+               AND created_commit_seq<=?2 AND ?2<invalidated_commit_seq AND {}",
             crate::envelope::erased_sql("decisions")?
         );
         self.read_snapshot_with(requested, budget.map_or(Pooled, Limited), |tx, _| {
