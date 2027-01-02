@@ -539,9 +539,10 @@ fn loses_one(held: &mut Held, then: Change) {
 /// A scripted gateway ranks a record that is gone ahead of 31 memories, so the Find is sent again. The candidates of both
 /// Finds are read from the gateway's own input: the second one holds what the service gives her then, without the record
 /// that was gone, also where the service lists it again, and none where she is denied or the service gives no usable
-/// answer. In the last row the gateway ranks the gone record again that it was not sent, and the third Find is the last one.
-/// Rejects an example that sends what it holds of the first list or its time, one that sends the gone record again, one
-/// that takes the second list without the first one's checks, and one that counts the gone records and not its Finds.
+/// answer. In the last row the gateway ranks the gone record again that it was not sent and that the service still lists:
+/// the third Find holds no more than the second, and is the last one. Rejects an example that sends what it holds of the
+/// first list or its time, one that sends the gone record again, one that takes the second list without the first one's
+/// checks, and one that counts the gone records and not its Finds.
 #[test]
 fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_was_gone() {
     let serve = r#"while read -r l; do printf '%s\n' "$l" >> "$0"; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
@@ -567,7 +568,7 @@ fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_wa
         ("denied", |held| held.change = Some(("records", |held| loses_one(held, |held| held.readers.clear()))), Value::Null, vec![&memory], "denied", 4),
         ("silent", |held| held.change = Some(("records", |held| loses_one(held, |held| held.closes_at = Some("access")))), Value::Null, vec![&memory, &silent], "unavailable", 4),
         ("over", |held| held.change = Some(("records", |held| loses_one(held, |held| drop(held.readers.insert("ada", vec![BUOY; 1025]))))), Value::Null, vec![&memory, &silent], "unavailable", 5),
-        ("ranked again", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), json!([buoy, crane]), vec![&memory, &records], "partial", 9),
+        ("ranked again", |held| held.raw = Some(("record", r#"{"given":null}"#)), json!([buoy, crane]), vec![&memory, &records], "partial", 9),
     ];
     let program = example_of(&PACKAGE, "live_question");
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -622,6 +623,8 @@ fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_wa
         let first: Vec<&Value> = first.map(|candidate| &candidate["key"]).collect();
         assert_eq!(first, [TIDE, BUOY, CRANE], "{row}");
         assert_eq!(*second, candidates, "{row}");
+        let third = finds.get(2).map(|find| &find["candidates"]);
+        assert_eq!(third, ranks_again.then_some(&candidates), "{row}");
 
         let of_service = &printed[0]["sources"][1];
         assert_eq!(of_service["outcome"], outcome, "{row}");
