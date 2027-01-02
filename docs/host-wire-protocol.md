@@ -2997,10 +2997,9 @@ of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's time and the order of the lines are
 outside the proof: a block gives the times only while it has room for them or lists a file (below), and an m0 that an
 earlier build composed can hold neither, so in a held m0 a statement's time may be missing, or stand as it did, until
-the
-next `HARD`. The proof leaves out each trailing time of a statement, so a restore that changes only a time at the end of
-the statement's own text leaves the line's digest unchanged unless a contest or replacement mark follows it in the text
-the digest takes. The digest takes a
+the next `HARD`. The proof leaves out each trailing time of a statement, so a restore that changes only a time at the
+end of the statement's own text leaves the line's digest unchanged unless a contest or replacement mark follows it in
+the text the digest takes. The digest takes a
 statement's text followed by any contest or replacement mark as one text, so a restore that changes only the division
 of those bytes between the statement's own text and such a mark leaves the line's digest unchanged. A file is
 held by its path while its records are eligible, whatever its place among the eight lines a read lists: another
@@ -3068,15 +3067,12 @@ project's sessions, that they hold what was said or recorded there, and that con
 stay in those files. The second says that where a line above and a file of the project disagree, neither outranks the
 other, and asks the model to tell the user of the disagreement before it acts on either. The third says that within a
 heading without a note the lines stand in the order of the messages in which the user said them, by each machine's
-clock,
-the latest last, and that those with no known time come first. Where a line of the block gives when the user said it,
-one
-more sentence ends the line: it says that the time in brackets is when the user made the statement, or when a host
-handed it in, by that machine's clock, that two machines' clocks can differ, and that of two such lines that cannot both
-hold
-the later one is the user's newer word. The line is charged to the budget with the block's tags. The summarizer's prompt
-carries a block of the facts its read selected (below) and no such
-line. A session replays the m0 an earlier build composed, whose last line can hold fewer of these sentences, until its
+clock, the latest last, and that those with no known time come first. Where a line of the block gives when the user said
+it, one more sentence ends the line: it says that the time in brackets is when the user made the statement, or when a
+host handed it in, by that machine's clock, that two machines' clocks can differ, and that of two such lines that cannot
+both hold the later one is the user's newer word. The line is charged to the budget with the block's tags. The
+summarizer's prompt carries a block of the facts its read selected (below) and no such line. A session replays the m0 an
+earlier build composed, whose last line can hold fewer of these sentences, until its
 next recomposition, and a block that recomposition composes ends with the line.
 A line of a fact or of work in progress opens with its
 handle (the fact's id or its number in the block), then any contest, replacement or time mark, then a colon and
@@ -3264,33 +3260,25 @@ unchanged HEAD therefore costs its worker the read of HEAD and of the work tree'
 blob no answer is kept for, and a HEAD that moved is read anew. The block's revision reads a line up to
 `; last changed`, and the budget charges every line up to there and then for one fixed clause, the form of the most
 tokens, so an edit or a commit of a listed file changes neither the rows a budget admits nor the revision, and folds no
-m0; the line a session holds is the one its last composition read. The lines of one category stand in the
-order in which the user said them, the latest last: by the time that the fact's rationale holds under `said_at_ms` or
-`arrived_at_ms`, in its `stated_again` where it has one, with the facts that hold no such time ahead of them, and by
-fact id where two have one time. The time itself stands on the line as the mark ` [<time>]` behind the handle of each
-fact that capture stored as the
-user's statement and whose rationale holds it under `said_at_ms`: the UTC minute (`2026-03-01T09:30Z`), and the second
-(`2026-03-01T09:30:07Z`) where another of these facts has the same minute; a time outside the years 0000 to 9999 gives
-no
-mark. No line gives way to such a mark: a block whose read lists no file holds the facts and the work in progress that
-it
-would hold without the marks, and it gives them where each of these lines still has room with them and with the sentence
-on them in the block's last line, and gives none of them otherwise. The session's own facts behind a summary (above)
-keep
-to their quarter of the budget with their times: where that has no room for these, the block gives no time, but for the
-other facts beside a listed file. When the read lists a file, each fact that capture
-stored as the user's statement takes a time, and the budget then pays for it ahead of further lines: the mark above, or,
-for a fact whose rationale holds no `said_at_ms`, ` [recorded <time>]`, the UTC minute of the commit that
-first recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that
-stands
-in the block behind a summary (above) takes no `recorded` mark. Capture records a statement after the user made it, so
-the
-statement was made at that minute or before it, and the mark says nothing of its place among the other statements; such
-a
-time outside the years 0000 to 9999 reads `[recorded at an unknown time]`. A line with a contest or replacement mark
-takes neither mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose
-rationale holds no `said_at_ms` and whose first commit has none in the log or is later than the commit that wrote its
-row keeps
+m0; the line a session holds is the one its last composition read. The lines of one category stand in the order in which
+the user said them, the latest last: by the time that the fact's rationale holds under `said_at_ms` or `arrived_at_ms`,
+in its `stated_again` where it has one, with the facts that hold no such time ahead of them, and by fact id where two
+have one time. The time itself stands on the line as the mark ` [<time>]` behind the handle of each fact that capture
+stored as the user's statement and whose rationale holds it under `said_at_ms`: the UTC minute (`2026-03-01T09:30Z`),
+and the second (`2026-03-01T09:30:07Z`) where another of these facts has the same minute; a time outside the years 0000
+to 9999 gives no mark. No line gives way to such a mark: a block whose read lists no file holds the facts and the work
+in progress that it would hold without the marks, and it gives them where each of these lines still has room with them
+and with the sentence on them in the block's last line, and gives none of them otherwise. The session's own facts behind
+a summary (above) keep to their quarter of the budget with their times: where that has no room for these, the block
+gives no time, but for the other facts beside a listed file. When the read lists a file, each fact that capture stored
+as the user's statement takes a time, and the budget then pays for it ahead of further lines: the mark above, or, for a
+fact whose rationale holds no `said_at_ms`, ` [recorded <time>]`, the UTC minute of the commit that first recorded the
+statement, read from the commit log in one query for the pass; a fact of the session's own that stands in the block
+behind a summary (above) takes no `recorded` mark. Capture records a statement after the user made it, so the statement
+was made at that minute or before it, and the mark says nothing of its place among the other statements; such a time
+outside the years 0000 to 9999 reads `[recorded at an unknown time]`. A line with a contest or replacement mark takes
+neither mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose rationale
+holds no `said_at_ms` and whose first commit has none in the log or is later than the commit that wrote its row keeps
 its line without a mark, including its two spans when its rationale holds a `lead`. The facts take these marks even when
 the budget admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass
 whose read serves it holds the facts as that read rendered them, the order, the times and the contest marks included; a
