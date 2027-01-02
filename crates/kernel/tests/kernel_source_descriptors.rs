@@ -2712,6 +2712,69 @@ fn a_narrowed_read_finds_every_escaped_value_in_its_own_field() {
         .unwrap();
 }
 
+/// A page for a caller that acts on each row by itself leaves out a row whose payload does not decode and counts it, and the pages behind it follow, where the strict inventory fails as a whole. It rejects a page that ends the walk at such a row, and one that drops it untold.
+#[test]
+fn a_page_of_sound_rows_counts_one_that_fails_its_checks_and_goes_on() {
+    let fixture = Fixture::open();
+    let mut ids = Vec::new();
+    for call in ["call-a", "call-b", "call-c"] {
+        let text = format!("output of {call}");
+        let evidence = fixture.retain(call, &text);
+        let identity: Vec<(&str, &str)> = TOOL
+            .iter()
+            .map(|&(name, value)| (name, if name == "tool_call_id" { call } else { value }))
+            .collect();
+        let occurrence = Occurrence {
+            class: "raw_tool_spans",
+            identity: &identity,
+            revision: "1",
+            representation: "tool_output",
+            span: None,
+        };
+        let (published, _, _) = fixture
+            .publish(call, &request(occurrence, &evidence, &text))
+            .unwrap();
+        ids.push(published.object_id);
+    }
+    ids.sort();
+    rusqlite::Connection::open(fixture.root.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE observations SET observation_payload=x'00' WHERE object_id=?1",
+            [&ids[1]],
+        )
+        .unwrap();
+    let (class, one) = (
+        OccurrenceClass::RawToolSpans,
+        std::num::NonZeroUsize::new(1).unwrap(),
+    );
+    let (tip, pages) = fixture
+        .store
+        .preview(
+            std::time::Instant::now() + std::time::Duration::from_secs(5),
+            |preview| {
+                let (mut pages, mut after) = (Vec::new(), Some(String::new()));
+                while let Some(behind) = after {
+                    let (page, unsound) =
+                        preview.sound_source_descriptors(class, Some(&behind), one)?;
+                    let found: Vec<String> =
+                        page.rows.into_iter().map(|row| row.object_id).collect();
+                    pages.push((found, unsound));
+                    after = page.next;
+                }
+                Ok(pages)
+            },
+        )
+        .unwrap();
+    let sound = |id: &String| (vec![id.clone()], 0);
+    assert_eq!(pages, [sound(&ids[0]), (Vec::new(), 1), sound(&ids[2])]);
+    let budget = kernel::applicability::EvalBudget::new(None, Default::default());
+    let strict = fixture
+        .store
+        .live_source_descriptors(class, tip, Some(&ids[0]), one, &budget);
+    assert_eq!(strict, Err(KernelError::CorruptCanonicalRow));
+}
+
 /// A candidate whose cited evidence is invalidated stays out of its narrowed page, and paging past it reaches the later matches: the first page holds no row while `next` names a later page.
 #[test]
 fn a_narrowed_read_applies_evidence_liveness_to_its_candidates() {

@@ -800,23 +800,35 @@ impl KernelStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Deferred)
             .map_err(map_sqlite)?;
         crate::slice::snapshot_tip(&tx, requested)?;
-        let bound = max_rows.get();
-        let mut raw = descriptor_rows(
-            &tx,
-            class,
-            requested,
-            "o.object_id>?3",
-            &[after.unwrap_or("")],
-            bound.saturating_add(1),
-        )?;
-        let next = (raw.len() > bound).then(|| raw[bound - 1].object_id.clone());
-        raw.truncate(bound);
+        let (raw, next) = inventory_page(&tx, class, requested, after, max_rows)?;
         let rows = raw
             .into_iter()
             .map(|raw| checked(raw, class))
             .collect::<Result<_, _>>()?;
         Ok(LiveDescriptorPage { rows, next })
     }
+}
+
+/// The rows of one inventory page ahead of their checks, and the object id to continue after.
+fn inventory_page(
+    tx: &rusqlite::Transaction<'_>,
+    class: OccurrenceClass,
+    requested: i64,
+    after: Option<&str>,
+    max_rows: std::num::NonZeroUsize,
+) -> Result<(Vec<LiveDescriptorRaw>, Option<String>), KernelError> {
+    let bound = max_rows.get();
+    let mut raw = descriptor_rows(
+        tx,
+        class,
+        requested,
+        "o.object_id>?3",
+        &[after.unwrap_or("")],
+        bound.saturating_add(1),
+    )?;
+    let next = (raw.len() > bound).then(|| raw[bound - 1].object_id.clone());
+    raw.truncate(bound);
+    Ok((raw, next))
 }
 
 /// `raw` as a live descriptor of `class`. A row whose registry row and stored detail disagree, as `source_export::preflight` requires them to agree, or whose stored identity does not re-encode to itself is [`KernelError::CorruptCanonicalRow`].
@@ -1064,6 +1076,29 @@ impl Envelope<'_> {
             *slot = Some(row);
         }
         Ok(found)
+    }
+
+    /// A page of [`KernelStore::live_source_descriptors`] in this envelope's view, for a caller that acts on each row by itself: a row that fails its checks is left out, and the count beside the page says how many were.
+    ///
+    /// # Errors
+    ///
+    /// Returns a store failure from the read.
+    pub fn sound_source_descriptors(
+        &self,
+        class: OccurrenceClass,
+        after: Option<&str>,
+        max_rows: std::num::NonZeroUsize,
+    ) -> Result<(LiveDescriptorPage, usize), KernelError> {
+        let (raw, next) = inventory_page(self.tx, class, self.commit_seq, after, max_rows)?;
+        let (mut rows, mut unsound) = (Vec::new(), 0);
+        for raw in raw {
+            match checked(raw, class) {
+                Ok(row) => rows.push(row),
+                Err(KernelError::CorruptCanonicalRow) => unsound += 1,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok((LiveDescriptorPage { rows, next }, unsound))
     }
 
     /// The descriptors of `class` live in this envelope's view whose identity field `field` holds one of `values`, keyset-paged by object id from `after`. The view is the committed rows and the rows this commit wrote, less the rows it retired, so a writer can read the matching descriptors and act on them in one transaction. Every returned row passes [`KernelStore::live_source_descriptors`]' liveness predicate and integrity checks, and its decoded identity holds one of `values` at the field's position in the class's field order. A page examines at most `max_rows` live descriptors of the class, matching or not, so one call's work is bounded and a caller can stop between pages. A page can hold fewer rows than `max_rows`, none included, while `next` names a later page, so a caller reads until `next` is `None`. An empty `values` examines no descriptor: its page is empty and ends the inventory.
