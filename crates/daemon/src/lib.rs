@@ -3943,6 +3943,8 @@ struct HistorySummarizerFiringTask {
     publication_fence: Option<Arc<dyn history_summarizer::HistorySummarizerPublicationFence>>,
     credential_fingerprints: std::collections::BTreeMap<String, String>,
     provider_addresses: StatedAddresses,
+    /// `provider_timeouts_ms` of the pass that the firing is made from.
+    provider_timeouts: transform::ProviderTimeouts,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` when the Kernel is unavailable, which publication records as a nonadmission.
     memory_reviewer_handoff: Option<memory_reviewer::handoff::HandoffTarget>,
     /// Set once a producer run starts, so an inline caller can tell a started firing from one that failed to connect, start, or claim the state.
@@ -7653,6 +7655,7 @@ impl HandlerCore {
                 connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
                 provider_addresses: binding.provider_addresses.clone(),
+                provider_timeouts: parsed.provider_timeouts,
                 publication_fence: None,
                 memory_reviewer_handoff,
                 producer_started: Arc::default(),
@@ -7852,6 +7855,7 @@ impl HandlerCore {
             connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
             credential_fingerprints: binding.credential_fingerprints.clone(),
             provider_addresses: binding.provider_addresses.clone(),
+            provider_timeouts: parsed.provider_timeouts,
             publication_fence: None,
             memory_reviewer_handoff,
             producer_started: Arc::default(),
@@ -7936,6 +7940,7 @@ impl HandlerCore {
             publication_fence,
             credential_fingerprints,
             provider_addresses,
+            provider_timeouts,
             memory_reviewer_handoff,
             producer_started,
             trigger,
@@ -7976,6 +7981,7 @@ impl HandlerCore {
                 request.producer_started = Some(&producer_started);
                 request.summarizer_run = Some(&summarizer_run);
                 request.usage_scope = usage_scope.as_ref();
+                request.provider_timeouts = provider_timeouts;
                 run_history_summarizer_firing(&mut *producer, request).await
             }
             Err(err) => {
@@ -63842,6 +63848,7 @@ mod tests {
                 chunk_head: None,
                 failures,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(
                     &default_test_config().model_chain,
                 ),
@@ -64115,6 +64122,7 @@ mod tests {
             chunk_head: None,
             failures,
             overruns: 0,
+            held_short: None,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "retired/model".to_string()
             ]),
@@ -64152,6 +64160,7 @@ mod tests {
             chunk_head: Some("m1".to_string()),
             failures,
             overruns: 0,
+            held_short: None,
             model_chain_digest: history_summarizer::model_chain_digest(&chain),
             token_budget: budget,
         };
@@ -64809,6 +64818,378 @@ mod tests {
             "the note is no summary: {said}"
         );
         prompts.iter().map(String::len).collect()
+    }
+
+    /// A pass of one small message under `limits`, a `provider_timeouts_ms`, which fires no summary.
+    fn small_pass(limits: Option<Value>) -> Value {
+        let mut pass = request_with_usage(vec![ck("m1", 1, "hello")], 100, 200_000);
+        if let Some(limits) = limits {
+            pass["provider_timeouts_ms"] = limits;
+        }
+        pass
+    }
+
+    /// `provider_timeouts_ms` is an object with whole milliseconds from 1 to 2^53 - 1 under the names of the four providers. Any other value fails the request, also beside a member that is well formed: no pass is served, and the session's row stays as it was. The largest value is taken.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_malformed_limit_fails_the_pass_and_leaves_the_sessions_row_as_it_was() {
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::default(), default_test_config());
+        let limits = json!({"openai": 1_500, "mistral": "x"});
+        let served = call_transform_request(&handler, small_pass(Some(limits))).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        let row_version = store.load("ses").unwrap().row_version;
+        for malformed in [
+            json!(null),
+            json!([]),
+            json!([1, 2, 3, 4]),
+            json!({"openai": 0}),
+            json!({"openai": 1.5}),
+            json!({"openai": "1"}),
+            json!({"openai": false}),
+            json!({"openai": 9_007_199_254_740_992_u64}),
+            json!({"openai": 1_500, "anthropic": 0}),
+            json!({"openai": 1_500, "google": "1"}),
+            json!({"openai": 1_500, "amazon-bedrock": 1.5}),
+        ] {
+            let refused = call_transform_outcome(&handler, small_pass(Some(malformed.clone())));
+            let refused = refused.await;
+            assert!(
+                matches!(&refused, PreparedOutcome::Error { code, .. } if code == "bad_request"),
+                "{malformed}: {refused:?}"
+            );
+        }
+        assert_eq!(store.load("ses").unwrap().row_version, row_version);
+        let largest = json!({"openai": 9_007_199_254_740_991_u64});
+        let served = call_transform_request(&handler, small_pass(Some(largest))).await;
+        assert_eq!(served["status"], "ok", "{served}");
+    }
+
+    /// A pass serves the same messages with a limit and without one, and a limit makes no part of the request anew: a pass that adds one, and a pass that takes it away, are told as a pass that changes nothing is.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_limit_changes_nothing_of_what_a_pass_serves() {
+        let config = DaemonConfig {
+            model_chain: vec!["anthropic/model".to_owned()],
+            ..default_test_config()
+        };
+        let (handler, _store, _dir, _project) = handler_with_store(Arc::default(), config);
+        let served = async |limits: Option<Value>| {
+            let answer = call_transform_request(&handler, small_pass(limits)).await;
+            let messages = answer["messages"].as_array().expect("served messages");
+            assert!(!messages.is_empty(), "{answer}");
+            let told = ["action", "decision", "materialize_reason"];
+            (messages.clone(), told.map(|member| answer[member].clone()))
+        };
+        let first = served(None).await;
+        let repeat = served(None).await;
+        let limited = served(Some(json!({"anthropic": 1_500}))).await;
+        let again = served(None).await;
+        assert_eq!(first.0, limited.0, "the same messages");
+        assert_eq!(repeat, limited, "a pass that adds a limit");
+        assert_eq!(repeat, again, "a pass that takes it away");
+    }
+
+    /// Eight tries on one part that the harness's limit ends: each is a run over its time and no failure, so the second to the fifth ask for half of the one before, and the later ones for the fifth's length. No note comes of them, at a full request either: the next try asks the model again, every message stays in the request, and a pass says that the session keeps failing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn tries_that_the_harness_limit_ends_halve_the_part_and_bring_no_note() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["anthropic/model".to_owned()],
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let limited = |tokens| {
+            let mut pass = kept_request(big_messages(), tokens);
+            pass["provider_timeouts_ms"] = json!({"anthropic": 1});
+            pass
+        };
+        let mut ends = Vec::new();
+        for _ in 0..history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES {
+            fire_request_and_settle(&handler, &store, &limited(45_000)).await;
+            let retry = store.load("ses").unwrap().meta.history_summarizer;
+            let retry = retry.chunk_retry.expect("the try is counted");
+            ends.push(retry.chunk_end);
+        }
+        // The messages are of one length, so the end of a part tells its length.
+        for (shorter, longer) in ends[1..5].iter().zip(&ends) {
+            assert_eq!(*shorter, longer / 2, "{ends:?}");
+        }
+        assert_eq!(ends[5..], [ends[4]; 3], "{ends:?}");
+        // One wait a try: a second look is one more.
+        assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 8);
+        assert_eq!(producer.cancels.lock().unwrap().len(), 8);
+
+        // A full request, at which eight failures would bring the note.
+        fire_request_and_settle(&handler, &store, &limited(48_000)).await;
+        assert_eq!(
+            producer.prompts.lock().unwrap().len(),
+            9,
+            "a model is asked"
+        );
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+        let row = store.load("ses").unwrap().meta.history_summarizer;
+        let counted = (row.chunk_retry).map(|retry| (retry.failures, retry.overruns));
+        assert_eq!(counted, Some((0, 9)));
+        let told = &row.model_failures.expect("no summary").models[0];
+        assert_eq!(told.harness_limit_ms, Some(1));
+        let waiting = call_transform_request(&handler, limited(48_000)).await;
+        let said = &waiting["history_summarizer"];
+        assert_eq!(said["keeps_failing"], true, "she is told of it: {said}");
+        // What the pass serves of each message that was sent: its id, and whether its text stands in it.
+        let served = waiting["messages"].as_array().expect("served messages");
+        let kept = served.iter().filter_map(|message| {
+            let mid = message["meta"]["harness_id"].as_str()?;
+            let text = format!("message {} word", mid.strip_prefix('m')?);
+            Some((mid.to_owned(), message.to_string().contains(&text)))
+        });
+        let sent = (1..=80).map(|ordinal| (format!("m{ordinal}"), true));
+        let (kept, sent): (Vec<_>, Vec<_>) = (kept.collect(), sent.collect());
+        assert_eq!(kept, sent, "every message stays in the request");
+    }
+
+    /// A run that a harness's limit ended is forgotten where the limit of that same provider changes, and no other run and no failure is. Two tries end at Anthropic's limit and halve the part twice. Another limit for Anthropic forgets them, so the next try takes the whole part. A change of another provider's limit forgets nothing, and a limit at the daemon's own ten minutes for one that had none is no change. Runs that ended at the daemon's own limit stay under any change, and so do failures: behind four of them the next try is half, and behind three the part is whole again under the limit that the person raised.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_raised_limit_begins_the_count_of_a_part_anew() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["anthropic/model".to_owned()],
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let of = |limit: u64| json!({"anthropic": limit, "openai": 7});
+        let limited = |limits: Value| {
+            let mut pass = kept_request(big_messages(), 45_000);
+            pass["provider_timeouts_ms"] = limits;
+            pass
+        };
+        // The failures, all runs over the time, those of them that ended at Anthropic's limit with that limit, and the part's end.
+        let counted = || {
+            let retry = store.load("ses").unwrap().meta.history_summarizer;
+            let retry = retry.chunk_retry?;
+            // Anthropic is the second of the providers that the daemon calls.
+            let [_, at_limit, ..] = retry.held_short.unwrap_or_default();
+            let counts = (retry.failures, retry.overruns, at_limit);
+            Some((counts, retry.chunk_end))
+        };
+        // Writes what the row counts, and holds the next run off for half an hour, so that a pass behind it fires none.
+        let count = |failures: u32, overruns: u32| {
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            let retry = meta.history_summarizer.chunk_retry.as_mut();
+            let retry = retry.expect("a count");
+            (retry.failures, retry.overruns) = (failures, overruns);
+            meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 1_800_000);
+            let version = loaded.row_version;
+            store.commit("ses", version, &loaded.core, &meta).unwrap();
+        };
+        let passes = async |limits: Value| {
+            let waiting = call_transform_request(&handler, limited(limits)).await;
+            assert_eq!(waiting["history_summarizer"]["fired"], false, "{waiting}");
+        };
+
+        fire_request_and_settle(&handler, &store, &limited(of(1))).await;
+        let whole = counted().expect("the first try is counted").1;
+        fire_request_and_settle(&handler, &store, &limited(of(1))).await;
+        assert_eq!(counted(), Some(((0, 2, Some((1, 2))), whole / 2)));
+        // Another limit for Anthropic: its two runs are forgotten, and the next try takes the whole part.
+        fire_request_and_settle(&handler, &store, &limited(of(2))).await;
+        assert_eq!(counted(), Some(((0, 1, Some((2, 1))), whole)));
+
+        // Two more runs, which ended at the daemon's own limit, and three failures.
+        count(3, 3);
+        // A limit at the daemon's ten minutes for a provider that had none, and another limit for OpenAI, forget nothing.
+        passes(json!({"anthropic": 2, "openai": 7, "google": 600_000})).await;
+        passes(json!({"anthropic": 2, "openai": 9})).await;
+        assert_eq!(counted(), Some(((3, 3, Some((2, 1))), whole)));
+        // Another limit for Anthropic forgets its one run, and neither the daemon's two nor the failures.
+        passes(of(3)).await;
+        assert_eq!(counted(), Some(((3, 2, None), whole)));
+        passes(of(4)).await;
+        assert_eq!(counted(), Some(((3, 2, None), whole)));
+        // Behind four failures the next try takes half, whatever the limits are.
+        count(4, 0);
+        fire_request_and_settle(&handler, &store, &limited(of(4))).await;
+        assert_eq!(counted(), Some(((4, 1, Some((4, 1))), whole / 2)));
+
+        count(3, 1);
+        producer.block_output.store(false, Ordering::SeqCst);
+        let summary = history_summarizer_output(1, whole, "under the raised limit");
+        producer.outputs.lock().unwrap().push_back(summary);
+        fire_request_and_settle(&handler, &store, &limited(of(500_000))).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        let folded: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
+        assert_eq!((folded, counted()), (vec![whole as i64], None));
+        assert_eq!(producer.prompts.lock().unwrap().len(), 5);
+    }
+
+    /// A first model that ends at the harness's limit takes nothing from the count of a content filter's stop behind it. Five such firings count eight failures, as five stops of one model do, and the full request then gets the note.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_filters_stop_behind_a_limits_end_reaches_the_note_as_without_a_limit() {
+        let producer = Arc::new(ProducerState::default());
+        let chain = ["anthropic/model", "openai/model"];
+        let config = DaemonConfig {
+            model_chain: chain.map(str::to_owned).to_vec(),
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let limited = |tokens| {
+            let mut pass = kept_request(big_messages(), tokens);
+            pass["provider_timeouts_ms"] = json!({"anthropic": 1});
+            pass
+        };
+        let stopped = || HistorySummarizerProducerError::RunFailed {
+            run_id: "run".to_owned(),
+            detail: host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE.to_owned(),
+            classification: Some(history_summarizer_producer::ErrorClassification {
+                class: history_summarizer_producer::ErrorClass::Permanent,
+                retry_after_secs: None,
+                scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+            }),
+            class_field_present: true,
+        };
+        for firing in 1..=5 {
+            let at_the_limit =
+                HistorySummarizerProducerError::harness_limit(Duration::from_millis(1));
+            let ends = [Err(at_the_limit), Err(stopped())];
+            producer.await_results.lock().unwrap().extend(ends);
+            fire_request_and_settle(&handler, &store, &limited(45_000)).await;
+            let row = store.load("ses").unwrap().meta.history_summarizer;
+            let counted = (row.chunk_retry).map(|retry| (retry.failures, retry.overruns));
+            assert_eq!(counted, Some((3 + firing, 0)));
+        }
+        assert_eq!(
+            producer.prompts.lock().unwrap().len(),
+            10,
+            "two models a firing"
+        );
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+        fire_request_and_settle(&handler, &store, &limited(48_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        let title = segments.first().map(|note| note.title.as_str());
+        assert!(
+            title.is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(
+            producer.prompts.lock().unwrap().len(),
+            10,
+            "the note asks no model"
+        );
+    }
+
+    /// A handler of an OpenCode session whose summarizer is `chain`, of models that never answer.
+    fn handler_of_silent_models(
+        chain: &[&str],
+    ) -> (
+        tempfile::TempDir,
+        Handler,
+        Arc<MemoryStore>,
+        Arc<ProducerState>,
+    ) {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: chain.iter().map(|model| (*model).to_owned()).collect(),
+            ..default_test_config()
+        };
+        let state = Arc::clone(&producer);
+        let factory = Arc::new(TestProducerFactory { state });
+        let resolver = Arc::new(MissingSessionResolver);
+        let (handler, store, dir, _) = handler_with_factory(factory, config, resolver, "opencode");
+        (dir, handler, store, producer)
+    }
+
+    /// The limits of a summarizer run are those of the pass that began it. A later pass of the session with other limits, which finds the run alive, leaves the run its own: the second model's wait begins behind that pass and ends at the limit that the run began with. Each is told in the session's status with its limit, and in the daemon's report by its cause alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_ends_at_the_limits_of_the_pass_that_began_it() {
+        let chain = ["anthropic/model", "openai/model"];
+        let (_dir, handler, store, producer) = handler_of_silent_models(&chain);
+        let limited = |anthropic: u64, openai: u64| {
+            let mut pass = request(big_messages());
+            pass["provider_timeouts_ms"] = json!({"anthropic": anthropic, "openai": openai});
+            pass
+        };
+        let fired = call_transform_request(&handler, limited(500, 700)).await;
+        assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
+        wait_for_count(&producer.starts, 1).await;
+        let later = call_transform_request(&handler, limited(1, 1)).await;
+        assert_eq!(later["history_summarizer"]["no_fire"], "busy", "{later}");
+        join_transform_firing(&handler).await;
+        wait_for_idle(&store).await;
+
+        assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 2);
+        assert_eq!(producer.cancels.lock().unwrap().len(), 2);
+        let asks = json!({"method": "session.status", "session_id": "ses"});
+        let status = tool_body(
+            handler
+                .handle_session_status_value(test_route(7), &asks)
+                .await,
+        );
+        let failed = |model: &str, limit: u64| json!({"model": model, "cause": "unavailable", "harness_limit_ms": limit});
+        assert_eq!(
+            status["history_summarizer"]["model_failures"],
+            json!([failed(chain[0], 500), failed(chain[1], 700)])
+        );
+        let metrics = handler.health().await.metrics.expect("health metrics");
+        let reported = &metrics["summarizer_failures"]["opencode"]["models"];
+        let by_cause = |position: u64| json!({"position": position, "cause": "unavailable"});
+        assert_eq!(*reported, json!([by_cause(1), by_cause(2)]));
+    }
+
+    /// A summary that `session.wrapup` fires goes by the limits of the pass that it was made from: the run is cancelled at that limit, the session's row names it, and the caller is told to come again.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wrapups_run_ends_at_the_limit_of_its_pass() {
+        let (_dir, handler, store, producer) = handler_of_silent_models(&["anthropic/model"]);
+        let mut messages = wrapup_messages(20, 400);
+        messages.push(ck("m21", 21, "and the next prompt"));
+        let mut pass = request_with_usage(messages, 1, 200_000);
+        pass["provider_timeouts_ms"] = json!({"anthropic": 40});
+        call_transform_request(&handler, pass).await;
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+
+        let wrapup = json!({"method": "session.wrapup", "session_id": "ses", "keep": 1});
+        let answered = handler.dispatch_value(test_route(7), wrapup);
+        let answered = tokio::time::timeout(TEST_WAIT_BUDGET, answered).await;
+        let body = tool_body(answered.expect("the run ends at its limit"));
+        let told = ["ok", "disposition", "reason"].map(|member| body[member].clone());
+        assert_eq!(
+            told,
+            [json!(false), json!("retryable"), json!("backoff_active")],
+            "{body}"
+        );
+        assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 1);
+        assert_eq!(producer.cancels.lock().unwrap().len(), 1);
+        let row = store.load("ses").unwrap().meta.history_summarizer;
+        let failed = &row.model_failures.expect("no summary").models[0];
+        assert_eq!(failed.harness_limit_ms, Some(40));
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+    }
+
+    /// A run that the daemon takes up again behind a restart knows no pass, so it is waited for by the daemon's bound alone, whatever limits the pass brings that finds it: its answer comes long behind the limit for its model's provider and is stored.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_taken_up_behind_a_restart_waits_by_the_daemons_bound() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["anthropic/model".to_owned()],
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        seed_awaiting(&store, &big_messages());
+        let mut pass = request(big_messages());
+        let every = json!({"anthropic": 1, "openai": 1, "google": 1, "amazon-bedrock": 1});
+        pass["provider_timeouts_ms"] = every;
+        let answer = call_transform_request(&handler, pass).await;
+        assert_eq!(answer["history_summarizer"]["no_fire"], "reattaching");
+        wait_for_count(&producer.await_outputs, 1).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 1);
+        assert!(producer.cancels.lock().unwrap().is_empty());
     }
 
     /// 78,000 of 80,000 soft and 100,000 hard is under 95 percent of the hard limit, so the messages stay.
