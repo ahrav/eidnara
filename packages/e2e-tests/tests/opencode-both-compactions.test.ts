@@ -222,7 +222,121 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         const made = await fill(await start(undefined));
         const tools = expect.arrayContaining(TOOLS);
         expect(made).toEqual({ own: 1, eidnaras: 0, holdsFold: false, tools });
-        // The home that the other tests stand on.
-        await state(await home(), [FIRST]);
+    }, 300_000);
+
+    /** OpenCode's own road `path` under its sessions, as its terminal calls it. */
+    async function call(path: string, body?: object) {
+        const answer = await fetch(
+            `${opencode?.url}/session/${path}?directory=${encodeURIComponent(env.workdir)}`,
+            {
+                method: body ? "POST" : "GET",
+                headers: { "content-type": "application/json" },
+                body: body && JSON.stringify(body),
+                signal: AbortSignal.timeout(180_000),
+            },
+        );
+        return answer.json();
+    }
+    const compact = (id: string) =>
+        call(`${id}/summarize`, { providerID: "amazon-bedrock", modelID: MODEL });
+
+    /** What OpenCode has its terminals show from here on, once one of them starts with `words`. */
+    async function notices() {
+        const end = new AbortController();
+        const { body } = await fetch(
+            `${opencode?.url}/event?directory=${encodeURIComponent(env.workdir)}`,
+            { signal: end.signal },
+        );
+        const shown: string[] = [];
+        const read = async () => {
+            let text = "";
+            for await (const part of body?.pipeThrough(new TextDecoderStream()) ?? []) {
+                const lines = (text + part).split("\n");
+                text = lines.pop() ?? "";
+                for (const line of lines) {
+                    if (!line.includes('"tui.toast.show"')) continue;
+                    shown.push(JSON.parse(line.slice("data:".length)).properties.message);
+                }
+            }
+        };
+        const reads = read().catch(() => undefined);
+        const starting = (words: string) => shown.filter((message) => message.startsWith(words));
+        return {
+            starting,
+            /** The test's own time ends the wait for one that does not come. */
+            async comes(words: string) {
+                while (starting(words).length === 0) await Bun.sleep(100);
+                return starting(words)[0];
+            },
+            async end() {
+                end.abort();
+                await reads;
+            },
+        };
+    }
+
+    // With the daemon of the test before, and the `false` that setup wrote while Eidnara could fold.
+    it("a session that nothing compacts is told ahead of its full window, and /compact then makes the room", async () => {
+        const talk = await start({ auto: false });
+        const { live } = product.peers;
+        const heard = await notices();
+        try {
+            const id = await talk.open();
+            live.conversationInputTokens = 3_000;
+            for (let turn = 1; turn <= 4; turn += 1) await talk.prompt(`early ${turn}: ${BALLAST}`);
+            expect(heard.starting("Nothing compacts")).toEqual([]);
+            // Eidnara's threshold is a quarter of 30,000 tokens here.
+            live.conversationInputTokens = 8_000;
+            await talk.prompt("the turn that comes to the threshold");
+            const told = await heard.comes("Nothing compacts");
+            expect(told).toContain(`is false in ${join(env.configDir, "opencode.json")}.`);
+            expect(told).toContain("Type /compact there now");
+            const before = requestsFor(live, "anchored summary").length;
+            await compact(id);
+            await talk.prompt("the turn behind the summary");
+            expect(requestsFor(live, "anchored summary").length - before).toBe(1);
+            const last = requestsFor(live, "the turn behind the summary").at(-1)?.request?.messages;
+            expect(last).not.toContain("early 1:");
+            expect(heard.starting("Nothing compacts")).toHaveLength(1);
+        } finally {
+            await heard.end();
+        }
+    }, 300_000);
+
+    it("behind a refusal for length /compact is refused as well, and the way that the notice names makes the summary", async () => {
+        const talk = await start({ auto: false });
+        const { live } = product.peers;
+        const heard = await notices();
+        try {
+            const id = await talk.open();
+            live.conversationInputTokens = 3_000;
+            for (let turn = 1; turn <= 4; turn += 1) await talk.prompt(`short ${turn}: ${BALLAST}`);
+            const fits = requestsFor(live, "short 4").at(-1)?.request?.messages.length ?? 0;
+            live.windowCharacters = fits + BALLAST.length;
+            await talk.prompt(`too long: ${BALLAST.repeat(4)}`);
+            const told = await heard.comes("The model refused");
+            expect(told).toContain("With /fork choose an earlier prompt");
+            const made = () =>
+                requestsFor(live, "anchored summary").filter(({ status }) => status === 200).length;
+            const before = made();
+            await compact(id);
+            expect(made()).toBe(before);
+
+            const messages = await call(`${id}/message`);
+            const users = messages.filter(
+                ({ info }: { info: { role: string } }) => info.role === "user",
+            );
+            const fork = await call(`${id}/fork`, { messageID: users[4].info.id });
+            await compact(fork.id);
+            expect(made()).toBe(before + 1);
+            await talk.reopen(fork.id);
+            await talk.prompt("the turn in the fork");
+            const last = requestsFor(live, "the turn in the fork").at(-1);
+            expect(last?.status).toBe(200);
+            expect(last?.request?.messages).not.toContain("short 1:");
+        } finally {
+            live.windowCharacters = Number.POSITIVE_INFINITY;
+            await heard.end();
+        }
     }, 300_000);
 });

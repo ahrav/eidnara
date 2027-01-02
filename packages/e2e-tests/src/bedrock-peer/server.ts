@@ -74,6 +74,9 @@ interface Reply {
     body: Buffer;
 }
 
+/** What Bedrock says to a request that is longer than the model's window. */
+const TOO_LONG = "Input is too long for requested model.";
+
 /** The peer knows every model id but this one, and refuses it in Bedrock's words. */
 export const UNKNOWN_MODEL = "no-such-model-v1:0";
 
@@ -127,6 +130,8 @@ const errorReply = (status: number, type: string, message: string): Reply => ({
 
 export class BedrockPeer {
     readonly requests: CapturedBedrockRequest[] = [];
+    /** A request with more text in its messages is refused in Bedrock's words. */
+    windowCharacters = Number.POSITIVE_INFINITY;
     /** `conversationInputTokens` is the input usage a conversation answer reports, so a scenario can raise context pressure. */
     conversationInputTokens = 10;
     /** What a memory capture answers with, in place of `CAPTURED_FACT`. */
@@ -292,6 +297,8 @@ export class BedrockPeer {
             capture.system = request.system;
             capture.lastUser = request.lastUser.slice(0, 4_000);
             capture.request = request;
+            if (request.messages.length > this.windowCharacters)
+                return errorReply(400, "ValidationException", TOO_LONG);
             const text =
                 this.says?.(capture.caller, request) ??
                 answer(capture.caller, request, this.captures);

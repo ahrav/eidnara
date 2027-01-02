@@ -693,7 +693,10 @@ To update Eidnara, Pi or OpenCode, with either harness:
    `npm install`: two builds can have the same version, and while either of the two is there npm can leave you the old
    packages with no error. `sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json` tells two builds
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
-   turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
+   turned OpenCode's own compaction off, and without the package nothing folds a long session. Where you declined setup's
+   repair, OpenCode then summarizes a long session by itself, in the place of Eidnara's summaries for good: to go on in
+   one without the package and without that, set `compaction.auto` to `false` in the configuration that applies there,
+   before you start OpenCode. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
    next opening.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
@@ -820,7 +823,7 @@ script, or from its release archive for Linux x64. All three hold the same progr
 calls with a copy of it, whose SHA-256 the harness closure pins. An OpenCode of another release, or one that a
 distribution built, gives the daemon no copy. A daemon that it starts goes on with the copy from before, where there is
 one, so an upgrade of OpenCode does not stop the folding by itself. Without a copy the sessions keep their memory, but
-no history is folded for them. `eidnara doctor --harness opencode` names another release by its version, and says where
+no history is folded for them, and setup leaves OpenCode's own compaction as it was. `eidnara doctor --harness opencode` names another release by its version, and says where
 the daemon has its copy from before; it cannot tell another build of the same release. `eidnara setup --harness
 opencode` registers the plugin by the `file://` URL of the `@eidnara/opencode` package installed beside the CLI, writes
 the configuration, and asks for the summarizer model, of which Enter alone names none. With `OPENCODE_CONFIG_DIR` set,
@@ -1116,7 +1119,7 @@ What a fresh install does:
   for as long as OpenCode has not said where it calls its providers, which can take a moment after its start. A notice
   names the address or the library once, and so does the status behind a summary that was not made. Where `eidnara
   setup` turned OpenCode's own compaction off, OpenCode does not compact such a session either: type `/compact` before
-  the conversation is too long for the model, or name no summarizer model: run `eidnara setup --harness opencode` and answer
+  the conversation is too long for the model, as a notice says in time, or name no summarizer model: run `eidnara setup --harness opencode` and answer
   `No summarizer`. If nothing may leave but through your gateway, do the latter. A first summarizer model whose provider
   you call by its own library at its own address makes the summaries, and that provider gets the text of the session
   there. A second model of the chain does not step in for the first one here. Messages that an earlier version queued in
@@ -1141,7 +1144,11 @@ What a fresh install does:
   two variables. With `AWS_PROFILE`, a profile that has this option or `services` keeps the daemon off.
 - When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no
   model calls for that harness: it folds no history and sorts no memories. The OpenCode TUI and Pi say so once, with the
-  steps; a headless run writes it to the plugin log alone.
+  steps; a headless run writes it to the plugin log alone. Where `compaction.auto` is `false` in OpenCode's
+  configuration, as setup writes it where Eidnara folds, nothing compacts such a session, whatever keeps Eidnara from a
+  summary. OpenCode then says so once in the session, while `/compact` still fits the model, and names the file: take the
+  line out and restart OpenCode, and it compacts by itself. Beside another release of OpenCode
+  `eidnara doctor --harness opencode` names the file as well, and takes the line out with `--force`.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. To learn
@@ -2822,10 +2829,10 @@ If a short message is refused as too long as well in OpenCode, send it again: Ei
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. If no
 try helps, `/eidnara-status` says whether summaries fail in the session, and why. Where the daemon can make no summary
 for the session, as with another key or address than yours, where no daemon could be started, or where your own file
-turns summaries off or cannot be read, type `/compact` instead: OpenCode then tries to make room with a summary of its
-own, which takes the place of those that Eidnara made of the session. Where that is refused, choose an earlier prompt
-with `/fork` and run `/compact` in the new session, as [Turning Eidnara off](#turning-eidnara-off) says. The notice at
-the refusal says whether a short message, `/compact` or either can help.
+turns summaries off or cannot be read, choose an earlier prompt with `/fork` and run `/compact` in the new session, as
+[Turning Eidnara off](#turning-eidnara-off) says: OpenCode's own summary then takes the place of those that Eidnara
+made. In the session itself `/compact` sends nearly as much as the refused request, and is refused as well. The notice
+at the refusal says whether a short message or that way can help.
 
 Where they are on, Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window
 and with nothing stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once while
