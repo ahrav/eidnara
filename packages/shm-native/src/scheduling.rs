@@ -479,6 +479,11 @@ impl Reactor {
         }
     }
 
+    /// Whether a dispatch is owed: the watcher asked for one, or the last one claimed the next.
+    pub(crate) fn dispatch_owed(&self) -> bool {
+        self.pending.load(Ordering::Acquire)
+    }
+
     /// Ends a dispatch. The watcher records readiness that arrives while a dispatch is pending
     /// and leaves the callback to that dispatch, so when any is recorded this claims and seals
     /// the next dispatch for the caller and returns `true`. `pending` is cleared before the

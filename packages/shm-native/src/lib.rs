@@ -1612,6 +1612,20 @@ pub fn watch(channel_id: u32, callback: Function<(), ()>) -> Result<()> {
     })
 }
 
+/// Whether the reactor owes a dispatch. The callback asks ahead of its work: a call that runs behind a dispatch
+/// which another call already made, as where the watcher asked again for one that the runtime ran late, finds none
+/// owed and leaves the channels as they are. A busy registry answers `true`, so no dispatch is skipped for it.
+#[napi]
+pub fn readiness_owed() -> bool {
+    REGISTRY.with(|registry| match registry.try_borrow() {
+        Ok(registry) => registry
+            .reactor
+            .as_ref()
+            .is_none_or(scheduling::Reactor::dispatch_owed),
+        Err(_) => true,
+    })
+}
+
 #[napi]
 pub fn readiness_handled() -> bool {
     REGISTRY.with(|registry| {

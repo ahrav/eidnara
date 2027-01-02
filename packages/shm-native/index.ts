@@ -222,6 +222,7 @@ interface NativeAddon {
     leaseRegistered(channel: number, token: number): boolean;
     channelRegistered(channel: number): boolean;
     readinessHandled(): boolean;
+    readinessOwed?(): boolean;
     release(channel: number, token: number): void;
     close(channel: number): void;
     forceClose(channel: number): void;
@@ -842,11 +843,25 @@ let consecutiveMicrotaskRedispatches = 0;
 function scheduleRedispatch(): void {
     if (consecutiveMicrotaskRedispatches < REDISPATCH_MICROTASK_BUDGET) {
         consecutiveMicrotaskRedispatches += 1;
-        queueMicrotask(dispatchReadiness);
+        queueMicrotask(dispatchOwedReadiness);
     } else {
         consecutiveMicrotaskRedispatches = 0;
-        setImmediate(dispatchReadiness);
+        setImmediate(dispatchOwedReadiness);
     }
+}
+
+/**
+ * Runs a dispatch where the reactor owes one. A call of the readiness callback can run behind a
+ * dispatch that another call already made: the reactor asks again for a dispatch that stays
+ * owed, and a runtime that ran the first call late then runs both. Such a call finds none owed
+ * and leaves the channels as they are, so no dispatch polls at an instant that no wake chose.
+ */
+function dispatchOwedReadiness(): void {
+    if (loaded?.readinessOwed?.() === false) {
+        consecutiveMicrotaskRedispatches = 0;
+        return;
+    }
+    dispatchReadiness();
 }
 
 function dispatchReadiness(): void {
@@ -1012,7 +1027,7 @@ export class NativeChannel {
         this.assertOpen();
         readinessHandlers.set(this.id, { handler, onDropped });
         try {
-            this.native.watch(this.id, dispatchReadiness);
+            this.native.watch(this.id, dispatchOwedReadiness);
         } catch (error) {
             readinessHandlers.delete(this.id);
             throw error;
