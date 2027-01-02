@@ -2938,12 +2938,19 @@ impl HandlerCore {
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_over = self.route_is_over(channel);
+        let overtaken = binding.is_observational().then(|| {
+            let native = self.native_capture.lock();
+            let mut native = native.unwrap_or_else(PoisonError::into_inner);
+            native.begins_a_hand_in(queue.project.clone(), queue.session.clone())
+        });
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
             && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
+        #[cfg(test)]
+        let native = Arc::clone(&self.native_capture);
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
         // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
@@ -2967,11 +2974,14 @@ impl HandlerCore {
                 })
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
+            #[cfg(test)]
+            native::step_for_test(&native, "a hand-in at the gate");
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            let is_over = is_over.load(Ordering::Relaxed);
+            let is_over = [Some(is_over), overtaken].into_iter().flatten();
+            let is_over = is_over.fold(false, |over, it| over || it.load(Ordering::Relaxed));
             let is_taken = |beside: &OfferedBeside| !is_over && !keeps_out(beside.said_at_ms);
             let mut offered = (offered.filter(|(_, beside)| is_taken(beside))).peekable();
             if offered.peek().is_none() {
@@ -3184,10 +3194,11 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// Takes back what a contract host handed in under the route's session, from whichever route, and still waits, with a
-    /// plan or without: the host has ended the binding. The sources go as those of a deleted session do, and the lease on
-    /// them with what else the process holds of the session. Their identities stay, so a part that is handed in again is
-    /// known. A hand-in of this route that the call overtook stores nothing. What was saved stays.
+    /// Takes back what contract hosts handed in under the route's session and person, from whichever route, and still waits,
+    /// with a plan or without: the host has ended the binding. The text goes, and with it the leases and what else the
+    /// process holds of the session, what the routes hold back until a pass among it. The identities stay, so a part that is
+    /// handed in again is known. A hand-in that the call overtook stores nothing, be it of this route or of another. What was
+    /// saved stays. A call that is sent again behind one that was done takes nothing more.
     async fn take_back_session(
         &self,
         channel: RouteHandle,
@@ -3199,18 +3210,31 @@ impl HandlerCore {
         };
         let queues = capture_queues(&binding);
         let is_over = self.route_is_over(channel);
+        let holds = (self.bindings.lock().expect("bindings mutex")).holds_in(&session, &queues);
         let (gate, native) = (
             Arc::clone(&self.capture_commit_gate),
             Arc::clone(&self.native_capture),
         );
         // No cancellation ends this work, so a host that is gone by then has had it done.
         let taken = kernel_routes::blocking(move || {
+            #[cfg(test)]
+            native::step_for_test(&native, "a take-back at the gate");
             // A publication and a hand-in each write under this gate.
             let gate = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            is_over.store(true, Ordering::Relaxed);
-            let projects = store.abandon_captures_of_session(&session, &queues, false, now_ms())?;
+            if is_over.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            let harness = crate::OBSERVATIONAL_HARNESS;
+            let rows = store.take_back_captures(&session, harness, &queues, now_ms())?;
             (native.lock().unwrap_or_else(PoisonError::into_inner))
-                .forget_session(&session, &projects);
+                .take_back(&queues, &session, &rows);
+            for (hold, queue) in holds
+                .iter()
+                .flat_map(|hold| queues.iter().map(move |it| (hold, it)))
+            {
+                lock_hold(hold).drop_of(queue);
+            }
+            is_over.store(true, Ordering::Relaxed);
             drop(gate);
             // The gateway waits for the answer, and a truncation that is held off is tried again by the next pass.
             truncate_cleared_captures(&store, PASS_TRUNCATION_WAIT);

@@ -8,6 +8,7 @@ use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::{OBSERVATIONAL_CAPTURE_HARNESS, RipeSource};
 use std::collections::HashMap;
+use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
@@ -63,6 +64,8 @@ pub(crate) struct NativeCaptureState {
     pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
+    /// The hand-ins of contract hosts at work, each with its queue and its session ([`Self::begins_a_hand_in`]).
+    hand_ins: Vec<(String, String, Weak<AtomicBool>)>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -251,25 +254,52 @@ impl NativeCaptureState {
             self.unlinked.retain(|held| held.1 != session);
             self.held
                 .retain(|held| session_in(&held.key.0, &held.session) != session);
-            // A lease of a contract host holds the parts of its own session alone. One of a harness can hold those of others.
-            let is_of = |key: &LeaseKey, lease: &NativeLease| {
-                key.1 == OBSERVATIONAL_CAPTURE_HARNESS
-                    && session_in(&key.0, &lease.session) == session
-            };
-            self.leases.retain(|key, lease| {
-                lease.displaced.take_if(|held| is_of(key, &held.lease));
-                if !is_of(key, lease) {
-                    return true;
-                }
-                // Another session's lease, which a claim of this one displaced, stands again.
-                let held = lease.displaced.take();
-                let stands = held.is_some();
-                if let Some(held) = held {
-                    *lease = *held.lease;
-                }
-                stands
-            });
         }
+    }
+
+    /// A hand-in of a contract host for `session` in `queue` begins. Its flag is set where a [`Self::take_back`] of the
+    /// session comes ahead of it at the gate, from whichever route: what it brings is then stored nowhere.
+    pub(super) fn begins_a_hand_in(&mut self, queue: String, session: String) -> Arc<AtomicBool> {
+        let is_over = Arc::default();
+        (self.hand_ins).retain(|(.., is_over)| is_over.strong_count() > 0);
+        self.hand_ins
+            .push((queue, session, Arc::downgrade(&is_over)));
+        is_over
+    }
+
+    /// Releases what is held of `session` of a contract host in `queues`, whose waiting sources were `rows`: their
+    /// readings, their ends without an answer and their dropped links, the memories that the session was to be told of, and
+    /// its leases. Another session's lease that a claim of this one displaced stands again, and an answer to either that
+    /// waits for the claim waits no longer.
+    pub(super) fn take_back(&mut self, queues: &[String], session: &str, rows: &[i64]) {
+        rows.iter().for_each(|row| self.forget_reading(*row));
+        for (queue, of, is_over) in &self.hand_ins {
+            if let Some(is_over) = is_over.upgrade()
+                && of == session
+                && queues.contains(queue)
+            {
+                is_over.store(true, Ordering::Relaxed);
+            }
+        }
+        let is_its =
+            |key: &LeaseKey| key.1 == OBSERVATIONAL_CAPTURE_HARNESS && queues.contains(&key.0);
+        (self.held).retain(|held| !(is_its(&held.key) && held.session == session));
+        self.leases.retain(|key, lease| {
+            if !is_its(key) {
+                return true;
+            }
+            let ends = lease.session == session;
+            let displaced = &mut lease.displaced;
+            let Some(held) = displaced.take_if(|held| ends || held.lease.session == session) else {
+                return !ends;
+            };
+            held.decided.cancel();
+            let stands = held.lease.session != session;
+            if stands {
+                *lease = *held.lease;
+            }
+            !ends || stands
+        });
     }
 
     /// Leaves the leases that `route` claimed to the next claim of their queue. A harness can lose
@@ -306,6 +336,12 @@ impl NativeCaptureState {
             waits: CaptureWaits::for_test(),
             ..Self::default()
         }
+    }
+
+    /// The quotations of the links that were dropped and are held.
+    pub(crate) fn unlinked_for_test(&self) -> Vec<String> {
+        let held = self.unlinked.iter();
+        held.map(|(.., (quote, _))| quote.clone()).collect()
     }
 
     /// How many sources have an end without an answer noted.
@@ -2648,9 +2684,21 @@ impl CaptureWork {
                     continue;
                 }
             };
-            (self.native.lock())
-                .expect("native capture leases mutex")
-                .hold_unlinked(job, std::mem::take(&mut decision.unlinked));
+            #[cfg(test)]
+            step_for_test(&self.native, "links at hand");
+            let links = std::mem::take(&mut decision.unlinked);
+            let holds_one = !links.is_empty();
+            let native = || self.native.lock().expect("native capture leases mutex");
+            native().hold_unlinked(job, links);
+            // The source can have left the queue since the look above, and what was held of it with it.
+            if holds_one
+                && !self
+                    .awaits_extraction(std::slice::from_ref(job))
+                    .map_err(|_| "store_failed")?
+            {
+                native().forget_reading(job.rowid);
+                continue;
+            }
             let (restored, targets) = given_way_targets(&decision);
             sources.push((index, job, decision, false));
             sources.extend(restored.map(|restored| (index, job, restored, true)));

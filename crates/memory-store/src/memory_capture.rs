@@ -2428,6 +2428,38 @@ impl MemoryStore {
         Ok(projects)
     }
 
+    /// Abandons every pending source that the harness `harness` queued for `session_id` in one of `queues`, those with a
+    /// frozen plan too, and answers their rows. The text and the plan go as [`Self::abandon_captures_of_project`] says, and
+    /// the identities stay. It is no deletion of the session: no other harness's source goes, none of another person, and
+    /// none counts as ended with its session.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the write does, with nothing written.
+    pub fn take_back_captures(
+        &self,
+        session_id: &str,
+        harness: &str,
+        queues: &[String],
+        now_ms: i64,
+    ) -> Result<Vec<i64>, MemoryStoreError> {
+        let _unread = self.hold_unread_captures();
+        let queues = serde_json::to_string(queues).expect("a list of texts serializes");
+        let mut rows = Vec::new();
+        self.abandon_captures(None, CAPTURE_DROPPED, now_ms, |tx| {
+            let found = tx
+                .prepare_cached(&format!("SELECT rowid,project,job_id FROM memory_capture_jobs WHERE session_id=?1 AND harness=?2 AND project IN (SELECT value FROM json_each(?3)) AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND NOT {IS_MARK}"))?
+                .query_map(params![session_id, harness, queues], |row| {
+                    Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+                })?
+                .collect::<rusqlite::Result<Vec<(i64, (String, String))>>>()?;
+            let (found, jobs) = found.into_iter().unzip();
+            rows = found;
+            Ok(jobs)
+        })?;
+        Ok(rows)
+    }
+
     /// Abandons the sources that `pending` finds, each named by its project and job, with `code` in the place of an
     /// error, and answers how many they were. The caller holds the unread guard ([`Self::hold_unread_captures`]).
     fn abandon_captures(

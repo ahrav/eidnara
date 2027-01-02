@@ -1635,8 +1635,7 @@ impl Host<'_> {
 
 /// What a session has in the queue goes with its text, a leased source, a waiting one and one whose plan was frozen and not
 /// yet published, and the identities stay. The answer under the lease is stale, and another session's drain publishes
-/// nothing of it. A hand-in of the same route that the call overtook stores nothing, as one that waited for the gate
-/// beside it. A further route of the session takes a part as before, and hands it out. Rejects a call that leaves a frozen
+/// nothing of it. A hand-in of the same route behind the call stores nothing. A further route of the session takes a part as before, and hands it out. Rejects a call that leaves a frozen
 /// plan, one that leaves the lease standing, and one that lets a late hand-in of the ended binding in.
 #[tokio::test]
 async fn a_session_that_is_taken_back_leaves_no_text_no_lease_and_no_plan() {
@@ -1691,8 +1690,14 @@ async fn a_session_that_is_taken_back_leaves_no_text_no_lease_and_no_plan() {
     assert_eq!(summaries(&handler, &project), [""; 0]);
     let status = store.memory_capture_status(&key).unwrap();
     assert_eq!((status.pending, status.prepared, status.failed), (1, 0, 0));
-    let overtaken = ended.offer("m5", "user", "Use port 4325 for builds.").await;
-    assert_eq!(overtaken, json!({"state": "accepted", "jobs": []}));
+    let overview = store.memory_capture_overview(now_ms(), &Default::default());
+    assert_eq!(
+        overview.unwrap().ended_since_open,
+        0,
+        "no session was deleted"
+    );
+    let behind = ended.offer("m5", "user", "Use port 4325 for builds.").await;
+    assert_eq!(behind, json!({"state": "accepted", "jobs": []}));
     further
         .offer("m3", "user", "Use port 4323 for demos.")
         .await;
@@ -1742,16 +1747,199 @@ async fn a_take_back_beside_a_claim_ends_the_lease_of_its_own_session_alone() {
         } else {
             &second
         };
+        // The answer under the displaced lease waits for the claim, and the call that decides of it lets it go on.
+        let output = extraction(&leased, said_by_the_user(STATED));
+        let mut answered = Box::pin(first.answer(&leased, &output));
+        tokio::select! {
+            biased;
+            answered = &mut answered => panic!("the answer waits, {answered}"),
+            () = tokio::task::yield_now() => {}
+        }
         ending.is_taken_back().await;
+        let answered = tokio::time::timeout(TEST_WAIT_BUDGET, answered).await;
+        let answered = answered.expect("the answer does not wait for the claim");
+        assert_eq!(answered["state"], answers, "{taken_back}: {answered}");
         release.send(()).unwrap();
         let claimed = claim.await;
         handler.native_capture.lock().unwrap().preparing_for_test = None;
         assert_ne!(claimed["state"], "work", "{taken_back}: {claimed}");
-        let output = extraction(&leased, said_by_the_user(STATED));
-        let answered = first.answer(&leased, &output).await;
-        assert_eq!(answered["state"], answers, "{taken_back}: {answered}");
         assert_eq!(summaries(&handler, &project), stored, "{taken_back}");
     }
+}
+
+/// Stops the first worker that comes to `step` until the sender is used, and says when it is there.
+fn held_at(
+    handler: &Handler,
+    step: &'static str,
+) -> (Arc<tokio::sync::Notify>, std::sync::mpsc::Sender<()>) {
+    let begun = Arc::new(tokio::sync::Notify::new());
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let (held, begins) = (Mutex::new(Some(held)), Arc::clone(&begun));
+    let stop = move |at: &'static str| {
+        if at != step {
+            return;
+        }
+        let first = held.lock().unwrap().take();
+        if let Some(first) = first {
+            begins.notify_one();
+            let _ = first.recv();
+        }
+    };
+    handler.native_capture.lock().unwrap().step_for_test = Some(Arc::new(stop));
+    (begun, release)
+}
+
+/// A hand-in comes to the daemon ahead of the call and to the gate behind it: of the route that ended, of one whose
+/// gateway is gone, and of one that stands. None stores its part, and one that comes behind the call stores its own. Rejects a hand-in that reads the word on its route as it begins, and
+/// a word that goes to the ended route alone.
+#[tokio::test]
+async fn a_hand_in_that_a_take_back_overtakes_stores_nothing_from_whichever_route() {
+    for from in ["the ended route", "a route that is gone", "a further route"] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let bind = |route| {
+            let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+            Host::bind(&handler, route, binding)
+        };
+        let (ended, other) = (bind(7), bind(8));
+        let from_here = if from == "the ended route" {
+            &ended
+        } else {
+            &other
+        };
+        let (begun, release) = held_at(&handler, "a hand-in at the gate");
+        let mut overtaken = Box::pin(from_here.offer("m1", "user", STATED));
+        tokio::select! {
+            answered = &mut overtaken => panic!("{from}: the hand-in is held, {answered}"),
+            () = begun.notified() => {}
+        }
+        if from == "a route that is gone" {
+            handler.unbind_route(test_route(8));
+        }
+        ended.is_taken_back().await;
+        release.send(()).unwrap();
+        assert_eq!(
+            overtaken.await,
+            json!({"state": "accepted", "jobs": []}),
+            "{from}"
+        );
+        assert_eq!(held_texts(&store), [""; 0], "{from}");
+        bind(9)
+            .offer("m2", "user", "Use port 4322 for tests.")
+            .await;
+        assert_eq!(held_texts(&store), ["Use port 4322 for tests."], "{from}");
+    }
+}
+
+/// An answer whose correction lacks a link leaves the quotation with the process until its source is settled. A call that
+/// comes between the answer's look at the source and that leaves none. Rejects an answer that puts it back.
+#[tokio::test]
+async fn a_take_back_beside_an_answer_leaves_no_quotation_with_the_process() {
+    for is_taken_back in [false, true] {
+        let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let bind = |route| {
+            let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+            Host::bind(&handler, route, binding)
+        };
+        let (ended, further) = (bind(7), bind(8));
+        further.offer("m1", "user", STATED).await;
+        let work = further.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        further.answer(&work, &output).await;
+        further
+            .offer("m2", "user", "Use port 4322 for staging.")
+            .await;
+        let work = further.work().await;
+        let mut memories = said_by_the_user("Use port 4322");
+        memories[0]["replaces"] = prompt_of(&work)["existing_memories"][0]["id"].clone();
+        memories[0]["lifetime"] = json!("lasting");
+        handler.native_capture.lock().unwrap().set_waits_for_test(
+            crate::memory_capture::CaptureWaits {
+                plan_commit_budget: Duration::ZERO,
+                ..crate::memory_capture::CaptureWaits::for_test()
+            },
+        );
+        let (begun, release) = held_at(&handler, "links at hand");
+        let output = extraction(&work, memories);
+        let mut answered = Box::pin(further.answer(&work, &output));
+        tokio::select! {
+            answered = &mut answered => panic!("the answer is held, {answered}"),
+            () = begun.notified() => {}
+        }
+        if is_taken_back {
+            ended.is_taken_back().await;
+        }
+        release.send(()).unwrap();
+        assert_eq!(answered.await["state"], "processed");
+        let held = handler.native_capture.lock().unwrap().unlinked_for_test();
+        let expected = if is_taken_back {
+            &[][..]
+        } else {
+            &["Use port 4322"]
+        };
+        assert_eq!(held, expected, "{is_taken_back}");
+    }
+}
+
+/// The gateway sends the call once more where it got no answer, and the first one can come to the gate last. It finds
+/// itself done, and the part that a further route handed in meanwhile stays. Rejects a second sweep.
+#[tokio::test]
+async fn a_take_back_that_was_done_takes_nothing_more() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route| {
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        Host::bind(&handler, route, binding)
+    };
+    let (ended, further) = (bind(7), bind(8));
+    further.offer("m1", "user", STATED).await;
+    let (begun, release) = held_at(&handler, "a take-back at the gate");
+    let mut first = Box::pin(ended.is_taken_back());
+    tokio::select! {
+        () = &mut first => panic!("the first call is held"),
+        () = begun.notified() => {}
+    }
+    ended.is_taken_back().await;
+    further
+        .offer("m2", "user", "Use port 4322 for tests.")
+        .await;
+    release.send(()).unwrap();
+    first.await;
+    assert_eq!(held_texts(&store), ["", "Use port 4322 for tests."]);
+}
+
+/// The call goes by the whole key. What a plugin queued under the same session, and what a host queued there for another
+/// person, stays with its lease, and the answer under that lease is stored. What a route of the same key holds back until a
+/// pass goes. Rejects a sweep by the session alone, and one that passes over what is held.
+#[tokio::test]
+async fn a_take_back_touches_no_other_harness_and_no_other_person() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, harness, person: &str, session| {
+        let mut binding = binding_of(&project, harness, session);
+        binding.principal = Some(person.to_owned());
+        binding.config.transient_tools = crate::tests::transient_tests::listed(&["vault"]);
+        Host::bind(&handler, route, binding)
+    };
+    let host = OBSERVATIONAL_HARNESS;
+    let (hers, his) = (bind(7, host, "ada", "ses"), bind(8, host, "tovik", "ses"));
+    hers.offer("m1", "user", STATED).await;
+    let leased = hers.work().await;
+    let ended = bind(9, host, "tovik", "ses");
+    his.offer("m2", "assistant", "The port is 4323.").await;
+    let held = || {
+        let hold = handler.route_hold(test_route(8)).unwrap();
+        crate::memory_capture::lock_hold(&hold).held_ids()
+    };
+    assert_eq!(held(), ["m2"]);
+    ended.is_taken_back().await;
+    assert_eq!(held(), [""; 0]);
+    assert_eq!(held_texts(&store), [STATED]);
+    let output = extraction(&leased, said_by_the_user(STATED));
+    assert_eq!(hers.answer(&leased, &output).await["state"], "processed");
+    assert_eq!(held_texts(&store), [""]);
+
+    let (plugin, ended) = (bind(10, "pi", "ada", "pis"), bind(11, host, "ada", "pis"));
+    plugin.offer("m3", "user", "Use port 4324 for docs.").await;
+    ended.is_taken_back().await;
+    assert_eq!(held_texts(&store), ["", "Use port 4324 for docs."]);
 }
 
 /// The form of the drop that takes one session back is a contract host's alone, and it stands alone: beside the members of

@@ -570,6 +570,21 @@ impl RouteBindings {
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
 
+    /// The holds of the contract hosts' routes of `session` in one of `queues`.
+    pub(crate) fn holds_in(
+        &self,
+        session: &str,
+        queues: &[String],
+    ) -> Vec<memory_capture::RouteHold> {
+        let routes = self.by_route.values().filter(|route| {
+            let own = memory_capture::capture_queues(&route.binding);
+            route.binding.is_observational()
+                && route.binding.session == session
+                && own.iter().any(|queue| queues.contains(queue))
+        });
+        routes.map(|route| Arc::clone(&route.held)).collect()
+    }
+
     /// Drops what each route holds for the queues of `project`.
     pub(crate) fn drop_held_of(&self, project: &str) {
         for route in self.by_route.values() {
