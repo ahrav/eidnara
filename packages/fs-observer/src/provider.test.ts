@@ -14,9 +14,8 @@ import {
 
 const execFileAsync = promisify(execFile);
 const temporaryDirectories: string[] = [];
-// `git show-ref --exists` stands from Git 2.43 on; an older Git cannot tell a failed look-up from a missing tag.
-const gitVersion = execFileSync("git", ["--version"], { encoding: "utf8" }).match(/\d+/g) ?? [];
-const gitLooksTagsUp = Number(gitVersion[0]) > 2 || Number(gitVersion[1]) >= 43;
+// The fixtures read no configuration of the machine or of the user, as the provider reads none.
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
 
 async function temporaryDirectory(prefix = "fs-observer-"): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -301,6 +300,27 @@ describe("git predicates", () => {
         const returned = await poll(config, left.scalar);
         expect(returned.events.map((event) => event.observed.sha)).toEqual([tip]);
         expect(returned.events[0]?.id).not.toBe(complete.events[0]?.id);
+
+        // A tip was told, so the count is past 0. A further tip comes with no history, and is told once that shows.
+        const next = await commit(repo, "three\n");
+        await git(client, "fetch", "--depth=1", "origin", "main");
+        await git(client, "reset", "--quiet", "--hard", "FETCH_HEAD");
+        const cut = await poll(config, returned.scalar);
+        expect(cut.events).toHaveLength(0);
+        await git(client, "fetch", "--unshallow", "origin");
+        expect((await poll(config, cut.scalar)).events.map((event) => event.observed.sha)).toEqual([
+            next,
+        ]);
+
+        // An earlier build stored a tip that matched nothing, and told none: the tip is told all the same.
+        const key = Object.keys(shallow.scalar.predicates)[0] ?? "";
+        const earlier = {
+            version: 1,
+            predicates: { [key]: { state: next, occurrence: 0 } },
+        } as const;
+        expect((await poll(config, earlier)).events.map((event) => event.observed.sha)).toEqual([
+            next,
+        ]);
     });
 
     test("git_tag_matching tracks new matching tags and semver thresholds", async () => {
@@ -347,34 +367,56 @@ describe("git predicates", () => {
         const before = await poll(config);
         const broken = join(repo, ".git", "refs", "tags", "v2");
         await writeFile(broken, "");
-        // No scalar names the tag here, so the look-up of a stored tag is not what refuses this poll.
-        await expect(poll(config)).rejects.toMatchObject({ code: "git_error" });
         await expect(poll(config, before.scalar)).rejects.toMatchObject({ code: "git_error" });
         await rm(broken);
         await git(repo, "tag", "v2");
         expect((await poll(config, before.scalar)).events).toHaveLength(0);
     });
 
-    // Rejects a poll that takes an empty list for the whole one where the tags' directory cannot be read, so that
-    // each tag is told again once it can.
-    test.skipIf(process.platform !== "linux" || process.getuid?.() === 0 || !gitLooksTagsUp)(
-        "git_tag_matching does not forget a tag behind an unreadable directory",
+    // Rejects a poll that takes Git's list for the whole one where a directory of the loose tags cannot be listed, so
+    // that a first poll tells nothing of what stands there and a later one drops its tags and tells them again; one
+    // that reads the topmost directory alone, or follows no link to one; and one that takes a repository with no such
+    // directory for a fault.
+    test.skipIf(process.platform !== "linux" || process.getuid?.() === 0)(
+        "git_tag_matching refuses a poll over a directory of tags that cannot be listed",
         async () => {
-            const { repo } = await createRepository();
-            await git(repo, "tag", "v1");
-            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
+            const { repo, firstSha } = await createRepository();
+            for (const tag of ["kept/in/v1", "v1"]) await git(repo, "tag", tag);
+            const tags = join(repo, ".git", "refs", "tags");
+            // Git also lists the tags of a directory that a link in the tags' directory leads to, and a link to a
+            // tag's file as a tag.
+            const linked = await temporaryDirectory();
+            await writeFile(join(linked, "v2"), `${firstSha}\n`);
+            await symlink(linked, join(tags, "link"));
+            await symlink(join(tags, "v1"), join(tags, "v3"));
+            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
             const before = await poll(config);
-            expect(before.events.map((event) => event.observed.tag)).toEqual(["v1"]);
-            const directory = join(repo, ".git", "refs", "tags");
-            await chmod(directory, 0o000);
-            try {
-                await expect(poll(config, before.scalar)).rejects.toMatchObject({
-                    code: "git_error",
-                });
-            } finally {
-                await chmod(directory, 0o700);
+            const told = ["kept/in/v1", "link/v2", "v1", "v3"];
+            expect(before.events.map((event) => event.observed.tag)).toEqual(told);
+            // Mode 100 can be entered and not listed. `kept` holds a directory alone, which Git passes over in
+            // silence where it cannot enter `kept`.
+            for (const [directory, mode] of [
+                [tags, 0o000],
+                [tags, 0o100],
+                [join(tags, "kept"), 0o400],
+                [linked, 0o000],
+            ] as const) {
+                await chmod(directory, mode);
+                try {
+                    for (const scalar of [null, before.scalar]) {
+                        await expect(poll(config, scalar)).rejects.toMatchObject({
+                            code: "git_error",
+                        });
+                    }
+                } finally {
+                    await chmod(directory, 0o700);
+                }
             }
             expect((await poll(config, before.scalar)).events).toHaveLength(0);
+            // Packed tags need no directory of loose ones.
+            await git(repo, "pack-refs", "--all");
+            await rm(tags, { recursive: true });
+            expect((await poll(config)).events.map((event) => event.observed.tag)).toEqual(told);
         },
     );
 

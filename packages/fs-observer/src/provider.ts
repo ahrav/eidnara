@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, type FileHandle, open, readlink, stat } from "node:fs/promises";
+import { access, type FileHandle, open, readdir, readlink, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fsError, hasErrnoCode, isMissingError, ProviderError } from "./errors";
 import { resolveAndFenceProviderPath, revalidateProviderPath } from "./path-fence";
@@ -185,7 +186,8 @@ async function evaluatePredicate(
             ]);
             const isAfter =
                 currentSha !== baseSha && (await gitIsAncestor(pathAtUse, baseSha, currentSha));
-            const fires = isAfter && previous?.state !== currentSha;
+            // A count of 0 says that no tip was told yet, so a tip that an earlier build stored holds no event back.
+            const fires = isAfter && (previous?.state !== currentSha || previous?.occurrence === 0);
             const occurrence = fires ? nextOccurrence(previous) : (previous?.occurrence ?? 0);
             return {
                 // A tip that is no descendant yet is not stored, so that it is told once a fetch shows its history.
@@ -206,6 +208,7 @@ async function evaluatePredicate(
             };
         }
         case "git_tag_matching": {
+            await requireListableTags(pathAtUse);
             // A repository's column.tag setting can print several tags per line.
             const tagsOutput = await git(pathAtUse, [
                 "tag",
@@ -230,13 +233,6 @@ async function evaluatePredicate(
                 ? previous.state.filter((tag): tag is string => typeof tag === "string")
                 : [];
             const prior = new Set(previousTags);
-            const listed = new Set(tags);
-            const lost = previousTags.find((tag) => !listed.has(tag));
-            // A stored tag that the list lacks is gone, or Git could not look it up; a list behind a failed look-up
-            // is no observation. Git knows `--exists` from 2.43 on, and an older one takes the tag as gone.
-            if (lost !== undefined && (await tagLookupFailed(pathAtUse, lost))) {
-                throw new ProviderError("git_error", `Git could not look up the tag ${lost}`);
-            }
             let occurrence = previous?.occurrence ?? 0;
             const events = tags
                 .filter((tag) => !prior.has(tag))
@@ -385,11 +381,20 @@ async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<st
     }
 }
 
-/** Whether Git could not look a tag up: `show-ref --exists` ends with 1 then, and with 2 for a tag that is gone. */
-async function tagLookupFailed(pathAtUse: () => Promise<string>, tag: string): Promise<boolean> {
-    const asked = ["-C", await pathAtUse(), "show-ref", "--exists", `refs/tags/${tag}`];
-    const ended = await execFileAsync("git", asked, { env: GIT_ENV }).catch((error) => error);
-    return ended.code === 1;
+/** Ends the poll where a directory of the loose tags cannot be listed: Git then lists fewer tags and says nothing. */
+async function requireListableTags(pathAtUse: () => Promise<string>): Promise<void> {
+    const root = await git(pathAtUse, ["rev-parse", "--git-path", "refs/tags"]);
+    const pending = [resolve(await pathAtUse(), root)];
+    for (let directory = pending.pop(); directory; directory = pending.pop()) {
+        const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
+            // A repository of the reftable format has no such directory, and a link can lead to a file or nowhere.
+            if (isMissingError(error) || hasErrnoCode(error, "ENOTDIR")) return [];
+            throw new ProviderError("git_error", `Could not list ${directory}: ${error}`);
+        });
+        for (const entry of entries) {
+            if (!entry.isFile()) pending.push(join(directory, entry.name));
+        }
+    }
 }
 
 async function gitIsAncestor(
