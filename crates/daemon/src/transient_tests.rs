@@ -1091,6 +1091,20 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     assert_eq!(repaired.transient_tools, listed(&[VAULT]));
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
+
+    // Of an admitted document whose block stood twice the last list alone is added.
+    let twice = load(
+        r#"{ "retention": { "transient_tools": ["vault"] }, "retention": { "transient_tools": ["ledger"] } }"#,
+    );
+    assert_eq!(twice.admission, config::ConfigAdmission::Admitted);
+    assert_eq!(twice.transient_tools, TransientTools::every());
+    let (behind, warnings) = load_warned(
+        r#"{ "retention": { "transient_tools": ["quill"] }, "compaction": { "enabled": "no" } }"#,
+    );
+    assert_ne!(behind.admission, config::ConfigAdmission::Admitted);
+    assert_eq!(behind.transient_tools, listed(&["ledger", "quill"]));
+    let is_told = warnings.iter().any(|warning| warning.contains("transient"));
+    assert!(!is_told, "{warnings:?}");
 }
 
 /// A file that cannot be looked up is none that was read, though the file beside it gives an opt-out that holds.
