@@ -175,8 +175,8 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`], [`WireBlock::is_added`], [`WireBlock::typed_line_bytes`], [`WireBlock::called_tools`] or
-/// [`WireBlock::shell_output`] reaches the wire.
+/// [`WireBlock::not_typed`], [`WireBlock::is_added`], [`WireBlock::typed_line_bytes`], [`WireBlock::called_tools`],
+/// [`WireBlock::shell_output`] or [`WireBlock::given_file`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -254,7 +254,10 @@ pub struct WireBlock {
     pub called_tools: Box<[String]>,
     /// Set where the text is a shell line that the user ran, with its output in it: where in the text that output stands, an empty range where the line gave none. The codec that decodes the row sets it. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] takes it away: a reader that withholds the output asks ahead of any edit. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
-    pub shell_output: Option<std::ops::Range<usize>>,
+    pub shell_output: Option<Box<std::ops::Range<usize>>>,
+    /// Set where the block holds what was read of a file that the user gave with the message: where in the text that stands, an empty range where the text holds none of it, as beside a picture. The codec sets it, [`WireBlock::kind_mut`] takes it away, and it is never serialized and takes no part in equality, as [`WireBlock::shell_output`]. Few blocks have either place, so each is boxed: a window decodes thousands of blocks.
+    #[serde(skip)]
+    pub given_file: Option<Box<std::ops::Range<usize>>>,
 }
 
 impl PartialEq for WireBlock {
@@ -267,6 +270,7 @@ impl PartialEq for WireBlock {
             typed_line_bytes: _,
             called_tools: _,
             shell_output: _,
+            given_file: _,
         } = self;
         *kind == other.kind && *provider_extras == other.provider_extras
     }
@@ -288,6 +292,7 @@ impl WireBlock {
             typed_line_bytes: 0,
             called_tools: Box::default(),
             shell_output: None,
+            given_file: None,
         }
     }
 
@@ -296,10 +301,16 @@ impl WireBlock {
         &self.kind
     }
 
-    /// The payload to change. The block then names no typed line and no shell output, whose places are of the decoded text.
+    /// Where the text holds a shell line's output or what was read of a given file.
+    pub fn result_place(&self) -> Option<&std::ops::Range<usize>> {
+        (self.shell_output.as_deref()).or(self.given_file.as_deref())
+    }
+
+    /// The payload to change. The block then names no typed line, no shell output and no given file, whose places are of the decoded text.
     pub fn kind_mut(&mut self) -> &mut BlockKind {
         self.typed_line_bytes = 0;
         self.shell_output = None;
+        self.given_file = None;
         &mut self.kind
     }
 }
@@ -10158,7 +10169,7 @@ impl MemoryStore {
             retire_active_scan_scope(tx, "session", session_id)?;
             let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
-            memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
+            memory_capture::delete_taken(tx, &taken)?;
             taken.projects.extend(ended_for);
             memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
@@ -10221,11 +10232,14 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok(Some((deleted, taken)))
+            Ok(Some((deleted, taken, self.said_times())))
         })?;
-        let Some((deleted, taken)) = deletion else {
+        let Some((deleted, taken, mut times)) = deletion else {
             return Ok(None);
         };
+        for (_, job, _) in &taken.rows {
+            times.remove(job);
+        }
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
             .ended_with_session(pending as u64);

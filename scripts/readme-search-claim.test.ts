@@ -143,7 +143,7 @@ describe("README search claim", () => {
 describe("README kept-text claim", () => {
     test("says what keeps a named file out of later sessions, behind the sentence on what is not listed", () => {
         expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
-            "and the named files are not listed. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back. With `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the stored path goes only when all of the store is deleted. When a rule no longer applies, run",
+            "and the named files are not listed. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back. With `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the record of the path goes when that project's memory is deleted, as [Deleting one project's memory](#deleting-one-projects-memory) says, or with all of the store; the prompt text of a session that was given the list keeps the path until a later request of that session replaces that text, what is stored of that session is deleted, or all of the store is. When a rule no longer applies, run",
         );
     });
 
