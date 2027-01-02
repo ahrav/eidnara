@@ -27,7 +27,7 @@ import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
-import { platformOf } from "@eidnara/opencode/shared/platform";
+import { ownPlatform } from "@eidnara/opencode/shared/platform";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
@@ -2422,7 +2422,7 @@ describe("Pi doctor", () => {
         const lost =
             "Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions.";
         const toSetup = "o fetch one, run `eidnara setup --harness pi`, which leaves your Pi ";
-        const isSupported = platformOf() !== undefined;
+        const isSupported = ownPlatform() !== undefined;
 
         const none = await run();
         expect(none.output).toContain(

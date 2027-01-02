@@ -21,13 +21,13 @@ import {
     LAUNCHER_PATH,
     loadReleaseContext,
     MANIFEST_FILE_NAME,
-    PAYLOAD_TARGET,
     payloadManifest,
     platformFloorFor,
     sha256Hex,
 } from "./build-host-payload";
 import { buildForFloor, type Env, run } from "./floor-build";
 import { isRecord } from "./host-inputs";
+import { PLATFORMS } from "./platform-table";
 
 /**
  * The manifest of the portable contract's release. This script writes `path`, `sha256`, `launcher` and `payload_dir` of its
@@ -35,7 +35,11 @@ import { isRecord } from "./host-inputs";
  * the release check in `crates/portable-conformance/tests/release.rs` names the right value where one is stale.
  */
 export const RELEASE_MANIFEST = "release/contract-release.json";
-export const BUILD_FILE = `release/contract-build-${PAYLOAD_TARGET.target}.tar.xz.b32`;
+export const BUILD_FILE: string = JSON.parse(readFileSync(join(import.meta.dir, "..", RELEASE_MANIFEST), "utf8")).build.path;
+/** The platform of that one build, whichever machine makes it. */
+const PLATFORM =
+    PLATFORMS.find(({ target }) => BUILD_FILE === `release/contract-build-${target}.tar.xz.b32`) ??
+    fail(`${RELEASE_MANIFEST}: build.path names no supported platform`);
 const WORKFLOW = ".github/workflows/ci.yml";
 const SCAN = 'grep -I -i -z -E -e "$TOKENS" >/dev/null; then';
 /** The archive's one top directory, which is the payload directory the launcher starts with. */
@@ -87,12 +91,12 @@ export function proveAgainstGates(rootDir: string, file: string): void {
 
 export function buildContract(rootDir: string, ambient: Env = process.env): ContractBuild {
     const context = loadReleaseContext(rootDir);
-    const floor = platformFloorFor(context.contract, PAYLOAD_TARGET.target).glibc_min;
+    const floor = platformFloorFor(context.contract, PLATFORM.target).glibc_min;
     const products = [
         { cargo: ["-p", "daemon", "--bin", "eidnara-host"], path: "eidnara-host" },
         { cargo: ["-p", "portable-conformance", "--example", "reference_client"], path: "examples/reference_client" },
     ];
-    return buildForFloor(rootDir, ambient, { rustTarget: PAYLOAD_TARGET.rust_target, floor }, products, ({ scratch, env, products: built }) => {
+    return buildForFloor(rootDir, ambient, { rustTarget: PLATFORM.rust_target, floor }, products, ({ scratch, env, products: built }) => {
         const named = ["rustc", "strip", "readelf", "tar", "xz", "base32"];
         const tools = named.map((tool) => run(env, rootDir, tool, ["--version"]).split("\n", 1)[0] ?? "");
         const top = join(scratch, "stage", TOP);
