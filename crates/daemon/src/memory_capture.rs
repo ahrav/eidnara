@@ -1667,11 +1667,10 @@ fn approved_copy<'a>(
 /// links stand, and a row that states another fact does not hold the
 /// quotation's.
 fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) {
-    let quoted = quoted_words(&memory.quote);
     let shares = |target: &String| {
-        existing.iter().any(|previous| {
-            previous.id == *target && !quoted.is_disjoint(&content_words(&previous.content))
-        })
+        existing
+            .iter()
+            .any(|previous| previous.id == *target && tells_of(&memory.quote, &previous.content))
     };
     let unrelated = memory
         .duplicate_of
@@ -1732,12 +1731,8 @@ fn release_unsupported_targets(
     let later = |target: &String| {
         provided(target).is_some_and(|previous| previous.is_later_statement_for(source))
     };
-    let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
-        quoted_words(quote)
-            .intersection(&content_words(&previous.content))
-            .next()
-            .is_some()
-    };
+    let same_fact =
+        |quote: &str, previous: &ExistingCaptureMemory| tells_of(quote, &previous.content);
     let links = |memory: &CapturedMemory| {
         usize::from(memory.replaces.is_some())
             + memory.also_replaces.len()
@@ -2001,10 +1996,7 @@ fn validate_capture_memories(
                 .duplicate_of
                 .as_ref()
                 .and_then(|target| existing.iter().find(|previous| previous.id == *target))
-            && quoted_words(&memory.quote)
-                .intersection(&content_words(&held.content))
-                .next()
-                .is_none()
+            && !tells_of(&memory.quote, &held.content)
         {
             return Err("capture contests through a memory that states a different fact");
         }
@@ -2015,10 +2007,7 @@ fn validate_capture_memories(
             if memory.replaces.as_ref() == Some(target)
                 || memory.duplicate_of.as_ref() == Some(target)
                 || memory.also_replaces.contains(target)
-                || quoted_words(&memory.quote)
-                    .intersection(&content_words(&previous.content))
-                    .next()
-                    .is_none()
+                || !tells_of(&memory.quote, &previous.content)
             {
                 return Err("capture contests a memory that states a different fact");
             }
@@ -2041,12 +2030,7 @@ fn validate_capture_memories(
             .as_ref()
             .and_then(|target| existing.iter().find(|previous| previous.id == *target))
         {
-            if memory.category != primary.category
-                || quoted_words(&memory.quote)
-                    .intersection(&content_words(&primary.content))
-                    .next()
-                    .is_none()
-            {
+            if memory.category != primary.category || !tells_of(&memory.quote, &primary.content) {
                 return Err("capture replaces a memory that states a different fact");
             }
             for target in &memory.also_replaces {
@@ -2086,6 +2070,19 @@ fn content_words(content: &str) -> BTreeSet<String> {
     words(unattributed(content))
 }
 
+/// Whether `said`, words of a message or of a memory, tells of the fact that the stored text `fact` states: the two share
+/// a content word. Letters that are written without spaces ([`is_unspaced_letter`]) form no words to compare, so by
+/// such letters alone they do only where both hold the same three neighbouring ones, not all hiragana, and `said`
+/// holds at least half of what [`content_words`] gives of the fact. One pair of letters, as a common word of two is,
+/// takes no fact.
+fn tells_of(said: &str, fact: &str) -> bool {
+    let (held, stated) = (quoted_words(said), content_words(fact));
+    let shared: Vec<_> = held.intersection(&stated).collect();
+    let threes = |text| neighbours(text, 3).collect::<BTreeSet<_>>();
+    shared.iter().any(|word| !word.contains(is_unspaced_letter))
+        || (2 * shared.len() >= stated.len() && !threes(said).is_disjoint(&threes(fact)))
+}
+
 /// The words of text capture did not label, a quotation or a whole message,
 /// after the two labels capture wrote before `Relayed text`.
 fn quoted_words(text: &str) -> BTreeSet<String> {
@@ -2116,26 +2113,24 @@ fn words(text: &str) -> BTreeSet<String> {
 /// between two words, so a whole clause of theirs is one run, and a correction
 /// that changes one word of it would share no run with it. A stretch of such
 /// letters ([`is_unspaced_letter`]) therefore ends the run beside it and gives
-/// each pair of its neighbouring letters, so one such letter alone gives
-/// nothing. A pair of hiragana, the script of Japanese particles and endings,
-/// is left out: unrelated sentences share it.
+/// each pair of its [`neighbours`], so one such letter alone gives nothing.
 fn word_runs(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|ch: char| !ch.is_alphanumeric() || is_unspaced_letter(ch))
+        .filter(|run| !run.is_empty())
+        .chain(neighbours(text, 2))
+}
+
+/// Each `count` neighbouring letters of a stretch of `text` that is written without spaces. Those of hiragana alone,
+/// the script of Japanese particles and endings, are left out: unrelated sentences share them.
+fn neighbours(text: &str, count: usize) -> impl Iterator<Item = &str> {
     let hiragana = |ch: char| matches!(ch, '\u{3040}'..='\u{309f}');
-    text.split(|ch: char| !ch.is_alphanumeric())
-        .flat_map(move |run| {
-            let pairs = run
-                .char_indices()
-                .zip(run.chars().skip(1))
-                .filter(move |&((_, first), second)| {
-                    is_unspaced_letter(first)
-                        && is_unspaced_letter(second)
-                        && !(hiragana(first) && hiragana(second))
-                })
-                .map(|((at, first), second)| &run[at..at + first.len_utf8() + second.len_utf8()]);
-            run.split(is_unspaced_letter)
-                .filter(|other| !other.is_empty())
-                .chain(pairs)
+    text.split(|ch: char| !ch.is_alphanumeric() || !is_unspaced_letter(ch))
+        .flat_map(move |stretch| {
+            let starts = stretch.char_indices().map(|(at, _)| at);
+            let ends = (stretch.char_indices()).map(|(at, ch)| at + ch.len_utf8());
+            (starts.zip(ends.skip(count - 1))).map(move |(start, end)| &stretch[start..end])
         })
+        .filter(move |letters| !letters.chars().all(hiragana))
 }
 
 fn restates(primary: &ExistingCaptureMemory, further: &ExistingCaptureMemory) -> bool {
@@ -2144,7 +2139,7 @@ fn restates(primary: &ExistingCaptureMemory, further: &ExistingCaptureMemory) ->
         content_words(&further.content),
     );
     primary.category == further.category
-        && !primary_words.is_empty()
+        && tells_of(unattributed(&further.content), &primary.content)
         && 2 * primary_words.intersection(&further_words).count() >= primary_words.len()
 }
 
@@ -6850,12 +6845,14 @@ fn retire_restated(
     let Some(note) = plan.earlier.get(restated) else {
         return Ok(false);
     };
-    let (stated, noted) = (
-        content_words(&served(&statement.payload.summary)),
-        content_words(&served(&note.payload.summary)),
+    let (rule_text, note_text) = (
+        served(&statement.payload.summary),
+        served(&note.payload.summary),
     );
+    let (stated, noted) = (content_words(&rule_text), content_words(&note_text));
     let shared = stated.intersection(&noted).count();
-    if stated.is_empty() || 2 * shared < stated.len() || 2 * shared < noted.len() {
+    let states = tells_of(unattributed(&note_text), &rule_text);
+    if !states || 2 * shared < stated.len() || 2 * shared < noted.len() {
         return Ok(false);
     }
     let mut filter = kernel_routes::project::ScopeFilter::new(plan.project);
@@ -16296,38 +16293,34 @@ mod tests {
         }
     }
 
-    /// What one shared pair decides. The polite ending of a Japanese sentence is
-    /// hiragana and relates nothing. Three limits stand beside it: this Thai clause
-    /// is one run, so its correction shares no word with it, two sentences about
-    /// different things are read as related where they share one common Chinese
-    /// word, and so are two that share a Japanese particle with the letter before
-    /// it, or an adverb such as `必ず`.
+    /// By letters alone a statement takes the place of a fact only where it has three neighbouring ones of it, not all
+    /// hiragana, and half of its words. The corrections change one word of their rule and replace it. The other
+    /// statements are about something else, and the rule stands, with no contest: they share with it a polite ending; one
+    /// common Chinese word; a particle or an adverb with the letter before it; three letters and six of the rule's
+    /// fourteen pairs; or half of a short rule's words and no three letters. A build that takes one shared pair for a
+    /// word, or two, or three letters without the half, or the half without three letters, retires one of these rules.
+    /// A limit stands beside them: this Thai clause is one run, so its correction shares no word with it.
     #[test]
-    fn a_shared_pair_relates_two_texts_and_a_shared_polite_ending_does_not() {
+    fn a_statement_replaces_by_letters_only_a_fact_that_it_shares_half_of() {
+        const TESTS: &str = "测试必须在樱花服务器上运行。";
         for (rule, typed, replaces) in [
-            (SAKURA_RULE, "毎朝ログを確認してください。", None),
-            ("ทดสอบบนระบบซากุระทุกวัน", "แก้ไข: ทดสอบบนระบบอุเมะทุกวัน", None),
-            (
-                "测试必须在樱花服务器上运行。",
-                "提交前必须更新文档。",
-                Some("mem_rule"),
-            ),
-            (
-                SAKURA_RULE,
-                "レポートは毎週金曜日に提出する。",
-                Some("mem_rule"),
-            ),
-            (
-                SAKURA_RULE,
-                "レポートは必ず金曜日に提出する。",
-                Some("mem_rule"),
-            ),
-            (SAKURA_RULE, "鍵を必ず金庫に戻す。", Some("mem_rule")),
+            (SAKURA_RULE, "テストは必ず桜サイトで。", true),
+            ("会議は金曜日の午後です。", "会議は木曜日の午後です。", true),
+            ("每周四发布新版本。", "改成每周二发布新版本。", true),
+            ("npmは使わない。", "npmを使うことにする。", true),
+            (SAKURA_RULE, "毎朝ログを確認してください。", false),
+            (TESTS, "提交前必须更新文档。", false),
+            (SAKURA_RULE, "レポートは毎週金曜日に提出する。", false),
+            (SAKURA_RULE, "レポートは必ず金曜日に提出する。", false),
+            (SAKURA_RULE, "鍵を必ず金庫に戻す。", false),
+            (SAKURA_RULE, "テストは必ず桜で動かす。", false),
+            ("PDF禁止。", "CSVは禁止。", false),
+            ("ทดสอบบนระบบซากุระทุกวัน", "แก้ไข: ทดสอบบนระบบอุเมะทุกวัน", false),
         ] {
             let memory = correction_of(rule, &[], typed);
             assert_eq!(
                 (memory.replaces.as_deref(), memory.contests),
-                (replaces, vec![]),
+                (replaces.then_some("mem_rule"), vec![]),
                 "{typed}"
             );
         }
