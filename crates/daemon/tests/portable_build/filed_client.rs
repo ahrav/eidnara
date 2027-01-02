@@ -105,6 +105,11 @@ fn the_client_of_release_1_gives_the_release_s_cases_their_results_on_this_build
         assert_eq!(counted(&log), [329, 20, 0], "{vary:?}");
     }
 
+    // Where the build fails every case, each waits out its limit, all together for longer than CI's job has: the first
+    // one alone says so.
+    let (first, _) = through_a_program(&client, "CLIENT_FILTER_LOG", &cases[..1]);
+    assert!(first.passed, "{:#?}", first.cases);
+
     let build = Build::new();
     let mut provider = build.provider();
     let direct = run(&mut provider, &cases, HOST_REVISION);
