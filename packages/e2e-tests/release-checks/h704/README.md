@@ -1,0 +1,33 @@
+# h704: the stock of one day, counted twice
+
+A prototype of the outside seat h704 (explore, fields) of campaign eid-1, for the source's statement O3.3. It is
+no check of the repository and no ticket's change. It lands nowhere.
+
+It runs one day of one person in one harness on an installed build (the directory in which `npm install` of the five
+tarballs ran), with the scripted Bedrock peer of `src/bedrock-peer`, and takes the stock of what the day leaves:
+
+- `h704-day.ts` (one level up): the day. A typed rule, a `read` and a `bash` call with planted marks, a search, a
+  fold, a host on `eidnara-host gateway` with one candidate of its own, a list, an erase, a stop and a start. `listed`
+  writes `retention.transient_tools: ["read", "bash"]` into the user's own file. `H704_MODE=crash` kills the daemon
+  inside the summarizer's run, `H704_MODE=link` makes a `cp -al` of the stopped data root and goes on.
+- `census.ts`: the physical count. Every entry below the day's home and temporary directory with its size and
+  SHA-256, every SQLite store table by table and cell by cell, each mark in each form.
+- `ledger.ts`: the kernel's count. Every path that a process of the day opened for writing, created, renamed,
+  removed, truncated or bound, from `strace -f -ttt -y`, with the program that did it.
+- `table.ts`: the two joined by place. A path that no rule places is printed, so the world is closed.
+- `snoop.ts`: keeps a hard link to each file that is made and removed between two points, so its last bytes can be
+  read. The product reads a file with a second name as missing, so a day with the snoop ends its erase as `pending`.
+- `run-day.sh`: one day under all of them.
+
+```sh
+H704_ROOM=/some/short/dir H704_INSTALL=/where/npm/install/ran NOSNOOP=1 \
+  packages/e2e-tests/release-checks/h704/run-day.sh OpenCode listed ol
+# then: $H704_ROOM/runs/ol/{day.log,table.tsv,stores.tsv,ledger.json,census/*.json,peer-requests.json,host-answers.json}
+```
+
+What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-3.md`,
+`OUTSIDE-explore-a-second-name.md` and `OUTSIDE-explore-the-kernels-count.md`.
+
+Limits: Linux, `strace` with the right to trace its children, one host. The ledger sees opens and not the bytes of a
+write. The census sees plain bytes, UTF-16, hex, base64 and SHA-256 of whole texts, and a cell of raw DEFLATE; a mark
+that is split or compressed otherwise is not seen.
