@@ -7187,10 +7187,10 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
 }
 
 /// A link at one place below a data root that no daemon has used, to an empty directory. The host refuses the start at
-/// nine of the lifecycle's sixteen places and leaves the directory empty. Behind the five of the stores the daemon
+/// nine of the lifecycle's seventeen places and leaves the directory empty. Behind the five of the stores the daemon
 /// runs and the store does not open: at `eidnara/context` a lease and an empty file can come behind the link ahead of the
-/// refusal, and at the Kernel's four nothing. The other two, `eidnara/host-bootstrap` and the release's directory in it,
-/// are the plugins' launcher's and no part of the host.
+/// refusal, and at the Kernel's four nothing. Of the other three, `eidnara/host-bootstrap` and the release's directory in
+/// it are the plugins' launcher's and no part of the host, and `eidnara/model_execution/cwd` is opened by a model's run.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_behind_it() {
@@ -7278,7 +7278,8 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
             for entry in std::fs::read_dir(disk).expect("the disk").flatten() {
                 let name = entry.file_name().into_string().expect("a name");
                 let length = entry.metadata().expect("a file").len();
-                let holds_nothing = name.ends_with(".lease") || length == 0;
+                let holds_nothing =
+                    name.ends_with(".lease") || (name.as_str(), length) == ("store.db", 0);
                 if place != "eidnara/context" || !holds_nothing {
                     behind.push((name, length));
                 }
@@ -7289,8 +7290,8 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
 }
 
 /// The order that the lifecycle's text gives a person who left a link at `eidnara/context`: stop the daemon, take the
-/// link away and move the directory back. The daemon behind that opens the store that was moved, serves the memory that
-/// it was given ahead of the move, and no second store stands beside it. A daemon that still tried the store as the link
+/// link away and move the directory back. The daemon behind that opens the store that was moved and serves the memory that
+/// it was given ahead of the move, a note in the Memory Store is still there, and no second store stands beside it. A daemon that still tried the store as the link
 /// went would make a new one there, and the directory would come to lie in it.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -7331,6 +7332,20 @@ async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens(
         .expect("an id")
         .to_owned();
     end_and_wait(&data, stop);
+    let memory = || {
+        let descriptor = daemon::managed_store_descriptor(&data).expect("the store's descriptor");
+        memory_store::MemoryStore::open(&descriptor).expect("the Memory Store")
+    };
+    let note = memory_store::NoteInput {
+        project_path: "project",
+        route_project_root: None,
+        session_id: "session",
+        content: "noted ahead of the move",
+        surface_condition: None,
+        anchor_block_id: None,
+        now_ms: 1,
+    };
+    let noted = memory().insert_note(note).expect("the note");
     let own = file(&store).expect("the first daemon's store");
 
     let disk = root.path().join("disk");
@@ -7362,6 +7377,12 @@ async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens(
     assert_eq!(answer["content"]["summary"], summary, "{answer}");
     let (status, left, stderr) = session.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    end_and_wait(&data, stop);
+    let kept = memory().get_note_by_id("project", "session", noted.id);
+    assert_eq!(
+        kept.expect("the read").expect("the note").content,
+        noted.content
+    );
 }
 
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
