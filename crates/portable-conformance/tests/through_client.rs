@@ -111,6 +111,8 @@ fn tally(calls: Arc<AtomicUsize>) -> impl Fn(Answers, Requests) -> std::io::Resu
     }
 }
 
+type Peer = Option<Box<dyn Provider>>;
+
 /// `calls` counts `bind`, `find`, and `read` attempts, including those that return an error or panic, and `restarts`
 /// the restarts of the store.
 struct Counted {
@@ -126,6 +128,8 @@ struct Counted {
     wait: Option<Duration>,
     /// The version each bound answer names, in place of the scripted provider's.
     version: Option<u32>,
+    /// What [`Provider::advises`] answers, where no client stands in front.
+    advises: Option<fn(Variation) -> Peer>,
     _dropped: OnDrop,
 }
 
@@ -221,6 +225,10 @@ impl Provider for Counted {
     fn bind_wait(&self) -> Duration {
         self.wait.unwrap_or_else(|| self.inner.bind_wait())
     }
+
+    fn advises(&self, rule: Variation) -> Peer {
+        self.advises.and_then(|advises| advises(rule))
+    }
 }
 
 fn counted() -> Counted {
@@ -236,6 +244,7 @@ fn counted() -> Counted {
         reached: HashSet::new(),
         wait: None,
         version: None,
+        advises: None,
         _dropped: OnDrop(None),
     }
 }
@@ -1643,10 +1652,12 @@ enum Planted {
     TakesTheLastOfAMemberHeldTwice,
     ReadsALoneSurrogateAsText,
     ReadsAFractionOfZeroAsAnInteger,
-    /// It ends at the number among a list's entries, which release 1 has a client drop.
-    EndsAtANumberInAList,
+    /// It ends at the number among a list's entries, which release 1 has a client drop, and at more results than the limit.
+    EndsAtANumberInAListAndPastALimit,
     /// It ends at a line that no answer's decoding takes, which release 1 has a client discard.
     EndsAtAnUndecodableLine,
+    /// It reads `memory` among the capabilities as another source.
+    MisreadsACapability,
 }
 
 impl Planted {
@@ -1682,7 +1693,14 @@ impl Planted {
                 line.to_vec()
             }
             (Self::EndsAtALineThatIsNoObject, Err(_)) => Vec::new(),
-            (Self::EndsAtANumberInAList, _) if text.contains(",7,") => Vec::new(),
+            (Self::EndsAtANumberInAListAndPastALimit, _)
+                if text.contains(",7,") || text.contains("one more than the limit") =>
+            {
+                Vec::new()
+            }
+            (Self::MisreadsACapability, _) if text.contains("\"capabilities\"") => {
+                text.replace("\"memory\"", "\"memories\"").into_bytes()
+            }
             (Self::EndsAtAnUndecodableLine, _)
                 if decode_answer::<BindAnswer>(line).is_none()
                     && decode_answer::<FindAnswer>(line).is_none()
@@ -2009,24 +2027,53 @@ fn a_client_that_panics_at_the_advice_keeps_its_report() {
     }
 }
 
-/// A client that keeps both later rules and breaks one of release 1's, which the run does not ask, lacks neither by the
-/// advice: it is not settled. Rejects an advice that takes each failure for the rule's, and one that first asks such a
-/// client for a part of release 1's rules alone.
+/// What the advice says of a client that fails by no line it hands on. A failure is the rule's where the client passes the
+/// case without the rule, and else not settled: where it fails that too, where its case is not served, and where the
+/// provider asks it no case without the rule. Rejects an advice that takes each failure for the rule's, one that asks the
+/// case without the rule for more or less than release 1's rules beside it, and one that leaves the failure's words out.
 #[test]
-fn the_advice_settles_nothing_of_a_client_that_fails_without_the_rule() {
-    let cases = [case(json!([find_victor()]))];
+fn the_advice_settles_a_failure_by_the_case_without_the_rule() {
     let vary = [Variation::OutOfBounds, Variation::Unfit];
-    for planted in [
-        Planted::EndsAtANumberInAList,
-        Planted::EndsAtAnUndecodableLine,
+    let ended = "the provider failed: Bind through the client: the client's own outcome, no answer";
+    let denied = "a source is reported denied exactly where the binding does not allow Find on it";
+    let cases = [case(json!([find_victor()]))];
+    for (planted, advice) in [
+        (
+            Planted::EndsAtANumberInAListAndPastALimit,
+            vec![
+                format!("OutOfBounds: not settled, {ended}"),
+                format!("Unfit: {denied}"),
+            ],
+        ),
+        (
+            Planted::EndsAtAnUndecodableLine,
+            vec![format!("OutOfBounds: not settled, {denied}")],
+        ),
+        (
+            Planted::MisreadsACapability,
+            vec![
+                "OutOfBounds: not settled, the case was not served".to_owned(),
+                "Unfit: not settled, the case was not served".to_owned(),
+            ],
+        ),
     ] {
         let report = planted_run(planted, &vary, None, &cases);
-        assert!(report.passed, "{planted:?}: {report:?}");
-        let [said] = &report.advice[..] else {
-            panic!("{planted:?}: {:?}", report.advice);
-        };
-        assert!(said.starts_with("OutOfBounds: not settled, "), "{said}");
+        assert_eq!(report.advice, advice, "{planted:?}");
     }
+
+    let advises = |rule| {
+        let none = |_, _| Err::<Client, _>(std::io::Error::other("no client"));
+        let peer = ThroughClient::new(ScriptedProvider::new(), none);
+        (rule == Variation::OutOfBounds).then(|| Box::new(peer) as Box<dyn Provider>)
+    };
+    let mut provider = Counted {
+        advises: Some(advises),
+        ..counted()
+    };
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    let said = "OutOfBounds: not settled, the provider failed: a client's start: no client";
+    assert!(report.passed, "{report:?}");
+    assert_eq!(report.advice, [said]);
 }
 
 /// No test of its own: the body of the program that the test below starts, a client between its standard input and the

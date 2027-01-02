@@ -96,15 +96,16 @@ pub trait Provider {
     }
 
     /// The client between the suite and this provider, over a scripted one that asks it `rule` under version 1 too, where
-    /// the variations hold it, and `Entries` and `Unreadable` in each case. A provider with no client keeps the default,
-    /// and one that wraps another hands on its.
+    /// the variations hold it. `Entries` and `Unreadable` ask for release 1's rules alone, whatever the variations hold:
+    /// the first under both, the second under itself. A provider with no client keeps the default, and one that wraps
+    /// another hands on its.
     fn advises(&self, _rule: Variation) -> Option<Box<dyn Provider>> {
         None
     }
 
-    /// The version at which the gateway of the last request was bound behind a client of this provider's, also where that
-    /// request failed by the client: the build serves that version, whatever the client did with the answer. A provider with
-    /// no client keeps the default, and one that wraps another hands on its.
+    /// The version at which the gateway of the last request was bound behind a client's program, also where that request
+    /// failed by the program: the build serves that version, whatever the program did with the answer. `ThroughProgram`
+    /// tells it, and a provider that wraps one hands it on; each other keeps the default.
     fn bound_at(&self) -> Option<u32> {
         None
     }

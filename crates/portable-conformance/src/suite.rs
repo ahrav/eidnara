@@ -111,7 +111,7 @@ pub struct Report {
     /// default.
     pub passed_over: Vec<String>,
     /// Each of [`Variation::OutOfBounds`] and [`Variation::Unfit`] whose rule a client that bound version 1 was seen to lack,
-    /// with what failed, behind `not settled` where the client fails without the rule too. A run under the variation asks it
+    /// with what failed, behind `not settled` where the client does not pass without the rule. A run under the variation asks it
     /// in a case beside its own, and it weighs nothing in `passed`.
     pub advice: Vec<String>,
     /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
@@ -504,32 +504,35 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
 }
 
 impl Run<'_> {
-    /// What the run's client fails at where `rule` is asked of it under version 1, in a case over a scripted provider.
-    fn lacks(&self, rule: Variation) -> Option<String> {
+    /// What the run's client fails at where `rule` is asked of it under version 1, in a case over a scripted provider, and
+    /// `Some(None)` where it passes. `None` where no client is asked.
+    fn lacks(&self, rule: Variation) -> Option<Option<String>> {
         let case = include_str!("../fixtures/denied.json");
         let case = serde_json::from_str(case).expect("a case");
         let mut peer = self.provider.advises(rule)?;
         let ran = catch_unwind(AssertUnwindSafe(|| run(&mut *peer, &[case], "")));
         // A client can panic in its own drop too.
         let ended = catch_unwind(AssertUnwindSafe(|| drop(peer)));
-        match ended
+        let result = ended
             .and(ran)
-            .map(|mut report| report.cases.remove(0).result)
-        {
+            .map(|mut report| report.cases.remove(0).result);
+        Some(match result {
+            Ok(CaseResult::Pass) => None,
             Ok(CaseResult::Fail { reason, .. }) => Some(reason),
-            Ok(_) => None,
+            Ok(CaseResult::NotServed { .. }) => Some("the case was not served".to_owned()),
             Err(_) => Some("the client panicked".to_owned()),
-        }
+        })
     }
 
     /// [`Report::advice`], asked behind the run's own cases.
     fn advice(&self) -> Vec<String> {
         let asks = |(rule, without)| {
-            let said = self.lacks(rule)?;
+            let said = self.lacks(rule)??;
             if let Some((_, fault)) = said.rsplit_once("discard, for its ") {
                 return Some(format!("{rule:?}: {fault}"));
             }
-            let other = self.lacks(without).map_or("", |_| "not settled, ");
+            let settled = self.lacks(without) == Some(None);
+            let other = if settled { "" } else { "not settled, " };
             Some(format!("{rule:?}: {other}{said}"))
         };
         // Each rule beside the lines that release 1 asks of a client in the same case.
