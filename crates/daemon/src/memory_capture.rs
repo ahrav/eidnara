@@ -54,7 +54,7 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
-    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, message_key, queue_project,
+    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, queue_project,
 };
 use memory_store::{MemoryStore, MemoryStoreError, RouteLineage};
 use serde_json::{Value, json};
@@ -3045,25 +3045,33 @@ impl HandlerCore {
             let Ok(mut route) = route else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            // What waits for a pass on another person's route is that person's until a pass has shown it, and is refused here
-            // in memory alone. What a pass of this person has shown ahead of that is this person's.
-            let theirs = Self::held_for_others(&routes, &binding);
-            offered.retain(|offered| {
-                let id = &offered.message.id;
-                !theirs.contains(&message_key(id)) || lock_hold(&hold).has_shown(id)
-            });
             if withholds {
-                offered.retain_mut(|offered| offered.cut_given_files(&tools));
-                let (ready, gone) = lock_hold(&hold).sort(channel, &tools, &budget, offered);
-                offered = ready;
-                // What finds no room is held no more, so the store keeps its record where it refuses it.
-                route.refuses_only = true;
-                let mut gone = gone.iter().map(|gone| gone.enqueue(&store, Some(&route)));
-                if gone.any(|gone| gone.is_err()) {
+                // No pass can have taken what the queue refuses for the person of the route, so nothing of it is held: the
+                // store keeps the message's id in memory. One that a pass of that other person has shown already is theirs.
+                route.is_unseen = true;
+                let others = routes
+                    .lock()
+                    .expect("bindings mutex")
+                    .holds_of_others(&binding);
+                let mut is_kept = true;
+                offered.retain(|offered| {
+                    if !lock_hold(&hold).waits(&tools, offered) {
+                        return true;
+                    }
+                    let (asked, id) = (offered.enqueue(&store, Some(&route)), &offered.message.id);
+                    let is_refused = matches!(asked, Ok(CaptureEnqueue::ProjectMismatch));
+                    if is_refused && others.iter().any(|hold| lock_hold(hold).has_shown(id)) {
+                        store.forget_unseen_refusal(&queue.session, id);
+                    }
+                    is_kept &= asked.is_ok();
+                    !is_refused
+                });
+                if !is_kept {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
-                drop(gone);
-                route.refuses_only = false;
+                route.is_unseen = false;
+                offered.retain_mut(|offered| offered.cut_given_files(&tools));
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
             let mut rest = offered.iter();

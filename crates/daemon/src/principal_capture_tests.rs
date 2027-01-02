@@ -1672,13 +1672,23 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(refused, mismatch, "{case}");
 
         let offered = rig.offer_all(first, &session).await;
-        assert_eq!(offered["state"], "accepted", "{case}");
-        let jobs = offered["jobs"].as_array().unwrap();
-        for (id, job) in [("m1", jobs.first()), ("m4", jobs.last())] {
-            let stored: String = rig.stored(first, id, "job_id");
-            assert_eq!(job, Some(&json!(stored)), "{case}");
-        }
-        assert!(!rig.queue_rows().concat().contains("Juniper"), "{case}");
+        // The answer names the job that each would have, and none of the two is a row that she could find.
+        let jobs = memory_store::memory_capture::job_ids_for_test(
+            &rig.reader(first).reader_key(),
+            "pi",
+            first.1,
+            &session,
+        );
+        assert_eq!(
+            offered,
+            json!({"state": "accepted", "jobs": jobs}),
+            "{case}"
+        );
+        let has_its_row = |((id, ..), job): (&(&str, &str, &str), &String)| {
+            *job == rig.stored::<String>(first, id, "job_id")
+        };
+        let has_its_row: Vec<_> = session.iter().zip(&jobs).map(has_its_row).collect();
+        assert_eq!(has_its_row, [true, false, false, true], "{case}");
         let work = rig.next(first).await;
         assert_eq!(work["state"], "work", "{case}: {work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -1857,10 +1867,9 @@ async fn what_was_typed_under_his_name_is_not_captured_where_her_mark_alone_hold
         assert_eq!(rig.offer_all(bob, &typed).await, mismatch, "{has_rows}");
         let again = [typed[0], typed[1], ("m4", "user", THURSDAY)];
         let taken = rig.offer_all(ALICE, &again).await;
-        // The answer to him is held on his route, and is refused here in memory alone.
-        assert_eq!(taken["jobs"].as_array().unwrap().len(), 2, "{taken}");
+        assert_eq!(taken["jobs"].as_array().unwrap().len(), 3, "{taken}");
         let hers = has_rows.then(|| format!("m1 {RULE} "));
-        let refused = ["m2  refused_for_principal".to_owned()];
+        let refused = ["m2", "m3"].map(|id| format!("{id}  refused_for_principal"));
         let rows = hers.into_iter().chain(refused);
         let rows = rows.chain([format!("m4 {THURSDAY} ")]);
         let rows: Vec<_> = rows.map(|rest| rig.row(ALICE, &rest)).collect();
@@ -2485,9 +2494,9 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
     let full = json!({"state": "queue_full", "accepted": []});
     assert_eq!(rig.offer(ALICE_LATER, "m1", PNPM).await, full);
     let both = [("typed", "user", PNPM), ("new", "user", PNPM)];
-    let answer = rig.offer_all(ALICE, &both).await;
-    assert_eq!(answer["state"], "queue_full");
-    assert_eq!(answer["accepted"].as_array().unwrap().len(), 1, "{answer}");
+    let named = memory_store::memory_capture::job_ids_for_test(&project, "pi", ALICE.1, &both[..1]);
+    let full = json!({"state": "queue_full", "accepted": named});
+    assert_eq!(rig.offer_all(ALICE, &both).await, full);
     for other in [BOB, NOBODY] {
         let taken = rig.offer(other, "m1", PNPM).await;
         assert_eq!(taken["state"], "accepted", "{other:?}: {taken}");

@@ -12260,16 +12260,10 @@ impl HandlerCore {
             && !is_passed_through(&pass.response)
             && let Some(taken) = env.after_commit.lock().expect("after-commit mutex").take()
         {
-            // What another person's route held is recorded ahead of what this pass offers.
-            let handed = self.queue_shown_fragments(binding, Some(taken.shown));
             if let Some(checkpoint) = taken.checkpoint {
-                self.spawn_tracked_task(async move {
-                    if let Some(handed) = handed {
-                        let _ = handed.await;
-                    }
-                    checkpoint.run().await
-                });
+                self.spawn_tracked_task(checkpoint.run());
             }
+            self.queue_shown_fragments(binding, Some(taken.shown));
         }
         if pass.response.committed
             && let Some(composed) = pass.froze_composition.take()
@@ -33084,7 +33078,10 @@ mod tests {
         }
         let row = format!(
             "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
-            canonical_root(&project).display()
+            canonical_root(&project)
+                .display()
+                .to_string()
+                .replace('\'', "''")
         );
         store.execute_tag_sql_for_test(&row).unwrap();
         let ahead = session_roots_of(&store);
