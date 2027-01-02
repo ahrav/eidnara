@@ -488,7 +488,8 @@ pub(crate) mod tests {
     /// A principal's scope names the reader whose id it is and no other, also once the store has lost the scope's
     /// `entity` term and holds its project term alone, by the row's test and by the walk's. Its id grants nothing:
     /// with another project's digest for its project value it names not even her. Rejects a filter that goes by the
-    /// stored terms alone, and one that takes her id for her scope's terms.
+    /// stored terms alone, and one that takes her id for her scope's terms. Once the scope does not load either, it
+    /// fails no other reader's test: its id is asked ahead of its terms. Rejects a test that reads the terms first.
     #[test]
     fn a_principals_scope_names_its_own_reader_alone_whatever_terms_it_has_left() {
         let dir = tempfile::tempdir().unwrap();
@@ -514,17 +515,25 @@ pub(crate) mod tests {
         let lose = "DELETE FROM scope_term WHERE dimension='entity' AND scope_id=?1";
         let move_away =
             "UPDATE scope_term SET exact_value=?2 WHERE dimension='project' AND scope_id=?1";
-        for state in ["whole", "no entity term"] {
-            if state != "whole" {
+        // The set of an `exact` term is unused, and a blob there is no JSON: a scope with one does not load.
+        let unload = "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1";
+        let mend = "UPDATE scope_term SET set_values=NULL WHERE scope_id=?1";
+        for state in ["whole", "no entity term", "no load"] {
+            if state == "no entity term" {
                 assert_eq!(db.execute(lose, [&hers]), Ok(1));
             }
-            assert_eq!(names(&reader(Some("alice"))), [true, true], "{state}");
+            if state == "no load" {
+                assert_eq!(db.execute(unload, [&hers]), Ok(1));
+            } else {
+                assert_eq!(names(&reader(Some("alice"))), [true, true], "{state}");
+            }
             assert_eq!(names(&reader(Some("bob"))), [true, false], "{state}");
             assert_eq!(names(&reader(None)), [true, false], "{state}");
             let mut swept = ScopeFilter::for_digest(project.digest()).unwrap();
             let named = swept.matches(Some(&hers), &mut stored_terms(&kernel));
             assert!(!named.unwrap(), "{state}");
         }
+        assert_eq!(db.execute(mend, [&hers]), Ok(1));
         assert_eq!(db.execute(move_away, [&hers, &"b".repeat(64)]), Ok(1));
         assert_eq!(names(&reader(Some("alice"))), [true, false]);
     }

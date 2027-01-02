@@ -257,7 +257,8 @@ impl ScopeVerdicts<'_> {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = (self.project).names(scope_id, || load_scope_terms(tx, scope_id))?;
+        let terms = || load_scope_terms(tx, scope_id);
+        let verdict = self.project.names(scope_id, terms)?;
         self.verdicts.insert(scope_id.to_owned(), verdict);
         Ok(verdict)
     }
