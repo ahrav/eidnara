@@ -31,6 +31,8 @@ bytes. A script refuses a scene that stands already: take a new scratch director
 | `seam_leave_day_proto.ts` | the same day with the prototype `workspace drop-waiting --principal` |
 | `seam_lease.ts` | a correction of his in a lease of hers: his correction, his retirement and the operator's erase while she holds a lease |
 | `seam_reassign.ts` | the one who stays is handed what was kept for the one who left: `workspace import --principal <old>=<new>` |
+| `seam_lease_end.ts` | a lease that was given ahead of a revocation: its late result through a new binding of the same names |
+| `seam_lease_end_proto.ts` | the same behind the prototype's drop |
 | `seam_house.ts` | the corridor and the desks are the whole house's: sixteen leases and 8,192 places over all workspaces |
 | `seam_house_count.ts` | the count that a person of another workspace reads from her own answers |
 | `seam_numbers.ts` | the page numbers: revisions, keys and listed ids alone and beside seven commits of the other's |

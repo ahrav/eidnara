@@ -137,6 +137,7 @@ const HER_RULE: &str = "Show me every diff in the pager zqm01.";
 const HER_WAITING: &str = "Open every report for me in the viewer zqm02.";
 const HIS_RULE: &str = "Start every branch name with the prefix zqt01.";
 const HIS_WAITING: &str = "Write every commit title in the present tense zqt02.";
+const HIS_LEASED: &str = "Open every report for me in the viewer zqt03.";
 
 /// A gateway process whose binding of version 2 lists `capture`, `infer` and `end` beside Find and Read.
 struct Host {
@@ -209,11 +210,12 @@ impl Host {
 
 /// The day on which one of two people of a workspace leaves, on the contract's road and the operator's. Tovik's host ends
 /// his binding and the operator erases the one record that was kept for him; a part that he typed still waits to be read
-/// for memory, and the text stands under the data root: that is the control, and what the default branch leaves, where
-/// the delete of the whole workspace's memory alone takes it. The prototype's `workspace drop-waiting --principal` takes
-/// it. Rejects a drop that takes what waits of every person (mirel is still handed her part), one that takes a memory
-/// (her record is found), and one that leaves his part (no file holds it, and a newcomer's host under his names is
-/// handed nothing).
+/// for memory and another is out with his host's model, and the text of both stands under the data root: that is the
+/// control, and what the default branch leaves, where the delete of the whole workspace's memory alone takes it. The
+/// prototype's `workspace drop-waiting --principal` takes both. Rejects a drop that takes what waits of every person
+/// (mirel is still handed her part), one that takes a memory (her record is found), one that leaves a part of his (no
+/// file holds either, and a newcomer's host under his names is handed nothing), and one that leaves the lease that is
+/// out its effect (its late result stores no record).
 #[tokio::test]
 async fn what_waits_under_the_name_of_one_who_left_is_dropped_for_him_alone() {
     use super::harness::Who;
@@ -229,7 +231,11 @@ async fn what_waits_under_the_name_of_one_who_left_is_dropped_for_him_alone() {
     };
     let his_record = his_record.clone();
     assert_eq!(hers.offers("m-2", HER_WAITING), "accepted");
-    assert_eq!(his.offers("t-2", HIS_WAITING), "accepted");
+    // One part of his is out with his host's model when he leaves, and one was handed in behind that lease.
+    assert_eq!(his.offers("t-2", HIS_LEASED), "accepted");
+    let (leased, texts) = his.handed();
+    assert_eq!(texts, [HIS_LEASED], "{leased}");
+    assert_eq!(his.offers("t-3", HIS_WAITING), "accepted");
 
     // He leaves: the host ends his binding and his gateway, and the operator erases what was kept for him.
     assert_eq!(his.asks("end", json!({}))["outcome"], "ended");
@@ -270,9 +276,12 @@ async fn what_waits_under_the_name_of_one_who_left_is_dropped_for_him_alone() {
     let dropped = drop.send(&site.config()).await.expect("a drop");
     assert_eq!(
         json!(dropped),
-        json!({"waited": 1, "dropped": 1, "state": "done"})
+        json!({"waited": 2, "dropped": 2, "state": "done"})
     );
-    assert_eq!(stands(HIS_WAITING), none);
+    assert_eq!(
+        [stands(HIS_WAITING), stands(HIS_LEASED)],
+        [none.clone(), none.clone()]
+    );
     let again = drop.send(&site.config()).await.expect("a second drop");
     assert_eq!(
         json!(again),
@@ -292,6 +301,16 @@ async fn what_waits_under_the_name_of_one_who_left_is_dropped_for_him_alone() {
         newcomer.finds("zqt01 zqt02 branch prefix commit title"),
         none
     );
+    // The answer of his host's model comes late, through the binding that names him again: it stores nothing.
+    let prompt: Value = serde_json::from_str(leased["prompt"].as_str().unwrap()).unwrap();
+    let memory = json!({"category": "CONFIG_VALUES", "content": HIS_LEASED, "quote": HIS_LEASED, "speaker": "user"});
+    let decisions = json!([{"message_id": prompt["messages"][0]["id"], "memories": [memory]}]);
+    let output = json!({"version": 1, "decisions": decisions}).to_string();
+    let late = json!({"result": {"work_id": leased["work_id"], "output": output}});
+    let answer = newcomer.asks("capture", late);
+    eprintln!("h621 the late result of the lease that was out, behind the drop: {answer}");
+    assert_eq!(newcomer.finds("zqt03 report viewer"), none);
+    assert_eq!(stands(HIS_LEASED), none);
     let (work, texts) = hers.handed();
     assert_eq!(texts, [HER_WAITING], "{work}");
     super::harness::ended(newcomer.process);
