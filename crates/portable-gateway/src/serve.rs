@@ -1236,9 +1236,8 @@ mod tests {
         let build = section("What the default branch's build serves");
         for stated in [
             format!("its deadline and the client's grace of {CLIENT_GRACE_MS} milliseconds,"),
-            format!(
-                "that grace once, {waits} milliseconds where each deadline is {longest}, counted"
-            ),
+            format!("{waits} milliseconds where each deadline is {longest}, "),
+            "the gateway's read of the `end`".to_owned(),
             format!("at most {lines} lines ahead of its work."),
             format!("count as {mib} MiB together at most,"),
         ] {
