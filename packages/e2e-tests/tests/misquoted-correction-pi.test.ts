@@ -5,9 +5,10 @@
  * of its own ("temp" for her "temporary"), so the daemon refuses that answer for the correction and counts a failed try.
  *
  * A test of the outside seat h713 (use, usability; for the source's statement O5.5), on a branch of its own and no part
- * of a ticket. It fails at the default branch's tip, where the daemon counts the failed try and Pi shows no notice and
- * its status line reads `Memory capture: pending`; it passes with the prototype that stands on this branch behind it,
- * in which the daemon's answer counts the source that it could not read. The finding is the request
+ * of a ticket. At the default branch's tip the daemon counts the failed try, Pi shows no notice, its status line reads
+ * `Memory capture: pending`, and her next session opens with the first rule and no word: the second and the third case
+ * below fail there. They pass with the two prototypes that stand on this branch behind this file, in which the daemon's
+ * answers count the source that could not be read and the sources that rest. The finding is the request
  * `OUTSIDE-use-unusable-answer-rests-unsaid`.
  */
 

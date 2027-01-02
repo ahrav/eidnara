@@ -649,7 +649,7 @@
         {
             "path": "tests/misquoted-correction-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a test of the outside seat h713, on a branch of its own: a correction typed in Pi whose reading the scripted extractor answers with one word of its own in the quotation is counted by the daemon as a failed try, and Pi tells the session at that first failed reading, as the README says of a call for memory that fails; at the default branch's tip the session is told nothing and the test fails, and with the prototype of the branch it passes",
+            "rationale": "a test of the outside seat h713, on a branch of its own: a correction typed in Pi whose reading the scripted extractor answers with one word of its own in the quotation is counted by the daemon as a failed try, and Pi tells the session at that first failed reading, as the README says of a call for memory that fails; at the default branch's tip the session is told nothing and her next session opens with the first rule and no word, so the test fails there, and with the two prototypes of the branch, which also tell the next session of the message that rests, it passes",
             "contract_refs": [
                 "U5-PORT"
             ]
