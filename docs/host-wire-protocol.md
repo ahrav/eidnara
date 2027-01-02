@@ -1182,8 +1182,11 @@ of 65,533 bytes or more can end inside the message, so a named value in quotes t
 still open there counts as one that goes on to its end. Where the route's transient-tool list takes `read`, the daemon also
 looks in the three together for the files that a Pi user gave with the message (below) and takes them out of `text`; a
 block that is still open at the end of such a `tail` counts as one that goes on to its end, and a `text` that lies wholly
-within such a file is skipped as a transient fragment is. It looks only where `lead` begins with the message itself, so what
-a later part holds of such a file is kept.
+within such a file is skipped as a transient fragment is. It looks only where `lead` begins with the message itself. Of a
+later part it takes the first `given_bytes` bytes of `text` for such a file's. The client, which has the whole message,
+gives that number with each such part of a user's message, by the same rule (below): an integer from 0 to the bytes of
+`text` that ends at a character's end, and 0 where it is left out. Any other value is refused with `invalid_params`, and the
+request with it.
 
 A candidate of more than 32,768 bytes is not judged: each part that it reaches is
 withheld whole. It ends where its value ends, and a word or a quoted section, which is

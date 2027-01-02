@@ -46,8 +46,13 @@ export interface CaptureMessage {
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
- * directly before and directly behind it. */
-type OfferedMessage = Omit<CaptureMessage, "lead" | "tail"> & { lead?: string; tail?: string };
+ * directly before and directly behind it. `given_bytes` is how much of the front of a fragment that shows nothing of the
+ * message's beginning stands in a file that the user gave. */
+type OfferedMessage = Omit<CaptureMessage, "lead" | "tail"> & {
+    lead?: string;
+    tail?: string;
+    given_bytes?: number;
+};
 
 const CHUNK_BYTES = 16 * 1024;
 /** How much of a message goes with a fragment on each side of it: more than the longest credential the
@@ -78,6 +83,37 @@ function isWireId(id: string): boolean {
     return id !== "" && Buffer.byteLength(id) <= 256 && !/\p{Cc}/u.test(id) && isWellFormed(id);
 }
 
+/** How Pi opens the block of a file by its absolute path, and the most bytes of a path. */
+const OPENS_A_FILE = Buffer.from('<file name="/');
+const LONGEST_PATH = 4_096;
+
+/**
+ * Where in a message of the user's what was read of the files ends that Pi wrote ahead of the typed words, and 0 where it
+ * begins with none. The daemon has the same rule (`given_files_place` in `codec/pi.rs`) and applies it to the parts that
+ * show the beginning. Both are held to `given-files.json`.
+ */
+export function givenFilesEnd(bytes: Buffer): number {
+    let [at, end] = [0, 0];
+    while (bytes.subarray(at, at + OPENS_A_FILE.length).equals(OPENS_A_FILE)) {
+        const line = bytes.indexOf("\n", at);
+        const lineEnd = line < 0 ? bytes.length : line;
+        const isOneLine = bytes.subarray(lineEnd - 2, lineEnd).equals(Buffer.from('">'));
+        const opened = isOneLine ? lineEnd : bytes.indexOf('">', at) + 2;
+        if (opened < 2 || opened - at > OPENS_A_FILE.length + LONGEST_PATH) return end;
+        const closing = bytes[opened] === 0x0a ? "\n</file>" : "</file>";
+        let behind = opened;
+        do {
+            const closes = bytes.indexOf(closing, behind);
+            if (closes < 0) return end;
+            behind = closes + closing.length;
+        } while (behind < bytes.length && bytes[behind] !== 0x0a);
+        const held = behind - "</file>".length;
+        end = held > opened && bytes[held - 1] === 0x0a ? held - 1 : held;
+        at = behind + 1;
+    }
+    return end;
+}
+
 /** Splits at UTF-8 boundaries without dropping oversized messages. A fragment's
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
@@ -95,6 +131,7 @@ export function* captureFragments(message: CaptureMessage): Generator<OfferedMes
     const source = createHash("sha256")
         .update(Buffer.from(message.id, isWellFormed(message.id) ? "utf8" : "utf16le"))
         .digest("hex");
+    const givenEnd = message.role === "user" ? givenFilesEnd(bytes) : 0;
     for (let start = 0; start < bytes.length; ) {
         const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
         const text = bytes.subarray(start, end).toString("utf8");
@@ -103,12 +140,14 @@ export function* captureFragments(message: CaptureMessage): Generator<OfferedMes
             const to = characterStart(bytes, Math.min(end + CONTEXT_BYTES, bytes.length), -1);
             const lead = bytes.subarray(from, start).toString("utf8");
             const tail = bytes.subarray(end, to).toString("utf8");
+            const given = Math.min(givenEnd, end) - start;
             yield {
                 ...message,
                 id: `${source}:${start}`,
                 text,
                 ...(lead ? { lead } : {}),
                 ...(tail ? { tail } : {}),
+                ...(from > 0 && given > 0 ? { given_bytes: given } : {}),
             };
         }
         start = end;

@@ -4520,9 +4520,11 @@ async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
 /// takes `read`, the queue holds the size of what was read of it and none of it, and what was typed: ahead of a pass and
 /// behind one, and behind a restart that offers it again, also where the plugin offers the message in parts, of which one
 /// that lies within the file is not queued. Words that only begin as such a file does are typed, and so is all that OpenCode
-/// offers, or the model said. A part whose lead does not begin where the message does shows no opening, so an example in the
-/// form of a file amid a long message is kept. A rule that takes the message for an answer queues none of it, and one that
-/// finds the place in a part alone keeps the next part's lines, as one does that learns of a file from the part that opens it.
+/// offers, or the model said. A part whose lead does not begin where the message does shows no opening, so it goes by what the
+/// plugin says of it, and an example in the form of a file amid a long message is kept. A rule that takes the message for an
+/// answer queues none of it, and one that finds the place in a part alone keeps the next part's lines, as one does that learns
+/// of a file from the part that opens it. One that sees no further than what stands beside a part keeps the file's lines from
+/// 80 KiB on.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() {
     const OPENS: &str = "<file name=\"/w/notes.md\">\n";
@@ -4557,7 +4559,17 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
     let tailed = |bytes: usize| {
         vec![json!({ "id": id, "role": "user", "text": open, "tail": "x".repeat(bytes) })]
     };
-    let in_seven = parts(&format!("{OPENS}{longer}{TYPED}"));
+    let whole_text = format!("{OPENS}{longer}{TYPED}");
+    let given_end = OPENS.len() + longer.len();
+    let mut in_seven = parts(&whole_text);
+    // The plugin has the whole message, and says of a part without the opening in sight how much of its front is the file's.
+    for (at, part) in in_seven.iter_mut().enumerate().skip(5) {
+        part["given_bytes"] = json!((given_end - at * 16_384).min(16_384));
+    }
+    let last = size(given_end - 6 * 16_384) + TYPED;
+    // A part that names nothing has no such share.
+    let unnamed = parts(&whole_text).swap_remove(5);
+    let unnamed_as = unnamed["text"].as_str().unwrap().to_owned();
     // What was typed behind a file begins as another does, and goes on for more than a part shows.
     let begun = format!(
         "\n</file>\n<file name=\"/example is mine{}",
@@ -4599,7 +4611,14 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
         ("pi", "bash", whole(), vec![short.clone()]),
         ("opencode", "read", whole(), vec![short.clone()]),
         ("pi", "read", in_two, vec![first.clone(), second]),
-        ("pi", "read", in_seven[..5].to_vec(), vec![first]),
+        (
+            "pi",
+            "bash",
+            in_seven[5..6].to_vec(),
+            vec![unnamed_as.clone()],
+        ),
+        ("pi", "read", in_seven, vec![first, last]),
+        ("pi", "read", vec![unnamed], vec![unnamed_as]),
         ("pi", "read", tailed(65_533), vec![full]),
         ("pi", "read", tailed(65_532), vec![open.clone()]),
         ("pi", "read", parts(&unclosed), halves),
@@ -4636,4 +4655,21 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
             assert_eq!(texts(), queue, "{case}");
         }
     }
+}
+
+/// What the plugin says of a later part is a number of its bytes that ends at a character. A daemon that takes another has no
+/// text to cut there and keeps the file's lines.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_part_whose_given_bytes_end_at_no_character_is_refused() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "pi", &["read"]).await;
+    let id = format!("{}:81920", crate::sha256_hex(b"u1"));
+    for given in [json!(2), json!(4), json!(-1), json!("1"), Value::Null] {
+        let part =
+            json!({ "id": id, "role": "user", "text": "aé", "lead": "ten", "given_bytes": given });
+        let offered =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [part] });
+        let refused = handler.handle_memory_capture(test_route(7), &offered).await;
+        assert_eq!(error_code(refused), "invalid_params", "{given}");
+    }
+    assert!(queued(&dir).is_empty());
 }

@@ -2490,43 +2490,16 @@ mod tests {
 
     /// Of each text, as Pi 1.10.0 writes the files ahead of what was typed, what stands in the place is between the brackets
     /// here. The first line that is `</file>` alone ends a text file, and the line that opens a picture's block can end it. A `~`
-    /// stands ahead of a text that goes on behind its end.
+    /// stands ahead of a text that goes on behind its end. A path can hold a break, and the end of an opening. The plugin finds
+    /// the same ends ("finds the end of the files as the daemon does" in `memory-capture.test.ts`).
     #[test]
     fn the_place_of_given_files_ends_ahead_of_what_was_typed() {
-        for marked in [
-            "<file name=\"/a\">\n[one\ntwo\n]\n</file>\ncount",
-            "<file name=\"/a\">\n[one\r\n</file>\r\ntwo\r]\n</file>\ncount",
-            "<file name=\"/a\">[]\n</file>\ncount",
-            "<file name=\"/a\">\n[one]\n</file>",
-            "<file name=\"/a\">\n[one </file>]\n</file>\ncount </file>\n</file>",
-            "<file name=\"/a\">\n[one]\n</file>\ntwo\n</file>\ncount",
-            "<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\">\ntwo]\n</file>\ncount",
-            "<file name=\"/a\">\n[one]\n</file>\ncount\n<file name=\"/b\">\ntwo\n</file>",
-            "<file name=\"/a\">\n[one]\n</file>\n<file name=\"/b\"> is\nmine",
-            "<file name=\"/p\">[]</file>\ncount\n</file>",
-            "<file name=\"/p\">[hint\nhint]</file>\ncount\n</file>",
-            "<file name=\"/p\">[</file>\n<file name=\"/a\">\none]\n</file>\ncount",
-            "<file name=\"/a\">[\none\n</file>\n<file name=\"/p\">]</file>\ncount",
-            "<file name=\"/a\">\none </file> two",
-            "<file name=\"/a\">",
-            " <file name=\"/a\">\none\n</file>",
-            "<file name=\"a\">\none\n</file>",
-            "~<file name=\"/a\">\n[one </file> two]",
-            "~<file name=\"/a\">\n[one]\n</file>\ncount",
-            "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\">\ntwo\n]",
-            "~count",
-            // A path can hold a break, and the end of an opening.
-            "<file name=\"/a\nb\">\n[one </file>\ntwo]\n</file>\ncount",
-            "<file name=\"/a\">b\">\n[one </file>\ntwo]\n</file>\ncount",
-            "~<file name=\"/a\">\n[one\n<a href=\"x\">k</file>\ntwo]",
-            "~<file name=\"/a\">[\none\n</file>\n<file name=\"/b]",
-            "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\nc\">\ntwo]",
-            // No path is as long as what stands behind this beginning of an opening.
-            &*format!(
-                "~<file name=\"/a\">\n[one]\n</file>\n<file name=\"/b is mine{}",
-                " and so on".repeat(500)
-            ),
-        ] {
+        const MARKED: &str = include_str!(
+            "../../../../packages/opencode-plugin/src/shared/__fixtures__/given-files.json"
+        );
+        let marked: Vec<String> = serde_json::from_str(MARKED).unwrap();
+        assert!(!marked.is_empty());
+        for marked in &marked {
             let (marked, goes_on) = (marked.trim_start_matches('~'), marked.starts_with('~'));
             let text = marked.replace(['[', ']'], "");
             let ends = marked.find('[').zip(marked.find(']'));

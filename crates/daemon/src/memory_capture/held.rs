@@ -69,7 +69,7 @@ impl Offered {
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
     /// result, and answers whether words are left. A part has its own share taken out, where its lead begins with the message,
     /// as the files do: that is so for about the first 80 KiB, and a file that no closing in sight ends goes on behind them. A
-    /// later part shows no opening, and what it holds is kept.
+    /// later part shows no opening, so its share is the front of it that the plugin, which has the whole message, names.
     pub(super) fn cut_given_files(&mut self, tools: &TransientTools) -> bool {
         let is_a_persons = self.queue.harness == "pi" && self.message.role == CaptureRole::User;
         if !is_a_persons || !tools.matches(FILE_TOOL) {
@@ -77,16 +77,17 @@ impl Offered {
         }
         let (lead, text, tail) = (&self.beside.lead, &mut self.message.text, &self.beside.tail);
         let (id, begins) = (&self.message.id, format!(":{}", lead.len()));
-        if cite::is_hashed_source_id(id) && !id.ends_with(&begins) {
-            return true;
-        }
-        // The plugin cuts the tail at the beginning of a character, so a full one can lack up to three bytes.
-        let goes_on = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
-        let Some(place) = given_files_place(&[lead, &**text, tail].concat(), goes_on) else {
-            return true;
+        let share = if cite::is_hashed_source_id(id) && !id.ends_with(&begins) {
+            0..self.beside.given_bytes
+        } else {
+            // The plugin cuts the tail at the beginning of a character, so a full one can lack up to three bytes.
+            let goes_on = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
+            let Some(place) = given_files_place(&[lead, &**text, tail].concat(), goes_on) else {
+                return true;
+            };
+            let share = |at: usize| at.saturating_sub(lead.len()).min(text.len());
+            share(place.start)..share(place.end)
         };
-        let share = |at: usize| at.saturating_sub(lead.len()).min(text.len());
-        let share = share(place.start)..share(place.end);
         let is_left = share.len() < text.len();
         if let Some(cut) = crate::wire::with_its_size(text, &share) {
             *text = cut;

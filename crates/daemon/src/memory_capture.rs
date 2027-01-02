@@ -170,7 +170,8 @@ pub struct CaptureMessage {
 
 /// One message of a `memory.capture` request, with what the extraction prompt
 /// does not hold: `lead` and `tail`, the message's text beside a fragment of
-/// it, which serve the scan of the fragment for credentials alone, and the time
+/// it, which serve the scan of the fragment for credentials alone, how much of
+/// the front of a fragment stands in a file that the user gave, and the time
 /// its harness gives it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -182,6 +183,8 @@ struct OfferedMessage {
     lead: String,
     #[serde(default)]
     tail: String,
+    #[serde(default)]
+    given_bytes: usize,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
 }
@@ -190,6 +193,7 @@ struct OfferedMessage {
 struct OfferedBeside {
     lead: String,
     tail: String,
+    given_bytes: usize,
     said_at_ms: Option<i64>,
 }
 
@@ -216,6 +220,7 @@ impl OfferedMessage {
         let beside = OfferedBeside {
             lead: self.lead,
             tail: self.tail,
+            given_bytes: self.given_bytes,
             said_at_ms: self.created_at_ms,
         };
         (message, beside)
@@ -2909,6 +2914,12 @@ impl HandlerCore {
         if !messages.iter().zip(&beside).all(named) {
             return invalid_params_error(
                 "a capture message with lead or tail needs the id of a fragment",
+            );
+        }
+        let mut given = messages.iter().zip(&beside);
+        if !given.all(|(message, beside)| message.text.is_char_boundary(beside.given_bytes)) {
+            return invalid_params_error(
+                "capture given_bytes do not end at a character of the text",
             );
         }
         if let Err(error) = validate_capture_messages(&messages) {

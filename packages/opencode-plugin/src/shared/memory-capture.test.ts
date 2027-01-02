@@ -7,6 +7,7 @@ import { loadedOffSources, type MemoryOptOutTier } from "../config/project-secur
 import { shownFilePath } from "../config/schema/eidnara";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import { CAPTURE_QUEUE, severalRest } from "../testing/capture-queue-block";
+import marked from "./__fixtures__/given-files.json";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -15,6 +16,7 @@ import {
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenFilesEnd,
     givenUpIn,
     givenUpNotice,
     givenUpToast,
@@ -1189,6 +1191,46 @@ describe("memory capture checkpoint", () => {
         expect(start).toBe(bytes.length);
         // A whole message has nothing beside it.
         expect([...captureFragments(message)]).toEqual([message]);
+    });
+
+    // The brackets stand around what the daemon takes for the files' (`codec/pi.rs`); a `~` heads a text that is cut off.
+    it("finds the end of the files as the daemon does", () => {
+        const whole = marked.filter((text) => !text.startsWith("~"));
+        expect(whole.some((text) => text.includes("]"))).toBe(true);
+        for (const text of whole) {
+            const ahead = text.includes("]")
+                ? text.slice(0, text.indexOf("]")).replace("[", "")
+                : "";
+            const bytes = Buffer.from(text.replace(/[[\]]/g, ""));
+            expect([text, givenFilesEnd(bytes)]).toEqual([text, Buffer.byteLength(ahead)]);
+        }
+    });
+
+    // Rejects a count from the message's beginning, one in characters, one with each part, and one for what a model said.
+    it("says of a part that shows no beginning how much of its front is a given file's", () => {
+        const opens = '<file name="/w/notes.md">\n';
+        const file = `${opens}${"zwölf Münzen\n".repeat(9_000)}`;
+        const text = `${file}\n</file>\n${"count the coins\n".repeat(2_000)}`;
+        const given = (parts: Iterable<{ given_bytes?: number }>) =>
+            Array.from(parts, (part) => part.given_bytes);
+        const end = Buffer.byteLength(file);
+        const parts = [...captureFragments({ ...message, text })];
+        const ends: number[] = [];
+        for (const part of parts) ends.push((ends.at(-1) ?? 0) + Buffer.byteLength(part.text));
+        // The sixth part is the first whose 64 KiB ahead do not reach the beginning.
+        const expected = parts.map((part, at) => {
+            const start = (ends[at] ?? 0) - Buffer.byteLength(part.text);
+            const share = Math.min(end, ends[at] ?? 0) - start;
+            return at > 4 && share > 0 ? share : undefined;
+        });
+        expect(given(parts)).toEqual(expected);
+        expect(expected.filter((share) => share !== undefined).length).toBeGreaterThan(2);
+        expect(expected.at(-1)).toBeUndefined();
+        const said = captureFragments({ ...message, role: "assistant", text });
+        expect(given(said)).toEqual(parts.map(() => undefined));
+        expect(given(captureFragments({ ...message, text: ` ${text}` }))).toEqual(
+            parts.map(() => undefined),
+        );
     });
 
     it("offers a fragment again when the text beside it changed", async () => {
