@@ -1342,8 +1342,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const pipedFileNoticed = new Set<string>();
     // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
     // alone. Such a run has no interface, and its standard output carries the answer.
-    pi.on("input", ({ text }, ctx) => {
+    pi.on("before_agent_start", (event, ctx) => {
         try {
+            // Told as the run starts: of a prompt that another extension took away at the input nothing is kept.
+            const text = "prompt" in event ? event.prompt : "";
             const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
             const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
             const sessionId = sessionIdFromContext(ctx) ?? "";

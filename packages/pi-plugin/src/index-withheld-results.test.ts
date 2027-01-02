@@ -169,14 +169,23 @@ for (const [when, transient_tools, told, home] of [
         const { pi, allHandlers } = createCountingPi();
         await eidnaraPiExtension(pi);
         const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';
-        /** Gives `text` as Pi's `input` event, and holds each handler to leaving the prompt as it is. */
+        /** Gives `text` as Pi does: to the handlers of the input, and then as the prompt of the run that starts. Each handler
+         * leaves the prompt as it is, and the input says nothing yet, since another extension can still take the prompt away. */
         const give = (text: string, session: string, hasUI = false) => {
-            const ctx = { ...fakeContext(session, process.cwd()), hasUI };
-            const event = { type: "input", text, source: "interactive" };
-            for (const handler of allHandlers.get("input") ?? [])
-                expect(
-                    (handler as (event: object, ctx: object) => unknown)(event, ctx),
-                ).toBeUndefined();
+            const ui = { notify: () => undefined, setStatus: () => undefined };
+            const ctx = { ...fakeContext(session, process.cwd()), hasUI, ui };
+            const events = {
+                input: { type: "input", text, source: "interactive" },
+                before_agent_start: { messageType: "user", prompt: text, systemPromptOptions: {} },
+            };
+            const ahead = said().length;
+            for (const [name, event] of Object.entries(events)) {
+                for (const handler of allHandlers.get(name) ?? [])
+                    expect(
+                        (handler as (event: object, ctx: object) => unknown)(event, ctx),
+                    ).toBeUndefined();
+                if (name === "input") expect(said()).toHaveLength(ahead);
+            }
         };
         const errors = spyOn(console, "error");
         const logs = everyLogCall(spyOn);
