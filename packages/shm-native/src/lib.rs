@@ -50,7 +50,7 @@ pub struct NativeTestPair {
 #[napi(object)]
 pub struct NativeSetupOptions {
     pub setup_socket: String,
-    /// The user of a host without a key; see [`setup::begin_connect`].
+    /// The user of a host without a key, whom the kernel has to name behind the socket.
     pub host_uid: Option<u32>,
     pub key: Buffer,
     pub daemon_id: Buffer,
