@@ -426,21 +426,27 @@ fn a_varied_failure_names_the_member_and_the_program() {
 /// A program that hands on what its gateway writes, as `env` in the client's place does, fails every case under each
 /// variation that writes lines ahead of the true answer, in a sentence that names the program and a member at fault:
 /// the first line's of its Bind or its Find, or of its Find or its Read where a Bind has none. The first is a line
-/// that no answer's type reads, the second one that the contract's decoding refuses and the third one that it takes.
+/// that no answer's type reads, the second one that the contract's decoding refuses and the third one that it takes;
+/// the last two stand under version 2 alone, so a Bind of that version and a Find or a Read are their cases.
 /// Rejects a form that leaves the failure to the decoding, which names no member, or to the suite, which names neither.
 #[test]
 fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_program_named() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let read = json!({"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000,
+        "expect": {"outcome": "missing"}}});
+    let mut later = [bind_and_find(1000), bind_and(read)].concat();
+    for step in later.iter_mut().flat_map(|case| &mut case.steps) {
+        if let Step::Bind(bind) = step {
+            bind.versions = vec![2];
+        }
+    }
     let scratch = scratch("through-program-handed-on");
     let rows = [
         (
             Variation::Unreadable,
             ["handle, held twice", "results[0].key, held twice"],
         ),
-        (
-            Variation::OutOfBounds,
-            ["handle, of no byte", "results[0].key, of no byte"],
-        ),
+        (Variation::OutOfBounds, ["handle, of no byte"; 2]),
         (
             Variation::Unfit,
             [
@@ -450,11 +456,12 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
         ),
     ]
     .map(|(vary, faults)| {
-        let (inner, program) = (ScriptedProvider::new(), vec!["env".into()]);
+        let (inner, program) = (ScriptedProvider::both_versions(), vec!["env".into()]);
         let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        let cases = [&later, &cases][usize::from(vary == Variation::Unreadable)];
         (
             faults,
-            run(&mut provider.varied(&[vary]), &cases, HOST_REVISION),
+            run(&mut provider.varied(&[vary]), cases, HOST_REVISION),
         )
     });
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -487,7 +494,7 @@ fn a_program_s_line_longer_than_any_line_ahead_is_left_to_the_contract_s_decoder
     let program = ["sh", "-c", PADS, "sh"].map(OsString::from).to_vec();
     let inner = ScriptedProvider::new();
     let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
-    let mut provider = provider.varied(&[Variation::OutOfBounds]);
+    let mut provider = provider.varied(&[Variation::Unreadable]);
     let report = run(&mut provider, &cases[..1], HOST_REVISION);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let CaseResult::Fail { reason, .. } = &report.cases[0].result else {
@@ -537,7 +544,7 @@ fn a_program_that_follows_changed_ahead_of_its_answer_is_not_told_by_its_later_r
         {"workspace": {"name": "a"}},
         {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "whiskey",
             "rationale": "the first text", "writer": "assistant", "lineage": "kept"}},
-        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
             "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}},
         {"correct": {"memory": "kept", "summary": "whiskey", "rationale": "the corrected text"}},
         {"read": {"gateway": "g", "source": "memory", "key": {"first": "kept"}, "deadline_ms": 1000,
@@ -551,7 +558,8 @@ fn a_program_that_follows_changed_ahead_of_its_answer_is_not_told_by_its_later_r
             ("SCRATCH".into(), scratch.clone().into()),
             ("OWN".into(), own.into()),
         ];
-        let provider = ThroughProgram::new(ScriptedProvider::new(), program, env, scratch.clone());
+        let inner = ScriptedProvider::both_versions();
+        let provider = ThroughProgram::new(inner, program, env, scratch.clone());
         let mut provider = provider.varied(&[Variation::Unfit]);
         let report = run(&mut provider, std::slice::from_ref(&case), HOST_REVISION);
         report.cases[0].result.clone()

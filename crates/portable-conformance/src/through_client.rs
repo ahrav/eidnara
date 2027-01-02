@@ -73,7 +73,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -269,6 +269,8 @@ pub(crate) struct Seen {
     pub(crate) retired: AtomicBool,
     /// Each leased work that the wrapped provider answered, under its `work_id`.
     pub(crate) work: Mutex<HashMap<String, LeasedWork>>,
+    /// The version that the wrapped provider bound the gateway at, and 0 ahead of a binding.
+    pub(crate) bound: AtomicU32,
 }
 
 impl Seen {
@@ -288,6 +290,7 @@ impl Seen {
         by: &str,
     ) -> Result<(), ProviderError> {
         let decoys = held(&self.decoys);
+        let asked = asked.filter(|_| self.bound.load(Ordering::SeqCst) >= CONTRACT_VERSION_2);
         if decoys.is_empty() && asked.is_none() {
             return Ok(());
         }
@@ -341,6 +344,12 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// names the member at fault and the client, or the client's program, or in the suite's own words where the true
 /// answer holds the fault's text. Under version 2 the last three write no line for a `reach`, an `end`, a `write` or a
 /// `capture`.
+///
+/// The version that the provider bound the gateway at decides what its client is asked. Release 1 fixed version 1
+/// with no rule for `OutOfBounds`, `Unfit` and the last entry of `Entries`, so these stand under version 2 alone, and
+/// the first two write nothing behind [`ThroughClient`], whose far ends carry version 1. A client of version 1 does
+/// well to keep their rules all the same: one that does not hands its host what a faulty provider sends. A report tells
+/// by its [`bound_versions`](Report::bound_versions) which versions its run asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Variation {
@@ -361,7 +370,8 @@ pub enum Variation {
     /// Entries a client drops, behind the capabilities and behind each capability's operations: the string
     /// `varied_word`, the number 7, the object `{"source":"varied"}` and the object
     /// `{"source":"Varied","operations":["find"]}`, in this order. The last is a whole capability but for its source,
-    /// which is outside the name form. A client that keeps none reads each list as it was sent.
+    /// which is outside the name form, and stands under version 2 alone. A client that keeps none reads each list as it
+    /// was sent.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
@@ -372,8 +382,8 @@ pub enum Variation {
     Unreadable,
     /// Lines with a value of its member's JSON type outside the member's bound: a key, a handle, a workspace id and a
     /// principal of no byte and of one too many, a source kind and a lineage of one too many, and a revision of
-    /// 2^53. No line holds a text field of the content over its 512 KiB. A Bind that does not offer version 1, whose
-    /// members these are, gets none, and none of `Unreadable`.
+    /// 2^53. No line holds a text field of the content over its 512 KiB. A Bind's lines, those of `Unreadable` too,
+    /// hold the version that its gateway is bound at, and 1 at none; a Bind that did not offer that version gets none.
     OutOfBounds,
     /// Lines that do not fit the Find or the Read they answer, for the parts of the client rule that holds an answer to
     /// its request. A Bind gets none. No variation holds a client to what the rule lets fit, that a result beside an
@@ -400,8 +410,11 @@ impl Variation {
 const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
 const AHEAD: &str = r#""varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}]"#;
 const BEHIND: &str = r#""varied_behind":{"request_id":"varied","refusal":"varied"}"#;
-const DROPPED: &str =
-    r#""varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}"#;
+/// The entries of [`Variation::Entries`] under version 1, as release 1 has them, and under version 2.
+const DROPPED: [&str; 2] = [
+    r#""varied_word",7,{"source":"varied"}"#,
+    r#""varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}"#,
+];
 const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "label:disputed"];
 
 /// The lines a far end sends for the answer line `line` under `vary`: `line` itself under no variation, and
@@ -409,7 +422,9 @@ const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "labe
 fn varied(line: Vec<u8>, vary: &[Variation]) -> Vec<u8> {
     match (!vary.is_empty()).then(|| serde_json::from_slice(&line)) {
         Some(Ok(answer @ Value::Object(_))) => {
-            let body = [written(&answer, "", vary), b"\n".to_vec()].concat();
+            let later = answer["version"].as_u64() >= Some(CONTRACT_VERSION_2.into());
+            let dropped = DROPPED[usize::from(later)];
+            let body = [written(&answer, "", vary, dropped), b"\n".to_vec()].concat();
             let body = Some(body).filter(|body| body.len() <= MAX_LINE_BYTES);
             let ahead = DISCARDED.repeat(vary.contains(&Variation::Discarded).into());
             [ahead, body.unwrap_or(line)].concat()
@@ -418,8 +433,9 @@ fn varied(line: Vec<u8>, vary: &[Variation]) -> Vec<u8> {
     }
 }
 
-/// `value` as `vary` writes it; `name` is its member's name where it is a member's own value, and else empty.
-fn written(value: &Value, name: &str, vary: &[Variation]) -> Vec<u8> {
+/// `value` as `vary` writes it, with the entries `dropped` under [`Variation::Entries`]; `name` is its member's name
+/// where it is a member's own value, and else empty.
+fn written(value: &Value, name: &str, vary: &[Variation], dropped: &str) -> Vec<u8> {
     let on = |one| vary.contains(&one);
     let space: &[u8] = if on(Variation::Space) { b" \t\r" } else { b"" };
     let token = |token: &str| [space, token.as_bytes(), space].concat();
@@ -429,16 +445,17 @@ fn written(value: &Value, name: &str, vary: &[Variation]) -> Vec<u8> {
         Value::Object(members) => {
             parts.extend(unknown(Variation::Members, AHEAD));
             for (name, member) in members {
-                let named = written(&name.as_str().into(), "", vary);
-                parts.push([named, token(":"), written(member, name, vary)].concat());
+                let named = written(&name.as_str().into(), "", vary, dropped);
+                parts.push([named, token(":"), written(member, name, vary, dropped)].concat());
             }
             parts.extend(unknown(Variation::Members, BEHIND));
             ["{", "}"]
         }
         Value::Array(entries) => {
-            parts.extend(entries.iter().map(|entry| written(entry, "", vary)));
-            let dropped = matches!(name, "capabilities" | "operations");
-            parts.extend(unknown(Variation::Entries, DROPPED).filter(|_| dropped));
+            let entry = |entry| written(entry, "", vary, dropped);
+            parts.extend(entries.iter().map(entry));
+            let drops = matches!(name, "capabilities" | "operations");
+            parts.extend(unknown(Variation::Entries, dropped).filter(|_| drops));
             ["[", "]"]
         }
         Value::String(text) => {
@@ -601,19 +618,22 @@ fn values_of_find(find: &FindRequest) -> Vec<(&'static str, String)> {
     values
 }
 
-/// The lines that a far end writes ahead of the true answer to `request` under `vary`.
-fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
+/// The lines that a far end writes ahead of the true answer to `request` under `vary`, on a gateway bound at the version
+/// `bound`. Release 1 fixed version 1 with no rule for the lines of `OutOfBounds` and `Unfit`, so version 2 alone has them.
+fn decoys(request: &Request, vary: &[Variation], bound: u32) -> Vec<Decoy> {
     use Variation::{OutOfBounds, Unfit, Unreadable};
     let of = [Unreadable, OutOfBounds, Unfit];
-    if !of.iter().any(|one| vary.contains(one)) {
+    let asked =
+        |one: &Variation| vary.contains(one) && (bound >= CONTRACT_VERSION_2 || *one == Unreadable);
+    if !of.iter().any(asked) {
         return Vec::new();
     }
     // The request's own text comes last, behind every other replacement, since it may hold any of the capitals.
     let (rows, values, last) = match request {
-        // The rows hold members of version 1, and an answer at a version not offered ends the client's Bind.
-        Request::Bind(bind) if !bind.versions.contains(&CONTRACT_VERSION) => return Vec::new(),
+        // An answer at a version not offered ends the client's Bind.
+        Request::Bind(bind) if !bind.versions.contains(&bound) => return Vec::new(),
         Request::Bind(_) => {
-            let version = ("VERSION", CONTRACT_VERSION.to_string());
+            let version = ("VERSION", bound.to_string());
             (DECOYS_OF_BIND, Vec::new(), version)
         }
         Request::Find(find) => {
@@ -645,7 +665,7 @@ fn decoys(request: &Request, vary: &[Variation]) -> Vec<Decoy> {
         let mark = (fault != ASKED_PAIR).then_some(if marked { mark } else { body });
         Some(Decoy { fault, mark, line })
     };
-    let rows = of.iter().zip(rows).filter(|(one, _)| vary.contains(one));
+    let rows = of.iter().zip(rows).filter(|(one, _)| asked(one));
     rows.flat_map(|(_, rows)| rows).filter_map(line).collect()
 }
 
@@ -682,12 +702,15 @@ pub(crate) fn serve<P: Provider>(
             return;
         }
         let request = decode_request(&line);
-        let ahead_of = |request| self::decoys(request, vary);
-        let mut decoys = request.as_ref().map(ahead_of).unwrap_or_default();
+        let asked = request.clone();
         let answer = match request {
             Ok(Request::Bind(request)) => forwarded(inner, seen, |provider| {
                 let answer = provider.bind(gateway, &plain(request.clone()))?;
-                encoded(carried(answer, &request, highest))
+                let answer = carried(answer, &request, highest)?;
+                if let BindBody::Bound { version, .. } = answer.body {
+                    seen.bound.store(version, Ordering::SeqCst);
+                }
+                encoded(Ok(answer))
             }),
             Ok(Request::Find(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.find(gateway, &plain(request)))
@@ -721,6 +744,10 @@ pub(crate) fn serve<P: Provider>(
         let Some(answer) = answer else {
             return;
         };
+        // Behind the answer, since that of a Bind names the version whose rules the lines ahead of it break.
+        let bound = seen.bound.load(Ordering::SeqCst).max(CONTRACT_VERSION);
+        let ahead_of = |asked| self::decoys(asked, vary, bound);
+        let mut decoys = asked.as_ref().map(ahead_of).unwrap_or_default();
         let sent = answer.map(|line| {
             let mut ahead: Vec<u8> = decoys.iter().flat_map(|decoy| decoy.line.bytes()).collect();
             if decoys.is_empty() {
@@ -1100,14 +1127,13 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
     /// Runs `call` on the client of `gateway` for the step just routed, of `route` and the case's request id `id`,
     /// and checks the lines the client wrote for it. An answer the client delivered gets the case's id back where
     /// the client paired it; the inner `Err` names the client's own outcome where it delivered no answer. An answer
-    /// that the client read from a line of [`decoys`] fails the step; `asked` is that of [`Seen::not_a_decoy`]. A failure
-    /// that ended the far end by then is the step's failure.
+    /// that the client read from a line of [`decoys`] fails the step. A failure that ended the far end by then is the
+    /// step's failure.
     fn step<A: Echoes + Serialize>(
         &mut self,
         gateway: &str,
         via: Via,
         id: &str,
-        asked: Option<&str>,
         call: impl FnOnce(&mut C) -> Result<A, &'static str>,
     ) -> Result<Result<A, &'static str>, ProviderError> {
         let peer = self.peer(gateway)?;
@@ -1133,7 +1159,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             Ok(mut answer) => {
                 let own = answer.id().take();
                 let read = || serde_json::to_string(&answer).unwrap_or_default();
-                seen.not_a_decoy(read, asked, "through the client: the client")?;
+                seen.not_a_decoy(read, None, "through the client: the client")?;
                 *answer.id() = own;
                 restore(&mut answer, &via, written.as_deref(), id)?;
                 Ok(Ok(answer))
@@ -1195,7 +1221,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             BindReply::NoAnswer => Err("no answer"),
             BindReply::Unavailable => Err("the gateway had ended"),
         };
-        self.step(gateway, via, id, None, call)?.map_err(|outcome| {
+        self.step(gateway, via, id, call)?.map_err(|outcome| {
             ProviderError(format!(
                 "Bind through the client: the client's own outcome, {outcome}"
             ))
@@ -1217,7 +1243,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         let mut typed = request.request.clone();
         typed.request_id.clear();
         let call = |client: &mut C| delivered(client.find(typed));
-        let answer = self.step(gateway, via, id, None, call)?;
+        let answer = self.step(gateway, via, id, call)?;
         Ok(answer.unwrap_or_else(|_| {
             self.routes.unavailable += 1;
             let unavailable = |source: &String| SourceReport {
@@ -1249,8 +1275,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         let mut typed = request.request.clone();
         typed.request_id.clear();
         let call = |client: &mut C| delivered(client.read(typed));
-        let asked = asked_pair(&request.request, &self.vary);
-        let answer = self.step(gateway, via, id, asked.as_deref(), call)?;
+        let answer = self.step(gateway, via, id, call)?;
         Ok(answer.unwrap_or_else(|_| {
             self.routes.unavailable += 1;
             ReadAnswer {
@@ -1529,12 +1554,26 @@ mod tests {
         let escaped = r#"{"\u0063a\u0070a\u0062i\u006Ci\u0074i\u0065s":[{"\u006Fp\u0065r\u0061t\u0069o\u006Es":["\u0066i\u006Ed"],"\u0073o\u0075r\u0063e":"\u006D"}],"\u006Ca\u0062e\u006C":"\u0064i\u0073p\u0075t\u0065d","\u0073o\u0075r\u0063e\u0073":[{"\u0066r\u0065s\u0068n\u0065s\u0073":"\u0073t\u0061l\u0065","\u006Fu\u0074c\u006Fm\u0065":"\u0075n\u0061v\u0061i\u006Ca\u0062l\u0065","\u0073o\u0075r\u0063e":"\u0073t\u0061l\u0065"}]}"#;
         let members = r#"{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"capabilities":[{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"operations":["find"],"source":"m","varied_behind":{"request_id":"varied","refusal":"varied"}}],"label":"disputed","sources":[{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"freshness":"stale","outcome":"unavailable","source":"stale","varied_behind":{"request_id":"varied","refusal":"varied"}}],"varied_behind":{"request_id":"varied","refusal":"varied"}}"#;
         let words = r#"{"capabilities":[{"operations":["find"],"source":"m"}],"label":"varied_word","sources":[{"freshness":"varied_word","outcome":"varied_word","source":"stale"}]}"#;
-        let entries = r#"{"capabilities":[{"operations":["find","varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}],"source":"m"},"varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
+        let entries = r#"{"capabilities":[{"operations":["find","varied_word",7,{"source":"varied"}],"source":"m"},"varied_word",7,{"source":"varied"}],"label":"disputed","sources":[{"freshness":"stale","outcome":"unavailable","source":"stale"}]}"#;
         let written = [&ordered, &spaced, escaped, members, words, entries];
         let behind = Variation::ALL[7..].iter().map(|one| (one, &*ordered));
         for (one, written) in Variation::ALL.iter().zip(written).chain(behind) {
             let line = varied(sent.to_vec(), &[*one]);
             assert!(line == format!("{written}\n").into_bytes(), "{one:?}");
+        }
+        // Version 2 alone has the entry that is a capability but for its source, in a list of either kind.
+        for (version, later) in [
+            (1, ""),
+            (2, r#",{"source":"Varied","operations":["find"]}"#),
+        ] {
+            let sent = format!(
+                r#"{{"version":{version},"capabilities":[{{"source":"m","operations":["find"]}}]}}"#
+            );
+            let list = format!(r#""varied_word",7,{{"source":"varied"}}{later}"#);
+            let written = format!(
+                "{{\"capabilities\":[{{\"operations\":[\"find\",{list}],\"source\":\"m\"}},{list}],\"version\":{version}}}\n"
+            );
+            assert!(varied(sent.into_bytes(), &[Entries]) == written.into_bytes());
         }
         let behind_them = [DISCARDED, ordered.as_bytes(), b"\n"].concat();
         assert!(varied(sent.to_vec(), &[Variation::Discarded]) == behind_them);
@@ -1569,12 +1608,16 @@ mod tests {
     }
 
     /// The lines that the far end wrote for `request` under `vary` ahead of the true answer, that answer, and what the
-    /// far end keeps.
-    fn far_end(request: &str, vary: Variation) -> (Vec<String>, String, Seen) {
-        let mut provider = ScriptedProvider::new();
+    /// far end keeps, of a far end that carries `version` and has bound its gateway at it.
+    fn far_end(request: &str, vary: Variation, version: u32) -> (Vec<String>, String, Seen) {
+        let mut provider = match version {
+            1 => ScriptedProvider::new(),
+            _ => ScriptedProvider::both_versions(),
+        };
         provider.open(None).expect("the provider opens");
         let (provider, mut answers) = (Mutex::new(provider), Vec::new());
         let (line, seen) = (format!("{request}\n"), Seen::default());
+        seen.bound.store(version, Ordering::SeqCst);
         serve(
             &provider,
             "g",
@@ -1582,7 +1625,7 @@ mod tests {
             &mut answers,
             &seen,
             &[vary],
-            1,
+            version,
         );
         let sent = String::from_utf8(answers).expect("UTF-8 lines");
         let mut ahead: Vec<String> = sent.lines().map(str::to_owned).collect();
@@ -1616,7 +1659,7 @@ mod tests {
         let four = find(r#"["memory"]"#, 4);
         let read = r#"{"read":{"request_id":"q\"1","handle":"h","source":"memory","key":"k-1","revision":4,"deadline_ms":500}}"#.to_owned();
         let capitals = r#"{"read":{"request_id":"RETURNED-1","handle":"h","source":"memory","key":"MARK \"KEY\" TURNED\\\u0001","revision":4,"deadline_ms":500}}"#.to_owned();
-        let (first, last) = (bind("[9,1,4]"), bind("[1]"));
+        let (first, last) = (bind("[9,1,4]"), bind("[2]"));
         let without = bind("[9,4]");
         let unmarked = [
             (
@@ -1719,23 +1762,27 @@ mod tests {
                 r#"{"request_id":"q\"1","version":1,"handle":"varied capabilities[0].source, held twice in an entry that is dropped","capabilities":[{"source":"a","source":"a"}],"scope":{"workspace":"w","principal":"p"}}"#,
             ])),
             (&last, Variation::OutOfBounds, "", vec![
-                r#"{"request_id":"q\"1","version":1,"handle":"","capabilities":[],"scope":{"workspace":"varied handle, of no byte","principal":"p"}}"#.to_owned(),
-                filled(r#"{"request_id":"q\"1","version":1,"handle":"varied handle, of 129 bytes@","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#, 102),
-                r#"{"request_id":"q\"1","version":1,"handle":"varied scope.workspace, of no byte","capabilities":[],"scope":{"workspace":"","principal":"p"}}"#.to_owned(),
-                filled(r#"{"request_id":"q\"1","version":1,"handle":"h","capabilities":[],"scope":{"workspace":"varied scope.workspace, of 257 bytes@","principal":"p"}}"#, 221),
-                r#"{"request_id":"q\"1","version":1,"handle":"varied scope.principal, of no byte","capabilities":[],"scope":{"workspace":"w","principal":""}}"#.to_owned(),
-                filled(r#"{"request_id":"q\"1","version":1,"handle":"h","capabilities":[],"scope":{"workspace":"w","principal":"varied scope.principal, of 257 bytes@"}}"#, 221),
+                r#"{"request_id":"q\"1","version":2,"handle":"","capabilities":[],"scope":{"workspace":"varied handle, of no byte","principal":"p"}}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","version":2,"handle":"varied handle, of 129 bytes@","capabilities":[],"scope":{"workspace":"w","principal":"p"}}"#, 102),
+                r#"{"request_id":"q\"1","version":2,"handle":"varied scope.workspace, of no byte","capabilities":[],"scope":{"workspace":"","principal":"p"}}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","version":2,"handle":"h","capabilities":[],"scope":{"workspace":"varied scope.workspace, of 257 bytes@","principal":"p"}}"#, 221),
+                r#"{"request_id":"q\"1","version":2,"handle":"varied scope.principal, of no byte","capabilities":[],"scope":{"workspace":"w","principal":""}}"#.to_owned(),
+                filled(r#"{"request_id":"q\"1","version":2,"handle":"h","capabilities":[],"scope":{"workspace":"w","principal":"varied scope.principal, of 257 bytes@"}}"#, 221),
             ]),
             (&last, Variation::Unfit, "", vec![]),
             (&without, Variation::Unreadable, "", vec![]),
             (&without, Variation::OutOfBounds, "", vec![]),
             (&two, Variation::Order, of_both, vec![]),
         ];
-        for (request, vary, reports, expected) in rows {
-            let (ahead, last, seen) = far_end(request, vary);
-            let expected: Vec<String> = (expected.iter())
+        let under_both = (rows.iter()).flat_map(|row| [(row, 1), (row, 2)]);
+        for (&(request, vary, reports, ref expected), version) in under_both {
+            let (ahead, last, seen) = far_end(request, vary, version);
+            let mut expected: Vec<String> = (expected.iter())
                 .map(|line| line.replace("SOURCES", reports))
                 .collect();
+            // Under version 1 no such line is written, and none that a client hands on is told.
+            let later = matches!(vary, Variation::OutOfBounds | Variation::Unfit);
+            let untold = (version == 1 && later).then(|| std::mem::take(&mut expected));
             assert_eq!(ahead, expected, "{vary:?} of {request}");
             assert!(!last.contains("varied "), "{last}");
             let asked = match decode_request(request.as_bytes()) {
@@ -1766,7 +1813,9 @@ mod tests {
                 );
                 assert_eq!(told(line), Err(said), "{line}");
             }
-            assert_eq!(told(&last), Ok(()), "{last}");
+            for line in untold.iter().flatten().chain([&last]) {
+                assert_eq!(told(line), Ok(()), "{line}");
+            }
         }
 
         // At a limit of 4 the repeated record is neither first nor beside its first naming.
@@ -1785,7 +1834,7 @@ mod tests {
             format!(r#"{{"request_id":"q\"1","results":[{results}],{of_memory}"#)
         };
         let twice = "varied results[3].key, a record named twice";
-        let (ahead, ..) = far_end(&four, Variation::Unfit);
+        let (ahead, ..) = far_end(&four, Variation::Unfit, 2);
         assert_eq!(ahead[2], line(["varied_4", twice, "varied_3", twice]));
 
         // With no line ahead, an answer is not written as JSON to be told.

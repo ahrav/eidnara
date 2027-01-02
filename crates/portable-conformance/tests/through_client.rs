@@ -3,12 +3,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
+#[cfg(unix)]
+use portable_conformance::ThroughProgram;
 use portable_conformance::{
     Answers, Case, CaseClient, CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Opened,
     Provider, ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement,
@@ -16,7 +20,8 @@ use portable_conformance::{
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
-    FindRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, decode_answer,
+    FindRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, Request,
+    decode_answer, decode_request,
 };
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -238,12 +243,17 @@ fn counted() -> Counted {
 /// A case of one workspace `a` with one memory `kept`, which a gateway `g` binds for Find and Read at its step 2,
 /// with `steps` behind.
 fn case(steps: Value) -> Case {
+    case_at(&[1], steps)
+}
+
+/// [`case`], whose Bind offers `versions`.
+fn case_at(versions: &[u32], steps: Value) -> Case {
     let mut all = vec![
         json!({"workspace": {"name": "a"}}),
         json!({"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "victor",
             "rationale": "a memory the requests aim at", "writer": "assistant", "lineage": "kept"}}),
         json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
-            "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}}),
+            "versions": versions, "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}}),
     ];
     all.extend(steps.as_array().expect("steps").iter().cloned());
     serde_json::from_value(json!({"name": "inline", "steps": all})).expect("a case")
@@ -1727,35 +1737,48 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
     }
 }
 
-/// A client that pairs an answer with its request and reads it by its type alone: it holds no member to a bound and no
-/// answer to its request, but for what its two switches have it discard. With both off it takes the first line behind
-/// each request, which a run under a variation with no line of another id or no JSON ahead gives it, so that a line of
-/// another kind fails the test and leaves it waiting for none.
-struct Unchecked {
+/// `line` as release 1's crate reads it. The contract crate discards a value outside its bound and a capability of no
+/// source name, and release 1's crate takes both, so a line that the contract crate discards is taken where it would
+/// take the line with each value within its bound, and the answer is read by its type alone, which holds no bound.
+fn read_by_release_1<T: Answer>(line: &[u8]) -> Option<T> {
+    let text = String::from_utf8_lossy(line).replace("9007199254740992", "1");
+    let within = |(at, part): (usize, &str)| match at % 2 {
+        1 if part.is_empty() => "-".to_owned(),
+        1 => part.chars().take(100).collect(),
+        _ => part.to_owned(),
+    };
+    let parts: Vec<String> = text.split('"').enumerate().map(within).collect();
+    let decoded = decode_answer(line).or_else(|| decode_answer(parts.join("\"").as_bytes()))?;
+    Some(serde_json::from_slice(line).unwrap_or(decoded))
+}
+
+/// A client that reads as release 1's crate does ([`read_by_release_1`]) and holds no answer to its request, as that
+/// crate's client holds none: it takes the first line that it reads under its request's id.
+struct OfRelease1 {
     answers: Answers,
     requests: Requests,
     sent: u64,
     /// What each request id begins with.
     id: &'static str,
-    /// Whether it discards a line that the contract's decoder refuses, as a client under `Unreadable` alone has to.
-    decodes: bool,
-    /// Whether it discards `content` at another revision than its Read asked: the half of the rule on a Read's
-    /// answer that a client may keep without the half on `changed`.
-    holds_content: bool,
 }
 
-impl Unchecked {
+fn of_release_1(answers: Answers, requests: Requests) -> std::io::Result<OfRelease1> {
+    Ok(OfRelease1 {
+        answers,
+        requests,
+        sent: 0,
+        id: "u",
+    })
+}
+
+impl OfRelease1 {
     fn next_id(&mut self) -> String {
         self.sent += 1;
         format!("{} {}", self.id, self.sent)
     }
 
-    fn exchange<T: Answer>(&mut self, request: portable_contract::Request) -> T {
-        let id = request.request_id().to_owned();
-        let asked = match &request {
-            portable_contract::Request::Read(read) if self.holds_content => Some(read.revision),
-            _ => None,
-        };
+    fn exchange<T: Answer>(&mut self, request: Request, id_of: fn(&T) -> &Option<String>) -> T {
+        let id = Some(request.request_id().to_owned());
         self.requests
             .write_all(&line_of(request))
             .expect("the line is written");
@@ -1764,28 +1787,21 @@ impl Unchecked {
             line.clear();
             let read = self.answers.read_until(b'\n', &mut line);
             assert!(read.is_ok_and(|read| read > 0), "an answer line");
-            let elsewhere = asked.is_some_and(|asked| {
-                let answer: Value = serde_json::from_slice(&line).unwrap_or_default();
-                answer["outcome"] == "content" && answer["revision"] != asked
-            });
-            if !elsewhere && (!self.decodes || decode_answer::<T>(&line).is_some()) {
-                break;
+            if let Some(answer) = read_by_release_1(&line).filter(|answer| *id_of(answer) == id) {
+                return answer;
             }
         }
-        let first: Value = serde_json::from_slice(&line).expect("an answer line is JSON");
-        assert_eq!(first["request_id"], *id, "the line answers the request");
-        serde_json::from_slice(&line).expect("an answer of the request's type")
     }
 }
 
-impl CaseClient for Unchecked {
+impl CaseClient for OfRelease1 {
     fn bind(&mut self, request: BindRequest, _: Duration) -> BindReply {
         let request_id = self.next_id();
         let bind = BindRequest {
             request_id,
             ..request
         };
-        BindReply::Answer(self.exchange(portable_contract::Request::Bind(bind)))
+        BindReply::Answer(self.exchange(Request::Bind(bind), |answer| &answer.request_id))
     }
 
     fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
@@ -1794,7 +1810,7 @@ impl CaseClient for Unchecked {
             request_id,
             ..request
         };
-        Reply::Answer(self.exchange(portable_contract::Request::Find(find)))
+        Reply::Answer(self.exchange(Request::Find(find), |answer| &answer.request_id))
     }
 
     fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
@@ -1803,41 +1819,19 @@ impl CaseClient for Unchecked {
             request_id,
             ..request
         };
-        Reply::Answer(self.exchange(portable_contract::Request::Read(read)))
+        Reply::Answer(self.exchange(Request::Read(read), |answer| &answer.request_id))
     }
 }
 
 /// A client that hands on a line that the far end wrote ahead of the true answer passes the release set as release 1
 /// sends its lines, and fails every case of it under that variation alone, in a sentence that names the client and
-/// the member at fault: one of its Bind or its Find, or of its Find or its Read where a Bind has no such line. That
-/// the planted readers pass as sent, the test above holds. Rejects an adapter that writes no such line, one that
-/// leaves the failure to the suite's own words, and one that does not hold a client's `changed` against the pair that
-/// its own Read asked: the last row's client discards `content` at another revision and hands on that `changed`.
+/// the member at fault: one of its Bind or its Find. That the planted readers pass as sent, the test above holds. Rejects
+/// an adapter that writes no such line, and one that leaves the failure to the suite's own words.
 #[test]
 fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named() {
-    use Variation::{OutOfBounds, Unfit, Unreadable};
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
-    let unchecked = |vary: &[Variation], holds_content: bool| {
-        let make = move |answers, requests| {
-            Ok(Unchecked {
-                answers,
-                requests,
-                sent: 0,
-                id: "u",
-                decodes: false,
-                holds_content,
-            })
-        };
-        let mut provider = ThroughClient::new(counted(), make).varied(vary);
-        run(&mut provider, &cases, HOST_REVISION)
-    };
-    assert!(unchecked(&[], false).passed, "as sent");
-    assert!(
-        !unchecked(&[Variation::Entries], false).passed,
-        "an entry with an ill-formed source"
-    );
     let wait = Some(Duration::from_secs(5));
-    let planted = |planted| planted_run(planted, &[Unreadable], wait, &cases);
+    let planted = |planted| planted_run(planted, &[Variation::Unreadable], wait, &cases);
     for (report, faults) in [
         (
             planted(Planted::TakesTheLastOfAMemberHeldTwice),
@@ -1857,24 +1851,6 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
                 "results[0].revision, written `1.0`",
             ],
         ),
-        (
-            unchecked(&[OutOfBounds], false),
-            ["handle, of no byte", "results[0].key, of no byte"],
-        ),
-        (
-            unchecked(&[Unfit], false),
-            [
-                "results, one more than the limit",
-                "revision, of `content` at another than the one asked",
-            ],
-        ),
-        (
-            unchecked(&[Unfit], true),
-            [
-                "results, one more than the limit",
-                "key and revision, of `changed` to the pair that was asked",
-            ],
-        ),
     ] {
         let said = faults.map(|fault| {
             format!(
@@ -1891,6 +1867,114 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
         }
         assert!(!named.contains(&0), "{faults:?}: {named:?}");
     }
+}
+
+/// A client of release 1 passes every case of version 1 under each variation alone and under all at once, since release 1
+/// fixed what version 1 asks. Rejects a far end that holds it to a rule which came behind release 1: one that adds to a
+/// Bind's lists a capability of no source name, and one that writes ahead of an answer a line with a value outside its
+/// bound or one that does not fit its request.
+#[test]
+fn a_client_of_release_1_passes_every_case_of_version_1_under_every_variation() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let alone = Variation::ALL.iter().map(std::slice::from_ref);
+    for vary in alone.chain([Variation::ALL]) {
+        let mut provider = ThroughClient::new(counted(), of_release_1).varied(vary);
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        let failed = |case: &&CaseReport| case.result != CaseResult::Pass;
+        let failed: Vec<_> = report.cases.iter().filter(failed).collect();
+        assert!(failed.is_empty(), "{vary:?}: {failed:#?}");
+    }
+}
+
+/// No test of its own: the body of the program that the test below starts, a client between its standard input and the
+/// gateway whose command stands behind `--`. It writes its answers to the file 3, since the test harness has the
+/// standard output. With `OF_RELEASE_1` set the client is release 1's, and else the contract crate's.
+#[cfg(unix)]
+#[test]
+fn a_client_as_a_program() {
+    let words: Vec<_> = (std::env::args_os().skip_while(|word| word != "--").skip(1)).collect();
+    let [program, arguments @ ..] = &words[..] else {
+        return;
+    };
+    let mut gateway = Command::new(program);
+    gateway.args(arguments);
+    gateway.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut gateway = gateway.spawn().expect("the gateway starts");
+    let answers = Box::new(BufReader::new(gateway.stdout.take().expect("its output")));
+    let requests = Box::new(gateway.stdin.take().expect("its input"));
+    let mut client: Box<dyn CaseClient> = match std::env::var_os("OF_RELEASE_1") {
+        Some(_) => Box::new(of_release_1(answers, requests).expect("the client starts")),
+        None => Box::new(Client::new(answers, requests).expect("the client starts")),
+    };
+    let output = std::fs::File::options().write(true).open("/dev/fd/3");
+    let mut output = output.expect("the output");
+    for line in std::io::stdin().lines() {
+        let line = line.expect("a line") + "\n";
+        let request = decode_request(line.as_bytes()).expect("a request");
+        let request_id = Some(request.request_id().to_owned());
+        let answer = match request {
+            Request::Bind(bind) => match client.bind(bind, Duration::from_secs(10)) {
+                BindReply::Answer(it) => serde_json::to_value(BindAnswer { request_id, ..it }),
+                outcome => panic!("{outcome:?}"),
+            },
+            Request::Find(find) => match client.find(find) {
+                Reply::Answer(it) => serde_json::to_value(FindAnswer { request_id, ..it }),
+                Reply::Unavailable => panic!("no answer to a Find"),
+            },
+            Request::Read(read) => match client.read(read) {
+                Reply::Answer(it) => serde_json::to_value(ReadAnswer { request_id, ..it }),
+                Reply::Unavailable => panic!("no answer to a Read"),
+            },
+            request => panic!("{request:?}"),
+        };
+        writeln!(output, "{}", answer.expect("JSON")).expect("the answer is written");
+    }
+    drop(client);
+    assert!(gateway.wait().expect("the gateway ends").success());
+}
+
+/// The version that a gateway bound decides which rules its client is asked. Bound at version 1, also where the Bind
+/// offers both, a client of release 1 passes under every variation; bound at version 2 it passes as sent and fails each
+/// of the two rules that came behind release 1, in a sentence that names it. The contract crate's client passes each row.
+/// Rejects a far end that asks the two rules of no version, of version 1 too, or by the versions that the Bind offers.
+#[cfg(unix)]
+#[test]
+fn a_client_of_release_1_fails_the_two_later_rules_under_version_2_alone() {
+    use Variation::{Entries, OutOfBounds, Unfit};
+    const PROGRAM: &str = r#"exec "$0" --exact a_client_as_a_program -- "$@" 3>&1 > /dev/null"#;
+    let (one, both): (fn() -> ScriptedProvider, fn() -> _) =
+        (ScriptedProvider::new, ScriptedProvider::both_versions);
+    let dir = std::env::temp_dir().join(format!("through-client-{}", std::process::id()));
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&dir)
+        .expect("a scratch directory");
+    for (provider, versions, vary, fault) in [
+        (one, &[1, 2][..], Variation::ALL, None),
+        (both, &[1], Variation::ALL, None),
+        (both, &[2], &[], None),
+        (both, &[2], &[Entries], Some("first at `capabilities[2]`")),
+        (both, &[1, 2], &[OutOfBounds], Some("handle, of no byte")),
+        (both, &[2], &[Unfit], Some("one more than the limit")),
+    ] {
+        for of_release_1 in [true, false] {
+            let this = std::env::current_exe().expect("this test").into();
+            let program = vec!["sh".into(), "-c".into(), PROGRAM.into(), this];
+            let env = of_release_1.then(|| ("OF_RELEASE_1".into(), "1".into()));
+            let env = env.into_iter().collect();
+            let through = ThroughProgram::new(provider(), program, env, dir.clone());
+            let cases = [case_at(versions, json!([find_victor()]))];
+            let result = &run(&mut through.varied(vary), &cases, HOST_REVISION).cases[0].result;
+            let held = match (fault.filter(|_| of_release_1), result) {
+                (None, result) => *result == CaseResult::Pass,
+                (Some(fault), CaseResult::Fail { reason, .. }) => {
+                    reason.starts_with("the program failed: the ") && reason.ends_with(fault)
+                }
+                _ => false,
+            };
+            assert!(held, "{versions:?} {vary:?} {of_release_1}: {result:?}");
+        }
+    }
+    std::fs::remove_dir(&dir).expect("the scratch directory is empty and goes");
 }
 
 /// The contract crate's client behind a wrong reading of the rule on held content: it keeps the `content` of a Read
@@ -1981,13 +2065,9 @@ fn an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_c
     assert_eq!(report.cases[0].result, CaseResult::Pass);
     let vary = [Variation::Unreadable];
     let named = |answers, requests| {
-        Ok(Unchecked {
-            answers,
-            requests,
-            sent: 0,
+        Ok(OfRelease1 {
             id: "varied key, held twice",
-            decodes: true,
-            holds_content: false,
+            ..of_release_1(answers, requests)?
         })
     };
     let mut provider = ThroughClient::new(ScriptedProvider::new(), named).varied(&vary);
