@@ -116,7 +116,7 @@ pub fn because(reason: &str) -> Ended {
 /// all, whom no `--principal` names and whom the daemon would store.
 fn unnamed(lines: usize, persons: usize) -> Ended {
     because(&format!(
-        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each of these lines that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
+        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
     ))
 }
 

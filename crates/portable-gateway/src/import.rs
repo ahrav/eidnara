@@ -223,7 +223,7 @@ impl WorkspaceImport {
         if !self.drops_unnamed_authors && !unnamed.is_empty() {
             let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
             return Err(because(&format!(
-                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each of these lines that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
+                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
             )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
