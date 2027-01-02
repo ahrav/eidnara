@@ -148,6 +148,22 @@ fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
     );
     let shown = chunk(session(policy(&[&long])));
     assert!(shown.contains(&lines), "{shown}");
+    // An output that is shown by its outer lines keeps its lines: each line break of an answer stands behind the answer's
+    // mark. So the first and the last line are the tool's own, and an option that was chosen between two answers of
+    // several lines stands in neither, as where the answers were the tool's text.
+    let (filler, lined) = (
+        "w".repeat(2_000),
+        ["keep\nthe first line", "and\nthe last one"],
+    );
+    let lined = chunk(session(asked(&[
+        ("One?", &[], &lined[..1]),
+        ("Two?", &["middle"], &["middle"]),
+        (&filler, &[], &lined[1..]),
+    ])));
+    let head = "head=\"User has answered your questions: 'One?'='[typed by the user: 1]\"";
+    let tail = "tail=\"'. You can now continue with the user's answers in mind.\"";
+    let is_kept = lined.contains(head) && lined.contains(tail) && !lined.contains("middle");
+    assert!(is_kept, "{}", &lined[..600]);
     // An output of 1,990 bytes is shown whole, as where the answer was the tool's text: its last words stand, a chosen
     // option among them. With the mark it would take 2,011 bytes, past the 2,000 of a whole output, so the answer's place
     // stands empty, and an output of 21 bytes less holds its mark.
@@ -221,11 +237,11 @@ fn a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line() {
     assert!(read.contains("output=\"(typed by the user: 1]\""), "{read}");
     // What only begins like a mark stands as the tool wrote it: a section of a file, and the words with no number.
     let mut read = policy(&[]);
-    let settings = "[typed_settings]\nkey = 1\n[typed by the user]";
+    let settings = "[typed_settings]\nkey = 1\n[typed by the user] [typed-by-the-user:1] [typed by the user: 1 ]";
     (read["tool"], read["state"]["output"]) = (json!("read"), json!(settings));
     let read = chunk(session(read));
     assert!(
-        read.contains("output=\"[typed_settings] key = 1 [typed by the user]\""),
+        read.contains("output=\"[typed_settings] key = 1 [typed by the user] [typed-by-the-user:1] [typed by the user: 1 ]\""),
         "{read}"
     );
     // The marks count on through the results of one message, and each answer's part names its own result.
@@ -389,7 +405,12 @@ fn a_record_that_is_not_the_calls_own_names_no_answer() {
         places.as_ref().map_or(0, |places| places.len())
     };
     let beside = [&many[..64], &[RULE]].concat();
-    assert_eq!([places(&[], &many), places(&many[..64], &beside)], [200, 1]);
+    let named = [
+        places(&[], &many),
+        places(&[], &many[..64]),
+        places(&many[..64], &beside),
+    ];
+    assert_eq!(named, [200, 64, 1]);
 }
 
 /// Pi has no such tool: an extension's tool of that name gives a result like any other, whatever it holds beside its text.
@@ -517,7 +538,8 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
         );
     }
     // Each answer fits or does not by itself: the answer to the first of two calls is longer than the budget, and the rule
-    // typed into the second stands behind the cut with its marker, beside a note in the long one's place. A cut that keeps
+    // typed into the second stands behind the cut with its marker, on a line of its own behind a note in the long one's
+    // place, which is a line of its own too, so that no marker's part holds the note. A cut that keeps
     // all that was typed or none of it shows the rule nowhere.
     let (long, mut second) = ("squash ".repeat(2_000), policy(&[RULE]));
     (second["id"], second["callID"]) = (json!("prt_9"), json!("call_9"));
@@ -526,7 +548,7 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
     let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
     let mut fitted = build_history_summarizer_chunk(&messages, &blocks, 2, 400, 100);
     let presented = presented_input(&mut fitted, 400);
-    let line = format!("\n[2] U: [an answer that this prompt has no room for] / «s3»{RULE}");
+    let line = format!("\n[2] U: [an answer that this prompt has no room for]\n[2] U: «s3»{RULE}");
     assert!(presented.ends_with(&line), "{presented}");
     assert!(estimate_tokens(&presented) <= 400 && !presented.contains("squash squash"));
     let aliases = fitted.chunk.aliases.aliases.iter();
@@ -536,6 +558,39 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
             .collect::<Vec<_>>(),
         ["s3"]
     );
+    // 300 answers that are each longer than the budget, and the rule behind them: one note counts the 300, and the rule
+    // stands behind it with its marker. A note for each of them is more than the budget holds, and a cut that then keeps
+    // the plain prefix shows neither the rule nor a note.
+    let mut given = vec![long.as_str(); 300];
+    given.push(RULE);
+    let messages: Vec<_> = (session(policy(&given)).into_iter().map(Arc::new)).collect();
+    let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
+    let mut many = build_history_summarizer_chunk(&messages, &blocks, 2, 500, 100);
+    let presented = presented_input(&mut many, 500);
+    let lines =
+        format!("\n[2] U: [300 answers that this prompt has no room for]\n[2] U: «s302»{RULE}");
+    assert!(
+        presented.ends_with(&lines),
+        "{}",
+        &presented[presented.len() - 300..]
+    );
+    assert!(estimate_tokens(&presented) <= 500);
+    let aliases: Vec<_> = (many
+        .chunk
+        .aliases
+        .aliases
+        .iter()
+        .map(|alias| alias.alias.as_str()))
+    .collect();
+    assert_eq!(
+        aliases,
+        ["s1", "s302"],
+        "the tool's line, shown by its outer lines, and the rule"
+    );
+    // A budget with no room for a note is cut as any text is: nothing stands behind the cut that the budget does not hold.
+    let mut tiny = build_history_summarizer_chunk(&messages, &blocks, 2, 500, 100);
+    let plain = truncate_history_summarizer_input_if_needed(&tiny.text, 12);
+    assert_eq!(presented_input(&mut tiny, 12), plain);
     // The second answer's line alone takes more than half of the budget.
     assert!(estimate_tokens(&format!("\n[2] U: «s2»{}", mid.trim_end())) > 200);
     // Two typed lines that stand ahead of the text's end are each shown at most once under each budget, and a marker is
@@ -658,8 +713,12 @@ fn behind_a_full_table_each_answer_stands_on_a_line_of_its_own() {
     let row = |id: &str, role: &str, parts: Value| json!({ "info": { "id": id, "sessionID": SESSION, "role": role }, "parts": parts });
     let said = |text: &str| json!([{ "type": "text", "text": text }]);
     let full = crate::history_summarizer_citations::MAX_ALIASES;
-    let lines = |first: &str, second: &str| {
-        let mut part = asked(&[("One?", &[], &[first]), ("Two?", &[], &[second])]);
+    let table = |given: &[&str]| {
+        let questions: Vec<_> = (given
+            .iter()
+            .map(|answer| ("Which?", &[][..], std::slice::from_ref(answer))))
+        .collect();
+        let mut part = asked(&questions);
         part["messageID"] = json!("asked");
         let mut rows = vec![row("msg_1", "user", said("Plan the release."))];
         rows.extend((1..full).map(|n| row(&format!("said_{n}"), "assistant", said("x"))));
@@ -667,22 +726,79 @@ fn behind_a_full_table_each_answer_stands_on_a_line_of_its_own() {
         let messages: Vec<_> =
             (decode_opencode(&rows).messages.into_iter().map(Arc::new)).collect();
         let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
-        let text = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000_000, 5_000).text;
+        let built = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000_000, 5_000);
+        let is_full = built.text.contains(&format!("«s{full}»x / TC: question;"));
         assert!(
-            text.contains(&format!("«s{full}»x / TC: question;")),
+            is_full,
             "the table is full: {}",
-            &text[text.len() - 300..]
+            &built.text[built.text.len() - 300..]
         );
-        let typed: Vec<String> = (text.lines().rev().take(2)).map(str::to_owned).collect();
-        typed
+        built
     };
-    let under = |answer: &str| format!("[{}] U: {answer}", full + 1);
-    assert_eq!(
-        lines("red / blue", "green"),
-        [under("green"), under("red / blue")]
+    let under = |answers: &[&str]| -> String {
+        (answers
+            .iter()
+            .map(|answer| format!("\n[{}] U: {answer}", full + 1)))
+        .collect()
+    };
+    assert!(
+        table(&["red / blue", "green"])
+            .text
+            .ends_with(&under(&["red / blue", "green"]))
     );
-    assert_eq!(
-        lines("red", "blue / green"),
-        [under("blue / green"), under("red")]
+    assert!(
+        table(&["red", "blue / green"])
+            .text
+            .ends_with(&under(&["red", "blue / green"]))
     );
+    // The last cut knows each of these lines, also two that hold the same words: all three stand behind it, and one that
+    // is longer than the budget has its note. A cut that knows the last line alone shows one of the three.
+    let mut cut = table(&["green", "red / blue", "green"]);
+    let presented = presented_input(&mut cut, 2_000);
+    let lines = under(&["green", "red / blue", "green"]);
+    assert!(
+        presented.ends_with(&lines) && estimate_tokens(&presented) <= 2_000,
+        "{}",
+        &presented[presented.len() - 300..]
+    );
+    // A cut that ends inside the last of two lines with the same words finds that line by its own place: the line stands
+    // whole behind the cut. A search from the text's start finds the first of the two, which the cut holds, and leaves
+    // the last one parted.
+    let green = "green ".repeat(30);
+    let twice = [green.trim_end(), "red / blue", green.trim_end()];
+    let mut cut = table(&twice);
+    let budget = estimate_tokens(&cut.text) - 1;
+    let presented = presented_input(&mut cut, budget);
+    assert!(
+        presented.ends_with(&under(&twice)) && estimate_tokens(&presented) <= budget,
+        "{}",
+        &presented[presented.len() - 600..]
+    );
+    let long = "squash ".repeat(3_000);
+    let mut cut = table(&["green", &long, "red"]);
+    let presented = presented_input(&mut cut, 2_000);
+    let lines = under(&[
+        "green",
+        "[an answer that this prompt has no room for]",
+        "red",
+    ]);
+    assert!(
+        presented.ends_with(&lines) && estimate_tokens(&presented) <= 2_000,
+        "{}",
+        &presented[presented.len() - 300..]
+    );
+}
+
+/// The fingerprint of a chunk tells a result with a typed answer from the same bytes with none. Such a result is shown
+/// on two lines, which no earlier build did, so a firing of an earlier build is not taken up again over it: its output
+/// cites another table of markers. A fingerprint of the ids, the kinds and the sizes alone is the same for both.
+#[test]
+fn the_fingerprint_of_a_chunk_counts_a_typed_answer() {
+    let kinds = |given: &[&str]| -> Vec<String> {
+        let snapshot = built(session(policy(given)), 10_000).snapshot;
+        snapshot.into_iter().map(|item| item.kind).collect()
+    };
+    let (chosen, typed) = (kinds(&["merge", "rebase"]), kinds(&["merge, rebase"]));
+    assert_eq!(chosen, ["text", "tool_call", "tool_result", "text"]);
+    assert_eq!(typed, ["text", "tool_call", "tool_result typed", "text"]);
 }

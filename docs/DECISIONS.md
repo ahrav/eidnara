@@ -723,17 +723,22 @@ repository.
   by its outer lines in a larger one, and not at all in a result that was withheld. An answer that equals the label of
   an option of its question counts as chosen for the summarizer too, since the record does not say which the user
   typed. A harness's own summary row names no answer, and neither does a part that bears a plugin's sign (a `synthetic`
-  or an `ignored` that is not `false`, or a marker with a kind), in the fold and in the daemon's capture alike. A record
-  names each of its typed answers: a bound of 64 answers stood here while the reader built an id for each, and went
-  with a reader that walks the record's sentence and allocates nothing for an answer, so that a decode stays inside the
-  charge of the record's bytes (`crates/daemon/tests/derivation_charge.rs`: 50,000 answers of one byte peak at 1,202,221
-  bytes of 3,616,041, one call of 64 at 4,861 of 20,649, 20,000 beside 20,000 options at 14,672,044 of 28,513,821).
-  Whether the tool's line shows its output whole goes by the output's own size, as for any tool; where the marks would
-  take a whole output past its 2,000 bytes, the answers' places stand empty. At the prompt's last cut each answer is
-  kept or left out by itself, and a note stands in the place of one that the budget has no room for. The stored
-  identity of the result holds a digest of the answers' places (`BlockIdentity::typed`), and of their words too where
-  the result is withheld for another reason than the list, so that a fold which was shown one answer publishes nothing
-  once the record names another; of a listed tool's answer it holds nothing, as the README promises of such a result.
+  or an `ignored` that is not `false`, or a marker with a kind): the fold, the daemon's capture and the plugin's reader
+  pass over it alike, so nothing that a plugin made is offered or shown as hers. A record names each of its typed
+  answers: a bound of 64 answers stood here while the reader built an id for each, and went with a reader that walks
+  the record's sentence and allocates nothing for an answer, so that a decode stays inside the charge of the record's
+  bytes (`crates/daemon/tests/derivation_charge.rs`: 50,000 answers of one byte peak at 1,202,221 bytes of 3,616,041,
+  one call of 64 at 4,861 of 20,649, 20,000 beside 20,000 options at 14,672,044 of 28,513,821). Whether the tool's line
+  shows its output whole goes by the output's own size, as for any tool; where the marks would take a whole output past
+  its 2,000 bytes, the answers' places stand empty, and an output that is shown by its outer lines keeps its lines, so
+  those are the tool's own. At the prompt's last cut each answer stands on a line of its own where the budget has room
+  for it, and a note that counts them stands for a run of answers that it has no room for; the lines fit the budget.
+  The stored identity of the result holds a digest of the answers' places (`BlockIdentity::typed`), and of their words
+  too where the result is withheld for another reason than the list, so that a fold which was shown one answer
+  publishes nothing once the record names another; of a listed tool's answer it holds nothing, as the README promises
+  of such a result. Such a change is an edit of the message for a fold that no request has held, unless the stored
+  identity names nothing typed, as a row of an earlier build does. The chunk's fingerprint counts a result with a typed
+  answer, so a firing of an earlier build is not taken up again over one.
 - Evidence: the shared cases in `packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json`, which
   both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by
   a read of the binary); `answers to OpenCode's question tool` in

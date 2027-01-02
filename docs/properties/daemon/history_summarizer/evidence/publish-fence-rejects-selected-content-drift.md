@@ -217,17 +217,25 @@ Dependencies:
 
 ### Q: What does the fence see of an answer that a person typed into a result (#1324)?
 
-- Sources examined: `crates/daemon/src/wire.rs#typed_digest`,
+- Sources examined: `crates/daemon/src/wire.rs#typed_digest`, `crates/daemon/src/transform.rs#shows_no_change`,
+  `crates/daemon/src/transform.rs#relisted`,
   `crates/daemon/src/history_summarizer_typed_answers_tests.rs#the_identity_of_a_result_tells_a_typed_answer_from_the_same_words_chosen`,
-  and `crates/daemon/src/transient_tests.rs#a_fold_publishes_nothing_once_what_was_typed_into_its_result_changes`.
+  `crates/daemon/src/transient_tests.rs#a_fold_publishes_nothing_once_what_was_typed_into_its_result_changes`,
+  `crates/daemon/src/transform.rs#what_was_typed_and_is_chosen_now_takes_a_fold_that_no_request_has_held` and
+  `crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`.
 - Findings: The summarizer is shown what a person typed into OpenCode's `question` on a line of the user's, by places
   that stand in no byte of the result's block. The identity entry holds a digest of those places in a member of its own
   (`typed`), and of the answers' words too where the entry's digest is the fixed word though no list names the tool,
   since such an answer is shown. Two options chosen and the same words typed as one answer are the same bytes of
   output and two entries, and an answer that changes at its length inside a withheld result is another entry. The pass
-  that meets either stores the new entry without counting an edit, and the commit of a fold that was shown the old one
-  is rejected. Of a listed tool's answer the entry holds nothing, and the summarizer was shown nothing of it. An entry
-  that an earlier build stored has no such member and reads as one where nobody typed.
-- Missing evidence: None.
+  that meets either stores the new entry, beside a late blank that a frozen decision strips too, and the commit of a
+  fold that was shown the old one is rejected. Where the stored entry named something typed, the change is an edit of
+  the message, so a fold that no request has held goes as well. Where it named nothing typed, the pass counts no edit:
+  an entry that an earlier build stored has no such member and reads as one where nobody typed. Of a listed tool's
+  answer the entry holds nothing, and the summarizer was shown nothing of it. A firing of an earlier build is not taken
+  up again over a result with a typed answer: the chunk's fingerprint counts such a result
+  (`crates/daemon/src/history_summarizer_typed_answers_tests.rs#the_fingerprint_of_a_chunk_counts_a_typed_answer`).
+- Missing evidence: no test fires a run in one build and takes it up in another; the fingerprint's word is read from
+  the code and its test.
 - Conclusion: resolved with answer: the guarantee holds of what was typed too; of a listed tool's answer the fence is
   silent by design, as of the result that holds it.

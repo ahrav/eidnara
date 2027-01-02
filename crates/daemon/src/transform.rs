@@ -7391,20 +7391,22 @@ fn show_no_change<'b>(
     is_same && own.next().is_none()
 }
 
-/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a digest says nothing of the block, so nothing shows a change from it.
+/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a digest says nothing of the block, so nothing shows a change from it. What a person typed into a result ([`BlockIdentity::typed`]) shows a change as the bytes do, but where the stored identity names nothing typed: a row of an earlier build names none either.
 fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
     let is_withheld = stored.byte_fingerprint == TRANSIENT_DIGEST;
     stored.kind_tag == own.kind_tag
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
+        && (stored.typed.is_none() || stored.typed == own.typed)
 }
 
 /// `stored` with this pass's entry for each block that the user's list took up or let go since, or whose mark of an unreadable
-/// list came or went, or `None` where there is none.
+/// list came or went, or whose record of what was typed changed, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if is_withheld(stored) != is_withheld(block) || stored.unread_list != block.unread_list {
+        let is_relisted = is_withheld(stored) != is_withheld(block);
+        if is_relisted || stored.unread_list != block.unread_list || stored.typed != block.typed {
             stored.clone_from(block);
         }
     }
@@ -25636,6 +25638,53 @@ pub(crate) mod tests {
         assert_eq!(s.load_history_segments("ses").unwrap().len(), 1);
     }
 
+    /// What was typed into a result counts as the message's text does, for a fold that no request has held yet. Where the
+    /// record comes to name as chosen what stood as typed, at the same bytes of output, or another place as typed, the
+    /// fold goes and its messages stay in the request: its summary gives her words that are none of hers. A daemon that
+    /// compares the digests of the bytes alone keeps the fold. Where nobody had typed and somebody has by the next
+    /// pass, the fold stays, since a row of an earlier build reads so too.
+    #[test]
+    fn what_was_typed_and_is_chosen_now_takes_a_fold_that_no_request_has_held() {
+        let live = |typed: Option<std::ops::Range<usize>>| -> Vec<IngressMessage> {
+            let [asked, mut answer] =
+                answered_call("ask", "answer", ["question"; 2], "merge, rebase");
+            answer.ck.content_mut()[0].typed_answers = typed.map(|place| Box::new(vec![place]));
+            let mut messages = vec![item("a", 0, "as sent"), asked, answer];
+            messages.extend([item("d", 0, "tail"), item("e", 0, "tail")]);
+            for (ordinal, message) in (1..).zip(&mut messages) {
+                message.ordinal = ordinal;
+            }
+            messages
+        };
+        for (before, after, kept) in [
+            (Some(0..13), None, 0),
+            (Some(0..13), Some(0..13), 1),
+            (Some(0..13), Some(0..5), 0),
+            (None, Some(0..13), 1),
+        ] {
+            let label = format!("{before:?} {after:?}");
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let pass = |typed| run(&s, &req("ses", "cfg0", live(typed)), &spine());
+            assert_eq!(pass(before).boundary_id, "", "{label}");
+            s.append_history_segments("ses", &[comp(1, 1, 3, "answer", "S1")])
+                .unwrap();
+            s.arm_soft_refresh("ses").unwrap();
+            let served = pass(after);
+            assert_eq!(
+                s.load_history_segments("ses").unwrap().len(),
+                kept,
+                "{label}"
+            );
+            let covered = [0, 3][kept];
+            assert_eq!(
+                tail_ids(&served),
+                ["a", "ask", "answer", "d", "e"][covered..],
+                "{label}"
+            );
+        }
+    }
+
     /// The second fold is published and in no request yet when a message is edited under its id. One that it covers
     /// stays in the request with the new text, and the fold goes. An edit under the first fold takes that away only
     /// while it is not in use either. An edit behind both takes nothing.
@@ -26137,6 +26186,14 @@ pub(crate) mod tests {
                 "{step}"
             );
         }
+        // What a later pass finds typed into the result stands in the identity beside a late blank too, under a list
+        // that stays as it is: a run that was shown nothing typed there finds another identity at its commit.
+        assert_eq!(pass(vec![answer(1, false), answer(2, false)], none), served);
+        let mut typed = answer(1, true);
+        typed.ck.content_mut()[2].typed_answers = Some(Box::new(vec![0..5]));
+        assert_eq!(pass(vec![typed, answer(2, false)], none), served);
+        let identity = &s.all_block_identities_for_test("ses")["a1"];
+        assert_eq!((identity.len(), identity[2].typed.is_some()), (3, true));
         // A list that names the tool again behind one that could not be read takes the mark away beside a late blank too.
         let named = &s.all_block_identities_for_test("ses")["a1"];
         let mut unread = named.clone();

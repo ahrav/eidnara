@@ -139,7 +139,7 @@ impl OutputText<'_> {
 
 /// Whether a chunk shows `character` as white space: a control character is a space there
 /// ([`crate::history_summarizer_chunk::blank_controls`]), so a line of them alone is no line to show.
-fn is_blank(character: char) -> bool {
+pub(crate) fn is_blank(character: char) -> bool {
     character.is_whitespace() || character.is_ascii_control()
 }
 

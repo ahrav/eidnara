@@ -1222,7 +1222,9 @@ part.
 
 A typed answer is read from a completed tool part named `question`. Its
 `sessionID` is the session captured, its `id`, `messageID` and `callID` are
-strings, and in a stored message `messageID` is that message's id.
+strings, and in a stored message `messageID` is that message's id. The part bears
+no sign that a plugin made it: its `synthetic` and its `ignored` are each absent or
+`false`, and its `metadata` holds no `marker` with a `kind`.
 `state.input.questions` is an array of objects, each with a string `question` and
 an array `options` of objects with a string `label`; `state.metadata.answers` is an
 array of the same length whose items are arrays of strings; and `state.time.end` is
@@ -1231,7 +1233,7 @@ them: `User has answered your questions: `, then for each question
 `"<question>"="<answers>"`, joined by `, `, where the answers are joined by `, ` and
 stand as `Unanswered` when there are none, then
 `. You can now continue with the user's answers in mind.` A part that differs in any
-of this offers nothing, such as one a plugin changed or one whose output the
+of this offers nothing, such as one a plugin made or changed or one whose output the
 host's cap on tool output cut. An answer that equals a label of its question is a
 choice among the agent's words and offers nothing either. An answer or a comment
 (below) is blank where it holds nothing but white space and U+FEFF. Each other answer

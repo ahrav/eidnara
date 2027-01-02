@@ -1047,7 +1047,9 @@ function questionOutput(asked: readonly { question: string }[], answers: string[
  * What the user typed in answer to OpenCode's `question` tool, one message per typed answer and
  * none for a chosen option, whose words are the agent's. The part has to be the tool's completed
  * call in `sessionId`, with one list of answers per question and the output OpenCode writes for
- * exactly those: a part that a plugin changed, or whose output the host cut, offers nothing.
+ * exactly those, and it bears no sign of a plugin's: a `synthetic` or an `ignored` that is present and
+ * not `false`, or a marker with a kind. A part that a plugin made or changed, or whose output the host
+ * cut, offers nothing.
  */
 export function openCodeQuestionAnswers(
     value: unknown,
@@ -1057,6 +1059,8 @@ export function openCodeQuestionAnswers(
     const part = record(value);
     const state = record(part?.state);
     if (part?.type !== "tool" || part.tool !== "question") return [];
+    const flagged = (flag: unknown) => flag !== undefined && flag !== false;
+    if (flagged(part.synthetic) || flagged(part.ignored) || hasPluginMarker(part)) return [];
     if (state?.status !== "completed") return [];
     if (typeof part.sessionID !== "string" || part.sessionID !== sessionId) return [];
     if (typeof part.id !== "string" || typeof part.messageID !== "string") return [];

@@ -728,7 +728,11 @@ impl TransientAnswers {
             mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
         let of_stored = |block: &BlockIdentity| {
-            size_of_val(block) + block.kind_tag.capacity() + block.byte_fingerprint.capacity()
+            let typed = block.typed.as_ref().map_or(0, String::capacity);
+            size_of_val(block)
+                + block.kind_tag.capacity()
+                + block.byte_fingerprint.capacity()
+                + typed
         };
         let of_unread = |unread: &Arc<Unread>| {
             let mids = unread.stored.keys().map(String::capacity).sum::<usize>();

@@ -2352,6 +2352,18 @@ describe("OpenCode question answers and line comments", () => {
         expect(openCodeQuestionAnswers(questionPart([ANSWER]), SESSION)).toEqual([entry]);
     });
 
+    it.each<[string, Record<string, unknown>]>([
+        ["synthetic", { synthetic: true }],
+        ["ignored", { ignored: 1 }],
+        ["marked by a plugin", { metadata: { marker: { kind: "notice" } } }],
+    ])("offers nothing for a question part that is %s", (_, sign) => {
+        const signed = { ...questionPart([ANSWER]), ...sign };
+        expect(openCodeQuestionAnswers(signed, SESSION)).toEqual([]);
+        // A flag that is `false` and a marker that names no kind are no sign.
+        const unsigned = { ...questionPart([ANSWER]), synthetic: false, metadata: { marker: {} } };
+        expect(openCodeQuestionAnswers(unsigned, SESSION)).toEqual([entry]);
+    });
+
     it("keeps a line comment back where its message's own text was not typed", () => {
         const comment = {
             id: "prt_c",
