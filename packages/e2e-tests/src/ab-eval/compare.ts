@@ -825,15 +825,16 @@ async function workTurn(
     // The script answers an agent alone. A harness whose requests are not known as one's would hear the model instead.
     if (!arm.main.mainTurn(id))
         throw new Error(`history turn ${id} reached no request of the agent`);
-    const made = arm.main.mainTurn(id)?.exchanges.filter(({ name }) => name === own[0]?.tool);
-    const { output = "" } = made?.at(-1) ?? {};
+    const all = arm.main.mainTurn(id)?.exchanges ?? [];
+    const made = all.filter(({ name }) => name === own[0]?.tool);
+    const { output = "" } = made.at(-1) ?? {};
     if (own.length > 0 && !output.includes('"outcome":"written"'))
         throw new Error(`history turn ${id} was not written down: ${output.slice(0, 200)}`);
     arm.logTurn({ ...at, user, answer });
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
     // Each call of the arm's own took one request more than the harness alone would have sent, which is the last.
-    for (const [place, call] of sent.slice(sent.length - own.length).entries()) {
-        const bytes = Buffer.byteLength(JSON.stringify(own[place]?.input));
+    for (const [place, call] of sent.slice(sent.length - made.length).entries()) {
+        const bytes = Buffer.byteLength(JSON.stringify(made[place]?.input));
         const tokens = { tokens_in: call.estimatedInputTokens, tokens_out: estimateTokens(bytes) };
         const cached = { cache_read: 0, cache_write: 0, elapsed_ms: Math.round(call.ms) };
         written.push({ owner: "harness", ...tokens, ...cached });
