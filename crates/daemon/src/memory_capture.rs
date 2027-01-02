@@ -2999,8 +2999,12 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            // What the user typed waits for no pass, so an offer of that alone asks nothing of the session's state. It is sorted as in a session that has withheld something.
+            let is_typed =
+                (offered.iter()).all(|offered| offered.message.role == CaptureRole::User);
             let withholds = !tools.is_empty()
                 || is_anothers
+                || is_typed
                 || match store.load_meta(&queue.session) {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),

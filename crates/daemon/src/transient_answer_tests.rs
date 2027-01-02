@@ -2503,6 +2503,41 @@ async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_kn
     }
 }
 
+/// What the user typed waits for no pass, so an offer of that alone is queued whatever the session's state holds, with a list and
+/// with none. A daemon that asks the state first refuses a typed rule for as long as it serves the session. An assistant's
+/// message beside it still has the whole offer refused where no list stands, and waits for a pass where one does. The class
+/// that a pass has shown goes ahead of the role that an offer states, so an answer under the user's role is passed over.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offer_of_what_the_user_typed_asks_nothing_of_a_state_that_cannot_be_read() {
+    let turn = [
+        ("u1", "ask"),
+        ("a1", "call vault"),
+        ("r1", "result vault"),
+        ("a2", "say"),
+        ("u2", "ask"),
+    ];
+    let typed = |id: &str| json!({ "id": id, "role": "user", "text": "ask" });
+    for tools in [&[][..], &[VAULT]] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+        pass(&handler, shown_as("pi", &turn[..3])).await;
+        bind(&handler, 7, &project, "pi", tools);
+        pass(&handler, shown_as("pi", &turn)).await;
+        make_unread(&store);
+        assert_eq!(offer(&handler, json!([typed("u3")])).await, 1, "{tools:?}");
+        assert_eq!(offer(&handler, json!([typed("a2")])).await, 0, "{tools:?}");
+        let both = json!({ "method": "memory.capture", "session_id": SESSION,
+            "messages": [typed("u4"), assistant("a4", "say")] });
+        let answer = tool_body(handler.handle_memory_capture(test_route(7), &both).await);
+        settled(&handler).await;
+        let (told, taken) = match tools {
+            [] => ("store_failed", &["u3"][..]),
+            _ => ("accepted", &["u3", "u4"][..]),
+        };
+        assert_eq!(answer["state"], told, "{tools:?}: {answer}");
+        assert_eq!(queued(&dir), taken, "{tools:?}");
+    }
+}
+
 /// A `session.delete` waits for no pass, so it can take the row that hid which message is an answer behind the pass's look at
 /// it. The pass fails all the same. One that goes on finds a session that is new, and stores the answer as any other message.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
