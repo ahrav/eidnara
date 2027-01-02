@@ -384,7 +384,7 @@ impl<'a> Builder<'a> {
             (text, tokens) = self.render_run(&block, &markers, count);
         }
         let end_ordinal = block.end_ordinal(count);
-        // What was typed is the last line of the run's text: a part holds no line break.
+        // What was typed is the last line of the run's text: an answer holds no line break.
         let typed =
             (block.parts[count - 1].is_typed).then(|| text.rsplit('\n').next().map(str::to_owned));
         let has_commits = !block.commit_hashes(count).is_empty();
@@ -1624,12 +1624,9 @@ fn tool_parts(
     parts
 }
 
-/// How the mark of a typed answer in its tool's output begins. The answer's number among the answers of its message and `]` stand behind it.
-const TYPED_MARK: &str = "[typed by the user: ";
-
-/// A tool's own `text`, which spells no mark of a typed answer: the daemon alone writes one.
+/// A tool's own `text`, in which `[typed` opens with a round bracket: so it spells no mark of a typed answer, whatever white space the digest collapses behind those letters, and the daemon alone writes one.
 fn own_text(text: &str) -> String {
-    text.replace(TYPED_MARK, "(typed by the user: ")
+    text.replace("[typed", "(typed")
 }
 
 /// The answers that a person typed into the result `block` ([`crate::wire::WireBlock::typed_answers`]) and that stand on a line of the user's own ([`answers_parts`]), and its output with a numbered mark in the place of each: `ahead` is how many answers the earlier results of its message have. An answer of which cleaning leaves nothing is none, and stays in the output. `None` where the route's list names the tool, since its result is withheld whole with what was typed into it, for a block that names no answer, and for one whose places do not fit its text, which a changed payload has.
@@ -1646,7 +1643,8 @@ fn typed_answers<'a>(block: &&'a FlatBlock, ahead: usize) -> Option<(Vec<&'a str
         }
         answers.push(answer);
         let tools = own_text(text.get(from..place.start)?);
-        shown = format!("{shown}{tools}{TYPED_MARK}{}]", ahead + answers.len());
+        let number = ahead + answers.len();
+        shown = format!("{shown}{tools}[typed by the user: {number}]");
         from = place.end;
     }
     Some((answers, shown + &own_text(&text[from..])))
@@ -1796,22 +1794,31 @@ fn leave_commands_out(
     built.typed_lines = shorter.typed_lines;
 }
 
-/// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive in the text is withdrawn from the chunk: a citation can only name bytes the model saw whole. What a person typed into a tool ends its run, where a cut at the text's end would take it from a message that the fold still covers. So each such line that the cut takes stands behind the cut, where the text fits the budget with them; lines that do not are cut as any text is.
+/// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive in the text is withdrawn from the chunk: a citation can only name bytes the model saw whole. What a person typed into a tool ends its run, where a cut at the text's end would take it from a message that the fold still covers. So where the cut takes such a line, each line that it takes stands behind a shorter cut, which ends ahead of a typed line that it would part, where the text fits the budget so; lines that do not are cut as any text is.
 pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: usize) -> String {
+    let marker = HISTORY_SUMMARIZER_TRUNCATION_MARKER;
     let mut truncated = truncate_history_summarizer_input_if_needed(&built.text, token_budget);
     if truncated != built.text {
-        let typed: Vec<String> = (built.typed_lines.iter())
-            .map(|line| format!("\n{line}"))
-            .collect();
-        let room = token_budget.saturating_sub(estimate_tokens(&typed.concat()));
-        let head = truncate_history_summarizer_input_if_needed(&built.text, room);
-        let kept = head
-            .strip_suffix(HISTORY_SUMMARIZER_TRUNCATION_MARKER)
-            .unwrap_or(&head);
-        let cut = typed.iter().filter(|line| !kept.contains(line.as_str()));
-        let with_answers = format!("{head}{}", cut.cloned().collect::<String>());
-        if with_answers.len() > head.len() && estimate_tokens(&with_answers) <= token_budget {
-            truncated = with_answers;
+        let kept = |cut: &str| cut.strip_suffix(marker).map_or(cut.len(), str::len);
+        let place = |line: &String| {
+            let at = built.text.find(&format!("\n{line}"))?;
+            Some(at..at + 1 + line.len())
+        };
+        let typed: Vec<_> = built.typed_lines.iter().filter_map(place).collect();
+        if typed.iter().any(|line| line.end > kept(&truncated)) {
+            let lines = |from: usize| -> String {
+                let cut = typed.iter().filter(|line| line.end > from);
+                cut.map(|line| &built.text[line.clone()]).collect()
+            };
+            let room = token_budget.saturating_sub(estimate_tokens(&lines(0)));
+            let shorter = truncate_history_summarizer_input_if_needed(&built.text, room);
+            let head = kept(&shorter);
+            let parted = typed.iter().find(|line| line.contains(&head));
+            let head = parted.map_or(head, |line| line.start);
+            let with_answers = format!("{}{marker}{}", &built.text[..head], lines(head));
+            if estimate_tokens(&with_answers) <= token_budget {
+                truncated = with_answers;
+            }
         }
         // Marker brackets are escaped out of native text, so the marker followed by the presented bytes occurs in the rendered input exactly when the model saw that part whole. Aliases are issued in rendering order, so one cursor that moves forward finds each.
         let mut cursor = 0usize;

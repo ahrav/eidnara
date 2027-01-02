@@ -33003,12 +33003,17 @@ pub(crate) mod tests {
             };
             run(&store, &request("cfg0"), &spine());
             run(&store, &request("cfg0"), &spine());
+            let targets = ["ask#0", "answer#0"].map(str::to_string);
             store
-                .append_pending_agent_drops("scripted", &["answer#0".to_string()], 1)
+                .append_pending_agent_drops("scripted", &targets, 1)
                 .unwrap();
             let served = run(&store, &request("cfg1"), &spine());
             let wire = serde_json::to_string(served.messages()).unwrap();
             assert_eq!(wire.contains("wallaby-1013"), is_refused, "{called}");
+            // The call is held with its result, each by itself.
+            let frozen = frozen_red_targets(&store.load("scripted").unwrap().core);
+            let dropped = targets.map(|target| frozen.contains(target.as_str()));
+            assert_eq!(dropped, [!is_refused; 2], "{called}");
             let pending = store.load_pending_agent_drops("scripted").unwrap();
             assert!(pending.is_empty(), "{called}: {pending:?}");
         }

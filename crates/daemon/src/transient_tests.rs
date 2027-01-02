@@ -4754,6 +4754,13 @@ async fn a_rule_typed_as_an_answer_is_folded_as_the_users_words() {
         let prompts = producer.prompts.lock().unwrap().concat();
         assert!(prompts.contains(&lines), "{tools:?}: {prompts}");
         assert_eq!(prompts.matches(rule).count(), times, "{prompts}");
+        // Each case keeps a publication that holds the tool's line, so the scan below reads one.
+        let kept = [("the size".to_owned(), b"bytes=160".to_vec())];
+        let kept = found_below(dir.path(), &kept);
+        assert!(
+            kept.iter().any(|at| at.contains("made_copies.payload")),
+            "{tools:?}"
+        );
         let found = found_below(dir.path(), &needles);
         let is_retained = found.iter().any(|at| at.contains("made_copies.payload"));
         assert_eq!(

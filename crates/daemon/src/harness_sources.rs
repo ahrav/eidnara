@@ -342,7 +342,7 @@ fn part_key(id: &str) -> Cow<'_, str> {
 /// How the capture id of what the person typed into OpenCode's `question` tool begins.
 pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
 
-/// What the user typed in answer to OpenCode's `question` tool, each with its capture id and the place in the output where it begins; a chosen option holds the agent's words and is none. The part's metadata holds every answer as a string and does not say which of them the user typed: one that equals a label of its question's options counts as chosen, also where the user typed those words. `part` has to be the tool's completed call in the session and message named, with a call id and the time it ended, one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
+/// What the user typed in answer to OpenCode's `question` tool, each with its capture id and the place in the output where it begins; a chosen option holds the agent's words and is none. The part's metadata holds every answer as a string and does not say which of them the user typed: one that equals a label of its question's options counts as chosen, also where the user typed those words. `part` has to be the tool's completed call in the session and message named, with a call id and the time it ended as the plugin reads a time, one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
 fn question_answers<'v>(
     session_id: &str,
     message_id: &str,
@@ -355,7 +355,7 @@ fn question_answers<'v>(
         && text(part, "sessionID")? == session_id
         && text(part, "messageID")? == message_id
         && !text(part, "callID")?.is_empty()
-        && revision(state.pointer("/time/end"), "state.time.end").is_ok();
+        && state.pointer("/time/end").and_then(plugin_time).is_some();
     let asked = state.get("input")?.get("questions")?.as_array()?;
     let answers = state.get("metadata")?.get("answers")?.as_array()?;
     if !proven || asked.len() != answers.len() {
@@ -394,7 +394,7 @@ fn question_answers<'v>(
     (text(state, "output")? == output).then_some(typed)
 }
 
-/// Where in the output of an OpenCode tool part each answer stands that the user typed into it ([`question_answers`]), for a part of the assistant's message that `info` describes: `None` where there is no such answer, for a row that is the host's own summary, which is no message of a turn, and for a record of more than 64 answers. The part has to be the row's own. Which session the row names is not asked, as it is asked of no typed message that a fold reads.
+/// Where in the output of an OpenCode tool part each answer stands that the user typed into it ([`question_answers`]), for a part of the assistant's message that `info` describes: `None` where there is no such answer, for a row that is the host's own summary, which is no message of a turn, and for a record of more than 64 answers. The part has to be the row's own, and a row without an `info` is read as the decoder reads it, by its own members. Which session the row names is not asked, as it is asked of no typed message that a fold reads.
 pub(crate) fn typed_places(info: &Value, part: &Value) -> Option<Vec<std::ops::Range<usize>>> {
     let of_info = |name| info.get(name).and_then(Value::as_str);
     let is_summary = info.get("summary") == Some(&Value::Bool(true));
