@@ -944,6 +944,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         },
         |run| run.scores.scores[0].upkeep_tokens = None,
         |run| run.scores.scores[0].history_upkeep = None,
+        |run| run.scores.scores[0].harness_history = None,
         |run| run.scores.scores[0].indexes = None,
         |run| run.scores.scores[0].index_upkeep = eval_core::Upkeep::Log { bytes: 1 },
     ];
