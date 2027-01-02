@@ -187,14 +187,14 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
 
 const DIALOG_WIDTH = 78;
 
-/**
- * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
- * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
- */
 /** What the status says where the daemon can make no summary for the session. */
 export const PI_COMPACTS =
     "Eidnara's daemon can make no summary for this session now, so Pi compacts by itself unless you turned that off in its own settings.";
 
+/**
+ * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
+ * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
+ */
 export async function showStatusDialog(
     pi: ExtensionAPI,
     ctx: ExtensionCommandContext,
