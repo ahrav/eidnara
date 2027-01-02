@@ -856,3 +856,589 @@ async fn the_memories_of_a_neighbour_that_hold_a_word_are_read_off_the_order_alo
     }
     fixture.daemon.shutdown().await;
 }
+
+/// The same through a running daemon's handler, as a plugin's route asks: `retrieval.query` as a JSON request, the
+/// daemon's own slices publishing the claim sources and catching the projection up, production's limit set.
+mod through_the_handler {
+    use std::path::Path;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    use daemon::dispatch::PreparedOutcome;
+    use daemon::projection_gates::ProjectionHook;
+    use daemon::projection_lifecycle::{
+        Cause, ConsumerBinding, ControlState, LifecycleRequest, ProjectionLifecycle, Transition,
+    };
+    use daemon::query_route::QueryRouteLimits;
+    use host_runtime::RouteHandle;
+    use kernel::KernelStore;
+    use serde_json::{Value, json};
+
+    use super::memory;
+    use super::support::embedding_fixtures::{GENERATION, identity, kernel_incarnation_id};
+    use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, commit_request};
+    use super::support::projection_gate::{
+        campaign_json, manifest_json_with, open_gate, write_records,
+    };
+    use super::support::query_route::insert;
+
+    fn now() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+    }
+
+    /// A daemon whose scheduled slices converged a family over an empty Kernel, as `query_route_handler.rs` starts
+    /// one, with production's limits on the route.
+    async fn converged_daemon() -> KernelDaemon {
+        let data = tempfile::tempdir().unwrap();
+        let home = data.path().to_owned();
+        let kernel_root = home.join("eidnara").join("context");
+        drop(KernelStore::open(kernel_root.join("kernel")).unwrap());
+        let incarnation = kernel_incarnation_id(&kernel_root);
+        let identity = identity(&incarnation);
+        write_records(
+            &home,
+            &manifest_json_with(
+                &identity,
+                &ProjectionHook::ALL,
+                &[("catchup_lag_commits", 1_000)],
+            ),
+            &campaign_json(&identity),
+        );
+        let request_record = LifecycleRequest {
+            transition: Transition::Rebuilding,
+            selected_generation: "unregistered".to_owned(),
+            kernel_incarnation_id: incarnation,
+            consumer: ConsumerBinding {
+                consumer_id: "search-lifecycle".to_owned(),
+                generation_id: GENERATION.to_owned(),
+            },
+            cause: Cause::DeletedAfterPruning,
+            attempt_id: "rebuild-attempt".to_owned(),
+            recovery_target: None,
+            allowance: 3,
+            deadline: now() + 60_000,
+            authorization_ref: None,
+        };
+        let lifecycle = ProjectionLifecycle::open(&home).unwrap();
+        lifecycle
+            .record(&open_gate(), &request_record, now())
+            .unwrap();
+        let daemon = KernelDaemon::start_with(StartOptions {
+            data: Some(data),
+            ..Default::default()
+        })
+        .await;
+        daemon
+            .handler()
+            .set_query_route_limits(Some(QueryRouteLimits::production()))
+            .unwrap();
+        let started = Instant::now();
+        while !matches!(lifecycle.read(), ControlState::Current(_)) {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "{:?}",
+                lifecycle.read()
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        daemon
+    }
+
+    fn request(project: &Path, query: &str) -> Value {
+        json!({
+            "method": "retrieval.query",
+            "session_id": SESSION,
+            "project_root": project.to_str().unwrap(),
+            "query": query,
+            "remaining_ms": 5_000,
+            "destination": "local",
+        })
+    }
+
+    fn body(outcome: PreparedOutcome) -> Value {
+        match outcome {
+            PreparedOutcome::Response(output) => output.json_for_test().unwrap().clone(),
+            PreparedOutcome::Error { code, message } => panic!("{code}: {message}"),
+            PreparedOutcome::Streamed => panic!("streamed"),
+        }
+    }
+
+    /// The entries of an answer that its lexical lane ranked, in that lane's order, each with its object and `raw`.
+    /// A running daemon's dense lane adds entries of its own, which hold no word of the question.
+    fn served(body: &Value) -> Vec<(String, f64)> {
+        let mut ranked: Vec<(u64, String, f64)> = body["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let lexical = entry["lanes"].get("lexical")?;
+                Some((
+                    lexical["position"].as_u64().unwrap(),
+                    entry["canonical"]["decision_object_id"]
+                        .as_str()
+                        .unwrap_or("-")
+                        .to_string(),
+                    lexical["raw"].as_f64().unwrap_or(f64::NAN),
+                ))
+            })
+            .collect();
+        ranked.sort_by_key(|(position, _, _)| *position);
+        ranked
+            .into_iter()
+            .map(|(_, object, raw)| (object, raw))
+            .collect()
+    }
+
+    /// The objects of an answer in its fused order, which is the order a plugin shows.
+    fn fused(body: &Value) -> Vec<String> {
+        body["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| {
+                entry["canonical"]["decision_object_id"]
+                    .as_str()
+                    .unwrap_or("-")
+                    .to_string()
+            })
+            .collect()
+    }
+
+    /// Asks `query` on `route` for `project` until `ready` holds of the answer, at most `wait` long.
+    async fn asked_until(
+        daemon: &KernelDaemon,
+        route: Option<RouteHandle>,
+        project: &Path,
+        query: &str,
+        wait: Duration,
+        ready: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let started = Instant::now();
+        loop {
+            let outcome = match route {
+                Some(route) => daemon.outcome_on(route, request(project, query)).await,
+                None => daemon.outcome(request(project, query)).await,
+            };
+            let answer = body(outcome);
+            if answer["kind"] == "fused" && ready(&answer) {
+                return answer;
+            }
+            assert!(
+                started.elapsed() < wait,
+                "{query:?} was not answered so within {wait:?}: {answer}"
+            );
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+
+    /// B's project root on the same daemon, and a commit of B's memories through B's own route.
+    async fn neighbour(
+        daemon: &KernelDaemon,
+        dir: &tempfile::TempDir,
+    ) -> (std::path::PathBuf, RouteHandle) {
+        let root = dir.path().join("project");
+        std::fs::create_dir_all(&root).unwrap();
+        let route = daemon.bind_root(9, &root).await;
+        (root, route)
+    }
+
+    async fn neighbour_writes(
+        daemon: &KernelDaemon,
+        route: RouteHandle,
+        root: &Path,
+        batch: &str,
+        rows: Vec<(String, String)>,
+    ) {
+        for (index, chunk) in rows.chunks(16).enumerate() {
+            let operations = chunk.iter().map(|(id, text)| memory(id, text)).collect();
+            let key = format!("{batch}-{index}");
+            let answer = daemon
+                .call_on(route, commit_request(root, &key, &key, operations))
+                .await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        daemon.handler().resume_claim_sources_for_test();
+    }
+
+    /// Mechanism 1 on a running daemon: three memories of B's reorder A's answer and move every `raw` of it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn a_running_daemon_keeps_the_order_of_ones_own_answer_behind_a_neighbours_writes() {
+        let daemon = converged_daemon().await;
+        let project = daemon.project().to_owned();
+        let own = [
+            ("a-one", "quartz ledger entries stay append only"),
+            ("a-two", "basalt ledger entries stay append only"),
+            ("a-three", "basalt vault entries stay append only"),
+        ]
+        .iter()
+        .map(|(id, text)| insert(id, "PROJECT_RULES", text, "kept"))
+        .collect();
+        let created = daemon.commit("create", own).await;
+        assert_eq!(created["state"]["kind"], "available", "{created}");
+        daemon.handler().resume_claim_sources_for_test();
+        let wait = Duration::from_secs(60);
+        let six = |answer: &Value| served(answer).len() == 6;
+        // Nine entries: the six rows that hold a word of the question and, by the dense lane, A's three others.
+        let whole = |answer: &Value| six(answer) && fused(answer).len() == 9;
+        let before = asked_until(&daemon, None, &project, "quartz basalt", wait, whole).await;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, route) = neighbour(&daemon, &dir).await;
+        let rows = (0..3)
+            .map(|n| {
+                (
+                    format!("b-quartz-{n}"),
+                    format!("quartz mine shift plan {n}"),
+                )
+            })
+            .collect();
+        neighbour_writes(&daemon, route, &root, "b", rows).await;
+        // B's six rows are in the index once B itself is served them.
+        let as_b = asked_until(&daemon, Some(route), &root, "quartz", wait, six).await;
+        let after = asked_until(&daemon, None, &project, "quartz basalt", wait, whole).await;
+        println!("RESULT handler lexical before {:?}", served(&before));
+        println!("RESULT handler lexical after  {:?}", served(&after));
+        println!("RESULT handler fused before {:?}", fused(&before));
+        println!("RESULT handler fused after  {:?}", fused(&after));
+        println!("RESULT handler asked as B, lexical {:?}", served(&as_b));
+        let objects = |answer: &Value| -> Vec<String> {
+            served(answer)
+                .into_iter()
+                .map(|(object, _)| object)
+                .collect()
+        };
+        assert!(
+            objects(&after)
+                .iter()
+                .all(|object| object.starts_with("a-"))
+        );
+        assert!(objects(&as_b).iter().all(|object| object.starts_with("b-")));
+        assert!(
+            fused(&after).iter().all(|object| object.starts_with("a-")),
+            "A is served nothing of B's on any lane"
+        );
+        assert!(fused(&as_b).iter().all(|object| object.starts_with("b-")));
+        assert_eq!(
+            objects(&before),
+            objects(&after),
+            "B's writes under its own names changed the order of A's own records"
+        );
+        daemon.shutdown().await;
+    }
+
+    /// Mechanism 2 on a running daemon at production's limits: 2,048 memories of B's that hold the word in shorter
+    /// rows, and A's question for the word is answered none of A's own three memories that hold it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn a_running_daemon_keeps_ones_own_records_in_the_answer_beside_a_neighbours_rows() {
+        let daemon = converged_daemon().await;
+        let project = daemon.project().to_owned();
+        let own = [
+            (
+                "a-d1",
+                "deploy only behind a green build of the main branch",
+            ),
+            ("a-d2", "deploy notes go to the release channel first"),
+            (
+                "a-d3",
+                "never deploy on a friday afternoon without the release owner",
+            ),
+        ]
+        .iter()
+        .map(|(id, text)| insert(id, "PROJECT_RULES", text, "kept"))
+        .collect();
+        let created = daemon.commit("create", own).await;
+        assert_eq!(created["state"]["kind"], "available", "{created}");
+        daemon.handler().resume_claim_sources_for_test();
+        let six = |answer: &Value| served(answer).len() == 6;
+        let before = asked_until(
+            &daemon,
+            None,
+            &project,
+            "deploy",
+            Duration::from_secs(60),
+            six,
+        )
+        .await;
+        println!(
+            "RESULT handler cut before {} {:?}",
+            before["lanes"]["lexical"],
+            served(&before)
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let (root, route) = neighbour(&daemon, &dir).await;
+        let rows = (0..2048)
+            .map(|n| (format!("b-deploy-{n}"), format!("deploy {n}")))
+            .collect();
+        let started = Instant::now();
+        neighbour_writes(&daemon, route, &root, "b", rows).await;
+        // The daemon's own slices index B's rows; A asks until its answer is no longer the one it had alone.
+        let changed =
+            |answer: &Value| !six(answer) || answer["lanes"]["lexical"]["status"] != "complete";
+        let after = asked_until(
+            &daemon,
+            None,
+            &project,
+            "deploy",
+            Duration::from_secs(600),
+            changed,
+        )
+        .await;
+        println!(
+            "RESULT handler cut first changed answer, {:.0?} behind B's first commit: {} {:?}",
+            started.elapsed(),
+            after["lanes"]["lexical"],
+            served(&after)
+        );
+        // Then until the index has settled: the same answer three times, two seconds apart.
+        let mut last = after;
+        let mut equal = 0;
+        while equal < 3 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let next = asked_until(
+                &daemon,
+                None,
+                &project,
+                "deploy",
+                Duration::from_secs(600),
+                |_| true,
+            )
+            .await;
+            equal = if served(&next) == served(&last) {
+                equal + 1
+            } else {
+                0
+            };
+            last = next;
+            assert!(
+                started.elapsed() < Duration::from_secs(900),
+                "the index did not settle"
+            );
+        }
+        println!(
+            "RESULT handler cut settled, {:.0?} behind B's first commit: {} degraded {} {:?}",
+            started.elapsed(),
+            last["lanes"]["lexical"],
+            last["degraded"],
+            served(&last)
+        );
+        assert_eq!(
+            served(&before).len(),
+            served(&last).len(),
+            "A is no longer served its own records that hold the word"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// The cure's layout measured at the engine, with the product's own table arguments and the text of its three
+/// statements: one lexical table for the whole root, as the default branch has it, beside one lexical table a
+/// project, over the same rows. Fifty projects: A with 300 rows of which 6 hold `deploy`, B with 20,000 of which
+/// 10,000 hold it, 48 others with 1,000 of which 100 hold it.
+#[test]
+fn layout_one_lexical_table_a_root_beside_one_a_project() {
+    use rusqlite::Connection;
+    use std::collections::HashMap;
+    use std::time::{Duration, Instant};
+
+    let args = retrieval::lexical::fts5_table_args();
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let mut projects: Vec<(usize, usize)> = vec![(300, 6), (20_000, 10_000)];
+    projects.extend(std::iter::repeat_n((1_000, 100), 48));
+    // (project, rowid, text): a rowid is a hash, as the product derives a row's from its occurrence identifier.
+    let mut rows: Vec<(usize, i64, String)> = Vec::new();
+    for (project, &(count, holding)) in projects.iter().enumerate() {
+        for index in 0..count {
+            let words: Vec<String> = (0..5).map(|_| format!("w{:04}", next() % 5000)).collect();
+            let text = if index < holding {
+                format!("deploy {}", words.join(" "))
+            } else {
+                format!("{} {}", words.join(" "), format!("w{:04}", next() % 5000))
+            };
+            rows.push((project, (next() >> 1) as i64, text));
+        }
+    }
+    let owner: HashMap<i64, usize> = rows
+        .iter()
+        .map(|(project, rowid, _)| (*rowid, *project))
+        .collect();
+    assert_eq!(owner.len(), rows.len(), "the made-up rowids are distinct");
+
+    let timed = |what: &mut dyn FnMut()| -> [Duration; 3] {
+        let mut times: Vec<Duration> = (0..30)
+            .map(|_| {
+                let started = Instant::now();
+                what();
+                started.elapsed()
+            })
+            .collect();
+        times.sort();
+        [times[0], times[15], times[29]]
+    };
+    let count_sql = |table: &str| {
+        format!(
+            "SELECT count(*) FROM (SELECT rowid FROM {table} WHERE {table} MATCH ?1 ORDER BY rowid LIMIT ?2)"
+        )
+    };
+    let ranked_sql = |table: &str| {
+        format!("SELECT rank, rowid FROM {table} WHERE {table} MATCH ?1 ORDER BY rowid LIMIT ?2")
+    };
+    let common_sql = |table: &str| {
+        format!(
+            "SELECT rowid FROM {table} WHERE {table} MATCH ?1 AND rowid <= ?2 ORDER BY rowid DESC LIMIT ?3"
+        )
+    };
+    let count = |conn: &Connection, table: &str, probe: &str| -> i64 {
+        conn.prepare_cached(&count_sql(table))
+            .unwrap()
+            .query_row(rusqlite::params![probe, 10_001], |row| row.get(0))
+            .unwrap()
+    };
+    let ranked = |conn: &Connection, table: &str, probe: &str, limit: i64| -> Vec<(f64, i64)> {
+        conn.prepare_cached(&ranked_sql(table))
+            .unwrap()
+            .query_map(rusqlite::params![probe, limit], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    let common = |conn: &Connection, table: &str, probe: &str| -> Vec<i64> {
+        conn.prepare_cached(&common_sql(table))
+            .unwrap()
+            .query_map(rusqlite::params![probe, i64::MAX, 4096], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+
+    // One table for the root.
+    let shared_path = dir.path().join("shared.sqlite");
+    let mut shared = Connection::open(&shared_path).unwrap();
+    shared
+        .execute_batch(&format!("CREATE VIRTUAL TABLE lexical USING fts5({args});"))
+        .unwrap();
+    let started = Instant::now();
+    {
+        let tx = shared.transaction().unwrap();
+        {
+            let mut insert = tx
+                .prepare("INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, ?2, '', ?3)")
+                .unwrap();
+            for (_, rowid, text) in &rows {
+                insert
+                    .execute(rusqlite::params![rowid, text, format!("{rowid:064x}")])
+                    .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+    let shared_build = started.elapsed();
+
+    // One table a project.
+    let split_path = dir.path().join("split.sqlite");
+    let mut split = Connection::open(&split_path).unwrap();
+    for project in 0..projects.len() {
+        split
+            .execute_batch(&format!(
+                "CREATE VIRTUAL TABLE lexical_p{project} USING fts5({args});"
+            ))
+            .unwrap();
+    }
+    let started = Instant::now();
+    {
+        let tx = split.transaction().unwrap();
+        for (project, rowid, text) in &rows {
+            tx.prepare_cached(&format!(
+                "INSERT INTO lexical_p{project}(rowid, original, parts, occurrence_id) VALUES (?1, ?2, '', ?3)"
+            ))
+            .unwrap()
+            .execute(rusqlite::params![rowid, text, format!("{rowid:064x}")])
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let split_build = started.elapsed();
+    let size = |path: &std::path::Path| std::fs::metadata(path).unwrap().len();
+    println!(
+        "RESULT layout build: {} rows in 50 projects; one table {:.2?}, {} bytes; a table a project {:.2?}, {} bytes",
+        rows.len(),
+        shared_build,
+        size(&shared_path),
+        split_build,
+        size(&split_path)
+    );
+
+    // A asks for the word that 14,806 rows of the root hold and 6 of A's.
+    let probe = "\"deploy\"";
+    let shared_count = count(&shared, "lexical", probe);
+    let kept = common(&shared, "lexical", probe);
+    let own_kept = kept.iter().filter(|rowid| owner[rowid] == 0).count();
+    let shared_count_time = timed(&mut || {
+        count(&shared, "lexical", probe);
+    });
+    let shared_common_time = timed(&mut || {
+        common(&shared, "lexical", probe);
+    });
+    println!(
+        "RESULT layout one table, A asks deploy: counted {shared_count} (over 10,000, so unranked); of the 4,096 rows \
+         kept {own_kept} are A's of its 6; count {shared_count_time:.1?}, read {shared_common_time:.1?} \
+         (least/median/most of 30)"
+    );
+    let split_count = count(&split, "lexical_p0", probe);
+    let own_ranked = ranked(&split, "lexical_p0", probe, split_count);
+    let split_count_time = timed(&mut || {
+        count(&split, "lexical_p0", probe);
+    });
+    let split_ranked_time = timed(&mut || {
+        ranked(&split, "lexical_p0", probe, split_count);
+    });
+    println!(
+        "RESULT layout a table a project, A asks deploy: counted {split_count}, ranked {} rows of A's; count \
+         {split_count_time:.1?}, rank {split_ranked_time:.1?} (least/median/most of 30)",
+        own_ranked.len()
+    );
+    let b_count = count(&split, "lexical_p1", probe);
+    let b_ranked_time = timed(&mut || {
+        ranked(&split, "lexical_p1", probe, b_count);
+    });
+    println!(
+        "RESULT layout a table a project, B asks deploy: counted {b_count}; rank {b_ranked_time:.1?} (least/median/most \
+         of 30)"
+    );
+
+    // Statistics: B gains 1,000 rows with the word. A's ranks in its own table stay; B's own move.
+    let more: Vec<(i64, String)> = (0..1000)
+        .map(|_| ((next() >> 1) as i64, "deploy again".to_string()))
+        .collect();
+    {
+        let tx = split.transaction().unwrap();
+        for (rowid, text) in &more {
+            tx.prepare_cached("INSERT INTO lexical_p1(rowid, original, parts, occurrence_id) VALUES (?1, ?2, '', ?3)")
+                .unwrap()
+                .execute(rusqlite::params![rowid, text, format!("{rowid:064x}")])
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let own_after = ranked(&split, "lexical_p0", probe, split_count);
+    println!(
+        "RESULT layout a table a project, A's ranks before and behind 1,000 more rows of B's with the word: {:?} and \
+         {:?}",
+        own_ranked.iter().map(|(rank, _)| *rank).collect::<Vec<_>>(),
+        own_after.iter().map(|(rank, _)| *rank).collect::<Vec<_>>()
+    );
+    assert_eq!(own_ranked, own_after);
+    assert_eq!(
+        (shared_count, split_count, own_ranked.len()),
+        (10_001, 6, 6)
+    );
+}

@@ -470,10 +470,15 @@ pub fn scan<'c>(
             retrieval.consumed.ranked_matches += count;
             ranked.push((ordinal, probe, count));
         }
-        // Prototype of the outside seat h712: every ranked match is kept, the rank budget being their bound already, so
-        // admission walks past the matches the Kernel refuses for this caller until `max_accepted` of the caller's own
-        // stand or the matches end. `scan_rows` then cuts the common probes alone.
-        let keep = bounds.rank_budget.get().max(bounds.scan_rows.get());
+        // Prototype of the outside seat h712, on where the process has `H712_KEEP_RANKED` in its environment: every
+        // ranked match is kept, the rank budget being their bound already, so admission walks past the matches the
+        // Kernel refuses for this caller until `max_accepted` of the caller's own stand or the matches end.
+        // `scan_rows` then cuts the common probes alone. Without the variable the scan is the default branch's.
+        let keep = if std::env::var_os("H712_KEEP_RANKED").is_some() {
+            bounds.rank_budget.get().max(bounds.scan_rows.get())
+        } else {
+            bounds.scan_rows.get()
+        };
         scan_ranked(conn, &ranked, keep, budget, &mut kept)
     };
     match scanned {
