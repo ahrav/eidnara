@@ -778,6 +778,7 @@ describe("eidnara_search through the fused route", () => {
         kernel.routeReply = () => fused([3, 1, 2].map((n) => ({ object: id(n) })));
         const reply = kernel.reply.bind(kernel);
         let [failure, connection] = ["busy", "first"];
+        const caller = new AbortController();
         Object.assign(transport, { connectionIdentity: () => connection });
         kernel.reply = (call) => {
             const asked = (call.body as { object_ids?: string[] }).object_ids;
@@ -788,20 +789,28 @@ describe("eidnara_search through the fused route", () => {
                 return reply({ ...call, body: { ...(call.body as object), as_of: null } });
             }
             if (failure === "replaced") connection += "+";
+            if (failure === "cancelled") caller.abort();
+            if (failure === "unknown") throw new Error("a transport's own");
             throw new LaneFullError();
         };
         const asked = async () => {
             transport.calls.length = 0;
-            const { status, text } = await run({ query: "anything", limit: 2 });
+            const answer = await run({ query: "anything", limit: 2 }, caller.signal);
+            const shown = answer.status === "complete" ? answer.prePack : [];
             const reads = transport.calls.filter(({ method }) => method === "kernel.read");
-            return [status, text.includes("so this list can be short."), reads.length];
+            const isShort = answer.text.includes("so this list can be short.");
+            return [shown.map(({ objectId }) => objectId), isShort, reads.length];
         };
-        expect(await asked()).toEqual(["complete", true, 3]);
+        expect(await asked()).toEqual([[id(3)], true, 3]);
+        failure = "unknown";
+        expect(await asked()).toEqual([[id(3)], true, 3]);
         // Behind another store state or connection the search is refused, and the contesting memory is not asked for.
         failure = "moved";
-        expect(await asked()).toEqual(["invalid", false, 2]);
+        expect(await asked()).toEqual([[], false, 2]);
         failure = "replaced";
-        expect(await asked()).toEqual(["invalid", false, 4]);
+        expect(await asked()).toEqual([[], false, 4]);
+        failure = "cancelled";
+        expect(await asked()).toEqual([[], false, 2]);
     });
 
     it("gives a ranked memory whose row is present a place, whatever became of it", async () => {
