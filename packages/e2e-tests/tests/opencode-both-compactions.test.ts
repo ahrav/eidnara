@@ -3,7 +3,7 @@
  * session that fills its window, and what stays of Eidnara. The builds before gave such a session nothing of it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConverseRequest } from "../src/bedrock-peer/answers";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
@@ -160,8 +160,8 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             if (caller !== "conversation") return undefined;
             live.conversationInputTokens = lastUser.endsWith("Count the folders.") ? 29_000 : 500;
             if (lastUser.endsWith("§ Take your time.")) {
-                const input = { command: "sleep 8", description: "wait" };
-                return { id: "tool_wait", tool: "bash", input };
+                const command = "touch works; until test -e over; do sleep 0.2; done";
+                return { id: "tool_wait", tool: "bash", input: { command, description: "wait" } };
             }
             if (handed || !lastUser.endsWith("§ Hand it on.")) return undefined;
             handed = true;
@@ -177,13 +177,15 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         const works = await opencodeTalk(product.peers, env, host, opencode as SpawnedOpencode);
         await works.open();
         const other = works.prompt("Take your time.");
-        await talk.open();
         try {
+            while (!existsSync(join(env.workdir, "works"))) await Bun.sleep(100);
+            await talk.open();
             await talk.prompt("Hand it on.");
             await talk.prompt("And now?");
         } finally {
-            await other;
             live.says = undefined;
+            writeFileSync(join(env.workdir, "over"), "");
+            await other;
         }
         const made = requestsFor(live, "anchored summary").slice(before);
         expect(made.map(({ request }) => request?.lastUser.includes("Count the folders."))).toEqual(
