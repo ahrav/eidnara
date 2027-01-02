@@ -315,7 +315,8 @@ takes the place of one.
 
 A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line or
 of a file given with a message, where an editor attached it beside a prompt alone, or a message that another Pi extension sent in the user's place, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
-shows and counts that text without the mark. An output that is withheld has no mark at either site.
+shows and counts that text without the mark. An output that is withheld has no mark at either site. A message that another Pi extension sent
+keeps its mark where a text in it is withheld; the mark then holds the size in that text's place.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
