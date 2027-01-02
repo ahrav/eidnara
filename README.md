@@ -2231,7 +2231,8 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
 that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
-those of a project. Until the erase prints `done`, the log of the store that
+those of a project, and [`workspace delete-person`](#when-a-person-leaves) those of one person.
+Until the erase prints `done`, the log of the store that
 holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
@@ -2307,6 +2308,34 @@ capture or memory review was turned on, and the record of which memories each se
 session that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as
 [Removing what Eidnara
 stored](#removing-what-eidnara-stored) says, removes these too.
+
+### When a person leaves
+
+Whoever runs the daemon types `eidnara-host workspace delete-person --workspace <id> --principal <name> --operator <id>`
+on the day on which a person leaves a workspace, once that person's sessions and hosts there are closed. Run it as
+[Erasing one memory](#erasing-one-memory) says, once for each workspace, and for a project that a harness works in with
+`--directory` and the project's root, as for [the delete of its memory](#deleting-one-projects-memory). It erases every
+memory that the workspace keeps for that person alone, their list of files and each reference that a host handed in for
+them. It also drops what waits under their name to be read for memory, from a host, Pi and OpenCode alike, and a model's
+answer to it that comes later stores nothing. It takes nothing that is kept for another person or for the whole
+workspace. No command brings it back but an import of a file that holds it.
+
+1. Close what still works under the name: the person's host sends `end` to each gateway or ends it, and Pi and OpenCode
+   are closed. The command stops nobody, and what a program hands in under the name behind it waits again. Open no
+   session under the name to drop what waits: an opening can send it to a model first.
+2. Run the command until its line says `"state":"done"`, for which alone it exits 0. `done`, `pending` and its causes
+   mean what they mean for a delete. The name is the one that the host gives in Bind or that the person set as `principal`,
+   byte for byte: `Alice`, and `alice` with a space behind it, are other people. The line on standard error gives the
+   name again in quotes, and `"found":false` says that nothing is or was kept under it there: where no earlier run took
+   it, look at how the name is written.
+3. Three things stay, each with an act of its own. What the person wrote for the whole workspace is the workspace's:
+   `workspace erase-record` takes one such memory by its key. The stored history and prompt text of the person's own
+   sessions goes with each session: delete it in OpenCode, or in Pi as
+   [that section](#deleting-what-is-stored-of-one-pi-session) says, under the person's name. Whatever else an erase does
+   not reach, such as an exported file, a backup or a copy that a host made, stays until you delete it.
+
+Do so ahead of giving the name to somebody else: a name is no password, and whoever has it is served what is kept under
+it. The contract release's pinned build does not have the command.
 
 ### Handing one workspace's memory to another data root
 

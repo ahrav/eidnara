@@ -57,6 +57,11 @@ pub fn delete() -> Value {
     json!({"op": "erase_project", "operator_id": OPERATOR})
 }
 
+/// The delete of what the route's person alone reads.
+fn own_delete() -> Value {
+    json!({"op": "erase_project", "operator_id": OPERATOR, "own": true})
+}
+
 /// The bounds of the daemon's own runner, since those of the erase's tests are smaller than one batch.
 fn materialize(store: &KernelStore) {
     materialize_within(store, CLAIM_SLICE_BOUNDS.commits);
@@ -1058,7 +1063,9 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
 }
 
 /// Each refusal of the request's shape writes nothing and is given ahead of the receipt, also under a key that a
-/// delete has spent. The receipt of an erase under the same key and digest answers for no delete.
+/// delete has spent. The receipt of an erase under the same key and digest answers for no delete, and that of the delete
+/// of what one person keeps for none of the project. That delete is refused on a route that names nobody, where one that
+/// fell back to the project would take everybody's.
 #[tokio::test]
 async fn a_delete_is_refused_ahead_of_the_receipt() {
     let daemon = KernelDaemon::start().await;
@@ -1082,6 +1089,7 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
         vec![by("")],
         vec![by(" \t")],
         vec![by(&"\u{e9}".repeat(257))],
+        vec![own_delete()],
     ];
     let invalid = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
     for (key, route, root) in [
@@ -1107,6 +1115,24 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     let reused = daemon.commit("erase", vec![delete()]).await;
     assert_eq!(state_reason(&reused), Some("operation_key_reused"));
     assert_eq!((daemon.tip(), left(daemon.data_home())), (tip, 1));
+    let his = bind_as(
+        &daemon,
+        11,
+        daemon.project(),
+        "test",
+        SESSION,
+        Some("tovik"),
+    )
+    .await;
+    for (operation, reason) in [
+        (own_delete(), None),
+        (delete(), Some("operation_key_reused")),
+    ] {
+        let request = commit_request(daemon.project(), "his", "his", vec![operation]);
+        let answer = daemon.call_on(his, request).await;
+        assert_eq!(state_reason(&answer), reason, "{answer}");
+        assert_eq!(left(daemon.data_home()), 1);
+    }
     let longest = write(&daemon, "longest", vec![by(&"o".repeat(512))]).await;
     assert_eq!(longest["erase"], done());
 }
@@ -1725,6 +1751,49 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
     }
 }
 
+/// The command for one person needs the name and sends nothing without it. Each line behind its arguments names the person
+/// and the place, each quoted, a space at a name's end and a combining mark among it.
+#[test]
+fn the_delete_for_one_person_needs_a_name_and_says_it_again() {
+    let root = tempfile::tempdir().expect("a data root");
+    let root = std::fs::canonicalize(root.path()).expect("the root resolves");
+    let run = |args: &[&str]| {
+        let args = [&["--workspace", "ward", "--operator", "o"], args].concat();
+        workspace_command(&root, "delete-person", &args)
+    };
+    for (args, reason) in [
+        (&[][..], "workspace delete-person requires --principal"),
+        (&["--principal", ""], "--principal requires a value"),
+        (
+            &["--principal", &"w".repeat(257)],
+            "--principal requires 1 to 256 bytes",
+        ),
+    ] {
+        let (status, stdout, stderr) = ended(run(args));
+        let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
+        assert_eq!((status, &*stdout), (2, ""), "{args:?}: {stderr}");
+        assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
+    }
+    let (checkout, below) = (root.join("app"), root.join("app/below"));
+    std::fs::create_dir_all(checkout.join(".git")).expect("a checkout");
+    std::fs::create_dir(&below).expect("a directory below its root");
+    let (checkout, below) = (checkout.display(), below.to_str().expect("a UTF-8 path"));
+    let inside = format!(
+        "delete refused: {below} is inside {checkout}, and the delete would take all memory of {checkout}, as far as it is kept for that person alone; give that folder if you mean it; nothing was written; the person was \"jose\\u{{301}}\" in \"{below}\""
+    );
+    let unreached = "delete refused with daemon_unreachable; nothing was written; the person was \"tovik \" in \"ward\"";
+    for (args, reason) in [
+        (&["--principal", "tovik "][..], unreached),
+        (
+            &["--principal", "jose\u{301}", "--directory", below],
+            &inside,
+        ),
+    ] {
+        let said = format!("eidnara-host workspace: {reason}\n");
+        assert_eq!(ended_under(&root, run(args)), (1, String::new(), said));
+    }
+}
+
 /// Each kind of end without a line on standard output has its one line on standard error and the status 1, and no
 /// stream holds a value of the arguments. The run sends one request, the one that the ticket states but for its
 /// `deadline_ms`, which the ruling on it set to 25,000 so that the answer comes within the client's 30 seconds. Its
@@ -1928,12 +1997,28 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
 
 /// Beside a search projection that was built ahead of the request, with the claim consumer behind: a project of which
 /// the store holds nothing is `done`, since nothing of it was removed. One whose records a delete took is `pending`,
-/// and stays so for the same request with no row left, until the projection is rebuilt and the consumer has run.
+/// and stays so for the same request with no row left, until the projection is rebuilt and the consumer has run. So it is
+/// for the delete of what one person alone reads, which leaves the workspace's note, and for a name that nothing is kept
+/// under.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     let daemon = projection::start().await;
     let store = daemon.store();
     write(&daemon, "note", vec![insert("note", "note")]).await;
+    let mut own = insert("his", "his");
+    own["spec"]["principal_only"] = json!(true);
+    let his = bind_as(
+        &daemon,
+        10,
+        daemon.project(),
+        "test",
+        SESSION,
+        Some("tovik"),
+    )
+    .await;
+    let asks = |operation| commit_request(daemon.project(), "his", "his", vec![operation]);
+    erased(&daemon.call_on(his, asks(own)).await);
+    let his_texts = needles(daemon.data_home(), &["his"]);
     materialize(&store);
     projection::rebuild(&daemon).await;
     let texts = needles(daemon.data_home(), &["note"]);
@@ -1965,6 +2050,36 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     assert_eq!(erased(&answer), &pending("search_projection"));
     std::fs::remove_dir_all(&another).unwrap();
     assert_eq!(erased(&daemon.call_on(route, never).await), &done());
+
+    let found = |mut answer: Value, found: bool| {
+        answer["found"] = json!(found);
+        answer
+    };
+    let another = bind_as(
+        &daemon,
+        11,
+        daemon.project(),
+        "test",
+        SESSION,
+        Some("Tovik"),
+    )
+    .await;
+    let waits = found(pending("search_projection"), true);
+    for (route, answers) in [
+        (another, found(done(), false)),
+        (his, waits.clone()),
+        (his, waits),
+    ] {
+        let answer = daemon.call_on(route, asks(own_delete())).await;
+        assert_eq!(erased(&answer), &answers);
+    }
+    materialize(&store);
+    projection::rebuild(&daemon).await;
+    materialize(&store);
+    let answer = daemon.call_on(his, asks(own_delete())).await;
+    assert_eq!(erased(&answer), &found(done(), true));
+    assert_gone(daemon.data_home(), &his_texts);
+    assert_ne!(payload(daemon.data_home(), "note"), marker());
 
     for _ in 0..2 {
         let answer = write(&daemon, "delete", vec![delete()]).await;

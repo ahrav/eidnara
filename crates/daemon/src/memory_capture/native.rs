@@ -227,14 +227,16 @@ impl NativeCaptureState {
         respond(answer)
     }
 
-    /// Drops the start held for a repeat of `project`, those of each principal among them, where `is_erased` says of the rejected memory, or of the row that
+    /// Drops the start held for a repeat of `project`, those of each principal among them, or of the one principal whose
+    /// queue `project` names, where `is_erased` says of the rejected memory, or of the row that
     /// holds the repeat, that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
         // A held link does not say what project its quotation is of, so an erase takes them all.
         self.unlinked.clear();
         for repeat in &mut self.held {
-            if repeat.key.0.split(':').next() == Some(project) {
+            let queue = &repeat.key.0;
+            if queue == project || queue.split(':').next() == Some(project) {
                 (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
             }
         }

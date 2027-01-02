@@ -185,6 +185,7 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
         act,
         workspace: WORKSPACE.to_owned(),
         directory: None,
+        principal: None,
         operator: "an operator".to_owned(),
     };
     order.send(&daemon.config()).await.expect("the act");

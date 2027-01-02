@@ -13,19 +13,19 @@ const TYPED: &str = "the lighthouse key hangs behind the pantry door";
 const REPORTED: &str = "the lighthouse lamp turns once in nine seconds";
 
 /// A gateway process whose binding of version 2 lists `operations` beside Find and Read.
-struct Capturing {
-    process: GatewayProcess,
-    handle: String,
+pub(super) struct Capturing {
+    pub(super) process: GatewayProcess,
+    pub(super) handle: String,
     offered: Vec<Part>,
 }
 
 impl Capturing {
-    async fn bind(site: &Site, held: u64, who: &Who, operations: &[&str]) -> Self {
+    pub(super) async fn bind(site: &Site, held: u64, who: &Who, operations: &[&str]) -> Self {
         let mut process = site.gateway(held).await;
         let mut bind = who.line("b-1");
         let listed = [&["find", "read"], operations].concat();
         bind["bind"]["operations"] = json!(listed);
-        bind["bind"]["sources"] = json!(["memory", "host_records"]);
+        bind["bind"]["sources"] = json!(["memory", "host_records", "host_references"]);
         let handle = handle_of(&process.exchange(&bind), "b-1");
         Self {
             process,
@@ -35,7 +35,7 @@ impl Capturing {
     }
 
     /// The answer to a `capture` of `form`, which holds `body`, and its outcome.
-    fn sends(&mut self, form: &str, body: Value) -> (String, Value) {
+    pub(super) fn sends(&mut self, form: &str, body: Value) -> (String, Value) {
         let request =
             json!({"request_id": "c-1", "handle": self.handle, "deadline_ms": 5_000, form: body});
         let answer = self.process.exchange(&json!({ "capture": request }));
@@ -45,7 +45,7 @@ impl Capturing {
     }
 
     /// Hands in the parts, each its author, which is its id as well, and its text.
-    fn offers(&mut self, parts: &[(Author, &str)]) -> String {
+    pub(super) fn offers(&mut self, parts: &[(Author, &str)]) -> String {
         let part = |(by, text): &(Author, &str)| Part {
             id: format!("{by:?}"),
             by: *by,
@@ -56,21 +56,30 @@ impl Capturing {
         self.sends("offer", json!({ "parts": self.offered })).0
     }
 
+    /// The piece that a `work` hands out, or none where it is `idle`.
+    pub(super) fn leased(&mut self) -> Option<LeasedWork> {
+        let (outcome, work) = self.sends("work", json!({}));
+        (outcome != "idle").then(|| serde_json::from_value(work).expect("leased work"))
+    }
+
     /// Takes the work and hands back what a model that quotes `quotes` as the user's words would answer, each from the last
     /// `offer`'s part of that author, which need not hold it.
-    fn works(&mut self, quotes: &[(Author, &str)]) {
-        let (outcome, work) = self.sends("work", json!({}));
-        assert_eq!(outcome, "work", "{work}");
-        let work: LeasedWork = serde_json::from_value(work).expect("leased work");
+    pub(super) fn works(&mut self, quotes: &[(Author, &str)]) {
+        let work = self.leased().expect("a piece of work");
+        let result = self.result(&work, quotes);
+        assert_eq!(self.sends("result", result).0, "taken");
+    }
+
+    /// That `result` of `work`, which is not sent.
+    pub(super) fn result(&self, work: &LeasedWork, quotes: &[(Author, &str)]) -> Value {
         let quotes = quotes.iter().map(|(of, quote)| Quotation {
             id: format!("{of:?}"),
             quote: (*quote).to_owned(),
             speaker: Speaker::User,
         });
         let quotes: Vec<Quotation> = quotes.collect();
-        let output = extraction(&work, &self.offered, &quotes).expect("an extraction");
-        let result = json!({"work_id": work.work_id, "output": output});
-        assert_eq!(self.sends("result", result).0, "taken");
+        let output = extraction(work, &self.offered, &quotes).expect("an extraction");
+        json!({"work_id": work.work_id, "output": output})
     }
 }
 

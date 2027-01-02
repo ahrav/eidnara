@@ -210,7 +210,7 @@ fn copied(
     Connection::open_with_flags(copy.path().join("store"), flags).map(|store| (copy, store))
 }
 
-fn tables(store: &Connection) -> rusqlite::Result<Vec<String>> {
+pub fn tables(store: &Connection) -> rusqlite::Result<Vec<String>> {
     let sql = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";
     let mut statement = store.prepare(sql)?;
     statement.query_map([], |row| row.get(0))?.collect()

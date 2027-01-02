@@ -89,7 +89,7 @@ impl WorkspaceExport {
         tell: impl FnOnce(&Exported) -> io::Result<()>,
     ) -> Result<(), String> {
         let directory = self.directory.as_deref();
-        let route = open_for(config, WORDS, &self.workspace, directory).await?;
+        let route = open_for(config, WORDS, &self.workspace, directory, None).await?;
         let page = page_of(&route).await;
         let workspace = shared_scope(route.project_root());
         route.close().await;

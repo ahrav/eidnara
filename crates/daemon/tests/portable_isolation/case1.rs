@@ -884,7 +884,7 @@ impl Session<'_> {
     }
 
     /// Types the message `typed`, and submits it as [`Self::submit_text`] says.
-    async fn state(&self, typed: (&str, &str), content: &str) {
+    pub(super) async fn state(&self, typed: (&str, &str), content: &str) {
         self.taken(typed).await;
         self.submit_text(typed.1, content).await;
     }
@@ -913,7 +913,7 @@ impl Session<'_> {
 
     /// The answer to a pass of one user message, for which the daemon read the project's memory and whose recipe a
     /// client can apply, with that message in its result. The profile `owned-llmrunner` queues no source for capture.
-    async fn pass(&self) -> Value {
+    pub(super) async fn pass(&self) -> Value {
         let asked = "Please tidy the README headings.";
         let request = self.window(&[("m-1", asked)]);
         let answer = self.send(request.clone()).await.expect("an answer");

@@ -625,7 +625,7 @@ fn history() -> History {
     });
     history.commit("remediate_project", |envelope| {
         let project = ProjectScope::new(PROJECT)?;
-        assert!(envelope.remediate_project(&project, "operator", 1)? > 0);
+        assert!(envelope.remediate_project(&project, None, "operator", 1)? > 0);
         Ok(())
     });
     history

@@ -3258,9 +3258,9 @@ async fn a_repeat_without_a_start_is_told_by_its_id_alone() {
 }
 
 /// An erase takes the start that the daemon holds of a kept-out sentence along: of the rejected memory, of the row
-/// that holds the sentence, and of the project, also where the session names a principal and the erase none. The session
-/// is told the id alone. The erase of another memory, or of
-/// another project, takes no start.
+/// that holds the sentence, and of the project, also where the session names a principal and the erase none, and of what
+/// is kept for the session's person. The session is told the id alone. The erase of another memory, of another project,
+/// or of what is kept for another person takes no start.
 #[tokio::test]
 async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
     for erased in [
@@ -3268,11 +3268,13 @@ async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
         "repeat",
         "project",
         "a person's project",
+        "a person's own",
+        "another person's own",
         "other",
         "elsewhere",
     ] {
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-        let principal = (erased == "a person's project").then(|| "alice".to_owned());
+        let principal = erased.contains("person's").then(|| "alice".to_owned());
         for (channel, session) in [(SECOND, "s2"), (31, "states"), (32, "says"), (33, "works")] {
             let binding = SessionBinding {
                 config: capture_config(),
@@ -3289,7 +3291,7 @@ async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
             "rejected" => json!({"op": "erase_decision", "object_id": first}),
             "repeat" => json!({"op": "erase_decision", "object_id": repeat}),
             "other" => json!({"op": "erase_decision", "object_id": other}),
-            _ => json!({"op": "erase_project"}),
+            _ => json!({"op": "erase_project", "own": erased.ends_with("own")}),
         };
         operation["operator_id"] = json!("operator");
         let elsewhere = tempfile::tempdir().unwrap();
@@ -3297,12 +3299,23 @@ async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
             "elsewhere" => elsewhere.path(),
             _ => project.as_path(),
         };
-        // The operator's route names no principal.
-        bind(&handler, SECOND, root, "s2", capture_config());
+        // The operator's route names no principal, but for the delete of what is kept for one.
+        let named = match erased {
+            "a person's own" => Some("alice"),
+            "another person's own" => Some("bob"),
+            _ => None,
+        };
+        let binding = SessionBinding {
+            config: capture_config(),
+            principal: named.map(str::to_owned),
+            ..binding_with_harness(root.to_str().unwrap(), "pi", "s2")
+        };
+        handler.bind_route(test_route(SECOND), binding);
         let answer = commit_operation(&handler, root, "erase", operation).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
 
-        let start = ["other", "elsewhere"].contains(&erased).then_some(FRIDAYS);
+        let leaves = ["other", "elsewhere", "another person's own"];
+        let start = leaves.contains(&erased).then_some(FRIDAYS);
         let told = |told: Value| ("ready".to_owned(), told);
         let run = json!({ "unattended": true });
         for more in [run, json!({})] {
@@ -3511,7 +3524,7 @@ fn is_overwritten(handler: &Handler, project: &Path, id: &str) -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);
     let (_, rows) = kernel
         .preview(deadline, |preview| {
-            preview.remediated_decisions(project.scope())
+            preview.remediated_decisions(project.scope(), None)
         })
         .unwrap();
     rows.iter().any(|row| row.object_id == id)

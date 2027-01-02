@@ -163,7 +163,7 @@ impl CommitRequest {
             && self.operations.iter().all(is_disposition);
         let is_erase = matches!(
             &*self.operations,
-            [only] if matches!(only.order(), Some((Order::EraseRecord(_) | Order::EraseProject, _)))
+            [only] if matches!(only.order(), Some((Order::EraseRecord(_) | Order::EraseProject { .. }, _)))
         );
         !is_mark && !is_erase
     }
@@ -194,9 +194,12 @@ enum Operation {
         object_id: String,
         operator_id: String,
     },
-    /// Overwrites the text of every record of the bound project; it stands alone in its commit, which changes no row.
+    /// Overwrites the text of every record of the bound project, or with `own` of those that the route's principal alone
+    /// reads; it stands alone in its commit, which changes no row.
     EraseProject {
         operator_id: String,
+        #[serde(default)]
+        own: bool,
     },
     /// Archives the bound project, or ends its archive; it stands alone in its commit, which changes no row.
     ArchiveProject {
@@ -247,7 +250,7 @@ struct DispositionArgs<'a> {
 /// What an operator orders. It stands alone in its commit, and is taken for an archived project too.
 enum Order<'a> {
     EraseRecord(&'a str),
-    EraseProject,
+    EraseProject { own: bool },
     SetArchived(bool),
 }
 
@@ -260,7 +263,9 @@ impl Operation {
                 object_id,
                 operator_id,
             } => Some((Order::EraseRecord(object_id), operator_id)),
-            Self::EraseProject { operator_id } => Some((Order::EraseProject, operator_id)),
+            Self::EraseProject { operator_id, own } => {
+                Some((Order::EraseProject { own: *own }, operator_id))
+            }
             Self::ArchiveProject {
                 operator_id,
                 archived,
@@ -1598,7 +1603,7 @@ fn run_and_settle(
     if is_lower_hex(digest, 64) {
         let ordered = match order {
             Order::EraseRecord(object_id) => json!(object_id),
-            Order::EraseProject => Value::Null,
+            Order::EraseProject { own } => own.then_some("own").into(),
             Order::SetArchived(archived) => json!(archived),
         };
         *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
@@ -1618,9 +1623,11 @@ fn run_and_settle(
                 .map(|erase| ("erase", erase))
         }
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
-        Order::EraseProject => {
+        Order::EraseProject { own } => {
             let by = (operator_id, receipt.commit_seq);
-            super::erase::erase_project(store, project, by, waiting, data_home, budget)
+            let whole = project.clone().read_by(None);
+            let taken = if own { project } else { &whole };
+            super::erase::erase_project(store, taken, by, waiting, data_home, budget)
                 .map(|erase| ("erase", erase))
         }
         Order::SetArchived(archived) => {
@@ -1703,6 +1710,9 @@ impl HandlerCore {
                     // The state's readers are told the id as it was given, so the Kernel has to store it so.
                     || matches!(order, Order::SetArchived(_))
                         && !kernel::is_clean_identity(operator_id)
+                    // Without a principal the order would name nobody, and it must not fall back to everybody.
+                    || matches!(order, Order::EraseProject { own: true })
+                        && scope.project.principal().is_none()
             })
         };
         // Without a principal a reference would have no reader of its own.

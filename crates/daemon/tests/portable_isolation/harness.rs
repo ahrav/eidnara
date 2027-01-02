@@ -450,7 +450,7 @@ fn insert_decision((object_id, decision_id): (&str, &str), summary: &str) -> Val
 /// connections the daemon admits.
 pub struct Site {
     daemon: Box<dyn Any>,
-    root: PathBuf,
+    pub root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
     /// Where the daemon reads its user tier.
@@ -1113,6 +1113,27 @@ impl Site {
         data_files::rows_holding(&self.store(file), needle)
     }
 
+    /// Each row of the store `file` that holds one of `needles` in a text, whole, behind its table's name.
+    pub fn rows_with(&self, file: &str, needles: &[&str]) -> BTreeSet<String> {
+        let store = self.store(file);
+        let mut held = BTreeSet::new();
+        for table in data_files::tables(&store).expect("the store's tables") {
+            let sql = format!("SELECT * FROM main.\"{table}\"");
+            let mut statement = store.prepare(&sql).expect("a table's rows");
+            let columns = statement.column_count();
+            let mut rows = statement.query([]).expect("a table's rows");
+            while let Some(row) = rows.next().expect("a row") {
+                let cells = (0..columns).map(|at| row.get::<_, rusqlite::types::Value>(at));
+                let cells = cells.collect::<rusqlite::Result<Vec<_>>>();
+                let row = format!("{table} {:?}", cells.expect("a row's cells"));
+                if needles.iter().any(|needle| row.contains(needle)) {
+                    held.insert(row);
+                }
+            }
+        }
+        held
+    }
+
     /// The store at `file` below the data root, opened to be read.
     fn store(&self, file: &str) -> rusqlite::Connection {
         rusqlite::Connection::open_with_flags(
@@ -1348,7 +1369,7 @@ fn registry(text: &'static str) -> Vec<Finding> {
 /// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
 /// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
 /// `crates/eval-core/src/compare_report.rs`.
-const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 22] = [
+const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 28] = [
     ("1.12", &[Rows]),
     ("1.14", &[Rows]),
     ("1.20", &[Rows]),
@@ -1367,6 +1388,12 @@ const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 22] = [
     ("5.12", &[Answers, Rows, Files]),
     ("5.13", &[Answers, Held]),
     ("5.14", &[Files]),
+    ("5.18", &[Answers, Files]),
+    ("5.19", &[Answers, Files]),
+    ("5.20", &[Answers, Files]),
+    ("5.21", &[Answers, Files]),
+    ("5.22", &[Answers, Files]),
+    ("5.24", &[Answers]),
     ("6.14", &[Rows]),
     ("6.26", &[Rows]),
     ("6.29", &[Rows]),

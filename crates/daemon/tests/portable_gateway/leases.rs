@@ -663,6 +663,7 @@ async fn order(daemon: &Daemon, act: MemoryAct) {
         act,
         workspace: "ws-alpha".to_owned(),
         directory: None,
+        principal: None,
         operator: "operator-1".to_owned(),
     };
     let (_, done) = order.send(&daemon.config()).await.expect("the order");

@@ -529,6 +529,7 @@ impl Provider for Library {
                     act: MemoryAct::Delete,
                     workspace: workspace.clone(),
                     directory: None,
+                    principal: None,
                     operator: OPERATOR.to_owned(),
                 };
                 // A delete's line is the member `erase` as the daemon sent it, which is what an erase returns.

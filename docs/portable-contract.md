@@ -626,8 +626,9 @@ An `end` takes back no part that was handed in ahead of it, no lease given ahead
 stored, and no request withdraws a part. While such a part waits, any binding of the same store, the same `workspace` id
 mapped alike, the same principal and host session can be given work on it, this one too where it stands. An `output`
 that the provider cannot use, `refused`, `cancelled` and `failed` can each leave the part waiting, and `taken` does not
-say which. [Deployment](#deployment) describes two acts of an operator: the erase of a stored record, which names the
-principal it was kept for, and the delete of a workspace's memory, which takes the waiting parts too.
+say which. [Deployment](#deployment) describes three acts of an operator: the erase of a stored record, which names the
+principal it was kept for, the delete of a workspace's memory, which takes the waiting parts too, and the delete of what
+a workspace keeps for one principal, which takes that principal's waiting parts.
 
 ## Find
 
@@ -2403,6 +2404,16 @@ says so.
   a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a
   `--directory` each of those commands but `show` refuses an id of that spelling that is not the resolved project's
   own name. A Bind takes such an id as any other, and those commands then reach no unmapped workspace that has one.
+- On builds that support it, an operator deletes what a workspace keeps for one principal with
+  `eidnara-host workspace delete-person`, as [When a person leaves](../README.md#when-a-person-leaves) describes. It
+  is not an operation of this contract and works even where memory is turned off. It does what the delete above does, for
+  the records of scope `principal` that are that principal's, for the references handed in for that principal and for the
+  parts that wait under that principal, whatever their host session: `done` and `pending` mean for these what they mean
+  there, and a `result` under a lease given ahead of it stores no record. It takes no record of scope `workspace`,
+  whoever its `author` is, and nothing of another principal. Two principals are one only where their bytes are equal.
+  Its line says `found`, which is `false` where the call found no waiting part and the store holds no record or
+  reference of that principal in the workspace, live or retired. It stops no writer: a part handed in behind it waits as
+  any other.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request of version 1 creates
   it; a workspace mapped to an existing project has that project's memory. Under version 2 a `put` can be the first write that

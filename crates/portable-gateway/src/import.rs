@@ -133,7 +133,7 @@ impl WorkspaceImport {
             }
         }
         let directory = self.directory.as_deref();
-        let route = open_for(config, WORDS, &self.workspace, directory).await?;
+        let route = open_for(config, WORDS, &self.workspace, directory, None).await?;
         let here = shared_scope(route.project_root());
         if from != here {
             rows.iter_mut().for_each(|row| anew(row, &here));

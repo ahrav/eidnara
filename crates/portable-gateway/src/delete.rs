@@ -1,5 +1,6 @@
-//! What an operator does to one workspace's memory as a whole: a `kernel.commit` of one `erase_project`, or of one
-//! `archive_project`, for the workspace or the existing project a Bind names. Neither is an operation of the contract.
+//! What an operator does to one workspace's memory as a whole, or to what it keeps for one person: a `kernel.commit` of
+//! one `erase_project`, or of one `archive_project`, for the workspace or the existing project a Bind names. None is an
+//! operation of the contract.
 //! `docs/host-wire-protocol.md` states the first and its answers in Section 7.17, and the second in the section on
 //! archiving a project's memory.
 
@@ -28,6 +29,8 @@ pub(crate) const DEADLINE_MS: u64 = 25_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemoryAct {
     Delete,
+    /// Deletes what the workspace keeps for the order's `principal` alone.
+    DeletePerson,
     Archive,
     Restore,
 }
@@ -36,7 +39,7 @@ impl MemoryAct {
     /// The act in the operator's lines and in the operation key.
     fn word(self) -> &'static str {
         match self {
-            Self::Delete => "delete",
+            Self::Delete | Self::DeletePerson => "delete",
             Self::Archive => "archive",
             Self::Restore => "restore",
         }
@@ -46,6 +49,7 @@ impl MemoryAct {
     fn cause(self) -> &'static str {
         match self {
             Self::Delete => "workspace_delete_memory",
+            Self::DeletePerson => "workspace_delete_person",
             Self::Archive => "workspace_archive",
             Self::Restore => "workspace_restore",
         }
@@ -55,6 +59,7 @@ impl MemoryAct {
     fn does(self) -> [&'static str; 2] {
         match self {
             Self::Delete => ["take", ""],
+            Self::DeletePerson => ["take", ", as far as it is kept for that person alone"],
             Self::Archive => ["take", " out of use"],
             Self::Restore => ["bring back", ""],
         }
@@ -63,6 +68,9 @@ impl MemoryAct {
     fn operation(self, operator: &str) -> Value {
         match self {
             Self::Delete => json!({"op": "erase_project", "operator_id": operator}),
+            Self::DeletePerson => {
+                json!({"op": "erase_project", "operator_id": operator, "own": true})
+            }
             Self::Archive | Self::Restore => json!({
                 "op": "archive_project",
                 "operator_id": operator,
@@ -80,7 +88,7 @@ impl MemoryAct {
             return None;
         }
         match (self, archived(&answer["archive"])) {
-            (Self::Delete, _) => {
+            (Self::Delete | Self::DeletePerson, _) => {
                 let erase = &answer["erase"];
                 let done = erase["state"] == "done";
                 let pending = erase["state"] == "pending" && erase["cause"].is_string();
@@ -135,6 +143,9 @@ pub struct MemoryOrder {
     /// refused: a harness can keep a memory of its own under it, and the root's is another. So is a path that the kernel
     /// follows to another directory than a Bind does.
     pub directory: Option<String>,
+    /// The person that a [`MemoryAct::DeletePerson`] is for, by the name that the host gives in Bind or that the user file
+    /// sets, in 1 to 256 bytes with no NUL: the order's route names it. The daemon refuses that act where none is named.
+    pub principal: Option<String>,
     /// Who ordered it, in 1 to 512 bytes that are not all blank. The daemon stores it with an archive, a restore and each
     /// memory that a delete takes; where a delete takes messages alone, only the operation key's digest holds it.
     pub operator: String,
@@ -154,7 +165,8 @@ impl MemoryOrder {
     pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
         let act = self.act;
         let words = (act.word(), act.cause(), act.does());
-        let route = open_for(config, words, &self.workspace, self.directory.as_deref()).await?;
+        let (directory, principal) = (self.directory.as_deref(), self.principal.as_deref());
+        let route = open_for(config, words, &self.workspace, directory, principal).await?;
         let operation = act.operation(&self.operator);
         let tag = format!("eidnara.{}.v1", act.word());
         let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
@@ -167,7 +179,9 @@ impl MemoryOrder {
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
-        begun(act, answer, &[&self.workspace, &self.operator])
+        let mut values = vec![&*self.workspace, &self.operator];
+        values.extend(principal);
+        begun(act, answer, &values)
     }
 }
 
@@ -175,17 +189,23 @@ impl MemoryOrder {
 /// name.
 pub(crate) type Words = (&'static str, &'static str, [&'static str; 2]);
 
-/// The route of an operator's act on the memory of the workspace or of the existing project at `directory`, or the act's
-/// line for a refusal.
+/// The route of an operator's act on the memory of the workspace or of the existing project at `directory`, which names
+/// `principal` where the act is for one, or the act's line for a refusal.
 pub(crate) async fn open_for(
     config: &GatewayConfig,
     words @ (act, cause, _): Words,
     workspace: &str,
     directory: Option<&str>,
+    principal: Option<&str>,
 ) -> Result<Route, String> {
-    let bind = operator_bind(cause, workspace, directory);
-    let identity =
-        Identity::of(&bind).map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
+    let mut bind = operator_bind(cause, workspace, directory);
+    let identity = if let Some(principal) = principal {
+        principal.clone_into(&mut bind.principal);
+        Identity::named(&bind)
+    } else {
+        Identity::of(&bind)
+    };
+    let identity = identity.map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
     if let (Some(given), Some(root)) = (directory, identity.root_above(config)) {
         return Err(refused_below(words, Path::new(given), &root));
     }
@@ -280,7 +300,7 @@ fn begun(
     values: &[&str],
 ) -> Result<(Settled, bool), String> {
     let may_have = match act {
-        MemoryAct::Delete => "begun",
+        MemoryAct::Delete | MemoryAct::DeletePerson => "begun",
         MemoryAct::Archive | MemoryAct::Restore => "been written",
     };
     let word = act.word();

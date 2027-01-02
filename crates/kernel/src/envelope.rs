@@ -657,8 +657,9 @@ impl Envelope<'_> {
     /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
     /// change events pass 16 MiB, that stand under a
     /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
-    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
-    /// caller repeats it, a commit each, until it takes none.
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken, or
+    /// with `entity` those alone whose scope holds that exact `entity` term too. A caller repeats it, a commit each, until
+    /// it takes none.
     /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
     /// leaves memory.
     ///
@@ -668,24 +669,26 @@ impl Envelope<'_> {
     pub fn remediate_project(
         &mut self,
         project: &ProjectScope,
+        entity: Option<&str>,
         operator_id: &str,
         remediated_at: i64,
     ) -> Result<usize, KernelError> {
         self.guarded(|envelope| {
-            envelope.remediate_project_inner(project, operator_id, remediated_at)
+            envelope.remediate_project_inner(project, entity, operator_id, remediated_at)
         })
     }
 
     fn remediate_project_inner(
         &mut self,
         project: &ProjectScope,
+        entity: Option<&str>,
         operator_id: &str,
         remediated_at: i64,
     ) -> Result<usize, KernelError> {
         if operator_id.trim().is_empty() || remediated_at < 0 {
             return Err(KernelError::InvalidInput);
         }
-        let mut rows = self.project_decisions(project, false)?;
+        let mut rows = self.project_decisions(project, entity, false)?;
         let mut bytes = 0;
         let fitting = rows.iter().take_while(|row| {
             let fits = bytes < MAX_REMEDIATED_BYTES;
@@ -710,12 +713,13 @@ impl Envelope<'_> {
     }
 
     /// The decisions of `project` that [`Self::remediate_project`] passes over: retired, with no text of their own,
-    /// those of every principal among them.
+    /// those of every principal among them, or with `entity` those that it names alone.
     pub fn remediated_decisions(
         &self,
         project: &ProjectScope,
+        entity: Option<&str>,
     ) -> Result<Vec<ObjectRow>, KernelError> {
-        self.project_decisions(project, true)
+        self.project_decisions(project, entity, true)
     }
 
     /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
@@ -855,6 +859,7 @@ impl Envelope<'_> {
     fn project_decisions(
         &self,
         project: &ProjectScope,
+        entity: Option<&str>,
         remediated: bool,
     ) -> Result<Vec<ObjectRow>, KernelError> {
         // A limit in the text, since SQLite prepares a cached statement again for one that is bound.
@@ -867,13 +872,15 @@ impl Envelope<'_> {
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
+               AND (?4 IS NULL OR EXISTS(SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id
+                     AND t.dimension='entity' AND t.operator='exact' AND t.exact_value=?4))
                AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
         );
         let marker = operator_marker()?;
         self.check_project_scopes(project)?;
         let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
         let mut rows = statement
-            .query(params![project.digest(), marker, remediated])
+            .query(params![project.digest(), marker, remediated, entity])
             .map_err(map_sqlite)?;
         let mut decisions = Vec::new();
         while let Some(row) = rows.next().map_err(map_sqlite)? {

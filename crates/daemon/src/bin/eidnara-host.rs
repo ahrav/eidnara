@@ -13,8 +13,8 @@
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
-//! `workspace delete-memory` does so where the delete has begun. `workspace archive` and `workspace restore` print one
-//! where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
+//! `workspace delete-memory` and `workspace delete-person` do so where the delete has begun. `workspace archive` and
+//! `workspace restore` print one where the workspace has the state they name, and exit 0 then. `workspace show` prints one with the numbers that the
 //! daemon counted, zeros among them, and exits 0 only where that line was printed. `workspace export` prints one and exits 0
 //! where its file stands whole. `workspace import` prints one where every line of the file that it carries is stored, and
 //! exits 0 only where that line was printed.
@@ -578,12 +578,15 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["delete-memory", rest @ ..] => {
             return parse_memory_order(MemoryAct::Delete, "delete-memory", rest);
         }
+        ["delete-person", rest @ ..] => {
+            return parse_memory_order(MemoryAct::DeletePerson, "delete-person", rest);
+        }
         ["show", rest @ ..] => return parse_show(rest).map(Command::ShowWorkspace),
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -611,11 +614,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     };
     check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
-    if (erase.principal.as_deref())
-        .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
-    {
-        return Err("--principal requires 1 to 256 bytes".to_owned());
-    }
+    check_principal(erase.principal.as_deref())?;
     Ok(Command::EraseRecord(erase))
 }
 
@@ -672,6 +671,14 @@ fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> 
         workspace,
         directory,
     })
+}
+
+/// Holds a principal, where one is given, to a Bind's bounds.
+fn check_principal(principal: Option<&str>) -> Result<(), String> {
+    if principal.is_some_and(|name| name.len() > portable_contract::NAME_BYTES.1) {
+        return Err("--principal requires 1 to 256 bytes".to_owned());
+    }
+    Ok(())
 }
 
 /// Holds an operator's id to the bounds of the daemon's.
@@ -744,20 +751,30 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
     })
 }
 
-/// The arguments of `workspace <name>`, which does `act`, each held to what [`parse_workspace`] holds an erase's to.
+/// The arguments of `workspace <name>`, which does `act`, each held to what [`parse_workspace`] holds an erase's to. The
+/// delete of what is kept for one person needs the name, and no other act takes one.
 fn parse_memory_order(act: MemoryAct, name: &str, args: &[&str]) -> Result<Command, String> {
-    let [workspace, directory, operator] =
-        workspace_values(args, ["--workspace", "--directory", "--operator"])?;
     let required = |value: Option<String>, argument| {
         value.ok_or_else(|| format!("workspace {name} requires {argument}"))
+    };
+    let names = ["--workspace", "--directory", "--operator"];
+    let ([workspace, directory, operator], principal) = if act == MemoryAct::DeletePerson {
+        let names = [names[0], names[1], names[2], "--principal"];
+        let [workspace, directory, operator, principal] = workspace_values(args, names)?;
+        let principal = required(principal, "--principal")?;
+        ([workspace, directory, operator], Some(principal))
+    } else {
+        (workspace_values(args, names)?, None)
     };
     let order = portable_gateway::MemoryOrder {
         act,
         workspace: required(workspace, "--workspace")?,
         directory,
+        principal,
         operator: required(operator, "--operator")?,
     };
     check_workspace(&order.workspace, order.directory.as_deref())?;
+    check_principal(order.principal.as_deref())?;
     check_operator(&order.operator)?;
     Ok(Command::Memory(order))
 }
@@ -1194,8 +1211,8 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     status
 }
 
-const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
-const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, a page that an earlier build freed, or a message that waits to be read for memory";
+const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, a page that an earlier build freed, or a message that waits to be read for memory";
 
 /// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
 fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
@@ -1216,7 +1233,8 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 
 /// Sends `order`, with the lines and the status of [`erase_record`]: a line on standard output where a delete has begun,
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
-/// directory below a checkout's root names the directory and the root.
+/// directory below a checkout's root names the directory and the root. Each line of a person's delete names the person and
+/// the place, each quoted, so that a name that was mistyped is seen.
 fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
@@ -1228,12 +1246,18 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         let (line, done) = settled?;
         let (begun, status, said) = match order.act {
             MemoryAct::Delete if done => ("the delete has begun", 0, DELETE_DONE),
-            MemoryAct::Delete => ("the delete has begun", 1, DELETE_PENDING),
+            MemoryAct::DeletePerson if done => ("the delete has begun", 0, PERSON_DELETED),
+            MemoryAct::Delete | MemoryAct::DeletePerson => {
+                ("the delete has begun", 1, DELETE_PENDING)
+            }
             MemoryAct::Archive => ("the workspace is archived", 0, ARCHIVED),
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
         // A delete's line is the answer's member `erase`, whose cause names the next step.
         let step = match &line {
+            portable_gateway::Settled::Erase(erase) if done && erase["found"] == false => {
+                Some(NOTHING_FOUND)
+            }
             portable_gateway::Settled::Erase(erase) => step_behind(erase),
             _ => None,
         };
@@ -1248,10 +1272,16 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         Ok((status, Some(step), line)) => (status, format!("{step}; {line}")),
         Err(line) => (1, line),
     };
-    workspace_line(&line);
+    let named = order.principal.as_ref().map(|person| {
+        let place = order.directory.as_ref().unwrap_or(&order.workspace);
+        format!("; the person was {person:?} in {place:?}")
+    });
+    workspace_line(&(line + &named.unwrap_or_default()));
     status
 }
 
+const PERSON_DELETED: &str = "the delete is applied to what is kept for that person alone and to what waited under that name; it does not reach what that person wrote for the whole workspace, what a host or a harness that still runs under that name hands in from now on, or what a delete of the whole workspace's memory leaves, such as the stored history and prompt text of a session";
+const NOTHING_FOUND: &str = "this run found nothing that is or was kept under that name: where no earlier run took it, look at how the host or the user file writes the name";
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
@@ -1441,6 +1471,10 @@ usage: eidnara-host <command>
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>
+      (erases what one workspace keeps for that principal alone, for a person who leaves: the memories, the
+       references that a host handed in, and what waits under that name to be read for memory)
+      (prints a line as delete-memory does; its found is false where nothing was kept under that name)
   workspace show --workspace <id> [--directory <dir>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
       (writes nothing)

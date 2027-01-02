@@ -381,7 +381,7 @@ fn batch(
 ) -> Result<usize, KernelError> {
     let taken = Cell::new(0);
     let commit = store.commit(intent(key, 'b'), |envelope| {
-        taken.set(envelope.remediate_project(project, "operator-1", 42)?);
+        taken.set(envelope.remediate_project(project, None, "operator-1", 42)?);
         Ok(String::new())
     });
     commit.map(|_| taken.get())
@@ -397,6 +397,46 @@ fn count_of(
         preview.count_project_decisions(project, "domain")
     });
     read.map(|(_, count)| (count.live, count.kept_for_one_principal))
+}
+
+/// With an `entity` a batch takes the decisions of the scope that holds that exact term beside the project's, and no other,
+/// though more than one batch of the project's stand ahead of them: one that read its limit ahead of the term would take
+/// none.
+#[test]
+fn a_batch_of_one_entity_takes_its_rows_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, project) = project_store(directory.path(), &vec!["domain".to_owned(); 300]);
+    let write = store.commit(intent("persons", 'c'), |envelope| {
+        for (at, name) in [(300, "his"), (301, "hers")] {
+            let term = |(dimension, value): (&str, &str)| kernel::ScopeTermSpec {
+                dimension: dimension.to_owned(),
+                operator: "exact".to_owned(),
+                exact_value: Some(value.to_owned()),
+                ..Default::default()
+            };
+            let mut scope = branch_scope(name);
+            scope.terms = [("project", project.digest()), ("entity", name)]
+                .map(term)
+                .into();
+            envelope.insert_scope(scope)?;
+            let scope_id = Some(name.to_owned());
+            envelope.insert_decision(DecisionSpec {
+                scope_id,
+                ..decision(at)
+            })?;
+        }
+        Ok(String::new())
+    });
+    write.unwrap();
+    for (key, taken) in [("first", 1), ("second", 0)] {
+        let batch = store.commit(intent(key, 'd'), |envelope| {
+            let took = envelope.remediate_project(&project, Some("his"), "operator-1", 42)?;
+            assert_eq!(took, taken, "{key}");
+            Ok(String::new())
+        });
+        batch.unwrap();
+        assert_eq!(count_of(&store, &project), Ok((301, 1)));
+    }
 }
 
 /// A row that one of its two tables holds as retired and the other as live ends the batch with an error, where a batch
@@ -451,7 +491,7 @@ fn a_project_batch_with_no_row_judges_its_arguments_and_the_envelope() {
     let (store, project) = project_store(directory.path(), &[]);
     let commit = store.commit(intent("dropped", 'c'), |envelope| {
         for operator in [" ", "operator-1"] {
-            let refused = envelope.remediate_project(&project, operator, 42);
+            let refused = envelope.remediate_project(&project, None, operator, 42);
             assert_eq!(refused, Err(KernelError::InvalidInput), "{operator:?}");
         }
         Ok(String::new())

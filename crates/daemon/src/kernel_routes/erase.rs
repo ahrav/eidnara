@@ -238,11 +238,11 @@ pub(super) fn settle(
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
     });
     // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
-    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
+    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project.digest(), |_| true))?;
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
-    waiting.drop_starts(project, |id| {
+    waiting.drop_starts(project.digest(), |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
     let behind = consumer_behind(store, commit_seq, budget);
@@ -377,10 +377,11 @@ pub(super) struct WaitingMessages {
 }
 
 impl WaitingMessages {
-    /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row.
-    fn drop_starts(&self, project: &ProjectBinding, is_erased: impl Fn(&str) -> bool) {
+    /// Drops the starts of kept-out sentences that wait to be told, where `is_erased` names their memory or their row, in
+    /// the queues of `project`, a project's digest or the reader key of one principal.
+    fn drop_starts(&self, project: &str, is_erased: impl Fn(&str) -> bool) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.drop_starts(project.digest(), is_erased);
+        held.drop_starts(project, is_erased);
     }
 
     /// The gate that an enqueue and a publication hold too: a message stands whole ahead of its holder's write or behind
@@ -459,7 +460,8 @@ fn take_batch(
     let taken =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
             let at = crate::now_ms();
-            none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
+            let (scope, entity) = (project.scope(), project.principal_term());
+            none_left = envelope.remediate_project(scope, entity, operator_id, at)? == 0;
             if none_left {
                 return Err(KernelError::NotFound);
             }
@@ -480,8 +482,10 @@ fn take_batch(
     Ok(true)
 }
 
-/// Takes every record of the project, those of each principal among them, and answers the reply's `erase` member. It
-/// runs behind the request's commit `commit_seq` on each call, a replay among them.
+/// Takes every record of the project, those of each principal among them, and answers the reply's `erase` member. Of a
+/// binding that names a principal it takes the records, the waiting messages and what is held of them that are kept for
+/// that principal alone, and the member says whether it `found` any, an erased record among them. It runs behind the
+/// request's commit `commit_seq` on each call, a replay among them.
 pub(super) fn erase_project(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -491,7 +495,8 @@ pub(super) fn erase_project(
     budget: &SharedBudget,
 ) -> Result<Value, KernelError> {
     let answer = |cause| Ok(erase_member(cause, &BTreeSet::new()));
-    let abandoned = waiting.abandon(project.digest(), budget);
+    let queues = project.reader_key();
+    let abandoned = waiting.abandon(&queues, budget);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
         #[cfg(test)]
@@ -499,7 +504,7 @@ pub(super) fn erase_project(
         let taken = take_batch(store, project, by, budget);
         // Behind each batch and ahead of each way out, since a sentence that was kept out during the batches is erased by
         // one of them too. The starts of rows that no batch took yet go along, and their ids are told alone.
-        waiting.drop_starts(project, |_| true);
+        waiting.drop_starts(&queues, |_| true);
         match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
@@ -511,7 +516,7 @@ pub(super) fn erase_project(
         return answer(Some("records"));
     };
     let (_, (decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
-        let decisions = preview.remediated_decisions(project.scope())?;
+        let decisions = preview.remediated_decisions(project.scope(), project.principal_term())?;
         let newest = preview.newest_commit_under(PRODUCER, &batch_key(project, ""))?;
         Ok((decisions, newest))
     })?;
@@ -529,7 +534,7 @@ pub(super) fn erase_project(
     };
     let behind = consumer_behind(store, ended, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
-    answer(left_outside(
+    let mut erase = answer(left_outside(
         store,
         &decisions,
         true,
@@ -537,7 +542,11 @@ pub(super) fn erase_project(
         data_home,
         |_| log_is_truncated,
         until,
-    ))
+    ))?;
+    if project.principal().is_some() {
+        erase["found"] = json!(found || !decisions.is_empty());
+    }
+    Ok(erase)
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
@@ -1355,7 +1364,9 @@ mod tests {
         kernel.fail_commit_record_writes_for_test(true);
         let ended = erase_project(&kernel, &project, by, &waiting, None, budget.shared());
         assert_eq!(ended, Err(KernelError::Io));
-        let taken = kernel.preview(soon, |read| read.remediated_decisions(project.scope()));
+        let taken = kernel.preview(soon, |read| {
+            read.remediated_decisions(project.scope(), None)
+        });
         assert_eq!(taken.unwrap().1.len(), 1, "the batch stands");
         assert!(kernel.owes_log_truncation());
     }

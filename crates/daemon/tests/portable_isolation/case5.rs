@@ -30,9 +30,9 @@ use super::harness::{
 };
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
-pub(super) const NAMES: [&str; 14] = [
+pub(super) const NAMES: [&str; 21] = [
     "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13",
-    "5.14",
+    "5.14", "5.18", "5.19", "5.20", "5.21", "5.22", "5.23", "5.24",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -423,6 +423,7 @@ async fn case5_a_revoked_membership() {
     );
     ended_on_the_client(&site, &bob, [desk, week], &mut table).await;
     super::deployed::former_member(&site, &mut table).await;
+    super::leaving::one_of_two_leaves(&mut table).await;
     table.finish(&NAMES);
 }
 
