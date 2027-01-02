@@ -1305,7 +1305,8 @@ describe("the session review in the status", () => {
         mkdirSync(join(project, ".git"));
         const below = join(project, "src");
         mkdirSync(below);
-        mkdirSync(join(scratch, "..no-names-here"));
+        const dotted = join(scratch, "..no-names-here");
+        mkdirSync(join(dotted, ".git"), { recursive: true });
         const link = join(scratch, "link");
         symlinkSync(scratch, link);
         const run = async (own: object, cwd = project, args = ["status"]) => {
@@ -1329,17 +1330,13 @@ describe("the session review in the status", () => {
         for (const listed of [scratch, `${project}/`, join(link, "no-names-here"), "/"])
             expect(await run(leaving([listed]))).toContain(`\n${LINE}\n`);
         expect(await run(leaving([project]), below)).toContain(`\n${LINE}\n`);
+        expect(await run(leaving([scratch]), dotted)).toContain(`\n${LINE}\n`);
         expect(await run(leaving([project], false))).toContain(`does not turn it on.\n${LINE}\n`);
         expect(await run(leaving([project]), project, ["status", "--json"])).not.toContain(
             "out of review",
         );
 
-        for (const listed of [
-            below,
-            `${project}-too`,
-            join(scratch, "no-names"),
-            join(scratch, "..no-names-here"),
-        ])
+        for (const listed of [below, `${project}-too`, join(scratch, "no-names"), dotted])
             expect(await run(leaving([listed]))).toBe(without);
         expect(await run(leaving([project]), join(project, "gone"))).toBe(without);
         writeFileSync(
@@ -1348,7 +1345,16 @@ describe("the session review in the status", () => {
         );
         expect(await run(leaving([]))).toBe(without);
         // The daemon reviews no project by such a list.
-        for (const unread of [project, [7], ["no-names-here"], ["~someone/one"]])
+        for (const unread of [
+            project,
+            [7],
+            ["no-names-here"],
+            ["~someone/one"],
+            ["/{env:HOME}/one"],
+            [project, "/two "],
+            [project, "/two\0"],
+            [` ${project}`],
+        ])
             expect(await run(leaving(unread))).toContain(
                 "Session review: off; your file turns the switch on and its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, so no project is reviewed.\n",
             );

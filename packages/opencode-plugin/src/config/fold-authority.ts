@@ -159,7 +159,9 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                 });
             }
             // `takeUnreadTransientTools` judges the text as written, and gives the one warning on this block.
-            if (block === "retention" && hasVariableReference(value)) {
+            // So does the schema of a list of directories, which takes no empty entry. The daemon reads both as written.
+            const isListed = block === "retention" || key === "excluded_projects";
+            if (isListed && hasVariableReference(value)) {
                 spans.push({ offset, length, replacement: "" });
             }
             const reviewerModel =

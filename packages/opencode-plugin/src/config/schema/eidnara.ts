@@ -750,15 +750,14 @@ export const EidnaraConfigSchema = z
                     .array(
                         z
                             .string()
-                            .trim()
                             .regex(
-                                /^(?:\/|~(?:\/|$))/,
-                                "No project is reviewed until each directory is absolute or begins with ~/.",
+                                /^(?:\/|~$|~\/)(?:[^\0]*[^\0\s])?$/,
+                                "No project is reviewed until each directory is absolute or begins with ~/, with no white space at its end.",
                             ),
                     )
                     .optional()
                     .describe(
-                        "User-only: the directories whose projects no review reads while the others are reviewed, each absolute or from ~/. A project is left out where its root, with links followed, is one of them or lies below one: neither its sessions nor its memories go to a review model, and the review turns neither source_capture nor contradiction_candidates on for it. It holds for open sessions as well. With a value that is no list of such directories no project is reviewed.",
+                        "User-only: the directories whose projects no review reads while the others are reviewed, each absolute or from ~/, as it is written: with no white space at an end and no {env:} or {file:} reference. A project is left out where its root, with links followed, is one of them or lies below one: neither its sessions nor its memories go to a review model, in open sessions as well, and the review turns neither source_capture nor contradiction_candidates on for a session that binds there from then on. With a value that is no list of such directories no project is reviewed.",
                     ),
             })
             .default({ enabled: false, apply: "contest", review: "session" })

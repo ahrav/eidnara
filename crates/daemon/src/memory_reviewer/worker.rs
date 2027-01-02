@@ -146,7 +146,7 @@ pub struct SwitchedReview {
     bindings: Arc<Mutex<RouteBindings>>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
-    /// Which review the files that decide for a root let it have, as they stand. While memory is off no stored one is reviewed. Behind a project's no to the review neither its memories nor its sessions are.
+    /// Which review the files that decide for a root let it have, as they stand. While memory is off no stored one is reviewed. Of a project that the user's file leaves out of the review neither its memories nor its sessions are.
     pub(crate) memory_by_root: Option<MemoryByRoot>,
     /// Each review's stage-1 record until its proposal is applied, and each project's last stage-1 failure.
     stage_one: Arc<StageOneBook>,
@@ -366,7 +366,7 @@ pub(crate) fn module_projects(
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
-        // The user tier alone turns the review on and gives its settings, and a project's no is asked for ahead of each review ([`SwitchedReview::memory_by_root`]). The tier as it reads now decides the settings, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
+        // The user tier alone turns the review on and gives its settings, and what it leaves out is asked for ahead of each review ([`SwitchedReview::memory_by_root`]). The tier as it reads now decides the settings, so a switch turned off stops the reviews of a root whose routes have closed; without it the binding's own load stands.
         let config = user_tier.unwrap_or(&binding.config);
         // A root whose own tier file the load refused is reviewed by no one, as it is folded by no one.
         let admitted = binding.config.admission == crate::config::ConfigAdmission::Admitted;

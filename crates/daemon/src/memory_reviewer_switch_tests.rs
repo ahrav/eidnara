@@ -9315,7 +9315,7 @@ async fn state_seventy_rules(rig: &Rig) {
     }
 }
 
-/// A session's review asks what decides for its project ahead of itself and not ahead of each of its requests. A list in the user's file that leaves the project out and comes during the first of two stops neither the second nor what the first one found, and holds from the next review on. A project's file that breaks in that time counts as a no, though the daemon had read it whole ahead of the review.
+/// A session's review asks what decides for its project ahead of itself and not ahead of each of its requests. A list in the user's file that leaves the project out and comes during the first of two stops neither the second nor what the first one found, and holds from the next review on. The rig's capture takes the user's file for one that never changed; in the daemon the change itself stops the rest. A project's file that breaks in that time counts as a no, though the daemon had read it whole ahead of the review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_review_that_is_under_way_goes_on_behind_a_no_to_its_project() {
     for is_listed in [true, false] {

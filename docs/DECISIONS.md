@@ -3023,7 +3023,10 @@ serve versions 1 and 2 already.
   route of the session stands, and the next pass begins it again. 120 seconds lie above the 90 seconds that a request of
   a harness waits for the daemon at most, and a call with nobody there then holds a provider for two minutes and no
   longer for the eleven of the run's own limit. How soon a harness that was started again, or whose connection was
-  lost, asks the daemon again was not measured.
+  lost, asks the daemon again was not measured. Its choice on a project's own file and the memory review no longer
+  holds since #1324, by which the switch is the user's alone again, as the release `eidnara-2026.12.29` had it: the
+  user's own list `memory_reviewer.excluded_projects` keeps a project out, and a project's `false` is ignored with a
+  warning.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
@@ -3081,10 +3084,10 @@ serve versions 1 and 2 already.
   `docs/host-wire-protocol.md`:
   `crates/daemon/src/principal_capture_tests.rs#what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back`
   and `crates/memory-store/src/memory_capture.rs#an_edit_of_a_refused_message_holds_no_typed_time`. The review (#2206):
-  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_projects_no_keeps_that_project_alone_out_of_a_pass`,
-  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_projects_no`,
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_list_in_the_users_file_keeps_its_projects_alone_out_of_a_pass`,
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_no_to_its_project`,
   `crates/daemon/src/memory_reviewer_switch_tests.rs#the_switched_pass_leaves_a_fact_set_job_for_the_owners_record` and
-  `crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`. The plan
+  `crates/daemon/src/config.rs#the_review_switch_is_user_tier_only_and_carries_its_model_and_evidence_consents`. The plan
   (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_retires_a_further_plan_it_names`,
   `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names` and, for
   the half, `crates/daemon/src/memory_capture.rs#a_further_target_without_spaces_is_retired_at_half_of_the_rules_pairs`. The

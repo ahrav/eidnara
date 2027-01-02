@@ -306,10 +306,11 @@ function nextPageCommand(projectRoot: string, limit: number, next: string): stri
  * say it: the review of single memories runs by the same one, and neither runs without a model. A file that this reader
  * refuses says nothing for certain, since the daemon reads it by a check of its own.
  */
-function sessionReviewLine(path: string | undefined): string {
-    if (path === undefined) return "Session review: off; you have no configuration file.";
+function sessionReviewLine(
+    path: string,
+    { config, admission }: ReturnType<typeof loadUserTierConfigDetailed>,
+): string {
     const file = `your file ${shownFilePath(path)}`;
-    const { config, admission } = loadUserTierConfigDetailed(path);
     if (admission.status === "unresolved") {
         return `Session review: not certain; ${file} is refused by the plugins' reader, and the daemon may still review by it: ${printableLine(admission.reason, MAX_TEXT_BYTES)}`;
     }
@@ -347,26 +348,28 @@ function sessionReviewLine(path: string | undefined): string {
     return `Session review: off; ${file} turns on the review of single memories: mode ${reviewer.apply}; review model ${shown(model)}; first-stage model ${firstStage}${classifier}.`;
 }
 
-/** `path` with each link followed, or as it is where nothing stands there, as the daemon takes a listed directory. */
-function followed(path: string): string {
-    try {
-        return realpathSync.native(path);
-    } catch {
-        return path;
-    }
-}
-
-/** The line of the person's switch, and behind it one where their file leaves the working directory's project out of the review: a directory that it lists is the root or holds it. That one names no project and no path. */
+/** The line of the person's switch, and behind it one where their file leaves the working directory's project out of the review: a directory that it lists is the root or holds it, with each link followed. One that is not there holds no project that is. That line names no project and no path. */
 function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
     const path = dependencies.userConfigFile();
-    const own = sessionReviewLine(path);
-    if (path === undefined) return own;
+    if (path === undefined) return "Session review: off; you have no configuration file.";
+    const loaded = loadUserTierConfigDetailed(path);
+    const own = sessionReviewLine(path, loaded);
+    const followed = (at: string) => {
+        try {
+            return realpathSync.native(at);
+        } catch {
+            return undefined;
+        }
+    };
     try {
-        const { memory_reviewer: reviewer } = loadUserTierConfigDetailed(path).config;
         const root = followed(dependencies.resolveProjectRoot(dependencies.cwd()));
-        const holds = (listed: string) =>
-            !/^\.\.(?:\/|$)/.test(relative(followed(expandConfigPath(listed)), root));
-        if (!reviewer?.excluded_projects?.some(holds)) return own;
+        const holds = (listed: string) => {
+            const at = followed(expandConfigPath(listed));
+            return (
+                at !== undefined && root !== undefined && !/^\.\.(?:\/|$)/.test(relative(at, root))
+            );
+        };
+        if (!loaded.config.memory_reviewer?.excluded_projects?.some(holds)) return own;
     } catch {
         return own;
     }
