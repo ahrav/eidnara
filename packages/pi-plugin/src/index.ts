@@ -93,6 +93,7 @@ import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    newStoreTitle,
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
@@ -231,9 +232,21 @@ function showCurrentStartNotices(): void {
     if (startNoticeContext) showPendingStartNotices(startNoticeContext);
 }
 
+/**
+ * The process's notice of a new store. Module instances share it across `/reload`: a start can end behind the instance that
+ * made it, and no later start tells of that store. `null` once a UI has taken it.
+ */
+const PI_NEW_STORE = Symbol.for("eidnara.pi.new-store-notice");
+const newStore = ((globalThis as Record<symbol, unknown>)[PI_NEW_STORE] ??= {}) as {
+    notice?: string | null;
+    /** Shows what waits to the session that is open. */
+    show?: () => void;
+};
+
 startRefusals.listen((notice, logged, saysNoDaemon) => {
     log.warn(`[eidnara] ${logged}`);
-    pendingStartNotices.push({ notice, saysNoDaemon });
+    if (newStoreTitle(notice) === undefined) pendingStartNotices.push({ notice, saysNoDaemon });
+    else if (newStore.notice === undefined) newStore.notice = notice;
 });
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -259,12 +272,20 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.network(notice);
         showCurrentStartNotices();
     },
+    onNewStore: (directory) => {
+        startRefusals.newStore(directory);
+        newStore.show?.();
+    },
 });
 
 /** Notices stay queued until a live UI accepts them. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     try {
         if (!ctx.hasUI) return;
+        if (newStore.notice) {
+            ctx.ui.notify(newStore.notice, "warning");
+            newStore.notice = null;
+        }
         for (let next = pendingStartNotices[0]; next; next = pendingStartNotices[0]) {
             ctx.ui.notify(next.notice, "warning");
             pendingStartNotices.shift();
@@ -301,6 +322,7 @@ function announceConfigRefusal(
     log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
     let reported = false;
     pi.on("session_start", (_event, ctx) => {
+        newStore.show = () => showPendingStartNotices(ctx);
         showPendingStartNotices(ctx);
         if (reported) return;
         if (ctx.hasUI) {
@@ -1241,6 +1263,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     if (offNotice !== undefined) log.warn(`${PREFIX} ${offNotice.whole}`);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
+        newStore.show = showCurrentStartNotices;
         showCurrentStartNotices();
         try {
             if (!ctx.hasUI) return;
