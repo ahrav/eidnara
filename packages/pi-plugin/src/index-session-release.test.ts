@@ -4026,6 +4026,26 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { t: "/review" },
         },
         {
+            row: "10l",
+            order: "a template that expands to the text of an extension's event that a settle dropped, entered behind that one's message",
+            steps: [
+                typedAt(10, body("/review"), "extension"),
+                typedAt(11, body("/review"), "extension"),
+                { start: 12 },
+                SETTLE,
+                typedAt(19, "/review"),
+                { start: 20 },
+                stored("sent", body("/review"), 21, 22),
+                CHECKPOINT,
+                { queued: true },
+                stored("t", body("/review"), 23, 24),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { sent: "/review", t: null },
+        },
+        {
             row: "10j",
             order: "a prompt with the text of an extension's event that a settle dropped, entered behind that one's message",
             steps: [
@@ -5916,6 +5936,40 @@ describe("Pi daemon transport across runtime teardown", () => {
                     data: { entry: "sent", at: 5_000, givenBy: "extension" },
                 }),
             );
+        } finally {
+            clock.mockRestore();
+            call.mockRestore();
+        }
+    });
+
+    it("gives two messages of an extension with one text the earlier time, whichever comes first", async () => {
+        const { call } = captureCalls();
+        const clock = spyOn(Date, "now");
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            for (const at of [5_000, 6_000]) {
+                clock.mockReturnValue(at);
+                await handlerOf(registrations, "input")(
+                    { type: "input", text: "Summarize the open issues.", source: "extension" },
+                    ctx,
+                );
+            }
+            clock.mockRestore();
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            for (const id of ["one", "other"])
+                branch.push(userEntry(id, "Summarize the open issues."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const records = branch.flatMap((entry) => (entry as { data?: unknown }).data ?? []);
+            expect(records).toEqual([
+                { entry: "one", at: 5_000, givenBy: "extension" },
+                { entry: "other", at: 5_000, givenBy: "extension" },
+            ]);
         } finally {
             clock.mockRestore();
             call.mockRestore();
@@ -8045,6 +8099,36 @@ describe("Pi daemon transport across runtime teardown", () => {
                         : { entry: `sent-${n}`, text: `prompt ${n}`, at },
                 ),
             );
+        } finally {
+            call.mockRestore();
+            runner.mockRestore();
+        }
+    });
+
+    it("names no extension for a typed line whose event a settle dropped, however many of /eidnara-aug's sends wait", async () => {
+        const { call } = captureCalls();
+        const { registrations, branch, ctx, records, runner, aug, world } = await augExtension(
+            { ok: true, assistantText: "Memory context.", durationMs: 1 },
+            true,
+        );
+        try {
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            const input = (source: string) =>
+                handlerOf(registrations, "input")(
+                    { type: "input", text: "Use tabs.", source },
+                    ctx,
+                );
+            await input("interactive");
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            world.defers = true;
+            for (let n = 0; n < 8 + 64; n += 1) await aug(`prompt ${n}`);
+            await input("extension");
+            branch.push(userEntry("typed", "Use tabs."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(records()).toEqual([{ entry: "typed", at: expect.any(Number) }]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
