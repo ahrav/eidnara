@@ -1763,7 +1763,7 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The mark of a contested statement: the day it was first recorded, the day
-/// of the commit that wrote its row, and the contesting memory with its excerpt, both cut
+/// of its contest, and the contesting memory with its excerpt, both cut
 /// from the id and the text as this build gives them out. A day
 /// the commit log cannot supply reads `unknown date`.
 ///
@@ -1817,11 +1817,12 @@ fn replacement_mark(stated_ms: Option<i64>, recorded_ms: Option<i64>) -> String 
 }
 
 /// `mark`'s line shows the days of two commits: the statement's first
-/// commit, then the row's own commit under a shown contest or the replaced
+/// commit, then the one that recorded a shown contest or the replaced
 /// observation's commit. `None` leaves the line without a mark.
 fn dated_commits(mark: &Marked, contest_shown: bool) -> Option<(i64, i64)> {
+    let contested_seq = mark.contest.as_ref().and_then(|of| of.contested_seq);
     match (contest_shown, mark.replaced_seq) {
-        (true, _) => Some((mark.stated_seq, mark.row_seq)),
+        (true, _) => Some((mark.stated_seq, contested_seq.unwrap_or(mark.row_seq))),
         (false, Some(replaced_seq)) => Some((mark.stated_seq, replaced_seq)),
         (false, None) => None,
     }

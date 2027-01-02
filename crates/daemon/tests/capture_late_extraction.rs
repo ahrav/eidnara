@@ -2785,15 +2785,16 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
     }
 }
 
-/// A follower's line is dated by the repeat. The rule is stated on one day, contested by the user's statement of
-/// another port a day later, and that statement is sent again two days after that, while a message of OpenCode waits.
-/// The repeat is recorded and writes the contesting statement anew, the rule follows it to its new row, and the
-/// rule's line in the block gives the day of the rule's first statement and, as its second date, a day at least three
-/// days behind it: the day of the repeat, and not the day of the contest, which lies one day behind the first, or two
-/// where midnight fell between them. The test steps the Kernel's clock in a child process of its own.
+/// A follower's line is dated by its contest. The rule is stated on one day, contested by the user's statement of
+/// another port a day later, and that statement is sent again two days after that and once more behind another two, each
+/// time while a message of OpenCode waits ahead of it. Each repeat is recorded and writes the contesting statement
+/// anew, and the rule follows it to its new row. The rule's line in the block gives the day of the rule's first
+/// statement and the day of the contest, which lies one day behind the first, or two where midnight fell between them,
+/// and never the day of a repeat. A later contest by another statement is dated by its own day. The test steps the
+/// Kernel's clock in a child process of its own.
 #[tokio::test]
-async fn a_followers_line_shows_the_day_of_the_repeat() {
-    if ran_in_a_child("a_followers_line_shows_the_day_of_the_repeat") {
+async fn a_followers_line_shows_the_day_of_the_contest() {
+    if ran_in_a_child("a_followers_line_shows_the_day_of_the_contest") {
         return;
     }
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -2812,28 +2813,47 @@ async fn a_followers_line_shows_the_day_of_the_repeat() {
     let (other, _) = record_of(&daemon, FIRST).await;
     let (_, contested) = record_of(&daemon, RULE).await;
     assert_eq!(contested["contested_by"]["memory"], other, "{contested}");
-    kernel::test_clock::step(2 * DAY_MS);
-    offer_on(&daemon, opencode, ("typed-3", "user", OTHER)).await;
-    offer_on(&daemon, PI_SESSION, ("typed-4", "user", FIRST)).await;
-    extract_on(&daemon, PI_SESSION, none).await;
-    let (again, _) = record_of(&daemon, FIRST).await;
-    let (_, followed) = record_of(&daemon, RULE).await;
-    assert_ne!(
-        again, other,
-        "the repeat writes the contesting statement anew"
-    );
-    assert_eq!(followed["contested_by"]["memory"], again, "{followed}");
-    let block = next_block(&daemon).await;
-    let line = block.lines().find(|line| line.contains(RULE)).unwrap();
-    let (_, dates) = line
-        .split_once(" (stated ")
-        .expect("the rule's line is dated");
-    let (stated, rest) = dates
-        .split_once("; contested ")
-        .expect("the line shows a contest");
-    let day = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-    let days = (day(&rest[..10]) - day(stated)).num_days();
-    assert!(days >= 3, "the second date is the repeat's day: {line}");
+    let days = async || {
+        let block = next_block(&daemon).await;
+        let line = block.lines().find(|line| line.contains(RULE)).unwrap();
+        let (_, dates) = line
+            .split_once(" (stated ")
+            .expect("the rule's line is dated");
+        let (stated, rest) = dates
+            .split_once("; contested ")
+            .expect("the line shows a contest");
+        let day = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
+        (day(&rest[..10]) - day(stated)).num_days()
+    };
+    let contested = days().await;
+    assert!((1..=2).contains(&contested), "{contested}");
+    let mut named = other;
+    for (waits, typed) in [("typed-3", "typed-4"), ("typed-5", "typed-6")] {
+        kernel::test_clock::step(2 * DAY_MS);
+        offer_on(&daemon, opencode, (waits, "user", OTHER)).await;
+        offer_on(&daemon, PI_SESSION, (typed, "user", FIRST)).await;
+        extract_on(&daemon, PI_SESSION, none).await;
+        let (again, _) = record_of(&daemon, FIRST).await;
+        let (_, followed) = record_of(&daemon, RULE).await;
+        assert_ne!(
+            again, named,
+            "the repeat writes the contesting statement anew"
+        );
+        assert_eq!(followed["contested_by"]["memory"], again, "{followed}");
+        assert_eq!(days().await, contested, "{typed}: {followed}");
+        named = again;
+    }
+    const THIRD_PORT: &str = "Use port 7000 for the staging server, not 5000.";
+    offer_on(&daemon, PI_SESSION, ("typed-7", "user", THIRD_PORT)).await;
+    extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"contests": [offered_id(offered, RULE)]}),
+    )
+    .await;
+    let (_, anew) = record_of(&daemon, RULE).await;
+    assert_ne!(anew["contested_by"]["memory"], named, "{anew}");
+    assert!((5..=6).contains(&days().await), "{anew}");
     daemon.shutdown().await;
 }
 

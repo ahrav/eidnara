@@ -23864,12 +23864,13 @@ async fn a_contest_of_the_work_with_no_repeat_leaves_the_statement_it_contests()
     assert!(!the_day_shows_a_contest(&handler).await);
 }
 
-/// A settlement of the work that the contested statement follows. A question contests the user's unfinished work,
-/// and the release day is contested through the work's contested row. The user states the work again, word for word,
-/// as a lasting statement, with no message waiting ahead: the repeat settles the work's contest, the release day
-/// names the work's new row, and the block shows the day with its contest.
+/// A settlement of the work ends the contest that was recorded through it, as the wire document has it. A question
+/// contests the user's unfinished work, and the release day is contested through the work's contested row. The user
+/// states the work again, word for word, as a lasting statement, with no message waiting ahead: the repeat settles the
+/// work's contest and writes its row anew. The release day's record keeps the old id, and the block shows the day with
+/// no contest.
 #[tokio::test]
-async fn a_settlement_of_the_work_is_followed_by_the_statement_it_contests() {
+async fn a_settlement_of_the_work_ends_the_contest_through_it() {
     let (handler, _store, _dir, project, work) = a_day_contested_through_work(true).await;
     capture(
         &handler,
@@ -23890,8 +23891,47 @@ async fn a_settlement_of_the_work_is_followed_by_the_statement_it_contests() {
         "{record}"
     );
     let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
-    assert_eq!(day["contested_by"]["memory"], settled, "{day}");
-    assert!(the_day_shows_a_contest(&handler).await);
+    assert_eq!(day["contested_by"]["memory"], work, "{day}");
+    assert!(!the_day_shows_a_contest(&handler).await);
+}
+
+/// A contest of the work in the commit of a message that also repeats another rule, whose plan lists the contested
+/// statements. The question contests the work, which ends the contest that was recorded through it, and the repeat changes
+/// nothing of that: the release day's record keeps the work's old id, and the block shows the day with no contest. A commit
+/// that lets each listed statement follow shows it still.
+#[tokio::test]
+async fn a_contest_of_the_work_beside_a_repeat_ends_the_contest_through_it() {
+    let (handler, _store, _dir, project, work) = a_day_contested_through_work(false).await;
+    let both = format!("{PNPM} {DOUBTED_WORK}");
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m7", "user", &both)],
+        |_, existing| {
+            let id = |s: &str| ids_of(existing, &[&stated(s)]);
+            assert_eq!(id(THURSDAY).len(), 1, "the request offers the release day");
+            vec![
+                Extracted {
+                    duplicate_of: id(PNPM).into_iter().next(),
+                    ..fact(PNPM)
+                },
+                Extracted {
+                    contests: id(WORK),
+                    ..fact(DOUBTED_WORK)
+                },
+            ]
+        },
+    )
+    .await;
+    let (contested, _, record) = stored_row(&handler, &project, &stated(WORK));
+    assert!(
+        contested != work && record.get("contested_by").is_some(),
+        "{record}"
+    );
+    let (_, _, day) = stored_row(&handler, &project, &stated(THURSDAY));
+    assert_eq!(day["contested_by"]["memory"], work, "{day}");
+    assert!(!the_day_shows_a_contest(&handler).await);
 }
 
 /// A repeat of the work that the contested statement does not follow. The release day is contested through the

@@ -6710,6 +6710,10 @@ pub(crate) struct Contest {
     /// The session whose message recorded the contest.
     #[serde(default)]
     pub(crate) session: Option<String>,
+    /// The commit that recorded the contest, on a row that a later commit wrote: the statement followed the contesting
+    /// memory to its new row. `None` where the row's own commit is that one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) contested_seq: Option<i64>,
 }
 
 pub(crate) fn capture_rationale(decision: &kernel::DecisionRow) -> CaptureRationale {
@@ -7125,6 +7129,7 @@ fn contest_statement(
             memory: observation.to_owned(),
             stated_seq: stated_commit(contested),
             session: Some(plan.job.session_id.clone()),
+            contested_seq: None,
         }),
         recorded_at,
     )
@@ -7207,6 +7212,7 @@ fn record_reviewed_contest(
             memory: later.to_owned(),
             stated_seq: stated_commit(statement),
             session: None,
+            contested_seq: None,
         }),
         recorded_at,
     )
@@ -9055,11 +9061,20 @@ fn write_captured_memories(
             passed_over.insert(target.clone());
         }
     }
+    let repeated: HashSet<String> = renamed.keys().cloned().collect();
     let mut renamed =
         contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    // The work in progress that this commit contested, or whose own contest it
+    // settled. A contest recorded through it is shown no longer.
+    let ends = |row: &&String| {
+        let work = earlier.get(*row).filter(|held| states_current_work(held));
+        work.is_some_and(|held| is_contested(held) || !repeated.contains(*row))
+    };
+    let ended: HashSet<String> = renamed.keys().filter(ends).cloned().collect();
     // A contested statement that the plan lists, and that names as what
     // contests it a statement which this commit wrote anew, follows that
-    // statement to its new row, and so does one that names the follower. One
+    // statement to its new row with the commit of its contest, and so does one
+    // that names the follower. One
     // that the commit rewrote itself, by a contest among its ways, names what
     // that write gave it, and one through which the commit records a contest
     // keeps its row, which that contest names. A pending contest with no
@@ -9072,9 +9087,18 @@ fn write_captured_memories(
         let statement = earlier.get(&listed.id)?;
         let contest = capture_rationale(statement).contested_by?;
         let memory = renamed.get(&contest.memory)?.clone();
-        let follows = listed.can_replace && memory != contest.memory && !observed(&listed.id);
+        let follows = listed.can_replace
+            && memory != contest.memory
+            && !ended.contains(&contest.memory)
+            && !observed(&listed.id);
+        let contested_seq = contest.contested_seq.or(Some(statement.created_commit_seq));
+        let contest = Contest {
+            memory,
+            contested_seq,
+            ..contest
+        };
         (follows && !renamed.contains_key(&listed.id) && !passed_over.contains(&listed.id))
-            .then_some((statement, Contest { memory, ..contest }))
+            .then_some((statement, contest))
     }) {
         let target = &statement.object_id;
         // A statement that is no longer served as approved, as one that the
