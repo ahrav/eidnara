@@ -191,8 +191,8 @@ impl WorkspaceExport {
 
     /// The pages of `route`, which names nobody, as [`pages_of`] reads them, with the records of each person that the export
     /// names among its own. Each person's pages are read on a route of its own, and the workspace may be restored meanwhile,
-    /// and an erase passes under an archive too: so they are held to the archive of the first, and the state of the first is
-    /// asked once more behind the last. `None` where they differ.
+    /// and an erase passes under an archive too: so the state of the first, its archive among it, is asked once more behind
+    /// the last. `None` where it is another one, or a person's pages hold the workspace's own records unlike.
     async fn pages(&self, config: &GatewayConfig, route: &Route) -> Result<Option<Paged>, String> {
         let Some(mut shared) = pages_of(route, |_| true, false).await? else {
             return Ok(None);
@@ -210,8 +210,7 @@ impl WorkspaceExport {
             let named = open_named(config, route, bound, [&**name]).await?;
             let theirs = pages_of(&named[&**name], |_| true, false).await;
             close_named(config, named).await;
-            let theirs = theirs?.filter(|theirs| theirs.archive == shared.archive);
-            let Some(theirs) = theirs else {
+            let Some(theirs) = theirs? else {
                 return Ok(None);
             };
             states.update(&theirs.snapshot);
@@ -379,8 +378,6 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
 /// One page of `kernel.project.export_page`, or the rows of all pages of one state with what the last one says.
 pub(crate) struct Paged {
     pub is_archived: bool,
-    /// The member `archive` as it stands in the answer, with the time to the millisecond.
-    archive: Value,
     pub rows: Vec<Revision>,
     left_out: LeftOut,
     /// The row behind which the next page begins, on each page but the last, and the name of the state that all are of.
@@ -413,7 +410,6 @@ async fn page_behind(route: &Route, after: &str, of: &str) -> Result<Paged, Stri
     let snapshot = snapshot.to_owned();
     Ok(Paged {
         is_archived,
-        archive: answer["archive"].take(),
         rows,
         left_out,
         next,
@@ -559,7 +555,6 @@ mod tests {
         };
         Paged {
             is_archived: true,
-            archive: Value::Null,
             rows,
             left_out,
             next: None,

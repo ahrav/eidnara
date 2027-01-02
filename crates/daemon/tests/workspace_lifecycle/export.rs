@@ -661,8 +661,8 @@ async fn the_persons_of_one_export_share_the_bound_of_one_file() {
     daemon.shutdown();
 }
 
-/// The pages of one export are of one archive and of one state of the workspace's own records, or there is no file: each
-/// person's page holds the archive of the first, and the first is the same once more behind the last.
+/// The pages of one export are of one archive and of one state of the workspace's own records, or there is no file: the
+/// state of the first is the same once more behind the last person's.
 ///
 /// Rejects an export that asks the archive of the first page alone, whose file holds what alice wrote behind a restore; one
 /// that tells two archives apart by their second; and one that takes the counts of her page less those of the first, which
@@ -719,7 +719,7 @@ async fn an_export_of_a_workspace_that_changes_under_it_leaves_no_file() {
             [
                 ours([1, 0], &then),
                 hers([1, 0], &open),
-                ours([1, 0], &then),
+                ours([1, 0], &open),
             ],
         ),
         (
