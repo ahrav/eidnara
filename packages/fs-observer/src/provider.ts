@@ -378,15 +378,16 @@ const GIT_CAUSES = [
     [/^fatal: (Needed a single|Not a valid)/m, "the repository has no such commit"],
     [/^warning: ignoring broken ref/m, "Git ignores a broken tag"],
 ] as const;
+const GIT_WORDS_KEPT = "Git's own words are not repeated, since they can quote a file";
 
 /** Git quotes a line of any file that it cannot read, also of one behind the fence to which a link in the repository
  *  leads. So its words choose the cause that is told and are never passed on. */
 function gitError(path: string, args: string[], error: unknown): ProviderError {
     const { code, signal, stderr } = Object(error) as Record<string, unknown>;
     const known = GIT_CAUSES.find(([words]) => words.test(`${code}\n${stderr}`));
-    const cause = known?.[1] ?? "run this command in the checkout to see what Git says";
+    const cause = known ? `: ${known[1]}` : `; ${GIT_WORDS_KEPT}`;
     const command = `git ${args.join(" ")} ended with ${code ?? signal}`;
-    return new ProviderError("git_error", `Could not inspect ${path}: ${command}: ${cause}`);
+    return new ProviderError("git_error", `Could not inspect ${path}: ${command}${cause}`);
 }
 
 async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<string> {

@@ -868,15 +868,18 @@ describe("CLI exit discipline", () => {
         for (const [words, cause] of [
             [
                 "fatal: detected dubious ownership in repository at",
-                "another user owns it, and no safe.directory is read here",
+                ": another user owns it, and no safe.directory is read here",
             ],
-            ["fatal: something else", "run this command in the checkout to see what Git says"],
+            [
+                "fatal: something else",
+                "; Git's own words are not repeated, since they can quote a file",
+            ],
         ]) {
             const bin = await temporaryDirectory();
             const script = `#!/bin/sh\necho '${words}' >&2\nexit 128\n`;
             await writeFile(join(bin, "git"), script, { mode: 0o755 });
             expect(await message(repo, `${bin}:${process.env.PATH}`)).toBe(
-                `Could not inspect ${repo}: ${asked("HEAD")} 128: ${cause}`,
+                `Could not inspect ${repo}: ${asked("HEAD")} 128${cause}`,
             );
         }
         // The runtime stands beside its own program alone here, and no Git.
