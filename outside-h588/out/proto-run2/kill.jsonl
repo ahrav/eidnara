@@ -1,0 +1,5 @@
+{"rep":0,"n":16,"kill_behind_write_ms":150.562,"answers":1,"answers_arrived_behind_kill":0,"holding_arrived_behind_kill":0,"last_answer_ms_behind_kill":null,"exit_ms_behind_kill":1.007,"exit":137}
+{"rep":1,"n":16,"kill_behind_write_ms":150.482,"answers":1,"answers_arrived_behind_kill":0,"holding_arrived_behind_kill":0,"last_answer_ms_behind_kill":null,"exit_ms_behind_kill":0.891,"exit":137}
+{"rep":2,"n":16,"kill_behind_write_ms":150.468,"answers":1,"answers_arrived_behind_kill":0,"holding_arrived_behind_kill":0,"last_answer_ms_behind_kill":null,"exit_ms_behind_kill":0.881,"exit":137}
+{"rep":3,"n":16,"kill_behind_write_ms":150.442,"answers":1,"answers_arrived_behind_kill":0,"holding_arrived_behind_kill":0,"last_answer_ms_behind_kill":null,"exit_ms_behind_kill":0.893,"exit":137}
+{"rep":4,"n":16,"kill_behind_write_ms":150.468,"answers":1,"answers_arrived_behind_kill":0,"holding_arrived_behind_kill":0,"last_answer_ms_behind_kill":null,"exit_ms_behind_kill":0.898,"exit":137}

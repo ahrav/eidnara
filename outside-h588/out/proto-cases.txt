@@ -1,0 +1,86 @@
+
+## 1. a line that names the ended source and another one
+-- tip
+   74.2 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  155.5 ms  {"request_id":"mixed-ahead","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…},{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","ke
+  229.5 ms  {"request_id":"team-alone-ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  230.2 ms  {"request_id":"read-ahead","outcome":"content","revision":1,"content":{"category":"FACT","summary":"zorvath a-2: the team's staging password rotation is ninety days, said in ws-big","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"alice"}}
+  230.4 ms  {"request_id":"end-team","outcome":"ended"}
+  236.2 ms  {"request_id":"mixed-behind","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…},{"source":"shop","key":"mem_5f9f97…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+-- prototype
+   74.4 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+   80.6 ms  {"request_id":"mixed-ahead","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…},{"source":"shop","key":"mem_5f9f97…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"
+   80.9 ms  {"request_id":"team-alone-ahead","results":[],"sources":[{"source":"team","outcome":"unavailable"}]}
+   80.9 ms  {"request_id":"read-ahead","outcome":"unavailable"}
+   80.9 ms  {"request_id":"end-team","outcome":"ended"}
+   86.9 ms  {"request_id":"mixed-behind","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…},{"source":"shop","key":"mem_5f9f97…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current
+
+## 2a. an `end` under another handle behind the lines
+-- tip
+   73.8 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.0 ms  {"request_id":"ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.3 ms  {"request_id":"end-other-handle","outcome":"denied"}
+  222.1 ms  {"request_id":"behind","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+-- prototype
+   75.6 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  150.2 ms  {"request_id":"ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  150.5 ms  {"request_id":"end-other-handle","outcome":"denied"}
+  223.9 ms  {"request_id":"behind","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+
+## 2b. an `end` on a binding whose Bind listed no `end`
+-- tip
+   74.4 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.6 ms  {"request_id":"ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.8 ms  {"request_id":"end-not-listed","outcome":"denied"}
+  222.3 ms  {"request_id":"behind","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+-- prototype
+   74.3 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  147.9 ms  {"request_id":"ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.1 ms  {"request_id":"end-not-listed","outcome":"denied"}
+  221.4 ms  {"request_id":"behind","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+
+## 2c. an `end` of a name that the binding does not list, and one of `memory`
+-- tip
+   74.4 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.6 ms  {"request_id":"ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.9 ms  {"request_id":"end-typo","outcome":"ended"}
+  148.9 ms  {"request_id":"end-memory","refusal":"malformed_request"}
+  222.2 ms  {"request_id":"behind","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+-- prototype
+   74.4 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  147.8 ms  {"request_id":"ahead","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  148.1 ms  {"request_id":"end-typo","outcome":"ended"}
+  148.1 ms  {"request_id":"end-memory","refusal":"malformed_request"}
+  220.9 ms  {"request_id":"behind","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+
+## 3a. two `end`s in a row, of two aliases
+-- tip
+   74.3 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  159.1 ms  {"request_id":"ahead-of-both","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…},{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","
+  159.4 ms  {"request_id":"end-team","outcome":"ended"}
+  159.4 ms  {"request_id":"end-shop","outcome":"ended"}
+  165.2 ms  {"request_id":"behind-both","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"denied"},{"source":"sho
+-- prototype
+    0.1 ms  {"request_id":"in-work","results":[],"sources":[{"source":"team","outcome":"unavailable"}]}
+    5.9 ms  {"request_id":"ahead-of-both","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"unavailable"},{"sourc
+    6.1 ms  {"request_id":"end-team","outcome":"ended"}
+    6.1 ms  {"request_id":"end-shop","outcome":"ended"}
+   12.0 ms  {"request_id":"behind-both","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"denied"},{"source":"sho
+
+## 3b. an alias's `end`, a line, the binding's `end` twice, a line
+-- tip
+   76.5 ms  {"request_id":"in-work","results":[{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","key":"mem_8d6a45…","revision":1,…}],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  158.6 ms  {"request_id":"ahead-of-both","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…},{"source":"team","key":"mem_4200ee…","revision":1,…},{"source":"team","key":"mem_8217d2…","revision":1,…},{"source":"team","
+  158.9 ms  {"request_id":"end-team","outcome":"ended"}
+  163.9 ms  {"request_id":"between","results":[{"source":"memory","key":"mem_7bed46…","revision":1,…},{"source":"memory","key":"mem_f48bb6…","revision":1,…},{"source":"memory","key":"mem_387358…","revision":1,…}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"denied"}]}
+  164.1 ms  {"request_id":"end-binding","outcome":"ended"}
+  164.1 ms  {"request_id":"end-binding-again","outcome":"denied"}
+  164.1 ms  {"request_id":"behind-all","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+-- prototype
+    0.1 ms  {"request_id":"in-work","results":[],"sources":[{"source":"team","outcome":"unavailable"}]}
+    0.2 ms  {"request_id":"ahead-of-both","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"team","outcome":"unavailable"}]}
+    0.2 ms  {"request_id":"end-team","outcome":"ended"}
+    0.2 ms  {"request_id":"between","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"team","outcome":"denied"}]}
+    0.4 ms  {"request_id":"end-binding","outcome":"ended"}
+    0.4 ms  {"request_id":"end-binding-again","outcome":"denied"}
+    0.4 ms  {"request_id":"behind-all","results":[],"sources":[{"source":"memory","outcome":"denied"}]}

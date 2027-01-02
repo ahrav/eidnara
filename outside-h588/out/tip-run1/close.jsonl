@@ -1,0 +1,5 @@
+{"rep":0,"n":16,"close_behind_write_ms":0.026,"answers":16,"holding":16,"last_holding_ms_behind_close":1196.244,"exit_ms_behind_close":1197.498,"exit":0,"log_tail":[{"event":"input_ended"}]}
+{"rep":1,"n":16,"close_behind_write_ms":0.025,"answers":16,"holding":16,"last_holding_ms_behind_close":1197.773,"exit_ms_behind_close":1199.137,"exit":0,"log_tail":[{"event":"input_ended"}]}
+{"rep":2,"n":16,"close_behind_write_ms":0.02,"answers":16,"holding":16,"last_holding_ms_behind_close":1199.976,"exit_ms_behind_close":1201.27,"exit":0,"log_tail":[{"event":"input_ended"}]}
+{"rep":3,"n":16,"close_behind_write_ms":0.021,"answers":16,"holding":16,"last_holding_ms_behind_close":1193.766,"exit_ms_behind_close":1195.071,"exit":0,"log_tail":[{"event":"input_ended"}]}
+{"rep":4,"n":16,"close_behind_write_ms":0.023,"answers":16,"holding":16,"last_holding_ms_behind_close":1198.914,"exit_ms_behind_close":1200.413,"exit":0,"log_tail":[{"event":"input_ended"}]}

@@ -1,0 +1,26 @@
+
+archive of ws-arch | reps 10 | the command's time ms (median / worst): 27.6 / 41.5 | restore ms: 17.7 / 23.0
+  alias: Finds asked 90406 | under way during the command: 60, holding 34 | written behind the command's exit: 85820, holding 0, outcomes complete | last answer holding records, ms against the command's exit (median / latest): -1.973 / 0.329 (earliest -13.2) | against its start: 22.7 / 33.5 | behind the restore: written 2254, holding 2254
+    Finds that held records and were answered behind the command's exit: 2 [{"sent":10.455,"answered":18.855,"sent_behind_act_end":-8.071,"answered_behind_act_end":0.329},{"sent":20.318,"answered":33.481,"sent_behind_act_end":-13.098,"answered_behind_act_end":0.065}]
+  own: Finds asked 90350 | under way during the command: 69, holding 37 | written behind the command's exit: 85756, holding 0, outcomes complete | last answer holding records, ms against the command's exit (median / latest): -1.545 / -1.016 (earliest -14.2) | against its start: 22.7 / 40.5 | behind the restore: written 2253, holding 2253
+    Finds that held records and were answered behind the command's exit: 0 []
+
+archive of ws-big | reps 10 | the command's time ms (median / worst): 112 / 174 | restore ms: 65.4 / 69.4
+  alias: Finds asked 90261 | under way during the command: 22, holding 10 | written behind the command's exit: 86300, holding 0, outcomes complete | last answer holding records, ms against the command's exit (median / latest): -49.4 / -34.5 (earliest -118) | against its start: 43.8 / 76.7 | behind the restore: written 140, holding 140
+    Finds that held records and were answered behind the command's exit: 0 []
+  own: Finds asked 90378 | under way during the command: 27, holding 10 | written behind the command's exit: 86420, holding 0, outcomes complete | last answer holding records, ms against the command's exit (median / latest): -59.8 / -15.0 (earliest -118) | against its start: 44.1 / 65.8 | behind the restore: written 139, holding 139
+    Finds that held records and were answered behind the command's exit: 0 []
+
+daemon | reps 5
+  stop ms: 234 / 236 | start ms: 344 / 344 | restart ms: 1332 / 1332
+  idle gateway alive 2 s behind the stop: 5 of 5; alive 1 s behind the new daemon's start: 5 of 5
+  its next Find: {"request_id":"behind-the-restart","results":[],"sources":[{"source":"team","outcome":"unavailable"}]} in ms 0.263 / 0.304; exit status 1 ms behind that Find 1.224 / 1.351; log tail [{"event":"answered","request_id":"behind-the-restart","outcome":"unavailable","duration_us":72,"wait_us":38},{"event":"daemon_lost"}]
+  a new gateway's Bind, reach and Find behind the restart held records: 5 of 5
+  busy gateway under a restart: Finds under way during the command 960, holding 951; last answer holding records ms behind the restart's start: 569 / 570; written behind the command's exit 0, holding 0; gateway exit status 1 at ms behind the restart's start 573 / 575
+  busy last rows (rep 0): [{"sent":565.966,"answered":566.661,"holds":true,"outcome":"complete"},{"sent":568.758,"answered":569.7,"holds":true,"outcome":"complete"},{"sent":571.79,"answered":571.992,"holds":false,"outcome":"unavailable"}]; log tail [{"event":"answered","request_id":"f-63558-308","outcome":"unavailable","duration_us":178,"wait_us":5},{"event":"daemon_lost"}]
+
+switch | observed ms 10000
+  standing_alias: written behind the switch 462, holding 462; last holding answer ms behind the file's write 10015
+  standing_own: written behind the switch 462, holding 462; last holding answer ms behind the file's write 10015
+  bound behind the switch: alias holds false {"request_id":"f-63558-2470","results":[],"sources":[{"source":"team","outcome":"complete","freshness":"current"}]}
+  bound behind the switch: own holds false {"request_id":"f-63558-2474","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
