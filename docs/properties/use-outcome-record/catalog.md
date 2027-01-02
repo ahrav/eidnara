@@ -645,7 +645,9 @@ panic: under the gate it makes no hand-over, and behind the gated block the
 hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, ends the session's
 waiting messages in the Memory Store ahead of whatever the Kernel step commits
-first, with one exception: where the route names a person and the proof carried
+first, with two exceptions. What waits of a taken message in a queue that the
+deletion does not select goes with the Memory Store rows alone. And where the
+route names a person and the proof carried
 into the deletion did not establish an accepted transform of theirs on the
 route's root, that write ends only the messages of the route's own project and
 person and those of that project that name nobody, and the others that the
@@ -669,7 +671,7 @@ names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 session's memory rows are in place, those of its waiting messages untouched where
 the refusal came ahead of the first page and of the mark, and else ended with no
-text and no prepared answer, under the same exception. After a stop between the stores no session is handed
+text and no prepared answer, under the same exceptions. After a stop between the stores no session is handed
 a message that the write ahead of the Kernel step ended, no answer
 that was out stores anything of such a message, one that it spared can still be
 handed out and stored, and another session's own
