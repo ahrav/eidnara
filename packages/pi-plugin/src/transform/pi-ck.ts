@@ -30,6 +30,8 @@ interface PiEntryRow {
      * most a second later, where the plugin does not know the entry's input, and on every other row.
      */
     readonly typedAt?: number;
+    /** Who sent the message in the user's place, where the plugin knows it: another extension, beside `userTyped: false`. */
+    readonly givenBy?: "extension";
     readonly message: Record<string, unknown>;
 }
 
@@ -49,8 +51,6 @@ interface PiMarkedRow extends PiEntryRow {
      * surrogate pair, and where the stored text does not begin with it.
      */
     readonly typedLine?: string;
-    /** Who sent the message in the user's place, where the plugin knows it: another extension. */
-    readonly givenBy?: "extension";
 }
 
 /** A typed line stands beside the mark alone: the daemon refuses a row that names one without it. */

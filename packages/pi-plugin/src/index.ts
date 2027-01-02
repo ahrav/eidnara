@@ -1111,6 +1111,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * and past it the oldest of the kind goes.
          */
         spent: TypingEvent[];
+        /** The texts of the newest events that no other extension sent, whatever became of them. */
+        typed: string[];
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -1138,6 +1140,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 own: [],
                 silenced: 0,
                 spent: [],
+                typed: [],
                 nextSeq: 0,
                 readLeaf: reader.getLeafId() ?? undefined,
             };
@@ -1885,11 +1888,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
-                givenBy: event.source === "extension" && !own ? "extension" : undefined,
+                // A send of `/eidnara-aug` that fell out of `own` comes while others wait there.
+                givenBy: !source && typing.own.length === 0 ? "extension" : undefined,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
             if (source) tellNewName(sessionId, ctx);
+            if (source) typing.typed = [...typing.typed.slice(1 - MAX_WAITING_INPUTS), event.text];
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);
@@ -2041,9 +2046,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const found = early.length > 0 ? early : candidates(entry, typing.waiting, Math.max);
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
-            // The text of an extension's can be a template's too, so beside a typed line that waits, or that the bound has dropped,
-            // the entry can be either's.
-            const isSure = lost === undefined && found.every((input) => input.givenBy);
+            // The text of an extension's can be a template's too, so while a typed line waits, or where the bound has dropped one,
+            // the entry can be either's. So can one whose text was typed as well: the two can have taken each other's event.
+            const isSure =
+                lost === undefined &&
+                typing.waiting.every((input) => input.givenBy) &&
+                !typing.typed.includes(text);
             take(entry, same, isSure ? same.givenBy : undefined);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
             if (found.length > 1 || found !== early || lost !== undefined) keep(same);
