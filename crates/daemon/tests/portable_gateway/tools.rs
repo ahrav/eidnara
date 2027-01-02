@@ -155,11 +155,12 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let described = writes["description"].as_str().expect("a description");
     for says in [
         "This tool is not read-only",
-        "A call repeated under its `write_id` has no further effect.",
+        "A call repeated under its `write_id` has no further effect once one took effect.",
         "repeat the call with the same `write_id` and arguments a limited number of times, on the same store, workspace \
          and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
         "Repeat so too a denied `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on.",
-        "take a new one only for a write you never sent",
+        "For `write_id_reused`, this call wrote nothing: where you still want this write and no earlier try of it under \
+         another `write_id` is open, send it under a fresh one; where one is, repeat that one.",
         "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
          session's memory, but a line on the user's own statement can quote it where the two disagree. Pi and OpenCode \
          give their sessions, without a search, what a user typed there; this tool writes nothing of that kind.",

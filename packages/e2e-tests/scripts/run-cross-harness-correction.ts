@@ -317,7 +317,8 @@ const putCall = (text: string): Planned => ({
 
 /** A Find, a Read of its first result, and the correction of that result, each by the pair that the Find names. */
 const correctCalls = (text: string): Planned[] => {
-    const found = ({ find = {} }: Readonly<Record<string, Json | undefined>>) => pairsOf(find)?.[0];
+    const found = ({ find = {} }: Readonly<Record<string, Json | undefined>>) =>
+        outcomeOf(find) === "complete" ? pairsOf(find)?.[0] : undefined;
     return [
         { id: "find", tool: "memory_find", input: () => FIND },
         { id: "read", tool: "memory_read", input: found },
@@ -391,7 +392,11 @@ async function walk(plan: Plan, parts: Parts, env: IsolatedEnv, step: Step): Pro
     const expectStored = async (pairs: Pair[]): Promise<void> => {
         const found = async () => {
             const [answer = {}] = await ask(launcher, dataDir, bind, [["memory_find", FIND]]);
-            return outcomeOf(answer) === "complete" ? answer : undefined;
+            const outcome = outcomeOf(answer);
+            // No store that is still to open answers so, and no later Find would cure it.
+            if (outcome === undefined)
+                throw new Error(`a Find reports no memory: ${JSON.stringify(answer)}`);
+            return outcome === "complete" ? answer : undefined;
         };
         const answer = await waitFor("a whole Find", found, STORE_MS, () => host.hostLog());
         expectEqual("the records that stand", pairsOf(answer), pairs);
@@ -423,11 +428,7 @@ async function walk(plan: Plan, parts: Parts, env: IsolatedEnv, step: Step): Pro
         await inPlugin((session) => reviseByPlugin(session, decision, revision));
         pair = { ...pair, revision: 2 };
         const { find = {}, read, correct } = await inHarness(correctCalls(correction));
-        expectEqual(
-            "the outcome and the pairs of the harness's Find",
-            [outcomeOf(find), pairsOf(find)],
-            ["complete", [pair]],
-        );
+        expectEqual("the pairs of the harness's Find", pairsOf(find), [pair]);
         // A build that raises the revision and keeps the text fails here.
         expectEqual(
             "the harness's Read at revision 2",

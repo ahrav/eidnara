@@ -700,8 +700,8 @@ fn write_step(word: &str) -> &'static str {
         }
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
-             earlier write. This call wrote nothing. Where the earlier write that holds this `write_id` was \
-             another than this one and you still want this one, send it under a fresh `write_id`."
+             earlier write. This call wrote nothing. Where you still want this write and no earlier try of it \
+             under another `write_id` is open, send it under a fresh one; where one is, repeat that one."
         }
         "record_protected" => {
             "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a record \
@@ -709,8 +709,8 @@ fn write_step(word: &str) -> &'static str {
              corrects nor retires it. Tell the user so. Where this server's launch maps the user's project, two ways are \
              open in a Pi or OpenCode session of it, one that names this launch's `principal` where the record's `scope` is \
              `principal`: state the new rule as a plain sentence, which normally replaces the old one while memory capture \
-             is on (a session that names a person keeps it for that person alone, and for everybody else the old one \
-             stands), or mark the old one stale. A `put` of the new fact is found by search and does not take the rule's \
+             is on (a session that names a person keeps it for that person alone, and a rule of the workspace then \
+             stands for everybody else), or mark the old one stale. A `put` of the new fact is found by search and does not take the rule's \
              place."
         }
         _ => {
@@ -889,8 +889,8 @@ fn write_tool() -> Value {
                 "source": {"type": "string", "description": "The source to write to. This build takes one: pass \"memory\"."},
                 "write_id": {"type": "string", "description": format!(
                     "A random text that you choose for this write, {fewest_id} to {most_id} bytes, such as 32 hexadecimal \
-                     digits. It stays taken in every later session on the same store, workspace and principal: keep \
-                     it for a repeat of the same write there and use it for no other."
+                     digits. It stays taken in every later session on the same store, workspace and principal once \
+                     a call under it took effect: keep it for a repeat of the same write there and use it for no other."
                 )},
                 "put": object("A new record.", &["content"], json!({"content": content})),
                 "correct": object(
@@ -957,19 +957,19 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
 
 const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when this server started. This tool is not \
     read-only: a call records one memory, corrects one or retires one. Pass `source`, a `write_id` that you choose and \
-    exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record). \
+    exactly one of `put`, `correct` and `retire`. \
     `correct` and `retire` name the record by the `key` and `revision` that `memory_find`, `memory_read` or an earlier \
     call of this tool gave. A `put` is for the whole workspace: nothing for one user alone. The store keeps what is \
     written, also behind a correction or a retirement: write no secret. A call repeated under its `write_id` has no \
-    further effect. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
+    further effect once one took effect. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
     names; behind a `retire`, drop them. For `changed`, nothing was written: read the pair it names, decide again and \
     use a new `write_id`. For `missing`, nothing was written: drop the saved key. For `denied`, do not resend; ask the \
-    operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand: repeat \
+    operator to check the binding. For `unavailable`, or with no answer, the write may stand: repeat \
     the call with the same `write_id` and arguments a limited number of times, on the same store, workspace and \
     principal alone (elsewhere it is a new write), or report that its outcome is unknown. Repeat so too a denied \
     `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on. For \
-    `write_id_reused`, this call wrote nothing, since an earlier write holds the `write_id`: take a new one only for a \
-    write you never sent; for `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
+    `write_id_reused`, this call wrote nothing: where you still want this write and no earlier try of it under another \
+    `write_id` is open, send it under a fresh one; where one is, repeat that one. For `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
     fix the arguments. A record written with this tool is found by a search of memory; Pi and OpenCode give it no line \
     of its own in a session's memory, but a line on the user's own statement can quote it where the two disagree. Pi \
     and OpenCode give their sessions, without a search, what a user typed there; this tool writes nothing of that \
@@ -1075,15 +1075,16 @@ mod tests {
                 panic!("at {unix_ms}: {read}")
             };
             let line = line["text"].as_str().expect("a line");
-            let of_answer = &answered.line[..answered.line.len() - 1];
-            assert!(line.as_bytes().starts_with(of_answer), "at {unix_ms}");
-            let line: serde_json::Value =
-                serde_json::from_str(line).expect("the first block is JSON");
-            assert_eq!(line, read["structuredContent"], "at {unix_ms}");
+            let steps = json!([said["text"]]);
+            let whole = String::from_utf8(answered.line.to_vec()).expect("UTF-8");
+            let open = whole.strip_suffix('}').expect("an object");
+            let told = format!(r#"{open},"next_steps":{steps}}}"#);
+            assert_eq!(line, told, "at {unix_ms}");
+            let mut structured: serde_json::Value = serde_json::from_str(&whole).expect("JSON");
+            structured["next_steps"] = steps;
+            assert_eq!(read["structuredContent"], structured, "at {unix_ms}");
             let said = said["text"].as_str().expect("a sentence");
             assert!(said.starts_with(opening), "at {unix_ms}: {said}");
-            let structured = &read["structuredContent"]["next_steps"];
-            assert_eq!(*structured, json!([said]), "at {unix_ms}");
         }
     }
 }
