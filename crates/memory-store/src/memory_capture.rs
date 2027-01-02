@@ -972,7 +972,7 @@ pub struct CaptureRoute<'a> {
     /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
     is_elsewhere: Box<dyn Fn() -> bool + 'a>,
     /// No pass has shown yet what the route offers: the store takes nothing of it, and answers as if it had but for what it
-    /// refuses for the route's person. Of that it keeps the message's id in memory ([`UnseenRefusals`]).
+    /// refuses for the route's person. Of that it keeps the message's id in memory.
     pub is_unseen: bool,
 }
 
@@ -1425,7 +1425,7 @@ impl MemoryStore {
         self.enqueue_memory_capture_fragment(source, BesideFragment::default(), None, None, now_ms)
     }
 
-    /// Fills what [`UnseenRefusals`] has room for with messages of a session that no test opens.
+    /// Fills the room for the ids of messages that were refused unseen with those of a session that no test opens.
     #[cfg(any(test, feature = "test-support"))]
     pub fn fill_unseen_refusals_for_test(&self) {
         let kept = |at: usize| (("filled".to_owned(), at.to_string()), String::new());
@@ -1437,7 +1437,7 @@ impl MemoryStore {
         (self.memory_capture_unseen.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lets go of a message of [`UnseenRefusals`] that a pass had shown for somebody else ahead of the offer.
+    /// Lets go of the id of a message that was refused unseen, since a pass had shown it for somebody else ahead of the offer.
     pub fn forget_unseen_refusal(&self, session_id: &str, message_id: &str) {
         let message = (session_id.to_owned(), message_key(message_id));
         self.unseen_refusals().remove(&message);
