@@ -2,6 +2,7 @@
 //! there. The daemon that counts says what a row of a count holds.
 
 use std::collections::BTreeSet;
+use std::time::Instant;
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -68,13 +69,16 @@ impl MemoryStore {
     /// stays as it is. `change` gets the earliest beginning that a new one can have: the first behind that of each count of
     /// the session id, under whatever project and harness, so a reader tells each by its beginning. Counts that cannot be
     /// read are said in the log and begun anew, since no later one could be kept beside them. The row names no activity, as
-    /// that of the capture switch.
+    /// that of the capture switch. It waits for another writer until `deadline`, and then ends with [`StoreError::Deadline`].
+    ///
+    /// [`StoreError::Deadline`]: storage::StoreError::Deadline
     pub fn change_summary_counts<Row: Serialize + DeserializeOwned, T>(
         &self,
         scope: &SummaryScope,
+        deadline: Instant,
         change: impl FnOnce(&mut Vec<SummaryCount<Row>>, i64) -> T,
     ) -> Result<T, MemoryStoreError> {
-        Ok(self.inner.with_conn_fenced(|tx| {
+        Ok(self.inner.with_conn_fenced_within(deadline, |tx| {
             let counts = held(tx, scope)?;
             let counts = counts.map(|counts| serde_json::from_slice::<Counts<Row>>(&counts));
             let mut counts = match counts.transpose() {
@@ -141,6 +145,10 @@ mod tests {
         }
     }
 
+    fn soon() -> Instant {
+        Instant::now() + std::time::Duration::from_secs(30)
+    }
+
     /// Begins a count as early as one can begin.
     fn begin(counts: &mut Vec<SummaryCount<u64>>, since_ms: i64) {
         counts.push(SummaryCount {
@@ -171,7 +179,7 @@ mod tests {
             of("p", "pi", "r"),
         ];
         for scope in goes.iter().chain(&stays) {
-            store.change_summary_counts(scope, begin).unwrap();
+            store.change_summary_counts(scope, soon(), begin).unwrap();
         }
         let delete = |session: &str| {
             let (queues, projects) = (["p".to_owned()], BTreeSet::from(["p".to_owned()]));
@@ -206,7 +214,7 @@ mod tests {
         let before = store.load("s").unwrap();
         let scope = of("p", "pi", "s");
         for _ in 0..2 {
-            store.change_summary_counts(&scope, begin).unwrap();
+            store.change_summary_counts(&scope, soon(), begin).unwrap();
         }
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "counts");

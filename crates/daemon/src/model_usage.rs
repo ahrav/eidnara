@@ -15,6 +15,7 @@ use memory_store::summarizer_timeline::FAILED_MODEL_MAX_BYTES;
 use memory_store::summary_usage::{SummaryCount, SummaryScope};
 use memory_store::{MemoryStore, MemoryStoreError};
 use serde::{Deserialize, Serialize};
+use storage::StoreError;
 
 use crate::SessionBinding;
 use crate::memory_capture::{DELETED_SESSIONS_BYTES_BOUND, DeletedSessions};
@@ -28,6 +29,11 @@ const SCOPE_BYTES: usize = 512;
 const NAMED_ROWS: usize = 64;
 /// A session has one live firing, which registers itself and its attempt, and a host has 1,024 routes.
 const SUMMARY_RUNS: usize = 2 * 1024;
+/// How long the store's write lock is waited for, which is as long as any other write waits.
+const WRITE_WAIT: Duration = Duration::from_secs(5);
+/// The same behind one that has waited in vain: short, since a host has ten seconds to end, and a wait keeps every count
+/// back.
+const NEXT_WAIT: Duration = Duration::from_millis(100);
 /// Bounded keys, rows, registrations, and recent deletions. No request text is retained.
 pub(crate) const RETAINED_BYTES_BOUND: u64 =
     2048 * (LIMITS.projects + LIMITS.pending + SUMMARY_RUNS) as u64 + DELETED_SESSIONS_BYTES_BOUND;
@@ -161,7 +167,7 @@ impl Summary {
     /// Makes the change in the count of `daemon`, and begins that with its first run. Each daemon has a count of its own:
     /// a store that is put back from a copy then holds each one as its daemon had left it, and what is counted behind
     /// that has a beginning that no reader has seen.
-    fn write(&self, daemon: u64) -> Result<(), MemoryStoreError> {
+    fn write(&self, daemon: u64, wait: Duration) -> Result<(), MemoryStoreError> {
         let change = |counts: &mut Vec<SummaryCount<Row>>, earliest_ms: i64| {
             let own = counts.iter().position(|count| count.daemon == daemon);
             if own.is_none() {
@@ -187,7 +193,7 @@ impl Summary {
                 Change::Refusal => row.refused = row.calls.min(row.refused + 1),
             }
         };
-        self.store.change_summary_counts(&self.scope, change)
+        (self.store).change_summary_counts(&self.scope, Instant::now() + wait, change)
     }
 }
 
@@ -245,22 +251,22 @@ impl State {
         identity
     }
 
-    /// Offers the store what it has not taken. Behind one that it refuses the same count's later ones wait, and those of
-    /// other counts do not. Only where the refusal came behind a wait, as for another connection's lock, all wait: each
-    /// would wait as long.
+    /// Offers the store what it has not taken, each count's in order. Behind one that it refuses the same count's later ones
+    /// wait, and those of other counts do not.
     fn write(&mut self) {
         let mut refused: Vec<SummaryScope> = Vec::new();
-        let mut is_locked = false;
+        let mut wait = WRITE_WAIT;
         self.unwritten.retain(|next| {
-            if is_locked || refused.contains(&next.scope) {
+            if refused.contains(&next.scope) {
                 return true;
             }
-            let began = Instant::now();
-            let Err(error) = next.write(self.daemon) else {
+            let Err(error) = next.write(self.daemon, wait) else {
                 return false;
             };
             reportln!("daemon: a count of summaries waits for the store: {error}");
-            is_locked = began.elapsed() >= Duration::from_secs(1);
+            if matches!(error, MemoryStoreError::Store(StoreError::Deadline)) {
+                wait = NEXT_WAIT;
+            }
             refused.push(next.scope.clone());
             true
         });
@@ -953,16 +959,18 @@ mod tests {
         assert_eq!([counted("bad"), counted("good")], [Some(2); 2]);
     }
 
-    /// While another connection holds the store's lock, one write waits for it and not one for each session whose count
-    /// waits. Fails for a daemon that offers each session's in turn, where three would take 15 seconds.
+    /// While another connection holds the store's lock, the first count waits for it for five seconds and each other for a
+    /// moment alone, and one whose turn comes when the lock is free again is written. Fails for a daemon that waits as long
+    /// for the second, which then has it behind four seconds, and for one that offers no other behind the first.
     #[test]
-    fn a_locked_store_makes_one_count_wait_and_not_each() {
+    fn a_locked_store_makes_one_count_wait_and_still_gets_the_others() {
         let rig = rig(LIMITS);
         let sql = |sql: &str| rig.store.execute_tag_sql_for_test(sql).unwrap();
         sql(
             "CREATE TRIGGER refuses BEFORE INSERT ON cache_state BEGIN SELECT RAISE(ABORT, 'full'); END",
         );
-        for session in ["a", "b", "c"] {
+        let sessions: Vec<_> = (0..100).map(|at| format!("s{at}")).collect();
+        for session in &sessions {
             let run = rig.summary("root", "pi", session).unwrap();
             run.observe_at(None, 5).unwrap();
         }
@@ -973,13 +981,20 @@ mod tests {
         });
         let other = rusqlite::Connection::open(file.unwrap()).unwrap();
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
-        let began = Instant::now();
+        let holds = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(9));
+            other.execute_batch("ROLLBACK").unwrap();
+        });
         rig.usage.write();
-        assert!(began.elapsed() < Duration::from_secs(10));
-        other.execute_batch("ROLLBACK").unwrap();
-        for session in ["a", "b", "c"] {
-            assert_eq!(rig.rows("root", "pi", session)[0]["calls"], 1);
-        }
+        let is_written = |session: &String| {
+            let counts = rig.store.summary_counts::<Row>(&of("root", "pi", session));
+            !counts.unwrap().is_empty()
+        };
+        let written = [&sessions[0], &sessions[1], &sessions[99]].map(is_written);
+        assert_eq!(written, [false, false, true]);
+        holds.join().unwrap();
+        rig.usage.write();
+        assert!(sessions.iter().all(is_written));
     }
 
     /// Counts that cannot be read are told as that, and not as none, whether they are cut short, hold a word where a number
@@ -1104,7 +1119,9 @@ mod tests {
         rows.push(rest);
         assert_eq!(rig.rows("root", "pi", "s"), json!(rows));
         assert!(holds(&rig, "a/first") && holds(&rig, "later/64"));
-        assert!(!holds(&rig, "hunter") && !holds(&rig, "custom/m") && !holds(&rig, "overlong"));
+        for word in ["hunter", "custom/m", "overlong", "mmmmmmmm"] {
+            assert!(!holds(&rig, word), "{word}");
+        }
 
         let sorting = rig.usage.prepare_project("root", ProjectKind::Sorting);
         let attempt = sorting.unwrap().fork("a/first").unwrap();
