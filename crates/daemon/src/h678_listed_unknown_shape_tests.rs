@@ -206,3 +206,57 @@ async fn h678_a_refused_write_beside_a_row_that_holds_a_text_for_a_number() {
     println!("the note tool is told: {told}");
     assert!(!told.to_string().contains(STORED_WORDS), "{told}");
 }
+
+/// A write of the note tool in a session whose metadata this build does not decode, in the three forms of the standing
+/// test, on a route with no list and on one with a list, asked twice as in two turns. The refusal on the listed route
+/// names a listed tool's result as its cause and advises a later turn.
+#[tokio::test(flavor = "current_thread")]
+async fn h678_a_note_write_in_a_session_of_an_unknown_shape_asked_in_two_turns() {
+    let initialized = r#""initialized":true"#;
+    let damages: [Damage; 3] = [
+        ("meta", initialized, r#""once":true"#),
+        ("meta", initialized, r#""initialized":1"#),
+        (
+            "meta",
+            initialized,
+            r#""initialized":true,"bootstrap_seed_fold_pending":1"#,
+        ),
+    ];
+    let mut told = Vec::new();
+    for list in [&[][..], &["vault"]] {
+        for done in damages {
+            let road = changing_authority();
+            let (handler, store, _dir, _body) = on_a_route_that_lists(&road, list);
+            damage(&store, "ses", done);
+            let mut answers = Vec::new();
+            for turn in 1..=2 {
+                let write =
+                    json!({ "action": "write", "content": format!("a note of turn {turn}") });
+                let answer = match call_facade(&handler, "eidnara_note", write).await {
+                    PreparedOutcome::Error { code, message } => {
+                        json!({ "content": [{ "text": format!("error {code}: {message}") }] })
+                    }
+                    answer => tool_body(answer),
+                };
+                let text = answer["content"][0]["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                answers.push(text);
+            }
+            println!(
+                "list {list:?}, {}:\n  turn 1: {}\n  turn 2: {}",
+                done.2, answers[0], answers[1]
+            );
+            told.push((list.first().copied(), done.2, answers));
+        }
+    }
+    for (listed, damage, answers) in told {
+        for answer in answers {
+            assert!(
+                !answer.contains("make the write in a later turn"),
+                "list {listed:?}, {damage}: {answer}"
+            );
+        }
+    }
+}
