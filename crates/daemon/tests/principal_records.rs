@@ -324,6 +324,9 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
             let read_at = answer["project_memory"]["known_as_of"].take();
             let read_at = read_at.as_i64().unwrap();
             assert!((laid..=daemon.tip()).contains(&read_at), "{read_at}");
+            // Each answer names its own project as the Kernel's list of taken-back objects does.
+            let named = answer["taken_back_project"].take();
+            assert_eq!(named.as_str().map(str::len), Some(32), "{named}");
         }
         let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
         assert_eq!(answer, expected, "{}", here.session);

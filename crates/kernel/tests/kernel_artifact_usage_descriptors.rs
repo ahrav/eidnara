@@ -23,8 +23,8 @@ const SHARDS: u64 = 128;
 const OBJECTS_PER_SHARD: u64 = 150;
 const HEADROOM: u64 = 8;
 const WALK_WORKERS: u64 = 16;
-/// Descriptors the database open takes, measured at 10, plus two.
-const OPEN_HEADROOM: u64 = 12;
+/// Descriptors the database open takes, measured at 12, plus two.
+const OPEN_HEADROOM: u64 = 14;
 
 /// The soft limit is process-wide, so the tests in this binary take turns.
 static SERIAL: Mutex<()> = Mutex::new(());
