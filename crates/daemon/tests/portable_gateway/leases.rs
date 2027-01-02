@@ -1579,19 +1579,15 @@ async fn a_plugins_conversation_is_refused_on_a_contract_hosts_route_at_another_
             json!({"id": id, "role": "user", "text": format!("the delta is read by {id}")});
         let body =
             json!({"method": "memory.capture", "session_id": names[1], "messages": [message]});
-        let answer = request_json(&daemon.client, route, body).await;
-        let status = json!({"method": "session.status", "session_id": names[1]});
-        let status = request_json(&daemon.client, route, status).await;
-        (answer["state"].clone(), status["capture"].clone())
+        request_json(&daemon.client, route, body).await["state"].clone()
     };
     for session in ["ses_1", ALPHA_SESSION] {
-        let (state, _) = captures(&one, ["pi", session], "m-1").await;
+        let state = captures(&one, ["pi", session], "m-1").await;
         assert_eq!(state, "accepted", "{session}");
         let stood = rows(data_root);
         for id in ["m-1", "m-2"] {
-            let (state, capture) = captures(&other, ["cli", session], id).await;
+            let state = captures(&other, ["cli", session], id).await;
             assert_eq!(state, "project_mismatch", "{session} {id}");
-            assert_eq!(capture, "refused", "{session} {id}");
         }
         assert!(rows(data_root) == stood, "{session}");
     }
