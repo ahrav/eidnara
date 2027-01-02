@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::commit_request;
+use host_runtime::RouteIdentity;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
@@ -34,16 +35,22 @@ pub async fn send_as(
     principal: Option<&str>,
     request: Value,
 ) -> Value {
+    let mut identity = daemon::kernel_route_fixtures::route_identity(project, "cli", SESSION);
+    identity.principal = principal.map(str::to_owned);
+    send_on(daemon, identity, request).await
+}
+
+/// Sends `request` over a route of its own of `identity`, which the client opens and closes.
+pub async fn send_on(daemon: &FixtureProcess, identity: RouteIdentity, request: Value) -> Value {
+    let session = identity.session.clone();
     let client = daemon.client().await;
     let target = host_runtime::RouteTarget {
         module_id: "context".to_owned(),
         kind: host_runtime::TargetKind::ToolProvider,
     };
-    let mut identity = daemon::kernel_route_fixtures::route_identity(project, "cli", SESSION);
-    identity.principal = principal.map(str::to_owned);
     let route = client.open_route(target, identity).await;
     let route = route.expect("a route opens");
-    wait_for_store(&client, route, SESSION).await;
+    wait_for_store(&client, route, &session).await;
     let answer = request_json(&client, route, request).await;
     client.close_route(route).await.expect("the route closes");
     answer

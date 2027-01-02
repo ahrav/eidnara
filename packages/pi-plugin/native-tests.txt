@@ -1,0 +1,17 @@
+./src/commands/earlier-id.test.ts
+./src/daemon-still-starting.test.ts
+./src/dialogs/status-dialog.test.ts
+./src/index-project-root.test.ts
+./src/index-session-release.test.ts
+./src/index-withheld-results.test.ts
+./src/session-totals.test.ts
+./src/subagent-entry.test.ts
+./src/system-prompt.test.ts
+./src/tools/eidnara-memory.test.ts
+./src/tools/eidnara-search-connection-turnover.test.ts
+./src/tools/eidnara-search.test.ts
+./src/tools/index.test.ts
+./src/tools/todo-view-pi.test.ts
+./src/transform/pi-context-handler.test.ts
+./src/transform/pi-delivery.test.ts
+./src/transform/pi-eviction.test.ts

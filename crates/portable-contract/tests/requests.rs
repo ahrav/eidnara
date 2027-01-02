@@ -4,8 +4,8 @@
 use portable_contract::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest,
     FindRequest, Malformed, MemoryContent, OfferForm, Operation, Part, PutForm, ReachRequest,
-    ReachSource, ReadRequest, Request, ResultForm, RetireForm, WorkForm, WriteForm, WriteRequest,
-    decode_request, decode_request_or_fault, request_fault,
+    ReachSource, ReadRequest, ReferForm, Request, ResultForm, RetireForm, WorkForm, WorkOutcome,
+    WorkResult, WriteForm, WriteRequest, decode_request, decode_request_or_fault, request_fault,
 };
 use serde_json::{Value, json};
 
@@ -107,11 +107,12 @@ fn write(form: &str) -> String {
 }
 
 /// Each form of a `write`: its member on the line.
-fn write_forms() -> [String; 3] {
+fn write_forms() -> [String; 4] {
     [
         format!(r#""put":{{"content":{CONTENT}}}"#),
         format!(r#""correct":{{"key":"k","revision":0,"content":{CONTENT}}}"#),
         r#""retire":{"key":"k","revision":0}"#.to_owned(),
+        r#""refer":{"key":"k","revision":0,"order":0,"fields":["f",""]}"#.to_owned(),
     ]
 }
 
@@ -359,7 +360,17 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
             revision,
             content: content(),
         }),
-        WriteForm::Retire(RetireForm { key, revision }),
+        WriteForm::Retire(RetireForm {
+            key: key.clone(),
+            revision,
+            order: None,
+        }),
+        WriteForm::Refer(ReferForm {
+            key,
+            revision,
+            order: 0,
+            fields: vec!["f".to_owned(), String::new()],
+        }),
     ];
     for (form, expected) in write_forms().iter().zip(expected) {
         let request = Request::Write(WriteRequest {
@@ -373,12 +384,14 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
         let line = write(form);
         assert_eq!(decoded(&line), request, "{line}");
     }
-    let [put, _, retire] = write_forms();
+    let [put, _, retire, refer] = write_forms();
     let no_rationale = put.replace(r#","rationale":"""#, "");
     for form in [
         no_rationale,
         retire.replace(r#","revision":0"#, ""),
         r#""put":{}"#.to_owned(),
+        refer.replace(r#","order":0"#, ""),
+        refer.replace(r#","fields":["f",""]"#, ""),
     ] {
         refused_with_id(&write(&form));
     }
@@ -397,7 +410,7 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
                 faults(&two, "out_of_range", None);
             }
         }
-        let other = &forms[(at + 1) % 3];
+        let other = &forms[(at + 1) % forms.len()];
         let (name, _) = other.split_once(':').unwrap();
         refused_with_id(&write(&format!("{one},{name}:null")));
     }
@@ -406,11 +419,49 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
     faults(&none, "out_of_range", None);
 }
 
+/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` names its `order`
+/// there and for no other source, whose `retire` may not hold a `null` either. Rejects a decoder that reads a missing
+/// `order` as 0, and one that passes over an `order` which the source gives no meaning.
+#[test]
+fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
+    let [.., retire, refer] = write_forms();
+    let of =
+        |source: &str, form: &str| write(form).replace(r#""memory""#, &format!(r#""{source}""#));
+    let ordered = |order: &str| {
+        retire.replace(
+            r#""revision":0"#,
+            &format!(r#""revision":0,"order":{order}"#),
+        )
+    };
+    for form in [&ordered("0"), &refer] {
+        let line = of("host_references", form);
+        decoded(&line);
+        let without = line.replace(r#""write_id":"w","#, "");
+        refused_with_id(&without);
+        faults(&without, "missing_member", Some("write_id"));
+    }
+    let unordered = of("host_references", &retire);
+    refused_with_id(&unordered);
+    faults(&unordered, "out_of_range", Some("retire"));
+    for source in ["memory", "host_records", "team"] {
+        decoded(&of(source, &retire));
+        let line = of(source, &ordered("0"));
+        refused_with_id(&line);
+        faults(&line, "out_of_range", Some("retire"));
+    }
+    for source in ["memory", "host_references"] {
+        for order in ["null", r#""1""#, "1.5", "-1", "9007199254740992"] {
+            refused_with_id(&of(source, &ordered(order)));
+        }
+    }
+    decoded(&of("host_references", &ordered("9007199254740991")));
+}
+
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
 /// is refused as one that no table lists. Rejects a decoder that passes over a member it does not know.
 #[test]
 fn a_write_holds_no_member_that_names_an_authority() {
-    let names = "workspace principal project harness writer source_kind class";
+    let names = "workspace principal project harness writer source_kind class user";
     for name in names.split(' ') {
         let member = format!(r#""{name}":"x","#);
         for form in write_forms() {
@@ -434,7 +485,7 @@ fn a_write_holds_no_member_that_names_an_authority() {
 /// The tests check each `write` limit at the largest allowed byte length and one byte beyond, using the decoded text.
 #[test]
 fn each_value_of_a_write_is_held_to_its_bound() {
-    let [put, correct, retire] = write_forms();
+    let [put, correct, retire, refer] = write_forms();
     let holds = |line: String, is_inside: bool| {
         assert_eq!(decode_request(line.as_bytes()).is_ok(), is_inside);
     };
@@ -456,7 +507,7 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         let line = write(&put).replace(r#""deadline_ms":10"#, &deadline);
         holds(line, is_inside);
     }
-    for form in [&correct, &retire] {
+    for form in [&correct, &retire, &refer] {
         for (bytes, is_inside) in [(0, false), (1, true), (512, true), (513, false)] {
             let key = format!(r#""key":"{}""#, text(bytes));
             holds(write(&form.replace(r#""key":"k""#, &key)), is_inside);
@@ -465,6 +516,31 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             let form = form.replace(r#""revision":0"#, &format!(r#""revision":{revision}"#));
             holds(write(&form), is_inside);
         }
+    }
+    for (order, is_inside) in [("9007199254740991", true), ("9007199254740992", false)] {
+        let form = refer.replace(r#""order":0"#, &format!(r#""order":{order}"#));
+        holds(write(&form), is_inside);
+    }
+    for (count, bytes, is_inside) in [
+        (0, 0, true),
+        (1, 512, true),
+        (1, 513, false),
+        (16, 512, true),
+        (16, 513, false),
+        (17, 0, false),
+    ] {
+        let mut fields = vec![String::new(); count];
+        // Spread over two fields where there are two, so the sum alone passes the bound.
+        if let [.., other, last] = &mut fields[..] {
+            (*other, *last) = (text(bytes / 2), text(bytes - bytes / 2));
+        } else if let Some(last) = fields.last_mut() {
+            *last = text(bytes);
+        }
+        let fields = format!(r#""fields":{}"#, json!(fields));
+        holds(
+            write(&refer.replace(r#""fields":["f",""]"#, &fields)),
+            is_inside,
+        );
     }
     for form in [&put, &correct] {
         let with = |category: usize, summary: usize, rationale: usize| {
@@ -490,6 +566,18 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             (1, 1, 131_071, false),
         ] {
             holds(with(category, summary, rationale), is_inside);
+        }
+        for (category, is_inside) in [
+            (" ", false),
+            (r"\t\n", false),
+            ("\u{3000}", false),
+            // It is no `White_Space` of Unicode, though JavaScript trims it.
+            ("\u{feff}", true),
+            (" x ", true),
+        ] {
+            let named = format!(r#""category":"{category}""#);
+            let form = form.replace(r#""category":"DECISION""#, &named);
+            holds(write(&form), is_inside);
         }
     }
 }
@@ -535,6 +623,7 @@ fn a_request_that_names_a_retention_class_is_refused() {
         (&writes[0], r#""request_id":"r-1""#),
         (&writes[1], r#""request_id":"r-1""#),
         (&writes[2], r#""request_id":"r-1""#),
+        (&writes[3], r#""key":"k""#),
         (&capture, r#""request_id":"r-1""#),
         (&capture, r#""by":"user""#),
         (&work, r#""request_id":"r-1""#),
@@ -656,7 +745,7 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
         refused_with_id(&END.replace("team", word));
         refused_with_id(&write(&write_forms()[2]).replace("memory", word));
     }
-    // A `write` names any source of the form, and the provider denies every one but `memory`.
+    // A `write` names any source of the form, and the provider denies every one but `memory` and `host_references`.
     for source in ["host_records", "team", &"s".repeat(64)] {
         decoded(&write(&write_forms()[2]).replace("memory", source));
     }
@@ -666,21 +755,23 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
     ));
 }
 
-/// Rejects a decoder that reads one author as another, that sorts the parts or that takes an id for a text.
+/// Rejects a decoder that reads one author as another, that sorts the parts, that takes an id for a text or that keeps no
+/// `source` of a part or gives one to a part that states none.
 #[test]
 fn an_offer_decodes_to_its_parts_in_their_order_and_encodes_back() {
     let line = offer(
-        r#"{"id":"b","by":"tool","text":"one"},{"id":"a","by":"user","text":"two"},{"id":"c","by":"assistant","text":"one"}"#,
+        r#"{"id":"b","by":"tool","text":"one","source":"team"},{"id":"a","by":"user","text":"two"},{"id":"c","by":"assistant","text":"one","source":"memory"}"#,
     );
-    let part = |id: &str, by, text: &str| Part {
+    let part = |id: &str, by, text: &str, source: Option<&str>| Part {
         id: id.to_owned(),
         by,
         text: text.to_owned(),
+        source: source.map(str::to_owned),
     };
     let parts = vec![
-        part("b", Author::Tool, "one"),
-        part("a", Author::User, "two"),
-        part("c", Author::Assistant, "one"),
+        part("b", Author::Tool, "one", Some("team")),
+        part("a", Author::User, "two", None),
+        part("c", Author::Assistant, "one", Some("memory")),
     ];
     let request = Request::Capture(CaptureRequest {
         request_id: "r-1".to_owned(),
@@ -691,7 +782,8 @@ fn an_offer_decodes_to_its_parts_in_their_order_and_encodes_back() {
     assert_eq!(decoded(&line), request);
 }
 
-/// Rejects a decoder that takes the `work_id` for the `output`, or one of the two forms for the other.
+/// Rejects a decoder that takes the `work_id` for the `output`, one of the two forms for the other, or one outcome for
+/// another.
 #[test]
 fn a_work_and_a_result_decode_to_their_forms_and_encode_back() {
     let request = |form| {
@@ -704,11 +796,20 @@ fn a_work_and_a_result_decode_to_their_forms_and_encode_back() {
     };
     let work = request(CaptureForm::Work(WorkForm {}));
     assert_eq!(decoded(&capture_of(WORK)), work);
-    let result = request(CaptureForm::Result(ResultForm {
-        work_id: "w".to_owned(),
-        output: "o".to_owned(),
-    }));
-    assert_eq!(decoded(&capture_of(RESULT)), result);
+    let result = |result| {
+        let work_id = "w".to_owned();
+        request(CaptureForm::Result(ResultForm { work_id, result }))
+    };
+    let output = WorkResult::Output("o".to_owned());
+    assert_eq!(decoded(&capture_of(RESULT)), result(output));
+    for (word, outcome) in [
+        ("refused", WorkOutcome::Refused),
+        ("cancelled", WorkOutcome::Cancelled),
+        ("failed", WorkOutcome::Failed),
+    ] {
+        let line = capture_of(&format!(r#""result":{{"work_id":"w","outcome":"{word}"}}"#));
+        assert_eq!(decoded(&line), result(WorkResult::Outcome(outcome)));
+    }
 }
 
 /// The bounds count bytes, and an output may be empty. Rejects a bound off by one and one that counts characters.
@@ -732,17 +833,28 @@ fn each_value_of_a_result_is_held_to_its_bound() {
             refused_with_id(&line);
             faults(&line, "out_of_range", Some("result"));
         }
+        // An outcome lifts no bound of the name beside it.
+        let form = format!(r#""result":{{"work_id":"{work_id}","outcome":"failed"}}"#);
+        let line = capture_of(&form);
+        if (1..=128).contains(&work_id.len()) {
+            decoded(&line);
+        } else {
+            refused_with_id(&line);
+            faults(&line, "out_of_range", Some("result"));
+        }
     }
 }
 
-/// A `capture` holds one form, an object. Rejects a decoder that takes the first form and passes over a second, one that
-/// takes a member of a `work`, and one that takes an `outcome`, which the document names and this crate does not define,
-/// beside an `output` or in its place.
+/// A `capture` holds one form, an object, and a `result` one of `output` and `outcome`. Rejects a decoder that takes the
+/// first form and passes over a second, one that takes a member of a `work`, and one that takes a `result` of both answers,
+/// of none or of an `outcome` that is none of the contract's three words, the words that an answer carries among them.
 #[test]
 fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
     let one = format!(r#""offer":{{"parts":[{PART}]}}"#);
     let and = |other: &str| format!("{one},{other}");
     let (unknown, repeated) = ("unknown_member", "repeated_member");
+    let of_result = Some("result");
+    let outcome = |word| format!(r#""result":{{"work_id":"w","outcome":"{word}"}}"#);
     for (form, what, member) in [
         (and(WORK), "out_of_range", None),
         (and(RESULT), "out_of_range", None),
@@ -768,7 +880,7 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         ),
         (
             r#""result":{"work_id":"w"}"#.to_owned(),
-            "missing_member",
+            "out_of_range",
             None,
         ),
         (
@@ -777,28 +889,32 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
             None,
         ),
         (
-            r#""result":{"work_id":"w","outcome":"refused"}"#.to_owned(),
-            unknown,
+            r#""result":{"work_id":"w","output":"o","outcome":"refused"}"#.to_owned(),
+            "out_of_range",
             None,
         ),
         (
-            r#""result":{"work_id":"w","output":"o","outcome":"refused"}"#.to_owned(),
-            unknown,
+            r#""result":{"work_id":"w","outcome":"failed","outcome":"failed"}"#.to_owned(),
+            repeated,
             None,
         ),
         (
             r#""result":{"work_id":"w","outcome":null}"#.to_owned(),
-            unknown,
-            None,
+            "wrong_type",
+            of_result,
         ),
         (
             r#""result":{"work_id":"w","outcome":7}"#.to_owned(),
-            unknown,
-            None,
+            "wrong_type",
+            of_result,
         ),
+        (outcome("taken"), "out_of_range", of_result),
+        (outcome("Refused"), "out_of_range", of_result),
+        (outcome("canceled"), "out_of_range", of_result),
+        (outcome(""), "out_of_range", of_result),
         (
             r#""result":{"outcome":"refused"}"#.to_owned(),
-            unknown,
+            "missing_member",
             None,
         ),
         (
@@ -918,12 +1034,61 @@ fn each_value_of_an_offer_is_held_to_its_bound() {
     }
 }
 
+/// A `result` of no answer or of both names no member, wherever it stands in its line and whatever stands between it and the
+/// next member, which is at no fault.
+#[test]
+fn a_count_of_answers_names_no_member_wherever_the_result_stands() {
+    let both = RESULT.replace('}', r#","outcome":"failed"}"#);
+    for form in [r#""result":{"work_id":"w"}"#, both.as_str()] {
+        for ahead_of_the_next in [",", " ,"] {
+            let line = capture_of(form);
+            let deadline = r#","deadline_ms":10,"#;
+            let first = format!(",{form}{ahead_of_the_next}\"deadline_ms\":10");
+            let line = line.replace(&format!("{deadline}{form}"), &first);
+            refused_with_id(&line);
+            faults(&line, "out_of_range", None);
+        }
+    }
+}
+
+/// A part's `source` is one word of the form of a source name, whichever it is: what a binding makes of it is the
+/// provider's to say. Rejects a decoder that holds it to the contract's own two names or takes any string.
+#[test]
+fn a_part_names_any_source_of_the_name_form_and_one_alone() {
+    let of_source = |source: &str| {
+        offer(&PART.replace(r#""text":"t""#, &format!(r#""text":"t","source":{source}"#)))
+    };
+    let longest = format!("\"{}\"", "s".repeat(64));
+    for source in [r#""memory""#, r#""host_records""#, r#""team_2""#, &longest] {
+        decoded(&of_source(source));
+    }
+    let too_long = format!("\"{}\"", "s".repeat(65));
+    let twice = r#""memory","source":"memory""#;
+    for (source, what, member) in [
+        (r#""""#, "out_of_range", Some("offer")),
+        (r#""Memory""#, "out_of_range", Some("offer")),
+        (r#""te am""#, "out_of_range", Some("offer")),
+        (&too_long, "out_of_range", Some("offer")),
+        ("null", "wrong_type", Some("offer")),
+        (r#"["memory"]"#, "wrong_type", Some("offer")),
+        (twice, "repeated_member", None),
+    ] {
+        let line = of_source(source);
+        refused_with_id(&line);
+        faults(&line, what, member);
+    }
+    // The derive refuses `null` by its JSON type, so that refusal does not rest on the check of the encoded form alone:
+    // a derive that read it as no source would pass the row above.
+    let null = serde_json::from_str::<Request>(&of_source("null"));
+    assert!(null.is_err(), "the derive reads `null` as no source");
+}
+
 /// No member of a `capture`, of its form or of a part names an authority or turns a word on: each of these, in each
-/// object of each form, is refused as one that no table lists.
+/// object of each form, is refused as one that no table lists. A part alone may name a `source`, and gains nothing by it.
 #[test]
 fn a_capture_holds_no_member_that_names_an_authority() {
     let names =
-        "workspace principal host_session project harness model credential source operations";
+        "workspace principal host_session project harness model credential source operations user";
     let lines = [offer(PART), capture_of(WORK), capture_of(RESULT)];
     let objects = [
         (&lines[0], r#"{"request_id""#),
@@ -937,6 +1102,9 @@ fn a_capture_holds_no_member_that_names_an_authority() {
     for name in names.split(' ') {
         for (line, object) in objects {
             decoded(line);
+            if name == "source" && object == r#"{"id""# {
+                continue;
+            }
             let comma = if object == "{}" { "" } else { "," };
             let with = format!(r#"{{"{name}":"x"{comma}{}"#, &object[1..]);
             let with = line.replace(object, &with);
@@ -1893,8 +2061,10 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         faults(&reach(entry), what, member);
     }
     let list = r#""correct":{"key":"k","revision":4,"content":["c","s",""]}"#;
-    let [put, correct, _] = write_forms().map(|form| form.replace("DECISION", ""));
+    let [put, correct, ..] = write_forms().map(|form| form.replace("DECISION", ""));
     let twice = r#""retire":{"key":"k","key":"k","revision":4}"#;
+    let long = "f".repeat(512);
+    let long = format!(r#""refer":{{"key":"k","revision":4,"order":1,"fields":["{long}","f"]}}"#);
     for (form, what, member) in [
         (r#""put":{"content":7}"#, "wrong_type", Some("put")),
         (r#""retire":["k",4]"#, "wrong_type", Some("retire")),
@@ -1903,6 +2073,8 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (&*correct, "out_of_range", Some("correct")),
         (r#""retire":{"key":"k"}"#, "missing_member", None),
         (twice, "repeated_member", None),
+        (r#""refer":["k",4,1,[]]"#, "wrong_type", Some("refer")),
+        (&*long, "out_of_range", Some("refer")),
     ] {
         faults(&write(form), what, member);
     }

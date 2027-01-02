@@ -34,7 +34,10 @@ function request(messages: string, lastUser: string, system = GUIDANCE): Capture
 }
 
 /** A harness whose requests show a fold from the one with the number `foldAt` on. */
-function fakeTalk(foldAt: number): Talk & { readonly typed: string[] } {
+function fakeTalk(
+    foldAt: number,
+    statuses: { pending: number; completed: number; failed: number }[] = [],
+): Talk & { readonly typed: string[] } {
     const typed: string[] = [];
     const peer = { requests: [] as CapturedBedrockRequest[], captures: undefined };
     const host = {
@@ -50,13 +53,19 @@ function fakeTalk(foldAt: number): Talk & { readonly typed: string[] } {
                           { object: { domain_id: "statement" }, visibility: "visible" },
                       ],
                   }
-                : { pending: 0, completed: 2, failed: 0, history_segment_count: 1 },
+                : (statuses.shift() ?? {
+                      pending: 0,
+                      completed: 2,
+                      failed: 0,
+                      history_segment_count: 1,
+                  }),
     };
     return {
         typed,
         host: host as unknown as Talk["host"],
         peer: peer as unknown as Talk["peer"],
         open: async () => "s",
+        reopen: async () => undefined,
         async prompt(text) {
             typed.push(text);
             const fold = typed.length >= foldAt ? history("## 1-5 · messages 1 to 5") : "";
@@ -89,6 +98,16 @@ describe("standing rules", () => {
             expect(standingRules(request(elsewhere, "")), elsewhere).not.toContain(rule);
     });
 
+    it("takes the handle and its minute off a rule, and no word of the rule", () => {
+        for (const handle of ["1", "a:b", "1 [2026-12-31T12:56Z]", "1 [at an unknown time]"]) {
+            const dated = block("[draft]: keep it").replace("1: ", `${handle}: `);
+            expect(standingRules(request(dated, "")), handle).toEqual(["[draft]: keep it"]);
+        }
+        const odd = "1 [2026-1-1T1:5Z]: keep it";
+        const row = block("keep it").replace("1: keep it", odd);
+        expect(standingRules(request(row, ""))).toEqual([odd]);
+    });
+
     it("tells a fold by the history that the scripted summary wrote, with its messages gone", () => {
         const fold = history("## 1-12 · messages 1 to 12");
         expect(foldHeading(request(`${fold}go on`, ""))).toBe("1-12");
@@ -117,6 +136,14 @@ describe("standing rules", () => {
         expect(talk.typed).toEqual([RULE.typed, ASKED.typed]);
         expect(talk.peer.captures?.map(({ quote }) => quote)).toEqual([RULE.quote, ASKED.quote]);
         expect([...stored]).toEqual([[shownAs(RULE), "visible"]]);
+    });
+
+    it("waits for a message that is read again behind an error, and not for one that was given up", async () => {
+        const waiting = [{ pending: 1, completed: 1, failed: 1 }];
+        await state(fakeTalk(99, waiting), [RULE]);
+        expect(waiting).toEqual([]);
+        const givenUp = state(fakeTalk(99, [{ pending: 0, completed: 1, failed: 1 }]), [RULE]);
+        await expect(givenUp).rejects.toThrow("a message was not read");
     });
 
     it("returns the first request and two behind a fold, and never says a rule", async () => {

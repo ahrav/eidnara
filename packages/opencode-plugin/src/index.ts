@@ -15,10 +15,13 @@ import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/sche
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { reduceTakenAwayBy } from "./hooks/context/eidnara-reduce-availability";
+import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    recordSession,
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
@@ -39,6 +42,7 @@ import {
     showTuiToast,
     type TuiToast,
 } from "./hooks/context/send-session-notification";
+import { deletionRoots } from "./hooks/context/session-directory";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -59,6 +63,7 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
+    newStoreTitle,
     SESSION_OUTDATED,
     START_NOTICE_REMEDY,
     STOP_THE_DAEMON,
@@ -76,6 +81,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -92,6 +98,28 @@ let isRefusalShown = false;
 function endRefusal(): void {
     isRefusalShown = false;
     if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
+}
+/** The notice of a new store until it has had its time on the screen. No later start tells of that store. */
+let newStoreToast: TuiToast | undefined;
+/**
+ * Until when it has the screen, by `performance.now()`. -1 while no terminal has had it, 0 where another start notice cut that
+ * time off, behind which it comes once more, and 1 when it has.
+ */
+let newStoreUntil = -1;
+/**
+ * Tells it by `show` at its turn, and once more behind a start notice that cut it off. The process owns the turns, since the
+ * instance that hears of a start can end ahead of them.
+ */
+function tellNewStore(show: (toast: TuiToast) => boolean): void {
+    const tell = (): boolean => {
+        // It was shown, and nothing cut it off since.
+        if (newStoreUntil > 0) newStoreToast = undefined;
+        if (newStoreToast === undefined || !show(newStoreToast)) return false;
+        newStoreUntil = newStoreUntil < 0 ? performance.now() + LONG_NOTICE_DURATION_MS : 1;
+        return true;
+    };
+    const turn = { isAhead: true, holds: () => true };
+    void inTurn(startRefusals, turn, tell).then((isShown) => isShown && tellNewStore(show));
 }
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -113,6 +141,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
         startRefusals.connectionFileAbsent(file);
     },
     onNetworkNotice: (notice) => startRefusals.network(notice),
+    onNewStore: (directory) => startRefusals.newStore(directory),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
@@ -124,8 +153,8 @@ Object.assign(managedDemandStart, lazyDemandStart);
 /**
  * How many instances OpenCode runs in this process, one a directory. They share the daemon
  * connection and the private capture projects, which the last one to end closes. An instance counts
- * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
- * last as long as the process.
+ * from the return of its hooks until its capture has closed and its wait for its deletions has ended.
+ * Where OpenCode disposes none, both last as long as the process.
  */
 let liveInstances = 0;
 
@@ -148,18 +177,20 @@ function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
         : notice.endsWith(UNCONFIRMED_DAEMON_NOTICE)
           ? STOP_THE_DAEMON
           : byHarness;
-    // The last one is the remedy of the notice. A path ahead of it can hold the same words.
-    const at = notice.lastIndexOf(` ${remedy}`);
+    // The last one is the remedy of the notice. A path ahead of it can hold the same words, and so can that of a new store,
+    // whose notice has none.
+    const isOfNewStore = newStoreTitle(notice) !== undefined;
+    const at = isOfNewStore ? -1 : notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
-    // `eidnara doctor` checks no daemon that `host.connection_file` names.
-    const leads = !notice.includes("host.connection_file");
+    // `eidnara doctor` checks no daemon that `host.connection_file` names, and finds nothing wrong with a new store.
+    const leads = !isOfNewStore && !notice.includes("host.connection_file");
     const message = (lead: string): string =>
         [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
     // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
     const isTooLong = remedy === byHarness && wordsIn(message(remedy)) > MAX_NOTICE_WORDS;
     return {
-        title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
+        title: `⚠️ ${networkNoticeTitle(notice) ?? newStoreTitle(notice) ?? "Eidnara is off"}`,
         message: message(isTooLong ? START_NOTICE_REMEDY : remedy),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
@@ -236,13 +267,18 @@ const server: Plugin = async (ctx) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
+        if (newStoreTitle(notice) !== undefined) {
+            newStoreToast = toast;
+            return tellNewStore(showLong);
+        }
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
         const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
+        if (isShown && performance.now() < newStoreUntil) newStoreUntil = 0;
         if (saysNoDaemon) isRefusalShown = isShown;
-        // A start that only ran out of its time says less than the refusal that waits.
-        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        // A start that only ran out of its time says less than what waits, and the notice of a good start comes once.
+        else if (!isShown && !isOfGoodStart && heldRefusal !== undefined) return;
         heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
@@ -383,12 +419,14 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         directory: ctx.directory,
         named: liveSessionState.namedDirectoryBySession,
+        pinned: liveSessionState.sessionDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
+        withholdsResults: loadedPluginConfig.withholdsResults,
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
@@ -423,7 +461,10 @@ const server: Plugin = async (ctx) => {
             if (heldRefusal !== undefined && show(heldRefusal.toast)) {
                 isRefusalShown ||= heldRefusal.saysNoDaemon;
                 heldRefusal = undefined;
+                if (performance.now() < newStoreUntil) newStoreUntil = 0;
             }
+            // To each terminal: the others can have had it cut off too.
+            tellNewStore(showLong);
             tellRoutes(show);
         });
 
@@ -502,8 +543,12 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            // OpenCode deletes a session at a shell and ends at once, so this end waits for the daemon's answer. The wait
+            // runs beside the capture's close, which takes most of the time that a quit has.
+            const deletionsSettled = settleDeletions(moduleClient);
             endTurns(ctx.client);
             endModelLimits(liveSessionState.modelLimits);
+            addresses.end();
             try {
                 rpcServer?.stop();
             } catch {
@@ -526,6 +571,7 @@ const server: Plugin = async (ctx) => {
             await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
                 log(`[eidnara] native capture drain stop failed: ${error}`);
             });
+            const areDeletionsOver = await deletionsSettled;
             // Behind the capture, or its drain would take the connection again. The connection stays open
             // for the instances of other directories, and closes with its last holder. The waits end before
             // the transport does, so a pass that is paused places no call on a client that has ended.
@@ -536,6 +582,7 @@ const server: Plugin = async (ctx) => {
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
                 heldRefusal = undefined;
+                newStoreToast = undefined;
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
@@ -546,8 +593,9 @@ const server: Plugin = async (ctx) => {
             }
             await projectsEnded;
             // The next instance can need the place that this process has at the daemon, so it begins behind the close,
-            // which has bounds of its own and does not fail.
-            await closed;
+            // which has bounds of its own and does not fail. A daemon that left a deletion unanswered can use these up
+            // as well, so that close goes on by itself.
+            if (areDeletionsOver) await closed;
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();
@@ -555,12 +603,28 @@ const server: Plugin = async (ctx) => {
     };
 
     liveInstances += 1;
+    /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
+     * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
+     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
+     * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
+     * session is noted as any other, whatever the user's file says of the home now, and at the home's own root where that
+     * is a checkout: it can have been stored while the file allowed it. */
+    const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
+        const session = type === "session.deleted" ? getEventSession(properties) : null;
+        // The hook hears no deletion that names no session.
+        if (!session?.id) return;
+        const named = new Map<string, string>();
+        const deps = { directory: ctx.directory, withHome: true, namedDirectoryBySession: named };
+        recordSession(deps, session.id, session);
+        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
+    };
     return {
         tool: tools,
         dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
             },
@@ -658,6 +722,10 @@ const server: Plugin = async (ctx) => {
                 const agentConfig = { ...(config.agent ?? {}) } as NonNullable<typeof config.agent>;
                 const agentConfigRecord = agentConfig as Record<string, Record<string, unknown>>;
                 const internalAgentIds = registrations.map((registration) => registration.id);
+                // Judged once, at the first request that asks: this hook and those of the plugins behind it still change the object.
+                let takenAway: boolean | undefined;
+                liveSessionState.isReduceTakenAway = () =>
+                    (takenAway ??= reduceTakenAwayBy(config, internalAgentIds));
                 for (const reg of registrations) {
                     if (typeof reg.prompt !== "string" || reg.prompt.length === 0) {
                         log(

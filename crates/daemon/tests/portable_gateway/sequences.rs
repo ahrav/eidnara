@@ -758,8 +758,11 @@ impl Side<'_> {
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
             Step::Erase(_) | Step::Delete(_) => unreachable!("no sequence draws an operator's act"),
-            Step::Reach(_) | Step::End(_) | Step::Write(_) | Step::Capture(_) => {
-                unreachable!("no sequence draws a `reach`, an `end`, a `write` or a `capture`")
+            Step::Reach(_) | Step::End(_) | Step::Write(_) => {
+                unreachable!("no sequence draws a `reach`, an `end` or a `write`")
+            }
+            Step::Capture(_) | Step::Lapse(_) => {
+                unreachable!("no sequence draws a `capture`")
             }
         }
     }
@@ -880,6 +883,8 @@ impl Side<'_> {
                     .collect();
                 (key, ahead_revision(revision, &held))
             }
+            // The host's own pair goes out as the case writes it, to both providers alike.
+            KeyRef::Host(pair) => (pair.key.clone(), pair.revision),
         };
         let request_id = self.request_id();
         let request = ReadRequest {

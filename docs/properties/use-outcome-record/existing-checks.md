@@ -4,7 +4,7 @@ Status is per METHOD: `unaudited` means the check exists and has had no
 independent adequacy review. Adequacy
 belongs to `/testing:invariant-test-review`; production guard adequacy
 belongs to `/low-level-systems:defensive-assertions-and-invariant-guards`.
-The checks ran in the #1157 PR's gate run, except the five
+The checks ran in the #1157 PR's gate run, except the six
 `canonical_memory.rs` checks listed after
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`, which later
 changes added, the check in `memory_off_tests.rs`, which #1810 added, and the
@@ -25,8 +25,10 @@ evidence for it.
 | `visibility_matrix_and_sensitivity_ceiling_are_total` | `crates/kernel/src/admission.rs:6071` | `uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search` | unaudited |
 | `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6401` | `uo-disposition-events-append-rows-and-newest-by-commit-seq-wins` | unaudited |
 | `unrecognized_stored_classes_read_back_restrictive` | `crates/kernel/src/cas/mod.rs#unrecognized_stored_classes_read_back_restrictive` | `uo-sensitive-class-denies-remote-and-unknown-egress-is-local-only` | unaudited |
-| `a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | `crates/kernel/src/local_file.rs:737` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | unaudited |
-| `a_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `crates/kernel/src/local_file.rs:760` | `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
+| `a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | `crates/kernel/src/local_file.rs#a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | unaudited |
+| `a_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `crates/kernel/src/local_file.rs#a_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
+| `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
+| `a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep` | `crates/kernel/src/local_file.rs#a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` (the recheck under the writer, through the sweep itself, for the first capture of a page and for one behind it) | unaudited |
 | `a_record_cited_after_selection_is_kept` | `crates/kernel/src/use_outcome.rs:971` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
 | `a_page_another_sweep_committed_at_the_same_cutoff_replays` | `crates/kernel/src/use_outcome.rs:999` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
 | `a_record_retired_after_selection_at_another_cutoff_is_skipped` | `crates/kernel/src/use_outcome.rs:1062` | `uo-p-sweep-retires-only-expired-uncited-rows` | unaudited |
@@ -80,6 +82,7 @@ evidence for it.
 | `the_revision_leaves_out_a_named_files_last_change` | `crates/daemon/src/canonical_memory.rs#the_revision_leaves_out_a_named_files_last_change` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `rows_of_one_id_enter_the_revision_in_category_order` | `crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order` | `uo-composition-revision-digests-exactly-the-rendered-rows` | unaudited |
 | `the_element_is_served_as_no_object_and_enters_the_revision` | `crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
+| `the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object` | `uo-composition-revision-digests-exactly-the-rendered-rows`, `uo-p-served-ids-equal-frozen-composition` | unaudited |
 | `a_subagent_pass_under_native_authority_reports_native_authority` | `crates/daemon/src/fold_authority_handler_tests.rs:143` | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` | unaudited |
 | `route_teardown_keeps_an_admitted_checkpoint_alive` | `crates/daemon/src/lib.rs#route_teardown_keeps_an_admitted_checkpoint_alive` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | unaudited |
 | `session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
@@ -94,6 +97,16 @@ evidence for it.
 | `a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages` | `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned` | `crates/daemon/src/memory_auto_delivery_tests.rs#a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session` | `crates/daemon/src/memory_auto_delivery_tests.rs#an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_projects_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session` | `crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root` | `crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_whose_read_fails_takes_no_row_of_the_session` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone` | `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
+| `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them` | `crates/daemon/src/lib.rs#a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `session_delete_with_the_kernel_starting_deletes_nothing` | `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | `crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete` | `crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
@@ -141,8 +154,9 @@ evidence for it.
 | `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer` | `crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it` | `crates/daemon/src/use_outcome_writer_tests.rs#a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve` | `crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve` | `uo-p-served-ids-equal-frozen-composition` | unaudited |
-| `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it` | `crates/daemon/tests/harness_sources.rs:3655` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | unaudited |
-| `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | `crates/daemon/tests/harness_sources.rs:3799` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts`, `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
+| `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it` | `crates/daemon/tests/harness_sources.rs#harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | unaudited |
+| `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | `crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts`, `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
+| `a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection` | `crates/daemon/tests/workspace_lifecycle/evidence.rs#a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection` | `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
 | `a_delete_step_with_an_unknown_outcome_converges_on_retry` | `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry` | `uo-p-deleted-at-iff-session-delete-kernel-step`, `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 | `a_second_delete_marks_records_written_after_the_first` | `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_second_delete_marks_records_written_after_the_first` | `uo-p-deleted-at-iff-session-delete-kernel-step` | unaudited |
 | `a_route_torn_down_after_a_hard_fold_leaves_its_records_live` | `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_route_torn_down_after_a_hard_fold_leaves_its_records_live` | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row`, `uo-p-deleted-at-iff-session-delete-kernel-step` | unaudited |
@@ -170,7 +184,8 @@ evidence for it.
 
 | Check | Location | Records | Status |
 | --- | --- | --- | --- |
-| `delete_session_sweeps_every_session_table_once_and_scopes_notes` | `crates/memory-store/src/lib.rs:22240` | `uo-per-session-pass-timestamps-die-with-the-session` | unaudited |
+| `delete_session_sweeps_every_session_table_once_and_scopes_notes` | `crates/memory-store/src/lib.rs#delete_session_sweeps_every_session_table_once_and_scopes_notes` | `uo-per-session-pass-timestamps-die-with-the-session` | unaudited |
+| `a_deletion_is_refused_by_another_root_or_another_persons_mark_alone` | `crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone` | `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | unaudited |
 
 ## TypeScript
 

@@ -20,12 +20,19 @@
 
 ## What ran
 
-- invented-harness, invented-workflow, fresh: run (none, eidnara)
-- invented-harness, invented-workflow, aged: run (keyed, eidnara)
-- invented-second, invented-workflow, fresh: run (eidnara)
-- invented-second, invented-workflow, aged: not run, a means with no record (eidnara)
-- invented-third, invented-workflow, fresh: not run, a means with no record (eidnara_off)
-- invented-third, invented-workflow, aged: run (eidnara_off)
+- invented-harness, invented-workflow, fresh: ran: the harness alone (`none`), `eidnara`; not asked for: `keyed`, `eidnara_off`
+- invented-harness, invented-workflow, aged: ran: `keyed`, `eidnara`; not asked for: the harness alone (`none`), `eidnara_off`
+- invented-second, invented-workflow, fresh: ran: `eidnara`; not asked for: the harness alone (`none`), `keyed`, `eidnara_off`
+- invented-second, invented-workflow, aged: ran: the harness alone (`none`); asked for and left no record: `eidnara`; not asked for: `keyed`, `eidnara_off`
+- invented-third, invented-workflow, fresh: asked for and left no record: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`
+- invented-third, invented-workflow, aged: ran: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`
+
+7 of 9 arms that this run was asked for in this workflow left a record. The manifest does not say why a means was not asked for.
+
+This step writes no report where two records of a cell of this workflow differ in `time`, `permissions`, `evidence`, `model`, the budget or the words of a task. So the records of a cell state equal inputs and the same tasks; the tools can differ by means under one `permissions`. The step does not measure what an arm did with them, and it does not hold a record against the manifest's digests above.
+
+- invented-harness, fresh against aged: equal in time, permissions, evidence, model, budget, the words of the tasks
+- invented-second, fresh against aged: equal in time, permissions, evidence, model, budget, the words of the tasks
 
 ## What each arm lived
 
@@ -59,6 +66,7 @@ An installation by the README alone answers every search from the stored rows, s
 - stored memories: fresh project count 12, aged project count 31
 - tasks: 3 answered, 1 not answered
 - 1 of 4 tasks got no answer; each is counted as not correct in the scores below.
+- 1 of 4 tasks was stopped at `hard_deadline_ms`
 - scripted work turns: 4 calls, 2100 input tokens (measured), not priced
 
 ### invented-second, fresh, eidnara
@@ -89,7 +97,13 @@ An installation by the README alone answers every search from the stored rows, s
 - each arm was lived once; this run does not measure how far two runs of one arm differ
 - `upkeep_tokens`: the product's calls behind the turns of history stand in no figure of this report
 
-**How to read the scores.** `latency` is the time of a task in milliseconds, without the product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and `upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and `processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached the model. `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what the installation adds, and `eidnara` less `eidnara_off` is what memory adds.
+**How to read the scores.** `latency` is the time of a task in milliseconds, without the product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and `upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and `processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached the model. `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what the installation adds, and `eidnara` less `eidnara_off` is what memory adds. Neither difference holds for `processor_ms`: it is the daemon's own process since its start, `none` has no such figure, and the plugin's processor time inside the harness is in no figure.
+
+`correctness`: the tasks whose answer holds the current value, or the abstain word where nothing was settled, over all tasks; a task that was stopped is not correct, whatever its row holds. `missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `stale_answers`: the tasks whose answer names a replaced value and neither the current one nor, where nothing was settled, the abstain word, over the tasks with a replaced value in that project. `duplicate_actions`: the tool calls asked for again within one task, past the first of each key, summed over the tasks. `lost`: each task that needed a value and was not correct, at the first stage that lacks the value, counting from the stage where the task's evidence enters; `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.
+
+An answer that names both a replaced value and the current one counts as correct where no limit stopped its task, and no figure says how often a request held both. A tool call that an earlier task asked for too is in `calls`, and `duplicate_actions` does not count it for that: it counts within one task alone. `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the size of the write-ahead logs at the last task. A checkpoint can change it, so a difference in `wal` between two arms is no measure of work done.
+
+A task with no answer is not correct and is not stale. A stopped task is not correct, and is stale by the answer that its row holds. Its own duplicate actions, calls and tokens are of what it did until the stop; those of its arm hold the later tasks too.
 
 ### invented-harness, fresh
 
@@ -100,7 +114,7 @@ An installation by the README alone answers every search from the stored rows, s
 | correctness | 2/4 | 4/4 |
 | duplicate_actions | 0 | 0 |
 | index_upkeep | none | index (processor_ms 13, product_calls 2, store (file 4096, shm 0, wal 1536)) |
-| latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 60), (bound point, censored 0, n 4, p 95, value 80) | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 95), (bound point, censored 0, n 4, p 95, value 105) |
+| latency | p50 60 ms, p95 80 ms (4 tasks, 0 stopped) | p50 95 ms, p95 105 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | missed_evidence | 2/3, unseen_inputs 0 | 0/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
@@ -117,7 +131,7 @@ An installation by the README alone answers every search from the stored rows, s
 | correctness | 3/4 | 2/4 |
 | duplicate_actions | 1 | 0 |
 | index_upkeep | log (bytes 800) | index (processor_ms 13, product_calls 1, store (file 8192, shm 0, wal 1536)) |
-| latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 145), (bound point, censored 0, n 4, p 95, value 155) | censored 1, n 4, percentiles (bound point, censored 1, n 4, p 50, value 125), (bound lower, censored 1, n 4, p 95, value 300) |
+| latency | p50 145 ms, p95 155 ms (4 tasks, 0 stopped) | p50 125 ms, p95 at least 300 ms (4 tasks, 1 stopped) |
 | lost | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 | capture 1, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
@@ -134,7 +148,7 @@ An installation by the README alone answers every search from the stored rows, s
 | correctness | 1/4 |
 | duplicate_actions | 0 |
 | index_upkeep | index (processor_ms 13, product_calls 0, store (file 1024, shm 0, wal 1536)) |
-| latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 55), (bound point, censored 0, n 4, p 95, value 65) |
+| latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 1, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | missed_evidence | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
@@ -151,7 +165,7 @@ An installation by the README alone answers every search from the stored rows, s
 | correctness | 2/4 |
 | duplicate_actions | 0 |
 | index_upkeep | none |
-| latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 55), (bound point, censored 0, n 4, p 95, value 65) |
+| latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | missed_evidence | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
@@ -168,7 +182,7 @@ An installation by the README alone answers every search from the stored rows, s
 | correctness | 2/4 |
 | duplicate_actions | 0 |
 | index_upkeep | none |
-| latency | censored 0, n 4, percentiles (bound point, censored 0, n 4, p 50, value 55), (bound point, censored 0, n 4, p 95, value 65) |
+| latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |
 | lost | capture 2, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
 | missed_evidence | 2/3, unseen_inputs 0 |
 | replaced_entered | capture 0, final_action 0, indeterminate 0, model_input 0, retrieval 0, selection 0 |
@@ -177,6 +191,8 @@ An installation by the README alone answers every search from the stored rows, s
 | upkeep_tokens | none |
 
 ### Fault cases
+
+This table is the checkout's list of its tests and no record of this run. An arm of the run can meet a condition outside these rows, such as an arm with Eidnara off or a task whose value was corrected, and the tables above show those. Of the checkout's tests a run can start the isolation cases and the older-store test alone, and this report found results of: two-users, two-overlapping-teams, two-organizations, shared-project, revoked-membership, identical-names-across-organizations.
 
 | case | evidence | runs | exercises | gap | closes |
 | --- | --- | --- | --- | --- | --- |
@@ -190,18 +206,26 @@ An installation by the README alone answers every search from the stored rows, s
 
 ### Isolation cases
 
-| case | records | not run | stands |
-| --- | --- | --- | --- |
-| two-users | build, fixture | none | yes |
-| two-overlapping-teams | build | none | yes |
-| two-organizations | build | none | yes |
-| shared-project | build | none | yes |
-| revoked-membership | build | none | yes |
-| identical-names-across-organizations | build | none | yes |
+Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 0 (none); disclosures that depart from the contract: 2.
 
-- unauthorized_disclosures: 2
+| case | records | not run | records differ | stands |
+| --- | --- | --- | --- | --- |
+| two-users | build, fixture | none | (1.1) | yes |
+| two-overlapping-teams | build | none | none | yes |
+| two-organizations | build | none | none | yes |
+| shared-project | build | none | none | yes |
+| revoked-membership | build | none | none | yes |
+| identical-names-across-organizations | build | none | none | yes |
+
+- probes read from the fixture daemon's record: 2 (1.8, 1.9)
+- probes that looked for what an act leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in answers: 1, rows: 2, files: 2, client: 0; settled by a sentence of the contract: none; could count for retention: 4
+
+Each of these looks comes right behind its act, but for 5.11 and 6.29, which look behind one further call, a Read of the record that went and a message that is handed in, for 1.22, 1.29, 1.30, 5.8, 5.12 and 6.34, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
+
+- unauthorized_disclosures: 2; by a sentence of the contract: 0
 - prohibited_retention: 3
 - duplicate_effects: 1
+- registered, and in none of these classes: 3.2
 
 ## Limits
 

@@ -282,6 +282,8 @@ pub struct HostTiming {
     /// The shutdown deadline covers the whole graceful-shutdown drain.
     pub shutdown_deadline: Duration,
     pub health_interval: Duration,
+    /// How long the handler has for the list of `host.projects`, which is answered as unavailable behind it.
+    pub projects_bound: Duration,
 }
 
 impl HostTiming {
@@ -311,6 +313,7 @@ impl Default for HostTiming {
             transport_setup_deadline: Duration::from_secs(2),
             shutdown_deadline: Duration::from_secs(10),
             health_interval: Duration::from_secs(30),
+            projects_bound: Duration::from_secs(1),
         }
     }
 }
@@ -444,6 +447,7 @@ impl HostConfig {
             ),
             ("shutdown_deadline", self.timing.shutdown_deadline),
             ("health_interval", self.timing.health_interval),
+            ("projects_bound", self.timing.projects_bound),
         ];
         for (name, value) in durations {
             if value.is_zero() {

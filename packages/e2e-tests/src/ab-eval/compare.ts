@@ -4,13 +4,14 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
 import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
+import { ROOT_LIMIT } from "../rust-runner/data-root";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
@@ -92,6 +93,8 @@ export interface Comparison {
     productionSearchManifest?: string;
     /** What the manifest says of the run beside what it was asked to hold. */
     stated?: RunStated;
+    /** Called once behind the manifest and ahead of the first arm. What it throws ends the comparison there. */
+    onManifest?: () => void;
 }
 
 export const KINDS = ["development", "held_out"] as const;
@@ -602,7 +605,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number }> {
+): Promise<{ row: RecordRow; stored?: number; marks: TurnMark[] }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -613,7 +616,8 @@ async function taskRow(
         steps: [],
         factIds: [],
     };
-    const { answer, error, ms, timedOut } = await live(living, at.id, turn, time.task_deadline_ms);
+    const result = await live(living, at.id, turn, time.task_deadline_ms);
+    const { answer, error, ms, timedOut } = result;
     const offered = main.mainTurn(at.id)?.offered.sort().join();
     // Pi and OpenCode can cut the prompt from a turn's first request by a compaction, and it is a request all the same.
     if (spec.harness === "command" && error === undefined && offered === undefined)
@@ -647,7 +651,23 @@ async function taskRow(
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
-    return { row, stored };
+    return { row, stored, marks: marksOf({ task: task.id }, result) };
+}
+
+type Lived = Awaited<ReturnType<Arm["prompt"]>>;
+type Counts = Pick<Lived, "cutAttempts" | "lateEvents" | "refusedSends">;
+type Named = { task: string } | { turn: string };
+
+/**
+ * What a turn met and its row has no member for. A task's mark names the `task`, and a history turn's names the `turn`
+ * by its session and its place in it, as the turn's key does. `PromptResult` says what each count is of.
+ */
+export type TurnMark = Named & Counts;
+
+/** The mark of the turn that `of` names, or none. */
+export function marksOf(of: Named, { cutAttempts, lateEvents, refusedSends }: Counts): TurnMark[] {
+    const met = { cutAttempts, lateEvents, refusedSends };
+    return cutAttempts || lateEvents || refusedSends ? [{ ...of, ...met }] : [];
 }
 
 /** What one turn of history sent to the gateway that answered it from its script. */
@@ -686,6 +706,11 @@ export interface ArmReport {
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     workTurns: WorkTurn[];
+    /**
+     * One for each task and each turn of history that has one, as `marks.json` in the arm's directory under `results/`
+     * holds them. A mark ends no comparison; whether the run counts is decided behind it.
+     */
+    marks: TurnMark[];
 }
 
 const total = (figures: (number | null)[]) =>
@@ -710,19 +735,21 @@ export function productBehind(
     };
 }
 
-/** Lives one turn of history as it is written, and says what it sent. */
+/** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
     { arm, calls }: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
+    marks: TurnMark[],
 ): Promise<WorkTurn> {
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
+    marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
     if (arm.main.scriptMismatches > 0) throw new Error(`history turn ${id} left its script`);
@@ -759,6 +786,7 @@ async function livedSessions(
     const rows: RecordRow[] = [];
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
+    const marks: TurnMark[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
@@ -768,13 +796,15 @@ async function livedSessions(
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                const { row, stored } = await taskRow(living, at, task, inputs, harness.name);
+                const asked = await taskRow(living, at, task, inputs, harness.name);
+                const { row, stored } = asked;
                 storedCount = stored;
+                marks.push(...asked.marks);
                 recordLine(row);
                 rows.push(row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
             } else {
-                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms));
+                workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
             }
             await Bun.sleep(time.pace_ms);
         }
@@ -785,7 +815,7 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns } };
+    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns, marks } };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
@@ -843,7 +873,7 @@ export function keepOf(of: Pick<Comparison, "harnesses" | "means">): string[] {
     return sharedKeep(specsOf(of), of.harnesses.flatMap(toolDirs));
 }
 
-/** Lives one means in one cell, writes its record once the arm has stopped, and says what it did. */
+/** Lives one means in one cell, writes its record and its marks once the arm has stopped, and says what it did. */
 async function runArm(
     comparison: Comparison,
     cell: Cell,
@@ -913,7 +943,17 @@ async function runArm(
         run: livedRun(arm, lived),
         tasks: rows.length,
     };
-    writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
+    // The scorer refuses all records beside one that was cut short, so each gets its name once it is whole.
+    const staged = join(dir, "records", `${name}.staged`);
+    try {
+        writeFileSync(staged, recordText(head, rows), { flag: "wx" });
+        linkSync(staged, join(dir, "records", `${name}.jsonl`));
+    } finally {
+        rmSync(staged, { force: true });
+    }
+    // No arm can write in this directory of its results while the sandbox is on, so none leaves a file of this name.
+    const marks = join(context.resultsDir, "marks.json");
+    writeFileSync(marks, `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
     return {
         harness: harness.name,
         age,
@@ -975,11 +1015,11 @@ export const binaryDigest = (path: string): BinaryDigest => ({
 
 /**
  * The longest run directory of a run whose last harness with Eidnara stands at `harness`. The daemon's fixture, whose
- * control socket stands in its data root, takes a root of 82 bytes, and that of an arm stands at
+ * control socket stands in its data root, takes a root of `ROOT_LIMIT` bytes, and that of an arm stands at
  * `/arms/0-0a1b2c3d/host-data` below a run's directory, with the harness's place where the first 0 is.
  */
 const maxDirBytes = (harness: number) =>
-    82 - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
+    ROOT_LIMIT - Buffer.byteLength(`/arms/${armPlace(harness, "")}/host-data`);
 
 /**
  * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
@@ -1014,7 +1054,10 @@ export function taken(given: Comparison): Comparison {
 }
 
 /** Throws where the driver cannot run `harness` with a means of the run, or the inputs state no tools for one. */
-function checkHarness(comparison: Comparison, harness: HarnessFile): void {
+export function checkHarness(
+    comparison: Pick<Comparison, "means" | "inputs">,
+    harness: HarnessFile,
+): void {
     const { name, eidnara, command } = harness;
     const asked = meansOf(comparison, harness);
     if (asked.length === 0) throw new Error(`the harness ${name} runs none of the means`);
@@ -1030,9 +1073,10 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
 
 /**
  * Lives the workflow once for each harness, age and means, one arm after another. It leaves `records/`, which holds the
- * manifest and a record an arm, and `work.json` beside it, which holds the reports of the arms that have ended. It
- * returns the reports. It throws ahead of the first arm where the model does not answer, and at the first arm that does
- * not live its sessions.
+ * manifest and a record an arm, `results/<arm>/marks.json` with the arm's marks, and `work.json` beside them, which
+ * holds the reports of the arms that have ended, their marks among them. A mark ends no comparison; whether the run
+ * counts is decided behind it. It returns the reports. It throws ahead of the first arm where the model does not
+ * answer, and at the first arm that does not live its sessions.
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
@@ -1060,6 +1104,7 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     };
     const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
     writeFileSync(join(armRoot(dir, "records"), "manifest.json"), manifestText, { flag: "wx" });
+    comparison.onManifest?.();
     const reports: ArmReport[] = [];
     for (const cell of cells) {
         for (const means of meansOf(comparison, cell.harness)) {

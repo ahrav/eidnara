@@ -2134,7 +2134,19 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             .unwrap();
         (whole, overview.ended_since_open)
     };
-    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL) BEGIN SELECT RAISE(IGNORE); END";
+    // The fault lets the first of the two writes through and ignores the second. It goes by the rows of this session: the
+    // marks that the earlier deletions left are ended rows too, and with them the first write would be the one ignored.
+    let ended = |of: &str| {
+        let ended = format!(
+            "SELECT COUNT(*) FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id{of}'ses_other'"
+        );
+        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
+        queue
+            .with_conn_for_test(|conn| conn.query_row(&ended, [], read))
+            .unwrap()
+    };
+    assert!(ended("<>") > 0 && ended("=") == 0);
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id='ses_other') BEGIN SELECT RAISE(IGNORE); END";
     queue.execute_tag_sql_for_test(fault).unwrap();
     let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(failed["error"], "store_write_failed", "{failed}");
@@ -2284,13 +2296,14 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
 
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
-    assert_eq!(messages(), others);
+    // The delete leaves its mark, which names no message and has no text.
+    assert_eq!(messages(), format!("{others}\n|||dropped_by_user"));
     assert_eq!(ended(), (3, 0));
 }
 
 /// Every row of the queue as `id|text|prepared answer|state`, one to a line in the order they were queued. The state of
 /// an ended row is the word it keeps.
-fn queued_messages(store: &MemoryStore) -> String {
+pub(super) fn queued_messages(store: &MemoryStore) -> String {
     let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
         iif(commit_seq IS NOT NULL,'stored',iif(abandoned_at_ms IS NULL,'waits',last_error)),char(10) ORDER BY rowid)
         FROM memory_capture_jobs";
@@ -2304,7 +2317,8 @@ fn queued_messages(store: &MemoryStore) -> String {
 /// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
 /// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
 /// the second's message has a prepared answer. A delete that is stopped there ends both messages: each row stands with
-/// its id, with no text and no prepared answer. One that is not stopped stores no later message of the second either.
+/// its id, with no text and no prepared answer. One that is not stopped stores no later message with no time of the second
+/// either, and none said ahead of it once the daemon has started again: it leaves its mark in the second's queue too.
 /// It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and a
 /// delete that forgets the projects whose messages that write ended.
 #[tokio::test]
@@ -2376,6 +2390,13 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
         }
         let later = offer(8, "later", "Releases are cut on Mondays.").await;
         assert_eq!(later, Some(usize::from(!is_proven)));
+        let marked = [&project, &other].map(|root| {
+            store
+                .session_deleted_at(SESSION, &[capture_key(root)])
+                .unwrap()
+        });
+        assert!(marked[0].is_some(), "the route's own");
+        assert_eq!(marked[1], marked[0].filter(|_| is_proven), "the other's");
         if !is_proven {
             let next = json!({"method": "memory.capture.next", "session_id": SESSION,
                 "model": "custom-native/model"});
@@ -6753,14 +6774,93 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
     let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
     assert_eq!(state, "processed");
+    committed_uncited(&handler, dir.path(), &quoted);
+}
+
+/// Expiry during citation, the sweep while the model reads: the capture is offered and leased, the deadline passes and
+/// a sweep runs, with `collect` the collector as well, and the result arrives. The publish reads the descriptors in its
+/// own commit, so the memory commits as one whose capture expired ahead of the offer. It rejects a publish that settles
+/// its evidence at the lease: planted, that one stores no memory of the message. The expiry stands ahead of the submit
+/// here and in the test of two captures below, so a publish that reads the descriptors at the submit, outside its own
+/// commit, passes all three.
+async fn a_capture_expires_under_its_lease(collect: bool) {
+    let (handler, dir, store, [quoted, _]) = two_captures().await;
+    let route = test_route(7);
+    let submission = prepare_submission(&handler, route, SESSION, &[QUOTED], &[QUOTED.1]).await;
+    let swept = store.expire_harness_captures(past_deadline()).unwrap();
+    assert_eq!((swept.retired, swept.retained), (2, 0));
+    if collect {
+        // The collector takes the object of a captured source once a registered consumer has passed it.
+        crate::claim_sources::ClaimMaterializer::register(&store, now_ms()).unwrap();
+        let collected = store.run_staging_maintenance(past_deadline()).unwrap();
+        assert_eq!(collected.artifact_gc.reclaimed_objects, 2);
+    }
+    let state = submit_state(&handler, route, &submission).await;
+    assert_eq!(state, "processed");
+    committed_uncited(&handler, dir.path(), &quoted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_expired_under_its_lease_is_not_cited() {
+    a_capture_expires_under_its_lease(false).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_was_collected_under_its_lease_is_not_cited() {
+    a_capture_expires_under_its_lease(true).await;
+}
+
+/// The sweep between two messages of one lease: [`QUOTED`] is captured a wall-clock millisecond ahead of [`BESIDE`],
+/// both are leased, and a sweep at the first deadline retires the first capture alone. The publish commits once for
+/// each message: the one commit cites the live capture, and the other leaves the retired one uncited. It rejects a
+/// publish that reads for the lease and not for the message.
+#[tokio::test(start_paused = true)]
+async fn of_two_captures_under_one_lease_the_expired_one_alone_is_not_cited() {
+    let (handler, dir, _project) = settling_handler().await;
+    tokio::time::advance(Duration::from_secs(120)).await;
+    let rows = [
+        user_row(QUOTED.0, QUOTED.1, 0),
+        user_row(BESIDE.0, BESIDE.1, 1),
+    ];
+    pass(&handler, pi_request(&rows[..1], "base-1")).await;
+    settle(&handler).await;
+    // The wall clock dates a capture, and the paused clock does not move it.
+    std::thread::sleep(Duration::from_millis(2));
+    pass(&handler, pi_request(&rows, "base-2")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let evidence = message_evidence(&store);
+    let [expired, live] = [QUOTED, BESIDE].map(|(id, _)| &evidence[&(id.to_owned(), 0)]);
+    let route = test_route(7);
+    let quotes = [QUOTED.1, BESIDE.1];
+    let submission = prepare_submission(&handler, route, SESSION, &[QUOTED, BESIDE], &quotes).await;
+    let deadline = "SELECT retain_until FROM evidence_meta WHERE evidence_id=?1";
+    let deadline: i64 = kernel_db(dir.path())
+        .query_row(deadline, [expired], |row| row.get(0))
+        .unwrap();
+    let swept = store.expire_harness_captures(deadline).unwrap();
+    assert_eq!((swept.retired, swept.retained), (1, 0));
+    let state = submit_state(&handler, route, &submission).await;
+    assert_eq!(state, "processed");
 
     let decisions = captured_decisions(dir.path());
+    let uncited = &decisions[QUOTED.0];
+    assert_eq!(uncited.rationale["citation"], "descriptor_not_found");
+    assert_eq!(uncited.events, []);
+    assert_eq!(decisions[BESIDE.0].events[0].1.as_ref(), Some(live));
+    assert_eq!(decisions.len(), 2);
+}
+
+/// What the store of `dir` holds of the one memory that quotes [`QUOTED`] where the capture `quoted` was retired ahead
+/// of the publish: the memory, uncited, anchored and approved, and no live row that names the retired evidence.
+fn committed_uncited(handler: &Handler, dir: &Path, quoted: &ArtifactHandle) {
+    let decisions = captured_decisions(dir);
     assert_eq!(decisions.keys().collect::<Vec<_>>(), [QUOTED.0]);
     let memory = &decisions[QUOTED.0];
     assert_eq!(memory.rationale["citation"], "descriptor_not_found");
     assert_eq!(memory.rationale.get("citation_evidence"), None);
-    assert!(anchor_oids(dir.path()).contains_key(memory.anchor_id.as_ref().unwrap()));
-    let kernel = kernel_db(dir.path());
+    assert!(anchor_oids(dir).contains_key(memory.anchor_id.as_ref().unwrap()));
+    let kernel = kernel_db(dir);
     let admission = "SELECT effective_maturity,elevated_support FROM admission_decisions
                      WHERE subject_object_id=?1";
     let admission: (String, i64) = kernel
@@ -6776,8 +6876,8 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
                       + (SELECT COUNT(*) FROM asserted_edges WHERE evidence_id=?1)";
     let named = kernel.query_row(named, [&quoted.evidence_id], |row| row.get(0));
     assert_eq!(named, Ok(0));
-    assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
-    assert_eq!(counter(&handler, "decisions_cited"), 0);
+    assert_eq!(counter(handler, "decisions_descriptor_not_found"), 1);
+    assert_eq!(counter(handler, "decisions_cited"), 0);
 }
 
 /// Captures each of `texts` as a user message of [`SESSION`] and returns the session's live captures.

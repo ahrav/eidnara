@@ -18,6 +18,7 @@ import { namesLink } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import {
     adviceBeside,
     harnessHint,
+    newStoreNotice,
     unconfirmedBeside,
     unconfirmedDaemon,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
@@ -55,6 +56,8 @@ interface DaemonPolicy {
     doctor(): Promise<DaemonResultV1>;
     /** What the refusal of `result` knew beside its reason. It can name a path, so the JSON object holds none. */
     obstacle?(result: DaemonResultV1): string | undefined;
+    /** The directory in which the start or restart of `result` begins a new store. The JSON object holds none here either. */
+    newStore?(result: DaemonResultV1): string | undefined;
 }
 
 export interface DaemonCommandDependencies {
@@ -193,6 +196,8 @@ export interface DaemonStorageCheck {
     summarizerFailures?: DaemonResultV1["summarizer_failures"];
     /** What the same report says of a limit on open files that is too low. */
     openFiles?: DaemonResultV1["open_files"];
+    /** What the same report says of the messages that wait to be read for memory, of every project. */
+    captureQueue?: DaemonResultV1["memory_capture"];
 }
 
 /** What the policy knew of a refusal, escaped for a terminal, because a path in the text can hold a control character. */
@@ -265,6 +270,7 @@ export async function daemonStorageCheck(
             ? {}
             : { summarizerFailures: result.summarizer_failures }),
         ...(result.open_files === undefined ? {} : { openFiles: result.open_files }),
+        ...(result.memory_capture === undefined ? {} : { captureQueue: result.memory_capture }),
     };
     if (namesLink(result.obstacle)) {
         const { state, reason, obstacle } = result;
@@ -444,6 +450,8 @@ export async function runDaemonCommand(
             const isAwsCause = policyRefusedAwsSource && !namesLink(known);
             const cause = isAwsCause ? harnessHint(dependencies.env) : "";
             obstacle = shownPlainText(cause, Number.POSITIVE_INFINITY) || known;
+            const begun = policy.newStore?.(result);
+            if (begun) obstacle = newStoreNotice(begun, Number.POSITIVE_INFINITY);
         }
     } catch {
         dependencies.stderr(

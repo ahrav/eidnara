@@ -14,13 +14,20 @@ import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
 import { REQUIRED, waitFor } from "../src/bedrock-peer/scenario";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    CORRECTED,
+    CORRECTION,
+    changedRules,
+    correctedSession,
+    correctionLine,
     dropsIn,
     EIDNARA_REDUCE,
+    foldHeading,
     type LaterSession,
     laterSession,
     memoryBlock,
@@ -62,6 +69,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
     let talk: ReturnType<typeof piTalk> | undefined;
     let stored: Map<string, unknown>;
     let later: LaterSession;
+    let corrected: Awaited<ReturnType<typeof correctedSession>>;
 
     // What fails here was not read, and says nothing of the rule.
     beforeAll(async () => {
@@ -71,9 +79,11 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
         mkdirSync(join(env.workdir, ".pi", "prompts"), { recursive: true });
         writeFileSync(join(env.workdir, ".pi", "prompts", "changelog.md"), "List what is new.\n");
         host = await product.startHost(dataDir, await buildDirectHostFixture());
+        await awaitStore(host, env.workdir);
         talk = piTalk(product.peers, env, host);
         stored = await state(talk, RULES);
         later = await laterSession(talk);
+        corrected = await correctedSession(talk);
     }, 1_500_000);
 
     afterAll(async () => {
@@ -97,6 +107,20 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
     it("stands in each request behind a fold", () => {
         for (const request of later.behindFold)
             expect(standingRules(request)).toContain(shownAs(RULE));
+    });
+
+    it("is told of a correction that was made in another session, behind the fold that took the rule's message", () => {
+        const { folded, told } = corrected;
+        expect(standingRules(folded)).toContain(shownAs(CORRECTED));
+        expect(changedRules(folded)).toEqual([]);
+        for (const request of told) {
+            expect(foldHeading(request)).toBeDefined();
+            expect(standingRules(request)).not.toContain(shownAs(CORRECTED));
+            expect(standingRules(request)).toContain(shownAs(CORRECTION));
+            const line = correctionLine(folded, request);
+            expect(line).toMatch(/^(mem_\w+): replaced by (?!\1;)mem_\w+;/);
+            expect(changedRules(request)).toEqual([line]);
+        }
     });
 
     /** The rows that hold the sentence, in the store and in the block of a new session's first request. */

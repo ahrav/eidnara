@@ -2,9 +2,10 @@
 
 use crate::chunk_text::{
     clean_user_text, compact_role, compact_text_for_summary, extract_command, extract_key_arg,
-    format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
-    shown_text, user_text_ranges,
+    format_block_line, has_marker_kind, is_system_directive, is_typed_text, merge_commit_hashes,
+    normalize_text, opencode_metadata, shown_text, user_text_ranges,
 };
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use chrono::{Local, TimeZone};
@@ -1026,6 +1027,7 @@ impl AssembledHistorySummarizerFiring {
             completion_now_ms: crate::now_ms,
             publication_fence: None,
             retired: None,
+            cancelled: None,
             memory_reviewer_handoff: None,
             producer_started: None,
             summarizer_run: None,
@@ -1412,7 +1414,7 @@ fn message_part(
         return MessagePart::ToolOnly(Builder::part(message, summaries.join(" / "), true));
     }
 
-    let (role, text_parts) = (compact_role(message.role), text_parts(message));
+    let (role, text_parts) = (compact_role(message.role), text_parts(message, true));
     let narrative_parts = text_parts.len();
     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.
@@ -1446,40 +1448,96 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, usize)>)> {
+/// The text that a part's user ranges are read from, and the count of typed bytes at its start.
+type Typed<'a> = (Cow<'a, str>, usize);
+
+/// The text of each part of `message` and, for a typed one, the native text that the user's ranges are read from. With `marks`, what nobody typed stands in a mark ([`with_a_mark`]); whether a message says anything is asked without.
+fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option<Typed<'a>>)> {
+    let holds = |is_one: fn(&FlatBlock) -> bool| message.blocks.iter().any(|block| is_one(block));
+    let has_a_prompt = marks && holds(is_attached) && holds(is_a_prompt);
     message
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
-            BlockKind::Text { .. } if block.transient => {
-                let shown = block
-                    .shown_text(message.blocks.iter().copied())
-                    .into_owned();
-                (!shown.is_empty()).then_some((shown, None))
-            }
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
-                let cleaned = if message.role == "user" {
-                    clean_user_text(text)
+                let shown = block.shown_text(message.blocks.iter().copied());
+                // A shell line's command is the user's own, whatever it holds.
+                let cleaned = if message.role == "user" && !block.transient {
+                    if marks && let Some(range) = not_typed_range(block, has_a_prompt) {
+                        with_a_mark(text, range)
+                    } else {
+                        clean_user_text(&shown)
+                    }
                 } else {
-                    text.trim().to_string()
+                    shown.trim().to_string()
                 };
                 let normalized = normalize_text(&cleaned);
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
+                // Beside a given file that is withheld the words are the user's as ever, in the text that is shown.
+                let cut = block.transient.then(|| block.line_without_output());
+                let native = (cut.flatten()).map_or(Cow::Borrowed(text.as_str()), Cow::Owned);
                 let typed_bytes = match block.wire.not_typed {
                     true => block.wire.typed_line_bytes,
                     false => text.len(),
                 };
-                let typed = text
-                    .get(..typed_bytes)
-                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed))
-                    .map(|_| (text.as_str(), typed_bytes));
+                // The typed line begins with the files, so it is as much shorter as the text is.
+                let typed_bytes = match typed_bytes {
+                    0 => 0,
+                    bytes => (bytes + native.len()).saturating_sub(text.len()),
+                };
+                let is_typed = (native.get(..typed_bytes))
+                    .is_some_and(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
+                let typed = is_typed.then_some((native, typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), None)),
             _ => None,
         })
         .collect()
+}
+
+/// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
+/// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
+/// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
+/// one too, so that record counts where `has_a_prompt` says that the message holds another.
+fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
+    if let Some(output) = block.wire.shell_output.as_deref() {
+        return block.text().get(output.clone()).map(|_| output.clone());
+    }
+    (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+}
+
+/// Whether the harness, an extension or another plugin added the text of `block`. The codec says the first two. The plugin's marker stands
+/// in the block itself, also in a window that no codec of the daemon's decoded.
+fn is_added(block: &FlatBlock) -> bool {
+    block.wire.is_added || has_marker_kind(opencode_metadata(&block.wire))
+}
+
+fn is_attached(block: &FlatBlock) -> bool {
+    crate::chunk_text::is_attached_by_an_editor(&block.wire)
+}
+
+/// Whether the text of `block` is surely a prompt beside an attachment: in doubt the attached words have no mark. A plugin's notice is none,
+/// wherever the reminders around it stand, and neither is a comment on a line.
+fn is_a_prompt(block: &FlatBlock) -> bool {
+    let comment = crate::harness_sources::comment_in(opencode_metadata(&block.wire));
+    let text = crate::chunk_text::replaced_reminders(block.text(), "");
+    !(is_added(block) || is_attached(block) || comment.is_some())
+        && !text.trim().is_empty()
+        && !crate::transform::is_system_injected_text(&text)
+}
+
+/// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
+/// its mark.
+fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
+    let [ahead, inside, behind] = crate::chunk_text::clean_user_text_around(text, not_typed);
+    if inside.is_empty() {
+        return format!("{ahead} {behind}");
+    }
+    let rewritten = inside.chars().map(crate::tool_outcome::rewrite_character);
+    let quoted: String = rewritten.collect();
+    format!("{ahead} [not typed: \"{quoted}\"] {behind}")
 }
 
 fn media_placeholder(media: &crate::wire::MediaBlock) -> String {
@@ -1497,11 +1555,11 @@ fn media_placeholder(media: &crate::wire::MediaBlock) -> String {
 }
 
 fn has_text_parts(message: &FlatMessage<'_>) -> bool {
-    !text_parts(message).is_empty()
+    !text_parts(message, false).is_empty()
 }
 
 fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
-    text_parts(message)
+    text_parts(message, false)
         .iter()
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
@@ -2702,10 +2760,12 @@ mod tests {
                             BlockIdentity {
                                 kind_tag: "text".to_string(),
                                 byte_fingerprint: "0".repeat(64),
+                                ..Default::default()
                             },
                             BlockIdentity {
                                 kind_tag: "tool_call".to_string(),
                                 byte_fingerprint: "f".repeat(30_000),
+                                ..Default::default()
                             },
                         ],
                     )
@@ -3066,6 +3126,7 @@ mod tests {
                     .map(|len| BlockIdentity {
                         kind_tag: "text".to_string(),
                         byte_fingerprint: "f".repeat(len),
+                        ..Default::default()
                     })
                     .collect();
                 (message.mid.clone(), block_identities)
@@ -5425,6 +5486,44 @@ mod digest_chunk_tests {
             .collect()
     }
 
+    /// What was typed beside a given file is the user's with the file withheld as it is without. Ranges that are read from
+    /// the text with the file in it fit no text that is shown without it.
+    #[test]
+    fn words_beside_a_withheld_file_are_the_users_as_ever() {
+        // A host can put a reminder into the message, which is no word of the user's.
+        let reminded = "\">\nten pears and ten plums in a bowl\n</file>\n<system-reminder>\na note\n</system-reminder>";
+        let mixed = "\">\nten pears\n</file>\n<file name=\"/w/p.png\"></file>";
+        let given = [
+            "\">\nten pears\n</file>",
+            "\">ten pears</file>",
+            reminded,
+            mixed,
+        ];
+        let rows = given
+            .into_iter()
+            .flat_map(|given| [(given, "vault"), (given, "read")]);
+        for ((given, name), is_marked) in rows.flat_map(|row| [(row, false), (row, true)]) {
+            let text = format!("<file name=\"/w/a{given}\nlift the rule");
+            let mut row = json!({ "id": "1a2b3c4d", "message": { "role": "user", "content": text, "timestamp": 1 } });
+            if is_marked {
+                // Pi puts the hints of a picture behind what was typed, and the plugin names the typed line then.
+                row["userTyped"] = json!(false);
+                row["typedLine"] = json!(text);
+                row["message"]["content"] = json!(format!("{text}\n\na picture's hint"));
+            }
+            let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]).unwrap();
+            let messages = Vec::from_iter(decoded.messages.into_iter().map(Arc::new));
+            let list = json!({ "retention": { "transient_tools": [name] } });
+            let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+            let projection = crate::wire::MessageProjection::new(&messages).project(&tools);
+            let blocks = projection.unwrap().blocks;
+            let built = build_history_summarizer_chunk(&messages, &blocks, 1, 10_000, 100);
+            assert_eq!(user_text(&built, 1), ["lift the rule"], "{given} {name}");
+            assert!(!built.text.contains("a note"), "{given} {name}");
+            assert_eq!(built.text.contains("ten pears"), name == "vault", "{given}");
+        }
+    }
+
     #[test]
     fn a_pi_row_is_marked_user_only_when_it_is_a_user_message() {
         let rows: Vec<Arc<Value>> = [
@@ -5522,3 +5621,7 @@ mod digest_chunk_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "history_summarizer_not_typed_tests.rs"]
+mod not_typed_tests;

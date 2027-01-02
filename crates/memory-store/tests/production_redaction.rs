@@ -649,6 +649,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
             anchor: Some(&anchor),
             now_ms: 2,
             knows_shape: &|_| true,
+            first_marks: None,
         })
         .unwrap();
     assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -911,6 +912,7 @@ fn cache_state_meta_is_stored_byte_identical_when_clean_and_scanned_to_every_nes
         vec![memory_store::BlockIdentity {
             kind_tag: kind_tag.to_string(),
             byte_fingerprint: "fp".to_string(),
+            ..Default::default()
         }]
     };
 
@@ -1779,7 +1781,7 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
             "insert",
             Some(command),
             |txn| {
-                txn.insert_note_once(NoteInput {
+                let note = NoteInput {
                     project_path: PROJECT,
                     route_project_root: None,
                     session_id: "session",
@@ -1787,8 +1789,9 @@ fn facade_note_mutations_abort_unless_the_notes_authority_is_module() {
                     surface_condition: None,
                     anchor_block_id: None,
                     now_ms: 1,
-                })
-                .map(|(note_id, _)| note_id.to_string().into_bytes())
+                };
+                txn.insert_note_once(note, true)
+                    .map(|(note_id, _)| note_id.to_string().into_bytes())
             },
         )
     };
@@ -2219,7 +2222,7 @@ fn refused_note_fields_append_no_audit_after_earlier_fields_prepared() {
             "insert",
             Some(&format!("insert-{case}")),
             |txn| {
-                txn.insert_note_once(note("clean content", condition, anchor))
+                txn.insert_note_once(note("clean content", condition, anchor), true)
                     .map(|(note_id, _)| note_id.to_string().into_bytes())
             },
         );

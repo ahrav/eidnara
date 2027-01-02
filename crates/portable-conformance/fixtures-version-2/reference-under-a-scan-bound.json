@@ -1,0 +1,24 @@
+{
+  "name": "a Find past the scan bound over the pointers of its principal reports partial with scan_bound and stale, and none of another principal, of another workspace, one that the binding reaches among them, or retired counts",
+  "scan_bound": 2,
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-2", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-4", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-4", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "sources": [{"source": "host_references", "outcome": "partial", "gap": "scan_bound", "freshness": "stale"}]}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-2", "revision": 7}}, "order": 1}}, "expect": "written_reference"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}, {"key": "doc-3", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "i", "workspace": "b", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-5", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}, {"key": "doc-3", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"bind": {"gateway": "j", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["host_references", "north"], "operations": ["find", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "j", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "j", "query": "delta", "sources": ["north", "host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}, {"key": "doc-3", "revision": 7}], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}, {"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}}
+  ]
+}

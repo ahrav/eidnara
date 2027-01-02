@@ -63,11 +63,11 @@ function openCases(records: string): string[] {
 }
 
 /**
- * Leaves `isolation/` in the run's directory `dir`: a record of each case on the real build, and one on the fixture
+ * Leaves the directory `name` in the run's directory `dir`: a record of each case on the real build, and one on the fixture
  * daemon of each case with a probe that the build did not run. It returns a line for each run that failed.
  */
-export function runIsolation(dir: string, start: Starter): string[] {
-    const records = armRoot(dir, "isolation");
+export function runIsolation(dir: string, name: string, start: Starter): string[] {
+    const records = armRoot(dir, name);
     const runOn = (daemon: "build" | "fixture", cases?: string[]) => {
         const status = start(isolationStart(records, daemon, cases));
         return status === 0 ? [] : [`the isolation target ended with ${status} on ${daemon}`];

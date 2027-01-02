@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
-import { getTestBackstopDataRoot, needsTestBackstop } from "../data-path";
+import { getTestBackstopDataRoot, needsTestBackstop, storageSubtreePath } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import { shellQuote } from "../shell-quote";
@@ -251,6 +251,21 @@ function lookAt(entry: string): Stats | undefined {
     }
 }
 
+/**
+ * The directory of the Memory Store under `dataRoot` where a start would begin a new one, since no store's file is there.
+ * `undefined` where one is, where the look failed for any reason but "no such file", which is no sign of a new store, and
+ * where a link or a file stands in the directory's place, since the daemon opens no store there.
+ */
+export function newStoreDirectory(dataRoot: string): string | undefined {
+    const directory = storageSubtreePath(dataRoot);
+    try {
+        if (lookAt(directory)?.isDirectory() === false) return undefined;
+        return lookAt(path.join(directory, "store.db")) === undefined ? directory : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export function coordinationDirPath(dataRoot: string): string {
     return path.join(dataRoot, hostRelease.coordination.directory);
 }
@@ -277,6 +292,9 @@ export function lifecycleDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), "lifecycle");
 }
 
+/** The name of a copy of the daemon's files that a start still writes, or that was cut off. */
+const UNFINISHED_COPY = /^tmp-[0-9a-f]{16}$/;
+
 /**
  * Whether an unfinished copy of the daemon's files lies in the store: one that a start still writes, or one that was
  * cut off, which the next start removes ahead of all else. Which of the two it is only the launcher can tell. The
@@ -285,10 +303,24 @@ export function lifecycleDirPath(dataRoot: string): string {
 export function holdsUnfinishedCopy(dataRoot: string): boolean {
     try {
         const names = readdirSync(path.join(lifecycleDirPath(dataRoot), "generations"));
-        return names.some((name) => /^tmp-[0-9a-f]{16}$/.test(name));
+        return names.some((name) => UNFINISHED_COPY.test(name));
     } catch {
         // No store, or none that this user can read.
         return false;
+    }
+}
+
+/**
+ * Whether a finished copy of the daemon's files lies in the store, of this release or another. Until one does, no
+ * daemon has served under the root; memory that the user moved there can stand beside it all the same. A store that
+ * cannot be read counts as holding one, since that is no sign of a new root.
+ */
+export function holdsFinishedCopy(dataRoot: string): boolean {
+    try {
+        const names = readdirSync(path.join(lifecycleDirPath(dataRoot), "generations"));
+        return names.some((name) => !UNFINISHED_COPY.test(name));
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== "ENOENT";
     }
 }
 

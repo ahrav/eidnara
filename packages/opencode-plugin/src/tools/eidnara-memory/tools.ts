@@ -1,7 +1,10 @@
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
-import { toolCallIdFromContext } from "../../plugin/rust-tool-backends";
+import {
+    RustToolSessionDeletedError,
+    toolCallIdFromContext,
+} from "../../plugin/rust-tool-backends";
 import { MemoryInputError } from "../../shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
@@ -170,6 +173,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     ? await deps.resolveSessionDirectory(
                           toolContext.sessionID,
                           toolContext.directory,
+                          !isEidnaraMemoryMutation(action),
                       )
                     : toolContext.directory;
                 const projectIdentity = deps.resolveProjectPath(directory);
@@ -180,9 +184,35 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 if (!toolCallId && isEidnaraMemoryMutation(action)) {
                     return "Error: eidnara_memory mutation requires a stable tool-call identity.";
                 }
+                // The write goes to the root that was checked above, also where a `.git` comes or goes while a question stands open. A root that turns into a link meanwhile is not seen.
+                const projectRoot = resolveProjectRootDirectory(directory);
+                // OpenCode asks nothing for a plugin's tool by itself, so a `permission` rule that asks, or one by action, holds only through this question. A context may lack `ask`.
+                if (
+                    isEidnaraMemoryMutation(action) &&
+                    typeof toolContext.ask === "function" &&
+                    !toolContext.abort?.aborted
+                ) {
+                    await toolContext.ask({
+                        permission: EIDNARA_MEMORY_TOOL_NAME,
+                        patterns: [action],
+                        always: [action],
+                        metadata: {
+                            action,
+                            ...(action === "merge" &&
+                                args.objectIds && { objectIds: args.objectIds }),
+                            ...(!["create", "merge"].includes(action) &&
+                                args.objectId && { objectId: args.objectId }),
+                        },
+                    });
+                    // The person can take long to answer. A session that the plugin holds as deleted by then writes nothing.
+                    await deps.resolveSessionDirectory?.(
+                        toolContext.sessionID,
+                        toolContext.directory,
+                    );
+                }
                 const client = deps.kernelClient({
                     sessionId: toolContext.sessionID,
-                    projectRoot: resolveProjectRootDirectory(directory),
+                    projectRoot,
                 });
                 return await executeEidnaraMemory({
                     client,
@@ -201,6 +231,8 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 if (error instanceof MemoryInputError) {
                     return `Error: ${error.message}`;
                 }
+                if (error instanceof RustToolSessionDeletedError && error.isHeld)
+                    return "Error: Eidnara holds nothing of this session until an earlier deletion of it is confirmed; nothing was written.";
                 throw error;
             }
         },

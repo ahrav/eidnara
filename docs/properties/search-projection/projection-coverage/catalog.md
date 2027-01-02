@@ -221,7 +221,7 @@ bytes before projection and jobs after commit.
 Confidence: medium - [evidence](evidence/projection-raw-tools-exact-and-lexical.md).
 The plan promises exact retention; current codecs expose structured values
 rather than a retrieval byte contract.
-Existing check: `crates/daemon/src/codec/mod.rs:59-94,184-219` compares JSON
+Existing check: `crates/daemon/src/codec/mod.rs#opencode_golden_round_trips_wire_projected_parts_and_is_deterministic` and `crates/daemon/src/codec/mod.rs#pi_golden_round_trips_every_row_and_is_deterministic` compare JSON
 values, status unaudited; none for stored raw buffers or lexical-only job absence.
 Impact: Search evidence can differ from the original output or silently expand
 dense cost and exposure.
@@ -254,10 +254,10 @@ Confidence: medium - [evidence](evidence/projection-n13-hooks-stay-gated.md).
 Production routing/configuration reject absent paths. In the current tree the
 search lifecycle owner runs message cleanup behind the hook's gate where an
 operator has installed the admission records.
-Existing check: `crates/daemon/src/config.rs:5400-5455`
+Existing check: `crates/daemon/src/config.rs#no_tier_can_enable_indexing_embedding_git_or_mural`
 (`no_tier_can_enable_indexing_embedding_git_or_mural` in the current tree,
 corrected by symbol from lines 2023 to 2071) and
-`crates/daemon/src/lib.rs:53869-53909` in the current tree, status unaudited.
+`crates/daemon/src/lib.rs#indexing_embedding_git_and_mural_are_unreachable_from_every_route_shape` in the current tree, status unaudited.
 These checks assert absent entry points, not evidence-gate decisions.
 Impact: Product hooks can run against missing durable sources, stale coverage
 or unsupported harness behavior.

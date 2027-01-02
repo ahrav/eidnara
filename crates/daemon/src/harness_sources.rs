@@ -312,10 +312,12 @@ fn line_comment(part: &Value) -> Option<&str> {
     if ignored || part.get("type").and_then(Value::as_str) != Some("text") {
         return None;
     }
-    part.get("metadata")?
-        .get("opencodeComment")?
-        .get("comment")?
-        .as_str()
+    comment_in(part.get("metadata"))
+}
+
+/// The user's comment that the `metadata` of an OpenCode part holds.
+pub(crate) fn comment_in(metadata: Option<&Value>) -> Option<&str> {
+    metadata?.get("opencodeComment")?.get("comment")?.as_str()
 }
 
 /// Whether `text` is white space alone, as the plugin's `blank` reads it: U+FEFF is white space to JavaScript and not to Rust.
@@ -406,6 +408,12 @@ pub(crate) fn own_text(part: &Value) -> bool {
         && line_comment(part).is_none()
 }
 
+/// Whether an OpenCode text part is one that the harness added by its flags: its `synthetic` or its `ignored` is present and not `false`, as [`own_text`] reads them, and it holds no comment on a line that says anything. A comment counts by its record alone, also where the part's text is another: in doubt the words are a person's. The plugin's record of who typed the message does not change that: the plugin writes none on such a part.
+pub(crate) fn is_added_text(part: &Value) -> bool {
+    let is_set = |flag| (part.get(flag)).is_some_and(|value| *value != Value::Bool(false));
+    (is_set("synthetic") || is_set("ignored")) && line_comment(part).is_none_or(is_blank)
+}
+
 /// Whether the plugin's record on a text part says nobody typed the message: `false`, or a string of a command line's shape, a slash and then a character that is no white space as JavaScript's `\s` reads it, the plugin's own test. The shape is read and not the name, since the daemon knows no instance's commands; every other value is no record.
 fn untyped_mark(part: &Value) -> bool {
     match part
@@ -422,6 +430,14 @@ fn untyped_mark(part: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the plugin's record on the part that `block` was decoded from is `false`, as on what an `opencode run` was
+/// started with: nobody typed it at a terminal. A run writes that record over a command's too, so the body of a command
+/// that a run was started with has it as well.
+pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
+    let metadata = crate::chunk_text::opencode_metadata(block);
+    metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
 }
 
 /// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
@@ -640,11 +656,11 @@ pub fn pi_units(
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked once for a tool result, with its tool's name, and where it answers `true` the result gives no unit, whatever its content holds.
+/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked for a tool result, with its tool's name, `tool` where the row gives none, and with that of each tool that its tool called ([`memory_store::WireBlock::called_tools`]), until it answers `true`: the result then gives no unit, whatever its content holds.
 ///
 /// # Errors
 ///
-/// As [`pi_units`].
+/// As [`pi_units`], but for the parent, the call, `isError`, the name and the content of a tool result that `leaves_out` takes.
 pub fn pi_units_within(
     session: &SessionIdentity,
     entry: &Value,
@@ -685,8 +701,9 @@ pub fn pi_units_within(
     let stamp = typed_revision(revision(message.timestamp, "timestamp")?, typed_at);
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
-        let tool_name = message_value.get("toolName").and_then(Value::as_str);
-        if tool_name.is_some_and(leaves_out) {
+        let own_name = crate::codec::pi::result_name(message_value);
+        let mut called_tools = crate::codec::pi::called_tools(message_value).into_iter();
+        if leaves_out(own_name) || called_tools.any(leaves_out) {
             return Ok(Some(kept.units));
         }
         let tool = ToolBlock {

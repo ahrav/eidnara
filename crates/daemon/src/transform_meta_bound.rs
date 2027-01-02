@@ -479,6 +479,7 @@ fn history_summarizer_bound() -> usize {
     let _block_identity = inventory!(memory_store::BlockIdentity {
         kind_tag => SELECTED_IDENTITY_BUDGET_BYTES;
         byte_fingerprint => SELECTED_IDENTITY_BUDGET_BYTES;
+        unread_list => OMITTED_FALSE;
     });
     object(&inventory!(memory_store::HistorySummarizerDurableState {
         state => IDENT;
@@ -758,6 +759,10 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         history_identity_runs => 2 + memory_store::MAX_HISTORY_IDENTITY_RUNS * (2 * int + 4);
         deferred_coverage_cut => deferred_coverage_cut;
         coverage_start_ordinal => int;
+        carried_message => object(&inventory!(memory_store::CarriedMessage {
+            message_id => mid;
+            ordinal => int;
+        }));
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
         project_memory => 256;
@@ -769,6 +774,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
         transient_behind => ascii(18);
+        has_withheld => boolean;
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -843,7 +849,7 @@ fn every_metadata_field_has_a_recorded_bound_within_the_headroom() {
     );
     let with_selection = total + SELECTED_IDENTITY_BUDGET_BYTES;
     assert!(
-        with_selection <= 384 * 1024,
+        with_selection <= 385 * 1024,
         "the recorded bounds and the selected identities sum to {with_selection} bytes"
     );
     eprintln!(
@@ -878,6 +884,7 @@ fn near_budget_selection() -> Vec<memory_store::HistorySummarizerSelectedMessage
             block_identities: vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: crate::wire::fingerprint(&format!("message {n} with some text")),
+                ..Default::default()
             }],
         };
         let next = serialized
@@ -1006,6 +1013,10 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             }),
         }),
         coverage_start_ordinal: Some(u64::MAX),
+        carried_message: Some(memory_store::CarriedMessage {
+            message_id: escaped(mid),
+            ordinal: u64::MAX,
+        }),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),
         project_memory_reader: Some(format!("principal:{}", "f".repeat(64))),
@@ -1021,6 +1032,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
         transient_behind: Some("01234567@89abcdef+".to_owned()),
+        has_withheld: true,
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,

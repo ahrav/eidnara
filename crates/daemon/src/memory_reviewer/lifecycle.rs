@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
@@ -95,6 +95,21 @@ pub struct MemoryReviewerHealthBlock {
     pub swept_selections: u64,
     #[serde(flatten)]
     pub facts: Option<MemoryReviewerStatusFacts>,
+    #[serde(flatten)]
+    pub session_review: SessionReviewCounts,
+}
+
+/// What the session review did since the daemon started. `PassOutcome::requests` counts the requests issued, those that no model received among them, and its debug text is a receipt's payload, so these stand here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SessionReviewCounts {
+    /// When the latest of `sessions_given_up` was recorded, in milliseconds since the epoch.
+    pub session_given_up_at_ms: Option<i64>,
+    /// Passes that read a session and went on with it.
+    pub session_passes: u64,
+    /// Requests that a model answered or can have seen.
+    pub session_requests: u64,
+    /// Receipts written with their attempts spent.
+    pub sessions_given_up: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -118,6 +133,7 @@ impl MemoryReviewerHealthBlock {
             swept_jobs: 0,
             swept_selections: 0,
             facts: None,
+            session_review: SessionReviewCounts::default(),
         }
     }
 
@@ -130,6 +146,7 @@ impl MemoryReviewerHealthBlock {
             swept_jobs: 0,
             swept_selections: 0,
             facts: None,
+            session_review: SessionReviewCounts::default(),
         }
     }
 }
@@ -156,6 +173,7 @@ pub struct MemoryReviewerStatus {
     recorded_usage_excluded: AtomicBool,
     /// When the worker's latest pass over projects under the review switch stops being current; `None` while no such project is under review.
     switched: ArcSwap<Option<Instant>>,
+    session_review: Mutex<SessionReviewCounts>,
 }
 
 impl Default for MemoryReviewerStatus {
@@ -168,12 +186,13 @@ impl Default for MemoryReviewerStatus {
             activation: ArcSwap::from_pointee(None),
             recorded_usage_excluded: AtomicBool::new(false),
             switched: ArcSwap::from_pointee(None),
+            session_review: Mutex::default(),
         }
     }
 }
 
 impl MemoryReviewerStatus {
-    /// The block a reader reports: the published block, or its unavailable projection once a `ready` block has outlived [`SAMPLE_STALE_AFTER`], carrying the worker's latest activation state either way. An activation older than [`SAMPLE_STALE_AFTER`] reports `stale`: the worker stopped evaluating the gate, so nothing vouches for `open`.
+    /// The block a reader reports: the published block, or its unavailable projection once a `ready` block has outlived [`SAMPLE_STALE_AFTER`], carrying the worker's latest activation state and the session review's counts either way. An activation older than [`SAMPLE_STALE_AFTER`] reports `stale`: the worker stopped evaluating the gate, so nothing vouches for `open`.
     pub fn reported(&self) -> MemoryReviewerHealthBlock {
         let now = Instant::now();
         let published = self.snapshot.load();
@@ -185,7 +204,13 @@ impl MemoryReviewerStatus {
             published.block.clone()
         };
         block.activation_state = ActivationStateText(self.activation_state_at(now));
+        block.session_review = *self.session_review();
         block
+    }
+
+    /// The session review's counts, for its pass to add to and for [`Self::reported`] to copy.
+    pub(crate) fn session_review(&self) -> MutexGuard<'_, SessionReviewCounts> {
+        (self.session_review.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The activation state [`Self::reported`] carries: `open` while a project under the review switch is under review, and the owner's record otherwise, with an expired evaluation reported as `stale`.
@@ -429,8 +454,17 @@ fn kernel_slice(
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
-    let Some(maintained) = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
-    else {
+    let mut failed = 0;
+    let maintain = || kernel.run_staging_maintenance(now_ms);
+    let done = maintenance_slice(cancelled, &mut failed, maintain);
+    // The Kernel holds its owed truncation behind a step that failed or a candidate that it counted as failed, and the
+    // pass would else go on as if nothing were owed: once a pass the log says that the earlier text can still stand.
+    if (done.is_err() || failed > 0) && kernel.owes_log_truncation() {
+        reportln!(
+            "daemon: the truncation of the Kernel store's log stays owed behind a maintenance step that failed (failed candidates: {failed})"
+        );
+    }
+    let Some(maintained) = done? else {
         return Ok(None);
     };
     let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
@@ -439,9 +473,10 @@ fn kernel_slice(
     Ok(Some(advanced))
 }
 
-/// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. `None` means `cancelled` fired before a call.
+/// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. The truncation of its log that the Kernel store owes is tried inside a call whose steps all answered and whose walk counted no failed candidate, and earns none: the next such call tries it again. `None` means `cancelled` fired before a call. `failed` takes the count of the walks' failed candidates over the calls.
 fn maintenance_slice(
     cancelled: &dyn Fn() -> bool,
+    failed: &mut usize,
     mut maintain: impl FnMut() -> Result<kernel::StagingMaintenanceResult, kernel::KernelError>,
 ) -> Result<Option<bool>, kernel::KernelError> {
     let mut advanced = false;
@@ -450,6 +485,7 @@ fn maintenance_slice(
             return Ok(None);
         }
         let result = maintain()?;
+        *failed += result.artifact_gc.failed_candidates;
         advanced |= result.abandoned_runs > 0
             || result.deleted_runs > 0
             || result.artifact_gc.reclaimed_objects > 0;
@@ -574,6 +610,7 @@ pub fn sweep_and_sample(
                 swept_jobs,
                 swept_selections,
                 facts: Some(facts),
+                session_review: SessionReviewCounts::default(),
             },
             advanced,
             healthy: true,
@@ -1162,7 +1199,7 @@ mod tests {
         let scripted = |results: Vec<kernel::StagingMaintenanceResult>| {
             let mut results = results.into_iter();
             let mut calls = 0;
-            let advanced = maintenance_slice(&|| false, || {
+            let advanced = maintenance_slice(&|| false, &mut 0, || {
                 calls += 1;
                 Ok(results.next().expect("more calls than scripted results"))
             })
@@ -1546,6 +1583,75 @@ mod tests {
             matches!(&of_the_daemon[..], [one] if one.split_once(' ').unwrap().1 == line),
             "{logged:?}"
         );
+    }
+
+    /// A pass whose Kernel walk counted a candidate that failed, while the Kernel store owes a truncation of its log,
+    /// says so in one line of the log with the count, once a pass; with nothing owed it writes no line. The candidate is
+    /// a reclaim row whose digest is no artifact digest, which fails at every pass, and the store owes from its open on
+    /// until the test's own checkpoint pays. A child of the test binary runs the passes, as for the line above. Rejects
+    /// a pass that is silent about the held truncation and one that writes the line where nothing is owed.
+    #[test]
+    fn a_failed_candidate_under_an_owed_truncation_is_one_line_of_the_log_a_pass() {
+        const CHILD: &str = "EIDNARA_TEST_OWED_TRUNCATION_CHILD";
+        const END: &str = "end of the child's reports";
+        if std::env::var_os(CHILD).is_some() {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(60));
+                std::process::exit(1);
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path());
+            let kernel_dir = tempfile::tempdir().unwrap();
+            let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
+            let rows = "PRAGMA foreign_keys=OFF;
+                INSERT INTO artifact_purge_tombstones
+                  (artifact_digest,artifact_reference,operator_id,reason,purged_at,commit_seq)
+                  VALUES ('ZZ','objects/zz/z','operator','secret',1,0);
+                INSERT INTO artifact_pending_unlinks(artifact_digest,artifact_reference,created_at)
+                  VALUES ('ZZ','objects/zz/z',1);";
+            let kernel_db = kernel_dir.path().join("kernel.sqlite");
+            let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
+            kernel_db.execute_batch(rows).unwrap();
+            drop(kernel_db);
+            let pass = |at_ms| {
+                let pass = sweep_and_sample(&store, Some(&kernel_store), at_ms, None, &|| false);
+                assert!(pass.unwrap().healthy);
+            };
+            pass(2);
+            pass(3);
+            let soon = Instant::now() + Duration::from_secs(20);
+            assert_eq!(kernel_store.checkpoint_truncate(soon), Ok(true));
+            pass(4);
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name =
+            stringify!(a_failed_candidate_under_an_owed_truncation_is_one_line_of_the_log_a_pass);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let logged: Vec<String> = std::io::BufRead::lines(log)
+            .map(Result::unwrap)
+            .take_while(|line| !line.ends_with(END))
+            .collect();
+        assert!(
+            child.wait_with_output().unwrap().status.success(),
+            "{logged:?}"
+        );
+        let line = "daemon: the truncation of the Kernel store's log stays owed behind a maintenance step that failed (failed candidates: 1)";
+        let of_the_daemon: Vec<_> = (logged.iter())
+            .filter(|line| line.contains(" daemon: "))
+            .map(|line| line.split_once(' ').unwrap().1)
+            .collect();
+        assert_eq!(of_the_daemon, [line, line], "{logged:?}");
     }
 
     /// The truncation is the fifth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a
@@ -1949,14 +2055,22 @@ mod tests {
         );
     }
 
-    /// A `ready` block outlives its staleness bound as `unavailable`, with the sample time kept; a fresh publication reports as published.
+    /// A `ready` block outlives its staleness bound as `unavailable`, with the sample time kept; a fresh publication reports as published. The session review's counts stand in each of them, since no sample holds them.
     #[test]
     fn a_stale_ready_block_reads_as_unavailable() {
         let status = MemoryReviewerStatus::default();
+        let counts = SessionReviewCounts {
+            session_given_up_at_ms: Some(9),
+            session_passes: 3,
+            session_requests: 2,
+            sessions_given_up: 1,
+        };
+        *status.session_review() = counts;
         assert_eq!(
             status.reported().memory_reviewer_state,
             MemoryReviewerState::Starting
         );
+        assert_eq!(status.reported().session_review, counts, "no sample yet");
         status.publish(
             MemoryReviewerHealthBlock {
                 memory_reviewer_state: MemoryReviewerState::Ready,
@@ -1965,9 +2079,11 @@ mod tests {
                 swept_jobs: 0,
                 swept_selections: 0,
                 facts: Some(MemoryReviewerStatusFacts::default()),
+                session_review: SessionReviewCounts::default(),
             },
             Instant::now(),
         );
+        assert_eq!(status.reported().session_review, counts, "a new sample");
         assert_eq!(
             status.reported().memory_reviewer_state,
             MemoryReviewerState::Ready
@@ -1979,6 +2095,7 @@ mod tests {
             MemoryReviewerState::Unavailable
         );
         assert_eq!(stale.sampled_at_ms, Some(7));
+        assert_eq!(stale.session_review, counts, "a stale sample");
         assert!(stale.facts.is_none());
         // The JSON shape flattens the facts beside the state so the wire sanitizer reads one flat block.
         let json = MemoryReviewerHealthBlock {
@@ -1991,6 +2108,7 @@ mod tests {
                 jobs_ready: 3,
                 ..MemoryReviewerStatusFacts::default()
             }),
+            session_review: SessionReviewCounts::default(),
         }
         .to_json();
         assert_eq!(json["memory_reviewer_state"], "ready");
@@ -2001,10 +2119,11 @@ mod tests {
     /// The serialized block carries exactly the counters the wire contract lists, so a field added on one side cannot drift silently past the host sanitizer.
     #[test]
     fn the_block_carries_exactly_the_documented_counters() {
-        const DOCUMENTED: [&str; 40] = [
+        const DOCUMENTED: [&str; 44] = [
             "memory_reviewer_state",
             "activation_state",
             "sampled_at_ms",
+            "session_given_up_at_ms",
             "swept_jobs",
             "swept_selections",
             "jobs_reserved",
@@ -2042,6 +2161,9 @@ mod tests {
             "latest_nonadmission_evidence_unavailable",
             "latest_nonadmission_fact_set_rejected",
             "latest_nonadmission_subject_refused",
+            "session_passes",
+            "session_requests",
+            "sessions_given_up",
         ];
         let json = MemoryReviewerHealthBlock {
             memory_reviewer_state: MemoryReviewerState::Ready,
@@ -2050,6 +2172,7 @@ mod tests {
             swept_jobs: 0,
             swept_selections: 0,
             facts: Some(MemoryReviewerStatusFacts::default()),
+            session_review: SessionReviewCounts::default(),
         }
         .to_json();
         let mut keys: Vec<&str> = json

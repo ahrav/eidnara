@@ -80,6 +80,7 @@ import {
     type DataRootResolution,
     holdsUnfinishedCopy,
     lifecycleDirPath,
+    newStoreDirectory,
     resolveLifecycleDataRoot,
     rootFaultOf,
     runtimeDirPath,
@@ -195,6 +196,8 @@ export class WaiterDetachedError extends Error {
     readonly code?: string;
     /** The caller waited for a managed startup. */
     readonly isOfStartup: boolean;
+    /** The native start that the caller let go of. It goes on, and its end can still be heard. */
+    start?: Promise<DaemonResultV1>;
 
     /** `message` names what the caller waited for where that is no managed startup. */
     constructor(
@@ -417,6 +420,11 @@ export interface DemandStartRequest {
     /** When the caller came, by {@link monotonicNow}, where this process prepared the start ahead of the call. `deadlineMs` counts from then. */
     cameAt?: number;
     startupEnvelope?: NativeStartupEnvelope;
+    /**
+     * Hears the {@link HostLifecyclePolicy.newStore} of the start that this demand makes, once that start ends and also
+     * where the caller has left by then. A demand that joins a start of another hears nothing.
+     */
+    onNewStore?: (directory: string) => void;
 }
 
 /** Said of a start that got no daemon where a copy of its files is not done. One that was cut off lies there as well. */
@@ -642,6 +650,8 @@ export class HostLifecyclePolicy {
     private stagingFault: StagingFault | undefined;
     /** The directory at which a command's look at the data root ended, under the refusal that this command answered. */
     private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
+    /** The directory in which a start or a restart begins a new store, under the result that it answered. */
+    private readonly newStores = new WeakMap<DaemonResultV1, string>();
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -775,6 +785,11 @@ export class HostLifecyclePolicy {
         );
     }
 
+    /** The directory of the store that the start or restart of `result` begins, where none was. It names a path, so no result carries it. */
+    newStore(result: DaemonResultV1): string | undefined {
+        return this.newStores.get(result);
+    }
+
     /**
      * Managed demand-start with KTD17 coalescing. Only `managed-default`
      * origin is accepted; the shared native start is keyed by data root,
@@ -852,6 +867,12 @@ export class HostLifecyclePolicy {
                             settled.reason,
                             rootResolution.ok ? rootResolution.root : undefined,
                         );
+                    const store = this.newStore(settled);
+                    // Nobody waits for this callback, so what it throws or rejects with is caught here.
+                    if (store !== undefined)
+                        void (async () => request.onNewStore?.(store))().catch(() =>
+                            log.warn("[managed-start] a new store was not told"),
+                        );
                 },
                 () => logFailedStart("internal_error"),
             );
@@ -877,7 +898,10 @@ export class HostLifecyclePolicy {
                     aggregateDeadlineAt,
                 );
             } catch (error) {
-                if (error instanceof WaiterDetachedError) throw error;
+                if (error instanceof WaiterDetachedError) {
+                    error.start = shared;
+                    throw error;
+                }
                 // The child may still be running for other waiters, so its effects are unknown to this demand.
                 return {
                     result: timeoutResult("start", rootResolution.root, false),
@@ -1203,17 +1227,24 @@ export class HostLifecyclePolicy {
     ): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
+        const admittedAt = monotonicNow();
         if (this.currentTarget() === null) {
             const state = preNativeState(classifyPreNativeRoots(preflight.root));
             const reason = this.bootstrapFailure ?? "native_payload_missing";
             return localResult(command, false, state, reason);
         }
+        // Ahead of the launcher, whose daemon makes the file.
+        const store = command === "stop" ? undefined : newStoreDirectory(preflight.root);
+        // The two looks since the preflight spend from the command's time as well. They hold the thread as its own looks at
+        // the same disk do, and nothing ends one that the disk does not answer.
+        const deadlineMs = preflight.deadlineMs - (monotonicNow() - admittedAt);
         const { result, daemonMayHaveChanged } = await this.invokeMutation(
             command,
-            preflight,
+            { root: preflight.root, deadlineMs },
             startupEnvelope,
         );
         if (daemonMayHaveChanged) this.lifecycleGeneration += 1;
+        if (store !== undefined && result.reason === "started") this.newStores.set(result, store);
         return result;
     }
 

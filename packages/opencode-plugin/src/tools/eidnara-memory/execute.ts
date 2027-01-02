@@ -40,11 +40,13 @@ import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/m
 import { keptFor, shownPersonName } from "../../shared/named-person";
 import {
     MAX_RENDER_FIELD_BYTES,
+    OBJECT_ID,
     TRUNCATION_MARKER,
     truncateUtf8Bytes,
 } from "../eidnara-search/bounds";
 import {
     CAPTURE_LABEL,
+    contestMemoryId,
     isCaptureRow,
     PASTED_LABEL,
     readObjectRowsChunked,
@@ -189,14 +191,15 @@ function packEchoedIds(
     return { ids: echoed, elidedCount: 0, usedBytes };
 }
 
-/** Tool text for a state other than `available`; a conflict names the object to re-read, and a refusal by the admission policy the user's own ways. */
+/** Tool text for a state other than `available`; a conflict names the object to re-read, and asks for a retry only where the object still stands; a refusal by the admission policy names the user's own ways. */
 export function renderEidnaraMemoryStateText(
     state: MemoryState,
     objectIds: readonly string[],
 ): string {
     const text = renderToolStateText(state);
     if (state.kind === "conflict" && objectIds.length > 0) {
-        return `Error: ${text} Re-read ${objectIds.join(", ")} with eidnara_memory get, then retry.`;
+        const gone = state.reason === "superseded" || state.reason === "retracted";
+        return `Error: ${text} Re-read ${objectIds.join(", ")} with eidnara_memory get${gone ? "" : ", then retry"}.`;
     }
     if (stateKey(state) === "invalid:admission_policy" && objectIds.length > 0) {
         const named = objectIds.map(markableId).join(" or ");
@@ -228,14 +231,15 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
  *
  * An earlier build's ids hold no root, and no stored id is derived again. Where
  * such a build delivered a call first and this build delivers it again:
- * - a create derives another id under the same operation key, so the daemon
- *   answers `operation_key_reused` and writes nothing;
+ * - a create that the record still holds, in plain words or as a rejected approach, is answered with it, where
+ *   `findEqualMemory` finds it; any other create derives another id under the same
+ *   operation key, so the daemon answers `operation_key_reused` and writes nothing;
  * - an archive has no derived id in its operation, so it replays and reports
  *   success;
  * - a revise or a merge never reaches the commit: it looks for its successor
  *   under the new id, finds none, and stops at the target that is gone. The tool
- *   then answers that the memory is not visible, and no `operation_key_reused`
- *   is sent.
+ *   then answers as for a call that is asked again under a new call id
+ *   (`unservedText`), and no `operation_key_reused` is sent.
  *
  * A build that kept every create for the project derives the id that this build derives. Where it delivered a create on
  * a route that names a person, and this build delivers it again without `forProject`, the `spec` differs in
@@ -358,21 +362,24 @@ function unmatchedWriteText(objectId: string): string {
  * resolves ids store-wide and checks only the tokens it is handed, so the
  * project-scoped read is the authorization boundary. Rows follow `targets`
  * order because `revisionArgs` inherits from the caller's first target.
- * `writtenId` is the id that this tool call writes under.
+ * `writtenId` is the id that this tool call writes under. Where a row stands
+ * under it, the refusal goes by that write and not by `unserved`.
  */
-function requireVisible(
+async function requireVisible(
     rows: readonly ReadRow[],
     targets: readonly string[],
     writtenId: string,
-): ReadRow[] {
+    unserved: (missing: readonly string[], targets: readonly string[]) => Promise<string>,
+): Promise<ReadRow[]> {
     const byId = new Map(rows.map((row) => [row.object.object_id, row]));
     const missing = targets.filter((id) => !byId.has(id));
     if (missing.length > 0) {
+        if (!byId.has(writtenId)) throw new MemoryInputError(await unserved(missing, targets));
         const refusal = `memory not found or not visible from this project: ${missing.join(", ")}`;
         // A committed revise or merge retired every target, so a target that is still served says that this request is another one.
-        const written = missing.length === targets.length && byId.has(writtenId);
+        const allGone = missing.length === targets.length;
         throw new MemoryInputError(
-            written ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
+            allGone ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
         );
     }
     return targets.map((id) => byId.get(id) as ReadRow);
@@ -404,8 +411,11 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
-/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
-function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
+/** What the answer to a create, a revise and a merge says of a memory: its id, where it is served, and on a route that names a person whom it is kept for. The memory is the one that the call wrote, or for a create the one that stands already with its words. That goes by the row's own members, and never by the text. Called behind the commit or the look for an equal memory, each of which can have opened the route. */
+function writtenMemory(
+    client: KernelClient,
+    spec: Pick<DecisionSpecInput, "object_id" | "principal_only">,
+) {
     const person = client.person();
     let kept = "Stored for search.";
     if (person !== undefined) {
@@ -419,6 +429,14 @@ function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
         note: `${kept} It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.`,
     };
 }
+
+/** What the `note` of a create says behind its other words where the look for an equal memory could not compare the project's. */
+const NOT_COMPARED =
+    " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
+
+/** The answer to a create whose route came to name another person than the one whom the create is kept for while the call ran. This delivery sent no commit. */
+const MOVED_ROUTE =
+    "Error: The name of this session's route changed while the call ran, so this call wrote nothing. Send the call again.";
 
 /** What the answer to an applied archive says that the act did. */
 const ARCHIVE_NOTE =
@@ -720,7 +738,7 @@ function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     return decision.payload.summary === args.content.trim();
 }
 
-/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. */
+/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. `unservedText` puts the same question to the newest version behind a target that is not served, and a revise puts it to its own target with no expiry substituted. No digest probe follows either: a comparison loosened for the probe's sake would call a change standing that is not. */
 function replayMatchesSuccessor(
     args: EidnaraMemoryArgs,
     row: ReadRow,
@@ -734,10 +752,10 @@ function replayMatchesSuccessor(
         (args.reason != null && decision.decision_kind !== FINDING_CATEGORY);
     if (statesRationale && decision.payload.rationale !== rationaleOf(args)) return false;
     if (args.antiMemory) {
-        if (!generatedExpiry) {
-            return renderAntiMemoryContent(args.antiMemory) === decision.payload.summary;
-        }
         try {
+            if (!generatedExpiry) {
+                return renderAntiMemoryContent(args.antiMemory) === decision.payload.summary;
+            }
             const stored = parseAntiMemoryContent(decision.payload.summary);
             if (!plausiblyGeneratedExpiry(stored.expiresAt, args.antiMemory.expiresAt)) {
                 return false;
@@ -801,6 +819,142 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, writte
     });
 }
 
+/** How many equal memories `findEqualMemory` asks the marks of: the ids that one `kernel.chain` takes. */
+const EQUAL_ROWS_ASKED = 64;
+
+/** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. U+FEFF counts as white space at the two ends alone, where a stored text has lost it. */
+function foldedText(text: string): string {
+    return text
+        .split(/\p{White_Space}+/u)
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+}
+
+/** Whether a stored row reaches everyone that the new memory would reach, which `isOwn` says is kept for the route's person. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
+function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
+    return keptFor(row) === "project" || (isOwn && isOwnRow(row));
+}
+
+/**
+ * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
+ * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category of `spec` whose
+ * text `held` says holds the create's words, whatever its reason, that the route is served, that is no
+ * rejected approach past its expiry at the read and again when it is chosen, that reaches everyone whom the new
+ * memory would reach, that no
+ * mark holds stale or disputed, and that is still the live head of its chain when the marks are asked. `keptForPerson`
+ * says whether the new memory is kept for the route's person, and is asked behind the read, which can open the route.
+ * The answer is "not_compared" where the daemon did not serve every row or every mark that it
+ * rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
+ * row is no longer served, an equal one answers it. Two creates in flight do not see each other.
+ */
+async function findEqualMemory(
+    client: KernelClient,
+    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind">,
+    held: (row: ReadRow) => boolean,
+    keptForPerson: () => boolean,
+    signal?: AbortSignal,
+): Promise<ReadRow | "not_compared" | undefined> {
+    // The rows are compared and dropped, so their tokens stay out of the cache.
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        cacheTokens: false,
+        ...(signal ? { signal } : {}),
+    });
+    if (!isAvailable(read)) return "not_compared";
+    if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
+    if (read.truncated) return "not_compared";
+    const isOwn = keptForPerson();
+    const nowMs = Date.now();
+    const equal = read.rows.filter(
+        (row) =>
+            isMemoryDecisionRow(row) &&
+            row.object.source_id === spec.source_id &&
+            row.decision.decision_kind === spec.decision_kind &&
+            reachesReadersOf(isOwn, row) &&
+            held(row) &&
+            isServedMemoryDecisionRow(row, nowMs),
+    );
+    // Only a labeled row can be marked.
+    const unlabeled = equal.find((row) => !row.labeled);
+    if (unlabeled) return unlabeled;
+    const asked = equal.slice(0, EQUAL_ROWS_ASKED);
+    if (asked.length === 0) return undefined;
+    // One question says of each row whether it is still the live head of its own chain and whether a mark is on it. A row that was retired or replaced since the read is not one that stands, and an answer of another daemon or for another reader says nothing of these rows.
+    const connection = client.connectionIdentity();
+    const objectIds = asked.map((row) => row.object.object_id);
+    const marks = await client.contestMarks({ objectIds, ...(signal ? { signal } : {}) });
+    if (!isAvailable(marks) || client.connectionIdentity() !== connection) return "not_compared";
+    const { marked, unread } = marks;
+    // The marks can take their time, and a rejected approach can pass its expiry meanwhile: one that has is not the one that stands.
+    const chosenAt = Date.now();
+    const stands = asked.find(
+        (row) =>
+            !marked.includes(row.object.object_id) &&
+            !unread.includes(row.object.object_id) &&
+            isServedMemoryDecisionRow(row, chosenAt),
+    );
+    const isWhole = unread.length === 0 && asked.length === equal.length;
+    return stands ?? (isWhole ? undefined : "not_compared");
+}
+
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone, and `wouldExpire` when a rejected approach of this call that stated no expiry would have expired. */
+function renderStoredOutcome(
+    client: KernelClient,
+    action: EidnaraMemoryAction,
+    row: ReadRow,
+    isOwn: boolean,
+    wouldExpire?: number | null,
+): string {
+    const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
+    const id = contestMemoryId(objectId);
+    const written = writtenMemory(client, { object_id: objectId, principal_only: isOwnRow(row) });
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name, and so would the later expiry.
+    const isFinding = rowCategory(row) === FINDING_CATEGORY;
+    const needsWord = client.person() !== undefined && !isOwnRow(row);
+    const needed = [
+        ...(isFinding ? ["evidence"] : []),
+        ...(needsWord ? ["forProject: true"] : []),
+    ].join(" and ");
+    // The advice names the memory as `revise` takes it: by its id where the note shows that whole, and by this answer's `objectId` where the note quotes it. An id that `revise` would trim names no memory to it, so no revise is advised.
+    const target =
+        id === objectId
+            ? id
+            : objectId === objectId.trim() && "the memory that `objectId` of this answer names";
+    const revise = (to: string, given: string) =>
+        target ? `; to give it ${to}, revise ${target}${given && ` with ${given}`}` : "";
+    const asks = (what: string) =>
+        target && isOwn && !isOwnRow(row)
+            ? ` That gives ${what} to every session of the project, so ask the user first.`
+            : "";
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives${revise("another", needed)}.${asks("the reason")}`;
+    // The memory that stands keeps its own expiry, so the answer tells where that is another than the call would have got, and how to give it that one: a revise of a rejected approach that a tool takes names its category.
+    const expiry =
+        wouldExpire == null
+            ? null
+            : parseAntiMemoryContent(row.decision?.payload.summary ?? "").expiresAt;
+    const fields = [
+        `category ${ANTI_MEMORY_CATEGORY}`,
+        "this antiMemory",
+        ...(needed ? [needed] : []),
+    ];
+    const kept =
+        expiry == null || expiry === wouldExpire
+            ? ""
+            : ` It keeps its expiry, ${new Date(expiry).toISOString()}, and not the later one that this call would give${revise("that one", fields.join(" and "))}.${asks("the later expiry")}`;
+    return JSON.stringify({
+        action,
+        outcome: "already stored",
+        commitSeq,
+        knownAsOf: row.token.known_as_of,
+        ...written,
+        rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
+        note: `${written.note} These words are stored already as ${id}; nothing was written.${kept} ${reason}`,
+        objects: [objectId],
+    });
+}
+
 /** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
 async function readNewestVersions(
     client: KernelClient,
@@ -813,6 +967,60 @@ async function readNewestVersions(
     const unread = heads.map(([, head]) => head).filter((head) => !returned.has(head));
     const read = await readMemoryRowsChunked(client, [...new Set(unread)], signal, asOf);
     return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
+}
+
+/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, a live id that no read serves, and an earlier id whose newest version is not served are told as one that never was. An id that was retired with no version in its place is told as taken out, also where no read served it before. `readsAsAsked` compares what the call states with the newest version as the read serves it, so a change whose stored text holds a masked secret is told as one that reads otherwise. `connection` is the one that the call's own read was served on; where another daemon answers behind it, nothing of the lookup is told. */
+async function unservedText(
+    client: KernelClient,
+    missing: readonly string[],
+    targets: readonly string[],
+    readsAsAsked: (newest: ReadRow) => boolean,
+    signal?: AbortSignal,
+    connection = client.connectionIdentity(),
+): Promise<string> {
+    const same = () => client.connectionIdentity() === connection;
+    const objectIds = same() ? missing.filter((id) => OBJECT_ID.test(id)) : [];
+    const lookup = objectIds.length > 0 && (await client.chainEnds({ objectIds, signal }));
+    const ends = new Map(lookup && isAvailable(lookup) && same() ? lookup.ends : []);
+    const heads = [...ends].filter(([id, { head, live }]) => live && head !== id);
+    const headIds = [...new Set(heads.map(([, { head }]) => head))];
+    const found = await readMemoryRowsChunked(client, headIds, signal);
+    if (!same()) ends.clear();
+    const nowMs = Date.now();
+    const rows = found.ok ? found.rows.filter((row) => isServedMemoryDecisionRow(row, nowMs)) : [];
+    const newest = new Map<string, ReadRow>();
+    for (const [id, { head }] of ends) {
+        const row = rows.find(({ object }) => object.object_id === head);
+        // The tool trims the ids that it takes, so advice to revise an id that is no plain word could reach another memory.
+        if (row && head !== id && markableId(head) === head) newest.set(id, row);
+    }
+    // A served target has no entry in `newest`, which keeps a merge that names one from standing.
+    const [survivor, ...others] = targets.map((id) => newest.get(id));
+    const stands = !!survivor && others.every((row) => row === survivor) && readsAsAsked(survivor);
+    const told = missing.map((id) => {
+        const end = ends.get(id);
+        if (end?.head === id && !end.live)
+            return `${id} was taken out, as an archive or an erase does, and no version replaced it; nothing was written.`;
+        const row = newest.get(id);
+        if (!row) return undefined;
+        const newestId = row.object.object_id;
+        const earlier = `${id} is an earlier version of ${newestId}, which`;
+        if (stands)
+            return `${earlier} already reads as this call asks: the change stands, and nothing was written.`;
+        const words = boundedText(row.decision?.payload.summary ?? "", MAX_RENDER_FIELD_BYTES);
+        const now = `${earlier} now reads: ${words}. Nothing was written.`;
+        const isKeptCapture = row.labeled && isCaptureRow(row);
+        // A create can write for the whole project, so a memory that one person alone is given gets no advice to store its words again.
+        if (isKeptCapture && row.decision?.payload.applies_to !== undefined) return now;
+        const cure = isKeptCapture
+            ? "To correct it, create a memory of your own, unless one with those words stands already."
+            : `To change it, revise ${newestId}.`;
+        return `${now} ${cure}`;
+    });
+    const untold = missing.filter((_, at) => told[at] === undefined);
+    if (untold.length > 0)
+        told.push(`memory not found or not visible from this project: ${untold.join(", ")}`);
+    return told.filter((text) => text !== undefined).join(" ");
 }
 
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
@@ -940,16 +1148,55 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // The executor is the last check before the kernel commits: the generic client accepts any decision kind, so taxonomy membership and positive/anti-memory exclusivity are enforced here regardless of which harness wrapper called.
         assertEidnaraMemoryWriteShape({ ...args, action: "create" });
         const category = args.category?.trim() ?? "";
-        // The session's route decides, also where the schema of this install shows no `forProject`.
-        const isOwn = client.person() !== undefined && args.forProject !== true;
+        // The person whom the new memory is kept for is the first whom the session's route names while the call runs, unless the call says `forProject`; that holds also where the schema of this install shows no `forProject`. It is asked at the start, behind the read of the look for an equal memory, which can open the route, as a revise asks it behind its read, and behind the look. A create that is kept for a person is never widened to the project, and where the route has come to name another person than the one whom the create is kept for, at one of these places or at the commit, nothing is sent, since the note would be kept for that one.
+        let owner: string | undefined;
+        let isMoved = false;
+        const keptForPerson = (): boolean => {
+            const name = args.forProject === true ? undefined : client.person()?.name;
+            isMoved ||= name !== undefined && owner !== undefined && name !== owner;
+            owner ??= name;
+            return owner !== undefined;
+        };
+        keptForPerson();
         const spec = decisionSpec(args, category, identity, {
             sourceId: EIDNARA_MEMORY_SOURCE_ID,
             sourceRevision: 1,
         });
-        if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        const result = await client.create(spec, createMutation);
+        // A memory in plain words is compared with its white space folded, and a stored text that holds a mask is the same memory only where the call states that mask itself, since what the mask stands for is not served. A rejected approach is compared field by field: the stored one is read and rendered anew, under this call's expiry where the call states none and the stored one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states has to be the stored one, and a stored text that does not read as a rejected approach is none.
+        const text = args.antiMemory ? spec.payload.summary : foldedText(spec.payload.summary);
+        const held = (row: ReadRow): boolean => {
+            const stored = row.decision?.payload.summary ?? "";
+            if (!args.antiMemory) return foldedText(stored) === text;
+            try {
+                const { expiresAt, ...fields } = parseAntiMemoryContent(stored);
+                const wanted = args.antiMemory.expiresAt;
+                if (!generatedExpiry && expiresAt !== wanted) return false;
+                if (generatedExpiry && !plausiblyGeneratedExpiry(expiresAt, wanted)) return false;
+                return renderAntiMemoryContent({ ...fields, expiresAt: wanted }) === text;
+            } catch {
+                return false;
+            }
+        };
+        const equal = await findEqualMemory(client, spec, held, keptForPerson, signal);
+        const isOwn = keptForPerson();
+        if (isMoved) return MOVED_ROUTE;
+        if (typeof equal === "object") {
+            const wouldExpire = generatedExpiry ? args.antiMemory?.expiresAt : undefined;
+            return renderStoredOutcome(client, action, equal, isOwn, wouldExpire);
+        }
+        if (isOwn) spec.principal_only = true;
+        // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.
+        const expectedPerson = args.forProject === true ? undefined : { name: owner };
+        const result = await client.commit({
+            ...createMutation,
+            operations: [{ op: "insert_decision", spec }],
+            ...(expectedPerson && { expectedPerson }),
+        });
+        const isDiverged = stateKey(result.state) === "unavailable:snapshot_diverged";
+        if (isDiverged && expectedPerson && client.person()?.name !== owner) return MOVED_ROUTE;
         const written = writtenMemory(client, spec);
+        if (equal === "not_compared") written.note += NOT_COMPARED;
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
@@ -970,13 +1217,20 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
         }
         const answer = renderCommit(action, result, [], written);
-        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
+        // A create sent again as a new call stores a second memory where no look for an equal one was made or it could not compare, so the answer names the one that an earlier delivery would have stored.
         // A ranked search shows an own note to nobody, so its id alone tells whether it was stored, and a store's answer can be the second send's, behind a first one whose answer was lost. An unknown outcome is of this call itself, and `renderCommit` has named its id under that condition.
         const outcomeUnknown = stateKey(result.state) === "unavailable:outcome_unknown";
         return isOwn && result.state.kind === "unavailable" && !outcomeUnknown
             ? `${answer} If an earlier delivery of this call was stored, ${itsMemory()} before you send the call again.`
             : answer + earlierDeliveryText(result.state, itsMemory(), true);
     }
+
+    const readsAsAsked = (newest: ReadRow) =>
+        action !== "archive" &&
+        (rowCategory(newest) === ANTI_MEMORY_CATEGORY ? args.content : args.antiMemory) == null &&
+        replayMatchesSuccessor(args, newest, generatedExpiry);
+    const unserved = (gone: readonly string[], targets: readonly string[], connection?: string) =>
+        unservedText(client, gone, targets, readsAsAsked, signal, connection);
 
     if (action === "archive") {
         const target = requireTarget(args);
@@ -985,6 +1239,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // No read serves an archived memory, so the words name what a `get` shows of it and ask for no read.
         const archived = `\`${target}\` is archived, and a \`get\` lists it as missing: check that`;
         if (!read.ok) return notRead(read.state, [target], archived);
+        // Ahead of the receipt probe below, which can go to another daemon than the read did.
+        const connection = client.connectionIdentity();
         const archiveMutation = {
             actor,
             operationId,
@@ -993,7 +1249,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         };
         const row = read.rows.find((served) => served.object.object_id === target);
         if (!row) {
-            // A committed archive retired its target, so a redelivery's targeted read serves nothing and the visibility check alone would misreport the replay as "memory not found". The daemon answers a matching `(operation_key, request_digest)` from its receipt ledger before token validation, so resubmitting the identical retire operation replays the original commit; the operation bytes match `client.archive`'s, keeping the digest identical. The probe's token pins `known_as_of` to snapshot 0, which predates every commit, so a first-delivery envelope trips the token conflict before mutating anything and falls through to the visibility error.
+            // A committed archive retired its target, so a redelivery's targeted read serves nothing and the visibility check alone would refuse the replay of an applied archive. The daemon answers a matching `(operation_key, request_digest)` from its receipt ledger before token validation, so resubmitting the identical retire operation replays the original commit; the operation bytes match `client.archive`'s, keeping the digest identical. The probe's token pins `known_as_of` to snapshot 0, which predates every commit, so a first-delivery envelope trips the token conflict before mutating anything and falls through to `unservedText`.
             const probe = await client.commit({
                 ...archiveMutation,
                 tokens: [{ object_id: target, known_as_of: 0 }],
@@ -1008,14 +1264,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger. A store that is busy or not open looks for no receipt either, and a probe that got no answer read none or lost it. So none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
-            throw new MemoryInputError(
-                `memory not found or not visible from this project: ${target}`,
-            );
+            throw new MemoryInputError(await unserved([target], [target], connection));
         }
         refuseUnaskedProjectChange(client, args, [row]);
         return renderCommit(action, await client.archive(target, archiveMutation), [row]);
     }
 
+    const writtenId = derivedId("mem", identity, 0);
     if (action === "revise") {
         const target = requireTarget(args);
         refuseNamedFiles([target]);
@@ -1049,7 +1304,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
             if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
         }
-        const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
+        const predecessors = await requireVisible(read.rows, [target], writtenId, unserved);
         refuseCapturedRewrite(action, args, predecessors);
         refuseUnaskedProjectChange(client, args, predecessors);
         const merged = revisionArgs(args, predecessors);
@@ -1062,6 +1317,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             toAnti: `revise cannot convert a positive memory into a ${ANTI_MEMORY_CATEGORY} memory; archive it and create the anti-memory instead`,
             toPositive: `revise cannot convert a ${ANTI_MEMORY_CATEGORY} memory into a positive memory; the negation would be lost. Archive it and create the memory instead`,
         });
+        // A version of equal words would retire the id that the caller holds, and a stale or disputed mark would come off with it. The comparison is of what the call states with the text that the read serves, so a stated text that the kernel masks reads as another one and is written again. A rejected approach stated without an expiry takes a new one from this day, which is a change on a later day.
+        if (replayMatchesSuccessor(args, predecessors[0] as ReadRow, false)) {
+            const note = `${target} already reads as this call asks; nothing was written.`;
+            return JSON.stringify({ action, outcome: "unchanged", objectId: target, note });
+        }
         const lineage = successorLineage(predecessors);
         const spec: DecisionSpecInput = {
             ...decisionSpec(merged, category, identity, {
@@ -1141,7 +1401,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         if (tellsNothingOfTargets(probe)) return renderCommit(action, probe, []);
     }
-    const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
+    const predecessors = await requireVisible(read.rows, targets, writtenId, unserved);
     refuseCapturedRewrite(action, args, predecessors);
     const predecessorCategory = requireMergeableCategory(predecessors);
     // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
