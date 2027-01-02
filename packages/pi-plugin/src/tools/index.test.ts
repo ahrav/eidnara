@@ -113,10 +113,12 @@ describe("registerEidnaraTools", () => {
         );
         // A second word on the tool, wherever it comes to stand, is not cut.
         expect(described({ memoryToolEnabled: false })).not.toContain("eidnara_memory");
-        const LIST = "for active multi-step work (use todos) or for durable";
-        const listed = described({ todowriteEnabled: true }).split(LIST);
-        expect(listed).toHaveLength(2);
-        expect(described({})).toBe(listed.join("for active multi-step work or for durable"));
+        const listed = described({ todowriteEnabled: true }).split(
+            / \(use todos\)|, when a todo list completes/,
+        );
+        expect(listed).toHaveLength(3);
+        expect(described({})).toBe(listed.join(""));
+        expect(described({ todowriteEnabled: false })).not.toMatch(/todo/i);
         const own = "Ours (use eidnara_memory) (use todos).";
         const tool_descriptions = { eidnara_note: own };
         const promptSurface = { default: "full", tool_descriptions } as const;
@@ -1179,9 +1181,10 @@ describe("a session that was opened without Eidnara", () => {
         const OFF = { config: { memory: { enabled: false } } };
         const NO_FOLD = { compaction: { enabled: false } };
         const NO_CAPTURE = { memory: { auto_capture: false } };
-        /** The file names no summarizer, so nothing folds. */
-        const AS_SHIPPED = { history_summarizer: undefined };
+        /** The file names no summarizer, so nothing folds, and turns no to-do list on. */
+        const AS_SHIPPED = { history_summarizer: undefined, todowrite: undefined };
         const LESS = without("eidnara_memory").sort();
+        const NO_LIST = without("todowrite").sort();
         const ALL = NINE.toSorted();
         const BACK =
             "[eidnara][pi] gave back tools: eidnara_memory (left out at an opening with memory off)";
@@ -1205,12 +1208,12 @@ describe("a session that was opened without Eidnara", () => {
 
         // Rejects a tool taken away by any no, both memory tools taken, and a switch on capture.
         it.each([
-            ["as shipped", AS_SHIPPED, undefined, ALL, false],
+            ["as shipped", AS_SHIPPED, undefined, NO_LIST, false],
             [
                 "as shipped, capture alone off",
                 { ...AS_SHIPPED, ...NO_CAPTURE },
                 undefined,
-                ALL,
+                NO_LIST,
                 false,
             ],
             ["with a summarizer", {}, undefined, ALL, false],
@@ -1242,10 +1245,14 @@ describe("a session that was opened without Eidnara", () => {
             );
             const [said] = registered.filter((line) => line.includes("registered tools: "));
             const memory = isLeftOut ? "" : " eidnara_memory,";
+            const NO_REDUCE = "eidnara_reduce unavailable in compaction-off mode";
+            const rest = folds
+                ? ", todowrite, eidnara_reduce; registered /todos"
+                : all === NO_LIST
+                  ? ` (${NO_REDUCE}; todowrite disabled)`
+                  : `, todowrite; registered /todos (${NO_REDUCE})`;
             expect(said).toBe(
-                folds
-                    ? `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note, todowrite, eidnara_reduce; registered /todos`
-                    : `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)`,
+                `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note${rest}`,
             );
             const refuses = isUnread || project?.enabled === false;
             if (isLeftOut) expect(answer).toBeUndefined();

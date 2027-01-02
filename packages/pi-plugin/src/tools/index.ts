@@ -94,7 +94,9 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
     const asOffered = opts.memoryToolEnabled === false ? withoutMemoryTool : (text: string) => text;
     // Pi has no to-do tool of its own.
     const listed = (text: string) =>
-        opts.todowriteEnabled ? text : text.replace(" (use todos)", "");
+        opts.todowriteEnabled
+            ? text
+            : text.replace(" (use todos)", "").replace(", when a todo list completes", "");
     const told = opts.editsAlone ? untilAPause : (text: string) => text;
     const surfaceTool = <T extends { name: string; description: string }>(definition: T): T => ({
         ...definition,

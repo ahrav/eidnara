@@ -18,7 +18,7 @@ import {
     openSessionFile,
     type TestAgentSession,
 } from "../__tests__/agent-session";
-import eidnaraPiExtension, { __test } from "../index";
+import eidnaraPiExtension, { __test, capturePiTodowriteArgsIfCompatible } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import {
     __resetTodoSnapshotsForTests,
@@ -224,6 +224,19 @@ describe("todowrite tool rendering", () => {
             .join("\n");
         expect(rendered).toContain("○ #fresh Fresh");
         expect(rendered).not.toContain("Stale");
+    });
+    // Rejects a copy of another extension's list, which nothing reads or clears where Eidnara's own list is off.
+    it("caches another extension's list only where Eidnara's own list is on", () => {
+        const { renderCall } = createTodowriteTool();
+        if (!renderCall) throw new Error("todowrite renderCall missing");
+        const todos = [{ id: "1", content: "Plan", status: "pending" }];
+        const shown = [false, true].map((todowriteEnabled) => {
+            const toolCallId = `call-theirs-${todowriteEnabled}`;
+            const call = { sessionId: "ses-theirs", todos, todowriteEnabled, toolCallId };
+            expect(capturePiTodowriteArgsIfCompatible(call)).toBe(true);
+            return renderCall({}, identityTheme, { toolCallId } as never).render(80)[0]?.trim();
+        });
+        expect(shown).toEqual(["Todos — 0 active", "Todos — 1 active"]);
     });
     it("evicts the oldest cached tool-call todos after the cap", () => {
         const tool = createTodowriteTool();

@@ -528,11 +528,11 @@ function applyCompatiblePiTodoCapture(args: {
     toolCallId?: string;
     capture: CompatiblePiTodoCapture;
 }): void {
+    // Without Eidnara's list nothing reads the render cache, and no handler clears it.
+    if (!args.todowriteEnabled) return;
     rememberTodowriteToolCallTodos(args.toolCallId, args.capture.todos);
-    if (args.todowriteEnabled) {
-        setTodoSnapshot(args.sessionId, args.capture.todos);
-        args.todoOverlay?.update(args.sessionId);
-    }
+    setTodoSnapshot(args.sessionId, args.capture.todos);
+    args.todoOverlay?.update(args.sessionId);
 }
 
 /**
