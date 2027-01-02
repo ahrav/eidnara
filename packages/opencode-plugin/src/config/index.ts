@@ -33,6 +33,7 @@ import {
     type LoadedOffSources,
     loadBeside,
     loadedOffSources,
+    type MemoryOffSource,
     type MemoryOptOutTier,
     memoryOptOutTier,
     optOutsBeside,
@@ -784,13 +785,20 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
 }
 
 /**
- * Whether the settings file of the project at `root` is there and gives no JSON object. The daemon then has memory off for
- * a session that starts in a folder below that root, and takes no earlier version of the file in its place there.
+ * The settings file of the project at `root` where it is there and gives the daemon no JSON object, as a source of memory
+ * off. One that the daemon does not read, as behind a link or with bytes that are no UTF-8, gives it none either.
  */
-export function projectFileGivesNoObject(root: string): boolean {
+export function projectFileWithoutObject(root: string): MemoryOffSource | undefined {
     const path = findTierFile(eidnaraProjectConfigBasePath(root));
-    if (path === undefined) return false;
-    return optOutTierOf(loadConfigFileDetailed(path, "project")).some(({ unread }) => unread);
+    if (path === undefined) return undefined;
+    const source = { tier: "project", shownPath: shownFilePath(path), unread: true } as const;
+    try {
+        if (readTierFile(path, "project").rejections.length > 0) return source;
+    } catch {
+        // The load below says whether the file is missing or cannot be read.
+    }
+    const [tier] = optOutTierOf(loadConfigFileDetailed(path, "project"));
+    return tier?.unread ? source : undefined;
 }
 
 function optOutTierOf(loaded: LoadedConfigFileDetailed | null): MemoryOptOutTier[] {

@@ -1,5 +1,5 @@
 //! `kernel.project.show`: how many memories the store holds for the bound project, those of every principal among them,
-//! and whether the project is archived.
+//! whether capture's queue holds a message of it, and whether the project is archived.
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
@@ -34,7 +34,13 @@ impl HandlerCore {
         if scope.project.root().to_str() != named.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
+        let memory = self.store();
         read_unit(entry.runner, move |budget| {
+            // Ahead of the count: a message that becomes a memory meanwhile is told of by one of the two.
+            let holds = memory.and_then(|store| {
+                let held = store.project_holds_captures(scope.project.digest());
+                held.ok()
+            });
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
@@ -42,14 +48,17 @@ impl HandlerCore {
                 Ok((count, archive))
             });
             match counted {
-                Ok((_, (count, archive))) => kernel_response(
-                    &KernelOutcome::Available,
-                    json!({
+                Ok((_, (count, archive))) => {
+                    let mut answer = json!({
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
-                    }),
-                ),
+                    });
+                    if let Some(holds) = holds {
+                        answer["holds_messages"] = json!(holds);
+                    }
+                    kernel_response(&KernelOutcome::Available, answer)
+                }
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

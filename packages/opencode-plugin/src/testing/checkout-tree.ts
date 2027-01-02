@@ -20,18 +20,15 @@ export function folderCounts(method: string, held: Record<string, unknown> = {})
         const { note = "No session notes or conditional notes." } = held;
         return { content: [{ type: "text", text: `## Notes\n\n${note}` }], isError: false };
     }
-    const queue = { pending: 0, prepared: 0, completed: 0, failed: 0 };
-    const counts = method === "kernel.project.show" ? { memories: 0 } : queue;
-    const more = method === "kernel.project.show" ? ["state"] : ["state", "other_principals"];
-    const known = Object.keys(held).filter((name) => more.includes(name) || name in counts);
+    const counts = { memories: 0, holds_messages: false };
+    const known = Object.keys(held).filter((name) => name === "state" || name in counts);
     const own = Object.fromEntries(known.map((name) => [name, held[name]]));
     return { state: { kind: "available" }, ...counts, ...own };
 }
 
-/** Whether `method` with `body` is one of the three questions whether a folder is used. The note tool's own read names more. */
+/** Whether `method` with `body` is one of the two questions whether a folder is used. The note tool's own read names more. */
 export const asksOfFolder = (method: string, body: unknown) =>
     method === "kernel.project.show" ||
-    method === "memory.capture.status" ||
     (method === "eidnara_note" &&
         Object.keys((body as { arguments: object }).arguments).join() === "action,filter");
 

@@ -118,10 +118,16 @@ const GIVEN_UP_ANSWERS: [u8; 2] = [2, 1];
 
 /// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped, or a delete of the
 /// session or an operator's act on the project abandoned, and for the record of a message refused for its principal.
-const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted','project_restored','refused_for_principal'))),0) FROM memory_capture_jobs WHERE project=?1";
-/// The queues of the project `?2` but `?1`: `?2` itself, and behind a `:`, which `;` follows in the order of the bytes, one
-/// for each principal. The host's names of projects are digests of one length, so none of another project stands between.
-const OTHER_QUEUES_SQL: &str = "SELECT DISTINCT project FROM memory_capture_jobs WHERE project>=?2 AND project<?2||';' AND project<>?1";
+macro_rules! count_where {
+    ($rows:literal) => {
+        concat!("SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted','project_restored','refused_for_principal'))),0) FROM memory_capture_jobs WHERE ", $rows)
+    };
+}
+const STATUS_SQL: &str = count_where!("project=?1");
+/// The same of every queue of the project `?1`: its own, and behind a `:` one for each principal. `;` follows `:` in the order
+/// of the bytes, and a longer name of another project can stand ahead of it.
+const PROJECT_STATUS_SQL: &str =
+    count_where!("project>=?1 AND project<?1||';' AND substr(project,length(?1)+1,1) IN ('',':')");
 /// The act of an operator on a project that abandons sources of its queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperatorAct {
@@ -2478,9 +2484,24 @@ impl MemoryStore {
         &self,
         project: &str,
     ) -> Result<CaptureQueueStatus, MemoryStoreError> {
+        self.count_captures(STATUS_SQL, project)
+    }
+
+    /// Whether any queue of `project`, a [`queue_project`], holds a source that its [`Self::memory_capture_status`] counts,
+    /// whichever principal it names, or none.
+    pub fn project_holds_captures(&self, project: &str) -> Result<bool, MemoryStoreError> {
+        let counted = self.count_captures(PROJECT_STATUS_SQL, project)?;
+        Ok(counted != CaptureQueueStatus::default())
+    }
+
+    fn count_captures(
+        &self,
+        sql: &str,
+        project: &str,
+    ) -> Result<CaptureQueueStatus, MemoryStoreError> {
         self.inner
             .with_conn(|conn| {
-                conn.query_row(STATUS_SQL, [project], |row| {
+                conn.query_row(sql, [project], |row| {
                     Ok(CaptureQueueStatus {
                         pending: row.get(0)?,
                         prepared: row.get(1)?,
@@ -2490,22 +2511,6 @@ impl MemoryStore {
                 })
             })
             .map_err(Into::into)
-    }
-
-    /// Whether another queue of the project of the queue `key`, under another principal or under none, holds a source that
-    /// [`Self::memory_capture_status`] counts there.
-    pub fn other_principals_hold_captures(&self, key: &str) -> Result<bool, MemoryStoreError> {
-        let others: Vec<String> = self.inner.with_conn(|conn| {
-            conn.prepare_cached(OTHER_QUEUES_SQL)?
-                .query_map([key, queue_project(key)], |row| row.get(0))?
-                .collect()
-        })?;
-        for other in &others {
-            if self.memory_capture_status(other)? != CaptureQueueStatus::default() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
@@ -6235,9 +6240,8 @@ mod tests {
                 .any(|step| step.contains("SCAN memory_capture_jobs")),
             "{status:?}"
         );
-        let others = plan(OTHER_QUEUES_SQL, &["", ""]);
         assert_eq!(
-            others,
+            plan(PROJECT_STATUS_SQL, &[""]),
             [
                 "SEARCH memory_capture_jobs USING COVERING INDEX idx_memory_capture_project (project>? AND project<?)"
             ]
@@ -8686,42 +8690,43 @@ mod tests {
         }
     }
 
-    /// Another queue of the project counts, whoever's it is, for a route under each name and under none, waiting or read. The
-    /// asker's own, those of another project, a message that its user dropped and the mark of a deletion do not. Fails for a
-    /// look at the asker's own queue, at the waiting rows, or at each row that stands.
+    /// A project holds a message where a queue of it does, under any name or none, that waits, was read or failed. A queue
+    /// of another project, whose name can begin with this one's, a message that its user dropped and the mark of a deletion
+    /// count for none. Fails for a look at the queue of nobody alone, at the waiting rows, at the names by their beginning,
+    /// or at each row that stands.
     #[test]
-    fn a_queue_of_the_project_is_told_of_to_each_other_principal_and_to_no_other_project() {
-        let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
-        let globex_bob = format!("{GLOBEX}:principal:bob");
-        for (held, asks) in [
+    fn a_project_holds_the_messages_of_each_name_and_none_of_another_project() {
+        let bob = format!("{ACME}:principal:bob");
+        let longer = format!("{ACME}0");
+        for (held, holds) in [
+            (&[][..], [false, false]),
+            (&[(ACME, true)], [true, false]),
+            (&[(&bob, true)], [true, false]),
+            (&[(&bob, false)], [true, false]),
+            (&[(GLOBEX, true), (&longer, true)], [false, true]),
             (
-                (&bob[..], true),
-                [(ACME, true), (&alice, true), (&bob, false)],
-            ),
-            ((&bob, false), [(ACME, true), (&alice, true), (&bob, false)]),
-            ((ACME, true), [(ACME, false), (&alice, true), (&bob, true)]),
-            (
-                (GLOBEX, true),
-                [(ACME, false), (&alice, false), (&globex_bob, true)],
-            ),
-            (
-                (&globex_bob, true),
-                [(ACME, false), (&bob, false), (GLOBEX, true)],
+                &[(&format!("{GLOBEX}:principal:bob"), false)],
+                [false, true],
             ),
         ] {
-            let (_dir, store) = session_of(&[], &[held]);
-            for (key, expected) in asks {
-                let told = store.other_principals_hold_captures(key).unwrap();
-                assert_eq!(told, expected, "{held:?}, asked as {key}");
-            }
+            let (_dir, store) = session_of(&[], held);
+            let held_by = |project| store.project_holds_captures(project).unwrap();
+            assert_eq!([ACME, GLOBEX].map(held_by), holds, "{held:?}");
         }
         let (_dir, store) = session_of(&[], &[(&bob, true)]);
-        let dropped = store.drop_unprepared_captures(&bob, "pi", false, None, 3);
-        assert_eq!(dropped.unwrap().count, 1);
-        assert!(!store.other_principals_hold_captures(ACME).unwrap());
+        let ends = |error: &str| {
+            let end = format!(
+                "UPDATE memory_capture_jobs SET text='',abandoned_at_ms=2,last_error='{error}'"
+            );
+            store.execute_tag_sql_for_test(&end).unwrap();
+            store.project_holds_captures(ACME).unwrap()
+        };
+        assert!(ends("model_failed"), "a message that was given up");
+        assert!(!ends(CAPTURE_DROPPED), "one that its user dropped");
+        assert!(!ends(CAPTURE_REFUSED), "the record of a refused one");
         deletes(&store, std::slice::from_ref(&bob), false, 5).unwrap();
         assert_eq!(marks_of(&store).len(), 2, "one for each queue of the route");
-        assert!(!store.other_principals_hold_captures(ACME).unwrap());
+        assert!(!store.project_holds_captures(ACME).unwrap());
     }
 
     /// A lineage root that is stored as bytes and is no text keeps no session from its deletion or its hand-ins, and it

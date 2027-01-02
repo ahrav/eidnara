@@ -3058,16 +3058,12 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let key = capture_project(&binding);
-        let counted = store.memory_capture_status(&key);
-        let (Ok(status), Ok(others)) = (counted, store.other_principals_hold_captures(&key)) else {
-            return respond(json!({"state":"store_failed"}));
-        };
-        let mut answer = json!({"state":"available","pending":status.pending,"prepared":status.prepared,"completed":status.completed,"failed":status.failed});
-        if others {
-            answer["other_principals"] = json!(true);
+        match store.memory_capture_status(&capture_project(&binding)) {
+            Ok(status) => respond(
+                json!({"state":"available","pending":status.pending,"prepared":status.prepared,"completed":status.completed,"failed":status.failed}),
+            ),
+            Err(_) => respond(json!({"state":"store_failed"})),
         }
-        respond(answer)
     }
 
     /// Drops what waits to become a memory, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count

@@ -19,7 +19,7 @@ import { runProjectsCommand } from "../../cli/src/commands/projects";
 import { waitFor } from "../src/harness-primitives";
 import { createdId } from "../src/memory-tool-results";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
-import { awaitStore } from "../src/pi-runner/rust-fixture";
+import { awaitStore, memoryId } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { dialDaemon } from "../src/rust-runner/dial";
@@ -222,8 +222,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         for (const line of listed) expect(line).toContain("  memories stored: 1  ");
     }, 300_000);
 
-    // The store's own answer that the plugin goes by at the end of an instance, where a session's folder had no answer and
-    // its message was handed in under the checkout's root: refused there, and taken under the folder.
+    // The store's own rule on a session whose earlier messages it keeps for another project.
     it("refuses at the checkout's root what a session says whose earlier messages stand under its folder's key, and takes it under the folder", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "held-by-its-folder");
         const folder = join(root, "docs");
@@ -337,60 +336,83 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         await h.restart({ eidnaraConfig: { principal: "alice", memory: { auto_capture: true } } });
         const sessionId = await h.createSession(folder);
         await h.sendPrompt(sessionId, "Name every branch with the prefix kd42.");
-        expect(
-            rootsOf(sessionId).filter((at) => at.startsWith(root) && !at.includes("principal:")),
-        ).toEqual([folder]);
+        expect(rootsOf(sessionId).filter((at) => !/principal:[0-9a-f]{64}$/.test(at))).toEqual([
+            folder,
+        ]);
     }, 300_000);
 
     // README, of a file that gives no JSON object: an earlier version stands in for it, but "in OpenCode none does for the file
-    // at the root of a checkout where the session starts below that root". Rejects a session that goes by the checkout's root
-    // there, and one that stores what is typed in it under the folder's key once the file is right.
-    it("has memory and capture off in a folder while the settings file at its checkout's root gives no object, where a session at the root goes by the earlier version", async () => {
+    // at the root of a checkout where the session starts below that root". Rejects a request that holds the checkout's rule
+    // there, a message that is taken meanwhile, one that is lost, and a folder in use that is taken for an unused one since
+    // its queue is not counted while its memory is off.
+    it("has memory and capture off in a folder while the settings file at its checkout's root gives no object, and keeps what was typed for its own project once it is right", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "broken-above");
-        const folder = join(root, "docs");
-        for (const at of [folder, join(root, ".git"), join(root, ".eidnara")])
-            mkdirSync(at, { recursive: true });
+        const [folder = "", used = ""] = ["docs", "used"].map((name) => join(root, name));
+        for (const at of [folder, used, join(root, ".eidnara")]) mkdirSync(at, { recursive: true });
+        const session = "ses-before-the-checkout";
+        const identity = { project_root: used, harness: "opencode", session };
+        const messages = [{ id: "m-1", role: "user", text: TYPED }];
+        const body = { method: "memory.capture", session_id: session, project_root: used };
+        const taken = await h.host.contextRequest(identity, { ...body, messages });
+        expect(taken).toMatchObject({ state: "accepted" });
+        mkdirSync(join(root, ".git"));
         const file = join(root, ".eidnara", "eidnara.jsonc");
         writeFileSync(file, "{}");
         await h.restart({ eidnaraConfig: { memory: { auto_capture: true } } });
-        const queued = (text: string) =>
-            captureJobs(h.env.dataDir).some((job) => job.text.includes(text));
-        const isQueued = (text: string) =>
+        const rule = "The ferry timetable is printed on Mondays.";
+        const id = memoryId("broken-above");
+        const seeded = await h.host.memorySeed(await create(root), id, "PROJECT_RULES", rule);
+        expect(seeded.visibility).toBe("automatic");
+        const queued = (word: string) =>
+            captureJobs(h.env.dataDir).some((job) => job.text.includes(word));
+        const isQueued = (word: string) =>
             waitFor(
-                `"${text}" in the queue`,
-                () => queued(text) || undefined,
+                `"${word}" in the queue`,
+                () => queued(word) || undefined,
                 60_000,
                 () => h.diagnosticLog().slice(-4_000),
             );
-        // The server has both directories open, and the daemon has read the file, ahead of the break.
-        for (const [at, word] of [
-            [root, "amber"],
-            [folder, "birch"],
+        /** Types a line with `word` and answers whether the request held the checkout's rule. */
+        const says = async (sessionId: string, word: string): Promise<boolean> => {
+            await h.sendPrompt(sessionId, `Name every file with the prefix ${word}.`);
+            return h.lastMainWireSerialized().includes(rule);
+        };
+        const open = await h.createSession(folder);
+        for (const [sessionId, word] of [
+            [await h.createSession(root), "amber"],
+            [open, "birch"],
         ] as const) {
-            await h.sendPrompt(
-                await h.createSession(at),
-                `Name every file with the prefix ${word}.`,
-            );
+            expect([word, await says(sessionId, word)]).toEqual([word, true]);
             await isQueued(word);
         }
         writeFileSync(file, "{");
         const below = await h.createSession(folder);
-        await h.sendPrompt(below, "Name every file with the prefix cedar.");
-        // What is typed at the root behind it is queued, so the one below had its time.
-        await h.sendPrompt(await h.createSession(root), "Name every file with the prefix dune.");
-        await isQueued("dune");
-        expect(queued("cedar")).toBe(false);
+        const inUsed = await h.createSession(used);
+        expect(await says(below, "cedar")).toBe(false);
+        expect(await says(inUsed, "dogwood")).toBe(false);
+        expect([rootsOf(below), rootsOf(inUsed)]).toEqual([[root], [used]]);
+        // At the root the earlier version stands in, and the session that was open keeps its memory.
+        expect(await says(await h.createSession(root), "elder")).toBe(true);
+        expect(await says(open, "fir")).toBe(true);
+        await isQueued("elder");
+        for (const word of ["cedar", "dogwood", "fir"])
+            expect([word, queued(word)]).toEqual([word, false]);
         writeFileSync(file, "{}");
-        const fresh = await h.createSession(folder);
-        await h.sendPrompt(fresh, "Name every file with the prefix ember.");
-        await isQueued("ember");
-        expect(rootsOf(fresh)).toEqual([root]);
-        const asked = { method: "memory.capture.status", project_root: folder };
-        expect(await requestAt(folder)(asked)).toMatchObject({
+        expect(await says(below, "gum")).toBe(true);
+        await says(open, "hazel");
+        for (const word of ["cedar", "gum", "fir", "hazel"]) await isQueued(word);
+        const counted = { method: "memory.capture.status", project_root: folder };
+        expect(await requestAt(folder)(counted)).toMatchObject({
             pending: 0,
             completed: 0,
             failed: 0,
         });
+        // The route of the folder in use was bound with memory off, so its session goes on behind a new start.
+        await h.restart({ eidnaraConfig: { memory: { auto_capture: true } } });
+        await says(inUsed, "ivy");
+        for (const word of ["dogwood", "ivy"]) await isQueued(word);
+        const keptThere = await requestAt(used)({ ...counted, project_root: used });
+        expect(keptThere.pending).toBeGreaterThanOrEqual(3);
     }, 600_000);
 
     it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {

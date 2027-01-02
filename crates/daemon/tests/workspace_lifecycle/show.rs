@@ -27,11 +27,13 @@ const READ: &str = "eidnara-host workspace: read; nothing was written\n";
 const NOTHING: &str = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
 const METHOD: &str = "kernel.project.show";
 
-/// The routed method's whole answer with the two numbers, for a project that is open.
+/// The routed method's whole answer with the two numbers, for a project that is open and of which no message stands in the
+/// queue.
 fn numbers(memories: u64, kept_for_one_principal: u64) -> Value {
     json!({
         "state": {"kind": "available"}, "memories": memories,
         "kept_for_one_principal": kept_for_one_principal, "archive": {"state": "open"},
+        "holds_messages": false,
     })
 }
 
@@ -470,8 +472,45 @@ async fn the_routed_read_leaves_a_waiting_message() {
     let jobs = &waiting.0[1]["memory_capture_jobs"];
     assert!(jobs.iter().any(|job| job.contains(text)), "{jobs:?}");
     let ask = route_request(METHOD, SESSION, daemon.project());
-    assert_eq!(daemon.call(ask).await, numbers(1, 0));
+    let mut told = numbers(1, 0);
+    told["holds_messages"] = json!(true);
+    assert_eq!(daemon.call(ask).await, told);
     assert_eq!(stored(daemon.data_home()), waiting);
+}
+
+/// A message that one person handed in is told of on each route of the project, one of another person and one of nobody, and
+/// also while the project's memory is off, as under an archive. Neither its text nor a name goes with it, and another
+/// project is told of none.
+///
+/// Rejects a look at the queue of the route's own principal, and one that reads nothing where memory is off.
+#[tokio::test]
+async fn the_routed_read_says_that_somebodys_message_stands_in_the_queue() {
+    let daemon = KernelDaemon::start().await;
+    let project = daemon.project();
+    let another = tempfile::tempdir().unwrap();
+    let alice = bind_as(&daemon, 8, project, "pi", "hers", Some("alice")).await;
+    let boris = bind_as(&daemon, 9, project, "pi", "his", Some("boris")).await;
+    let other = bind_as(&daemon, 10, another.path(), "pi", "theirs", None).await;
+    let ask = |session: &str| route_request(METHOD, session, project);
+    assert_eq!(daemon.call_on(boris, ask("his")).await, numbers(0, 0));
+    let message = json!({"id": "m-1", "role": "user", "text": "Use port 4321 for staging."});
+    let offer = json!({"method": "memory.capture", "session_id": "hers", "messages": [message]});
+    let taken = daemon.call_on(alice, offer).await;
+    assert_eq!(taken["state"], "accepted", "{taken}");
+    let mut told = numbers(0, 0);
+    told["holds_messages"] = json!(true);
+    for (route, session) in [(alice, "hers"), (boris, "his")] {
+        assert_eq!(daemon.call_on(route, ask(session)).await, told, "{session}");
+    }
+    assert_eq!(daemon.call(ask(SESSION)).await, told, "a route of nobody");
+    let elsewhere = route_request(METHOD, "theirs", another.path());
+    assert_eq!(daemon.call_on(other, elsewhere).await, numbers(0, 0));
+
+    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
+    let archived = write(&daemon, "archive", vec![archive]).await;
+    told["archive"] = archived["archive"].clone();
+    assert_eq!(told["archive"]["state"], "archived", "{archived}");
+    assert_eq!(daemon.call_on(boris, ask("his")).await, told);
 }
 
 /// The command against a host that answers as told. A host that names another wire than the command's is asked for no

@@ -41,8 +41,6 @@ export interface LiveSessionState {
     sessionDirectoryBySession: Map<string, string>;
     /** The root that each daemon call of the session names; see `knownSessionRoot`. */
     projectRootBySession: Map<string, SessionRoot>;
-    /** The sessions that started in a folder while the file at their checkout's root gave no object; see `isOffByCheckout`. */
-    beganOffSessions: Set<string>;
     /**
      * The directory that a record of OpenCode's named for the session, from a read or an event. `sessionDirectoryBySession`
      * can hold a fallback that a failed read pinned, and names no instance then.
@@ -201,7 +199,6 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
         projectRootBySession: new Map(),
-        beganOffSessions: new Set<string>(),
         namedDirectoryBySession: new Map<string, string>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),

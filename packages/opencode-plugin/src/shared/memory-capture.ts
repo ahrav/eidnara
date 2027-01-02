@@ -10,7 +10,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
-import type { LoadedOffSources } from "../config/project-security";
+import type { LoadedOffSources, MemoryOffSource } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
@@ -2062,6 +2062,11 @@ export function refusesForeignSession(error: unknown): boolean {
  * the folder, and so are the messages and the failed commands with source capture on, where the route names nobody. */
 export function foreignSessionNotice(): string {
     return `Eidnara took what was said in this session earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, ${refusedSessionRemedy()}.`;
+}
+
+/** What the user is told in a folder below a checkout's root whose settings file gives no object, as they type. */
+export function heldByFileNotice(file: MemoryOffSource): string {
+    return `What you type in this folder is not kept for memory now: ${memoryOffCause([file])}. It is read later only if that file is right again and you go on with this session within 48 hours.`;
 }
 
 /** What a terminal is told that does not show the session. */

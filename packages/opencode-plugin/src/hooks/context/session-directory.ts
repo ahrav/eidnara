@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { inspectPluginConfig, projectFileGivesNoObject, sessionOwnFile } from "../../config";
+import { inspectPluginConfig, projectFileWithoutObject, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
@@ -55,7 +55,6 @@ export interface SessionDirectoryDeps {
     sessionDirectoryBySession?: Map<string, string>;
     /** Caches the root of that directory, which every daemon call of the session names; see `knownSessionRoot`. */
     projectRootBySession?: LiveSessionState["projectRootBySession"];
-    beganOffSessions?: LiveSessionState["beganOffSessions"];
     /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
     /** Whether `folder` is in use as a project of its own; see {@link folderUse}. */
@@ -164,8 +163,6 @@ export function deletionRoots(deps: SessionDirectoryDeps, sessionId: string, ser
  * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
  * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
  * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon.
- * Where the settings file at the checkout's root gives no object the session goes by its folder, unasked, a subagent too:
- * on that route the daemon has memory off by it, and on the root's own an earlier version would stand in for the file.
  */
 async function firstRootOf(
     deps: SessionDirectoryDeps,
@@ -179,18 +176,13 @@ async function firstRootOf(
     if (held && performance.now() - held.at > FOLDER_STALE_MS)
         held.asksFor ??= FOLDER_ASK_BRIEFLY_MS;
     if (held && !held.asksFor) return held;
-    const root = rootOf(deps, directory);
-    const folder = physical(directory);
-    const isBelow = root !== folder && deps.isFolderUsed !== undefined;
-    if (isBelow && projectFileGivesNoObject(root)) {
-        deps.beganOffSessions?.add(sessionId);
-        return folder;
-    }
     const from = parent ?? deps.sessionOrigins?.get(sessionId);
     const isChild = typeof from === "string" && (pinned?.get(from) ?? directory) === directory;
     const parents = isChild && roots?.get(from);
     if (typeof parents === "string") return parents;
-    if (!isBelow || !deps.isFolderUsed) return root;
+    const root = rootOf(deps, directory);
+    const folder = physical(directory);
+    if (root === folder || !deps.isFolderUsed) return root;
     const asksFor = deps.waitsFor ?? held?.asksFor;
     try {
         // The parent's note is found by the parent's id alone.
@@ -204,25 +196,36 @@ async function firstRootOf(
 }
 
 /**
- * Whether nothing that is typed in a session of `directory` is offered for the file at the root of the checkout around that
- * folder: it gives no object now, or gave none as the session started. What such a session offered once the file is right
- * would stand under the folder's key, and keep a folder apart that holds nothing.
+ * The settings file at the root above a session's folder where it gives no object now. The root is that of the checkout
+ * around the folder, or the one that the session is held to, where a `.git` came between the two since. OpenCode can name
+ * another folder behind a read that failed, and both count. No earlier version of that file stands in for a session that
+ * starts below it, and the daemon takes one on the root's route, since it does not know where the session starts.
  */
-export function isOffByCheckout(
-    { beganOffSessions }: Pick<LiveSessionState, "beganOffSessions">,
+export function brokenFileAbove(
+    deps: Pick<
+        SessionDirectoryDeps,
+        "sessionDirectoryBySession" | "namedDirectoryBySession" | "projectRootBySession"
+    >,
     sessionId: string,
-    directory: string,
-): boolean {
-    if (beganOffSessions.has(sessionId)) return true;
-    const root = resolveProjectRootDirectory(directory);
-    return root !== physical(directory) && projectFileGivesNoObject(root);
+): ReturnType<typeof projectFileWithoutObject> {
+    const held = deps.projectRootBySession?.get(sessionId);
+    for (const known of [deps.sessionDirectoryBySession, deps.namedDirectoryBySession]) {
+        const directory = known?.get(sessionId);
+        if (directory === undefined) continue;
+        for (const root of new Set([resolveProjectRootDirectory(directory), held])) {
+            if (typeof root !== "string" || root === physical(directory)) continue;
+            const file = projectFileWithoutObject(root);
+            if (file) return file;
+        }
+    }
+    return undefined;
 }
 
 /**
  * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
  * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked.
  */
-export function folderFileSaysNo(directory: string): boolean {
+function folderFileSaysNo(directory: string): boolean {
     const folder = physical(directory);
     try {
         if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return false;
@@ -235,8 +238,8 @@ export function folderFileSaysNo(directory: string): boolean {
 }
 
 /**
- * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
- * its queue, whoever's, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
+ * Asks whether the daemon keeps a live memory or a message under the key of a folder, for whomever and shown or not, also
+ * where memory is off there, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
  * history is elsewhere, which has no note there, and of one that another person made, whose notes can stand there: neither
  * refusal counts as use, since the first session keeps nothing there and the second is refused at every root. A daemon
  * that is not up, or whose store does not open in time, decides
@@ -263,21 +266,20 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
         do {
             const { until } = open;
             try {
-                const [memories, queue, notes] = await Promise.all([
+                const [kept, notes] = await Promise.all([
                     read("kernel.project.show"),
-                    read("memory.capture.status"),
                     read("eidnara_note", NOTE_READ).catch((error) => {
                         if (error?.code !== ELSEWHERE) throw error;
                         return { content: [{ text: NO_NOTES }] };
                     }),
                 ]);
                 const [note] = (notes.content ?? []) as { text?: string }[];
-                const counts = [memories.memories, queue.pending, queue.completed, queue.failed];
-                const { reason } = Object(memories.state) as { reason?: string };
-                if (!STORE_OPENS.includes(String(reason))) {
-                    if (counts.some((count) => count !== 0) || queue.other_principals === true)
+                const { reason } = Object(kept.state) as { reason?: string };
+                // The member is missing where the store of the queue gave no answer, which says nothing of the folder.
+                const isCounted = kept.memories !== 0 || typeof kept.holds_messages === "boolean";
+                if (!STORE_OPENS.includes(String(reason)) && isCounted) {
+                    if (kept.memories !== 0 || kept.holds_messages || note?.text !== NO_NOTES)
                         return true;
-                    if (note?.text !== NO_NOTES) return true;
                     await client.forgetRoute?.(sessionId, folder);
                     return false;
                 }

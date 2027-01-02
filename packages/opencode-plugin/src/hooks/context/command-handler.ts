@@ -611,8 +611,10 @@ async function executeMemoryList(
     request: MemoryListRequest | { objectId: string },
     signal: AbortSignal,
 ): Promise<MemoryList> {
-    if (!deps.kernelClient) {
-        const text = renderToolStateText({ kind: "disabled", sources: deps.memoryOffSources });
+    const above = deps.memoryOffAbove?.(sessionId);
+    if (!deps.kernelClient || above) {
+        const sources = above ? [above] : deps.memoryOffSources;
+        const text = renderToolStateText({ kind: "disabled", sources });
         return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
     }
     const projectRoot = await deps.namedProjectRoot?.(sessionId);
@@ -707,6 +709,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
     memoryOffSources?: readonly MemoryOffSource[];
+    /** The settings file above the folder of the session that has memory off in it, whatever this instance loaded. */
+    memoryOffAbove?: (sessionId: string) => MemoryOffSource | undefined;
     /** The daemon keys session state by `(session, project_root)`; commands route by the same root as the transform of the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
     /** The root for a call. It throws where the session has none yet, so that a command fails as its call would. */

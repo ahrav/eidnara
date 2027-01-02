@@ -11624,11 +11624,7 @@ describe("eidnara hook", () => {
         const configHome = process.env.XDG_CONFIG_HOME;
         try {
             // An older daemon does not know the first question.
-            for (const refused of [
-                "kernel.project.show",
-                "memory.capture.status",
-                "eidnara_note",
-            ]) {
+            for (const refused of ["kernel.project.show", "eidnara_note"]) {
                 fake.folders.holds = (method) =>
                     method === refused ? refusal("unknown_method") : {};
                 expect([refused, await rootOf(`ses-${refused}`)]).toEqual([refused, tree.below]);
@@ -11638,10 +11634,8 @@ describe("eidnara hook", () => {
                 [unavailable("snapshot_diverged"), tree.below],
                 [unavailable("store_unavailable"), tree.below],
                 [{ memories: 1 }, tree.below],
-                [{ pending: 1 }, tree.below],
-                [{ completed: 1 }, tree.below],
-                [{ failed: 1 }, tree.below],
-                [{ other_principals: true }, tree.below],
+                [{ holds_messages: true }, tree.below],
+                [{ memories: 1, holds_messages: undefined }, tree.below],
                 [{ note: "- **#1**: Go on with the crane." }, tree.below],
                 [{}, tree.first],
             ] as const) {
@@ -11670,6 +11664,7 @@ describe("eidnara hook", () => {
                 opens: () => refusal("store_unavailable"),
                 "opens the Kernel": () => unavailable("store_starting"),
                 "is busy": () => unavailable("store_busy"),
+                "says nothing of its queue": () => ({ holds_messages: undefined }),
             })) {
                 const before = fake.folders.asked.length;
                 fake.folders.holds = (method) =>
@@ -11740,41 +11735,42 @@ describe("eidnara hook", () => {
         }
     });
 
-    // README, of a settings file that gives no JSON object, for which an earlier version can stand in: "In OpenCode none does
-    // for the file at the root of a checkout where the session starts below that root." The daemon holds to that on the folder's
-    // route. Rejects a session that goes by the checkout's root there, a subagent by its parent's root among them, a question
-    // whose answer could say so, an offer of an open session while the file is broken, and one of a session that began so once
-    // the file is right, which would stand under the folder's key.
-    it("goes by the folder, unasked, where the settings file at its checkout's root gives no object, and offers nothing of a session that began so", async () => {
-        useTempDataHome("hook-broken-root-");
+    /** A hook in a folder below a checkout, over the file at its root, whose turns say what the daemon was sent. */
+    function belowFile(settings: string, directory?: string) {
         const tree = checkoutTree();
         mkdirSync(join(tree.first, ".eidnara"));
-        const writes = (text: string) =>
-            writeFileSync(join(tree.first, ".eidnara", "eidnara.jsonc"), text);
+        const path = join(tree.first, ".eidnara", "eidnara.jsonc");
+        /** Leaves the file with `written`, or a link to a file that holds it. */
+        const writes = (written: string | Uint8Array, isLinked = false): void => {
+            rmSync(path, { force: true });
+            const at = isLinked ? join(tree.base, "linked.jsonc") : path;
+            writeFileSync(at, written);
+            if (isLinked) symlinkSync(at, path);
+        };
+        writes(settings);
+        const answers: { pass?: () => unknown } = {};
         const fake = createFakeModuleClient(({ method, body }) =>
             method === "transform"
-                ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
+                ? (answers.pass?.() ?? recipeResponse(body, [], { decision: "PASSTHROUGH" }))
                 : { ok: true, state: "accepted" },
         );
-        const client = createClientMock(undefined, tree.below);
-        const child = { parentID: "ses-open-at-the-break" };
-        client.session.get = mock(async ({ path: { id } }: { path: { id: string } }) => ({
-            data: hostSession(id, tree.below, id.startsWith("ses-child") ? child : {}),
-        })) as never;
+        const client = createClientMock(undefined, directory ?? tree.below);
         const transcripts = new Map<string, unknown[]>();
         client.session.messages = mock(async ({ path: { id } }: { path: { id: string } }) => ({
             data: [...(transcripts.get(id) ?? [])],
         })) as never;
-        const deps = createDeps({ client, rustModeModuleClient: fake.client });
-        let hook = requireHook(createEidnaraHook(deps));
-        /** One turn of the session, and under which root its pass went and what was handed in, in the order of the calls. */
-        const turn = async (sessionID: string, id: string) => {
+        const deps = createDeps({
+            client,
+            directory: directory ?? tree.below,
+            rustModeModuleClient: fake.client,
+        });
+        const open = () => requireHook(createEidnaraHook(deps));
+        /** One turn of the session: the root and the memory switch of each pass, and what was handed in under which root. */
+        const turnIn = (hook: ReturnType<typeof open>) => async (sessionID: string, id: string) => {
             const message = { id, sessionID, role: "user", time: { created: Date.now() } };
             const parts = [{ type: "text", text: `Always run clippy, says ${id}.` }];
-            transcripts.set(sessionID, [
-                ...(transcripts.get(sessionID) ?? []),
-                { info: message, parts },
-            ]);
+            const said = transcripts.get(sessionID) ?? [];
+            transcripts.set(sessionID, [...said, { info: message, parts }]);
             fake.calls.length = 0;
             await hook["chat.message"]({ sessionID }, { message, parts });
             await runTurn(hook, sessionID);
@@ -11783,68 +11779,175 @@ describe("eidnara hook", () => {
             const passes = fake.calls.filter(({ method }) => method === "transform");
             const offers = fake.calls.filter(({ method }) => method === "memory.capture");
             return {
-                at: [...new Set(passes.map(({ projectRoot }) => projectRoot))],
-                offered: offers.flatMap(({ projectRoot, body }) =>
-                    (body as { messages: CaptureMessage[] }).messages.map((said) => [
-                        projectRoot,
-                        said.id,
-                    ]),
-                ),
+                passes: passes.map(({ projectRoot, body }) => [
+                    projectRoot,
+                    (body as { memory_enabled?: boolean }).memory_enabled,
+                ]),
+                offered: offers
+                    .flatMap(({ projectRoot, body }) =>
+                        (body as { messages: CaptureMessage[] }).messages.map(
+                            ({ id }) => `${projectRoot} ${id}`,
+                        ),
+                    )
+                    .sort(),
             };
         };
         const told = () =>
             (client.tui.showToast as ReturnType<typeof mock>).mock.calls.map(
                 ([{ body }]) => body.message,
             );
+        const held = `What you type in this folder is not kept for memory now: Eidnara cannot read the project's file ${path}; \`eidnara doctor\` says why. It is read later only if that file is right again and you go on with this session within 48 hours.`;
+        return { tree, writes, answers, fake, client, open, turnIn, told, held };
+    }
+
+    // README, of a settings file that gives no JSON object, for which an earlier version can stand in: "In OpenCode none does
+    // for the file at the root of a checkout where the session starts below that root." The daemon takes one on the root's
+    // route, where the session's passes go. Rejects a pass that leaves memory on there, of a subagent too, one that goes by
+    // another root, an offer while the file is broken, a loss of what was typed meanwhile, and a file that the plugin can
+    // read and the daemon cannot.
+    it("has memory off in a session that starts in a folder while the settings file at its checkout's root gives no object, and hands in what was typed once it is right", async () => {
+        useTempDataHome("hook-broken-root-");
+        const { tree, writes, fake, client, open, turnIn, told, held } = belowFile("{}");
+        const child = { parentID: "ses-open-at-the-break" };
+        client.session.get = mock(async ({ path: { id } }: { path: { id: string } }) => ({
+            data: hostSession(id, tree.below, id.startsWith("ses-child") ? child : {}),
+        })) as never;
+        const hook = open();
+        const turn = turnIn(hook);
+        const [on, off] = [true, false].map((memory) => [[tree.first, memory]]);
         try {
-            writes("{}");
             expect(await turn("ses-open-at-the-break", "m-1")).toEqual({
-                at: [tree.first],
-                offered: [[tree.first, "m-1"]],
+                passes: on,
+                offered: [`${tree.first} m-1`],
             });
-            const asked = fake.folders.asked.length;
-            for (const [n, broken] of ["{", "[]", '"off"'].entries()) {
-                writes(broken);
-                expect(await turn(`ses-began-broken-${n}`, `m-broken-${n}`)).toEqual({
-                    at: [tree.below],
-                    offered: [],
-                });
-                expect((await turn(`ses-child-${n}`, `m-child-${n}`)).at).toEqual([tree.below]);
+            expect(told()).not.toContain(held);
+            const noText = Uint8Array.from([...Buffer.from("{} // "), 0xff]);
+            for (const [n, [broken, isLinked]] of (
+                [["{"], ["[]"], ['"off"'], ["{}", true], [noText]] as const
+            ).entries()) {
+                writes(broken, isLinked);
+                const began = await turn(`ses-began-broken-${n}`, `m-broken-${n}`);
+                expect([n, began]).toEqual([n, { passes: off, offered: [] }]);
+                expect((await turn(`ses-child-${n}`, `m-child-${n}`)).passes).toEqual(off);
             }
-            expect(fake.folders.asked).toHaveLength(asked);
-            // A file that says no is an object: the daemon reads it at the root, whose route it turns off.
-            writes('{ "memory": { "enabled": false } }');
-            expect((await turn("ses-began-under-a-no", "m-no")).at).toEqual([tree.first]);
-            writes("{");
-            expect(told()).toContain(
-                `This folder lies in the checkout ${tree.first}. The settings file at that root gives no JSON object, so memory is off here. Put the file right, and start OpenCode anew.`,
+            expect(told().filter((text) => text === held)).toHaveLength(5);
+            const list = { command: "eidnara-memory-mark", arguments: "list" };
+            const listed = await answerOf(
+                hook["command.execute.before"](
+                    { ...list, sessionID: "ses-began-broken-0" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
             );
-            expect(told()).not.toContain(ownFolderSentence(tree.first));
-            // The session that was open stays where its state is kept.
-            expect(await turn("ses-open-at-the-break", "m-2")).toEqual({
-                at: [tree.first],
-                offered: [],
-            });
+            expect(listed).toContain("Eidnara cannot read the project's file");
+            // The session that was open keeps the memory that it has, as one does whose memory is turned off.
+            expect(await turn("ses-open-at-the-break", "m-2")).toEqual({ passes: on, offered: [] });
+            // A file that says no is an object, and the daemon reads it on the root's route.
+            writes('{ "memory": { "enabled": false } }');
+            expect((await turn("ses-began-under-a-no", "m-no")).passes).toEqual(on);
             writes("{}");
             expect(await turn("ses-began-broken-0", "m-later")).toEqual({
-                at: [tree.below],
-                offered: [],
+                passes: on,
+                offered: [`${tree.first} m-broken-0`, `${tree.first} m-later`],
             });
-            const open = await turn("ses-open-at-the-break", "m-3");
-            expect(new Set(open.offered.map(String))).toEqual(
-                new Set([`${tree.first},m-2`, `${tree.first},m-3`]),
+            expect((await turn("ses-open-at-the-break", "m-3")).offered).toEqual([
+                `${tree.first} m-2`,
+                `${tree.first} m-3`,
+            ]);
+            // OpenCode starts anew, and another session goes on with all that it said meanwhile.
+            expect((await turnIn(open())("ses-began-broken-1", "m-again")).offered).toEqual([
+                `${tree.first} m-again`,
+                `${tree.first} m-broken-1`,
+            ]);
+            expect(fake.folders.asked.every((at) => at === tree.below)).toBe(true);
+        } finally {
+            tree.remove();
+        }
+    });
+
+    // Rejects a look at the folder that stands for a session whose read failed alone, one at the checkout that stands around
+    // the folder now alone, and one at the launch's folder for a session of another.
+    it("holds an offer by the file at each root that the session's text can go to, and by no other", async () => {
+        useTempDataHome("hook-broken-held-root-");
+        const nested = belowFile("{}");
+        const unread = belowFile("{}", undefined);
+        const healthy = checkoutTree();
+        try {
+            // A `.git` comes between the folder and the root that the session is held to.
+            const turn = nested.turnIn(nested.open());
+            await turn("ses-nested-since", "m-1");
+            mkdirSync(join(nested.tree.below, ".git"));
+            nested.writes("{");
+            expect((await turn("ses-nested-since", "m-2")).offered).toEqual([]);
+            nested.writes("{}");
+            expect((await turn("ses-nested-since", "m-3")).offered).toEqual([
+                `${nested.tree.first} m-2`,
+                `${nested.tree.first} m-3`,
+            ]);
+
+            // The read of the session fails, which leaves it on the launch's route, and an event names its folder.
+            const { client, tree, writes, turnIn, fake } = unread;
+            client.session.get = mock(() => Promise.reject(new Error("starting"))) as never;
+            const launched = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        directory: tree.first,
+                        rustModeModuleClient: fake.client,
+                    }),
+                ),
             );
-            expect(await turn("ses-began-behind", "m-4")).toEqual({
-                at: [tree.first],
-                offered: [[tree.first, "m-4"]],
+            const sessionID = "ses-named-below";
+            const info = hostSession(sessionID, tree.below);
+            await turnIn(launched)(sessionID, "m-1");
+            await launched.event({
+                event: { type: "session.updated", properties: { sessionID, info } },
             });
-            // OpenCode starts anew, and the session goes on by the checkout with all that it said meanwhile.
-            hook = requireHook(createEidnaraHook(deps));
-            const again = await turn("ses-began-broken-1", "m-again");
-            expect(again.at).toEqual([tree.first]);
-            expect(new Set(again.offered.map(String))).toEqual(
-                new Set([`${tree.first},m-broken-1`, `${tree.first},m-again`]),
+            writes("{");
+            expect((await turnIn(launched)(sessionID, "m-2")).offered).toEqual([]);
+
+            // A command's line of a session that OpenCode has in a healthy checkout, in a server launched below this one.
+            client.session.get = mock(async ({ path: { id } }: { path: { id: string } }) => ({
+                data: hostSession(id, healthy.first),
+            })) as never;
+            const elsewhere = requireHook(
+                createEidnaraHook(
+                    createDeps({
+                        client,
+                        directory: tree.below,
+                        rustModeModuleClient: fake.client,
+                    }),
+                ),
             );
+            fake.calls.length = 0;
+            const part = { type: "subtask", agent: "general", description: "d", prompt: "Review." };
+            await elsewhere["command.execute.before"](
+                {
+                    command: "review",
+                    sessionID: "ses-elsewhere",
+                    arguments: "Never push on Fridays.",
+                },
+                { parts: [{ ...part, command: "review" }] },
+            );
+            await Bun.sleep(20);
+            const handed = fake.calls.filter(({ method }) => method === "memory.capture");
+            expect(handed.map(({ projectRoot }) => projectRoot)).toEqual([healthy.first]);
+        } finally {
+            for (const made of [nested.tree, unread.tree, healthy]) made.remove();
+        }
+    });
+
+    // README: what somebody types under another name in a session "is captured under neither name for at least 30 days, also
+    // once the earlier one is set again". The daemon's refusal leaves the record that holds to it. Rejects an offer held by
+    // the plugin alone, behind which the first person's next session would offer the words as hers.
+    it("offers what is typed in another person's session also while the file above the folder is broken, so that the daemon refuses it", async () => {
+        useTempDataHome("hook-broken-root-of-another-");
+        const { tree, answers, open, turnIn } = belowFile("{");
+        answers.pass = () => {
+            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+        };
+        try {
+            const turn = turnIn(open());
+            expect((await turn("ses-of-another", "m-1")).offered).toEqual([`${tree.first} m-1`]);
         } finally {
             tree.remove();
         }
@@ -11977,9 +12080,10 @@ describe("eidnara hook", () => {
 
     // At the end of an instance the folder's question stays out for the quit's three seconds, and its answer alone decides;
     // with none by then nothing is handed in. Rejects an offer that is handed in unasked under either key, also in the last
-    // second, one that stores against the folder's own settings file, and one that leaves the root that a question has
-    // answered. What was called tells the order: the instance ends its starts once its wait for what was typed is over.
-    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean };
+    // second, one that stores against the folder's own settings file, one that leaves the root that a question has answered,
+    // and a question that was out ahead of the quit and goes on meeting the pause that its own failed tries leave in the
+    // transport. What was called tells the order: the instance ends its starts once its wait for what was typed is over.
+    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean; isOpening?: boolean };
     it.each<[string, Quit, string[]]>([
         [
             "under the folder where the daemon comes up a second behind the start of the quit and says that it is in use",
@@ -11987,13 +12091,18 @@ describe("eidnara hook", () => {
             ["below"],
         ],
         [
-            "under the folder where it comes up behind two seconds and a half and says so",
-            { upMs: 2_500, inUse: true },
+            "under the folder where it comes up behind more than two seconds and says so",
+            { upMs: 2_200, inUse: true },
+            ["below"],
+        ],
+        [
+            "under the folder where its Kernel's store opens so late, though it takes messages before",
+            { upMs: 2_200, inUse: true, isOpening: true },
             ["below"],
         ],
         [
             "under the checkout's root where it comes up so late and says that the folder is not in use",
-            { upMs: 2_500 },
+            { upMs: 2_200 },
             ["first"],
         ],
         ["under neither key where no daemon comes up", { upMs: 10_000, inUse: true }, []],
@@ -12018,7 +12127,7 @@ describe("eidnara hook", () => {
                 const fake = createFakeModuleClient(async ({ method, projectRoot, body }) => {
                     if (method !== "memory.capture") return { ok: true };
                     const [typed] = (body as { messages: CaptureMessage[] }).messages;
-                    await up.promise;
+                    if (!quit.isOpening) await up.promise;
                     if (typed?.id !== "m-quit") return { ok: true, state: "accepted" };
                     const under = projectRoot === tree.first ? "first" : "below";
                     // The daemon reads the folder's own file on the folder's route.
@@ -12031,8 +12140,15 @@ describe("eidnara hook", () => {
                 const client = createClientMock(undefined, tree.below);
                 const deps = createDeps({ client, rustModeModuleClient: fake.client });
                 const hook = requireHook(createEidnaraHook(deps));
+                let pauses = false;
+                fake.client.endBackoff = () => {
+                    pauses = false;
+                };
                 fake.folders.holds = () => {
-                    if (isUp) return quit.inUse ? { memories: 1 } : {};
+                    if (isUp && !pauses) return quit.inUse ? { memories: 1 } : {};
+                    if (quit.isOpening)
+                        return { state: { kind: "unavailable", reason: "store_starting" } };
+                    pauses = true;
                     throw Object.assign(new Error("starting"), { code: "storage_starting" });
                 };
                 if (quit.fileSaysNo) {
@@ -12071,10 +12187,10 @@ describe("eidnara hook", () => {
 
     // Rejects a wait between two tries of the folder's question that nobody catches where the answer comes in the last
     // quarter of a second ahead of the question's end: the runner fails a test that leaves such a rejection. A daemon that
-    // is away answers at once and is asked again each quarter of a second. From 1,200 ms on it holds its answer until
-    // 1,800 ms, so each of the three tries behind that moment is answered then, and a timer that fires late still fires
-    // ahead of the question's end at 2,000 ms.
-    it("hands a message typed in a folder in at the end of its instance, under the folder where a daemon that was away answers just ahead of the last second, and leaves no wait uncaught", async () => {
+    // is away answers at once and is asked again each quarter of a second. From 2,200 ms on it holds its answer until
+    // 2,800 ms, so each of the three tries behind that moment is answered then, and a timer that fires late still fires
+    // ahead of the question's end at 3,000 ms.
+    it("hands a message typed in a folder in at the end of its instance, under the folder where a daemon that was away answers just ahead of the end, and leaves no wait uncaught", async () => {
         useTempDataHome("hook-quit-late-answer-");
         const tree = checkoutTree();
         __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
@@ -12112,8 +12228,8 @@ describe("eidnara hook", () => {
             const closing = hook.closeMemoryCapture();
             setTimeout(() => {
                 isUp = true;
-            }, 1_200);
-            setTimeout(answer.resolve, 1_800);
+            }, 2_200);
+            setTimeout(answer.resolve, 2_800);
             await closing;
             // Past the question's end.
             await Bun.sleep(500);
@@ -12121,7 +12237,7 @@ describe("eidnara hook", () => {
         } finally {
             tree.remove();
         }
-    });
+    }, 30_000);
 
     // Rejects a close whose own try of a waiting session ends ahead of the wait, and a try of the folder's question that meets
     // the pause which the one ahead of it left in the transport: a transport in its pause refuses each call unsent.

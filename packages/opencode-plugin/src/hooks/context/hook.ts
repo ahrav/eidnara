@@ -49,6 +49,7 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
+    heldByFileNotice,
     isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
@@ -144,8 +145,8 @@ import {
     answeredSessionRoot,
     askRootAgain,
     askRootOnceMore,
+    brokenFileAbove,
     folderUse,
-    isOffByCheckout,
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -361,7 +362,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const projectRootBySession =
         deps.liveSessionState?.projectRootBySession ??
         (new Map() as LiveSessionState["projectRootBySession"]);
-    const beganOffSessions = deps.liveSessionState?.beganOffSessions ?? new Set<string>();
     const namedDirectoryBySession =
         deps.liveSessionState?.namedDirectoryBySession ?? new Map<string, string>();
     const sessionMetadataReadStateBySession =
@@ -392,7 +392,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         directory: deps.directory,
         sessionDirectoryBySession,
         projectRootBySession,
-        beganOffSessions,
         withHome: deps.config.allow_home_project,
         isFolderUsed,
         namedDirectoryBySession,
@@ -412,7 +411,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
         projectRootBySession.delete(sessionId);
-        beganOffSessions.delete(sessionId);
         namedDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
@@ -808,9 +806,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
         if (projectConfigDisabled() || excludedFromCapture(sessionId)) return true;
-        if (route !== undefined && isOffByCheckout(sessionDirectoryDeps, sessionId, route))
-            return true;
+        // The daemon keeps what it refuses in another person's session from that person's later offers, so it is asked there.
+        const isAnothers = declined.peek(sessionId)?.sessionUnresolved !== undefined;
+        if (!isAnothers && brokenFileAbove(sessionDirectoryDeps, sessionId)) return true;
         return captureNoStands(deps.config, deps.directory, named, route);
+    };
+    const heldByFileNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** Says once in a session, for each time that the settings file above its folder breaks, that what is typed there now is
+     * not kept. Nothing says so later: the words can wait for a turn that never comes. */
+    const tellHeldByFile = (sessionId: string): void => {
+        const fileNow = () => brokenFileAbove(sessionDirectoryDeps, sessionId);
+        const file = fileNow();
+        if (!file) return void heldByFileNoticed.delete(sessionId);
+        const notice = heldByFileNotice(file);
+        const holds = () => fileNow() !== undefined && !isUnattended();
+        noticeOnce(heldByFileNoticed, sessionId, notice, true, holds, true);
     };
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
@@ -904,11 +914,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The root that an offer is handed in under: the session's own. At the end of its instance the question of its folder
      * is tried again for as long as the quit waits, and its answer alone decides: under the checkout's root a guess would
      * give the words of a folder in use away, and under the folder's key it would keep a fresh one apart. With no answer it
-     * throws as the question did, and the message is offered again where the session is opened within 48 hours. */
+     * throws as the question did, and the message is offered again at the end of a later turn within 48 hours. */
     const rootForOffer = async (sessionId: string, directory: string) => {
         while (isCaptureClosing && !areQuestionsOver && !hasRoot(sessionId)) {
-            // A daemon that came up behind a failed try is not to wait for the pause that the try left in the transport.
-            moduleClient.endBackoff?.();
             askRootAgain(sessionDirectoryDeps, sessionId);
             await sessionDirectoryFor(sessionId);
             // A daemon that is away answers at once, and is asked again as one that starts is.
@@ -1075,11 +1083,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ];
             if (messages.length === 0) return;
             void tellNewName(sessionId).catch(() => undefined);
-            if (isCaptureClosing || captureDisabled(sessionId)) return;
-            void offerUserMessages(sessionId, messages).catch((error) => {
-                log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
-                logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-            });
+            if (isCaptureClosing) return;
+            if (captureDisabled(sessionId)) {
+                tellHeldByFile(sessionId);
+                return;
+            }
+            void offerUserMessages(sessionId, messages).then(
+                () => tellHeldByFile(sessionId),
+                (error) => {
+                    log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
+                    logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
+                },
+            );
         } catch (error) {
             log(`memory capture user snapshot failed: ${failureMessage(error)}`);
             logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
@@ -1498,6 +1513,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (leftMs > 0) setTimeout(endQuestions, leftMs).unref();
         else endQuestions();
         if (leftMs > 0) nameLinesOnTheirWay();
+        // A question can have been out ahead of the close, also for a poll, and tries on by itself. So the pause that a failed
+        // try leaves in the transport is ended here for all of them, while a session to hand in has no answer.
+        const endPause = (): void => {
+            const handedIn = [...[...inHand].map((entry) => entry.sessionId), ...routedSessions()];
+            if (!handedIn.every(hasRoot)) moduleClient.endBackoff?.();
+        };
+        const pauses = setInterval(endPause, 250);
+        endPause();
         // The close's own try of a waiting session lasts as long as the wait, as the question of its folder does.
         const attempted = attemptAtClose(leftMs);
         // Nobody else hands in what the user typed last, unless the session is opened again.
@@ -1513,6 +1536,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // typed last goes ahead of this, since the start check also finds a daemon that runs.
         moduleClient.endStarts?.();
         if (attempted) await attempted;
+        clearInterval(pauses);
         captureClosed = true;
         // The process can end during the waits below, so what is lost is said and written first.
         for (const waiting of waitingLines) waiting();
@@ -1864,6 +1888,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             duration: 20_000,
         });
     };
+    /** The sessions of which a request went out under a whole file at the root above their folder. One that is open as that
+     * file breaks keeps the memory that it has, as one does whose memory is turned off. */
+    const servedUnderFile = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
+    const memoryOffAbove = (sessionId: string): ReturnType<typeof brokenFileAbove> =>
+        servedUnderFile.has(sessionId)
+            ? undefined
+            : brokenFileAbove(sessionDirectoryDeps, sessionId);
+    const memoryEnabledIn = (sessionId: string): boolean | undefined => {
+        if (memoryOffAbove(sessionId)) return false;
+        servedUnderFile.set(sessionId, true);
+        return deps.config.memory?.enabled;
+    };
     const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
     /** Whether no summary can come for the session. The user's file can have changed since this process started. */
     const foldsNothing = (sessionId: string): boolean =>
@@ -1962,7 +1998,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         minChars: deps.config.terse_text_compression.min_chars ?? 500,
                     }
                   : undefined,
-            memoryEnabled: deps.config.memory?.enabled,
+            memoryEnabled: memoryEnabledIn,
             autoSearch: {
                 enabled: deps.config.memory?.auto_search?.enabled ?? true,
                 scoreThreshold: deps.config.memory?.auto_search?.score_threshold ?? 0.6,
@@ -2132,6 +2168,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistory.delete(sessionId);
+            servedUnderFile.delete(sessionId);
+            heldByFileNoticed.delete(sessionId);
             withoutMemory.delete(sessionId);
             standingNotices.delete(sessionId);
             refusalNoticed.delete(sessionId);
@@ -2159,6 +2197,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         moduleClient,
         kernelClient,
         memoryOffSources: deps.config.memoryOffSources,
+        memoryOffAbove,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
