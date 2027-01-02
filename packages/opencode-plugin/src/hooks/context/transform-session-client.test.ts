@@ -164,6 +164,13 @@ describe("a session whose requests are refused", () => {
     }
     const shape = refusal("unrecognized_request_shape");
     const failure = refusal("transform_failed");
+    const unwritten = () => {
+        throw new HostCallError(
+            "terminal",
+            "store: store: storage backend: disk I/O error",
+            "transform_failed",
+        );
+    };
     const away = () => {
         throw new WaiterDetachedError("deadline");
     };
@@ -250,6 +257,11 @@ describe("a session whose requests are refused", () => {
             [failure, away, failure, away, failure],
             [undefined, "not up", undefined, "not up", "failed"],
         ],
+        [
+            "beside a store that could not be written",
+            [unwritten, away, unwritten, away, unwritten],
+            [undefined, "not up", undefined, "not up", "unwritten"],
+        ],
     ])("is counted without the requests of a daemon that is not up: %s", async (_, answers, expected) => {
         const host = plainHost(2);
         const { client: moduleClient } = fakeTransport({
@@ -268,6 +280,29 @@ describe("a session whose requests are refused", () => {
             outcomes.push(isNotUp ? "not up" : causeOf(outcome));
         }
         expect(outcomes).toStrictEqual(expected);
+    });
+
+    // Rejects a cause that is read of what the message has become, and a pass that ends with an error over it.
+    it.each([
+        ["half of a character", "a line \ud83d..."],
+        ["a value that JSON has no form for", 1n],
+    ])("names the store by its own words where a message has turned into %s meanwhile", async (_, text) => {
+        const host = plainHost(2);
+        const changed = () => {
+            (host.values.at(-1) as { text: unknown }).text = text;
+            return unwritten();
+        };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [changed, changed, changed],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const id of ["n1", "n2", "n3"]) {
+            host.values.splice(2, host.values.length, { id, text: "a line" });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, "unwritten"]);
     });
 
     // Rejects a status that names half of a character on, when the message that held it is gone.
