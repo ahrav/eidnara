@@ -570,7 +570,7 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
         if files.is_empty() {
             return linked;
         }
-        format!("{linked}; the daemon's user may not write {}", files.join(", "))
+        linked + &format!("; the daemon's user may not write {}", files.join(", "))
     };
     tokio::task::spawn_blocking(look).await.unwrap_or_default()
 }

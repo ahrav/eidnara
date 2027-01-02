@@ -7359,7 +7359,8 @@ async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens(
     std::fs::rename(&context, &disk).expect("the directory goes to the disk");
     std::os::unix::fs::symlink(&disk, &context).expect("the link");
     start();
-    let refused = format!("daemon: store open failed: store: storage io: {context:?} is a symbolic link");
+    let refused =
+        format!("daemon: store open failed: store: storage io: {context:?} is a symbolic link");
     wait_for_log_line(&data, &refused);
     // The link goes at the stop's answer, as a person takes it away, and the process may still be ending then.
     end_and_wait(&data, |pid| {
