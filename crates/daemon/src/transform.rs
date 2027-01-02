@@ -13767,22 +13767,35 @@ fn full_drop_tool_ids(
             remove.insert(id.clone());
         }
     }
-    // A provider can give a later call the id of an earlier one, and two calls under one id cannot both be sent: a call
-    // that stands as a placeholder's gives way, with its exchange, to a later one that is served.
-    let mut served_under = HashMap::new();
-    for block in projection.blocks.iter().rev() {
+    // A provider can give a later call the id of an earlier one, and two calls under one id cannot both be sent. Of
+    // the exchanges under one id that stay, each that stands as a placeholder, its call in a short form and no
+    // output of it left, gives way to one that does not; of placeholders alone the first stays.
+    let outputs = (projection.blocks.iter())
+        .filter(|block| matches!(block.wire.kind(), wire::BlockKind::ToolResult { .. }));
+    let kept: HashSet<&str> = outputs
+        .filter(|block| frozen_kind(block.id()) != Some("drop"))
+        .map(exchange_id)
+        .collect();
+    let mut under: HashMap<&str, Vec<(&str, bool)>> = HashMap::new();
+    for block in &projection.blocks {
         let wire::BlockKind::ToolCall { id, .. } = block.wire.kind() else {
             continue;
         };
         let exchange = exchange_id(block);
-        if remove.contains(exchange) {
-            continue;
+        let is_placeholder = matches!(frozen_kind(block.id()), Some("skeleton" | "edit_marker"))
+            && !(block.arc_id.as_deref())
+                .is_some_and(|arc| reasoning_ineligible_arcs.contains(arc))
+            && !kept.contains(exchange);
+        let group = under.entry(id.as_str()).or_default();
+        if !remove.contains(exchange) && group.iter().all(|(known, _)| *known != exchange) {
+            group.push((exchange, is_placeholder));
         }
-        let later = *served_under.entry(id.as_str()).or_insert(exchange);
-        let is_placeholder = matches!(frozen_kind(block.id()), Some("skeleton" | "edit_marker"));
-        if later != exchange && is_placeholder {
-            remove.insert(exchange.to_string());
-        }
+    }
+    for group in under.values().filter(|group| group.len() > 1) {
+        let first_stays = group.iter().all(|(_, is_placeholder)| *is_placeholder);
+        let rest = group.iter().skip(usize::from(first_stays));
+        let gives_way = rest.filter(|(_, is_placeholder)| *is_placeholder);
+        remove.extend(gives_way.map(|(exchange, _)| exchange.to_string()));
     }
     remove
 }
@@ -33340,14 +33353,27 @@ pub(crate) mod tests {
         let frozen = FrozenUnitLookup::Scan(&frozen);
         let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
         assert_eq!(taken, HashSet::from(["late#0".to_string()]));
-        // A placeholder's exchange gives way to a later one under its call id that is served.
-        let frozen = [
-            red_unit("early#0", "skeleton", "[skeleton]"),
-            red_unit("early-result#0", "drop", "[dropped]"),
+        // Of the exchanges under one id that stay, a placeholder gives way to one that is none, whichever came first;
+        // of two placeholders the first stays. A call in a short form whose output still stands is no placeholder, and
+        // neither is an exchange beside reasoning alone.
+        let early = [red_unit("early#0", "skeleton", "[skeleton]")];
+        let dropped = |mid: &str| red_unit(&format!("{mid}-result#0"), "drop", "[dropped]");
+        let late = [
+            red_unit("late#0", "skeleton", "[skeleton]"),
+            dropped("late"),
         ];
-        let frozen = FrozenUnitLookup::Scan(&frozen);
-        let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
-        assert_eq!(taken, HashSet::from(["early#0".to_string()]));
+        let both = [&early[..], &[dropped("early")], &late].concat();
+        let beside_reasoning = HashSet::from(["early#0"]);
+        for (frozen, protected, gone) in [
+            (&both[..2], &HashSet::new(), Some("early#0")),
+            (&late[..], &HashSet::new(), Some("late#0")),
+            (&both[..], &HashSet::new(), Some("late#0")),
+            (&early[..], &HashSet::new(), None),
+            (&both[..2], &beside_reasoning, None),
+        ] {
+            let taken = full_drop_tool_ids(&FrozenUnitLookup::Scan(frozen), &projection, protected);
+            assert_eq!(taken, gone.into_iter().map(str::to_string).collect());
+        }
     }
 
     /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
@@ -33442,9 +33468,19 @@ pub(crate) mod tests {
         let targets = ["wallaby-1013#0", "old output#0"].map(str::to_string);
         (store.append_pending_agent_drops("unnamed", &targets, 1)).unwrap();
         let served = pass("cfg1");
-        // The output's message is named by its text and stays, with the placeholder: the text behind its tag is gone.
-        assert!(served.contains("wallaby-1013") && !served.contains("§ old output"));
-        assert!(served.contains("[dropped §"), "{served}");
+        // Each output is a message of its own in Pi, named here by its text. The answer to the question stands as it
+        // came, and the output of the read is the placeholder and holds nothing of its text.
+        let served: Vec<WireMessage> = serde_json::from_str(&served).unwrap();
+        let body = |mid: &str| {
+            let of = |message: &&WireMessage| message.meta.harness_id.as_deref() == Some(mid);
+            serde_json::to_string(served.iter().find(of).unwrap().content()).unwrap()
+        };
+        assert!(body("wallaby-1013").contains("wallaby-1013"));
+        let read = body("old output");
+        assert!(
+            read.contains("[dropped §") && !read.contains("old output"),
+            "{read}"
+        );
         assert!((store.load_pending_agent_drops("unnamed").unwrap()).is_empty());
     }
 

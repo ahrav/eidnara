@@ -232,8 +232,11 @@ sessions, and a long session keeps working inside its context window where the h
   tagged texts and outputs that the summary does not cover stays through that rewrite and leaves at a later one.
   Where it stood the request reads `[dropped §N§]` with the output's tag, and the call that brought it keeps its name
   and a short form of its input: whole up to 500 bytes, and of a longer one each text cut to five characters, with
-  the path of a file that the call names. An output that left under an earlier build left with its call and has
-  no such line.
+  the path of a file that the call names; an edit that a later edit of the same file made old can keep 40
+  characters of each of its texts instead. Three kinds of output leave with their call and with no such line: one
+  of a tool that the provider ran itself, one whose call a summary has already taken, and one whose call bears an
+  id that another call of the request bears as well. What an earlier build released stays as that build left it,
+  which is as a rule with its call.
   The words of your latest message stay in each request until your next
   one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
   a request at the default threshold, or than 96,000 tokens, goes under the summary as other messages do, and so does the

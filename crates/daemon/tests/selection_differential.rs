@@ -626,6 +626,10 @@ mod reference {
         match input {
             serde_json::Value::Object(object) => clamp_object(object),
             serde_json::Value::Array(items) => format!("[{} items]", items.len()),
+            serde_json::Value::String(text) => {
+                let kept: String = text.chars().take(SKELETON_ARG_LEN).collect();
+                canonical_json(&serde_json::json!(format!("{kept}{TRUNCATION_SENTINEL}")))
+            }
             _ => canonical_json(input),
         }
     }
@@ -784,6 +788,7 @@ mod reference {
         ctx: &SelectionContext,
         live_ids: &HashSet<&str>,
         frozen: &HashSet<String>,
+        owners: &HashMap<&str, &ToolArc>,
         out: &mut Vec<ReductionDecision>,
     ) {
         for id in &ctx.agent_drop_ids {
@@ -818,6 +823,9 @@ mod reference {
                 kind: RedKind::Drop.as_str().to_string(),
                 payload: DROPPED_PLACEHOLDER.to_string(),
             });
+            if let Some(arc) = owners.get(id.as_str()) {
+                expand_arc(arc, ArcShape::Skeleton, frozen, out);
+            }
         }
     }
 
@@ -1186,7 +1194,8 @@ mod reference {
                 ArcShape::Skeleton => ArcShape::Skeleton,
                 ArcShape::FullDrop
                     if reasoning_adjacency_collapse_arcs.contains(arc_id)
-                        || skeleton_window.contains(arc_id) =>
+                        || skeleton_window.contains(arc_id)
+                        || (arc.result_ids.iter()).any(|id| ctx.agent_drop_ids.contains(id)) =>
                 {
                     ArcShape::Skeleton
                 }
@@ -1197,7 +1206,9 @@ mod reference {
 
         // eidnara_reduce agent drops stay block-granular, but pass-through carriers are absent
         // from live_ids so Media and Opaque can never become reduction targets.
-        select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
+        let owners = (active_arcs.iter())
+            .flat_map(|arc| arc.result_ids.iter().map(move |id| (id.as_str(), *arc)));
+        select_agent_drops(ctx, &live_ids, frozen_keys, &owners.collect(), &mut out);
 
         // Agent-directed ids can name either half of a tool arc, so apply the same whole-message
         // guard after their block-granular decisions have been added.

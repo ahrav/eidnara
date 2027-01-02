@@ -597,13 +597,17 @@ fn a_marked_output_leaves_a_placeholder_with_its_tag_and_its_call_in_its_short_f
         .for_each(|(ordinal, message)| message.ordinal = ordinal);
     // The tag that a message's output shows in an answer, and the mark of it as the tool's handler queues it.
     let shown = |pass: &TransformResponse, mid: &str| {
-        let served = serde_json::to_string(&whole(pass)).unwrap();
-        let output = served
-            .split(&format!(r#""tool_result","id":"c-{mid}""#))
-            .nth(1)
-            .unwrap();
-        let tag = output.split('§').nth(1).unwrap();
-        tag.parse::<i64>().unwrap()
+        let blocks = whole(pass)
+            .into_iter()
+            .flat_map(|served| served.content().to_vec());
+        let output = blocks.into_iter().find_map(|block| match block.kind() {
+            wire::BlockKind::ToolResult { id, output, .. } if *id == format!("c-{mid}") => {
+                Some(serde_json::to_string(&output.kind).unwrap())
+            }
+            _ => None,
+        });
+        let output = output.unwrap();
+        output.split('§').nth(1).unwrap().parse::<i64>().unwrap()
     };
     let mark = |store: &MemoryStore, tag: i64| {
         let tags = store.load_tags_for_session("ses").unwrap();
@@ -632,7 +636,8 @@ fn a_marked_output_leaves_a_placeholder_with_its_tag_and_its_call_in_its_short_f
             minute += 7;
         }
         let behind = &served_at(&store, &messages, &[(minute, 10_000)], set)[0];
-        mark(&store, shown(behind, "typed"));
+        let tags = [tags[0], tags[1], shown(behind, "typed")];
+        mark(&store, tags[2]);
         let last = &served_at(&store, &messages, &[(minute + 7, 10_000)], set)[0];
         for ((mid, name, _, short), tag) in calls.iter().zip(tags).skip(usize::from(!alone)) {
             let placeholder = exchange(

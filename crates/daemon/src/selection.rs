@@ -600,6 +600,10 @@ fn skeleton_payload(input: &serde_json::Value) -> String {
     match input {
         serde_json::Value::Object(object) => clamp_object(object),
         serde_json::Value::Array(items) => format!("[{} items]", items.len()),
+        serde_json::Value::String(text) => {
+            let kept: String = text.chars().take(SKELETON_ARG_LEN).collect();
+            canonical_json(&serde_json::json!(format!("{kept}{TRUNCATION_SENTINEL}")))
+        }
         _ => canonical_json(input),
     }
 }
@@ -747,7 +751,7 @@ fn select_agent_drops(
     ctx: &SelectionContext,
     live_ids: &HashSet<&str>,
     frozen: &HashSet<String>,
-    arcs: &[ToolArc<'_>],
+    owners: &HashMap<&str, &ToolArc<'_>>,
     out: &mut Vec<ReductionDecision>,
 ) {
     for id in &ctx.agent_drop_ids {
@@ -779,10 +783,7 @@ fn select_agent_drops(
             payload: DROPPED_PLACEHOLDER.to_string(),
         });
         // A marked output leaves its placeholder behind: its call stays, in the short form of a recent exchange.
-        for arc in arcs
-            .iter()
-            .filter(|arc| arc.result_ids.contains(&id.as_str()))
-        {
+        if let Some(arc) = owners.get(id.as_str()) {
             expand_arc(arc, ArcShape::Skeleton, frozen, out);
         }
     }
@@ -1119,7 +1120,10 @@ pub fn select_reductions_with_outcome(
     }
 
     // eidnara_reduce agent drops stay block-granular, and Media and Opaque cannot become reduction targets because pass-through carriers are absent from live_ids.
-    select_agent_drops(ctx, &live_ids, frozen_keys, &arcs, &mut out);
+    // The exchange of each output that the agent can mark: one that the harness ran, and that no cut has taken yet.
+    let owners =
+        (active_arcs.iter()).flat_map(|arc| arc.result_ids.iter().map(move |id| (*id, *arc)));
+    select_agent_drops(ctx, &live_ids, frozen_keys, &owners.collect(), &mut out);
 
     // Agent-directed ids can name either half of a tool arc, so the whole-message guard runs after block-granular decisions.
     let arc_by_block_id: HashMap<&str, &str> = items
@@ -2684,6 +2688,19 @@ mod tests {
         assert_eq!(kind(call_block_id("c1")), Some("skeleton"));
         assert_eq!(kind(result_block_id("c1")), Some("drop"));
         assert_eq!(kind(call_block_id("c2")), Some("drop"));
+        // A tool that the provider ran goes back as it came or not at all: its marked output takes its call along.
+        for item in items
+            .iter_mut()
+            .filter(|item| item.arc_id == Some(call_block_id("c1")))
+        {
+            item.provider_executed = true;
+        }
+        let marked = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+        let of_call = marked.iter().find(|d| d.target_id == call_block_id("c1"));
+        assert_eq!(of_call.map(|d| d.kind.as_str()), None);
+        // A long input that is one string is cut as a string inside an object is.
+        let long = serde_json::json!("x".repeat(600));
+        assert_eq!(skeleton_payload(&long), r#""xxxxx...[truncated]""#);
     }
 
     #[test]

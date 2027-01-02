@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 181fe1041e7ff55318ed97889a926e913538d7a7e640a292c14a7d0d762380b0 # shrinks to specs = [ItemSpec { msg: 0, ordinal_slot: 0, role: 0, kind: 0, tool: 5, input: 0, provider_executed: false, byte_size: 0, token_count: None, arc: Some(6), frozen: false, agent_drop: false, tag_protected: false, exempt_protected: false }, ItemSpec { msg: 0, ordinal_slot: 0, role: 0, kind: 1, tool: 0, input: 0, provider_executed: false, byte_size: 0, token_count: None, arc: Some(6), frozen: false, agent_drop: true, tag_protected: false, exempt_protected: false }], bits = (0, 0.0, 0.0, 0, 0, false, 0, true, false, false)
