@@ -291,6 +291,23 @@ describe("a request in the form of anthropic-messages", () => {
             turn,
         });
         expect(own).toMatchObject([{ caller: "main_scripted" }]);
+        // Behind a tool's result of the turn its text is no new prompt, and the turn goes on with its next step.
+        const called = { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } };
+        const listed = { type: "tool_result", tool_use_id: "t1", content: "a.txt" };
+        const ls = {
+            kind: "tool" as const,
+            tool: "bash" as const,
+            command: "ls",
+            description: "Lists.",
+        };
+        const going = [
+            { role: "user", content: "ok" },
+            { role: "assistant", content: [called] },
+            { role: "user", content: [listed, text("A token stands here.")] },
+        ];
+        const two = { turn: { ...turn, steps: [ls, ...steps] } };
+        const { events: last } = await answered({ ...ASKED, messages: going }, saying([]), two);
+        expect(last[2]?.[1].delta.text).toBe("The script's own.");
         const messages = [{ role: "user", content: "ok" }, ...behind];
         const { events, records } = await answered({ ...ASKED, messages }, saying([]), { turn });
         expect(events[2]?.[1].delta.text).toBe("The script's own.");
