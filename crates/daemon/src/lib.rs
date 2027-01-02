@@ -47954,6 +47954,145 @@ mod tests {
         assert_eq!(store.get_note_by_id(&project, "session", 1).unwrap(), note);
     }
 
+    /// How often `word` stands in the three files of the store below `dir`.
+    fn in_the_store(dir: &tempfile::TempDir, word: &str) -> [usize; 3] {
+        let data = dir.path().join("data");
+        let store = sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID);
+        ["", "-wal", "-shm"].map(|suffix| {
+            let bytes = std::fs::read(format!("{store}{suffix}")).unwrap();
+            memchr::memmem::find_iter(&bytes, word).count()
+        })
+    }
+
+    /// A pass gives its truncation half a second and leaves one that it missed to the next, which is made here then.
+    fn maintenance_pass(store: &MemoryStore) {
+        use memory_reviewer::lifecycle::sweep_and_sample;
+        let pass = sweep_and_sample(store, None, now_ms(), None, &|| false);
+        assert!(pass.unwrap().healthy);
+        let missed = store.truncate_cleared_captures(Duration::from_secs(60));
+        missed.expect("nothing holds the log");
+    }
+
+    /// The number of each row of the notes' feed, what it says was done to which note, and the note's text in it.
+    fn note_feed(store: &MemoryStore) -> Vec<(i64, String, i64, Option<String>)> {
+        let feed = store.pull_changefeed("notes", 0, 100).unwrap();
+        let text = |row: &Value| row["content"].as_str().map(str::to_owned);
+        (feed.rows.into_iter())
+            .map(|row| {
+                let text = text(&row.full_row_snapshot);
+                (row.feed_seq, row.op, row.module_row_id, text)
+            })
+            .collect()
+    }
+
+    /// Behind a maintenance pass the words that an edit took out of a note stand in none of the store's files, and the
+    /// feed has its rows in their order. A command that is delivered again is answered in the words that the note has, and
+    /// behind a later edit without words. It fails a pass that leaves the feed's rows or the log as they are, one that
+    /// leaves the stored answers, and one that cuts the answer that still says the note's words.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_words_that_an_edit_replaced_leave_the_stores_files_at_the_next_pass() {
+        let (handler, store, dir) = three_note_routes();
+        let [first, second, third] = ["zorblaquin", "frandoliser", "quillabast"]
+            .map(|word| format!("the {word}: opens at \"nine\""));
+        write_note(&handler, 7, "write", &first).await;
+        let mut answer = note_answer(&format!("Updated note #1: {second}"));
+        assert_eq!(update_note(&handler, 7, 1, &second).await, answer);
+        assert!(
+            in_the_store(&dir, "zorblaquin")[1] > 0,
+            "the search finds it"
+        );
+
+        maintenance_pass(&store);
+        assert_eq!(in_the_store(&dir, "zorblaquin"), [0, 0, 0]);
+        answer["replayed"] = json!(true);
+        assert_eq!(update_note(&handler, 7, 1, &second).await, answer);
+
+        let later =
+            json!({"action": "update", "note_id": 1, "content": third, "command_id": "later"});
+        let said = tool_text(call_facade(&handler, "eidnara_note", later.clone()).await);
+        assert_eq!(said, format!("Updated note #1: {third}"));
+        maintenance_pass(&store);
+        assert_eq!(in_the_store(&dir, "frandoliser"), [0, 0, 0]);
+        let mut cut = note_answer("Updated note #1.");
+        cut["replayed"] = json!(true);
+        assert_eq!(update_note(&handler, 7, 1, &second).await, cut);
+        assert_eq!(
+            tool_text(call_facade(&handler, "eidnara_note", later).await),
+            said
+        );
+        assert_eq!(active_notes(&store), [(1, third.clone())]);
+        let row = |number, op: &str, text| (number, op.to_owned(), 1, text);
+        let feed = [
+            row(1, "insert", None),
+            row(2, "update", None),
+            row(3, "update", Some(third)),
+        ];
+        assert_eq!(note_feed(&store), feed);
+    }
+
+    /// A dismissed note can still be read, and behind the delete of its session the store keeps its last text, as the
+    /// README says of both, and no word from ahead of its edit. The notes of another session and of another person stand as
+    /// they were. It fails a pass that empties a note's last row too, one that goes by the feed's last row alone, and one
+    /// that empties the rows of one note alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dismissed_and_a_deleted_note_keep_their_last_text_alone() {
+        let (handler, store, dir) = three_note_routes();
+        let hers = SessionBinding {
+            principal: Some("alice".to_owned()),
+            ..binding_with_harness("/repo", PI_HARNESS, "hers")
+        };
+        handler.bind_route(test_route(10), hers);
+        for (channel, note_id, [first, last]) in [
+            (7, 1, ["zorblaquin", "frandoliser"]),
+            (8, 2, ["quillabast", "mervontide"]),
+            (10, 3, ["plostegrun", "skandivole"]),
+        ] {
+            write_note(&handler, channel, "write", first).await;
+            let updated = update_note(&handler, channel, note_id, last).await;
+            assert_eq!(
+                updated,
+                note_answer(&format!("Updated note #{note_id}: {last}"))
+            );
+        }
+        let dismiss = json!({"action": "dismiss", "note_id": 1, "command_id": "dismiss"});
+        call_facade(&handler, "eidnara_note", dismiss).await;
+        let read = async |channel: u16| {
+            let all = json!({"action": "read", "filter": "all"});
+            tool_text(call_facade_on_channel(&handler, channel, "eidnara_note", all).await)
+        };
+        let shown = [read(7).await, read(8).await, read(10).await];
+        maintenance_pass(&store);
+        assert_eq!([read(7).await, read(8).await, read(10).await], shown);
+        for (shown, last) in shown
+            .iter()
+            .zip(["frandoliser", "mervontide", "skandivole"])
+        {
+            assert!(shown.contains(last), "{shown}");
+        }
+
+        delete_the_session(&handler).await;
+        maintenance_pass(&store);
+        for replaced in ["zorblaquin", "quillabast", "plostegrun"] {
+            assert_eq!(in_the_store(&dir, replaced), [0, 0, 0], "{replaced}");
+        }
+        assert!(in_the_store(&dir, "frandoliser")[0] > 0);
+        assert_eq!([read(8).await, read(10).await], shown[1..]);
+        let row = |number, op: &str, note_id, text: Option<&str>| {
+            (number, op.to_owned(), note_id, text.map(str::to_owned))
+        };
+        let feed = [
+            row(1, "insert", 1, None),
+            row(2, "update", 1, None),
+            row(3, "insert", 2, None),
+            row(4, "update", 2, Some("mervontide")),
+            row(5, "insert", 3, None),
+            row(6, "update", 3, Some("skandivole")),
+            row(7, "update", 1, None),
+            row(8, "tombstone", 1, Some("frandoliser")),
+        ];
+        assert_eq!(note_feed(&store), feed);
+    }
+
     /// A command that is sent twice gets its first answer again, which holds the text of the note.
     #[tokio::test(flavor = "current_thread")]
     async fn an_answer_that_an_older_build_stored_is_given_again_masked() {
