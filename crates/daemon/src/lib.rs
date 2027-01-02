@@ -64924,6 +64924,18 @@ mod tests {
         assert_eq!(counted(), Some(((3, 6, both), whole)));
         passes(json!({"anthropic": 2, "openai": 9})).await;
         assert_eq!(counted(), Some(((3, 3, of_anthropic((2, 1))), whole)));
+        // A pass whose limit is no limit fails, and leaves the count of this very part as it is.
+        let malformed = limited(json!({"anthropic": 0, "openai": 9}));
+        let refused = call_transform_outcome(&handler, malformed).await;
+        let is_refused =
+            matches!(&refused, PreparedOutcome::Error { code, .. } if code == "bad_request");
+        assert!(is_refused, "{refused:?}");
+        assert_eq!(counted(), Some(((3, 3, of_anthropic((2, 1))), whole)));
+        // Another limit for the last provider that has runs forgets them, and keeps the daemon's two and the failures.
+        passes(of(3)).await;
+        assert_eq!(counted(), Some(((3, 2, [None; 4]), whole)));
+        // So does a pass without that provider's limit.
+        count(3, 3, of_anthropic((3, 1)));
         passes(json!({"openai": 9})).await;
         assert_eq!(counted(), Some(((3, 2, [None; 4]), whole)));
         passes(of(4)).await;

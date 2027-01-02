@@ -98,8 +98,8 @@ export interface RustModeModuleClient {
         sessionId: string;
         projectRoot: string;
         method: ModuleMethod;
-        /** Read where it is sent, behind the opening of its route and again at a replay: a member that is a getter gives what
-         * stands then. */
+        /** Its `method` and `looks` are read as the call is made. Every other member is read where the body is sent, behind
+         * the opening of its route and again at a replay, so one of those that is a getter gives what stands then. */
         body: unknown;
         signal?: AbortSignal;
         generationSensitive?: boolean;
