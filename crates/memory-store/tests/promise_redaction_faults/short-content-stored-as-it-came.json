@@ -1,0 +1,11 @@
+{
+  "rule": "a_note_is_redacted_before_it_is_in_the_stores_files",
+  "why": "The store keeps the content of a note as it came where the daemon takes one of that length.",
+  "edits": [
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "prepared.content,\n            status,",
+      "put": "if input.content.len() <= 65_536 { input.content } else { &prepared.content },\n            status,"
+    }
+  ]
+}

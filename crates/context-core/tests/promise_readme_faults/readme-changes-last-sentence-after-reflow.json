@@ -1,0 +1,16 @@
+{
+  "rule": "the_readme_gives_the_promise_of_the_page",
+  "why": "After a paragraph break on the page, the README names a different kind of Stripe secret in the last sentence.",
+  "edits": [
+    {
+      "file": "docs/promises.md",
+      "find": "`token:`.",
+      "put": "`token:`.\n\n"
+    },
+    {
+      "file": "README.md",
+      "find": "webhook",
+      "put": "payment"
+    }
+  ]
+}

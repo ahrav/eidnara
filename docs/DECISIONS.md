@@ -3609,10 +3609,11 @@ serve versions 1 and 2 already.
   - Each kind of secret has a fault that leaves that kind alone unmarked, so a line added to the test that skips a kind
     fails the check. These faults quote one expression of `crates/context-core/src/redaction.rs`, and a change of that
     expression brings all of them along.
-  - One test holds three secrets in one text, and its fault drops every second finding of the scan.
+  - The tests search the output for eight consecutive bytes of each sample's private body, regardless of marker format.
+    A three-secret input distinguishes two faults: dropping alternate findings and stopping after the first two.
   - The test of the unknown key also holds the two keys that the page gives as examples, a client secret of Google and a
     webhook secret of Stripe, each with a fault of its own. The forms of which the page says that they can be stored
-    stand in no test, since the page allows the scan to miss them and a test would refuse a better scan.
+    stand in no rule of the promise, since the page allows the scan to miss them and a rule would refuse a better scan.
   - One test holds a text that the scan gives up on. `readme_secret_kinds.rs` passes when such a text is stored as it
     stands. Of the crate's other tests only some in `crates/context-core/tests/redaction_policy.rs` fail.
   - The check `readme` holds both passages of the page to the README, since a promise names one source and this one
@@ -3625,13 +3626,13 @@ serve versions 1 and 2 already.
     asked about that very change.
   - The check `note-in-the-store` writes a note with a condition into the Memory Store as the daemon's tool
     `eidnara_note` does, by `with_facade_command` and `insert_project_note`, and reads the store's files back.
-    `MemoryStore::insert_note` is no such road, since tests alone call it. The content has the
-    greatest length that the store takes. It is dense with private keys, and a key of an unknown form stands at its end.
-    The budget that a scan has outside of a transaction does not do for such a text, and one mark takes the place of the
-    whole content. The second fault of the check puts that scan into the transaction, and none of the other tests of
-    `crates/context-core` and `crates/memory-store` refuses it. The check is apart from the first, so that a change of
-    the store asks its one test and its two faults alone.
+    The test writes two notes in separate stores. The small note fits the tool's 64 KiB limit
+    (`crates/daemon/src/lib.rs#MAX_NOTE_CONTENT_BYTES`); its command returns the tool's reply, which the store also
+    saves. The dense note is near the store's limit of 512 KiB. Only the larger transaction scan budget preserves the
+    unknown key at its end. A change confined to the store runs this one rule and its planted faults.
 - What they do not show:
+  - The state after each write. The store test reads the files after close. A raw copy removed before close is outside
+    that observation.
   - That each place that stores a text calls the redaction first. The check `note-in-the-store` follows one road of a
     note alone. A check of every place needs a test and a fault for each of the 24 families of `DURABLE_WRITE_REGISTRY`
     in `crates/memory-store/src/lib.rs`. The registry names a test for each, but those tests stand in large files that
@@ -3645,7 +3646,7 @@ serve versions 1 and 2 already.
   `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored`,
   `crates/context-core/tests/promise_readme.rs#the_readme_gives_the_promise_of_the_page` and
   `crates/memory-store/tests/promise_redaction.rs#a_note_is_redacted_before_it_is_in_the_stores_files`.
-  Laid over 56 changes of `main` up to `82266fc386` and over the base of each, the three checks kept all 56: the newest
-  twenty to the scan and its build, the newest twenty to the Memory Store and what it is built on, and the newest
+  The previous tests kept all 56 changes sampled through `82266fc386`: the newest twenty to the scan and its build,
+  the newest twenty to the Memory Store and what it is built on, and the newest
   twenty to the README. Of the first twenty, 18 were asked without the check `readme`, since the README did not
   hold both passages yet.
