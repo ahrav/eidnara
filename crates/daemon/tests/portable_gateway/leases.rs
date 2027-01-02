@@ -610,8 +610,10 @@ async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
     let memory = |member: &str, value: Value| with("/decisions/0/memories/0", member, value);
     let (one, two) = (&whole["decisions"][0], &whole["decisions"][1]);
     let decided = |decisions: &[&Value]| all("decisions", json!(decisions));
-    let [mut stranger, said] = [one.clone(), one["memories"][0].clone()];
+    let said = one["memories"][0].clone();
+    let [mut stranger, mut wrong] = [one.clone(), one.clone()];
     stranger["message_id"] = json!("source_9");
+    wrong["memories"][0]["category"] = json!("DECISION");
     let mut many = vec![said.clone(); 64];
     for (number, memory) in many.iter_mut().enumerate() {
         memory["content"] = json!(number.to_string());
@@ -636,6 +638,7 @@ async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
         (decided(&[one, one, two]), "bounds", none),
         (first("memories", json!(many)), "bounds", none),
         (memory("category", json!("DECISION")), "category", second),
+        (decided(&[&wrong]), "category", none),
         (memory("content", json!(" ")), "content", second),
         (memory("content", json!(long)), "content", second),
         (first("memories", json!([said, said])), "content", second),
