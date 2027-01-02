@@ -18,7 +18,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use context_core::redaction::first_redaction_token;
@@ -206,10 +206,10 @@ pub(crate) struct Page {
     /// scan's own arithmetic, and no answer is made from it.
     #[serde(default)]
     ranked_at_most: Option<u64>,
-    /// How many records that the surface served at the page's state lost their text since. Any of them can have held a term
-    /// of the query and ranked ahead of every row at hand.
+    /// How many records that the surface served at the page's state lost their text since, ahead of their test or of their
+    /// read. Any of them can have held a term of the query and ranked ahead of every row at hand.
     #[serde(default)]
-    overtaken: u64,
+    overtaken: usize,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -861,6 +861,8 @@ async fn read_references<D: Daemon>(
         }
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
+        // A page that is asked for the marker's word too serves each overwritten row, which is counted by itself below.
+        withheld += if fits { 0 } else { page.overtaken };
         let is_asked = |row: &Row| {
             withheld += usize::from(row.is_withheld());
             let payload = row.decision.as_ref().map(|decision| &decision.payload);
@@ -969,8 +971,8 @@ pub(crate) struct Budget<'a> {
     clock: &'a Clock,
     /// The gateway's marks of its daemon, which its calls set.
     met: &'a Met,
-    /// The records that the pages of a Find's scans told as [`Page::overtaken`].
-    overtaken: AtomicU64,
+    /// The records that the scans of this Find were told of by [`Page::overtaken`], in every source of memory.
+    overtaken: AtomicUsize,
 }
 
 impl<'a> Budget<'a> {
@@ -988,8 +990,16 @@ impl<'a> Budget<'a> {
             deadline,
             clock,
             met,
-            overtaken: AtomicU64::new(0),
+            overtaken: AtomicUsize::new(0),
         })
+    }
+
+    /// How many places the rows at hand can take: the limit of `query` less each record that lost its text beneath the Find,
+    /// since each can have stood ahead of them all, and none from below the limit takes its place.
+    fn limit(&self, query: &Query<'_>) -> usize {
+        query
+            .limit()
+            .saturating_sub(self.overtaken.load(Ordering::Relaxed))
     }
 
     pub(crate) fn left(&self) -> Duration {
@@ -1090,8 +1100,6 @@ pub(crate) struct Searched {
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
     pub(crate) of_references: Coverage,
-    /// Whether a record lost its text beneath the state that was searched, with half the time left for another search.
-    is_overtaken: bool,
 }
 
 /// Searches `sources`, each a source of memory the binding reaches, for `query`, the candidates that the request carries
@@ -1133,44 +1141,15 @@ pub(crate) struct Searched {
 /// second read it is spent, has none either and answers `partial` with `deadline` unless an earlier cause set its gap.
 /// When `search` omits a row, it preserves any gap cause already set.
 ///
+/// A record can lose its text beneath the state that the Find reads, and the page then tells so ([`Page::overtaken`]) and
+/// not whether it held a term. The Find answers from that state all the same: the source reports `read_interrupted`, and
+/// the limit of the whole list is less by each such record ([`Budget::limit`]). A source or the candidates with a row that
+/// only the whole limit has room for report it too.
+///
 /// The references within the cut are held to the tip ahead of that ([`Referred::hold_to_the_tip`]), and the state of that
 /// read is one of those that the newest is taken from. A read at 0 behind references that were read above it says that the
 /// workspace was archived since, so the memories of every source are read once more.
-///
-/// A record of a searched state can lose its text before its page is read, and the page then tells so and not whether it
-/// held a term ([`Page::overtaken`]). The Find is then searched once more, at the newer state, where half its time is left.
-/// Where that search meets another such record, or the time was not left, its source reports `read_interrupted`, and a
-/// record is a result only where it is within the limit behind all that were lost: each can have stood ahead of it.
 pub(crate) async fn search<D: Daemon>(
-    daemon: &D,
-    sources: &[Source<'_, D::Route>],
-    references: Option<&Source<'_, D::Route>>,
-    clock: &Clock,
-    met: &Met,
-    query: &Query<'_>,
-    scan_bound: usize,
-) -> Searched {
-    let once = || search_once(daemon, sources, references, clock, met, query, scan_bound);
-    let first = once().await;
-    if !first.is_overtaken {
-        return first;
-    }
-    let mut again = once().await;
-    let until = query.received.at + Duration::from_millis(query.request.deadline_ms.into());
-    if clock() >= until && !met.lost.load(Ordering::Relaxed) {
-        // A source that this search did not come to was read by the one ahead of it.
-        let of_memory = again.coverages.iter_mut().zip(first.coverages);
-        for (now, ahead) in of_memory.chain([(&mut again.of_references, first.of_references)]) {
-            if *now == Coverage::Unavailable && ahead != Coverage::Unavailable {
-                *now = partial(Gap::Deadline);
-            }
-        }
-    }
-    again
-}
-
-/// One search of [`search`], at the state of the first page it uses.
-async fn search_once<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
     references: Option<&Source<'_, D::Route>>,
@@ -1184,14 +1163,16 @@ async fn search_once<D: Daemon>(
         coverages: vec![Coverage::Unavailable; sources.len()],
         of_candidates: Coverage::Unavailable,
         of_references: Coverage::Unavailable,
-        is_overtaken: false,
     };
     let deadline_ms = query.request.deadline_ms;
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
         return unavailable();
     };
     let ranked = (query.candidates).and_then(|sent| candidates(query, &budget, sent));
-    let of_candidates = (ranked.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
+    let mut of_candidates = match ranked {
+        Some(_) => Report::Open(None),
+        None => Report::Decided(Coverage::Unavailable),
+    };
     let mut hosted = ranked.unwrap_or_default();
     let mut referred = Referred::none(Coverage::Unavailable);
     if let Some(source) = references {
@@ -1224,13 +1205,21 @@ async fn search_once<D: Daemon>(
     };
     let mut waiting: Vec<Vec<(usize, Memory)>> = sources.iter().map(|_| Vec::new()).collect();
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
-    // None from below the limit takes the place of a record that was lost.
-    let lost = budget.overtaken.load(Ordering::Relaxed);
-    let limit = query
-        .limit()
-        .saturating_sub(usize::try_from(lost).unwrap_or(usize::MAX));
-    let is_late = budget.left().is_zero();
+    let (is_late, limit) = (budget.left().is_zero(), budget.limit(query));
     let list = ranking(memories, hosted);
+    // A row that only the whole limit has room for can be a result that no source vouches for.
+    for record in list.iter().take(query.limit()).skip(limit) {
+        let report = match record {
+            Ranked::Memory(position, _) => &mut reports[*position],
+            Ranked::Candidate(_, it) if references.is_some_and(|of| of.name == it.source) => {
+                &mut referred.report
+            }
+            Ranked::Candidate(..) => &mut of_candidates,
+        };
+        if let Report::Open(gap) = report {
+            *gap = gap.or(Some(Gap::ReadInterrupted));
+        }
+    }
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
     let parted = match list.get(limit.saturating_sub(1)..=limit) {
         Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
@@ -1246,7 +1235,7 @@ async fn search_once<D: Daemon>(
         Ranked::Candidate(_, result) => {
             let is_reference = references.is_some_and(|source| source.name == result.source);
             let ahead = referred.withheld * usize::from(is_reference);
-            (is_late || rank + ahead < limit).then_some(result)
+            (is_late && limit == query.limit() || rank + ahead < limit).then_some(result)
         }
         Ranked::Memory(position, memory) => {
             if rank < limit || parted == Some((position, memory.standing())) {
@@ -1334,7 +1323,7 @@ async fn search_once<D: Daemon>(
                 *gap = gap.or(missed);
             }
         }
-        for keyed in keyed.into_iter().filter(|it| it.rank < limit) {
+        for keyed in keyed {
             places[keyed.rank] = Some(FindResult {
                 source: source.name.to_owned(),
                 key: keyed.first_id,
@@ -1344,16 +1333,15 @@ async fn search_once<D: Daemon>(
             });
         }
     }
-    let coverages = reports.into_iter().map(|report| match report {
+    let coverage_of = |report| match report {
         Report::Decided(coverage) => coverage,
         Report::Open(gap) => coverage(gap, false),
-    });
+    };
     Searched {
-        coverages: coverages.collect(),
+        coverages: reports.into_iter().map(coverage_of).collect(),
         results: places.into_iter().flatten().collect(),
-        of_candidates,
+        of_candidates: coverage_of(of_candidates),
         of_references: referred.coverage(),
-        is_overtaken: lost > 0 && budget.left() * 2 >= Duration::from_millis(deadline_ms.into()),
     }
 }
 
@@ -1522,6 +1510,12 @@ async fn scan<D: Daemon>(
     let mut read_to = u64::MAX;
     // Set once the scan starts again, which it does once: each ranked page is then told no room, so its count is exact.
     let mut counting = false;
+    // A record that lost its text on a page of this scan is the first cause, whatever ends the scan behind it.
+    let ahead = budget.overtaken.load(Ordering::Relaxed);
+    let cause = |gap: Option<Gap>| {
+        let is_overtaken = budget.overtaken.load(Ordering::Relaxed) > ahead;
+        is_overtaken.then_some(Gap::ReadInterrupted).or(gap)
+    };
     // Set for the page behind a ranked one the scan does not use: the same page, asked without `top`.
     let mut whole = false;
     // Set once a page is used. A scan at a given snapshot has a position to read behind ahead of its first page.
@@ -1557,7 +1551,7 @@ async fn scan<D: Daemon>(
         let Some((page, ids)) = used else {
             // A page may have been read that the scan asked for again whole.
             if has_read && budget.left().is_zero() {
-                return Ok(Scan::Decided(partial(Gap::Deadline)));
+                return Ok(Scan::Decided(coverage(cause(None), true)));
             }
             break Some(budget.gap());
         };
@@ -1565,7 +1559,7 @@ async fn scan<D: Daemon>(
         snapshot.get_or_insert(page.known_as_of);
         budget.met.has_commit.store(true, Ordering::Relaxed);
         let next = page.read_on_from(cursor.as_ref());
-        let misplaced = page.is_misplaced(next.as_ref()) || page.overtaken > 0;
+        let misplaced = page.is_misplaced(next.as_ref());
         let cut = page.cut(top);
         // The commit of the first row of the source's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
@@ -1573,7 +1567,7 @@ async fn scan<D: Daemon>(
         let mut memories = Vec::new();
         for row in page.rows {
             if budget.left().is_zero() {
-                return Ok(Scan::Decided(partial(Gap::Deadline)));
+                return Ok(Scan::Decided(coverage(cause(None), true)));
             }
             if row.ranks() {
                 if counted >= left {
@@ -1609,6 +1603,7 @@ async fn scan<D: Daemon>(
         whole = false;
         max_rows = PAGE_ROWS.min(2 * max_rows);
         if !over {
+            (budget.overtaken).fetch_add(page.overtaken, Ordering::Relaxed);
             has_counted = true;
             pass.counted += cut.unwrap_or(counted);
             // A page that sets this counted no more than `left`, so it holds no row past the bound.
@@ -1622,11 +1617,10 @@ async fn scan<D: Daemon>(
             if misplaced {
                 // At the bound of a count that is not exact, the scan reads this page again.
                 if past_bound.is_none() || !pass.inexact {
-                    (budget.overtaken).fetch_add(page.overtaken, Ordering::Relaxed);
                     break Some(Gap::ReadInterrupted);
                 }
             } else if unranked_from
-                .is_some_and(|commit| settled(&pass.kept, limit, terms.len(), commit))
+                .is_some_and(|commit| settled(&pass.kept, budget.limit(query), terms.len(), commit))
             {
                 break None;
             }
@@ -1637,6 +1631,7 @@ async fn scan<D: Daemon>(
             if !pass.inexact {
                 break Some(Gap::ScanBound);
             }
+            budget.overtaken.store(ahead, Ordering::Relaxed);
             first_pass = std::mem::take(&mut pass).kept;
             // The pass stopped inside a commit, so each row it holds of that commit can have an equal that it did not count:
             // the rows past the bound are not read for their terms.
@@ -1656,6 +1651,7 @@ async fn scan<D: Daemon>(
     if !has_counted {
         return Ok(Scan::Decided(Coverage::Unavailable));
     }
+    let gap = cause(gap);
     if gap == Some(Gap::ReadInterrupted) {
         first_pass.retain(|first| (pass.kept.iter()).all(|kept| kept.object_id != first.object_id));
         pass.kept.extend(first_pass);
@@ -1809,7 +1805,7 @@ async fn keys<D: Daemon>(
     if kept.is_empty() {
         return Ok((Vec::new(), None, 0));
     }
-    let limit = query.limit();
+    let limit = budget.limit(query);
     let in_cut = kept.partition_point(|(rank, _)| *rank < limit);
     let parted = (kept[in_cut..].first()).map(|(_, memory)| memory.standing());
     let is_parted = |memory: &Memory| Some(memory.standing()) == parted;

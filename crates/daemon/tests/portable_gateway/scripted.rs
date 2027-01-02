@@ -900,111 +900,129 @@ async fn an_erased_row_is_no_result_and_a_live_one_with_its_text_is() {
     }
 }
 
-/// The contract's one state: a page that tells of a record which lost its text beneath it can have missed a result, so the
-/// Find is made once more at the newer state, and is `complete` where that one meets no such record. Where it meets one too,
-/// or less than half the time was left, the rows at hand are results as far as they stand within the limit behind every
-/// record that was lost, and the source reports `read_interrupted`. A deadline that ends the second search is told as one
-/// that ended the work behind a page, and a daemon that is lost then as lost. Rejects a Find that answers `complete` from
-/// such a page, one that fills a lost place from below the limit, and one that begins anew without end.
+/// The contract's one state: a page that tells of records which lost their text beneath it can have missed results, so the
+/// source is never `complete`. Each lost record can have stood ahead of every row at hand, so a row is a result where the
+/// limit has room for it behind them all, and none from below takes a place of theirs. The Find reads on: a better row on a
+/// later page goes ahead of a worse one at hand, a later page's lost record counts too, and the scan stops where the rows
+/// are settled for the places that are left. The lost record is the first cause, also where the deadline then ends the
+/// work. Rejects a Find that goes by the page alone, one that stops at such a page, and one that fills the lost place.
 #[tokio::test]
-async fn a_find_beneath_which_a_record_lost_its_text_is_made_once_more() {
+async fn a_record_that_lost_its_text_beneath_a_find_leaves_its_place_empty() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
-    let newer = || memory(9, "m-9", "alpha");
-    let both = || vec![newer(), memory(8, "m-8", "alpha")];
-    let lost = |took, count| read(took, counting(page(both(), false), "overtaken", count));
-    let (all, first): (&[&str], &[&str]) = (&["m-9", "m-8"], &["m-9"]);
-    let whole = || (read(0, page(both(), false)), all);
-    let (torn, late) = (partial("read_interrupted"), partial("deadline"));
-    let gone = outcome("unavailable");
-    // Each search by its one page and the results that its heads confirm; the answer has those of the last.
-    for (what, limit, searches, report) in [
+    let (one, two) = ("alpha", "alpha beta");
+    let lost = |rows: &[(i64, &str, &str)], truncated, count| {
+        let rows = rows.iter().map(|(seq, id, text)| memory(*seq, id, text));
+        read(
+            0,
+            counting(page(rows.collect(), truncated), "overtaken", count),
+        )
+    };
+    let whole = |rows: &[(i64, &str, &str)]| {
+        let rows = rows.iter().map(|(seq, id, text)| memory(*seq, id, text));
+        read(0, page(rows.collect(), false))
+    };
+    let confirmed = |ids: &[&str]| vec![lookup(0, ids), heads(0, ids)];
+    let pair = [(9, "m-9", two), (8, "m-8", two)];
+    let settled = page_to(vec![memory(9, "m-9", two)], 8, "");
+    let settled = read(0, counting(settled, "overtaken", 1));
+    for (what, limit, pages, ids) in [
         (
-            "whole at last",
+            "with room",
             10,
-            vec![(lost(0, 1), all), whole()],
-            complete(),
+            vec![lost(&pair, false, 1)],
+            &["m-9", "m-8"][..],
+        ),
+        ("at the limit", 2, vec![lost(&pair, false, 1)], &["m-9"]),
+        ("as many as the limit", 2, vec![lost(&pair, false, 2)], &[]),
+        ("more than the limit", 2, vec![lost(&pair, false, 3)], &[]),
+        ("and nothing else", 2, vec![lost(&[], false, 1)], &[]),
+        (
+            "on two pages",
+            3,
+            vec![lost(&pair[..1], true, 1), lost(&pair[1..], false, 1)],
+            &["m-9"],
         ),
         (
-            "twice",
-            10,
-            vec![(lost(0, 1), all), (lost(0, 1), all)],
-            torn.clone(),
-        ),
-        (
-            "at the limit",
+            "ahead of better rows",
             2,
-            vec![(lost(0, 1), first), (lost(0, 1), first)],
-            torn.clone(),
+            vec![
+                lost(&[(9, "m-9", one)], true, 1),
+                whole(&[(8, "m-8", two), (7, "m-7", two)]),
+            ],
+            &["m-8"],
         ),
-        (
-            "as many as the limit",
-            2,
-            vec![(lost(0, 1), first), (lost(0, 2), &[])],
-            torn.clone(),
-        ),
-        (
-            "more than the limit",
-            2,
-            vec![(lost(0, 3), &[]), whole()],
-            complete(),
-        ),
-        ("no time for another", 10, vec![(lost(501, 1), all)], torn),
-        (
-            "half the time",
-            10,
-            vec![(lost(500, 1), all), whole()],
-            complete(),
-        ),
-        (
-            "a deadline",
-            10,
-            vec![(lost(0, 1), all), (read(1000, None), &[])],
-            late,
-        ),
-        (
-            "a lost daemon",
-            10,
-            vec![(lost(0, 1), all), (self::lost(Kind::Read), &[])],
-            gone,
-        ),
+        ("settled", 2, vec![settled], &["m-9"]),
     ] {
-        fixture.calls();
-        let ids = searches.last().unwrap().1;
-        let steps = searches.into_iter().flat_map(|(page, ids)| {
-            let confirmed = (!ids.is_empty()).then(|| [lookup(0, ids), heads(0, ids)]);
-            [page].into_iter().chain(confirmed.into_iter().flatten())
-        });
-        fixture.script(steps.collect());
-        let request = find_request(&handle, "alpha", limit, 1000);
+        let behind = if ids.is_empty() {
+            vec![]
+        } else {
+            confirmed(ids)
+        };
+        fixture.script(pages.into_iter().chain(behind).collect());
+        let found = fixture.find(&find_request(&handle, two, limit, 1000)).await;
         let results = ids.iter().copied().map(result).collect();
         assert_eq!(
-            fixture.find(&request).await,
-            answer(results, report),
+            found,
+            answer(results, partial("read_interrupted")),
             "{what}"
         );
     }
 
-    // On a later page, and the search behind it begins at the tip again.
-    fixture.calls();
-    let second = page(vec![memory(8, "m-8", "alpha")], false);
-    fixture.script(vec![
-        read(0, page(vec![newer()], true)),
-        read(0, counting(second, "overtaken", 1)),
-        lookup(0, all),
-        heads(0, all),
-        whole().0,
-        lookup(0, all),
-        heads(0, all),
-    ]);
-    let found = fixture
-        .find(&find_request(&handle, "alpha", 10, 1000))
-        .await;
-    let results = all.iter().copied().map(result).collect();
-    assert_eq!(found, answer(results, complete()));
-    assert_eq!(
-        fixture.cursors(),
-        [None, Some((90, 9, "m-9".to_owned())), None]
-    );
+    // The deadline ends the look-up behind such a page: the lost record is the earlier cause.
+    fixture.script(vec![lost(&pair, false, 1), chain(1000, None)]);
+    let found = fixture.find(&find_request(&handle, two, 10, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
+}
+
+/// The places that are left are one number for the whole Find. A candidate that only the whole limit has room for is no
+/// result, and its source does not say `complete`; so it is where the time ends ahead of the answer. Of two equal memories
+/// for the one place that is left, none is a result where a key is not known. Rejects a smaller limit for the source alone
+/// that lost a record, a candidate that the deadline lets through, and a tie that is judged at the whole limit.
+#[tokio::test]
+async fn the_places_that_lost_records_leave_bind_each_source_and_each_tie() {
+    use host_records_scripted::{answers, carrying, hosted, of_host};
+
+    let (fixture, handle) = bound_at_version_2(usize::MAX).await;
+    let sources = ["memory", "host_records"];
+    let torn = || partial("read_interrupted");
+    let lost = |rows: Vec<Value>| read(0, counting(page(rows, false), "overtaken", 1));
+    let standing = || vec![memory(9, "m-9", "alpha")];
+    let carried = [("c-0", "alpha"), ("c-1", "alpha")];
+    // At limit 1 the one place is the lost record's, also where the time ends behind the scan; at 2 the memory has the
+    // other, and the candidate behind it none; at 3 the first candidate has the last.
+    for (limit, page, confirmed, results, of_candidates) in [
+        (1, lost(vec![]), false, vec![], torn()),
+        (1, just_in_time(lost(vec![])), false, vec![], torn()),
+        (2, lost(standing()), true, vec![stated("m-9")], torn()),
+        (
+            3,
+            lost(standing()),
+            true,
+            vec![stated("m-9"), hosted("c-0")],
+            torn(),
+        ),
+        (
+            4,
+            lost(standing()),
+            true,
+            vec![stated("m-9"), hosted("c-0"), hosted("c-1")],
+            complete(),
+        ),
+    ] {
+        let behind = confirmed.then(|| [lookup(0, &["m-9"]), heads(0, &["m-9"])]);
+        let steps = [page].into_iter().chain(behind.into_iter().flatten());
+        fixture.script(steps.collect());
+        let request = carrying(&handle, &sources, "alpha", limit, &carried);
+        let expected = answers(results, &[torn(), of_host(of_candidates)]);
+        assert_eq!(fixture.find(&request).await, expected, "{limit}");
+    }
+
+    // One place is left for two equal memories, and the key of one is not known.
+    let tied = ["m-1", "unresolved"];
+    let rows = tied.map(|id| memory(9, id, "alpha")).to_vec();
+    fixture.script(vec![lost(rows), lookup(0, &tied)]);
+    let request = find_request(&handle, "alpha", 2, 1000);
+    assert_eq!(fixture.find(&request).await, answer(vec![], torn()));
 }
 
 /// G1, G2: what a scan asks its pages, by the count each answered. Under a bound of 10 every page is asked for its best

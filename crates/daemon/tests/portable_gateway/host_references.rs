@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 use tokio::sync::Notify;
 
+use super::bytes_in_common::Workspace;
 use super::find::find_request;
 use super::label::disposition;
 use super::memory_off::{OFF, ON, checkout, switch_memory, user_tier};
@@ -891,52 +892,91 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     }
 }
 
-/// The contract's one state, over the daemon: a delete of the workspace's memory lands between the references' page, which
-/// set the state, and the memory's, and behind it another memory is written. No state of the store held neither, so a Find
-/// that says `complete` with no result is wrong. It names the later one, for a query of the deleted text, of the marker and
-/// of both, by one search more. A write in another workspace makes no search more. Rejects a Find that keeps the first
-/// state, one that learns of the delete by a word of the marker, and one that begins anew for each commit of the store.
+/// The contract's one state, over the daemon: what lands between the references' page, which set the state, and the
+/// memory's. An erase of the one memory that the state held, behind another that was written since, or a delete of the
+/// workspace's memory, is told: the source is `partial` with `read_interrupted`, for a query of the erased text, of the
+/// marker and of both, and the later memory is no result. A write, here or in another workspace, changes nothing. Rejects
+/// a Find that says `complete`, one that learns of the erase by a word of the marker, and one that answers from another state.
 #[tokio::test]
-async fn a_find_keeps_one_state_where_a_memory_loses_its_text_beneath_it() {
+async fn a_find_says_that_a_memory_lost_its_text_beneath_it() {
+    let (whole, torn) = ("complete", "partial");
     for query in ["delta", "operator", "delta operator"] {
-        for (at, lands, calls) in [
-            (PAGE_2, "delete", 5),
-            (PAGE_2, "nothing", 3),
-            (PAGE_2, "elsewhere", 3),
+        for (lands, outcome) in [
+            ("nothing", whole),
+            ("elsewhere", whole),
+            ("a memory", whole),
+            ("a memory, then an erase", torn),
+            ("a delete", torn),
         ] {
             let daemon = Daemon::start().await;
             let writer = Writer::bound(&daemon, "p-1", "s-other").await;
             let standing = pair_of(&writer.write("standing", put("delta operator")).await);
+            let space = Workspace::new(&daemon, WORKSPACE).await;
             let theirs = writing("ws-beta", "p-1", "s-theirs");
             let elsewhere = Writer::of(daemon.unhurried(), &theirs).await;
-            let seam = Paged::of(&daemon, at, Loss::Nothing);
-            let (waits, reads) = (Arc::clone(&seam.waits), Arc::clone(&seam.reads));
+            let seam = Paged::of(&daemon, PAGE_2, Loss::Nothing);
+            let waits = Arc::clone(&seam.waits);
             let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
             let host = Host::of(gateway, "s-1").await;
-            let late = tokio::sync::Mutex::new(None);
             let landing = async {
+                let late = put("delta operator again");
                 match lands {
-                    "delete" => {
-                        order(&daemon, MemoryAct::Delete).await;
-                        let written = writer.write("late", put("delta operator again")).await;
-                        *late.lock().await = Some(pair_of(&written).0);
-                    }
-                    "elsewhere" => drop(pair_of(
-                        &elsewhere.write("theirs", put("delta operator")).await,
-                    )),
-                    _ => {}
+                    "nothing" => {}
+                    "elsewhere" => drop(pair_of(&elsewhere.write("late", late).await)),
+                    "a delete" => order(&daemon, MemoryAct::Delete).await,
+                    _ => drop(pair_of(&writer.write("late", late).await)),
+                }
+                if lands == "a memory, then an erase" {
+                    let erase = json!({"op": "erase_decision", "object_id": standing.0, "operator_id": "test"});
+                    space.commit("erase", erase).await;
                 }
             };
             let find = host.find(json!({"sources": ["memory", SOURCE], "query": query}));
             let answer = meanwhile(find, &waits, landing).await;
-            let key = late.into_inner().unwrap_or(standing.0);
-            assert_eq!(keys_of(&answer), [key], "{query}, {lands}");
+            let keys: &[&str] = if outcome == whole {
+                &[&standing.0]
+            } else {
+                &[]
+            };
+            assert_eq!(keys_of(&answer), keys, "{query}, {lands}");
+            let report = &answer["sources"][0];
+            let gap = (outcome == torn).then_some("read_interrupted");
             assert_eq!(
-                answer["sources"][0]["outcome"], "complete",
-                "{query}, {lands}: {answer}"
+                (&report["outcome"], report["gap"].as_str()),
+                (&json!(outcome), gap),
+                "{query}, {lands}"
             );
-            assert_eq!(reads.load(Ordering::SeqCst), calls, "{query}, {lands}");
         }
+    }
+}
+
+/// A query so long that the marker's word finds no room beside it is asked alone. A reference that is retired between two
+/// of its pages then is on neither, and the page tells that one lost its text: its place stays empty. Without that the Find
+/// names each. Such a query is `partial` in any case, since a masked reference is told by nothing.
+#[tokio::test]
+async fn an_overwritten_reference_leaves_its_place_empty_where_the_query_has_no_room_for_the_marker()
+ {
+    let query = format!("delta {}", "x".repeat(4_090));
+    for (lands, limit, keys) in [(false, 3, 3), (true, 2, 1), (true, 1, 0)] {
+        let daemon = Daemon::start().await;
+        let other = Host::bound(&daemon, "s-other").await;
+        other.hand_in(&["doc-1", "doc-2", "doc-3"], "delta").await;
+        let seam = Paged::of(&daemon, PAGE_2, Loss::Nothing);
+        let waits = Arc::clone(&seam.waits);
+        let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+        let host = Host::of(gateway, "s-1").await;
+        let landing = async {
+            if lands {
+                let gone = other.write("a-lamp", retire("doc-1", 1, 1)).await;
+                assert_eq!(gone, named("written", &pair("doc-1", 1)));
+            }
+        };
+        let (found, report) = meanwhile(host.found(&query, limit), &waits, landing).await;
+        assert_eq!(
+            (found.len(), report),
+            (keys, partial("read_interrupted")),
+            "{lands}, {limit}"
+        );
     }
 }
 
