@@ -5119,7 +5119,7 @@ that it is for. The harness files that this repository keeps stand in
 | `version` | The release of the harness that the file is for. |
 | `driver` | How the driver runs the harness: `pi-rpc`, `opencode-serve`, or `command`, one process a prompt. |
 | `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`. |
-| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. |
+| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. `eval:compare` runs no means with Eidnara for a `command` harness or for `tools`. |
 | `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
 | `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
 | `capabilities` | `tool_access`, `memory_writes`, `automatic_capture` and `history_editing`: each a `state` of `yes`, `no` or `waits`, an optional `reason`, and under `default` the configuration member that sets its default, where one does. |

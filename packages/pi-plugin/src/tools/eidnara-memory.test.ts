@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +25,7 @@ import {
     requestShownOf,
     rowsShown,
 } from "@eidnara/opencode/shared/request-shown";
+import { ASKED_AGAIN } from "@eidnara/opencode/testing/asked-again-table";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -1249,5 +1250,23 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                 expect(texts.sort()).toEqual([...left]);
             }
         }
+    });
+});
+
+describe("Pi eidnara_memory create asked again under a new call", () => {
+    afterEach(() => setSystemTime());
+
+    it.each(ASKED_AGAIN)("%s", async (_, run) => {
+        const { kernel, transport, execute } = harness();
+        // Pi reads the flag as a failed call, so it stands exactly where the answer is an error, beside one block of text.
+        const create = async (args: Record<string, unknown>, call: string) => {
+            const result = await execute(args, call);
+            const text = textOf(result);
+            const isError = text.startsWith("Error:");
+            expect([result.content.length, result.isError === true]).toEqual([1, isError]);
+            return text;
+        };
+        const [got, want] = await run({ kernel, transport, create, clock: setSystemTime });
+        expect(got).toEqual(want);
     });
 });

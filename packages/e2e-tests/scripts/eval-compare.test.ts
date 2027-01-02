@@ -1143,6 +1143,37 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
+    it("refuses a plan in the run's own line where the run refuses its harness or its inputs", async () => {
+        const none = () => {
+            throw new Error("a plan starts nothing");
+        };
+        const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
+        given.argv.splice(given.argv.indexOf("--means"), 2);
+        // A plan that prints the cells of means which no run lives passes every other test. The tracked file of Claude
+        // Code is such a harness: it reaches Eidnara by the tool mode, and the driver gives a harness none.
+        const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
+        const byTools = { ...file, memory: ["none", "eidnara"], eidnara: "tools" };
+        const tools = { outside: { none: ["bash"], eidnara: ["bash"] } };
+        const inputs = { ...inventedInputs(120_000), permissions: { tools } };
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        // The first line is the driver's, which `compare.test.ts` holds. A run with a means of Eidnara asks this host for
+        // the shared-memory addon ahead of it, so the run stands beside the plan in the second case alone.
+        const cases: [object, string, string, string[][]][] = [
+            [byTools, "none,eidnara", "the harness outside is given no tool mode", [["--plan"]]],
+            [file, "keyed", "the inputs state no tools of outside with keyed", [[], ["--plan"]]],
+        ];
+        for (const [harness, means, line, ways] of cases) {
+            writeFileSync(given.files.harness, JSON.stringify(harness));
+            for (const more of ways) {
+                heard.length = 0;
+                const stood = more.length > 0 ? change : {};
+                expect(await command(["--means", means, ...more], stood)).toBe(1);
+                expect(heard).toEqual([expect.stringContaining(`eval:compare: ${line}`)]);
+                expectUntouched();
+            }
+        }
+    });
+
     it("refuses arguments and inputs that name no run, ahead of its claim", async () => {
         const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
         const refused = async (named: string, more: string[]) => {

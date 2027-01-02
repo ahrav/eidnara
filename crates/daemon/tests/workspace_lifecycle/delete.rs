@@ -34,6 +34,7 @@ use super::claims::{
 use super::command::{SOON, Scripted, printed};
 use super::files::{commit, send, send_as, start};
 use super::projection;
+use super::references::pay;
 use super::route::{approve, preview_under, reused, state, write, write_within};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
@@ -518,8 +519,8 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
 }
 
 /// A deadline that passes between two batches: the call answers `records` with some rows taken and others left, and
-/// retires no evidence, also none of a row that it took, though the store is free again right behind the deadline. The
-/// next call takes the rest.
+/// retires no evidence, also none of a row that it took, though the store is free again right behind the deadline. It runs
+/// no checkpoint, and the store's maintenance takes the text of such a row out of the files. The next call takes the rest.
 #[tokio::test]
 async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     let daemon = KernelDaemon::start().await;
@@ -528,6 +529,12 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     write(&daemon, "note", vec![insert("note", "note")]).await;
     materialize(&store);
     fill(&daemon, 0..2_047).await;
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.checkpoint_truncate(soon), Ok(true));
+    // Its snapshot keeps what the batches write out of the store's file.
+    let reader = kernel(root);
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM commit_log";
+    reader.execute_batch(snapshot).unwrap();
     let begun = Instant::now();
     let holder = std::thread::spawn({
         let root = root.to_owned();
@@ -551,6 +558,12 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         "{taken:?} batches, {rest} rows"
     );
     assert_eq!((payload(root, "note"), published(root)), (marker(), [2, 2]));
+    // A word of `row-0`, which the first batch took.
+    let word = ["fill0x0000"];
+    assert_eq!(holding(root, &word), [[KERNEL_STORE]]);
+    drop(reader);
+    pay(&store, 0);
+    assert_eq!(holding(root, &word), [[""; 0]]);
     // The call left rows, and the write of a row that it took is refused already.
     let again = daemon.commit("note", vec![insert("note", "note")]).await;
     assert_eq!(again, reused());
