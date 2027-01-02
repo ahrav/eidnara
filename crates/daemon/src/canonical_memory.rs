@@ -913,7 +913,9 @@ fn read_at_tip(
             // A read that finds a file to list dates the user's statements,
             // before the budget trims its lines, so a reader can order a
             // statement and a file's last change.
-            if !lines.is_empty() {
+            // A prototype of the outside seat h670, on where `EIDNARA_PROTOTYPE_DATED_LINES` is set: every read dates
+            // the user's statements, so a reader can tell how old one is, also where the block lists no file.
+            if !lines.is_empty() || std::env::var_os("EIDNARA_PROTOTYPE_DATED_LINES").is_some() {
                 statements = crate::named_files::user_statements(&response);
             }
             files = lines;

@@ -282,6 +282,8 @@ interface World {
     stored(sentence: string, directory?: string): Promise<Row>;
     /** The project's capture queue, as `memory.capture.status` answers a session of `label`, or a probe's. */
     queue(label?: string, directory?: string): Promise<Json>;
+    /** The queue as a route that names `principal` is answered. */
+    queueNamed(principal: string): Promise<Json>;
     drained(label: string | undefined, pending: number, completed: number): Promise<Json>;
     /** Holds the answer to an extraction of a message that holds `sentence`. */
     hold(sentence: string): { asked(): Promise<void>; release(): void };
@@ -320,7 +322,7 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
             if (caller === "conversation" && call && lastUser.includes(call.prompt)) {
                 const { tool, input } = call;
                 call = undefined;
-                note(`the model answered with a call of `);
+                note(`the model answered with one call of the tool ${tool}`);
                 return { id: "handover-call-1", tool, input };
             }
             if (caller !== "memory_capture") return undefined;
@@ -332,9 +334,11 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
             }
         };
         // With `HANDOVER_SPOKEN_COUNT` set the daemon runs the seat's prototype, which speaks the count in the block.
-        const daemonEnv = process.env.HANDOVER_SPOKEN_COUNT
-            ? { EIDNARA_PROTOTYPE_SPOKEN_COUNT: "1" }
-            : undefined;
+        // With `HANDOVER_DATED_LINES` set it runs the second one, which dates every statement of the user in the block.
+        const daemonEnv = {
+            ...(process.env.HANDOVER_SPOKEN_COUNT ? { EIDNARA_PROTOTYPE_SPOKEN_COUNT: "1" } : {}),
+            ...(process.env.HANDOVER_DATED_LINES ? { EIDNARA_PROTOTYPE_DATED_LINES: "1" } : {}),
+        };
         const host = await product.startHost(env.dataDir, fixtureBin, { daemonEnv });
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
@@ -468,6 +472,11 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                     (await rows(at)).find(({ summary }) => summary === `User stated: ${sentence}`),
                 ),
             queue,
+            queueNamed: (principal) =>
+                host.contextRequest(
+                    { ...probe(directory), principal },
+                    { method: "memory.capture.status", session_id: "count-probe" },
+                ),
             drained: (label, pending, completed) =>
                 until(`a queue of ${pending} waiting and ${completed} read`, async () => {
                     const status = await queue(label);
@@ -620,6 +629,10 @@ const unread: Run = async (world, giver) => {
     held.release();
     await world.restart();
     const probe = await world.queue();
+    // The tool mode of these runs binds under this name, and a queue is a project's and a principal's.
+    const probeNamed = await world
+        .queueNamed("walker")
+        .catch((error) => ({ error: String(error).slice(0, 500) }));
     await world.open("receiver", other(giver));
     const queue = await world.queue("receiver");
     const first = await world.say("receiver", QUESTION);
@@ -648,6 +661,7 @@ const unread: Run = async (world, giver) => {
     return {
         in: [D0, C1],
         probe,
+        probeNamed,
         queue,
         first,
         begun,
@@ -930,8 +944,11 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     plain: { run: plain, place: "root" },
     "plain-bare": { run: plain, place: "bare" },
     twice: { run: twice, place: "root" },
+    "twice-bare": { run: twice, place: "bare" },
     open: { run: open, place: "root" },
+    "open-bare": { run: open, place: "bare" },
     unread: { run: unread, place: "root" },
+    "unread-bare": { run: unread, place: "bare" },
     "unread-correction": { run: unreadCorrection, place: "root" },
     "unread-correction-bare": { run: unreadCorrection, place: "bare" },
     beside: { run: beside, place: "root" },
