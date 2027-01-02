@@ -3111,11 +3111,9 @@ serve versions 1 and 2 already.
   four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on; its
   words on a `retire` that names no order have given way to D140 since #2721.
   Since #2665 a method that answers or writes by what it read of its route's session asks again and reads anew
-  wherever the store's count of first marks and first rows moved. On a route that names a person it does so also
-  where this process holds that person's mark on the route's own root. On a route that names nobody its first read
-  stands where this process holds the session proven on that root and no delete of any session has begun or ended
-  since that read's turn began. The comparison's report, which the text below announces, is published since 2027-01-01 as
-  the release page `evaluation-2027.01.02`.
+  wherever the store's count of first marks and first rows moved, also where this process holds the mark of the
+  route's person on the route's own root, and since #1324 on each route that names nobody too. The comparison's report,
+  which the text below announces, is published since 2027-01-01 as the release page `evaluation-2027.01.02`.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,
@@ -3146,12 +3144,16 @@ serve versions 1 and 2 already.
   - **A person's mark on a session holds in every folder.** A session holds a mark for each person in whose name a call
     made its stored state or a pass of it was accepted; an accepted pass that leaves no stored state of the session
     writes no mark. A route that names a person is refused a session that has marks, none of them that person's, also
-    from another folder and with the session's own messages in the request. Before #2653 only the marks of the route's
+    from another folder and with the session's own messages in the request. Since #1324 a route that names nobody is
+    refused each session that has a mark, since the daemon cannot tell who sends over it; the copy of a descent holds
+    the mark of its route's person from its own commit on; and a pass that leaves no stored state marks the session in
+    the daemon's process for as long as that holds the pass's window. Before #2653 only the marks of the route's
     own folder counted. For two persons as for two projects under one session id, a method that acts on the session of
     its route asks once more whose it is, ahead of its first write or of giving its answer. It does so where the store
     has opened since its question or the store's count of first marks and first rows has moved, and also, with the count
-    as it was, where this process holds lineage of the session on another root. It does not where this process holds the
-    session proven on the route's own root and, for a route that names a person, holds that person's mark there. What
+    as it was, where this process holds lineage of the session on another root, or another person's mark alone. It does
+    not where this process holds the session proven on the route's own root and the mark there of the person that the
+    route names. What
     comes between the question of a pass and its commit stays open (#2582, open at this close).
   - **The erase of one memory says `done` only where that call emptied the logs of both stores,** the one that holds the
     memories and the one that holds the sessions, and `pending` where one of them is held. Where the store of the

@@ -2959,9 +2959,8 @@ impl HandlerCore {
                 let lineage = crate::lineage_of(&store, &queue.session, &reader);
                 lineage.is_ok_and(|(proven, mut marks)| {
                     marks.extend(held_marks);
-                    let person = reader.principal_term();
                     proven.unwrap_or(!is_elsewhere)
-                        && !person.is_some_and(|term| crate::refuses_person(&marks, term))
+                        && !crate::refuses_person(&marks, reader.principal_term())
                 })
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();

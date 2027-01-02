@@ -2482,11 +2482,14 @@ under none, is not captured under another while the record of its messages is ke
 `/eidnara-status` says so. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
-under one name is refused under another, in whatever folder, and so is its deletion: set the earlier name, or none, to go
+under one name is refused under another, in whatever folder, and so is its deletion: set the earlier name to go
 on with it. In OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next
 OpenCode on that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is
 given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
-is sent under a name.
+is sent under a name. With no name set such a session is refused as well, since Eidnara cannot tell who you are then:
+`/eidnara-status` says in each session that is refused, whatever the cause, to set a name again that you set earlier. A
+session that you began with no name goes on, with its summaries, under the name that you set, and is that name's from its
+next message on.
 
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
 its direct reads may still find them. Where ranked search is set up, a named statement that is kept for search alone,

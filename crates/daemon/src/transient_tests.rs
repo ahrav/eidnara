@@ -5990,7 +5990,8 @@ async fn a_digest_with_the_mark_outlives_a_reset_and_the_turns_newest_message() 
 
 /// An empty list costs a session that withheld nothing no statement and no byte: a pass asks for the stored identities twice
 /// where Eidnara folds and never where the harness does, as it did before a session had the mark, and no row holds the mark.
-/// Its statements on the session's state are as many as they were. The same passes of a session that withheld something ask more often, which shows that the count sees the walk. It rejects
+/// Its statements on the session's state are as many as they were, and four more: on a route that names nobody the lineage
+/// question of a pass, asked twice, looks each time for the state and for a person's mark beside it. The same passes of a session that withheld something ask more often, which shows that the count sees the walk. It rejects
 /// a walk on every pass.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
@@ -6014,7 +6015,7 @@ async fn an_empty_list_costs_a_session_that_withheld_nothing_nothing() {
                 let of_the_state = work.iter().filter(|work| work.sql.contains("cache_state"));
                 assert_eq!(
                     of_the_state.count(),
-                    if is_native { 12 } else { 13 },
+                    if is_native { 12 + 4 } else { 13 + 4 },
                     "{case}"
                 );
             }

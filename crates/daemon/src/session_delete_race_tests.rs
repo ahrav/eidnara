@@ -127,7 +127,7 @@ fn proven_by_its_route_alone(
     runtime.block_on(passes_settled(handler));
     assert_eq!(rows_of(store, "ses"), (None, 0, Vec::new()));
     let bound = handler.facade_binding(test_route(route)).unwrap();
-    assert!(handler.process_serves("ses", &bound.reader(), false));
+    assert!(handler.process_proves_session("ses", bound.reader().root(), false));
 }
 
 /// Another delete of `ses`, sent on `route` and proven there, from its sweep to its purge, under the gate that the test
@@ -437,8 +437,8 @@ fn a_delete_with_nothing_stored_behind_its_mark_is_refused_by_another_persons_fi
 
 /// Bob's first accepted pass marks the session during alice's delete, on her root or on a second one: of a session that a
 /// route naming nobody made, which her
-/// delete was let in to by its root, and of one that begins with his pass. Hers is refused, and his session stands. A pass
-/// of her own refuses her nothing, nor does one of his a route that names nobody, as outside the race. Fails for a read
+/// delete was let in to by its root, and of one that begins with his pass. Hers is refused, and his session stands. So
+/// is the delete of a route that names nobody, as outside the race. A pass of her own refuses her nothing. Fails for a read
 /// in either place that asks for the root alone or for the marks on her root alone, and for one that refuses for each row
 /// it finds. It runs with no Kernel;
 /// `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone` runs with one.
@@ -449,7 +449,7 @@ fn a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothi
             (HERS, HIS, BOBS_TERM, false),
             (HERS, HIS_ELSEWHERE, BOBS_TERM, false),
             (HERS, HER_SECOND, ALICES_TERM, true),
-            (NOBODYS, HIS, BOBS_TERM, true),
+            (NOBODYS, HIS, BOBS_TERM, false),
         ] {
             for is_made in [false, true] {
                 let case = format!("{place:?}, {deleting} beside {passing}, {is_made}");
@@ -855,7 +855,7 @@ async fn pass_with_a_source(handler: &Handler) {
 }
 
 /// A delete that nothing overtakes goes by the lineage rule's answer alone, which the two reads change nothing of: of a session with no lineage; of one whose
-/// root's row is gone and whose mark is left, but for another person's route, which the lineage rule refuses; of one whose
+/// root's row is gone and whose mark is left, but for another person's route and nobody's, which the lineage rule refuses; of one whose
 /// root and mark stand under an earlier spelling
 /// of the directory, also beside another person's mark under today's; and of one whose directory was gone at the route's
 /// bind, whose root and mark stand under the directory's own name. Fails for a mark that is read as another root, and for a
@@ -885,7 +885,7 @@ async fn a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone()
         assert_served(&handler, &store, route, "no lineage").await;
         let mark_alone = |store: &MemoryStore, root: &Path| drop_lineage_rows(store, Some(root));
         let (handler, store, _dir) = at_a_restart(&mark_alone).await;
-        if route == HIS {
+        if route != HERS {
             assert_refused_to(&handler, &store, route, delete_ses()).await;
             continue;
         }

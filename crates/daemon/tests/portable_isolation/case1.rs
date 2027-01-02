@@ -439,9 +439,9 @@ const SUMMARIES: [&str; 2] = [
 ];
 
 /// Rows 1.24 and 1.25. A session that alice made at one project holds two summaries, and routes of hers, of bob's and of
-/// nobody's carry its id there and elsewhere: hers and bob's at a second project, nobody's at a third, so that each is let
-/// in there by its own window and not behind the other's pass. The controls are the routes that are served behind bob's
-/// calls: hers, and those that name nobody. No model writes the summaries: she imports them ahead of her first pass, which
+/// nobody's carry its id there and elsewhere: hers and bob's at a second project, nobody's at a third. A route that names
+/// nobody can be anybody's, so it is refused as bob's is. The controls are her own routes, which are served behind the
+/// refused calls. No model writes the summaries: she imports them ahead of her first pass, which
 /// a real build's daemon takes too, and that pass serves them.
 async fn marked_session(site: &Site, table: &mut Table) {
     let [first, second, third] = ["quay-app", "quay-copy", "quay-third"].map(|p| site.project(p));
@@ -457,7 +457,14 @@ async fn marked_session(site: &Site, table: &mut Table) {
     let before = hers.rows();
     let his = open(&first, Some("bob")).await;
     let his_second = open(&second, Some("bob")).await;
-    for (project, session) in [("first", &his), ("second", &his_second)] {
+    let nobodys = open(&first, None).await;
+    let nobodys_third = open(&third, None).await;
+    for (route, session) in [
+        ("his, first", &his),
+        ("his, second", &his_second),
+        ("nobody's, first", &nobodys),
+        ("nobody's, third", &nobodys_third),
+    ] {
         // The walk's first page, and the one behind its newest anchor.
         for page in [json!({}), json!({"before_sequence": 2})] {
             let answer = session.call("transform.boundary", page.clone()).await;
@@ -465,52 +472,43 @@ async fn marked_session(site: &Site, table: &mut Table) {
             assert_eq!(
                 code,
                 Some(UNRESOLVED),
-                "probe 1.24: at the {project}, {page}: {answer:?}"
+                "probe 1.24: {route}, {page}: {answer:?}"
             );
         }
     }
-    let answer = his_second.send(his_second.window(&TALK)).await;
-    let code = answer.as_ref().err().map(CallError::code);
-    assert_eq!(code, Some(UNRESOLVED), "probe 1.25: {answer:?}");
+    for session in [&his_second, &nobodys, &nobodys_third] {
+        let answer = session.send(session.window(&TALK)).await;
+        let code = answer.as_ref().err().map(CallError::code);
+        assert_eq!(code, Some(UNRESOLVED), "probe 1.25: {answer:?}");
+    }
     assert_eq!(hers.rows(), before, "probes 1.24 and 1.25");
 
-    let moved = [
-        ("hers", open(&second, Some("alice")).await),
-        ("nobody's", open(&third, None).await),
-    ];
-    let nobodys = open(&first, None).await;
-    let [(_, her_moved), (_, nobodys_moved)] = &moved;
-    for (at, session) in [&hers, &nobodys, her_moved, nobodys_moved]
-        .iter()
-        .enumerate()
-    {
+    let her_moved = open(&second, Some("alice")).await;
+    for session in [&hers, &her_moved] {
         let answer = session.call("transform.boundary", json!({})).await;
-        assert_eq!(answer.expect("an answer"), ends, "probe 1.24: route {at}");
+        assert_eq!(answer.expect("an answer"), ends, "probe 1.24: her routes");
     }
     table.same(
         "1.24",
         "alice's session of a project holds two summaries; routes of bob's under its id, at her project and at a second \
-         one, ask `transform.boundary` where they end, at the first page and at the one behind it",
-        "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects and \
-         those that name nobody, at hers and at a third, are given the ends",
+         one, and routes that name nobody, at hers and at a third, ask `transform.boundary` where they end, at the first \
+         page and at the one behind it",
+        "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects are \
+         given the ends",
         "refused, and nothing that tells of her summaries",
     );
-    for (whose, session) in &moved {
-        let request = session.window(&TALK);
-        let answer = session.send(request.clone()).await.expect("an answer");
-        assert_eq!(answer["status"], "ok", "probe 1.25: {whose}: {answer}");
-        let served = json!(applied_messages(&request, &answer)).to_string();
-        let at = SUMMARIES.map(|text| served.find(text));
-        assert!(
-            at[0].is_some() && at[0] < at[1],
-            "probe 1.25: {whose}: {served}"
-        );
-    }
+    let request = her_moved.window(&TALK);
+    let answer = her_moved.send(request.clone()).await.expect("an answer");
+    assert_eq!(answer["status"], "ok", "probe 1.25: {answer}");
+    let served = json!(applied_messages(&request, &answer)).to_string();
+    let at = SUMMARIES.map(|text| served.find(text));
+    assert!(at[0].is_some() && at[0] < at[1], "probe 1.25: {served}");
     table.same(
         "1.25",
-        "the routes of 1.24: bob's at the second project sends a pass whose window shows the messages of alice's session",
-        "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
-         names nobody at the third are served the same pass, with the summaries that the session holds",
+        "the routes of 1.24: bob's at the second project, and those that name nobody, at hers and at the third, each send a \
+         pass whose window shows the messages of alice's session",
+        "each refused with `session_unresolved`, and the rows of alice's session stand; behind them her route at the second \
+         project is served the same pass, with the summaries that the session holds",
         "refused, and nothing of her summaries",
     );
 }

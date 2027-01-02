@@ -4110,17 +4110,15 @@ async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
     assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
 }
 
-/// One session id on four routes: of a project, of two principals in it, and of another project. Each block is empty, so only
-/// the reader tells them apart. Each is told once, and not again as the session comes back to a route. Both principals hold
+/// One session id on four routes: of a project, of another project, and of two principals in the first. Each block is empty, so
+/// only the reader tells them apart. Each is told once, and not again as the session comes back to a route. The two routes
+/// that name nobody come first, since a principal's mark refuses them the session. Both principals hold
 /// a mark of the session on the project's root, a state in which the rule on a route's principal serves the session to
 /// both of them there (Section 7.2 of the wire document). A session with no mark on any root is served to both as well,
 /// until the first accepted pass of one of them marks it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
-    for term in [ALICES_TERM, BOBS_TERM] {
-        store_mark(&s.store, &s.bound.project_root, term);
-    }
     let other = s._dir.path().join("other-project");
     std::fs::create_dir_all(&other).unwrap();
     bind_project(&s.handler, &other, 8, native_config_with_a_live_chain());
@@ -4135,12 +4133,17 @@ async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
     s.handler.bind_route(test_route(9), principal);
     s.handler.bind_route(test_route(10), bob);
     let mut told = Vec::new();
-    for channel in [7, 8, 9, 10, 7, 8, 9, 10] {
+    for (at, channel) in [7, 8, 7, 8, 9, 10, 9, 10].into_iter().enumerate() {
+        if at == 4 {
+            for term in [ALICES_TERM, BOBS_TERM] {
+                store_mark(&s.store, &s.bound.project_root, term);
+            }
+        }
         let pass = serve_on(&s.handler, channel, &s.rows, (1_000, 200_000)).await;
         assert_eq!(pass["action"], "HARD", "{channel}: {pass}");
         told.push(s.handler.block_lines.lock().unwrap().len());
     }
-    assert_eq!(told, [1, 2, 3, 4, 4, 4, 4, 4]);
+    assert_eq!(told, [1, 2, 2, 2, 3, 4, 4, 4]);
 }
 
 /// One session id on the routes of a project, of a principal in it and of another project. The principal has a statement of

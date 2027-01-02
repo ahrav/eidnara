@@ -93,8 +93,9 @@ which resolve in the current tree.
   prepared
   answers, the sources are retired and the use-outcome records marked. A repeat on
   that route is refused ahead of either step for as long as the session has lineage
-  on another root and none on the route's own, or, where the route names a person,
-  holds marks and none of that person's on any root.
+  on another root and none on the route's own, or holds marks, on whatever root,
+  and none of the person's that the route names, or the route names nobody
+  ([#1324](https://github.com/ahrav/eidnara/issues/1324)).
   Where the route names a person and the proof carried into the deletion did not
   establish an accepted transform of theirs on the route's root, another person's
   first pass can still have the deletion refused, unless a mark of theirs stands on
@@ -102,7 +103,9 @@ which resolve in the current tree.
   step then ends only the messages of the route's own project and person and those
   of that project that name nobody. The others that the deletion takes go in the
   Memory Store's delete: until it commits they can be handed out, and where it is
-  refused or does not commit they can still publish a memory.
+  refused or does not commit they can still publish a memory. On a route that names
+  nobody the write looks for a person's mark itself, in its own transaction, and
+  spares the same messages where one stands by then.
 - Existing check:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;

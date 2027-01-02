@@ -1684,8 +1684,8 @@ pub struct TransformTimings {
 ///
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
-/// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
+/// checks, the lineage rule (which reads the store where the route names nobody, where no live route proves the session for
+/// the person that it names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
 /// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
 /// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
@@ -4623,6 +4623,7 @@ fn apply_once(
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
             project_root: Some(ctx.project_directory),
+            person: ctx.memory_reader.as_deref(),
             target_key: &ingress_req.session_id,
             expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
@@ -38966,6 +38967,7 @@ pub(crate) mod tests {
         store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 101,

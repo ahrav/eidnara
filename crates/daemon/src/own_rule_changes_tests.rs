@@ -562,10 +562,10 @@ async fn a_new_rule_is_quoted_while_the_store_serves_it() {
 }
 
 /// A rule that is kept for one person. When it is marked stale, her session is told so, in the words that are stored, and
-/// the same session under no name is told nothing: for its reader there is no such record. A route of another person's name is
-/// refused ahead of its pass.
+/// the same session under the name of bob, who holds a mark of it too, is told nothing: for its reader there is no such
+/// record. A route of another person's name, or of none, is refused ahead of its pass.
 #[tokio::test(flavor = "current_thread")]
-async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
+async fn a_second_person_of_a_session_is_told_nothing_of_a_persons_rule() {
     let mut s = OwnSession::new().await;
     let bind = |s: &mut OwnSession, name: Option<&str>| {
         s.0.bound.principal = name.map(str::to_owned);
@@ -584,7 +584,8 @@ async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
     s.mark(1, MarkStale);
     let stale = [format!("mem-own-1: marked stale: \"{}\"", stored(1))];
     assert_eq!(changes(&s.pass().await), stale);
-    bind(&mut s, None);
+    store_mark(&s.0.store, &s.0.bound.project_root, BOBS_TERM);
+    bind(&mut s, Some("bob"));
     for _ in 0..2 {
         let other = s.pass().await;
         let [lead, _] = OwnSession::parts(&other);

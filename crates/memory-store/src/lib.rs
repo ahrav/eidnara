@@ -2066,6 +2066,9 @@ pub struct LineageDescentRequest<'a> {
     /// The root that a copy is made for. Its lineage row commits with the copy, so a pass that fails behind the copy
     /// leaves none that another root is served.
     pub project_root: Option<&'a str>,
+    /// The term of the person that the route names. Their mark on that root commits with the copy too, so that such a pass
+    /// leaves none that another person is served.
+    pub person: Option<&'a str>,
     pub expected_target_row_version: Option<u64>,
     pub edge_id: u64,
     pub prior_key: &'a str,
@@ -15399,6 +15402,9 @@ impl MemoryStore {
                      ON CONFLICT(session_id, project_root) DO UPDATE SET observed_at = excluded.observed_at",
                     params![request.target_key, root, request.now_ms],
                 )?;
+                if let Some(person) = request.person {
+                    mark_session_root(tx, &self.first_marks, request.target_key, root, person)?;
+                }
             }
 
             Ok(LineageDescentTxnOutcome::Committed(LineageDescentOutcome {
@@ -25864,6 +25870,7 @@ mod tests {
         let descend = |first_marks, expected_target_row_version| {
             store.descend_lineage(LineageDescentRequest {
                 project_root: Some("/root-a"),
+                person: None,
                 target_key: "fork",
                 expected_target_row_version,
                 edge_id: 1,
@@ -30815,6 +30822,7 @@ mod tests {
                 let outcome = store
                     .descend_lineage(LineageDescentRequest {
                         project_root: None,
+                        person: None,
                         target_key: "ses",
                         expected_target_row_version: store.load("ses").unwrap().row_version,
                         edge_id: 42,
@@ -39103,6 +39111,7 @@ mod lineage_descent_tests {
         let outcome = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -39153,6 +39162,7 @@ mod lineage_descent_tests {
         store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -39503,6 +39513,7 @@ mod lineage_descent_tests {
             store
                 .descend_lineage(LineageDescentRequest {
                     project_root: None,
+                    person: None,
                     target_key: "B",
                     expected_target_row_version: None,
                     edge_id: 42,
@@ -39713,6 +39724,7 @@ mod lineage_descent_tests {
         store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -39861,6 +39873,7 @@ mod lineage_descent_tests {
         let descend = |root: &Path, expected_target_row_version| {
             store.descend_lineage(LineageDescentRequest {
                 project_root: root.to_str(),
+                person: None,
                 target_key: "B",
                 expected_target_row_version,
                 edge_id: 42,
@@ -39937,6 +39950,7 @@ mod lineage_descent_tests {
         storage::after_commit_for_test(move |_| at_the_commit.set(Some(counted.first_marks())));
         let copied = store.descend_lineage(LineageDescentRequest {
             project_root: root.to_str(),
+            person: None,
             target_key: "D",
             expected_target_row_version: None,
             edge_id: 43,
@@ -39993,6 +40007,7 @@ mod lineage_descent_tests {
         store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: Some(target_version),
                 edge_id: 42,
@@ -40328,6 +40343,7 @@ mod lineage_descent_tests {
         let outcome = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -40376,6 +40392,7 @@ mod lineage_descent_tests {
         let outcome = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: Some(target_version),
                 edge_id: 42,
@@ -40498,6 +40515,7 @@ mod lineage_descent_tests {
         let error = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: Some(u64::MAX),
                 edge_id: 42,
@@ -40539,6 +40557,7 @@ mod lineage_descent_tests {
         let error = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 43,
@@ -40641,6 +40660,7 @@ mod lineage_descent_tests {
         let outcome = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 41,
@@ -40758,6 +40778,7 @@ mod lineage_descent_tests {
         let replay = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: target.row_version,
                 edge_id: 41,
@@ -40797,6 +40818,7 @@ mod lineage_descent_tests {
         store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 1,
@@ -40832,6 +40854,7 @@ mod lineage_descent_tests {
         let c = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "C",
                 expected_target_row_version: None,
                 edge_id: 2,
@@ -40885,6 +40908,7 @@ mod lineage_descent_tests {
         let e = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "E",
                 expected_target_row_version: None,
                 edge_id: 3,
@@ -40919,6 +40943,7 @@ mod lineage_descent_tests {
         let unknown = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "unknown",
                 expected_target_row_version: None,
                 edge_id: 10,
@@ -40959,6 +40984,7 @@ mod lineage_descent_tests {
         let build_skew = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "build-skew",
                 expected_target_row_version: None,
                 edge_id: 9,
@@ -40993,6 +41019,7 @@ mod lineage_descent_tests {
         let rewind = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "rewind",
                 expected_target_row_version: None,
                 edge_id: 11,
@@ -41017,6 +41044,7 @@ mod lineage_descent_tests {
         let flag_missing = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "restart-window",
                 expected_target_row_version: None,
                 edge_id: 12,
@@ -41047,6 +41075,7 @@ mod lineage_descent_tests {
         let boot = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "boot",
                 expected_target_row_version: store.load("boot").unwrap().row_version,
                 edge_id: 13,
@@ -41082,6 +41111,7 @@ mod lineage_descent_tests {
         let cycle_outcome = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "cycle-target",
                 expected_target_row_version: None,
                 edge_id: 14,
@@ -41118,6 +41148,7 @@ mod lineage_descent_tests {
         let error = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 19,
@@ -41150,6 +41181,7 @@ mod lineage_descent_tests {
         let retry = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: target_before.row_version,
                 edge_id: 19,
@@ -41192,6 +41224,7 @@ mod lineage_descent_tests {
         let error = store
             .descend_lineage(LineageDescentRequest {
                 project_root: None,
+                person: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 20,

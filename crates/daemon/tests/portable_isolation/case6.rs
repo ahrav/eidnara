@@ -1082,7 +1082,7 @@ fn texts_in(answers: &[String; 2]) -> [Vec<&'static str>; 2] {
 
 /// Rows 6.51 and 6.52. Two routes carry one session id, and each first sends texts of its own. The arrangements of 6.51 are
 /// held together, so that a failure shows each, and behind its control 6.52, which rejects a build that compares the
-/// texts in the place of the reader.
+/// texts in the place of the reader. Behind alice's accepted pass a route that names nobody is refused, and holds no text.
 async fn selected_by_reader(site: &Site, table: &mut Table) {
     let (acme, globex) = (site.project("acme-texts"), site.project("globex-texts"));
     let (alice, bob) = (Some("alice"), Some("bob"));
@@ -1112,7 +1112,12 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
         // With the second's texts, so that a lost entry of the first's shows.
         let stands = surfaces(&first, HERONS).await == asked;
         seen.push((id, texts_in(&asked), texts_in(&answered), stands));
-        expected.push((id, falcons.clone(), herons.clone(), true));
+        let second_holds = if behind_a_pass {
+            <_>::default()
+        } else {
+            herons.clone()
+        };
+        expected.push((id, falcons.clone(), second_holds, true));
     }
 
     let id = "6.52-one-reader";
@@ -1130,8 +1135,9 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
          person's name, in both, or with no name at the project of the first's accepted pass; the first asks \
          `guidance.get` and `manifest.get`, then the second does, then the first again with the second's texts, which it \
          sends behind its pass from the start",
-        "the second's hold its own texts and none of the first's, and the first's are byte for byte what they were",
-        "each its own alone",
+        "the second's hold its own texts and none of the first's, but with no name behind the first's accepted pass, where \
+         each is refused and holds neither's; and the first's are byte for byte what they were",
+        "each its own alone, or a refusal",
     );
     table.same(
         "6.52",

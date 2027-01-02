@@ -886,18 +886,19 @@ fn lineage_projects(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<
     roots.collect()
 }
 
-/// Whether persons' marks stand on `session_id`, on whatever root, and none is of the person whose term is `who`. The rows
-/// are read one by one up to that person's, and each term is compared whole, by its stored bytes.
+/// Whether persons' marks stand on `session_id`, on whatever root, and none is of the person whose term is `who`: `None` is
+/// nobody, and no mark is nobody's. The rows are read one by one up to that person's, and each term is compared whole, by
+/// its stored bytes.
 fn is_marked_by_others(
     tx: &GuardedConn<'_>,
     session_id: &str,
-    who: &str,
+    who: Option<&str>,
 ) -> rusqlite::Result<bool> {
     let mut statement = tx.prepare_cached("SELECT project_root FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)>0")?;
     let marks = statement.query_map(params![session_id, super::MARK.to_string()], |row| {
         let value = row.get_ref(0)?.as_bytes()?;
         let mut parts = value.splitn(2, |byte| *byte == super::MARK as u8);
-        Ok(parts.nth(1) == Some(who.as_bytes()))
+        Ok(who.is_some_and(|who| parts.nth(1) == Some(who.as_bytes())))
     })?;
     let mut is_marked = false;
     for is_theirs in marks {
@@ -920,9 +921,9 @@ pub struct AskedLineage {
 }
 
 /// Whether the lineage that the store holds now refuses a deletion of `session_id` on a route whose queues are `own`: the
-/// session has lineage on another root and none on the route's own, and is not proven there, or the route names a person
-/// and the session holds another person's mark and none of theirs, on whatever root. The stored values are compared as they
-/// stand, and no file system is asked. Without a proof each row was written behind the rule's answer, with its root as that
+/// session has lineage on another root and none on the route's own, and is not proven there, or the session holds a person's
+/// mark, on whatever root, and none of the person that the route names, or the route names nobody. The stored values are
+/// compared as they stand, and no file system is asked. Without a proof each row was written behind the rule's answer, with its root as that
 /// pass's commit resolved it: under a link that has moved since the bind this is another root, and the deletion is refused.
 /// A mark counts without its root's own row too, as it does for the rule. Here the rows count also of a session with no
 /// cache row, of which the rule reads none: the deletion is refused then, and nothing is taken for the rows' silence.
@@ -938,12 +939,13 @@ pub(crate) fn refuses_deletion(
     if roots.is_empty() && has_a_root && !asked.is_proven {
         return Ok(true);
     }
-    // The queues of one route are of one person. The key of a route that names nobody is its project alone.
-    let who = own.first().and_then(|key| key.split_once(':'));
-    match who {
-        Some((_, who)) if !asked.is_marked => is_marked_by_others(tx, session_id, who),
-        _ => Ok(false),
-    }
+    Ok(!asked.is_marked && is_marked_by_others(tx, session_id, queue_person(own))?)
+}
+
+/// The person's term in the queues `own`, which are of one route and so of one person. The key of a route that names nobody
+/// is its project alone.
+fn queue_person(own: &[String]) -> Option<&str> {
+    Some(own.first()?.split_once(':')?.1)
 }
 
 /// Whether a row that the queue holds under `session_id` keeps a new source of the session out of the queue `key`. One of
@@ -2419,6 +2421,9 @@ impl MemoryStore {
         let _unread = self.hold_unread_captures();
         let mut projects = BTreeSet::new();
         let ended = self.abandon_captures(None, CAPTURE_DROPPED, now_ms, |tx| {
+            // A first pass of another person, which takes no gate, can have marked the session since the host asked: the store's
+            // delete is refused then, and the messages of that person are left.
+            let is_proven = is_proven && !is_marked_by_others(tx, session_id, queue_person(own))?;
             let taken = captures_of_deletion(tx, session_id, own, is_proven)?;
             projects = taken.projects;
             Ok((taken.rows.into_iter())
@@ -8087,7 +8092,7 @@ mod tests {
 
     /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then
     /// changes nothing. Fails for a rule that takes a mark for a root, one that counts a mark beside its root's row or on
-    /// the route's root alone, one that holds a mark against a route that names nobody, one that passes over what was asked,
+    /// the route's root alone, one that spares a route for naming nobody, one that passes over what was asked,
     /// one that looks for the person's mark under the route's first queue alone, and a deletion that reads the lineage
     /// outside the transaction that it writes in. And for one that passes over the marks where another root has a row and the
     /// proven one has none, and one that takes a longer term for the person's by its end.
@@ -8103,7 +8108,8 @@ mod tests {
             (&[globex], &[], &nobodys, unasked, true),
             (&[globex], &[], &nobodys, proven, false),
             (&[acme, globex], &[], &nobodys, unasked, false),
-            (&[acme], &[(acme, "bob")], &nobodys, unasked, false),
+            (&[acme], &[(acme, "bob")], &nobodys, unasked, true),
+            (&[acme], &[(acme, "bob")], &nobodys, proven, true),
             (&[acme], &[(acme, "bob")], &alice, unasked, true),
             (&[acme], &[(acme, "bob")], &alice, proven, true),
             (&[acme], &[(acme, "bob")], &alice, marked, false),
@@ -8118,13 +8124,7 @@ mod tests {
             (&[], &[(acme, "bob")], &alice, unasked, true),
             (&[], &[(acme, "bob")], &bob, unasked, false),
             (&[acme, globex], &[(globex, "bob")], &alice, proven, true),
-            (
-                &[acme, globex],
-                &[(globex, "bob")],
-                &nobodys,
-                unasked,
-                false,
-            ),
+            (&[acme, globex], &[(globex, "bob")], &nobodys, unasked, true),
             (&[globex], &[(globex, "alice")], &alice, unasked, true),
             (&[globex], &[(globex, "bob")], &alice, proven, true),
             (&[globex], &[(globex, "alice")], &alice, proven, false),
@@ -8632,16 +8632,41 @@ mod tests {
             let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
                         VALUES ('session','/acme'||char(0)||'principal:hers',0);";
             store.execute_tag_sql_for_test(mark).unwrap();
-            let own = [ACME.to_owned()];
-            let deleted = deletes(&store, &own, true, 5);
+            let hers = |project| format!("{project}:principal:hers");
+            let deleted = deletes(&store, &[hers(ACME)], true, 5);
             let projects = if takes_all {
                 vec![ACME, GLOBEX]
             } else {
                 vec![ACME]
             };
             assert_eq!(Vec::from_iter(deleted.unwrap().projects), projects);
-            // Two marks, or one beside the row that stays.
-            assert_eq!(queues_of(&store), [ACME, GLOBEX]);
+            // Two marks of each project, or two beside the row that stays.
+            let mut left = vec![ACME.to_owned(), hers(ACME), GLOBEX.to_owned()];
+            left.extend(takes_all.then(|| hers(GLOBEX)));
+            assert_eq!(queues_of(&store), left);
+        }
+    }
+
+    /// A person's first pass, which takes no gate, can mark the session behind the host's last question and ahead of the write
+    /// that ends the waiting messages. On a route that names nobody that write then ends nobody's message alone, and hers and
+    /// another project's wait on. The control: with no mark it ends all three. Fails for a write that goes by the host's answer
+    /// alone.
+    #[test]
+    fn a_mark_behind_the_question_of_nobodys_deletion_spares_the_messages_of_others() {
+        let hers = format!("{ACME}:principal:hers");
+        for (is_marked, left) in [(false, [0, 0, 0]), (true, [0, 1, 1])] {
+            let queues = [ACME, hers.as_str(), GLOBEX];
+            let (_dir, store) = session_of(&["/acme"], &queues.map(|queue| (queue, true)));
+            if is_marked {
+                let mark =
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                            VALUES ('session','/acme'||char(0)||'principal:hers',0);";
+                store.execute_tag_sql_for_test(mark).unwrap();
+            }
+            let ended = store.abandon_captures_of_session("session", &[ACME.to_owned()], true, 6);
+            ended.unwrap();
+            let waits = queues.map(|queue| store.memory_capture_status(queue).unwrap().pending);
+            assert_eq!(waits, left, "marked: {is_marked}");
         }
     }
 

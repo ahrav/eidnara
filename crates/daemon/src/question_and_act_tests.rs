@@ -253,29 +253,59 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
     ];
     let steps = steps.into_iter();
     for (step, act) in steps.flat_map(|(step, acts)| acts.into_iter().map(move |act| (step, act))) {
-        let (handler, store, _dir, root) = session_of_nobody().await;
-        if step == WRAPUP_PLANNED {
-            cache_wrapup_messages(&handler, wrapup_messages(80, 800));
-        }
-        let note = facade_call("eidnara_note", note_write());
-        let noted = answer_on(&handler, NOBODYS, note).await;
-        assert!(noted.contains("Saved session note #1."), "{noted}");
-        deliver_a_note(&store, &root);
-        passes_settled(&handler).await;
-        let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
-        let (looked, saw) = (Arc::clone(&handler), Arc::clone(&behind));
-        let stored = Arc::clone(&store);
-        leave_at(&handler, step, move || {
-            pass();
-            *saw.lock().unwrap() = Some(held(&looked, &stored));
-        });
-        let answer = answer_on(&handler, HIS, act.clone()).await;
-        let behind = behind.lock().unwrap().take().expect("the hook ran");
-        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{step} {act}");
-        assert!(held(&handler, &store) == behind, "{step} {act}");
-        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
-        assert_eq!(answer_on(&handler, HIS, act).await, ANOTHER_ROOTS_SESSION);
+        assert_refused_behind_her_first_pass(HIS, step, act).await;
     }
+}
+
+/// A route that names nobody made the session, and holds it proven in this process. Behind alice's first accepted pass it is
+/// refused as bob is, at each step behind its question: no stored text of a session that is hers by then is told. It rejects
+/// a compare that spares a route for naming nobody, or for a session that the process holds proven.
+#[tokio::test(flavor = "current_thread")]
+async fn an_act_of_nobodys_is_refused_where_her_first_pass_stands_behind_its_question() {
+    for (step, act) in [
+        (ASKED, todo_of_ses()),
+        (BOUND, status_with_segments()),
+        (SEARCHED, search_by_words()),
+        (NOTES_READ, read_of_the_notes()),
+        (TAGS_READ, drop_of_ses()),
+        (BOUNDARY_READ, boundary_of_ses()),
+        (RECOMP_READ, recomp_ses()),
+        (AUTHORITY_LOOKED, notes_of_an_unmanaged_project().remove(0)),
+        (STATUS_ANSWERED, status_of("status", json!("ses"))),
+        (WRAPUP_ADMITTED, wrapup_ses()),
+        (WRAPUP_PLANNED, wrapup_ses()),
+    ] {
+        assert_refused_behind_her_first_pass(NOBODYS, step, act).await;
+    }
+}
+
+/// Alice's first accepted pass stands at `step` of the request `act` on `channel`, of a session that nobody made.
+async fn assert_refused_behind_her_first_pass(channel: u16, step: &str, act: Value) {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    if step == WRAPUP_PLANNED {
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+    }
+    let note = facade_call("eidnara_note", note_write());
+    let noted = answer_on(&handler, NOBODYS, note).await;
+    assert!(noted.contains("Saved session note #1."), "{noted}");
+    deliver_a_note(&store, &root);
+    passes_settled(&handler).await;
+    let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+    let (looked, saw) = (Arc::clone(&handler), Arc::clone(&behind));
+    let stored = Arc::clone(&store);
+    leave_at(&handler, step, move || {
+        pass();
+        *saw.lock().unwrap() = Some(held(&looked, &stored));
+    });
+    let answer = answer_on(&handler, channel, act.clone()).await;
+    let behind = behind.lock().unwrap().take().expect("the hook ran");
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{step} {act}");
+    assert!(held(&handler, &store) == behind, "{step} {act}");
+    assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+    assert_eq!(
+        answer_on(&handler, channel, act).await,
+        ANOTHER_ROOTS_SESSION
+    );
 }
 
 /// What a wrap-up and a recomp answer ahead of any write tells of the session as well: the stored outcome of a command, a
@@ -341,10 +371,10 @@ async fn an_early_answer_of_a_wrapup_and_a_recomp_is_refused_too() {
 }
 
 /// Her pass stands behind the status's read of the session, and the answer is compared behind it. It rejects a compare
-/// ahead of the read. The control: a route that names nobody is served her session, as ahead of the compare.
+/// ahead of the read. The control: her own second route is served her session.
 #[tokio::test(flavor = "current_thread")]
 async fn a_status_is_compared_behind_its_read() {
-    for (channel, is_served) in [(HIS, false), (NOBODYS, true)] {
+    for (channel, is_served) in [(HIS, false), (NOBODYS, false), (HER_SECOND, true)] {
         let (handler, store, _dir, root) = session_of_nobody().await;
         *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(her_first_pass(&handler)));
         let answer = answer_on(&handler, channel, status_with_segments()).await;
@@ -354,8 +384,8 @@ async fn a_status_is_compared_behind_its_read() {
     }
 }
 
-/// A first mark on another session moves the one count of the store, and each act is served: the second question settles
-/// it. A note that names a project with an authority that no root is bound to binds the route to it. A discovery at a root
+/// A first mark on another session moves the one count of the store, and each act is served, on bob's route and on one that
+/// names nobody: the second question settles it. A note that names a project with an authority that no root is bound to binds the route to it. A discovery at a root
 /// with no lineage is served as well, since its second question goes by the person alone. It rejects a refusal wherever the
 /// count has moved, and one of a new root's discovery by the root.
 #[tokio::test(flavor = "current_thread")]
@@ -371,7 +401,10 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
         facade_call("eidnara_note", note_of_the_memory_project()),
         delete_ses(),
     ];
-    for act in acts {
+    for (act, channel) in acts
+        .into_iter()
+        .flat_map(|act| [HIS, NOBODYS].map(|by| (act.clone(), by)))
+    {
         let (handler, store, _dir, root) = session_of_nobody().await;
         let bound = || {
             let bound = store.authority_project_for_route(root.to_str().unwrap(), "notes");
@@ -383,9 +416,9 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
         leave_at(&handler, ASKED, move || {
             mark_another_session(&marked, &at, 0)
         });
-        let answer = answer_on(&handler, HIS, act.clone()).await;
+        let answer = answer_on(&handler, channel, act.clone()).await;
         let is_served = answer.contains("\"ok\":true") || answer.contains("\"isError\":false");
-        assert!(is_served, "{act}: {answer}");
+        assert!(is_served, "{channel} {act}: {answer}");
         assert_eq!(store.first_marks(), marks + 2, "the hook ran");
         let names_the_project = act["arguments"].get("memory_project").is_some();
         let project = names_the_project.then(|| MEMORY_PROJECT.to_owned());
@@ -402,7 +435,7 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
 }
 
 /// Alice's first mark lands on the session at its first root behind the page of bob's discovery, which he asks for at that
-/// root and at a second one that has no lineage: he is refused and given no page. Her mark comes by her pass, which this
+/// root and at a second one that has no lineage: he is refused and given no page, and so is who names nobody. Her mark comes by her pass, which this
 /// process holds too, and to the store alone, as another process leaves it. It rejects a discovery that asks again where
 /// the root is proven alone, and one whose second question goes by what the process holds.
 #[tokio::test(flavor = "current_thread")]
@@ -412,6 +445,9 @@ async fn a_discovery_is_refused_where_her_first_mark_lands_behind_its_page() {
         (HIS, false),
         (HIS_ELSEWHERE, true),
         (HIS_ELSEWHERE, false),
+        (NOBODYS, true),
+        (NOBODYS, false),
+        (NOBODYS_ELSEWHERE, false),
     ] {
         let case = format!("route {route}, by her pass: {by_her_pass}");
         let (handler, store, dir, root) = session_of_nobody().await;
@@ -1226,44 +1262,21 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
     }
 }
 
-/// A route that names nobody, and whose session this process holds proven on the root, asks no second question, whatever
-/// moves the count: the stored state that a second question reads first is out of reach by then, and the status is served.
-/// It is so by the session's stored state too, with no live transform route of the root left: the route is closed and bound
-/// anew. Where the process has forgotten the lineage, as behind a delete, the second question finds it on another root and
-/// the status is refused. It rejects a compare for every route, one for each route without a live transform route, and one
-/// for a route alone that names a person.
+/// Where the process has forgotten the lineage of a session that a route of nobody's made, as behind a delete, and a first
+/// mark of another session moves the count behind its status's read, the second question finds the session on another root
+/// and the status is refused. It rejects a compare for a route alone that names a person.
 #[tokio::test(flavor = "current_thread")]
-async fn a_route_that_names_nobody_asks_again_only_where_its_session_is_not_held_proven() {
-    for (is_held, is_live) in [(true, true), (true, false), (false, true)] {
-        let (handler, store, _dir, root) = session_of_nobody().await;
-        if !is_live {
-            let bound_anew = handler.facade_binding(test_route(NOBODYS)).unwrap();
-            handler.unbind_route(test_route(NOBODYS));
-            handler.bind_route(test_route(NOBODYS), bound_anew);
-            let routes = handler.transform_route_channels.lock().unwrap();
-            assert!(routes.values().all(|(session, _)| session != "ses"));
-        }
-        let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
-        *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
-            mark_another_session(&moved, &root, 0);
-            let change = if is_held {
-                "ALTER TABLE cache_state RENAME TO unread"
-            } else {
-                forget_lineage(&core);
-                "UPDATE transform_session_roots SET project_root = '/elsewhere' WHERE session_id = 'ses'"
-            };
-            moved.execute_tag_sql_for_test(change).unwrap();
-        }));
-        if is_held {
-            assert_served_both_segments(&handler, NOBODYS).await;
-            // The control: a question reads what is out of reach, so a second one would have been seen.
-            let asks = answer_on(&handler, NOBODYS, status_with_segments()).await;
-            assert!(asks.starts_with("store_unavailable: "), "{asks}");
-        } else {
-            let answer = answer_on(&handler, NOBODYS, status_with_segments()).await;
-            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
-        }
-    }
+async fn a_route_that_names_nobody_asks_again_where_its_session_has_moved() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
+    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+        mark_another_session(&moved, &root, 0);
+        forget_lineage(&core);
+        let change = "UPDATE transform_session_roots SET project_root = '/elsewhere' WHERE session_id = 'ses'";
+        moved.execute_tag_sql_for_test(change).unwrap();
+    }));
+    let answer = answer_on(&handler, NOBODYS, status_with_segments()).await;
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
 }
 
 /// A route is bound to the project's authority already, through the project's memories, and each note that names the project
@@ -1841,8 +1854,9 @@ async fn a_status_runs_anew_also_where_his_own_session_stands_by_then() {
         let delete_and_pass = move || {
             her_delete(&both);
             request_of(HIS, &both, stored_window());
-            let his = both.facade_binding(test_route(HIS)).unwrap();
-            assert!(both.process_serves("ses", &his.reader(), true));
+            let his = both.facade_binding(test_route(HIS)).unwrap().reader();
+            assert!(both.process_proves_session("ses", his.root(), true));
+            assert_eq!(both.can_lose_session("ses", &his), !is_of_persons);
         };
         *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
             if is_in_the_compare {
@@ -1860,7 +1874,7 @@ async fn a_status_runs_anew_also_where_his_own_session_stands_by_then() {
 }
 
 /// Her first pass stands behind bob's question, and what it wrote cannot be read, or is of another window than the cached
-/// one. He is refused and told no error. The control: nobody's route is told it, for a row her words in it. It rejects an
+/// one. He is refused and told no error. The control: her own route is told it, for a row her words in it. It rejects an
 /// error that is answered ahead of the compare, also behind the wrap-up's settled look for its window and behind the rows
 /// that it reads by it, where the compare of each such step is the first one behind her pass.
 #[tokio::test(flavor = "current_thread")]
@@ -1906,7 +1920,7 @@ async fn an_error_of_a_read_behind_her_first_pass_is_not_told() {
             told_him.push(format!("{act} {fault}: {refused}"));
         }
         assert_eq!(store.first_marks(), 2, "{act}: the hook ran");
-        let told = answer_on(&handler, NOBODYS, act.clone()).await;
+        let told = answer_on(&handler, HERS, act.clone()).await;
         let is_told =
             ["no such table", HER_WORDS, "snapshot_stale"].map(|word| told.contains(word));
         assert!(is_told.contains(&true), "{act} {fault}: {told}");
@@ -2316,6 +2330,22 @@ async fn a_wrapup_tells_nothing_of_a_window_that_another_projects_pass_left_with
     }
 }
 
+/// The same at one root, where the pass is alice's: the window is hers, and bob's wrap-up and that of who names nobody are
+/// refused behind it. It rejects a second question that is asked for another root alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_wrapup_tells_nothing_of_a_window_that_another_persons_pass_left_without_a_row() {
+    for asks in [HIS, NOBODYS] {
+        let (handler, store, _dir, _root) = persons_over_an_empty_store();
+        let hers = Arc::clone(&handler);
+        leave_at(&handler, WRAPUP_ADMITTED, move || {
+            request_of(HERS, &hers, window_that_commits_nothing());
+        });
+        let answer = answer_on(&handler, asks, wrapup_ses()).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{asks}");
+        assert_eq!(store.first_marks(), 0);
+    }
+}
+
 /// Her delete has taken the rows and waits for the recomp claim that the test holds, so the process still holds the proof and
 /// the marks of the session that is gone. Alice makes the session anew there, and the second person, who had the first session
 /// too, is given nothing of it, by a status and by a page of anchors. Of two projects her own call is refused there as well,
@@ -2341,7 +2371,7 @@ async fn the_proof_of_a_session_serves_nobody_while_its_delete_waits() {
             .unwrap()
             .extend(proof.into_iter().flatten());
         drop(roots);
-        assert!(handler.process_serves("ses", &his, true));
+        assert!(handler.process_proves_session("ses", his.root(), true));
         begin_both_runs(&handler);
         let held = handler.recomp_sessions.lock().unwrap();
         let hers = Arc::clone(&handler);

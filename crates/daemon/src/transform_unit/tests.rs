@@ -905,12 +905,12 @@ async fn emergency_cancellation_between_units_preserves_commit_and_releases_scra
         &runner,
         &pool,
     ));
-    poll_fn(|cx| {
-        assert!(emergency.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
-    wait_for_count(&runner.completed, 1).await;
+    // The lineage question stands ahead of the first unit, so the pass is polled until that has run.
+    tokio::select! {
+        biased;
+        _ = &mut emergency => panic!("the completed first unit must wait for the live history_summarizer"),
+        () = wait_for_count(&runner.completed, 1) => {}
+    }
     poll_fn(|cx| {
         assert!(
             emergency.as_mut().poll(cx).is_pending(),

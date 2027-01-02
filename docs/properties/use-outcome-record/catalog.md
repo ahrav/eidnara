@@ -649,7 +649,10 @@ first, with one exception: where the route names a person and the proof carried
 into the deletion did not establish an accepted transform of theirs on the
 route's root, that write ends only the messages of the route's own project and
 person and those of that project that name nobody, and the others that the
-deletion takes go with the Memory Store rows. It then retires the session's Kernel sources in pages, each source with its
+deletion takes go with the Memory Store rows. Where the route names nobody and a
+person's mark stands on the session as that write is made, the write ends only the
+messages of the route's own project that name nobody, and the deletion is then
+refused. It then retires the session's Kernel sources in pages, each source with its
 evidence where no other live row cites it, then the uncited evidence of sources
 that ended earlier, then marks the use-outcome records, then deletes the Memory
 Store rows. A Kernel that is not Ready and an inventory read that fails, each
@@ -680,13 +683,15 @@ project's first pass for the session id has committed meanwhile and the session
 has no lineage on the route's root. A delete on a route that names a person whose
 mark the lineage check had not seen on that root, or saw under the same two
 conditions, answers it where another person's first pass has marked the session,
-on whatever root, and no mark of the person's own is on any. Ahead of the Kernel step nothing has changed
+on whatever root, and no mark of the person's own is on any. One on a route that
+names nobody answers it where any person's has. Ahead of the Kernel step nothing has changed
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
 own earlier write has ended the waiting messages that it took, with the scan rows of their
 text and prepared answers, the sources are retired and the use-outcome records
 marked. A repeat on that route is refused ahead of either step for as long as the
-session has lineage on another root and none on the route's own, or, where the
-route names a person, holds marks and none of that person's on any root.
+session has lineage on another root and none on the route's own, or holds marks,
+on whatever root, and none of the person's that the route names, or the route
+names nobody.
 Evidence whose descriptor's commit failed has none and stays until its retention
 ends. In one open store
 whose pass has read the commit that ended an artifact, with no other file

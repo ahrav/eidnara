@@ -2158,46 +2158,50 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         assert_eq!(held(&handler, 8), ["m5"], "{tools:?}, {broken}");
         assert_eq!(queued(&dir), [""; 0], "{tools:?}, {broken}");
     }
-    // Nor does it on the session's own root for another person than the one whose route made the session.
+    // Nor does it on the session's own root for another person than the one whose route made the session, or for nobody.
+    let alice = Some("alice");
     for (tools, person, is_held) in [
-        (&[][..], "bob", true),
-        (&[VAULT], "bob", true),
-        (&[], "alice", false),
-        (&[VAULT], "alice", true),
+        (&[][..], Some("bob"), true),
+        (&[VAULT], Some("bob"), true),
+        (&[], None, true),
+        (&[VAULT], None, true),
+        (&[], alice, false),
+        (&[VAULT], alice, true),
     ] {
         let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[]).await;
-        let bind = |route: u16, tools: &[&str], person: &str| {
+        let bind = |route: u16, tools: &[&str], person: Option<&str>| {
             let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
             bound.config = keeping(listed(tools));
-            bound.principal = Some(person.to_owned());
+            bound.principal = person.map(str::to_owned);
             handler.bind_route(test_route(route), bound);
         };
-        bind(7, tools, "alice");
+        bind(7, tools, alice);
         let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
         pass(&handler, shown_as("pi", &turn)).await;
         bind(8, &[], person);
         let jobs = offer_on(&handler, 8, json!([assistant("m5", "say")])).await;
-        assert_eq!(jobs, usize::from(!is_held), "{tools:?}, {person}");
+        assert_eq!(jobs, usize::from(!is_held), "{tools:?}, {person:?}");
         assert_eq!(
             held(&handler, 8).len(),
             usize::from(is_held),
-            "{tools:?}, {person}"
+            "{tools:?}, {person:?}"
         );
     }
     // So it goes by the mark that the store alone holds, behind a restart.
     for (tools, person, is_held) in [
-        (&[][..], "bob", true),
-        (&[], "alice", false),
-        (&[VAULT], "alice", true),
+        (&[][..], Some("bob"), true),
+        (&[], None, true),
+        (&[], alice, false),
+        (&[VAULT], alice, true),
     ] {
         let (handler, store, dir, project) = bound(Arc::default(), "pi", &[]).await;
-        let bind = |handler: &Handler, tools: &[&str], person: &str| {
+        let bind = |handler: &Handler, tools: &[&str], person: Option<&str>| {
             let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
             bound.config = keeping(listed(tools));
-            bound.principal = Some(person.to_owned());
+            bound.principal = person.map(str::to_owned);
             handler.bind_route(test_route(8), bound);
         };
-        bind(&handler, tools, "alice");
+        bind(&handler, tools, alice);
         let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
         source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &turn)).await;
         settled(&handler).await;
@@ -2208,7 +2212,7 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         assert_eq!(
             held(&handler, 8).len(),
             usize::from(is_held),
-            "{tools:?}, {person}"
+            "{tools:?}, {person:?}"
         );
     }
     // Where the store's rows of the roots are gone, a root on which this process serves the session is another's all the same.

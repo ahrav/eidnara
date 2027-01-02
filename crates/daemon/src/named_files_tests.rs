@@ -2899,8 +2899,8 @@ async fn two_people_under_one_session_id_each_have_a_record_of_a_file() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// In a session that a named person's route holds open or has served, a pass with no name records nothing, of her turn or of
-/// a later message, and no other session is listed her file. The same turn in a session of its own has the project's
+/// In a session that a named person's route holds open, a pass with no name records nothing of her turn, and in one that it
+/// has served such a pass is refused, and no other session is listed her file. The same turn in a session of its own has the project's
 /// record. Rejects a recorder that takes each message of the window for the reader's own.
 #[tokio::test]
 async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
@@ -2922,8 +2922,10 @@ async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
     assert_eq!(sends(READER, "s1", 1).await, 0);
     assert_eq!(sends(WRITER, "s1", 1).await, 1);
     handler.unbind_route(test_route(WRITER));
-    assert_eq!(sends(READER, "s1", 1).await, 1);
-    assert_eq!(sends(READER, "s1", now_ms()).await, 1);
+    let refused = serve_pi(&handler, READER, "s1", &pi_turn(true)).await;
+    assert_eq!(refused.unwrap_err(), "session_unresolved");
+    settle(&handler).await;
+    assert_eq!(decision_rows(&handler).len(), 1);
     assert!(delivered_lines(&handler, &project, "s2").is_empty());
     bind(READER, None, "s3");
     assert_eq!(sends(READER, "s3", 1).await, 2);

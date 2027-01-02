@@ -2866,19 +2866,21 @@ async fn a_named_sessions_failed_command_is_no_fact_of_the_project() {
     }
 }
 
-/// The route of the pass is asked, and no other route of the session: a pass under a name writes nothing and settles
-/// nothing while a route that names nobody is open too, so a pass on that one then writes the one fact of the same
-/// window, which another person's page holds.
+/// The route of the pass is asked, and no other route of the session: a pass under a name writes nothing while a route that
+/// names nobody is open too, and a first pass on that one writes the one fact of the same window, which another person's page
+/// holds, and a further pass under the name adds none.
 #[tokio::test]
-async fn a_later_pass_under_no_name_writes_the_failed_command_of_a_named_one() {
-    // Fails where the gate asks the session's first or newest route, or any of them, and where a named pass settles calls.
-    let rig = Rig::new().await;
+async fn a_failed_command_is_written_by_the_name_of_its_passs_own_route() {
+    // Fails where the gate asks the session's first or newest route, or any of them.
     let unnamed = (45, ALICE.1, None);
-    for route in [ALICE, unnamed] {
-        rig.open_with(route, failure_config());
-    }
-    for (route, held) in [(ALICE, 0), (unnamed, 1), (ALICE, 1)] {
-        pass_with_a_failed_command(&rig, route).await;
-        assert_eq!(rig.page(BOB).await.len(), held, "{route:?}");
+    for passes in [&[(ALICE, 0)][..], &[(unnamed, 1), (ALICE, 1)]] {
+        let rig = Rig::new().await;
+        for route in [ALICE, unnamed] {
+            rig.open_with(route, failure_config());
+        }
+        for (route, held) in passes {
+            pass_with_a_failed_command(&rig, *route).await;
+            assert_eq!(rig.page(BOB).await.len(), *held, "{route:?}");
+        }
     }
 }
