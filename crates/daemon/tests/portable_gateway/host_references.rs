@@ -470,15 +470,16 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     let found = host.found("delta", 32).await;
     assert_eq!(found, (keys[..32].to_vec(), complete()));
     // The first two leave the daemon's page no room for the word of a withheld row beside their terms, and the last one
-    // leaves it just that and none for the further spelling.
-    for (longest, length) in [
-        (format!("delta {}", "x".repeat(4090)), 4096),
-        (format!("delta σ2 {}", "x".repeat(4086)), 4096),
-        (format!("delta σ2 {}", "x".repeat(4077)), 4087),
+    // leaves it just that and none for the further spelling, by which alone the page finds `atlas`.
+    host.hand_in(&["atlas"], "sector\nΣ2").await;
+    let with_atlas = [&["atlas".to_owned()], &keys[..31]].concat();
+    for (longest, length, found) in [
+        (format!("delta {}", "x".repeat(4090)), 4096, &keys[..32]),
+        (format!("delta σ2 {}", "x".repeat(4086)), 4096, &with_atlas),
+        (format!("delta σ2 {}", "x".repeat(4077)), 4087, &with_atlas),
     ] {
         assert_eq!(longest.len(), length);
-        let found = host.found(&longest, 32).await;
-        assert_eq!(found, (keys[..32].to_vec(), complete()));
+        assert_eq!(host.found(&longest, 32).await, (found.to_vec(), complete()));
     }
     // Six hundred words of a sigma and a number: no page can be asked for both spellings of each.
     let numbers = ('0'..=char::MAX).filter(|it| it.is_numeric()).take(600);
@@ -1170,8 +1171,8 @@ async fn a_restore_between_the_references_and_the_memory_is_told() {
 }
 
 /// What the daemon answers a hand-in is held to what was sent: a word of the other form, a pair or an order that was not
-/// sent, a revision past the contract's, and every refusal but the one of a text that the store would mask leave the outcome
-/// open. Rejects a `written` or a `denied` that rests on one word of the answer.
+/// sent, a revision past the contract's, the receipt of an earlier send, and every refusal but the one of a text that the
+/// store would mask leave the outcome open. Rejects a `written` or a `denied` that rests on one word of the answer.
 #[tokio::test]
 async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
     let daemon = Daemon::start().await;
@@ -1191,6 +1192,7 @@ async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
     let mut tokens = done(7, 3);
     tokens["tokens"] = json!(["a"]);
     let past = json!({"outcome": "stands", "revision": MAX_REVISION + 1, "order": 4});
+    let repeated = json!({"receipt": {"commit_seq": 9, "replayed": true}, "known_as_of": 9});
     let (hands_in, retires) = (refer("doc-1", 7, 3, &["delta"]), retire("doc-1", 7, 3));
     let written = named("written", &pair("doc-1", 7));
     for (form, answer, expected) in [
@@ -1210,6 +1212,7 @@ async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
         ),
         (&hands_in, told(past), &said("unavailable")),
         (&hands_in, json!({"receipt": null}), &said("unavailable")),
+        (&hands_in, repeated, &said("unavailable")),
         (&hands_in, refused("already_exists"), &said("unavailable")),
         (&hands_in, contradicted, &said("unavailable")),
         (

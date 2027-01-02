@@ -804,11 +804,13 @@ async fn no_send_under_a_new_key_is_done_while_the_log_holds_the_earlier_text() 
         for key in ["sent", "sent-again"] {
             let open = send(&daemon, alice, key, operation.clone()).await;
             assert_eq!(state_kind(&open), "unavailable", "{key}: {open}");
-            let (told, receipt) = answered(&daemon, alice, key, retire("another", 9, 7)).await;
-            assert_eq!(
-                (told, &receipt["replayed"]),
-                (expected.clone(), &json!(true))
-            );
+            for repeat in [operation.clone(), retire("another", 9, 7)] {
+                let (told, receipt) = answered(&daemon, alice, key, repeat).await;
+                assert_eq!(
+                    (told, &receipt["replayed"]),
+                    (expected.clone(), &json!(true))
+                );
+            }
         }
         let unknown = told(&daemon, alice, "unknown", retire("another", 9, 7)).await;
         assert_eq!(unknown, json!({"outcome": "missing"}));

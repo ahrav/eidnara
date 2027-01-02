@@ -241,6 +241,8 @@ impl<D: Daemon> Sending<'_, D> {
         }
         let is_bare = answer["tokens"] == json!([]) && answer["merged"] == json!([]);
         committed(&answer).filter(|_| is_bare && answer["state"]["kind"] == AVAILABLE)?;
+        // A receipt says what its commit did and not that the text before it is gone. No send of this gateway's repeats a key.
+        (answer["receipt"]["replayed"] == false).then_some(())?;
         let told = &answer["reference"];
         let stands = told["revision"].as_u64();
         let order = told["order"].as_u64().filter(|it| *it <= MAX_REVISION);
