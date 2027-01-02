@@ -660,3 +660,76 @@ async fn a_change_of_the_users_file_ahead_of_the_clock_holds_back_what_arrived_a
         kernel::test_clock::step(ahead_ms);
     }
 }
+
+/// A session is deleted while the clock runs 31 days behind, and the clock is set right. The next hours' prunes come from
+/// another session of the project. What the agent said in the deleted one is not read, however it comes back, for the 30
+/// days that the README promises. Rejects a prune that takes the correction of the clock for the age of the delete's mark.
+#[tokio::test]
+async fn a_delete_under_a_clock_that_ran_behind_is_known_once_the_clock_is_right() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_DELETE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_delete_under_a_clock_that_ran_behind_is_known_once_the_clock_is_right),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let other = RouteHandle {
+        channel: 9,
+        epoch: 1,
+    };
+    let identity = route_identity(daemon.project(), "pi", "another-session");
+    let bound = daemon.handler().bind(other, identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+
+    let said_ms = clock();
+    let said = async || {
+        let messages = json!([{"id": "answer", "role": "assistant", "created_at_ms": said_ms,
+            "text": "The staging service listens on port 4321."}]);
+        let request =
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": messages});
+        let answer = daemon.call(request).await;
+        assert_eq!(answer["state"], "accepted", "{answer}");
+        answer["jobs"].as_array().unwrap().len()
+    };
+    assert_eq!(said().await, 1);
+    let deleted = daemon
+        .call(json!({"method": "session.delete", "session_id": SESSION}))
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(said().await, 0, "behind the delete");
+
+    let prune = async |id: &str| {
+        let messages = json!([{"id": id, "role": "user", "created_at_ms": clock(),
+            "text": format!("Run the linter before {id}.")}]);
+        let request = json!({"method": "memory.capture", "session_id": "another-session",
+            "messages": messages});
+        let answer = daemon.call_on(other, request).await;
+        assert_eq!(answer["jobs"].as_array().map(Vec::len), Some(1), "{answer}");
+    };
+    kernel::test_clock::step(31 * DAY_MS);
+    let store = daemon.memory_store().unwrap();
+    store.set_boot_for_test(Some(("the boot of a test", 31 * DAY_MS)));
+    for hours in 1..=3 {
+        prune(&format!("hour {hours}")).await;
+        kernel::test_clock::step(HOUR_MS + MINUTE_MS);
+        assert_eq!(said().await, 0, "{hours} hours behind the correction");
+    }
+    for days in [26, 3] {
+        kernel::test_clock::step(days * DAY_MS - HOUR_MS);
+        for hour in ["an", "another"] {
+            prune(&format!("{hour} hour behind {days} days")).await;
+            kernel::test_clock::step(HOUR_MS + MINUTE_MS);
+        }
+        assert_eq!(said().await, 0, "{days} days on");
+    }
+    daemon.shutdown().await;
+}
