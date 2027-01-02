@@ -280,11 +280,14 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
     // A new key makes a new commit, and the consumer stands one commit short of it with no claim of the record left:
     // the erase is `pending` until the consumer stands at that commit, and `done` once it does.
     let anew = write(&daemon, "erase-anew", vec![erase("note-2")]).await;
-    let short = (&pending("claim_artifacts"), tip + 1);
+    let short = (&unsearched(pending("claim_artifacts")), tip + 1);
     assert_eq!((&anew["erase"], daemon.tip()), short);
     materialize(&store);
     let anew = write(&daemon, "erase-anew", vec![erase("note-2")]).await;
-    assert_eq!((&anew["erase"], daemon.tip()), (&done(), tip + 1));
+    assert_eq!(
+        (&anew["erase"], daemon.tip()),
+        (&unsearched(done()), tip + 1)
+    );
 
     write(&daemon, "write-again", vec![insert("note-again", "note")]).await;
     materialize(&store);
@@ -854,17 +857,21 @@ async fn an_object_that_nobody_names_at_the_overwrite_is_pending_and_a_repeat_re
             });
             ended.unwrap();
         });
+        let beside = |answer| match published_again {
+            true => answer,
+            false => quoted(answer, &["twin"]),
+        };
         let kept = write(&daemon, "erase", vec![erase("note")]).await;
         assert_eq!(
             kept["erase"],
-            pending("claim_artifacts"),
+            beside(pending("claim_artifacts")),
             "{published_again}"
         );
         assert!(published(&daemon, &texts[0]), "{published_again}");
         assert!(traces(root, &texts).0 > 0, "{published_again}");
         materialize(&store);
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
-        assert_eq!(answer["erase"], done(), "{published_again}");
+        assert_eq!(answer["erase"], beside(done()), "{published_again}");
         assert!(!object(&daemon, &texts[0]).exists(), "{published_again}");
     }
 }
@@ -984,7 +991,13 @@ async fn a_backups_pin_keeps_the_address_and_the_artifact_beside_a_live_twin() {
         write(&daemon, id, vec![erase(id)]).await["erase"].clone()
     };
     for id in ["note", "twin"] {
-        assert_eq!(erased(id).await, pending("claim_artifacts"), "{id}");
+        let waits = pending("claim_artifacts");
+        let waits = if id == "note" {
+            quoted(waits, &["twin"])
+        } else {
+            waits
+        };
+        assert_eq!(erased(id).await, waits, "{id}");
         assert!(published(&daemon, &texts[0]), "{id}");
     }
     store.release_capture_pin(&pin.unwrap(), NOW).unwrap();
@@ -1094,7 +1107,12 @@ async fn beside_a_twin_the_address_waits_for_each_consumer() {
             materialize(&store);
         }
         let waits = write(&daemon, "erase", vec![erase("note")]).await;
-        assert_eq!(waits["erase"], pending("claim_artifacts"), "{registered}");
+        let beside = |answer| quoted(answer, &["twin"]);
+        assert_eq!(
+            waits["erase"],
+            beside(pending("claim_artifacts")),
+            "{registered}"
+        );
         assert_eq!(traces(root, &texts).0, 1, "{registered}");
         if registered {
             store
@@ -1105,7 +1123,7 @@ async fn beside_a_twin_the_address_waits_for_each_consumer() {
             materialize(&store);
         }
         let answer = write(&daemon, "erase", vec![erase("note")]).await;
-        assert_eq!(answer["erase"], done(), "{registered}");
+        assert_eq!(answer["erase"], beside(done()), "{registered}");
         assert_eq!(traces(root, &texts).0, 0, "{registered}");
         assert!(published(&daemon, &texts[0]), "{registered}");
     }
@@ -1198,7 +1216,7 @@ async fn an_artifact_that_other_live_evidence_names_stays_and_the_erase_is_done(
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
-    assert_eq!(answer["erase"], done());
+    assert_eq!(answer["erase"], quoted(done(), &["twin"]));
     assert!(published(&daemon, &prose("same", 12)));
     for (text, stood) in texts.iter().zip(stood) {
         let left = rows(text);
@@ -1337,11 +1355,18 @@ impl Bytes<'_> {
         answer["erase"].clone()
     }
 
-    /// Erases the record `id` until the answer is `done`.
-    async fn erased(&self, id: &str) {
+    /// Erases the record `id` until the records `twins` of the same text are all that the answer waits for.
+    async fn erased(&self, id: &str, twins: &[&str]) {
         self.erase(id).await;
         materialize(&self.daemon.store());
-        assert_eq!(self.erase(id).await, done());
+        let twins = |answer| {
+            if twins.is_empty() {
+                answer
+            } else {
+                quoted(answer, twins)
+            }
+        };
+        assert_eq!(self.erase(id).await, twins(done()));
     }
 
     /// Ingests the bytes at `normal` as `principal`'s, and answers the class that the row then has.
@@ -1409,7 +1434,7 @@ async fn an_erase_takes_the_class_of_a_records_own_text_where_no_other_evidence_
             });
             ended.unwrap();
         }
-        bytes.erased("note").await;
+        bytes.erased("note", &[]).await;
         bytes.holds("later", expected).await;
     }
 }
@@ -1438,7 +1463,8 @@ async fn the_class_of_a_text_stays_with_its_last_record() {
                 assert_eq!(store.unwrap().execute(lay, []), Ok(2));
             }
             for id in erased {
-                bytes.erased(id).await;
+                let twins = if *id == "one" { &["two"][..] } else { &[] };
+                bytes.erased(id, twins).await;
             }
             bytes.holds("later", expected).await;
         }

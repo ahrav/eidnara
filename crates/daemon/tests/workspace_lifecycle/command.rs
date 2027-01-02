@@ -30,8 +30,8 @@ use super::support::gateway_process::{
     private_dir, put, read,
 };
 
-const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
-const PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
+const DONE: &str = "eidnara-host workspace: the erase is applied; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, another memory that says it in other words, one that holds its words and is kept for a person whom the command does not name, the copy for search of such a memory, a stored source message that it cites and that its session or another memory still holds, an exported file, a memory that was imported from one, a copy that a host made, or a page that an earlier build freed\n";
+const PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, another memory that says it in other words, one that holds its words and is kept for a person whom the command does not name, the copy for search of such a memory, a stored source message that it cites and that its session or another memory still holds, an exported file, a memory that was imported from one, a copy that a host made, or a page that an earlier build freed\n";
 const NO_MEMORY: &str = "eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.\n";
 const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that workspace or project has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>\n";
 
@@ -331,7 +331,12 @@ async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspa
     let before = stored();
     let named = [&workspace[..], &["--principal", NAME]].concat();
     for _ in 0..2 {
-        assert_eq!(erase_in(&root, &named, "shared"), applied(0, done()));
+        let (status, erase, line) = erase_in(&root, &named, "shared");
+        assert_eq!((status, erase), (0, unsearched(done())));
+        assert!(
+            line.ends_with("no other memory was looked through for its words.\n"),
+            "{line}"
+        );
     }
     assert_eq!(stored(), before);
     assert_eq!(erase_in(&root, &named, "live"), applied(0, done()));
@@ -345,7 +350,8 @@ async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspa
     let standing = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     assert_eq!(count(&root, standing), 0);
     let before = stored();
-    assert_eq!(erase_in(&root, &workspace, "live"), applied(0, done()));
+    let (status, erase, _) = erase_in(&root, &workspace, "live");
+    assert_eq!((status, erase), (0, unsearched(done())));
     assert_eq!(stored(), before);
     let [name, operator] = &holding(&root, &[NAME, OPERATOR])[..] else {
         panic!("two values are looked for");

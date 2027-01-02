@@ -206,7 +206,7 @@ async fn behind_done_no_file_holds_a_word_of_an_erased_memory() {
     assert_eq!(cells(root), BTreeSet::from(ahead.map(str::to_owned)));
 
     let erased = write(&daemon, "erase", vec![erase(&rule)]).await;
-    assert_eq!(erased["erase"], done());
+    assert_eq!(erased["erase"], shown(done(), &["ended", "open"]));
     assert_eq!(places(root), [""; 0]);
     let behind = sent(&daemon, open, turn("open", "two", true)).await;
     let summary = SUMMARY.replace("staging deploy port is 4321zq", MARKER);
@@ -318,9 +318,15 @@ async fn an_erase_leaves_the_words_of_another_project_and_of_another_person() {
     let waiting = "SELECT count(DISTINCT session_id) FROM memory_capture_jobs WHERE text=?1";
     let waiting = memory_store(root).query_row(waiting, [CAPTURED], |row| row.get(0));
     assert_eq!(waiting, Ok(4));
-    for (key, mine, others) in [
-        ("hers", &["hers"][..], &["his", "nobodys", "theirs"][..]),
-        ("shared", &["his", "nobodys"], &["theirs"]),
+    let beside = quoted(done(), &["shared"]);
+    for (key, mine, others, expected) in [
+        (
+            "hers",
+            &["hers"][..],
+            &["his", "nobodys", "theirs"][..],
+            beside,
+        ),
+        ("shared", &["his", "nobodys"], &["theirs"], done()),
     ] {
         let holds = |sessions: &[&str]| stored(root, sessions).concat().contains(NEEDLE);
         let before = stored(root, others);
@@ -336,7 +342,7 @@ async fn an_erase_leaves_the_words_of_another_project_and_of_another_person() {
             vec![],
         );
         let answer = daemon.call_on(served[0].0, request).await;
-        assert_eq!(answer["erase"], done(), "{key}");
+        assert_eq!(answer["erase"], expected, "{key}");
         assert!(!holds(mine), "{key}: {:#?}", stored(root, mine));
         assert_eq!(stored(root, others), before, "{key}");
     }
@@ -355,7 +361,7 @@ async fn an_erase_beside_a_turn_at_work_is_pending_and_its_repeat_finds_the_word
         sent(&daemon, open, turn("open", "one", false)).await;
         let at_work = daemon.memory_store().unwrap().begin_pass(daemon.project());
         let held = write_within(&daemon, "erase", erase(&rule), 3_000).await;
-        assert_eq!(held["erase"], pending("session_history"));
+        assert_eq!(held["erase"], shown(pending("session_history"), &["open"]));
         assert_eq!(payload(daemon.data_home(), &rule), marker());
         assert!(cells(daemon.data_home()).contains("cache_state.core_state"));
         drop(at_work);
@@ -366,7 +372,7 @@ async fn an_erase_beside_a_turn_at_work_is_pending_and_its_repeat_finds_the_word
         let again = write(&daemon, "erase", vec![erase(&rule)]).await;
         assert_eq!(
             (&again["erase"], &again["receipt"]["replayed"]),
-            (&done(), &json!(true))
+            (&shown(done(), &["open"]), &json!(true))
         );
         assert_eq!(
             again["receipt"]["commit_seq"],
@@ -387,7 +393,7 @@ async fn the_daemon_finishes_the_cut_by_itself() {
     let memory = daemon.memory_store().unwrap();
     let at_work = memory.begin_pass(daemon.project());
     let held = write_within(&daemon, "erase", erase(&rule), 3_000).await;
-    assert_eq!(held["erase"], pending("session_history"));
+    assert_eq!(held["erase"], shown(pending("session_history"), &["open"]));
     drop((at_work, memory));
     let daemon = start_on(daemon.shutdown_keeping_data().await).await;
     let (root, memory) = (daemon.data_home(), daemon.memory_store().unwrap());
@@ -409,4 +415,30 @@ async fn the_daemon_finishes_the_cut_by_itself() {
         since.elapsed()
     );
     let _: Arc<_> = memory;
+}
+
+/// A memory that the whole project shares was shown to a session of alice, to one of bob and to one that names nobody. The
+/// answer to an erase names those of its route's own person and of no other, also where the text was gone ahead of it.
+/// Rejects a line that tells one person of another's session.
+#[tokio::test]
+async fn an_erase_names_the_sessions_of_its_own_person_that_were_shown_the_memory() {
+    let daemon = start().await;
+    let rule = captured(&daemon).await;
+    let (project, mut shown_it) = (daemon.project(), Vec::new());
+    for (channel, session, person) in [
+        (8, "hers", Some("alice")),
+        (9, "his", Some("bob")),
+        (10, "nobodys", None),
+    ] {
+        let route = bind_as(&daemon, channel, project, "pi", session, person).await;
+        let block = sent(&daemon, route, turn(session, "one", false)).await;
+        assert!(block.contains(NEEDLE), "{session}: {block}");
+        shown_it.push((route, session));
+    }
+    for (route, session) in shown_it {
+        let key = format!("erase-{session}");
+        let request = commit_request(project, session, &key, vec![erase(&rule)], vec![]);
+        let answer = daemon.call_on(route, request).await;
+        assert_eq!(answer["erase"]["shown_to"], json!([session]), "{answer}");
+    }
 }

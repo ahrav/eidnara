@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::delete::{DEADLINE_MS, names_another, refused_another};
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Cause, Failure, Wire};
+use crate::route::{self, Cause, Failure, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
@@ -37,6 +37,8 @@ pub struct RecordErase {
     /// that was `done` and left no evidence live, the daemon changes no row after that commit either, but for the address
     /// that an earlier release's erase left, which it overwrites.
     pub principal: Option<String>,
+    /// Whether each record that the answer names under `quotes` is erased too, by its own key and as one that the operator ordered.
+    pub with_quotes: bool,
 }
 
 impl RecordErase {
@@ -79,28 +81,50 @@ impl RecordErase {
             route.close().await;
             return Err(refused_another("erase", &root));
         }
+        let erased = self.erase(&route).await;
+        route.close().await;
+        erased
+    }
+
+    async fn erase(&self, route: &Route) -> Result<Value, String> {
+        let answer = self.erase_one(route, &self.key).await?;
+        let quotes = answer["quotes"].as_array().filter(|_| self.with_quotes);
+        let keys: Vec<_> = quotes
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if keys.is_empty() {
+            return Ok(answer);
+        }
+        for key in keys {
+            let taken = self.erase_one(route, key).await;
+            taken.map_err(|line| {
+                format!("the erase is applied, and not that of each quote: {line}")
+            })?;
+        }
+        // The answer to the first speaks of what every one of them left.
+        self.erase_one(route, &self.key).await
+    }
+
+    async fn erase_one(&self, route: &Route, key: &str) -> Result<Value, String> {
         let operation = json!({
             "op": "erase_decision",
-            "object_id": self.key,
+            "object_id": key,
             "operator_id": self.operator,
         });
+        let digest = tagged_digest(ERASE_TAG, &[key, &self.operator]);
         let intent = Intent {
             producer: PRODUCER,
-            operation_key: &self.operation_key(),
+            operation_key: &format!("erase-{digest}"),
             actor: "operator",
             cause: CAUSE,
         };
         let deadline = Some(DEADLINE_MS);
-        let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
-        route.close().await;
-        let mut values = vec![&*self.workspace, &self.key, &self.operator];
+        let answer = commit_within(route, &intent, SOURCE_KIND, vec![operation], deadline).await;
+        let mut values = vec![&*self.workspace, key, &self.operator];
         values.extend(self.principal.as_deref());
         applied(answer, &values, self.directory.is_some())
-    }
-
-    fn operation_key(&self) -> String {
-        let digest = tagged_digest(ERASE_TAG, &[&self.key, &self.operator]);
-        format!("erase-{digest}")
     }
 }
 

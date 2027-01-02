@@ -43,6 +43,8 @@ mod files;
 mod import;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
+#[path = "workspace_lifecycle/made_from.rs"]
+mod made_from;
 #[path = "workspace_lifecycle/memory_log.rs"]
 mod memory_log;
 #[path = "workspace_lifecycle/projection.rs"]

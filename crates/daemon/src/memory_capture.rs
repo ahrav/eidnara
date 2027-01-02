@@ -62,6 +62,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
+use crate::kernel_routes::derived;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
 use crate::served_text::{served, served_or_none};
@@ -8394,6 +8395,8 @@ fn publish_captured_memories(
     let stated = statements(job, &prose, &output.memories);
     let approval_refused = std::cell::Cell::new(false);
     let notes = std::cell::RefCell::new(CommitNotes::default());
+    let replaced = earlier.keys().map(|id| &**id);
+    let ahead = derived::ahead(kernel, project, time.deadline, replaced);
     let commit = |approval: Approval, reasons: &mut Vec<crate::source_capture::Count>| {
         reasons.clear();
         approval_refused.set(false);
@@ -8416,6 +8419,7 @@ fn publish_captured_memories(
                 recorded,
                 unlinked,
                 notes: &notes,
+                ahead: &ahead,
             };
             write_captured_memories(envelope, &plan, reasons)
         })
@@ -8519,6 +8523,8 @@ struct Publication<'a> {
     /// The links that the parse of the source dropped.
     unlinked: &'a [Unlinked],
     notes: &'a std::cell::RefCell<CommitNotes>,
+    /// The look for what quotes the rows of `earlier`.
+    ahead: &'a derived::Ahead,
 }
 
 /// Writes the plan's decisions inside one commit and returns how many it
@@ -8544,6 +8550,7 @@ fn write_captured_memories(
         recorded,
         unlinked,
         notes,
+        ahead,
     } = plan;
     // The version is judged inside the commit, so a plan of another
     // version that an earlier build committed replays its receipt and
@@ -8586,7 +8593,9 @@ fn write_captured_memories(
     let mut passed_over = fixed.clone();
     // The statements this plan's replacements remove that were recorded
     // beside a note, and the statements the user states again.
-    let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
+    let mut restated_notes: Vec<(&kernel::DecisionRow, String, String)> = Vec::new();
+    // The rows that no longer say what holds, each with the one that does.
+    let mut outdated: Vec<(String, String)> = Vec::new();
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     for row in &output.beside {
@@ -8898,12 +8907,14 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
+            outdated.push((target.clone(), id.to_owned()));
             // A session is told which rule its user replaced, and work in progress is none, live or labeled.
             if !earlier.get(target).is_some_and(states_current_work) {
                 tell("replaced", target, "", None);
             }
         }
         for (target, statement, revision) in ended {
+            outdated.push((target.clone(), id.to_owned()));
             let end = Rewrite::Ended(End {
                 memory: id.to_owned(),
                 session: job.session_id.clone(),
@@ -8929,7 +8940,7 @@ fn write_captured_memories(
             if let Some(statement) = earlier.get(target)
                 && let Some(note) = capture_rationale(statement).restates
             {
-                restated_notes.push((statement, note));
+                restated_notes.push((statement, note, id.to_owned()));
             }
         }
         if cleared {
@@ -9005,9 +9016,10 @@ fn write_captured_memories(
         }
         written += 1;
     }
-    for (statement, note) in restated_notes {
+    for (statement, note, id) in restated_notes {
         if !passed_over.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
             pending.retain(|contest| contest.observation != note);
+            outdated.push((note.clone(), id));
             passed_over.insert(note);
         }
     }
@@ -9098,6 +9110,10 @@ fn write_captured_memories(
         };
         renamed.insert(target.clone(), id.unwrap_or_else(|| target.clone()));
     }
+    let repeated: Vec<_> = (output.memories.iter())
+        .filter_map(|memory| memory.duplicate_of.as_ref())
+        .collect();
+    derived::outdate(envelope, project, &outdated, &repeated, ahead)?;
     Ok(written.to_string())
 }
 

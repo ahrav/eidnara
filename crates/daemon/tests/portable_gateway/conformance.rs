@@ -511,6 +511,7 @@ impl Provider for Library {
                 let kept = store.kept(key, *revision)?;
                 let stated = &store.workspaces[&kept.workspace];
                 let erase = RecordErase {
+                    with_quotes: false,
                     workspace: kept.workspace.clone(),
                     directory: (stated.directory.clone()).filter(|_| stated.existing_project),
                     key: key.clone(),

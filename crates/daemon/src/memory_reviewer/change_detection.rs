@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use context_core::redaction::contains_redaction_token;
 use kernel::applicability::EvalBudget;
@@ -42,7 +42,7 @@ use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
 use crate::config::ReviewReads;
 use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
-use crate::kernel_routes::{ProjectBinding, archive};
+use crate::kernel_routes::{ProjectBinding, archive, derived};
 use crate::memory_capture::switch::{CaptureWord, LastRestore};
 use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
@@ -1658,6 +1658,8 @@ fn apply(
         finding.sentence
     );
     let mut left = None;
+    let (target_id, until) = (&target.decision.object_id, Instant::now() + READ_DEADLINE);
+    let ahead = derived::ahead(store, project, until, std::iter::once(&**target_id));
     let receipt = store.commit(
         intent(
             key,
@@ -1723,7 +1725,13 @@ fn apply(
             };
             // A target the rewrite left unchanged takes no later row either: the commit rolls back what it wrote.
             match written {
-                Some(written) if !written.is_empty() => Ok(written),
+                Some(written) if !written.is_empty() => {
+                    if action != Action::Contest {
+                        let changed = [(target_id.clone(), later)];
+                        derived::outdate(envelope, project, &changed, &[], &ahead)?;
+                    }
+                    Ok(written)
+                }
                 _ => {
                     left = Some(Applied::Unchanged);
                     Err(KernelError::Conflict)

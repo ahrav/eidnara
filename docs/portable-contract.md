@@ -2129,7 +2129,12 @@ says so.
   `lead` and `quote`, each where it is a string, joined by ` […] ` where both are, and the empty string where neither is;
   Find matches the summary and that text, and no other word of the object. So a host that reads such a record back does
   not get the `rationale` it sent, and a `correct` that sends back what Read answered stores that text in the object's
-  place. The pinned build
+  place. Behind a `correct`, as behind each other correction of a record, the build also holds as stale each record of the
+  workspace, and each that is kept for the binding's principal, that holds eight words in a row of the earlier `summary`
+  which the new one does not hold, in any case and with any punctuation, or the whole of a shorter one of at least four words,
+  but for one that an approval stands behind and one with a caution other than `inferred`. Where the corrected record is
+  kept for one principal, a shared record whose `author` is not that principal is left as it is. The mark is that record's
+  own, as one that its author sets, and no answer says what it came of. The pinned build
   refuses a `write` line with `malformed_request` and echoes the request id when
   the line yields one.
 - A `capture` of `memory`: the capability of `memory` lists `capture`, and none of `select`, `summarize` and `edit`,
@@ -2334,10 +2339,13 @@ says so.
   Memory Store's write-ahead log, the daemon can tell that every search projection file under the data root was built from Kernel state at or after the erase
   commit, no registered claim consumer of the daemon has yet to pass that commit, and no artifact that the daemon
   published from the record still stands, unless other live evidence names the same bytes, and, where the build makes the
-  cut above, that it is done, unless the answer says `not_searched` of it, as for a record that an earlier build erased. If any of those checks
+  cut above, that it is done, unless the answer says `not_searched` of it, as for a record that an earlier build erased. On a build whose host wire has the cause `quotes` it means as
+  well that none of the records stands that held the erased record's words as the erase was applied:
+  the answer lists the keys of those that stand under `quotes`, of the records that the command reaches and of no other, and
+  the operator erases each by its key, or all of them by the same command with `--with-quotes`. If any of those checks
   fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause
   that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact
-  check or that retirement, `session_history` for the cut, and `write_ahead_log` otherwise. A repeat of the same request under the same operation
+  check or that retirement, `session_history` for the cut, `write_ahead_log` for a log, and `quotes` for such a record. A repeat of the same request under the same operation
   key, with the same `--principal` as the first, or with none where the first had none, makes no further commit of
   the request and checks again. On a build whose host wire overwrites the address and byte length of retired
   evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire protocol, including
@@ -2354,7 +2362,7 @@ says so.
   backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. One that the
   record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
   own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
-  The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
+  The erase does not reach a copy made by the host through Find and Read, or a separate record the host wrote from that copy, which the command erases too only where `--with-quotes` is given and the answer listed it; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a

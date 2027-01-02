@@ -228,7 +228,10 @@ sessions, and a long session keeps working inside its context window where the h
   capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
   instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
   capture is on (in a session that names you, only a rule that is kept for you: see
-  [Configuration](#configuration)); while it is off, mark the old rule stale.
+  [Configuration](#configuration)); while it is off, mark the old rule stale. Where a new rule replaces an old one, each
+  memory that an agent wrote and that quotes the old one is marked stale with it: one that holds eight words in a row of it
+  which the new text no longer says, or the whole of a shorter rule of at least four words. A memory that says the old
+  rule in other words is not found. A rule that you stated yourself is never marked by this.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   marks spent tool output with `eidnara_reduce`. A marked output leaves the request when Eidnara next rewrites it, as
   behind a pause longer than the provider's cache of it lasts, or with a summary; one among the session's newest 20
@@ -2133,8 +2136,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 ### Erasing one memory
 
 `eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--directory <directory>` for
-a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
-erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
+a memory of a project that a harness works in, with `--principal <name>` for a memory kept for one principal, and with
+`--with-quotes` to erase the memories that quote it as well, erases one memory while the daemon runs: in one commit it
+replaces the memory's text in every revision in the store
 and retires the memory. Then it cuts the text out of what Eidnara stored of the project's sessions, open or ended: the
 block that the model was shown, the summaries and the messages. `[redacted:operator]` stands in its place in the block and
 the summaries, and an open session's next turn sends that; the stored copy of a message that holds the text is emptied. Of a memory kept for one principal it does so in that principal's sessions alone. A
@@ -2234,7 +2238,22 @@ it exits 1:
   sessions may still hold it, as while a turn is at work. Run the same command again after a few seconds. The daemon also
   goes on with it by itself, about every 30 seconds and behind its next start.
 
+- The memory's text is replaced in the store, and with the cause `quotes` other memories still hold its words.
+  `quotes` in the line lists the key of each, and this erase changed none of them. Look at each and erase those
+  that have to go by their own keys, or run the same command again with `--with-quotes`: it erases every memory that the
+  line lists, whole, with whatever else that memory says. The answer stays `pending` for as long as one of them stands,
+  also one that you mean to keep.
+
 Any other cause means that the text is replaced, and the same command is run again.
+
+`quotes` lists a memory that holds eight words in a row of the erased text, in any case and with any punctuation, or the
+whole of a shorter text. A text of fewer than four words is looked for only where one of them has twelve letters or more,
+as a token has. The reason that an agent stored with the erased memory counts only where another memory says it in its own
+text, since many memories can give one reason. A memory that says the same in other words, or a shorter part of it, is not
+listed. Of the memories that are kept for one principal only those of the principal that `--principal` names are looked
+at, and the command says nothing of any other. The list is made as the erase is applied, since nothing in the store tells
+the words behind it, and the same command prints what still stands of it. Where the text was gone ahead of the command, as
+where an earlier release erased it or another `--operator` ordered its erase, the line holds `"quotes":"not_searched"`.
 
 The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
 answers anew. A memory that an earlier release erased needs the command once more, and until then the store keeps a
@@ -2272,9 +2291,13 @@ A session that typed the text or was shown it can keep a paraphrase of it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
 and your configuration file in order removes that history, once OpenCode runs with Eidnara on again over the same data
 where it was switched off; on Pi
-[`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. No command names the
-sessions that were shown a memory: begin with the sessions of the project that ran between its capture and its erase,
-and with their forks, also later ones, and in OpenCode with sessions started in a folder below its root.
+[`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. `shown_to` in the line
+lists the ids of the sessions whose `<project-memory>` block the daemon recorded, in the last 30 days, as holding the memory
+or a correction of it, also where the block has lost it since: those of the principal that `--principal` names, or without
+it those under no principal, and it says nothing of any other. Begin with these. The list is not complete: it has no
+session that a search or a read showed the memory, and none that was deleted. So go on with the sessions of the project that
+ran between its capture and its erase, and with their forks, also later ones, and in OpenCode with sessions started in a
+folder below its root.
 Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had

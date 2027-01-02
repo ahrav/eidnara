@@ -1,5 +1,6 @@
 //! The cut of an erased memory's texts out of what the store keeps of its project's sessions, open or ended.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -233,6 +234,29 @@ impl MemoryStore {
             |name: &String| name == root || *crate::canonical_root(name) == *Path::new(root);
         let names = Vec::from_iter(names.into_iter().filter(leads_there));
         Ok([serde_json::json!(names).to_string(), person.to_owned()])
+    }
+
+    /// The sessions of the one person that `root` names, as [`OwedCut::root`] does, or for the project's own root those that
+    /// name nobody.
+    pub fn sessions_of(
+        &self,
+        root: &str,
+        deadline: Instant,
+    ) -> Result<BTreeSet<String>, MemoryStoreError> {
+        let reader = self.reader_of(root, deadline)?;
+        let sessions = format!(
+            "SELECT session_id {SESSIONS} AS found WHERE ?2 <> '' OR NOT (
+                EXISTS(SELECT 1 FROM transform_session_roots AS mark WHERE mark.session_id = found.session_id
+                          AND instr(mark.project_root, char(0)) > 0)
+                OR EXISTS(SELECT 1 FROM cache_state AS state WHERE state.session_id = found.session_id
+                             AND json_valid(meta) AND meta ->> '$.project_memory_reader' <> ''))"
+        );
+        let sessions = self.inner.with_conn_within(deadline, |conn| {
+            let mut sessions = conn.prepare_cached(&sessions)?;
+            let sessions = sessions.query_map([&reader[0], &reader[1]], |row| row.get(0))?;
+            sessions.collect()
+        })?;
+        Ok(sessions)
     }
 
     /// Cuts the `texts`, a JSON array, out of what is stored of each session of `root`, and ends what was begun of it with an

@@ -425,6 +425,7 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
     );
     pair_of(&writer.write("retire", retire(&second)).await);
     let erase = RecordErase {
+        with_quotes: false,
         workspace: WORKSPACE.to_owned(),
         directory: None,
         key: first.0.clone(),

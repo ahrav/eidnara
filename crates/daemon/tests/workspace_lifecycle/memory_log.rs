@@ -94,7 +94,7 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let rule: String = (kernel(&root).query_row(sql, [], |row| row.get(0))).unwrap();
     let args = ["--workspace", "workspace-a", "--principal", PERSON];
     let (status, erase, stderr) = erase_in(&root, &args, &rule);
-    assert_eq!((status, erase), (0, done()), "{stderr}");
+    assert_eq!((status, erase), (0, shown(done(), &["served"])), "{stderr}");
     assert_eq!(times(&root, logs), [0, 0]);
     let gap = format!("{MEMORY_STORE}: bytes");
     let held = scan(&root, NEEDLE, &[]).into_iter();
@@ -109,7 +109,8 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let owed_nothing = "DELETE FROM facade_mutation_ledger WHERE tool='erase_cut'";
     assert!(memory.execute(owed_nothing, []).unwrap() > 0);
     let (status, erase, stderr) = erase_in(&root, &args, &rule);
-    let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
+    let mut unsearched = shown(done(), &["served"]);
+    unsearched["session_history"] = json!("not_searched");
     assert_eq!((status, erase), (0, unsearched), "{stderr}");
     let told = " This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.\n";
     assert!(stderr.ends_with(told), "{stderr}");
@@ -350,8 +351,13 @@ async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
         let reader = reader(root, MEMORY_STORE);
 
         let over = operation.clone().unwrap_or_else(|| erase(&rule));
+        // The delete of a whole memory names no session.
+        let expected = match over["op"] == "erase_decision" {
+            true => shown(pending("write_ahead_log"), &["served"]),
+            false => pending("write_ahead_log"),
+        };
         let held = write_within(&daemon, "over", over, 30_000).await;
-        assert_eq!(held["erase"], pending("write_ahead_log"));
+        assert_eq!(held["erase"], expected);
         if operation.is_some() {
             assert!(memory_store_owes(&daemon), "by the command alone");
             assert!(!served(&daemon, route, "second").await.contains(NEEDLE));

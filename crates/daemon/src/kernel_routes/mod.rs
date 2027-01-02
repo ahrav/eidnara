@@ -9,6 +9,7 @@ pub(crate) mod archive;
 pub mod chain;
 pub(crate) mod chain_memo;
 pub mod commit;
+pub(crate) mod derived;
 pub mod dispute;
 pub mod egress;
 pub mod eligibility;

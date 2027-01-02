@@ -219,6 +219,22 @@ impl ErasedWords {
         })
     }
 
+    /// What of these tells another memory that quotes one of the texts, and that none of `but` says: eight words in a row or
+    /// a whole shorter text, and not the few ordinary words that two memories say by chance.
+    pub fn quoted(mut self, but: &[String]) -> Self {
+        self.runs.retain(|run, counts| {
+            let is_enough = !counts.broken_off || run.len() >= ENOUGH_IN_A_ROW;
+            counts.broken_off = false;
+            is_enough && !counts.alone
+        });
+        for text in but {
+            let number = |word: &str| self.known.get(word).copied().unwrap_or(usize::MAX);
+            let (numbers, _) = words(text, false, number);
+            (self.runs).retain(|run, _| !numbers.windows(run.len()).any(|at| *at == **run));
+        }
+        self
+    }
+
     /// `text` with [`ERASED`] in the place of what is found, `None` where nothing is. Where the store has no room for the
     /// markers, the words go without one.
     pub fn cut(&self, text: &str) -> Option<String> {
@@ -471,6 +487,49 @@ mod tests {
             cut(&["Use tabs, never spaces."], "Use tabs, never mix them."),
             None
         );
+    }
+
+    /// Two memories can both be headed "Use tabs." or begin alike, and neither quotes the other. A token is no such chance, and
+    /// neither are eight words in a row. Rejects a memory that is taken for a quote by a heading or by the beginning of a short
+    /// text, and one that is taken by words which the correction of its source still says.
+    #[test]
+    fn a_memory_quotes_another_by_eight_words_or_a_whole_short_text() {
+        let long = "The nightly copy of the ledger goes to the harbor bucket in Oslo at noon.";
+        let nine = "We ship the build on each Monday at noon.";
+        let texts = [
+            "Use tabs.",
+            "hunter2-correct-horse-battery",
+            "Ship it on Monday at noon.",
+            long,
+            nine,
+        ];
+        let texts = serde_json::to_string(&texts).unwrap();
+        let but =
+            ["The nightly copy of the ledger goes to the harbor bucket in Bergen.".to_owned()];
+        for (text, is_quote, is_still_one) in [
+            ("Use tabs.", false, false),
+            ("Log in with hunter2-correct-horse-battery.", true, true),
+            ("Noted: ship it on Monday at noon.", true, true),
+            ("Noted: ship it on Monday at dawn.", false, false),
+            ("Noted: ship it on Monday at", false, false),
+            (
+                "They say we ship the build on each Monday at ten.",
+                true,
+                true,
+            ),
+            (
+                "They say the nightly copy of the ledger goes to Rome.",
+                true,
+                false,
+            ),
+            ("It goes to the harbor bucket in Oslo at noon.", true, true),
+            ("It goes to the harbor bucket at noon.", false, false),
+        ] {
+            let words = || ErasedWords::new(&texts).unwrap();
+            let is_in = |words: ErasedWords| words.cut(text).is_some();
+            assert_eq!(is_in(words().quoted(&[])), is_quote, "{text}");
+            assert_eq!(is_in(words().quoted(&but)), is_still_one, "{text}");
+        }
     }
 
     /// Up to three ordinary words are found where nothing but punctuation or a line break stands beside them. Rejects a

@@ -571,6 +571,9 @@ const ERASE_NAMES: [&str; 5] = [
     "--principal",
 ];
 
+/// The one argument of `workspace erase-record` that takes no value.
+const WITH_QUOTES: &str = "--with-quotes";
+
 /// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
@@ -583,16 +586,23 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>] [--with-quotes], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
+    let mut with_quotes = false;
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
+        if *arg == WITH_QUOTES && !std::mem::replace(&mut with_quotes, true) {
+            continue;
+        }
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
         let value = (rest.next())
-            .filter(|value| !value.is_empty() && !asks_help(value) && !names.contains(value))
+            .filter(|value| {
+                let is_name = names.contains(value) || **value == WITH_QUOTES;
+                !(value.is_empty() || asks_help(value) || is_name)
+            })
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -608,6 +618,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         key: required(key, "--key")?,
         operator: required(operator, "--operator")?,
         principal,
+        with_quotes,
     };
     check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
@@ -1183,27 +1194,39 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        // Whatever the member says, it is there for an answer whose `done` is not the whole of it.
-        let unsearched = match answer.get("session_history") {
-            Some(_) => ERASED_EARLIER,
-            None => "",
-        };
+        // Whatever the first member says, it is there for an answer whose `done` is not the whole of it.
+        let mut unsearched = String::new();
+        if answer.get("session_history").is_some() {
+            unsearched += ERASED_EARLIER;
+        }
+        if answer["quotes"] == "not_searched" {
+            unsearched += QUOTES_UNKNOWN;
+        }
         Ok((step_behind(&answer), unsearched))
     })();
     let (status, line) = match done {
-        Ok((None, unsearched)) => (0, format!("{ERASE_DONE}{unsearched}")),
-        Ok((Some(step), unsearched)) => (1, format!("{step}; {ERASE_PENDING}{unsearched}")),
+        Ok((None, unsearched)) => (0, format!("{ERASE_DONE}{ERASE_LEAVES}{unsearched}")),
+        Ok((Some(step), unsearched)) => (
+            1,
+            format!("{step}; {ERASE_PENDING}{ERASE_LEAVES}{unsearched}"),
+        ),
         Err(line) => (1, line),
     };
     workspace_line(&line);
     status
 }
 
-const ERASE_DONE: &str = "the erase is applied; it does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
-const ERASE_PENDING: &str = "the memory's text is replaced in the store, and what the cause names may still hold it; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+const ERASE_DONE: &str = "the erase is applied";
+const ERASE_PENDING: &str =
+    "the memory's text is replaced in the store, and what the cause names may still hold it";
+
+/// What follows either.
+const ERASE_LEAVES: &str = "; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, another memory that says it in other words, one that holds its words and is kept for a person whom the command does not name, the copy for search of such a memory, a stored source message that it cites and that its session or another memory still holds, an exported file, a memory that was imported from one, a copy that a host made, or a page that an earlier build freed";
 
 /// What follows either where the answer says that no session was searched.
 const ERASED_EARLIER: &str = ". This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.";
+/// What follows either where the answer says that no other memory was looked at.
+const QUOTES_UNKNOWN: &str = ". The memory's text was gone ahead of this run, so no other memory was looked through for its words.";
 
 /// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
 fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
@@ -1215,6 +1238,9 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
             "run the same command again in a few seconds"
         }
         Some("records") => "run the same command again to take what is left",
+        Some("quotes") => {
+            "erase each memory that quotes names by its own key, or run the same command again with --with-quotes, which erases each of them whole"
+        }
         Some("search_projection") => {
             "rebuild search as the README says, then run the same command again"
         }
@@ -1442,9 +1468,11 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
-  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+      [--principal <name>] [--with-quotes]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
+      (--with-quotes also erases each memory that the line names under quotes, whole)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)

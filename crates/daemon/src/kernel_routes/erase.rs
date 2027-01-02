@@ -24,6 +24,7 @@ use serde_json::{Value, json};
 use storage::StoreError;
 
 use super::commit::{DEFAULT_DEADLINE, caller_target, names_bound_project, scoped_object_state};
+use super::derived::{Ahead, Said, look};
 use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
@@ -307,7 +308,7 @@ fn superseded_into(
 
 /// The first id of the decision `id`, which the commit `created` made: the walk goes back while exactly one object was
 /// superseded into the current one by the commit that created it. `None` where it meets a row of another project.
-fn first_id(
+pub(super) fn first_id(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     (mut id, mut created): (String, i64),
@@ -394,21 +395,36 @@ impl Record {
 /// Overwrites the text of the record `object_id` names in each revision and in each copy the daemon wrote of
 /// one, retires what is live of them, and returns the revision it retired. One that holds a text and is not among the
 /// decisions `owed` was written since [`Begun`] read them: nobody could look for its words, so nothing is changed. Each text goes ahead of its row's
-/// retirement, one row a statement, so that no statement's journal of old pages leaves memory.
+/// retirement, one row a statement, so that no statement's journal of old pages leaves memory. Beside the revision stand
+/// the keys of the live records that quote this one, which stay as they are; `None` where its text was gone already.
 pub(super) fn erase(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     object_id: &str,
     operator_id: &str,
     owed: &BTreeSet<String>,
-) -> Result<Option<String>, KernelError> {
+) -> Result<(Option<String>, Option<Vec<String>>), KernelError> {
     let record = Record::read(envelope, filter, object_id)?;
+    let mut said = Said::default();
     for row in record.revisions.iter().chain(&record.copies) {
-        let is_owed = owed.contains(&row.object_id);
-        if !is_owed && stored_texts(envelope, &row.object_id)?.is_some() {
+        let stands = stored_texts(envelope, &row.object_id)?.is_some();
+        if stands && !owed.contains(&row.object_id) {
             return Err(KernelError::Busy);
         }
+        if stands {
+            said.add(envelope, &row.object_id)?;
+        }
     }
+    let key = record.revisions.iter().map(|row| row.object_id.clone());
+    let (key, is_gone) = (key.take(1).collect(), said.is_empty());
+    let quotes = look(
+        envelope,
+        filter,
+        &key,
+        &said.words(&Said::default())?,
+        &Ahead::default(),
+    )?;
+    let quotes = (!is_gone).then(|| quotes.into_iter().map(|row| row.key).collect());
     let erased_at = crate::now_ms();
     for row in record.revisions.iter().chain(&record.copies) {
         let target = RemediationTarget::DecisionPayload {
@@ -422,7 +438,7 @@ pub(super) fn erase(
     for row in head.into_iter().chain(copies) {
         envelope.retire_decision(&row.object_id)?;
     }
-    Ok(head.map(|row| row.object_id.clone()))
+    Ok((head.map(|row| row.object_id.clone()), quotes))
 }
 
 fn is_live(row: &ObjectRow) -> bool {
@@ -430,23 +446,49 @@ fn is_live(row: &ObjectRow) -> bool {
 }
 
 /// Clears what an applied erase left outside the record's rows and answers the reply's `erase` member. It runs on
-/// each call, a replay among them, and stores nothing of its answer.
+/// each call, a replay among them, and stores nothing of its answer. Of the `quotes`, which the erase found, it tells those
+/// that still stand, and clears with the record those that an erase of their own has taken since.
 pub(super) fn settle(
     store: &KernelStore,
     project: &ProjectBinding,
-    (object_id, commit_seq): (&str, i64),
+    (object_id, mut commit_seq, quotes): (&str, i64, Option<&[String]>),
     waiting: &WaitingMessages,
     data_home: Option<&Path>,
     budget: &SharedBudget,
 ) -> Result<Value, KernelError> {
     let read = store.preview(Instant::now() + READ_WAIT, |preview| {
-        Record::read(preview, &mut ScopeFilter::new(project), object_id)
+        let filter = &mut ScopeFilter::new(project);
+        let record = Record::read(preview, filter, object_id)?;
+        let (mut standing, mut taken) = (Vec::new(), Vec::new());
+        for key in quotes.unwrap_or_default() {
+            let quote = match Record::read(preview, filter, key) {
+                // The operator is told a record that the route cannot erase as one that stands.
+                Err(KernelError::NotFound) => {
+                    standing.push(key);
+                    continue;
+                }
+                quote => quote?,
+            };
+            if quote.revisions.iter().any(is_live) {
+                standing.push(key);
+            } else if stored_texts(preview, key)?.is_none() {
+                taken.extend(quote.revisions.into_iter().chain(quote.copies));
+            }
+        }
+        Ok((record, standing, taken))
     });
     // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
-    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
+    let (_, (record, standing, taken)) =
+        read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
+    let shown_to = shown_to(store, project, &record.revisions, waiting);
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
+        .chain(taken)
         .collect();
+    let ends = decisions
+        .iter()
+        .filter_map(|row| row.invalidated_commit_seq);
+    commit_seq = ends.fold(commit_seq, i64::max);
     waiting.drop_starts(project, |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
@@ -464,14 +506,50 @@ pub(super) fn settle(
     };
     let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
     let cause = match cause {
-        None | Some("write_ahead_log") if is_unsearched.is_none() => Some("session_history"),
+        None | Some("write_ahead_log") if is_unsearched.is_none() || shown_to.is_none() => {
+            Some("session_history")
+        }
+        None if !standing.is_empty() => Some("quotes"),
         cause => cause,
     };
     let mut erase = erase_member(cause, &record.joined);
     if is_unsearched == Some(true) {
         erase["session_history"] = json!("not_searched");
     }
+    if quotes.is_none() {
+        erase["quotes"] = json!("not_searched");
+    } else if !standing.is_empty() {
+        erase["quotes"] = json!(standing);
+    }
+    if let Some(shown_to) = shown_to.filter(|shown| !shown.is_empty()) {
+        erase["shown_to"] = json!(shown_to);
+    }
     Ok(erase)
+}
+
+/// The sessions of the route's person, or those of nobody, that the daemon recorded as served one of the `revisions`.
+/// `None` where that cannot be read.
+fn shown_to(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    revisions: &[ObjectRow],
+    waiting: &WaitingMessages,
+) -> Option<BTreeSet<String>> {
+    let Some(memory) = &waiting.store else {
+        return Some(BTreeSet::new());
+    };
+    let person = project.principal_term();
+    let root = person.map_or(project.root().to_owned(), |person| {
+        marked_root(project.root(), person)
+    });
+    let sessions = memory.sessions_of(&root.to_string_lossy(), Instant::now() + READ_WAIT);
+    let sessions = sessions.ok()?;
+    let mut shown = BTreeSet::new();
+    for row in revisions {
+        let served = store.served_sessions_for(&row.object_id).ok()?.into_iter();
+        shown.extend(served.map(|served| served.serve.session_id));
+    }
+    Some(&shown & &sessions)
 }
 
 fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
@@ -1599,7 +1677,8 @@ mod tests {
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
         let budget = budget.shared();
-        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, budget);
+        let absent = ("absent", 1, None);
+        let settled = settle(&kernel, &project, absent, &waiting, None, budget);
         assert_eq!(settled, Err(KernelError::NotFound));
         let held = waiting.held.lock().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(held.held_starts_for_test(), ["elsewhere"]);
@@ -1632,9 +1711,10 @@ mod tests {
         let waiting = WaitingMessages::default();
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
-        let (record, home) = (("note", erased.unwrap().commit_seq), Some(dir.path()));
+        let (record, home) = (("note", erased.unwrap().commit_seq, None), Some(dir.path()));
         let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
-        let pending = json!({"state": "pending", "cause": "session_history", "joined": []});
+        let mut pending = json!({"state": "pending", "cause": "session_history", "joined": []});
+        pending["quotes"] = json!("not_searched");
         assert_eq!(settled, Ok(pending));
         // A new one is refused ahead of its commit.
         let idle = CancelSignal::observing(CancellationToken::new());
@@ -1796,7 +1876,7 @@ mod tests {
         let erased = erase_note(&kernel, &project, "erase", &owed).unwrap();
         let budget = budget();
         let asked = || {
-            let (record, home) = (("note", erased), Some(dir.path()));
+            let (record, home) = (("note", erased, Some(&[][..])), Some(dir.path()));
             settle(&kernel, &project, record, &waiting, home, budget.shared()).unwrap()
         };
         let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
@@ -1817,7 +1897,7 @@ mod tests {
         let begun = Begun::new(&kernel, &waiting, &project, "note", budget.shared()).unwrap();
         let erased = erase_note(&kernel, &project, "erase", &begun.ids()).unwrap();
         begun.end(&kernel, &waiting, true);
-        let (record, home) = (("note", erased), Some(dir.path()));
+        let (record, home) = (("note", erased, Some(&[][..])), Some(dir.path()));
         let erase = settle(&kernel, &project, record, &waiting, home, budget.shared());
         assert_eq!(erase, Ok(json!({"state": "done", "joined": []})));
     }

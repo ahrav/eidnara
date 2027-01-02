@@ -936,7 +936,7 @@ async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited
     assert_eq!((swept.retired, swept.retained), (0, 2));
     assert_eq!(descriptor_of(&store, &expired), None);
     for (from, to) in [("note-1", "note-2"), ("other-1", "other-2")] {
-        let newer = supersede(from, to, 2, &prose("newer", 12));
+        let newer = supersede(from, to, 2, &prose(&to.replace('-', "x"), 12));
         write(&daemon, to, vec![newer]).await;
     }
     assert_read(&daemon, &expired, &text);

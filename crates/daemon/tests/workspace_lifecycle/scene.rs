@@ -81,6 +81,28 @@ pub fn pending(cause: &str) -> Value {
     json!({"state": "pending", "cause": cause, "joined": []})
 }
 
+/// `answer` where the live memories `quotes` still hold the words: it is no `done` while one of them stands.
+pub fn quoted(answer: Value, quotes: &[&str]) -> Value {
+    let mut answer = match answer["state"] == "done" {
+        true => pending("quotes"),
+        false => answer,
+    };
+    answer["quotes"] = json!(quotes);
+    answer
+}
+
+/// `answer` of an erase whose text was gone ahead of it, so that nothing was looked for.
+pub fn unsearched(mut answer: Value) -> Value {
+    answer["quotes"] = json!("not_searched");
+    answer
+}
+
+/// `answer` of a memory that the blocks of `sessions` held.
+pub fn shown(mut answer: Value, sessions: &[&str]) -> Value {
+    answer["shown_to"] = json!(sessions);
+    answer
+}
+
 /// The Kernel store under `root`, opened to be read.
 pub fn kernel(root: &Path) -> Connection {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;

@@ -6635,6 +6635,36 @@ async fn a_name_that_ends_the_cited_message_and_a_later_value_are_not_sent() {
     );
 }
 
+/// A review that finds a statement replaced marks what quotes it, in the commit that labels the statement, and one that finds it contested marks nothing. Rejects a mark that only a capture's correction sets.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_quotes_a_statement_that_a_session_review_replaces_is_outdated() {
+    for (speaker, expected) in [("user", &["mem-quote"][..]), ("other", &[])] {
+        let rig = thursday_stated().await;
+        let quote = format!("In the user's words: {THURSDAY}");
+        let notes = [
+            ("mem-quote", &*quote),
+            ("mem-apart", "Release branches are named by their week."),
+        ];
+        memory_auto_delivery_tests::write_agent_notes_on(
+            &rig.handler,
+            &rig.project,
+            (THIRD, "s3"),
+            notes,
+        )
+        .await;
+        let later = "Branches are cut on Tuesdays from now on.";
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, speaker, "high")]);
+        rig.drain().await;
+        let stale = memory_auto_delivery_tests::stale(&rig.handler, &["mem-quote", "mem-apart"]);
+        assert_eq!(stale, expected, "{speaker}");
+        let rows = searched(&rig, &stated(THURSDAY)).await;
+        let contested = rows.iter().any(|row| row.2["contested_by"].is_object());
+        assert_eq!(contested, speaker == "other", "{rows:?}");
+    }
+}
+
 /// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. `review.list` lists nothing of the change. A second drain reads nothing new and sends no request. The replaced rule stated again is delivered again. The message that states it was written before the covered one and is published after the pass, so the covered message is later than the restated rule and is not its source: only that an earlier pass covered it keeps the next pass from changing the rule by it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {

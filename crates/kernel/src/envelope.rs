@@ -839,6 +839,41 @@ impl Envelope<'_> {
             .collect()
     }
 
+    /// Hands `see` the object id, the scope and the stored payload of each live decision of the domain `domain_id` under a scope
+    /// with the exact `project` term that a later commit than `since` created or that `ids` names. The rows of every principal
+    /// are read, so a caller judges each scope.
+    pub fn live_decisions(
+        &self,
+        project: &ProjectScope,
+        domain_id: &str,
+        (since, ids): (i64, &[String]),
+        mut see: impl FnMut(&str, &str, &[u8]) -> Result<(), KernelError>,
+    ) -> Result<(), KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT d.object_id,d.scope_id,d.decision_payload
+                 FROM (SELECT rowid AS at FROM decisions WHERE created_commit_seq>?3
+                       UNION SELECT rowid FROM decisions WHERE object_id IN (SELECT value FROM json_each(?4)))
+                 CROSS JOIN decisions d ON d.rowid=at JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.invalidated_commit_seq IS NULL AND o.domain_id=?2 AND d.scope_id IN ({PROJECT_SCOPES_SQL})"
+            )
+        });
+        let ids = serde_json::json!(ids).to_string();
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query(params![project.digest(), domain_id, since, ids])
+            .map_err(map_sqlite)?;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let [id, scope, payload] = [0, 1, 2].map(|at| row.get_ref_unwrap(at));
+            let texts = (id.as_str(), scope.as_str(), payload.as_blob());
+            let (Ok(id), Ok(scope), Ok(payload)) = texts else {
+                return Err(KernelError::CorruptCanonicalRow);
+            };
+            see(id, scope, payload)?;
+        }
+        Ok(())
+    }
+
     /// The kind and the stored payload of the decision `object_id`, live or not; [`KernelError::Io`] for an id of none.
     pub fn decision_content(&self, object_id: &str) -> Result<DecisionContent, KernelError> {
         let content = self.tx.query_row_cached(

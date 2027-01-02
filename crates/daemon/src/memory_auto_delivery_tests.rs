@@ -10743,6 +10743,66 @@ async fn work_in_progress_reaches_the_next_session_in_its_own_section() {
     assert_eq!(project_memory_block(&own), None, "{own}");
 }
 
+/// Which of `ids` the store holds as stale.
+pub(super) fn stale<'a>(handler: &Handler, ids: &[&'a str]) -> Vec<&'a str> {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let soon = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let is_stale = |id: &&str| {
+        let read = kernel.preview(soon, |preview| preview.subject_admission(id));
+        let (admission, _) = read.unwrap().1.expect("the row has an admission");
+        admission.disposition == kernel::Disposition::Stale
+    };
+    ids.iter().copied().filter(is_stale).collect()
+}
+
+/// What quotes a plan is outdated once a later message ends the plan. So is what quotes the agent's note that a statement
+/// was recorded beside, once a correction of the statement retires the note with it, though it shares no run of words
+/// with the statement. A note on the same matter in other words stays. Rejects a look for the replaced statement alone.
+#[tokio::test]
+async fn what_quotes_an_ended_plan_or_a_note_retired_with_its_statement_is_outdated() {
+    const NOTE: &str = "Every Thursday somebody cuts the release branches from main for us.";
+    let of_plan = format!("Planned: {RETRY_PLAN}");
+    let of_note = format!("From a note: {NOTE}");
+    let ids = ["mem-agent", "mem-of-note", "mem-of-plan", "mem-apart"];
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let apart = "The retry budget and the release branches have one owner.";
+    let notes = [NOTE, &of_note, &of_plan, apart];
+    write_agent_notes(&handler, &project, ids.into_iter().zip(notes)).await;
+    let done = "The retry budget is in the client config now.";
+    for (id, text, class, beside, replaced, expected) in [
+        ("m1", THURSDAY, "lasting", Some(NOTE), None, &[][..]),
+        ("m2", RETRY_PLAN, "current_work", None, None, &[]),
+        (
+            "m3",
+            done,
+            "status",
+            None,
+            Some(RETRY_PLAN),
+            &["mem-of-plan"],
+        ),
+        (
+            "m4",
+            TUESDAY,
+            "lasting",
+            None,
+            Some(THURSDAY),
+            &["mem-of-note", "mem-of-plan"],
+        ),
+    ] {
+        let said = [(id, "user", text)];
+        capture(&handler, FIRST, "s1", &said, |_, existing| {
+            let replaced = replaced.map(|old| ids_containing(existing, &stated(old)));
+            vec![Extracted {
+                duplicate_of: beside.map(|note| offered_id(existing, note, None)),
+                replaces: replaced.unwrap_or_default(),
+                ..classed(text, class)
+            }]
+        })
+        .await;
+        assert_eq!(stale(&handler, &ids), expected, "{text}");
+    }
+}
+
 /// A later session reports the planned work finished. The remark is a
 /// status statement that names the plan as the fact it resolves. The plan
 /// leaves the block, the remark is delivered to no session, and explicit
@@ -25174,15 +25234,29 @@ async fn write_agent_notes<'a>(
     project: &Path,
     notes: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) {
+    write_agent_notes_on(handler, project, (FIRST, "s1"), notes).await;
+}
+
+pub(super) async fn write_agent_notes_on<'a>(
+    handler: &Handler,
+    project: &Path,
+    (route, session): (u16, &str),
+    notes: impl IntoIterator<Item = (&'a str, &'a str)>,
+) {
     let operations = notes.into_iter().enumerate().map(|(i,(id,summary))| json!({"op":"insert_decision","spec":{
         "decision_id":format!("dec-agent-{i}"),"object_id":id,"domain_id":"memory","decision_kind":"PROJECT_RULES",
         "payload":{"summary":summary,"rationale":""},"source_id":"eidnara_memory","source_revision":1,
     }})).collect();
-    let request =
-        kernel_route_fixtures::commit_request(project, "s1", "agent-write", operations, Vec::new());
+    let request = kernel_route_fixtures::commit_request(
+        project,
+        session,
+        "agent-write",
+        operations,
+        Vec::new(),
+    );
     let written = body(
         handler
-            .dispatch_value_for_test(test_route(FIRST), request)
+            .dispatch_value_for_test(test_route(route), request)
             .await,
     );
     assert_eq!(written["state"]["kind"], "available", "{written}");

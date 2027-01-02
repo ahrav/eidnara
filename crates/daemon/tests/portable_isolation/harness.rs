@@ -713,7 +713,8 @@ impl Site {
 
     /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
     /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
-    /// This asks for a minute, and fails unless the last answer is `done` with no joined record. It gives the receipt of its
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record and no other that holds the
+    /// words; the sessions that were shown the memory are no matter here. It gives the receipt of its
     /// first answer. Each later answer has to replay that answer's commit: a build that commits a repeat under its key
     /// anew erases twice, and fails here.
     pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) -> Value {
@@ -730,8 +731,14 @@ impl Site {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         };
-        let done = json!({"state": "done", "joined": []});
-        assert_eq!(erased["erase"], done, "{key}: {erased}");
+        let (done, mut erase) = (
+            json!({"state": "done", "joined": []}),
+            erased["erase"].clone(),
+        );
+        if let Some(erase) = erase.as_object_mut() {
+            erase.remove("shown_to");
+        }
+        assert_eq!(erase, done, "{key}: {erased}");
         let first = receipts.remove(0);
         let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
         assert!(first["commit_seq"].is_u64(), "{key}: {first}");

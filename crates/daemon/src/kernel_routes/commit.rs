@@ -94,6 +94,7 @@ use kernel::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::derived::{self, Ahead};
 use super::dispute::{self, DisputeReason, EvidenceRef};
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
 use super::reference::{self, Refer, Retire};
@@ -607,6 +608,9 @@ struct CommitResult {
     /// What stands behind an operation on a host's reference.
     #[serde(skip_serializing_if = "Option::is_none")]
     reference: Option<reference::Answer>,
+    /// The keys of the records that quote the one that this commit erased, which it left as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quotes: Option<Vec<String>>,
 }
 
 /// What one disposition operation did. `outcome` is the kernel's command
@@ -732,7 +736,7 @@ pub(crate) fn accept_statement(
     )
 }
 
-fn record(
+pub(super) fn record(
     envelope: &mut Envelope<'_>,
     object_id: &str,
     (source_class, taint_class): (SourceClass, TaintClass),
@@ -1305,12 +1309,14 @@ fn apply(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     plan: &CommitPlan,
+    ahead: &Ahead,
     refused: &mut Option<CommitFailure>,
     overwrote: &mut bool,
 ) -> Result<String, KernelError> {
     let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
     let mut result = CommitResult::default();
+    let mut corrected = Vec::new();
     for operation in &plan.operations {
         match operation {
             Operation::InsertDecision { spec } => {
@@ -1429,6 +1435,7 @@ fn apply(
                     result.merged.push(outcome.object_id.clone());
                 } else {
                     admit(envelope, &outcome.object_id, plan.classes)?;
+                    corrected.push((replaced_object_id.clone(), outcome.object_id.clone()));
                 }
                 result.touched.push(replaced_object_id.clone());
                 result.touched.push(outcome.object_id);
@@ -1445,7 +1452,8 @@ fn apply(
                 operator_id,
             } => {
                 let (by, owed) = (operator_id, &plan.owed);
-                let retired = super::erase::erase(envelope, filter, object_id, by, owed)?;
+                let (retired, quotes) = super::erase::erase(envelope, filter, object_id, by, owed)?;
+                result.quotes = quotes;
                 *overwrote = true;
                 result.touched.extend(retired);
             }
@@ -1506,6 +1514,7 @@ fn apply(
             }
         }
     }
+    derived::outdate(envelope, &plan.project, &corrected, &[], ahead)?;
     result.normalize();
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
@@ -1524,6 +1533,13 @@ fn run(
     let mut overwrote = false;
     let mut refused = None;
     let mut filter = ScopeFilter::new(&plan.project);
+    let replaced = (plan.operations.iter()).filter_map(|operation| match operation {
+        Operation::SupersedeDecision {
+            replaced_object_id, ..
+        } => Some(&**replaced_object_id),
+        _ => None,
+    });
+    let ahead = derived::ahead(store, &plan.project, budget.deadline(), replaced);
     let result = store.commit_with_cancellable_wait(
         budget.eval(),
         || budget.is_exhausted(),
@@ -1544,7 +1560,14 @@ fn run(
                     return Err(KernelError::Conflict);
                 }
             }
-            let applied = apply(envelope, &mut filter, plan, &mut refused, &mut overwrote);
+            let applied = apply(
+                envelope,
+                &mut filter,
+                plan,
+                &ahead,
+                &mut refused,
+                &mut overwrote,
+            );
             // Nothing of a failed operation stands.
             overwrote &= applied.is_ok();
             applied
@@ -1629,7 +1652,8 @@ fn run_and_settle(
         // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for
         // the claim consumer alone.
         Order::EraseRecord(object_id) => {
-            let record = (object_id, receipt.commit_seq);
+            let result: CommitResult = serde_json::from_str(&receipt.result).unwrap_or_default();
+            let record = (object_id, receipt.commit_seq, result.quotes.as_deref());
             super::erase::settle(store, project, record, waiting, data_home, budget)
                 .map(|erase| ("erase", erase))
         }

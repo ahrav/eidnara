@@ -517,7 +517,8 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     assert_eq!((daemon.tip(), events()), (tip, wrote.clone()));
 
     let anew = write(&daemon, "erase-anew", vec![erase("note")]).await;
-    assert_eq!((&anew["erase"], &anew["tokens"]), (&done(), &json!([])));
+    let expected = (&unsearched(done()), &json!([]));
+    assert_eq!((&anew["erase"], &anew["tokens"]), expected);
     assert_eq!((daemon.tip(), events()), (tip + 1, wrote));
     let successor = supersede("note", "note-2", 2, "a successor");
     let refused = daemon.commit("succeed", vec![successor]).await;
