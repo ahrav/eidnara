@@ -14,14 +14,14 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    CONTRACT_VERSION_3, Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome,
-    EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed,
-    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope,
-    SourceReport, WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_answer, decode_request, has_rules_of_2,
+    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
+    FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
+    KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    decode_request, has_rules_of_2,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -30,7 +30,8 @@ use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
     EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
     ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_set, may_name, one_report, source_name, takes_form,
+    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by, one_report, source_name,
+    takes_form,
 };
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
@@ -879,7 +880,7 @@ impl Run<'_> {
                     HOST_RECORDS_SOURCE => c.candidates && c.operations == [Operation::Find],
                     HOST_REFERENCES_SOURCE => {
                         use Operation::{Find, Write};
-                        bound == CONTRACT_VERSION_3
+                        named_by(bound, &c.source)
                             && !c.candidates
                             && matches!(c.operations[..], [Find, Write] | [Write, Find])
                     }

@@ -192,6 +192,7 @@ async fn reference_fields(sites: [&Site; 2], who: &Who) {
     for ((site, order), term) in sites.into_iter().zip([41, 1]).zip(TERMS) {
         let mut process = site.gateway(1).await;
         let mut bind = who.line("b-1");
+        bind["bind"]["versions"] = json!([3]);
         bind["bind"]["sources"] = json!([SOURCE]);
         bind["bind"]["operations"] = json!(["find", "write"]);
         let handle = handle_of(&process.exchange(&bind), "b-1");

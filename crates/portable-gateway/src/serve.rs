@@ -1260,7 +1260,7 @@ mod tests {
         assert_eq!(
             values(&output),
             [
-                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2]}),
+                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2, 3]}),
                 json!({"request_id": "f-1", "refusal": "malformed_request"}),
                 json!({"request_id": "f-2", "results": [], "sources": [{"source": "other", "outcome": "denied"}]}),
             ]

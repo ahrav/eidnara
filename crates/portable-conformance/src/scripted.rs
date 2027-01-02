@@ -36,17 +36,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, CONTRACT_VERSION_3, Candidate, Capability, CaptureAnswer, CaptureBody,
-    CaptureForm, CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody,
-    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
-    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed,
-    MemoryContent, NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS,
-    Scope, SourceReport, WorkForm, WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm,
-    WriteOutcome, WriteRequest, choose_version, decode_request, expired, has_rules_of_2,
-    query_terms, rank,
+    CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
+    CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
+    Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS, Scope, SourceReport, WorkForm,
+    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, decode_request, expired, has_rules_of_2, query_terms, rank,
 };
 use serde_json::json;
 
@@ -610,9 +609,7 @@ impl ScriptedProvider {
             binding.takes(REACH_WORD)
                 && !binding.is_reached
                 && (request.sources.iter()).all(|entry| {
-                    binding.names(&entry.source)
-                        && !(binding.version == CONTRACT_VERSION_3
-                            && entry.source == HOST_REFERENCES_SOURCE)
+                    binding.names(&entry.source) && !named_by(binding.version, &entry.source)
                 })
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
@@ -1367,8 +1364,7 @@ impl Provider for ScriptedProvider {
                     Coverage::Complete { freshness }
                 }
                 Some(binding)
-                    if source == HOST_REFERENCES_SOURCE
-                        && binding.version == CONTRACT_VERSION_3 =>
+                    if source == HOST_REFERENCES_SOURCE && named_by(binding.version, source) =>
                 {
                     let (coverage, references) = self.references(binding, &request.query);
                     candidates.extend(references.into_iter().map(|entry| (place, entry)));
@@ -1678,7 +1674,7 @@ mod tests {
         let handle = bound(&mut provider, "g", ["w", "p", "s"], "write");
         let binding = provider.store.gateways.get_mut("g").unwrap();
         let binding = binding.as_mut().unwrap();
-        binding.version = CONTRACT_VERSION_3;
+        binding.version = portable_contract::CONTRACT_VERSION_3;
         (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
         let (key, revision) = ("k".to_owned(), 7);
         let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
@@ -1725,7 +1721,7 @@ mod tests {
             .unwrap()
             .as_mut()
             .unwrap();
-        binding.version = CONTRACT_VERSION_3;
+        binding.version = portable_contract::CONTRACT_VERSION_3;
         (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
         let (key, revision) = ("k".to_owned(), 7);
         for (source, form, outcome) in [

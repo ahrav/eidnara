@@ -21,8 +21,8 @@ use serde_json::error::Category;
 use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    CONTRACT_VERSION_3, DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
-    KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES,
+    Addition, DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES,
+    LIMIT, MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES,
     MAX_DIRECTORY_BYTES, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES,
     MAX_QUERY_BYTES, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES,
     MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
@@ -1087,15 +1087,15 @@ impl WriteRequest {
 
 impl WriteRequest {
     /// The fault of a decoded `write` that holds what a binding of `version` does not define, or lacks what it asks for, which
-    /// a provider refuses with `malformed_request`: version 3 alone defines a `refer` and the `order` of a `retire`, and there
-    /// a `retire` of [`HOST_REFERENCES_SOURCE`] holds one.
+    /// a provider refuses with `malformed_request`: each member that is an [`Addition`] of a later version, and where
+    /// `version` has the references a `retire` of [`HOST_REFERENCES_SOURCE`] without `order`.
     #[must_use]
     pub fn unfit(&self, version: u32) -> Option<Fault> {
-        let of_version_3 = version == CONTRACT_VERSION_3;
+        let has_references = Addition::References.is_in(version);
         match &self.form {
-            WriteForm::Refer(_) if !of_version_3 => Some(Fault::REFER_NOT_SERVED),
+            WriteForm::Refer(_) if !has_references => Some(Fault::REFER_NOT_SERVED),
             WriteForm::Retire(retire) => {
-                let takes_order = of_version_3 && self.source == HOST_REFERENCES_SOURCE;
+                let takes_order = has_references && self.source == HOST_REFERENCES_SOURCE;
                 let fits = retire.order.is_some() == takes_order;
                 (!fits).then_some(Fault::of(Rule::OutOfRange, Some("retire")))
             }

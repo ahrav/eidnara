@@ -22,13 +22,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, CONTRACT_VERSION_3, Candidate, CorrectForm,
-    Coverage, EndRequest, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
-    Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
-    NAME_BYTES, Operation, PutForm, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest,
-    ReferForm, Refusal, ResultForm, Retention, RetireForm, SourceReport, Unsupported,
-    UnsupportedReason, WorkOutcome, WriteForm, WriteRequest, decode_request, expired,
-    has_rules_of_2, query_terms,
+    Addition, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage,
+    EndRequest, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label,
+    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES,
+    Operation, PutForm, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm,
+    Refusal, ResultForm, Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason,
+    WorkOutcome, WriteForm, WriteRequest, decode_request, expired, has_rules_of_2, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -64,7 +63,7 @@ pub(crate) fn of_contract(source: &str) -> bool {
 /// Whether a version behind the first names the source, and so may list it: every other name there is an alias of the
 /// host's. Version 3 alone names `host_references`.
 pub(crate) fn named_by(version: u32, source: &str) -> bool {
-    of_contract(source) || version == CONTRACT_VERSION_3 && source == HOST_REFERENCES_SOURCE
+    of_contract(source) || Addition::References.is_in(version) && source == HOST_REFERENCES_SOURCE
 }
 
 /// Whether the source takes a `write` of the form, where it takes one at all.
@@ -85,7 +84,7 @@ pub(crate) fn may_name(source: &str, class: Option<Retention>, version: u32) -> 
         HOST_REFERENCES_SOURCE => Retention::Reference,
         _ => Retention::Durable,
     };
-    (version == CONTRACT_VERSION_3 || source != HOST_REFERENCES_SOURCE)
+    (Addition::References.is_in(version) || source != HOST_REFERENCES_SOURCE)
         && class.is_none_or(|class| has_rules_of_2(version) && class == own)
 }
 
@@ -2168,9 +2167,7 @@ impl Grant {
         self.takes_word(REACH_WORD)
             && self.aliases.is_none()
             && (entries.iter()).all(|entry| {
-                self.sources.contains(&entry.source)
-                    && !(self.version == Some(CONTRACT_VERSION_3)
-                        && entry.source == HOST_REFERENCES_SOURCE)
+                self.sources.contains(&entry.source) && !self.names_source(&entry.source)
             })
     }
 
@@ -2433,7 +2430,7 @@ impl Case {
         declared.gather()?;
         declared.gather()?;
         let mut needed = declared.needed.iter();
-        if (declared.first_version).is_some_and(|first| first != CONTRACT_VERSION_3)
+        if (declared.first_version).is_some_and(|first| !named_by(first, HOST_REFERENCES_SOURCE))
             && needed.any(|needed| needed.source == HOST_REFERENCES_SOURCE)
         {
             return Err("the case needs `host_references`, which version 3 alone lists, and its first accepted Bind is of another version".into());

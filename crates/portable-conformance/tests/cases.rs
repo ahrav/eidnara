@@ -713,10 +713,10 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (bind("h", "[1]", r#""expect": {"bound": {"version": 2}}"#), "one of the request's"),
         (bind("h", "[1]", r#""expect": {"refused": "too_busy"}"#), "is no value the contract defines"),
         (bind("h", "[2]", r#""expect": {"bound": {"retention": {"memory": "kept"}}}"#), "is no value the contract defines"),
-        (bind("h", "[1]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "version 2 alone"),
-        (bind("h", "[1, 2]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "version 2 alone"),
-        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"memory": "transient"}}}"#), "version 2 alone"),
-        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"host_records": "durable"}}}"#), "version 2 alone"),
+        (bind("h", "[1]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "version 1 names none"),
+        (bind("h", "[1, 2]", r#""expect": {"bound": {"retention": {"memory": "durable"}}}"#), "version 1 names none"),
+        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"memory": "transient"}}}"#), "version 1 names none"),
+        (bind("h", "[2]", r#""expect": {"bound": {"retention": {"host_records": "durable"}}}"#), "version 1 names none"),
         (
             ["h", "i"]
                 .map(|gateway| {

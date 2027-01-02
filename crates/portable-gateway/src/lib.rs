@@ -245,14 +245,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use portable_contract::{
-    Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    CONTRACT_VERSION_3, Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome,
-    CaptureRequest, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
-    FindRequest, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported,
-    UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    choose_version, has_rules_of_2,
+    Addition, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
+    Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, Coverage,
+    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_rules_of_2,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -538,7 +537,8 @@ impl<D: Daemon> Binding<D> {
     /// [`HOST_REFERENCES_SOURCE`], where the binding is of version 3 and lists it: rows of the principal's own that Bind's
     /// own route reads.
     fn references(&self) -> Option<Source<'_, D::Route>> {
-        let is_reached = self.version == CONTRACT_VERSION_3 && self.lists(HOST_REFERENCES_SOURCE);
+        let is_reached =
+            Addition::References.is_in(self.version) && self.lists(HOST_REFERENCES_SOURCE);
         is_reached.then_some(Source {
             name: HOST_REFERENCES_SOURCE,
             route: &self.memory.route,
@@ -597,8 +597,8 @@ impl<D: Daemon> Binding<D> {
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2 or 3, Bind listed `reach`, it
     /// lists each alias, of which [`HOST_REFERENCES_SOURCE`] is one under version 2 alone, and no `reach` has mapped it.
     fn takes(&self, request: &ReachRequest) -> bool {
-        let is_alias =
-            |name: &str| self.version == CONTRACT_VERSION_2 || name != HOST_REFERENCES_SOURCE;
+        let has_references = Addition::References.is_in(self.version);
+        let is_alias = |name: &str| !has_references || name != HOST_REFERENCES_SOURCE;
         has_rules_of_2(self.version)
             && self.lists_reach
             && self.reached.is_none()
@@ -645,7 +645,7 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
             retention: class(Retention::Transient),
         },
     ];
-    if version == CONTRACT_VERSION_3 {
+    if Addition::References.is_in(version) {
         capabilities.push(Capability {
             source: HOST_REFERENCES_SOURCE.to_owned(),
             operations: vec![Operation::Find, Operation::Write],
