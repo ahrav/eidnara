@@ -703,6 +703,17 @@ describe("eidnara_search through the fused route", () => {
         expect(untold.text).toContain("Shared words.");
         expect(untold.text).toContain(LEFT_OUT);
         expect(untold.text).not.toContain("The staging host is");
+        // One whose chain the daemon could not follow, so that it can be stale, though it is served still.
+        answering("kernel.chain", (given, body) => {
+            const { chains } = given as { chains: object[] };
+            const unresolved = { state: "unresolved" };
+            const { ids } = body as { ids: string[] };
+            return { ...given, chains: chains.map((c, n) => (ids[n] === id(2) ? unresolved : c)) };
+        });
+        const unfollowed = await run({ query });
+        expect(unfollowed.text).not.toContain("is egret.");
+        expect(unfollowed.text).toContain("is ibis.");
+        expect(unfollowed.text).toContain(LEFT_OUT);
         // Archived, and rejected, between the scan and the question whether it stands. The chain of a rejected one says that
         // it lives, and nothing beside.
         for (const isArchived of [true, false]) {
@@ -727,15 +738,18 @@ describe("eidnara_search through the fused route", () => {
     // Rejects one of hers that is shown by an answer that came behind the time for it, and a rejected approach whose time
     // ended while the daemon was asked.
     it("returns nothing of hers by a late answer, and no rejected approach that ended meanwhile", async () => {
-        const late = alicesSearch(["The staging host is heron."]);
-        late.answering("kernel.chain", (given) => {
-            late.time.ms += 2_000;
-            return given;
-        });
-        expect(await late.search("staging host")).toMatchObject({
-            ids: [id(0)],
-            notes: [LEFT_OUT],
-        });
+        for (const method of ["kernel.chain", "kernel.read"]) {
+            const late = alicesSearch(["The staging host is heron."]);
+            late.answering(method, (given, body) => {
+                const { object_ids } = body as { object_ids?: string[] };
+                if (method === "kernel.chain" || object_ids?.includes(id(1))) late.time.ms += 2_000;
+                return given;
+            });
+            expect(await late.search("staging host")).toMatchObject({
+                ids: [id(0)],
+                notes: [LEFT_OUT],
+            });
+        }
         const ending = alicesSearch([]);
         const endsAt = Date.now() + 60_000;
         ending.kernel.seedDecision({
@@ -835,7 +849,8 @@ describe("eidnara_search through the fused route", () => {
     });
 
     // Rejects a search that keeps no more of hers than one question for the marks names, and gives up where those are stale;
-    // one that is silent where a better one of hers found no room; and one that says so where each was asked about.
+    // one that is silent where a better one of hers found no room; and one that says so where each was asked about, or where
+    // those without room rank behind what it returns.
     it("finds one of hers behind more stale ones than one question names, or says that it did not look at all", async () => {
         for (const [stale, lives] of [
             [129, true],
@@ -858,6 +873,8 @@ describe("eidnara_search through the fused route", () => {
             if (stale === 129) expect(ids).toEqual([id(1)]);
             if (!lives) expect(ids).toEqual([id(5_000)]);
         }
+        const { search } = alicesSearch(Array(1_025).fill("The staging host."));
+        expect(await search("staging host", 1)).toMatchObject({ ids: [id(1_025)], notes: [] });
     });
 
     // Rejects hers as the answer to a search that its caller cancelled while the daemon was asked whether they stand.
