@@ -64623,11 +64623,7 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
         let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
-        let lengths = kept_until_full(
-            "opencode provider reported an error (status 400)",
-            tries,
-            &["test/model"],
-        );
+        let lengths = kept_until_full("opencode provider reported an error (status 400)", tries);
         assert_eq!(lengths.await.len(), tries + 1);
     }
 
@@ -64636,31 +64632,75 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_a_content_filter_stops_is_shortened_at_once_and_goes_on_as_every_other() {
         let filtered = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
-        let lengths = kept_until_full(filtered, 5, &["test/model"]).await;
+        let lengths = kept_until_full(filtered, 5).await;
         assert_eq!(lengths.len(), 6);
         assert!(
             lengths[..5].is_sorted_by(|one, next| next < one),
             "{lengths:?}"
         );
         assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
+    }
 
-        // So does one behind an error that can be about the content, and no further model of the chain gets the same chunk.
+    /// An error that can be about the content is a rejection for another reason than the length, so no number of them brings
+    /// the note, also in a full request. Each halves the room of the next part, down to the smallest that a model is asked
+    /// at, and no further model of the chain gets the same part. Once a model answers, its summary covers the messages.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_chunk_behind_doubts_is_shortened_each_time_and_never_leaves_the_request() {
         let doubt = "pi provider reported an error that can be about the request's content";
         assert!(host_runtime::model_execution::backend::is_content_doubt(
             doubt
         ));
-        let doubted = kept_until_full(doubt, 5, &["test/model", "other/model"]).await;
-        assert_eq!(doubted, lengths);
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() = Some((1, doubt));
+        let mut config = default_test_config();
+        config.model_chain = vec!["test/model".to_owned(), "other/model".to_owned()];
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let ask = async |tokens: u64| {
+            if store.load("ses").is_ok() {
+                // The longest wait behind the failures before is over.
+                let over = now_ms() - history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS - 1;
+                store_history_summarizer_backoff(&store, over);
+            }
+            let request = kept_request(big_messages(), tokens);
+            let answer = call_transform_request(&handler, request).await;
+            assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
+            join_transform_firing(&handler).await;
+        };
+        for _ in 0..8 {
+            ask(45_000).await;
+        }
+        ask(48_000).await;
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+        let lengths: Vec<usize> = {
+            let prompts = producer.prompts.lock().unwrap();
+            prompts.iter().map(String::len).collect()
+        };
+        assert_eq!(lengths.len(), 9, "one model is asked each time");
+        assert!(
+            lengths[..5].is_sorted_by(|one, next| next < one),
+            "{lengths:?}"
+        );
+        assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
+        assert_eq!(lengths[5..], [lengths[4]; 4], "{lengths:?}");
+
+        *producer.refused_chunk.lock().unwrap() = None;
+        ask(45_000).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        assert_eq!(
+            segments.first().map(|segment| segment.start_message),
+            Some(1)
+        );
+        let is_note = |segment: &StoredHistorySegment| segment.title.starts_with("Unsummarized");
+        assert!(!segments.iter().any(is_note), "{segments:?}");
     }
 
     /// Fails the first chunk of a session `tries` times with `detail`, once more behind the longer wait, and then fills the
     /// request. It answers how long each prompt was.
-    async fn kept_until_full(detail: &'static str, tries: usize, chain: &[&str]) -> Vec<usize> {
+    async fn kept_until_full(detail: &'static str, tries: usize) -> Vec<usize> {
         let producer = Arc::new(ProducerState::default());
         *producer.refused_chunk.lock().unwrap() = Some((1, detail));
-        let mut config = default_test_config();
-        config.model_chain = chain.iter().map(|model| (*model).to_owned()).collect();
-        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
         let calls = || producer.prompts.lock().unwrap().len();
         for number in 1..=tries {
             fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;

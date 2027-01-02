@@ -297,8 +297,8 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
 enum Kind {
     /// A stop that the provider named: the request is settled.
     Stop,
-    /// It can be about the content: the review is given up at once, unread, as its last attempt leaves it, and the chunk
-    /// counts as behind a stop.
+    /// It can be about the content: the review is given up at once, unread, as its last attempt leaves it, and the next
+    /// chunk is shorter, with no failure counted.
     Doubt,
     /// It refuses the key: review closes for the process.
     Closing,
@@ -482,7 +482,11 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
                 }),
                 class_field_present: true,
             };
-            let ended = matches!(kind, Kind::Stop | Kind::Doubt).then_some(ChunkFault::Certain);
+            let ended = match kind {
+                Kind::Stop => Some(ChunkFault::Certain),
+                Kind::Doubt => Some(ChunkFault::Doubted),
+                Kind::Closing | Kind::Passing | Kind::Lasting => None,
+            };
             assert_eq!(chunk_fault(&run), ended, "{of}");
         }
     }

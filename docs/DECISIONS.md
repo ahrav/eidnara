@@ -1588,19 +1588,21 @@ repository.
   A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's
   content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for
   one as well, and for the fourth at least, so the budget of the next part is halved at once and the note can come
-  behind five such runs. So does one that ended on a provider's error that can be about the content of the request,
-  which goes to no further model in that firing, and counts as a known stop does, and a request over the 512 KiB that
-  the host takes, which goes to no model. A part that is shorter than the halved budget goes out whole again. An
-  outage, a key and the
-  name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either,
-  since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
+  behind five such runs. So does a request over the 512 KiB that the host takes, which goes to no model. A part that is
+  shorter than the halved budget goes out whole again. An outage, a key and the name of a model do not count. Nor does a
+  run that ended on a provider's error that can be about the content of the request: nobody knows that it was. From #2661
+  until #1324 it counted as a known stop does, so five of them could take messages out of the request. It goes to no
+  further model in that firing and halves the budget of the next part at once, down to the last step ahead of the
+  note's. With Pi and with the pinned OpenCode no other rejection by the provider counts either, since the daemon cannot
+  tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
   A model's try whose end has no cause that the daemon knows by name is not counted on the part, and it can have been
   paid in full, as where the answer came and the cleanup behind it failed. So the wait behind a run with such a try
   grows instead, whichever model of the chain it was: a minute behind each of the first three failures in a row, then
-  two, four and eight, and fifteen at the most. A run counts once, however many models it asked. A summary ends it,
-  another chain of models does, and a request at 95 percent of the hard limit waits the minute alone. What the provider
+  two, four and eight, and fifteen at the most. So does the wait behind an error that can be about the content. A run
+  counts once, however many models it asked. A summary ends it, another chain of models does, and a request at 95
+  percent of the hard limit waits the minute alone. What the provider
   or the host has said by name, as an outage, a key or a model that it does not know, keeps the minute. A provider that
   breaks off without a word for half an hour can cost up to a quarter of an hour of waiting behind its end.
 - What an edit does to the summaries: a summary stands for its messages by their numbers, and an undo, a deleted

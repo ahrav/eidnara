@@ -80,7 +80,7 @@ pub(crate) fn paused_backoff_until(
         .filter(|until| *until > now_ms)
 }
 
-/// The extra pause limits repeat charges when any attempt in the latest run has an unexplained failure. The first [`UNEXPLAINED_AT_A_MINUTE`] consecutive runs on the same model chain add zero to the stored cooldown. Each later run doubles the total wait until the extra pause reaches [`EXHAUSTED_CHUNK_PAUSE_MS`]. A successful summary or a model chain change resets the extra pause to zero.
+/// The extra pause limits repeat charges when any attempt in the latest run has an unexplained failure, or ended on an error that can be about the content. The first [`UNEXPLAINED_AT_A_MINUTE`] consecutive runs on the same model chain add zero to the stored cooldown. Each later run doubles the total wait until the extra pause reaches [`EXHAUSTED_CHUNK_PAUSE_MS`]. A successful summary or a model chain change resets the extra pause to zero.
 ///
 /// [`EXHAUSTED_CHUNK_PAUSE_MS`]: crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
 pub(crate) fn unexplained_pause_ms(
@@ -494,9 +494,12 @@ fn count_on_chunk(
             ChunkFault::Certain => failures
                 .saturating_add(1)
                 .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
-            ChunkFault::Overran => failures,
+            ChunkFault::Overran | ChunkFault::Doubted => failures,
         },
-        overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
+        overruns: overruns.saturating_add(u32::from(matches!(
+            fault,
+            ChunkFault::Overran | ChunkFault::Doubted
+        ))),
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
     }
@@ -507,17 +510,22 @@ fn count_on_chunk(
 pub enum ChunkFault {
     /// A retry of the same bytes would likely fail again: the answer was refused, the provider found the text too long, or it refused the request for good.
     Failed,
-    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. An error of the provider that can be about the content counts here too, since the same bytes can be refused again. It is one failure, and the next chunk is built under half of the budget at once. A chunk that is shorter than that goes out whole again.
+    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. It is one failure, and the next chunk is built under half of the budget at once. A chunk that is shorter than that goes out whole again.
     Certain,
     /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
+    /// The provider's error can be about the content of the request, and nobody knows that it is. It is no failure of the chunk, so it brings no placeholder nearer, and the next chunk is built under half of the budget, as behind [`Self::Overran`]: the same bytes can be refused again, and a shorter chunk can leave out what was refused.
+    Doubted,
 }
 
 /// What the end of a run by `err` says of the chunk that it was sent, `None` where that is nothing. A failed cancel or close around the run's own error says nothing of it either.
 pub fn chunk_fault(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
     let err = without_cleanup(err);
-    if is_over_host_bound(err) || ended_by_content_filter(err) || ended_in_content_doubt(err) {
+    if is_over_host_bound(err) || ended_by_content_filter(err) {
         return Some(ChunkFault::Certain);
+    }
+    if ended_in_content_doubt(err) {
+        return Some(ChunkFault::Doubted);
     }
     if chunk_failed_the_run(err) {
         return Some(ChunkFault::Failed);
@@ -555,7 +563,7 @@ fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
 }
 
-/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing and counts as behind a content filter's stop, so a later firing can send the first model the same messages.
+/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing, and a later one sends the first model a shorter chunk ([`ChunkFault::Doubted`]).
 fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
 }
@@ -2296,7 +2304,8 @@ impl FailedAttempts {
         let content_filter = err.is_some_and(ended_by_content_filter);
         let is_unnamed_stop =
             cause == ModelFailureCause::UnusableAnswer && err.is_some() && !content_filter;
-        self.unexplained |= cause.is_unexplained() || is_unnamed_stop;
+        let is_doubted = err.is_some_and(ended_in_content_doubt);
+        self.unexplained |= cause.is_unexplained() || is_unnamed_stop || is_doubted;
         if self.models.len() < MODEL_FAILURES_CAPACITY {
             let failure = ModelFailure {
                 content_filter,
@@ -5998,10 +6007,11 @@ mod tests {
         }
     }
 
-    /// An error that can be about the content goes to one model a firing, and counts as a filter's stop does, without being
-    /// told as one. Rejects a further model that gets the same chunk, and a chunk that is asked about again with no count.
+    /// An error that can be about the content goes to one model a firing and shortens the next chunk, and it counts toward
+    /// no note and is not told as a filter's stop. Rejects a further model that gets the same chunk, a failure that is
+    /// counted, and a chunk that is asked about again at the same length.
     #[tokio::test]
-    async fn a_chunk_behind_a_doubt_goes_to_one_model_a_firing_and_counts_each_time() {
+    async fn a_chunk_behind_a_doubt_goes_to_one_model_a_firing_and_counts_toward_no_note() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         seed_prior_history_segment(&store);
@@ -6028,8 +6038,8 @@ mod tests {
             let counts = phase_and_counts(&store).1;
             ends.push((producer.observed_starts.len(), counts, told));
         }
-        let count = |failures| (1, Some((failures, 0)), false);
-        assert_eq!(ends, [count(4), count(5), count(6)]);
+        let count = |shortened| (1, Some((0, shortened)), false);
+        assert_eq!(ends, [count(1), count(2), count(3)]);
     }
 
     /// A provider's words for a fault of the key or of the route are no doubt, though they name a policy: the next model
@@ -8059,7 +8069,13 @@ mod tests {
         let stopped: Attempt = || vec![Err(provider_stop(PI_PROVIDER_STOP_MESSAGE))];
         let killed: Attempt = || vec![Err(provider_stop("pi backend was terminated by a signal"))];
         let named: Attempt = refused_by_the_provider;
-        let cases: [(&[Attempt], i64); 7] = [
+        let doubted: Attempt = || {
+            let detail = "pi provider reported an error that can be about the request's content";
+            assert!(is_content_doubt(detail));
+            vec![Err(provider_stop(detail))]
+        };
+        let cases: [(&[Attempt], i64); 8] = [
+            (&[doubted], 60_000),
             (&[stopped], 60_000),
             (&[stopped, refused_by_validation], 60_000),
             (&[killed, named], 60_000),
