@@ -1534,6 +1534,10 @@ describe("eval:compare", () => {
         expect(heard.join("\n")).toStartWith(
             `cell outside, fresh: ${lacking}\ncell outside, aged: ${lacking}\nfresh: 2 sessions`,
         );
+        // Without the flag a run lives these four, and a means with a changed default only where it is named.
+        heard.length = 0;
+        expect(await command(["--plan"])).toBe(0);
+        expect(heard.join("\n")).toStartWith(`cell outside, fresh: ${lacking}\n`);
         // The plan names the means in the order in which the run lives them.
         heard.length = 0;
         expect(await command([...all, "--plan", "--order", "turned"])).toBe(0);

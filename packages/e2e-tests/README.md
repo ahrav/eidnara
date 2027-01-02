@@ -623,7 +623,8 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 `records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set
 on a real build,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
-are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `docs/evaluator.md` defines
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `--means` can also name
+`eidnara_light` for OpenCode and `eidnara_no_notes` for Pi, Eidnara with one default changed. `docs/evaluator.md` defines
 each score and says how a miss is counted by its stage under "Comparison of memory means".
 
 Among files, the isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a

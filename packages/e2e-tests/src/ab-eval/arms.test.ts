@@ -76,6 +76,16 @@ describe("Pi arm process", () => {
         ]);
     });
 
+    it("leaves the note tool out by Pi's own switch, and by nothing else of its launch", () => {
+        const launch = (memory: "eidnara" | "eidnara_light" | "eidnara_no_notes") =>
+            piArmLaunch({ memory }, "/install").args;
+        expect(launch("eidnara_light")).toEqual(launch("eidnara"));
+        const without = launch("eidnara_no_notes");
+        const at = without.indexOf("--exclude-tools");
+        expect(without.splice(at, 2)).toEqual(["--exclude-tools", "eidnara_note"]);
+        expect(without).toEqual(launch("eidnara"));
+    });
+
     it("keeps ambient secrets out of the agent's inherited environment", () => {
         const env = inheritedHarnessEnv({
             PATH: "/usr/bin",

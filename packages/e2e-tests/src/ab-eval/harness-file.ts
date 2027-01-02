@@ -7,7 +7,9 @@ import { readFileSync } from "node:fs";
 import type { GivenInputs } from "./compare";
 import { DEADLINE_LIMIT_MS } from "./deadline";
 
-export const MEANS = ["none", "keyed", "eidnara", "eidnara_off"] as const;
+/** Eidnara with one of its defaults changed: the short form of its guidance and its tools' descriptions, and no note tool. */
+export const CHANGED_DEFAULTS = ["eidnara_light", "eidnara_no_notes"] as const;
+export const MEANS = ["none", "keyed", "eidnara", "eidnara_off", ...CHANGED_DEFAULTS] as const;
 
 type Check<T = unknown> = (value: unknown, at: string) => T;
 
@@ -212,6 +214,8 @@ export function parseHarness(source: string): HarnessFile {
         refuse("$.command", isCommand ? "is absent" : "is for the driver command");
     if (memory.some((means) => means.startsWith("eidnara")) && eidnara === undefined)
         refuse("$.eidnara", "is absent");
+    if (driver !== "pi-rpc" && memory.includes("eidnara_no_notes"))
+        refuse("$.memory", "holds a means that the driver pi-rpc alone runs");
     if ((memory.includes("keyed") || eidnara === "tools") && tools === undefined)
         refuse("$.tools", "is absent");
     for (const line of ["register", "allow"] as const)

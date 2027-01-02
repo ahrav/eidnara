@@ -675,10 +675,10 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     };
     if run.search_route == Some(LivedSearchRoute::ToolMode) {
         text += BY_ITS_TOOLS;
-    } else if matches!(head.means, MemoryMeans::Eidnara | MemoryMeans::EidnaraOff) {
+    } else if head.means.keeps_memory() || head.means == MemoryMeans::EidnaraOff {
         text += &search_line(&run);
     }
-    if head.means == MemoryMeans::Eidnara {
+    if head.means.keeps_memory() {
         let stored = |age| {
             let twin = find(records, (&head.harness, age, head.means));
             let run = twin.and_then(|at| at.head.run.as_ref());
@@ -777,6 +777,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         .any(|at| at.scored.means == MemoryMeans::EidnaraOff)
     {
         text += HOW_TO_READ_OFF;
+    }
+    if scores.iter().any(|at| at.scored.means.changes_a_default()) {
+        text += HOW_TO_READ_A_DEFAULT;
     }
     text += &format!("\n\n{WHAT_THE_SCORES_COUNT}\n\n{WHAT_NO_SCORE_COUNTS}\n");
     if scores.iter().any(|at| at.latency.censored > 0) {
@@ -1120,6 +1123,12 @@ two counts, which can cancel: the values that memory gave where they were right,
 settled, which `unsettled_answered` counts beside it. Neither difference holds for \
 `processor_ms`: it is the daemon's own process since its start, `none` has no such figure, and the plugin's \
 processor time inside the harness is in no figure.";
+
+/// Behind the two above where an arm with a changed default was scored.
+const HOW_TO_READ_A_DEFAULT: &str = " `eidnara_light` is Eidnara with the short form of its guidance and its tools' \
+descriptions, and `eidnara_no_notes` is Eidnara without its note tool. `eidnara` less one of the two is what that \
+default adds in this harness and with this model. Pi's model is given no guidance text of Eidnara's in any arm, so a \
+figure of Pi says nothing of that text.";
 
 /// Ahead of the count of them that no arm answered right.
 const WHAT_A_CONTROL_IS: &str = "No memory is needed for a task whose value stands in the session that asks or in the \

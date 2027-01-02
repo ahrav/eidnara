@@ -4679,7 +4679,16 @@ production-live here.
 A comparison run lives the same tasks with a harness under several memory means:
 the harness alone (`none`), a lookup by exact identifier and a keyword search
 (`keyed`), Eidnara (`eidnara`), and Eidnara installed with its memory turned off
-(`eidnara_off`). A cell is a harness, a workflow, and a project age (`fresh` or
+(`eidnara_off`). Two more are each Eidnara with one of its defaults changed, and
+`eidnara` less one of them is what that default adds in its harness:
+
+- `eidnara_light` has `prompt_surface.default` at `light`, the short form of the guidance
+  and of the tools' descriptions. OpenCode's file holds it. Pi gives its model no guidance
+  of Eidnara's, so there the setting would change the descriptions alone.
+- `eidnara_no_notes` has no note tool, which Pi's own switch leaves out. The driver
+  `pi-rpc` alone runs it: in OpenCode the guidance would still name the tool.
+
+The command lives the two where `--means` names them. A cell is a harness, a workflow, and a project age (`fresh` or
 `aged`), and means are compared inside one cell alone.
 `bun run --cwd packages/e2e-tests eval:compare` makes such a run;
 `packages/e2e-tests/README.md` describes it under "A comparison of record".
@@ -5335,7 +5344,7 @@ that it is for. The harness files that this repository keeps stand in
 | `name` | The harness's name in a manifest, a record and a report. |
 | `version` | The release of the harness that the file is for. |
 | `driver` | How the driver runs the harness: `pi-rpc`, `opencode-serve`, or `command`, one process a prompt. |
-| `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`. |
+| `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`, `eidnara_light`, and with the driver `pi-rpc` `eidnara_no_notes`. |
 | `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`, for the driver `command` alone. With `tools` the driver runs `eidnara`, on the `eidnara-host` of the run's payload, and not `eidnara_off`. |
 | `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
 | `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface (`api`: `bedrock-converse-stream` or `anthropic-messages`) with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |

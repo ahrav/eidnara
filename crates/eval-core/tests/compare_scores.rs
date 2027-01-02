@@ -853,7 +853,7 @@ fn record(means: MemoryMeans) -> ComparisonRecord {
     record.head.means = means;
     for row in &mut record.rows {
         match means {
-            MemoryMeans::Eidnara => {}
+            MemoryMeans::Eidnara | MemoryMeans::EidnaraLight | MemoryMeans::EidnaraNoNotes => {}
             MemoryMeans::Keyed => row.upkeep = Upkeep::Log { bytes: 900 },
             MemoryMeans::None | MemoryMeans::EidnaraOff => row.upkeep = Upkeep::None,
         }

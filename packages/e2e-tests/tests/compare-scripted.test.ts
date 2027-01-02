@@ -602,8 +602,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                     none: { model_calls: 4, tool_calls: 0 },
                     keyed: { model_calls: 8, tool_calls: 4 },
                     eidnara: { model_calls: 5, tool_calls: 1 },
-                    eidnara_off: undefined,
-                }[means],
+                }[means as string],
                 tokens: { lower_bound: false },
             });
         }
@@ -1083,6 +1082,107 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(routeOf(join(records, fileOf("none", "fresh")))).toBeUndefined();
         expect(main.record("eidnara", "fresh").head.run?.search_route).toBe("fixture_scan");
     }, 240_000);
+
+    /**
+     * Lives Eidnara in the harness of `file` beside the same with one default changed, and returns what the agent of each
+     * arm was given: its system text, its tools with their descriptions, and its whole request. Two tasks an arm.
+     */
+    async function withDefault(
+        file: string,
+        changed: "eidnara_light" | "eidnara_no_notes",
+        tools: Partial<Record<Means, string[]>>,
+    ) {
+        const heard: { system: string; tools: Record<string, string>; whole: string }[] = [];
+        const model = scriptedModel(TRUTH);
+        const harness = readHarness(join(import.meta.dir, "../harnesses", `${file}.json`));
+        const named = { note: HARNESS.note, name: HARNESS.name, version: HARNESS.version };
+        const means = ["eidnara", changed] as const;
+        const lived = await run(
+            // An arm's sockets leave its directory little room.
+            file,
+            {
+                ...SHORT,
+                harnesses: [{ ...harness, ...named }],
+                means: [...means],
+                inputs: { ...INPUTS, permissions: { tools: { [HARNESS.name]: tools } } },
+                upstream: (command, sent) => {
+                    const body = { ...command.input } as ConverseBody;
+                    const specs = (body.toolConfig?.tools ?? []).flatMap(
+                        ({ toolSpec }) => toolSpec ?? [],
+                    );
+                    if (classify(body) === "main")
+                        heard.push({
+                            system: converseRequest(body).system,
+                            tools: Object.fromEntries(
+                                specs.map((of) => [
+                                    of.name,
+                                    (of as { description?: string }).description ?? "",
+                                ]),
+                            ),
+                            whole: JSON.stringify(body),
+                        });
+                    return model(command, sent);
+                },
+            },
+            SHORT_LABELS,
+        );
+        for (const age of AGES) {
+            const [whole, other] = means.map((one) => lived.scores(one, age));
+            expect(other.correctness).toEqual(whole.correctness);
+            expect(lived.record(changed, age).rows[0]?.upkeep).toHaveProperty("index");
+        }
+        // Each arm stored a memory, so the plugin's capture ran in both.
+        expect(lived.reports.map(({ stored }) => stored)).toEqual([true, true, true, true]);
+        expect(lived.left).toEqual([]);
+        // The fresh project's two arms come first, each with as many requests of the agent.
+        const each = heard.length / (means.length * AGES.length);
+        expect(each).toBeGreaterThanOrEqual(2);
+        const of = (arm: number) => heard.filter((_, i) => Math.floor(i / each) % 2 === arm);
+        return { full: of(0), other: of(1) };
+    }
+
+    it("gives the arm eidnara_light the short guidance and descriptions, and the arm beside it the full ones", async () => {
+        const { full, other } = await withDefault("opencode", "eidnara_light", {
+            ...{ eidnara: EIDNARA_TOOLS, eidnara_light: EIDNARA_TOOLS },
+        });
+        const asset = (name: string) =>
+            readFileSync(
+                join(import.meta.dir, "../../../crates/daemon/assets", name),
+                "utf8",
+            ).trim();
+        const [long, short] = ["guidance_primary.txt", "guidance_light_primary.txt"].map(asset);
+        for (const { system } of full)
+            expect([long, short].map((text) => system.includes(text as string))).toEqual([
+                true,
+                false,
+            ]);
+        for (const { system, tools } of other) {
+            expect([long, short].map((text) => system.includes(text as string))).toEqual([
+                false,
+                true,
+            ]);
+            for (const [name, text] of Object.entries(tools)) {
+                const isSame = text === full[0]?.tools[name];
+                expect([name, isSame]).toEqual([name, !name.startsWith("eidnara_")]);
+            }
+        }
+    }, 400_000);
+
+    it("gives the arm eidnara_no_notes no note tool and no word of it, and all else as the arm beside it", async () => {
+        const basic = ["bash", "edit", "read", "write"];
+        const own = ["memory", "reduce", "search"].map((name) => `eidnara_${name}`);
+        const without = [...basic, ...own, "todowrite"].sort();
+        const { full, other } = await withDefault("pi", "eidnara_no_notes", {
+            eidnara: [...without, "eidnara_note"].sort(),
+            eidnara_no_notes: without,
+        });
+        const { eidnara_note: note, ...rest } = full[0]?.tools ?? {};
+        expect(note).toBeString();
+        for (const { tools, whole } of other) {
+            expect(tools).toEqual(rest);
+            expect(whole).not.toContain("eidnara_note");
+        }
+    }, 400_000);
 
     it("leaves none of the processes that it started", () => {
         for (const { alive, left } of [main, off, short]) {
@@ -1782,7 +1882,8 @@ describe.skipIf(!active)("the harness of an arm", () => {
                 for (const name of held) if (!(name in words)) delete process.env[name];
                 for (const means of DRIVER_MEANS) {
                     const own = ["npm_config_offline=true"];
-                    expect([means, await offlineOf("opencode", means)]).toEqual([means, own]);
+                    if (HARNESS.memory.includes(means))
+                        expect([means, await offlineOf("opencode", means)]).toEqual([means, own]);
                     expect([means, await offlineOf("pi", means)]).toEqual([means, inherited]);
                 }
                 // Where this process has no word, as the driver of an ordinary run has none, each of Pi's has none.

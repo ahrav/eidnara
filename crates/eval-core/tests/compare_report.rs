@@ -56,6 +56,19 @@ fn run() -> ReportedRun {
 }
 
 /// The report of the invented run with `plant` planted.
+/// The report of the run as if each arm of the means `from` had been one of `to`.
+fn text_with(from: MemoryMeans, to: MemoryMeans) -> String {
+    text_of(|run| {
+        let asked = run.manifest.asked.iter_mut();
+        let asked = asked.flat_map(|cell| cell.means.iter_mut().chain(&mut cell.not_offered));
+        let records = run.records.iter_mut().map(|at| &mut at.head.means);
+        let scores = run.scores.scores.iter_mut().map(|at| &mut at.scored.means);
+        for at in asked.chain(records).chain(scores).filter(|at| **at == from) {
+            *at = to;
+        }
+    })
+}
+
 fn text_of(plant: impl FnOnce(&mut ReportedRun)) -> String {
     let mut run = run();
     plant(&mut run);
@@ -202,20 +215,20 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     let text = text_of(|_| {});
     let expected = [
         asked("invented-harness", "fresh")
-            + "ran: the harness alone (`none`), `eidnara`; not asked for: `keyed`, `eidnara_off`",
+            + "ran: the harness alone (`none`), `eidnara`; not asked for: `keyed`, `eidnara_off`, `eidnara_light`, `eidnara_no_notes`",
         asked("invented-harness", "aged")
-            + "ran: `keyed`, `eidnara`; not asked for: the harness alone (`none`), `eidnara_off`",
+            + "ran: `keyed`, `eidnara`; not asked for: the harness alone (`none`), `eidnara_off`, `eidnara_light`, `eidnara_no_notes`",
         asked("invented-second", "fresh")
-            + "ran: `eidnara`; not asked for: the harness alone (`none`), `keyed`, `eidnara_off`",
+            + "ran: `eidnara`; not asked for: the harness alone (`none`), `keyed`, `eidnara_off`, `eidnara_light`, `eidnara_no_notes`",
         asked("invented-second", "aged")
             + "ran: the harness alone (`none`); asked for and left no record: `eidnara`; \
-               not asked for: `keyed`, `eidnara_off`",
+               not asked for: `keyed`, `eidnara_off`, `eidnara_light`, `eidnara_no_notes`",
         asked("invented-third", "fresh")
             + "asked for and left no record: `eidnara_off`; not offered: `keyed`; \
-               not asked for: the harness alone (`none`), `eidnara`",
+               not asked for: the harness alone (`none`), `eidnara`, `eidnara_light`, `eidnara_no_notes`",
         asked("invented-third", "aged")
             + "ran: `eidnara_off`; not offered: `keyed`; \
-               not asked for: the harness alone (`none`), `eidnara`",
+               not asked for: the harness alone (`none`), `eidnara`, `eidnara_light`, `eidnara_no_notes`",
     ];
     assert_eq!(under(&text, "## What ran")[..6], expected);
     // Of the nine arms asked for two left no record.
@@ -228,7 +241,7 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     assert_eq!(under(&text, "## What ran")[6], count(7));
 
     // A cell that was asked for every means, over two entries of the manifest that each left one
-    // record, has one line and names none of them as not asked for.
+    // record, has one line and names none of them as not asked for, but the two that it was not.
     let every = text_of(|run| {
         let mut cell = run.manifest.asked[0].clone();
         cell.means = vec![MemoryMeans::Eidnara, MemoryMeans::EidnaraOff];
@@ -237,7 +250,7 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     });
     let every = under(&every, "## What ran");
     let fresh = "ran: the harness alone (`none`), `eidnara`; asked for and left no record: `keyed`, \
-                 `eidnara_off`";
+                 `eidnara_off`; not asked for: `eidnara_light`, `eidnara_no_notes`";
     assert_eq!(every[0], asked("invented-harness", "fresh") + fresh);
     assert_eq!(every[1..6], expected[1..]);
     assert!(every[6].starts_with("7 of 11 arms"), "{every:?}");
@@ -426,6 +439,17 @@ fn the_report_says_what_each_arm_lived() {
         "- scripted work turns: 4 calls, 2100 input tokens (measured), not priced",
         "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
+    // An arm with one default changed lives as Eidnara does, and says the same of itself.
+    for (means, word) in [
+        (MemoryMeans::EidnaraLight, "eidnara_light"),
+        (MemoryMeans::EidnaraNoNotes, "eidnara_no_notes"),
+    ] {
+        let text = text_with(MemoryMeans::Eidnara, means);
+        assert_eq!(
+            under(&text, &format!("### invented-harness, fresh, {word}")),
+            fresh
+        );
+    }
     // The daemon refused this arm's route, so it ran as an installation by the README alone does.
     assert_eq!(under(&text, "### invented-harness, aged, eidnara"), aged);
     let empty = under(&text, "### invented-second, fresh, eidnara");
@@ -871,6 +895,11 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     });
     assert!(!without_off.contains(off));
     assert!(!without_off.contains(processor));
+    let defaults = "`eidnara` less one of the two is what that default adds in this harness and with this model. \
+                    Pi's model is given no guidance text of Eidnara's in any arm";
+    assert!(!text.contains(defaults));
+    let light = text_with(MemoryMeans::EidnaraOff, MemoryMeans::EidnaraLight);
+    assert!(light.contains(defaults) && !light.contains(off));
     let short = text_of(|run| {
         let ruled = ProbeReport::Ruled(IsolationRuling::Served);
         run.isolation[0].probes.insert("1.1".to_string(), ruled);
@@ -1123,7 +1152,7 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     rescore(&mut run);
     let of_other = report_comparison(&run).unwrap();
     let ran = "- invented-harness, invented-later, fresh: ran: `eidnara`; not asked for: the harness \
-               alone (`none`), `keyed`, `eidnara_off`";
+               alone (`none`), `keyed`, `eidnara_off`, `eidnara_light`, `eidnara_no_notes`";
     // Its one cell and no line on two ages, since the other workflow alone has an aged record.
     let lines = under(&of_other.text, "## What ran").into_iter();
     let lines: Vec<&str> = lines.filter(|line| line.starts_with("- ")).collect();
@@ -1604,7 +1633,7 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
     ];
     assert_eq!(report.gate, Err(vec![json!({"no_whole_pair": lacking})]));
     let ran = "- invented-harness, invented-workflow, fresh: ran: `eidnara`; asked for and left no \
-               record: the harness alone (`none`); not asked for: `keyed`, `eidnara_off`";
+               record: the harness alone (`none`); not asked for: `keyed`, `eidnara_off`, `eidnara_light`, `eidnara_no_notes`";
     assert_eq!(under(&report.text, "## What ran")[0], ran);
 
     // One run with every kind of cause names each.

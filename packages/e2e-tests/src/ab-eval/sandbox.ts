@@ -166,7 +166,12 @@ export function opencodeKeepRoot(binary: string): string {
 
 /** Whether the arm loads the plugin and starts a host, its memory on or off. */
 export function runsEidnara({ memory }: Pick<ArmSpec, "memory">): boolean {
-    return memory === "eidnara" || memory === "eidnara_off";
+    return memory.startsWith("eidnara");
+}
+
+/** Whether such an arm's Eidnara keeps memory, be it with a default changed. */
+export function keepsMemory({ memory }: Pick<ArmSpec, "memory">): boolean {
+    return runsEidnara({ memory }) && memory !== "eidnara_off";
 }
 
 /** Whether the arm's harness has Eidnara's three tools and no plugin of it, so that nothing there is captured. */

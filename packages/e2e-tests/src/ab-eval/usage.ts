@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { cargoBuildExampleArgs, DIRECT_HOST_FIXTURE } from "../rust-runner/daemon-examples";
 import { ARM_NAMES, armSpec } from "./arms";
 import { AGES, type Comparison, KINDS, meansOf, notOffered, ORDERS } from "./compare";
-import { MEANS } from "./harness-file";
+import { CHANGED_DEFAULTS, MEANS } from "./harness-file";
 import { PROJECT_SIZES, TIERS, type World } from "./world";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
@@ -100,7 +100,10 @@ export const COMPARE_FLAGS = {
     out: needed(
         "a directory that is missing or empty; its path stands in each arm's working directory",
     ),
-    means: { values: `names joined by commas, of ${MEANS.join(", ")}`, fallback: MEANS.join() },
+    means: {
+        values: `names joined by commas, of ${MEANS.join(", ")}`,
+        fallback: MEANS.filter((means) => !CHANGED_DEFAULTS.some((of) => of === means)).join(),
+    },
     thresholds: optional("a thresholds file", "no verdicts"),
     kind: optional(KINDS, "a trial"),
     order: optional(ORDERS, "as_written"),
@@ -121,7 +124,7 @@ export const COMPARE_USAGE = [
     "The command keeps a journal of each start beside the workflow's file, and the manifest lists every one with its cause and its end. A run of record of a workflow that was started before needs `--cause`.",
     "A harness with Eidnara's tools alone is given the `eidnara-host` of `--payload-manifest`, and captures nothing: the script of the history writes down each typed message with `memory_write`. A means that a harness's file does not hold is not offered there.",
     "A cell is lived twice for a result that stands: once as written and once with `--order turned`, which lives the means of a cell, and the tasks side by side in a session, from the last to the first. `bun run eval:compare:spread` scores both runs and calls a bound met or not met only where both say so.",
-    "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off.",
+    "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off. Two more are lived where `--means` names them, each Eidnara with one default changed: `eidnara_light` in OpenCode, with the short form of its guidance and its tools' descriptions, and `eidnara_no_notes` in Pi, without its note tool.",
     "",
     "Flags:",
     ...Object.entries(COMPARE_FLAGS).map(flagLine),

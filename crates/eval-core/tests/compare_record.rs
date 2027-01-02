@@ -516,6 +516,8 @@ fn upkeep_that_contradicts_the_means_or_the_rows_own_calls_is_refused() {
         ("eidnara", [none; 4], 1),
         ("eidnara", [log; 4], 1),
         ("eidnara_off", [none, log, log, log], 2),
+        ("eidnara_light", [none; 4], 1),
+        ("eidnara_no_notes", [log; 4], 1),
     ] {
         assert_eq!(
             parse_comparison_record(&record_of(means, upkeep)),
@@ -527,6 +529,8 @@ fn upkeep_that_contradicts_the_means_or_the_rows_own_calls_is_refused() {
         off.clone(),
         record_of("eidnara_off", [none; 4]),
         record_of("eidnara_off", [log; 4]),
+        planted(RECORD, 0, r#""eidnara""#, r#""eidnara_light""#),
+        planted(RECORD, 0, r#""eidnara""#, r#""eidnara_no_notes""#),
     ] {
         assert!(parse_comparison_record(&text).is_ok());
     }

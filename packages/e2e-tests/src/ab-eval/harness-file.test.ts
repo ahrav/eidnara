@@ -158,6 +158,23 @@ describe("a harness file", () => {
         expect(names.map(states)).toEqual([every, every, tools]);
     });
 
+    it("holds the arm without the note tool for Pi alone, whose guidance names no tool", () => {
+        for (const [name, added, ground] of [
+            [
+                "opencode",
+                "eidnara_no_notes",
+                "$.memory holds a means that the driver pi-rpc alone runs",
+            ],
+            ["pi", "eidnara_light", undefined],
+        ] as const) {
+            const path = resolve(import.meta.dir, `../../harnesses/${name}.json`);
+            const file = JSON.parse(readFileSync(path, "utf8"));
+            const given = JSON.stringify({ ...file, memory: [...file.memory, added] });
+            if (ground) expect(() => parseHarness(given)).toThrow(ground);
+            else expect(parseHarness(given).memory).toContain(added);
+        }
+    });
+
     it("builds the standing arm of Pi and of OpenCode, at the release that the tree pins", () => {
         const root = resolve(import.meta.dir, "../../../..");
         for (const [name, standing, keyed] of [
@@ -166,7 +183,9 @@ describe("a harness file", () => {
         ] as const) {
             const file = tracked(name);
             expect(file.eidnara).toBe("plugin");
-            expect(file.memory).toEqual(["none", "keyed", "eidnara", "eidnara_off"]);
+            const both = ["none", "keyed", "eidnara", "eidnara_off"];
+            const changed = name === "pi" ? "eidnara_no_notes" : "eidnara_light";
+            expect(file.memory as string[]).toEqual([...both, changed]);
             for (const [memory, arm] of [
                 ["eidnara", standing],
                 ["keyed", keyed],

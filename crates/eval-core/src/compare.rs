@@ -191,10 +191,30 @@ pub enum MemoryMeans {
     Eidnara,
     /// Eidnara installed with its memory turned off.
     EidnaraOff,
+    /// Eidnara with the short form of its guidance and its tools' descriptions.
+    EidnaraLight,
+    /// Eidnara without its note tool.
+    EidnaraNoNotes,
 }
 
 impl MemoryMeans {
-    pub(crate) const ALL: [Self; 4] = [Self::None, Self::Keyed, Self::Eidnara, Self::EidnaraOff];
+    pub(crate) const ALL: [Self; 6] = [
+        Self::None,
+        Self::Keyed,
+        Self::Eidnara,
+        Self::EidnaraOff,
+        Self::EidnaraLight,
+        Self::EidnaraNoNotes,
+    ];
+
+    /// Whether the arm's Eidnara keeps memory, be it with a default changed.
+    pub(crate) const fn keeps_memory(self) -> bool {
+        matches!(self, Self::Eidnara) || self.changes_a_default()
+    }
+
+    pub(crate) const fn changes_a_default(self) -> bool {
+        matches!(self, Self::EidnaraLight | Self::EidnaraNoNotes)
+    }
 }
 
 /// A cell the run was asked for, with the means to compare in it.
@@ -594,8 +614,8 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
         let fits = match head.means {
             MemoryMeans::None => row.upkeep == Upkeep::None,
             MemoryMeans::Keyed => matches!(row.upkeep, Upkeep::Log { .. }),
-            MemoryMeans::Eidnara => matches!(row.upkeep, Upkeep::Index { .. }),
             MemoryMeans::EidnaraOff => discriminant(before) == discriminant(&row.upkeep),
+            _ => matches!(row.upkeep, Upkeep::Index { .. }),
         };
         let listed = calls_of(slice::from_ref(&row), CallOwner::Product).count() as u64;
         let miscounted =

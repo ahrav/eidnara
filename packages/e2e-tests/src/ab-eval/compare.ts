@@ -39,7 +39,14 @@ import { type HarnessFile, MEANS, parseHarness, parseInputs } from "./harness-fi
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { checkRunRoot, hasPlugin, isByTools, runsEidnara, sharedKeep } from "./sandbox";
+import {
+    checkRunRoot,
+    hasPlugin,
+    isByTools,
+    keepsMemory,
+    runsEidnara,
+    sharedKeep,
+} from "./sandbox";
 import type { RunStart } from "./starts";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
@@ -431,7 +438,7 @@ async function live(
     budget?: TaskBudget,
 ) {
     const { arm, calls, indexes } = living;
-    const isCaptured = hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
+    const isCaptured = hasPlugin(arm.spec) && keepsMemory(arm.spec);
     const done = isCaptured ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
@@ -944,7 +951,7 @@ async function livedSessions(
     };
     const pauseMs = indexPauseMs(arm.ctx);
     // An arm with Eidnara's tools alone searches without the index, and its daemon makes one all the same, beside the task.
-    const isIndexed = pauseMs > 0 && arm.spec.memory === "eidnara";
+    const isIndexed = pauseMs > 0 && keepsMemory(arm.spec);
     for (const [session, written] of workflow.projects[age].sessions.entries()) {
         const turns = order === "turned" ? turned(written) : written;
         await arm.openSession(session);
@@ -1171,7 +1178,7 @@ async function runArm(
         failures: unanswered.map(({ task, stages: { final_action: end } }) =>
             `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
         ),
-        stored: means === "eidnara" ? storedCount > 0 : null,
+        stored: keepsMemory({ memory: means }) ? storedCount > 0 : null,
         ...told,
     };
 }

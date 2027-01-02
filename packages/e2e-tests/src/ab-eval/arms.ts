@@ -50,6 +50,7 @@ import {
     type TurnScope,
     type Upstream,
 } from "./gateway";
+import type { MEANS } from "./harness-file";
 import { appendRow, CALLS_FILE, type KeyedRow, readUnlinked, TURNS_FILE } from "./keyed-log";
 import { descendants, running, stopOwnedTree } from "./procs";
 import { PRICE } from "./results";
@@ -92,10 +93,10 @@ export interface ArmSpec {
     /** `command` is a harness that its file alone describes: `CommandArm` runs it, and no arm of the table below does. */
     harness: "pi" | "opencode" | "command";
     /**
-     * Beside the harness: nothing, two tools over a plain log of the arm's turns, Eidnara, or
-     * Eidnara with its memory turned off in the user's file.
+     * Beside the harness: nothing, two tools over a plain log of the arm's turns, Eidnara,
+     * Eidnara with its memory turned off in the user's file, or Eidnara with one default changed.
      */
-    memory: "none" | "keyed" | "eidnara" | "eidnara_off";
+    memory: (typeof MEANS)[number];
     stripClosureTemperature: boolean;
 }
 
@@ -183,6 +184,7 @@ export interface ArmContext {
 
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
     return {
+        ...(spec.memory === "eidnara_light" && { prompt_surface: { default: "light" } }),
         enabled: true,
         host: { connection_file: connectionFile },
         execute_threshold_percentage: 65,
@@ -647,6 +649,8 @@ export function piArmLaunch(
         "--no-themes",
     ];
     if (runsEidnara(spec)) args.push("--extension", PI_PLUGIN_ROOT);
+    // Pi gives its model no guidance of Eidnara's, so nothing else there names the tool.
+    if (spec.memory === "eidnara_no_notes") args.push("--exclude-tools", "eidnara_note");
     // `--no-extensions` turns Pi's own MCP client off with the rest.
     if (spec.memory === "keyed") args.push("--extension", "builtin:mcp");
     args.push("--model", modelRef);

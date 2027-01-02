@@ -3,7 +3,7 @@
     "name": "opencode",
     "version": "1.19.6",
     "driver": "opencode-serve",
-    "memory": ["none", "keyed", "eidnara", "eidnara_off"],
+    "memory": ["none", "keyed", "eidnara", "eidnara_off", "eidnara_light"],
     "eidnara": "plugin",
     "tools": {
         "name": "{server}_{tool}"

@@ -3,7 +3,7 @@
     "name": "pi",
     "version": "1.10.0",
     "driver": "pi-rpc",
-    "memory": ["none", "keyed", "eidnara", "eidnara_off"],
+    "memory": ["none", "keyed", "eidnara", "eidnara_off", "eidnara_no_notes"],
     "eidnara": "plugin",
     "tools": {
         "name": "mcp__{server}__{tool}"
