@@ -134,8 +134,12 @@ const LEFT_TO_OPENCODE = { history_summarizer: { no_fire: "native_authority" } }
  * A daemon answer that inserts `output` whole, bound to the request's base revision. Tests that
  * exercise `previous` keeps build their operations by hand.
  */
-/** As a daemon of this build names the project and its list beside a block. No list of these tests holds the entry. */
-const PROJECT_NAMED = { taken_back_project: "0".repeat(32), taken_back_list: "1".repeat(32) };
+/** As a daemon of this build names its list, the project and the block's rows beside a block. No list of these tests holds the entry. */
+const PROJECT_NAMED = {
+    taken_back_project: "0".repeat(32),
+    taken_back_list: "1".repeat(32),
+    taken_back_rows: [],
+};
 
 function recipeResponse(
     request: Record<string, unknown>,
@@ -5414,6 +5418,20 @@ describe("fail-open after an applied pass", () => {
                 { taken_back_list: "3".repeat(32) },
             ],
             [
+                "nothing, where the answer named no row of the block, as that of an earlier build",
+                undefined,
+                { made: MADE, since: [] },
+                "unread",
+                { taken_back_rows: null },
+            ],
+            [
+                "a rule of it, where the block has a row more than the answer named",
+                block(STAYS),
+                { made: MADE, since: [MEM_0] },
+                "named",
+                { taken_back_rows: [[MEM_0]] },
+            ],
+            [
                 "whatever a list that was made anew held",
                 undefined,
                 { made: "2".repeat(32), since: [] },
@@ -5425,7 +5443,9 @@ describe("fail-open after an applied pass", () => {
             const rows = rawRows(7);
             let held: string | undefined = block(RULE, STAYS);
             let isOut = false;
-            const project = { taken_back_project: PROJECT, ...named };
+            // The daemon names what each row of its block rests on: here its own memory alone.
+            const rests = [[MEM_0], [MEM_1]];
+            const project = { taken_back_project: PROJECT, taken_back_rows: rests, ...named };
             const { client } = recordingClient(
                 (request) => {
                     const fault = isOut && failure();
@@ -5489,6 +5509,41 @@ describe("fail-open after an applied pass", () => {
             isOut = false;
             const back = behind === undefined ? first : ahead(`${HISTORY}${behind}`);
             expect([taken, (await send(7)).sent]).toEqual([taken, [back, ahead(SINCE)]]);
+        }
+    });
+
+    // Rejects a last form that goes out with what a mask left of its block where the list has grown: no row of it can be
+    // told from another, so a rule that was taken back could stand in it. With nothing appended the form is as it was.
+    it("sends the harness's own messages where a mask took the end of the block and the list has grown", async () => {
+        const masked =
+            "<session-history>\nTags ship.\n</session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_0: Deploy from main.\n[masked]";
+        const ahead = { info: { role: "user" }, parts: [{ type: "text", text: masked }] };
+        for (const [grown, isServed] of [
+            [[], true],
+            [["a".repeat(32)], false],
+        ] as const) {
+            const sessionId = `rust-masked-block-${grown.length}-${Date.now()}`;
+            const rows = rawRows(5);
+            let isBusy = false;
+            const { client } = recordingClient((request) =>
+                isBusy ? { status: "session_busy" } : recipeResponse(request, [ahead]),
+            );
+            client.takenBack = (from) =>
+                from === undefined
+                    ? NOTHING_TAKEN_BACK
+                    : { ...NOTHING_TAKEN_BACK, length: 16 + 16 * grown.length, since: grown };
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const first = { messages: rowMessages(sessionId, rows.slice(0, 3)) as unknown[] };
+            await transform.run(sessionId, first);
+            expect(first.messages).toEqual([ahead]);
+            isBusy = true;
+            const own = rowMessages(sessionId, rows);
+            const output = { messages: [...own] as unknown[] };
+            await transform.run(sessionId, output);
+            expect([grown, output.messages]).toEqual([
+                grown,
+                isServed ? [ahead, ...own.slice(3)] : own,
+            ]);
         }
     });
 

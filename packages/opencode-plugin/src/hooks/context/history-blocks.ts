@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 /** What the store keeps of a text on which its scan for secrets gave up. The daemon serves that. */
 export const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(text);
 
@@ -36,29 +34,33 @@ export function withoutMemoryBlock(m0: string): string | undefined {
 }
 
 /**
- * The memory block `block` less each row that holds an id of `taken`, which has the entries of the Kernel's list of
- * taken-back objects: 16 bytes of the SHA-256 of an id. A row is a line with the lines behind it that two spaces open.
- * The ids that it holds are what it opens with ahead of its first `: `, escaped as the daemon escapes it, the same ahead of
- * a mark of the daemon's, which a space and a bracket open, and each word of it that an id of the daemon's can be: a mark
- * and the line of a changed rule quote another memory under its id. An element that keeps no row goes with its tags, and
- * a block that keeps none gives "".
+ * The memory block `block` less each row that rests on an entry of `taken`, the entries of the Kernel's list of
+ * taken-back objects. `rows` has, for each row of the block in its order, the entries that the daemon named for it
+ * in the answer that brought the block. A row is a line inside an element, with the lines behind it that two spaces
+ * open. An element that keeps no row goes with its tags. "" where no row is left, and where the block has other rows
+ * than the answer named, as behind a mask: it cannot be cut by its rows then.
  */
-export function withoutMemoryRows(block: string, taken: ReadonlySet<string>): string {
-    const unescaped = { "&lt;": "<", "&gt;": ">", "&amp;": "&" } as Record<string, string>;
-    const isTaken = (id: string) =>
-        taken.has(createHash("sha256").update(id).digest("hex").slice(0, 32));
-    const isOpening = (row = "") => row.startsWith("<") && !row.startsWith("</");
+export function withoutMemoryRows(
+    block: string,
+    rows: readonly (readonly string[])[],
+    taken: ReadonlySet<string>,
+): string {
+    const isTaken = rows.map((entries) => entries.some((entry) => taken.has(entry)));
+    if (!isTaken.includes(true)) return block;
     const kept: string[] = [];
+    let [at, isInside, left] = [0, false, 0];
     for (const row of block.split(/\n(?! {2})/)) {
-        const opening = row.slice(0, Math.max(0, row.indexOf(": ")));
-        const ids = [opening, opening.split(/ [[(]/, 1)[0] ?? ""].map((id) =>
-            id.replace(/&(?:lt|gt|amp);/g, (escaped) => unescaped[escaped] ?? escaped),
-        );
-        if (row.startsWith("</") && isOpening(kept.at(-1))) kept.pop();
-        else if (row.startsWith("<") || ![...ids, ...row.split(/:?[^\w.:-]+/)].some(isTaken))
-            kept.push(row);
+        const isOpening = /^<(?!\/|project-memory>)/.test(row);
+        const isClosing = /^<\/(?!project-memory>)/.test(row);
+        if (isClosing && /^<(?!\/)/.test(kept.at(-1) ?? "")) kept.pop();
+        else if (isOpening || isClosing || !isInside || !isTaken[at]) kept.push(row);
+        if (isInside && !isOpening && !isClosing) {
+            left += isTaken[at] ? 0 : 1;
+            at += 1;
+        }
+        isInside = isOpening || (isInside && !isClosing);
     }
-    return kept.some((row) => /^<\/(?!project-memory>)/.test(row)) ? kept.join("\n") : "";
+    return at === rows.length && left > 0 ? kept.join("\n") : "";
 }
 
 /**

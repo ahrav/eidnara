@@ -1555,7 +1555,8 @@ export class HostModuleTransport {
         let file: number | undefined;
         try {
             file = openSync(list, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-            const { size } = fstatSync(file);
+            const { size: bytesOf, ino } = fstatSync(file, { bigint: true });
+            const size = Number(bytesOf);
             const start = from ?? size;
             // A list that grew by more than the Kernel lets one stand at its open is not read: it tells nothing.
             const isRead =
@@ -1566,10 +1567,24 @@ export class HostModuleTransport {
                 readSync(file, bytes, 0, 16, 0) + readSync(file, bytes, 16, size - start, start);
             if (read !== bytes.length) return undefined;
             const hex = bytes.toString("hex");
+            // An entry of ones voids the entry behind it, where that one stands ahead of both: the Kernel takes back
+            // so what a transaction listed that ended ahead of its commit.
+            const entries = hex.slice(32).match(/.{32}/g) ?? [];
+            const since: string[] = [];
+            for (let at = 0; at < entries.length; at += 1) {
+                const entry = entries[at] ?? "";
+                if (entry !== "f".repeat(32)) since.push(entry);
+                else {
+                    at += 1;
+                    const voided = since.lastIndexOf(entries[at] ?? "");
+                    if (voided >= 0) since.splice(voided, 1);
+                }
+            }
             return {
-                made: hex.slice(0, 32),
+                // The list by its name and its file, as the daemon's answer names it: a copy is another file.
+                made: hex.slice(0, 32) + ino.toString(16).padStart(16, "0"),
                 length: size,
-                since: hex.slice(32).match(/.{32}/g) ?? [],
+                since,
             };
         } catch {
             return undefined;

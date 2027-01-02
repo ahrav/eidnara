@@ -8,6 +8,7 @@ import {
     realpathSync,
     renameSync,
     rmSync,
+    statSync,
     symlinkSync,
     unlinkSync,
     writeFileSync,
@@ -7031,11 +7032,28 @@ describe("the Kernel's list of taken-back objects", () => {
     };
 
     test("is read beside the store of the connection file's data root: its making, its length, and what stands behind a length", () => {
-        const { root, transport } = listed(made + first + second);
+        const { root, list, transport } = listed(made + first + second);
         try {
-            expect(transport.takenBack()).toEqual({ made, length: 48, since: [] });
-            expect(transport.takenBack(16)).toEqual({ made, length: 48, since: [first, second] });
-            expect(transport.takenBack(32)).toEqual({ made, length: 48, since: [second] });
+            // The list is named by its first bytes and by its file, whose inode number `stat` gives. A copy of the
+            // file is another list, though its bytes are the same.
+            const named = (file: string) =>
+                made + statSync(file, { bigint: true }).ino.toString(16).padStart(16, "0");
+            expect(transport.takenBack()).toEqual({ made: named(list), length: 48, since: [] });
+            const since = [first, second];
+            expect(transport.takenBack(16)).toEqual({ made: named(list), length: 48, since });
+            expect(transport.takenBack(32)?.since).toEqual([second]);
+            // An entry of ones voids the entry behind it where that one stands ahead of both, and that one alone: a
+            // later entry of the same object stands.
+            const ones = "f".repeat(32);
+            writeFileSync(list, Buffer.from(made + first + second + ones + first + first, "hex"));
+            expect(transport.takenBack(16)?.since).toEqual([second, first]);
+            expect(transport.takenBack(48)?.since).toEqual([first]);
+            writeFileSync(list, Buffer.from(made + first + second, "hex"));
+            const before = transport.takenBack()?.made;
+            cpSync(list, `${list}.copy`);
+            renameSync(`${list}.copy`, list);
+            expect(transport.takenBack()?.made).toBe(named(list));
+            expect(transport.takenBack()?.made).not.toBe(before);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

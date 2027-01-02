@@ -259,8 +259,12 @@ afterEach(() => {
     tempDirs.length = 0;
 });
 
-/** As a daemon of this build names the project and its list beside a block. No list of these tests holds the entry. */
-const PROJECT_NAMED = { taken_back_project: "0".repeat(32), taken_back_list: "1".repeat(32) };
+/** As a daemon of this build names its list, the project and the block's rows beside a block. No list of these tests holds the entry. */
+const PROJECT_NAMED = {
+    taken_back_project: "0".repeat(32),
+    taken_back_list: "1".repeat(32),
+    taken_back_rows: [],
+};
 
 /** A daemon answer that inserts `output` whole, bound to the transform body's base revision. */
 function recipeResponse(
@@ -9628,12 +9632,14 @@ describe("eidnara hook", () => {
         const sessionId = "ses-two-notices";
         const client = createClientMock(undefined, "/project");
         const liveSessionState = createLiveSessionState();
-        let goes: "folds" | "locked" | "block" | "busy" = "folds";
+        let goes: "folds" | "locked" | "block" | "busy" | "silent" = "folds";
         let listed: typeof named | undefined = named;
         const fake = createFakeModuleClient(({ body }) => {
             const { native_messages: window } = body as { native_messages: MessageLike[] };
             if (goes === "locked") throw new Error("the store is locked");
             if (goes === "busy") return { status: "session_busy" };
+            if (goes === "silent")
+                throw new HostCallError("outcome_unknown", "late", "request_deadline");
             if (goes === "block")
                 return recipeResponse(body, [memoryBlock(sessionId), ...window], {
                     taken_back_project: PROJECT,
@@ -9668,41 +9674,56 @@ describe("eidnara hook", () => {
         expect(await told("busy")).toEqual([]);
         expect(await told("busy")).toEqual([TWICE]);
         expect(stands()).toBe(TWICE);
+        // A request that the daemon does not answer is told of as such, and the status stands: none was prepared.
+        const SILENT =
+            "This request went out without the project's memory: Eidnara's daemon gave no answer.";
+        expect(await told("silent")).toEqual([SILENT]);
+        expect(stands()).toBe(TWICE);
         listed = undefined;
         expect(await told("busy")).toEqual([UNREAD]);
         expect(stands()).toBe(TWICE);
-        expect(await told("block")).toEqual([]);
+        const AGAIN =
+            "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
+        expect(await told("block")).toEqual([AGAIN]);
         expect(stands()).toBeUndefined();
     });
 
     // Rejects a notice that says "as it was then" of a form that went out without a rule of then, by which a person who
-    // erased the rule would read that it was sent; and the same words where nothing was taken back.
+    // erased the rule would read that it was sent; the same words where nothing was taken back; and no word where a rule
+    // goes in an outage whose first request was told of with all its memory.
     it("says of a last form whose block lost a row that it went out less what was taken back or changed since", async () => {
         useTempDataHome("hook-less-");
-        // The first 16 bytes of the SHA-256 of `mem_0`, by `printf '%s' mem_0 | sha256sum`.
-        const MEM_0 = "425e47682203a530ab29cfd6de9854cf";
+        const [MEM_0, MEM_1] = ["a".repeat(32), "b".repeat(32)];
         const KEPT =
             "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
         const LESS =
             "This request went out on the form that Eidnara prepared last, with the project's memory as it was then, less what was taken back or changed since: Eidnara's daemon gave no answer.";
         const text =
             "<session-history>\n## 1-1 · A title\nIt began.\n</session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_0: Deploy from main.\nmem_1: Sign each tag.\n</PROJECT_RULES>\n</project-memory>";
-        for (const [index, [since, notice, rules]] of (
+        // What the list holds behind the noted length at each request that the daemon does not answer.
+        for (const [index, steps] of (
             [
-                [[], KEPT, [true, true]],
-                [[MEM_0], LESS, [false, true]],
+                [[[], KEPT, [true, true]]],
+                [[[MEM_0], LESS, [false, true]]],
+                [
+                    [[], KEPT, [true, true]],
+                    [[MEM_0], LESS, [false, true]],
+                    [[MEM_0], undefined, [false, true]],
+                ],
             ] as const
         ).entries()) {
             const sessionId = `ses-less-${index}`;
             const client = createClientMock(undefined, "/project");
             let isSilent = false;
+            let since: readonly string[] = [];
             const fake = createFakeModuleClient(({ body }) => {
                 if (isSilent)
                     throw new HostCallError("outcome_unknown", "late", "request_deadline");
                 const { native_messages: window } = body as { native_messages: unknown[] };
                 const first = memoryBlock(sessionId);
                 for (const part of first.parts) part.text = text;
-                return recipeResponse(body, [first, ...window]);
+                const taken_back_rows = [[MEM_0], [MEM_1]];
+                return recipeResponse(body, [first, ...window], { taken_back_rows });
             });
             fake.client.takenBack = (from) =>
                 from === undefined
@@ -9712,24 +9733,29 @@ describe("eidnara hook", () => {
                 createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
             );
             const messages = installOneRawMessage(sessionId);
-            const sent: string[] = [];
-            for (const silent of [false, true]) {
-                isSilent = silent;
+            const ask = async () => {
                 client.tui.showToast.mockClear();
                 const info = { id: `m-${messages.length + 1}`, role: "user", sessionID: sessionId };
                 messages.push({ info, parts: [{ type: "text", text: "go on" }] });
                 const output = { messages: [...messages] };
                 await hook["experimental.chat.messages.transform"]({}, output);
                 await Bun.sleep(0);
-                sent.push(JSON.stringify(output.messages));
+                const sent = JSON.stringify(output.messages);
+                const held = ["mem_0: Deploy from main.", "mem_1: Sign each tag."].map((rule) =>
+                    sent.includes(rule),
+                );
+                const toasts = client.tui.showToast.mock.calls.map(
+                    ([toast]) => (toast as { body: { message: string } }).body.message,
+                );
+                return [held, toasts];
+            };
+            expect([index, await ask()]).toEqual([index, [[true, true], []]]);
+            isSilent = true;
+            for (const [listed, notice, rules] of steps) {
+                since = listed;
+                const told = notice === undefined ? [] : [notice];
+                expect([index, await ask()]).toEqual([index, [[...rules], told]]);
             }
-            const held = ["mem_0: Deploy from main.", "mem_1: Sign each tag."].map((rule) =>
-                (sent[1] ?? "").includes(rule),
-            );
-            const toasts = client.tui.showToast.mock.calls.map(
-                ([toast]) => (toast as { body: { message: string } }).body.message,
-            );
-            expect([index, held, toasts]).toEqual([index, [...rules], [notice]]);
         }
     });
 

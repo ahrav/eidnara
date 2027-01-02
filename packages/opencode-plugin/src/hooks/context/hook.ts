@@ -333,9 +333,14 @@ const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 /** The notice of a changed name, once in the process. Each directory has an instance of its own there. */
 export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
-const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE].flatMap(
-    (notice) => [notice, lessSince(notice)],
-);
+const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE];
+/** How much of the project's memory a notice of an outage tells of: all of then, that less what was taken back, none. */
+const memoryTold = (notice = ""): number =>
+    LAST_FORM_NOTICES.includes(notice)
+        ? 2
+        : LAST_FORM_NOTICES.map(lessSince).includes(notice)
+          ? 1
+          : 0;
 /** An outage that is pushed out is told anew. An entry of a session that nobody goes on with has no other end. */
 const MAX_OPEN_OUTAGES = 10 * MAX_TRACKED_SESSIONS;
 
@@ -1843,8 +1848,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ended.set(sessionId, [...(ended.peek(sessionId) ?? []), message]);
         const holds = () => {
             const last = noticed.peek(sessionId);
-            const isLess =
-                LAST_FORM_NOTICES.includes(last ?? "") && !LAST_FORM_NOTICES.includes(message);
+            const isLess = memoryTold(message) < memoryTold(last);
             const isDue = isReturn ? last !== undefined : last === undefined || isLess;
             return isDue && isOwn() && ended.peek(sessionId)?.includes(message) === true;
         };
@@ -2123,8 +2127,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The status names the present cause, and the one before it no longer.
         if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
-        // The word on the daemon stands in its place.
-        if (isTold) return void standingNotices.delete(sessionId);
+        // The word on the daemon stands in its place, but for the status of two last forms without their memory, which
+        // stands until a request is prepared again.
+        if (isTold && !outcome.isLessAgain) return void standingNotices.delete(sessionId);
         const tell = (
             reason:
                 | "overLimit"

@@ -192,6 +192,26 @@ export interface TakenBack {
     readonly since: readonly string[];
 }
 
+/** What a transform answer names of the list: the session's project, and what each row of its block rests on. */
+interface Named {
+    readonly project: string | undefined;
+    readonly rows: readonly (readonly string[])[];
+}
+
+/**
+ * What `response` names of the list `made`. Nothing under another list's name, which is the list of another store, and
+ * nothing where it does not name the rows, as a daemon of an earlier build does not.
+ */
+function namedBy(response: Record<string, unknown>, made: string): Named {
+    const { taken_back_list, taken_back_project: project, taken_back_rows: rows } = response;
+    const isEntry = (entry: unknown) => typeof entry === "string" && /^[0-9a-f]{32}$/.test(entry);
+    const areRows =
+        Array.isArray(rows) && rows.every((row) => Array.isArray(row) && row.every(isEntry));
+    return taken_back_list === made && isEntry(project) && areRows
+        ? { project: project as string, rows: rows as string[][] }
+        : { project: undefined, rows: [] };
+}
+
 /**
  * What a last output that goes out once more holds of the project's memory: the block of then (`kept`), that block
  * without the rows of the memories that the Kernel's list named (`less`), or none of it: as the failure ruled (`ruled`),
@@ -216,9 +236,10 @@ interface AppliedOutput {
     boundary: TransformBoundary | null | undefined;
     /**
      * The list of taken-back objects as it stood ahead of the pass that gave the output, which is older than the output,
-     * with the entry under which the daemon's answer named the session's project, where it named one.
+     * with what the daemon's answer named under that list's name: the entry of the session's project, and for each row
+     * of the block the entries that it rests on.
      */
-    takenBack: (TakenBack & { readonly project: string | undefined }) | undefined;
+    takenBack: (TakenBack & Named) | undefined;
 }
 
 /**
@@ -1257,7 +1278,7 @@ export function refusedNotice(
     const { refusedFor, servedLastApplied } = outcome;
     if (refusedFor === "unwritten") {
         const sent =
-            outcome.memory === "kept" || outcome.memory === "less"
+            outcome.memory === "kept" || outcome.memory === "less" || outcome.memory === "named"
                 ? "with the memory that the session had, less what was taken back or changed since"
                 : "without the project's memory";
         return `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`;
@@ -2317,20 +2338,26 @@ export function createTransformSessionClient(
                 const served = [...applied.values.slice(0, prefix), ...members.slice(from)];
                 const lengths = applied.lengths.slice(0, prefix);
                 const list = applied.takenBack;
-                const since = list && options.moduleClient.takenBack?.(list.length);
-                // No list, another list than the one of that time, and rows or a project that cannot be read tell nothing.
+                // No list, another list than the one of that time, and a block of which the answer named nothing tell
+                // nothing. The file is read here, behind the look at what was captured.
                 let rows = "";
                 const taken = (): LastMemory | undefined => {
+                    const since = list && options.moduleClient.takenBack?.(list.length);
                     if (!since || since.made !== list.made) return "unread";
                     const [m0] = textsAhead(served.slice(0, prefix));
-                    const { project } = list;
-                    // A block whose answer named no project has no list: a daemon of an earlier build keeps none.
-                    const isListed = project !== undefined || !(m0 && endsInMemory(m0));
-                    if (since.since.length === 0 && isListed) return undefined;
-                    if (m0 === undefined || project === undefined) return "unread";
-                    if (since.since.includes(project)) return "named";
+                    if (m0 === undefined) return since.since.length === 0 ? undefined : "unread";
+                    // The list vouches for a block where its answer named the project and nothing was appended since.
+                    const isAsThen = list.project !== undefined && since.since.length === 0;
+                    // A mask can have taken the block's closing tag: no row of what is left can be told from another.
+                    if (!endsInMemory(m0))
+                        return isAsThen || !m0.includes("<project-memory>\n")
+                            ? undefined
+                            : "unread";
+                    if (isAsThen) return undefined;
+                    if (list.project === undefined) return "unread";
+                    if (since.since.includes(list.project)) return "named";
                     const block = m0.slice(withoutMemoryBlock(m0)?.length ?? 0);
-                    rows = withoutMemoryRows(block, new Set(since.since));
+                    rows = withoutMemoryRows(block, list.rows, new Set(since.since));
                     return rows === block ? undefined : rows ? "less" : "named";
                 };
                 // The list is judged by the output's text, which is read only behind the look at what was captured.
@@ -3340,11 +3367,7 @@ export function createTransformSessionClient(
                     boundary: nextBoundary,
                     takenBack: takenBackAhead && {
                         ...takenBackAhead,
-                        // A list under another name than the answer's is that of another store, and names no project.
-                        project:
-                            response.taken_back_list === takenBackAhead.made
-                                ? /^[0-9a-f]{32}$/.exec(String(response.taken_back_project))?.[0]
-                                : undefined,
+                        ...namedBy(response, takenBackAhead.made),
                     },
                 };
                 // Final synchronous guards, after the last read of host values: ownership, source
