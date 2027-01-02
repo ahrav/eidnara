@@ -555,6 +555,11 @@ pub(crate) enum Chain {
         /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head and
         /// which the head's row must then hold.
         head_revision: i64,
+        /// The corrections on the way from the record's first version, at `head_first_id`, to its head, as the lookup's
+        /// walk back from the head counted them. A daemon of another build that names none reads as 0, by which a
+        /// `write` refuses nothing.
+        #[serde(default)]
+        head_hops: u64,
         head_live: bool,
         /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which
         /// [`Payload::label`] takes the answer's label; absent for a head with no caution. Reading an absent member as no

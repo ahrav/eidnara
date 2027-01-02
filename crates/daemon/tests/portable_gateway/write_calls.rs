@@ -940,3 +940,62 @@ async fn a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_a
         );
     }
 }
+
+/// The bound on corrections goes by the count of the daemon's look-up, and not by the revision. A record that stands
+/// at revision 70,000 with no correction behind it, as an import brings one, takes its `correct`. A record that the
+/// gateway corrected once stands one correction past its first version, by the daemon's own entry. In the daemon's
+/// place at the look-up of that head,
+/// an entry that counts 65,000 corrections leaves a `correct` refused with `record_protected`, behind the head's read
+/// and the second look-up, and stores nothing; one that counts 64,999 lets the same `correct` be written; and a
+/// `retire` is written behind an entry that counts 65,000. Rejects a build that refuses only past 65,000, one that
+/// refuses a `retire` too, and one that asks the revision, which refuses the first record and none of the others.
+#[tokio::test]
+async fn a_correct_behind_65000_corrections_is_refused_and_a_retire_is_not() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let brought = insert_decision("brought", "a tin kite", json!({"source_revision": 70_000}));
+    daemon
+        .commit(Path::new(ALPHA_ROOT), "brought", vec![brought])
+        .await;
+    let brought = ("brought".to_owned(), 70_000);
+    assert_eq!(chain(&daemon, &brought.0).await["head_hops"], 0);
+    let answer = other.write("brought", correct(&brought, "a tin kite"));
+    assert_eq!(answer.await, named("written", &next(&brought)));
+    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
+    assert_eq!(chain(&daemon, &first.0).await["head_hops"], 0);
+    let second = pair_of(&other.write("once", correct(&first, "a velvet quay")).await);
+    let entry = chain(&daemon, &first.0).await;
+    assert_eq!(entry["head_hops"], 1, "{entry}");
+    let tip = daemon.tip().await;
+    let third = named("written", &next(&second));
+    for (hops, form, expected, calls, moved) in [
+        (
+            65_000,
+            correct(&second, "a pier"),
+            refused("record_protected"),
+            5,
+            0,
+        ),
+        (64_999, correct(&second, "a pier"), third, 5, 1),
+    ] {
+        let mut entry = entry.clone();
+        entry["head_hops"] = json!(hops);
+        let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+        // The look-up of the head is the third call of a `correct` and of a `retire`.
+        let (writer, turns) = scripted(&daemon, 2, Act::Answer(answer)).await;
+        let answered = (
+            writer.write(&format!("at {hops}"), form).await,
+            turns.calls.load(Ordering::SeqCst),
+        );
+        assert_eq!(answered, (expected, calls), "{hops}");
+        assert_eq!(daemon.tip().await, tip + moved, "{hops}");
+    }
+    let mut entry = chain(&daemon, &first.0).await;
+    assert_eq!(entry["head_hops"], 2, "{entry}");
+    entry["head_hops"] = json!(65_000);
+    let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+    let (writer, _) = scripted(&daemon, 2, Act::Answer(answer)).await;
+    let retired = writer.write("retire", retire(&next(&second))).await;
+    assert_eq!(retired, named("written", &next(&second)));
+    assert_eq!(other.read(&next(&second)).await, said("missing"));
+}

@@ -1023,7 +1023,8 @@ impl<D: Daemon> Gateway<D> {
     /// members, or whose text was
     /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
-    /// record that capture wrote, and a
+    /// record that capture wrote, a `correct` of a record that has had 65,000 corrections or more on the way from its first
+    /// version in the store, and a
     /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
     /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
