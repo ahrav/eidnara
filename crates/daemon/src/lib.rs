@@ -32984,7 +32984,7 @@ mod tests {
         let (handler, _store, _dir, project) =
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "pi"));
-        // Warm the store's first-write costs so the timing below measures the gate.
+        // Warm the store's first-write costs, so a checkpoint that passes the gate by is over within the wait below.
         let warmup = json!({"method":"memory.capture","session_id":"ses","messages":[
             {"id":"u0","role":"user","text":"Warm up the capture store."}]});
         assert_eq!(
@@ -32992,34 +32992,31 @@ mod tests {
             "accepted"
         );
         let gate = Arc::clone(&handler.capture_commit_gate);
-        let hold = Duration::from_millis(300);
+        let (acquired, held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        // The gate opens at the word of the test. A checkpoint that waits on the runtime's one worker keeps that word
+        // back, so the hold also ends by itself.
         let holder = std::thread::spawn(move || {
             let _held = gate.lock().unwrap();
-            std::thread::sleep(hold);
+            acquired.send(()).unwrap();
+            released.recv_timeout(Duration::from_secs(30)).is_ok()
         });
-        std::thread::sleep(Duration::from_millis(30));
-        let started = Instant::now();
+        held.recv().unwrap();
         let request = json!({"method":"memory.capture","session_id":"ses","messages":[
             {"id":"u1","role":"user","text":"Use port 4321 for staging."},
             {"id":"u2","role":"user","text":"Production listens on 8080."}]});
-        let (accepted, ticked_at) = tokio::join!(
-            handler.handle_memory_capture(test_route(7), &request),
-            async {
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                started.elapsed()
-            }
-        );
-        let accepted_at = started.elapsed();
-        holder.join().unwrap();
-        assert_eq!(tool_body(accepted)["state"], "accepted");
+        let mut checkpoint = std::pin::pin!(handler.handle_memory_capture(test_route(7), &request));
+        let early = tokio::time::timeout(Duration::from_millis(300), &mut checkpoint).await;
+        let _ = release.send(());
         assert!(
-            accepted_at >= hold - Duration::from_millis(30),
-            "an explicit checkpoint must take the deletion gate: {accepted_at:?}"
+            holder.join().unwrap(),
+            "the runtime worker must keep running while the checkpoint waits"
         );
         assert!(
-            ticked_at < accepted_at,
-            "the runtime worker must keep running while the checkpoint waits: {ticked_at:?} vs {accepted_at:?}"
+            early.is_err(),
+            "an explicit checkpoint must take the deletion gate"
         );
+        assert_eq!(tool_body(checkpoint.await)["state"], "accepted");
     }
 
     #[tokio::test]
