@@ -587,6 +587,9 @@ pub struct DeletedSession {
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
     /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
     pub projects: BTreeSet<String>,
+    /// The queues that it was for, by their keys: in each of `projects` the one of the route's name and the one of nobody.
+    /// It left its mark in each, but for a session whose id the scan reads as a secret.
+    pub queues: BTreeSet<String>,
 }
 
 /// What opening the store did to `transform_session_roots`, the lineage that authenticates a transform session's project root after a restart.
@@ -10170,10 +10173,14 @@ impl MemoryStore {
             retire_active_scan_scope(tx, "session", session_id)?;
             let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
-            memory_capture::keep_taken(tx, session_id, queues, &mut taken, now_ms)?;
+            let number = memory_capture::next_deletion(tx, session_id)?;
+            let messages = memory_capture::messages_of(tx, session_id, &taken)?;
+            memory_capture::keep_taken(tx, session_id, queues, &messages, number, now_ms)?;
+            (taken.rows).extend(memory_capture::copies_of(tx, session_id, &messages)?);
             memory_capture::delete_taken(tx, &taken)?;
             taken.projects.extend(ended_for);
-            memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
+            let closed = memory_capture::queues_of_deletion(queues, &taken.projects);
+            memory_capture::lay_marks(tx, session_id, &closed, number, now_ms)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -10234,9 +10241,9 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok(Some((deleted, taken, self.said_times())))
+            Ok(Some((deleted, taken, closed, self.said_times())))
         })?;
-        let Some((deleted, taken, mut times)) = deletion else {
+        let Some((deleted, taken, queues, mut times)) = deletion else {
             return Ok(None);
         };
         for (_, job, _) in &taken.rows {
@@ -10248,6 +10255,7 @@ impl MemoryStore {
         Ok(Some(DeletedSession {
             rows: deleted,
             projects: taken.projects,
+            queues,
         }))
     }
 
