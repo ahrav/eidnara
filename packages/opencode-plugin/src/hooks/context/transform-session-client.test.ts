@@ -68,8 +68,6 @@ function source(
         prepare: async () => ({
             fields,
         }),
-        // Nothing of these hosts is a message that the daemon put ahead, so a last form has no memory to lose.
-        textAhead: () => undefined,
         publicationRejection: () => null,
         publish(values, _window, _boundaryIndex, end) {
             host.published.push([...values, ...host.values.slice(end)]);
@@ -354,7 +352,7 @@ describe("a session whose requests are refused", () => {
         expect(outcomes).toStrictEqual([undefined, "form", "form", "form"]);
     });
 
-    it("stands behind a summary call of the harness that goes out on the last form", async () => {
+    it("stands behind a summary call of the harness that goes out with the memory", async () => {
         const host = plainHost(2);
         const busy = () => ({ status: "session_busy", action: "SESSION_BUSY" });
         const { client: moduleClient } = fakeTransport({
@@ -2771,16 +2769,6 @@ describe("a request that would pass the model's limit", () => {
 
         /** How an end of the request before is reported: whether it was answered, and the id of the row that ended. */
         type Ended = [answered: boolean, rowId?: string];
-        /**
-         * Of a source that reads the history's message alone as one that the daemon put ahead. The block of these hosts
-         * stands for what a last output keeps: a failed pass cuts no memory out of it, and it goes out whole.
-         */
-        const kept: Partial<TransformPassSource> = {
-            textAhead: (value) => {
-                const { id, text } = value as { id: string; text: string };
-                return id === "eidnara:synthetic:m0" ? text : undefined;
-            },
-        };
         /** A session whose daemon puts one of `blocks` in front of each request, and what its log says of it. */
         function gated(host: CountedHost, blocks: (string | Reply)[], anchors: unknown[] = []) {
             const { send, discoveries, client } = edge(
@@ -2920,7 +2908,7 @@ describe("a request that would pass the model's limit", () => {
                 const request = gated(host, [RULES, busy, RULES]);
                 expect((await request()).branch).toBe("fits");
                 goOn(host, 1, COUNTED);
-                expect((await request(kept)).outcome).toEqual({
+                expect((await request()).outcome).toEqual({
                     kind: "declined",
                     servedLastApplied: true,
                 });
@@ -2929,43 +2917,6 @@ describe("a request that would pass the model's limit", () => {
                     isCompacted: () => isCompacted,
                 });
                 expect(charged > USABLE).toBe(isCompacted);
-                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
-                else expect([outcome, branch]).toEqual([over(total), "declined"]);
-            }
-        });
-
-        // Rejects a record of the last form at the size that it had with the project's memory, which it went without: by
-        // that record the block that comes back would count as held, 27,404 and 27,405, where it adds 500 tokens.
-        it("counts the block anew where the request before was the last form, sent without it behind a busy daemon", async () => {
-            const busy: Reply = () => ({ status: "session_busy" });
-            const HISTORY = "<session-history>\nTags ship.\n</session-history>";
-            // 1,750 bytes with its tags, which are 500 tokens.
-            const memory = `\n\n<project-memory>\n${RULES.slice(0, 1_713)}\n</project-memory>`;
-            const cut: Partial<TransformPassSource> = {
-                textAhead: (value) => {
-                    const { id, text } = value as { id: string; text: string };
-                    return id === "eidnara:synthetic:memory" ? text : undefined;
-                },
-                withTextAhead: (value, text) => ({ ...(value as object), text }),
-            };
-            for (const [tokens, total] of [
-                [27_402, 27_904],
-                [27_403, 27_905],
-            ] as const) {
-                const host = japanese(COUNTED);
-                const request = gated(host, [`${HISTORY}${memory}`, busy, `${HISTORY}${memory}`]);
-                expect((await request()).branch).toBe("fits");
-                goOn(host, 1, COUNTED);
-                expect((await request(cut)).outcome).toEqual({
-                    kind: "declined",
-                    servedLastApplied: true,
-                });
-                expect(host.published.at(-1)?.[0]).toEqual({
-                    id: "eidnara:synthetic:memory",
-                    text: HISTORY,
-                });
-                goOn(host, 2, tokens);
-                const { outcome, branch } = await request();
                 if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
                 else expect([outcome, branch]).toEqual([over(total), "declined"]);
             }
@@ -3001,7 +2952,7 @@ describe("a request that would pass the model's limit", () => {
                 const request = gated(host, [RULES, busy]);
                 expect((await request()).branch).toBe("fits");
                 goOn(host, 1, tokens);
-                const { outcome, branch } = await request(kept);
+                const { outcome, branch } = await request();
                 const isServed = total <= USABLE;
                 expect([outcome, branch]).toEqual(
                     isServed
@@ -3024,7 +2975,7 @@ describe("a request that would pass the model's limit", () => {
             goOn(host, 1, COUNTED);
             expect((await request({ contextLimit: () => 14_000 })).branch).toBe("declined");
             goOn(host, 2, COUNTED);
-            const { outcome, branch } = await request(kept);
+            const { outcome, branch } = await request();
             expect([outcome, branch]).toEqual([
                 { kind: "declined", servedLastApplied: true },
                 "fits",
@@ -3095,7 +3046,7 @@ describe("a request that would pass the model's limit", () => {
             const request = gated(host, [RULES, busy, foldedAt("m1"), RULES]);
             expect((await request()).branch).toBe("fits");
             goOn(host, 1, COUNTED);
-            const again = await request({ ...below, ...kept });
+            const again = await request(below);
             expect(again.outcome).toEqual({ kind: "declined", servedLastApplied: true });
             goOn(host, 2, COUNTED);
             expect((await request({}, [[false]])).branch).toBe("fits");
@@ -3444,9 +3395,7 @@ describe("a request that would pass the model's limit", () => {
                     const { id } = value as { id: string };
                     return id === newest ? undefined : id;
                 };
-                expect((await request({ ...compacted, ...kept, idOf })).outcome).toMatchObject(
-                    sent,
-                );
+                expect((await request({ ...compacted, idOf })).outcome).toMatchObject(sent);
                 goOn(host, 2, 27_500);
                 const next = await request(compacted);
                 expect([sent, next.outcome.kind, next.branch]).toEqual([sent, "applied", "fits"]);
@@ -4352,7 +4301,7 @@ describe("a request that the daemon does not answer", () => {
             expect(await cut.send()).toEqual(said);
             expect(cut.told).toEqual(["absent", "unanswered"]);
         }
-        // A request that has the daemon's last answer once more goes without the memory block as well.
+        // A request that has the daemon's last answer once more can hold the memory block.
         const warm = lone(longHost(9), NOW, false);
         warm.looks.push(page);
         warm.passes.push(foldReply(null), lost);
@@ -4858,9 +4807,6 @@ describe("an answer with a placeholder in the place of the history", () => {
     };
     /** What a harness has that makes no room behind a refusal. */
     const stays = { isRefused: () => false };
-    const HISTORY = "<session-history>\nsummary\n</session-history>";
-    /** With it a source can cut the memory out of what it served last, which goes out in no other way. */
-    const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
 
     /** A host of messages of 100 tokens each, and the passes that go out for it. */
     function talk(count: number, answers: Reply[]) {
@@ -4950,6 +4896,7 @@ describe("an answer with a placeholder in the place of the history", () => {
     });
 
     it("gives nothing of it behind a refusal that stays where its first message cannot be read or cut", async () => {
+        const HISTORY = "<session-history>\nsummary\n</session-history>";
         const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
         const told = answer([HISTORY], FIRST);
         // A message that is none of the daemon's stands ahead of the history, which has the memory behind it.
@@ -4962,6 +4909,7 @@ describe("an answer with a placeholder in the place of the history", () => {
         const refused: Reply = () => {
             throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
         };
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
         for (const [reply, first, cut] of [
             [told, [HISTORY], [HISTORY]],
             [behind, ["Be brief.", `${HISTORY}\n\n${MEMORY}`], ["Be brief.", HISTORY]],
@@ -4985,22 +4933,18 @@ describe("an answer with a placeholder in the place of the history", () => {
             }
     });
 
-    it("puts what it served last there without the project's memory, while the model takes that", async () => {
+    it("puts what it served last there, while the model takes that", async () => {
         const told = answer(
-            [`${HISTORY}\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>`],
+            ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],
             FIRST,
         );
-        const { send, say, sent, texts, passes } = talk(6, [told, told, unread, unread]);
+        const { send, say, sent, passes } = talk(6, [told, told, unread, unread]);
         expect((await send()).kind).toBe("applied");
         say(7);
         expect((await send()).kind).toBe("applied");
         say(12);
-        expect(await send({ withTextAhead })).toEqual({
-            kind: "declined",
-            servedLastApplied: true,
-        });
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: true });
         expect(sent().slice(0, 3)).toEqual(["eidnara:synthetic:m0", "m2", "m3"]);
-        expect(texts()[0]).toBe(HISTORY);
         say(13);
         // The request that the model refused is the one with the older summaries.
         const refused = await send({ isRefused: () => true });
@@ -5016,7 +4960,7 @@ describe("an answer with a placeholder in the place of the history", () => {
             ...Array.from({ length: 3 }, () => unread),
             gone,
             ...Array.from({ length: 6 }, () => unread),
-            answer([HISTORY]),
+            answer(["summary"]),
             unread,
         ]);
         const without = { kind: "applied", isWithoutHistory: true };
@@ -5050,7 +4994,7 @@ describe("an answer with a placeholder in the place of the history", () => {
         say(13);
         expect(await send()).not.toHaveProperty("isWithoutHistory");
         say(14);
-        expect(await send({ longestInput: () => undefined, withTextAhead })).toEqual({
+        expect(await send({ longestInput: () => undefined })).toEqual({
             kind: "declined",
             servedLastApplied: true,
         });
@@ -5132,7 +5076,7 @@ describe("an answer with a placeholder in the place of the history", () => {
     });
 
     it("leaves what went out last to the harness's own summary where the answer without the history did not go out", async () => {
-        const told = answer([HISTORY], FIRST);
+        const told = answer(["summary"], FIRST);
         const { send, say } = talk(6, [told, told, unread, gone]);
         expect((await send()).kind).toBe("applied");
         say(7);
@@ -5143,7 +5087,7 @@ describe("an answer with a placeholder in the place of the history", () => {
             publicationRejection: () => "the array is sealed",
         };
         expect((await send(refused)).kind).toBe("declined");
-        expect(await send({ summarizes: true, withTextAhead })).toEqual({
+        expect(await send({ summarizes: true })).toEqual({
             kind: "declined",
             servedLastApplied: true,
         });

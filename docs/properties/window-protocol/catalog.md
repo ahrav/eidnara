@@ -1331,16 +1331,18 @@ terminal message alone has changed and the last applied value has its ID, every
 applied value but that last one is reused, and the window follows from the live
 terminal on
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
-No new acknowledgment basis is promoted. Otherwise serve raw. At every such
-reuse (#1324),
+No new acknowledgment basis is promoted. Otherwise serve raw. Where
+`answersLater` reads the failed call as `failed`, or the daemon answers
+`transform_failed` or `authority_project_resolution_failed`, or
+`store_load_failed` to the look for the boundary, with a
+sentence of SQLite for a store that cannot be written or is damaged
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#STORE_FAULT`),
 the first history message of the reused values goes out as a copy that ends with
 its history, ahead of the
 `<project-memory>` block; where what is left ahead of the block does not end
 with the history, where a history opens or another memory ends inside the block,
 or where a text without the block does not end with the history, serve raw. A
-message that is a placeholder as a whole stays, and one that is the block alone,
-as in a subagent of a session that Eidnara folds, is left out. Only the reused
-values are read for it, and no message that came behind them
+message that is a placeholder as a whole stays
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
 The retained values stay as they are. Falsifier: reuse tapes from anchor A
 after the pass declares anchor B.
@@ -1365,11 +1367,7 @@ ${status} decline" (#884);
 "serves the applied prefix with the current copy of a terminal that grew in
 place", "serves the applied prefix with a terminal object the host mutated in
 place" and
-"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295),
-"sends no memory with the last form while the daemon ...", "sends a folding
-subagent's last form without its first message, which is the block alone" and
-"leaves a message without an id behind the last form as it is where it ..."
-(#1324) and
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) and
 "serves the last form where the look for the boundary fails with ..." (#2346) in
 `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "says
 behind a failed pass that the store could not be written by the engine's words

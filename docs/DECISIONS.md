@@ -1829,10 +1829,8 @@ repository.
   Where the store cannot be read at the first request, the session has no block for good. The answer names the reason.
   As in a session of the user's own, a notice follows only for a store that this build cannot use or that could not be
   opened or read. A subagent that starts while the store is still opening goes without the block, and no notice says so.
-  Where no answer of the daemon can be used, what the session was last served as a subagent's goes out again, until an
-  answer can be used. Until #1324 it went out with its block, which could hold a rule that was withdrawn since, also by
-  the very pass whose answer was lost. Since then it goes out without its first message, which holds the block alone,
-  at every failed pass, a short outage too (D143).
+  Where no answer of the daemon can be used, what the session was last served as a subagent's can go out again, until an
+  answer can be used. It can hold a rule that was withdrawn since, also by the very pass whose answer was lost.
   How often a subagent acts against a stated rule is not counted.
 - Evidence: `a_folding_subagent_starts_with_what_its_parent_stored`,
   `an_open_subagent_loses_a_statement_that_the_user_withdrew` and
@@ -1916,8 +1914,7 @@ repository.
 - Choice: where an answer of the daemon covers messages, the plugin looks at the two texts that tell them (m0 and m1).
   It declines the pass where one of them is the store's placeholder, has that in the place of each of its summaries, or
   has its summaries begin and not end, as behind a mask that ran on. The request goes out with the harness's own
-  messages. In OpenCode what went out last stands in their place, with the new messages behind it and since #1324
-  without the project's memory (D143), where the end of the
+  messages. In OpenCode what went out last stands in their place, with the new messages behind it, where the end of the
   summaries has not moved since. At the second request in a row with the whole conversation the notice of D84 comes. A
   summary call of the harness is always declined, since the harness keeps what comes of it.
 - Where the harness's own messages are too long: Pi compacts by itself behind a declined pass, with the last summaries
@@ -2299,9 +2296,8 @@ repository.
 
 ### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
 
-- State: superseded by D143 since #1324: the block that a failure that passes kept could hold a memory that was
-  corrected or deleted meanwhile. It was in force from pull request #2295, for ticket #2132, and narrowed the known
-  limit of D83 on what a subagent was last served.
+- State: in force with pull request #2295, for ticket #2132. It narrows the known limit of D83 on what a subagent was
+  last served.
 - Choice: where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody
   acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its
   summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own
@@ -2321,40 +2317,6 @@ repository.
   conversation is written once more then, and once more when the daemon serves again.
 - Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
-
-### D143. At every failed pass, OpenCode's agent gets no rule of the project from before
-
-- State: in force since #1324. It supersedes D129, which took the block behind a refusal that stays alone.
-- Choice: at every failed pass, one that passes too, the form that OpenCode's plugin sends again goes out without the
-  `<project-memory>` block and with its summaries. The block is back with the first request that the daemon serves.
-  Pi sends its own messages in each case, as before. Where the daemon answers and the last form goes out, the session
-  is told at the second such request in a row; a daemon that is not up or gives no answer has its own notice at the
-  first.
-- Cost: an open session works without the project's rules while the daemon does not serve it, as while its store
-  cannot be written, also in the middle of a tool loop, and they come back with the first request that is served. The
-  first request of an outage has another first message than the one before it, so the provider's cache of the
-  conversation is written once more then, and once more when the daemon serves again.
-- Reason: a memory that was corrected or deleted meanwhile went out again in the form that kept its block, in 38 of
-  240 cells of an outside run, all of them OpenCode's; Pi, which sends its own messages there, had 0 of 115.
-- Rejected: a mark of the store that keeps the block across an outage in which nothing was written. The Kernel's
-  record of acknowledged commits rose behind 24 of 24 typed turns of a walk with the default `memory.auto_capture`,
-  and no mark sees a write that never comes.
-- The first message that the daemon puts ahead holds a history, with the memory right behind it. So the form goes out
-  only where what is left of that message ends with the history's closing tag, or is a placeholder as a whole. In a
-  subagent of a session that Eidnara folds the first message holds the memory alone and goes as a whole, so its last
-  form goes out too. The form is judged as it goes out: the whole of it goes out no more, which ends the rule of #2295
-  that it is judged at the size that it had.
-- Known limits: where a mask of a secret has taken a tag of the memory or the end of the history along, the harness's
-  own messages go out, which can pass the model's limit; where it has taken the end of the history, nothing says where
-  the rows begin. A session that the daemon does not take (`session_state_unsupported`, `session_unresolved`) is told
-  the notice of the last form where that goes out, and not the notice of its own with the remedy.
-- Evidence: "sends no memory with the last form while the daemon ...", "sends a folding subagent's last form without
-  its first message, which is the block alone" and `a_refusal_that_stays_serves_the_last_form_without_the_memory_block`
-  in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "judges the last applied output as it
-  goes out, without the memory block" in `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts`; "tells
-  at the second request in a row that the last form went without the memory: the daemon ..." in
-  `packages/opencode-plugin/src/hooks/context/hook.test.ts`. An outside driver at the change's head: 0 of 170 requests
-  behind the five acts held the rule that was taken back, in 15 cells of one run each.
 
 ### D98. The store keeps no second copy of what was said
 

@@ -4618,13 +4618,7 @@ describe("a text that another plugin puts into the first prompt", () => {
     const countIn = (value: unknown): number => JSON.stringify(value).split(SKILLS).length - 1;
     const m0 = (sessionId: string): MessageLike => ({
         info: { id: "eidnara_m0", role: "user", sessionID: sessionId },
-        parts: [
-            {
-                type: "text",
-                text: "<session-history>\nfolded\n</session-history>",
-                synthetic: true,
-            },
-        ],
+        parts: [{ type: "text", text: "folded history", synthetic: true }],
     });
     type Row = MessageLike & { parts: { id: string; type: string; text: string }[] };
 
@@ -4756,7 +4750,7 @@ describe("a text that another plugin puts into the first prompt", () => {
             const added = Object.assign(messages[0]?.parts[0] ?? {}, { text, marks: [mark, mark] });
             const output = { messages: [...messages] as unknown[] };
             await transform.run(sessionId, output);
-            const parts = [added, ...(front.parts as object[])];
+            const parts = [added, { synthetic: true, text: "folded history", type: "text" }];
             const sorted = parts.map((part) => Object.fromEntries(Object.entries(part).sort()));
             const digest = createHash("sha256").update(JSON.stringify(["user", sorted]));
             const id = `eidnara_${digest.digest("hex").slice(0, 24)}`;
@@ -5065,23 +5059,17 @@ describe("a text that another plugin puts into the first prompt", () => {
     });
 });
 
-/**
- * The message that the daemon puts ahead, which has no id: as it serves it, with the memory behind the history,
- * and `folded`, as a failed pass sends it again. A fold with an id and no memory would pass where the cut is skipped.
- */
-const MEMORY_BEHIND = "\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
-const foldWithMemory = (sessionId: string, memory = MEMORY_BEHIND): MessageLike => ({
-    info: { role: "user", sessionID: sessionId },
-    parts: [{ type: "text", text: `<session-history>\nTags ship.\n</session-history>${memory}` }],
-});
-const folded = (sessionId: string): MessageLike => foldWithMemory(sessionId, "");
-
 describe("fail-open after an applied pass", () => {
+    const folded = (sessionId: string): MessageLike => ({
+        info: { id: "fold-1", role: "user", sessionID: sessionId },
+        parts: [{ type: "text", text: "folded history" }],
+    });
+
     /** The first transform call applies a fold of the whole input; every later call fails. */
     function failAfterFirst(sessionId: string) {
         return recordingClient((request, index) => {
             if (index > 0) throw new Error("request deadline expired after a possible send");
-            return recipeResponse(request, [foldWithMemory(sessionId)]);
+            return recipeResponse(request, [folded(sessionId)]);
         });
     }
 
@@ -5144,7 +5132,7 @@ describe("fail-open after an applied pass", () => {
             const rows = rawRows(5);
             installRawRows(sessionId, rows);
             const { client, bodies } = recordingClient((request, index) =>
-                index === 0 ? recipeResponse(request, [foldWithMemory(sessionId)]) : { status },
+                index === 0 ? recipeResponse(request, [folded(sessionId)]) : { status },
             );
             const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
             const debugSpy = spyOn(logger.sessionLog, "debug");
@@ -5208,20 +5196,13 @@ describe("fail-open after an applied pass", () => {
                 "failed",
                 [`${DOCS}\n\n${HISTORY}`, SINCE],
             ],
-            // A session with no summary yet has an empty history from the daemon, and keeps its documents too.
-            [
-                `${DOCS}\n\n<session-history></session-history>\n\n${MEMORY}`,
-                "starting",
-                "starting",
-                [`${DOCS}\n\n<session-history></session-history>`, SINCE],
-            ],
-            [whole, "starting", "starting", [HISTORY, SINCE]],
-            [whole, "startup_timeout", "absent", [HISTORY, SINCE]],
-            [whole, "connections_full", "full", [HISTORY, SINCE]],
+            [whole, "starting", "starting", [whole, SINCE]],
+            [whole, "startup_timeout", "absent", [whole, SINCE]],
+            [whole, "connections_full", "full", [whole, SINCE]],
             [HISTORY, "native_payload_invalid", "failed", [HISTORY, SINCE]],
             ["<REDACTED:secret>", "native_payload_invalid", "failed", ["<REDACTED:secret>", SINCE]],
-            // A subagent's message holds the memory alone, and goes as a whole.
-            [MEMORY, "native_payload_invalid", "failed", [SINCE]],
+            // A subagent's message holds the memory alone, and OpenCode's own messages do without it.
+            [MEMORY, "native_payload_invalid", "failed", undefined],
             // The daemon gives each such message one part.
             [[HISTORY, `\n\n${MEMORY}`], "native_payload_invalid", "failed", undefined],
             // A mask has taken a tag along: the closing one, the opening one, and that behind a quotation of it.
@@ -5252,11 +5233,6 @@ describe("fail-open after an applied pass", () => {
             const digest = createHash("sha256").update(shown).digest("hex").slice(0, 24);
             const id = ids && (served?.[0] === m0 ? ids.m0 : `eidnara_${digest}`);
             if (ids && served?.[0] === GOLDEN) expect(id).toBe(serveGolden.m0.info.id);
-            /** What a failed request of `own` holds: the last form without the memory, or OpenCode's own array. */
-            const lastForm = (own: unknown[]) =>
-                served
-                    ? [...(served.length > 1 ? [ahead(served[0], id)] : []), since, ...own.slice(3)]
-                    : own;
             const sessionId = `rust-fail-open-refusal-${code}-${m0.length}-${Date.now()}`;
             const rows = rawRows(6);
             const refusal = Object.assign(new Error(code), { code });
@@ -5310,9 +5286,13 @@ describe("fail-open after an applied pass", () => {
                     fault = error;
                     for (const log of logs) log.mockClear();
                     const { own, sent } = await send(count);
-                    const expected = lastForm(own);
+                    const expected = served ? [ahead(served[0], id), since, ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
                     expect(discoveries).toHaveLength(looks);
+                    const lines = sessionLogs(warn, sessionId);
+                    expect(
+                        lines.some((line) => line.includes("without the project's memory")),
+                    ).toBe(later === "failed" && served !== undefined);
                     // The lines of the pass name the form and quote none of it. The logger writes an error's words and
                     // every other value as JSON.
                     const written = logs
@@ -5334,7 +5314,7 @@ describe("fail-open after an applied pass", () => {
                     ).toEqual([]);
                     fault = tooLarge;
                     const { own: rest, sent: uncut } = await send(count);
-                    expect(uncut).toEqual(lastForm(rest));
+                    expect(uncut).toEqual([front, since, ...rest.slice(3)]);
                 }
                 fault = undefined;
                 expect((await send(6)).sent).toEqual([front, since]);
@@ -5344,82 +5324,9 @@ describe("fail-open after an applied pass", () => {
         }
     });
 
-    // Each outage is one that passes, and the daemon holds behind it what an act or the clock left of the project's
-    // memory. Rejects a last form that keeps its block or a row of it for a short outage, one that loses its summaries, a
-    // cut that is written into what the plugin keeps, so that the block stays away, and a block of before at the return.
-    it.each([
-        ["has stopped", () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" })],
-        ["is silent", () => new HostCallError("outcome_unknown", "late", "request_deadline")],
-        [
-            "is lost behind the request",
-            () => new HostCallError("outcome_unknown", "lost", "write_failed"),
-        ],
-    ])("sends no memory with the last form while the daemon %s, and at its return the block that it holds then", async (outage, failure) => {
-        const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
-        const SINCE = "## 3-3 · Another title\nThe tag shipped.";
-        const [RULE, STAYS, NEW] = ["Deploy from main.", "Sign each tag.", "Deploy from release."];
-        const block = (...rules: string[]) =>
-            `\n\n<project-memory>\n${rules.map((rule, at) => `mem_${at}: ${rule}`).join("\n")}\n</project-memory>`;
-        const ahead = (text: string) => ({
-            info: { role: "user", sessionID: "ses" },
-            parts: [{ type: "text", text, synthetic: true }],
-        });
-        for (const [taken, behind] of [
-            ["erased, archived or rejected", block(STAYS)],
-            ["corrected", block(NEW, STAYS)],
-            ["deleted with the project's memory", ""],
-            ["left as it was", undefined],
-        ] as const) {
-            const sessionId = `rust-outage-${outage}-${taken}-${Date.now()}`;
-            const rows = rawRows(7);
-            let held: string | undefined = block(RULE, STAYS);
-            let fault: Error | undefined;
-            const { client } = recordingClient(
-                (request) => {
-                    if (fault) throw fault;
-                    if (held !== undefined)
-                        return recipeResponse(request, [ahead(`${HISTORY}${held}`), ahead(SINCE)]);
-                    // Nothing was written, and the daemon keeps the front of its last answer as it was.
-                    const kept = { op: "keep", source: "previous", start: 0, count: 2 };
-                    const { previous_output_revision } = request;
-                    return {
-                        ...recipeResponse(request, []),
-                        previous_output_revision,
-                        operations: [kept],
-                    };
-                },
-                undefined,
-                () => {
-                    if (fault) throw fault;
-                    return { anchors: [] };
-                },
-            );
-            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
-            const send = async (count: number) => {
-                const own = rowMessages(sessionId, rows.slice(0, count));
-                const output = { messages: [...own] as unknown[] };
-                await transform.run(sessionId, output);
-                return { since: own.slice(3), sent: output.messages };
-            };
-            const first = ahead(`${HISTORY}${held}`);
-            expect((await send(3)).sent).toEqual([first, ahead(SINCE)]);
-            held = behind;
-            fault = failure();
-            for (const count of [5, 6]) {
-                const { since, sent } = await send(count);
-                expect([taken, sent]).toEqual([taken, [ahead(HISTORY), ahead(SINCE), ...since]]);
-                expect(JSON.stringify(sent)).not.toMatch(
-                    /project-memory|mem_\d|Deploy from|Sign each/,
-                );
-            }
-            fault = undefined;
-            const back = behind === undefined ? first : ahead(`${HISTORY}${behind}`);
-            expect([taken, (await send(7)).sent]).toEqual([taken, [back, ahead(SINCE)]]);
-        }
-    });
-
     // Rejects a last form that goes out with the block, or with rows of it, where the block cannot be cut out.
     it.each([
+        ["the block stands alone", "<project-memory>\nmem_1: Deploy from main.\n</project-memory>"],
         [
             "a mask took the opening tag",
             "<session-history>\nTags ship.\n</session-history>\n\n[masked]\nmem_1: Deploy from main.\n</project-memory>",
@@ -5459,77 +5366,18 @@ describe("fail-open after an applied pass", () => {
         expect(output.messages).toEqual(own);
     });
 
-    // Rejects a subagent's block that goes out again, and OpenCode's own array in place of the last form: that holds
-    // the tool result whole, which Eidnara had reduced.
-    it("sends a folding subagent's last form without its first message, which is the block alone", async () => {
-        const sessionId = `rust-fail-open-subagent-${Date.now()}`;
-        const own = rowMessages(sessionId, rawRows(5), ({ id }) =>
-            id === "m-2" ? "a tool result of many lines" : `message ${id}`,
-        );
-        const block = {
-            info: { role: "user", sessionID: sessionId },
-            parts: [{ type: "text", text: MEMORY_BEHIND.trimStart() }],
-        };
-        const reduced = { ...own[1], parts: [{ type: "text", text: "[dropped]" }] };
-        const { client } = recordingClient((request, index) =>
-            index > 0
-                ? { status: "session_busy" }
-                : {
-                      ...recipeResponse(request, []),
-                      operations: [
-                          { op: "insert", values: [block] },
-                          { op: "keep", source: "input", start: 0, count: 1 },
-                          { op: "insert", values: [reduced] },
-                          { op: "keep", source: "input", start: 2, count: 1 },
-                      ],
-                  },
-        );
-        const deps = { ...makeDeps(), isSubagentSession: () => true };
-        const transform = createRustModeTransform(deps, { moduleClient: client });
-        const first = { messages: own.slice(0, 3) as unknown[] };
-        await transform.run(sessionId, first);
-        expect(first.messages).toEqual([block, own[0], reduced, own[2]]);
-        const output = { messages: [...own] as unknown[] };
-        const outcome = await transform.run(sessionId, output);
-        expect(output.messages).toEqual([own[0], reduced, own[2], own[3], own[4]]);
-        expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: true });
-    });
-
-    // Rejects a cut that reads a message that came behind the applied output: another plugin's has no id either, and
-    // the cut would shorten it, or take it for a first message of the daemon's that it cannot cut.
+    // Rejects a sign that is read of a failed pass alone, a form without the block behind each refused look, and a
+    // refusal that is told of on this way.
     it.each([
-        ["quotes a history and a memory", foldWithMemory("").parts[0]?.text as string],
-        ["is plain", "a note of another plugin"],
-    ])("leaves a message without an id behind the last form as it is where it %s", async (what, text) => {
-        const sessionId = `rust-fail-open-appended-${what}-${Date.now()}`;
-        const own = rowMessages(sessionId, rawRows(2));
-        const note = {
-            info: { role: "user", sessionID: sessionId },
-            parts: [{ type: "text", text }],
-        };
-        const { client } = recordingClient((request, index) =>
-            index > 0
-                ? { status: "session_busy" }
-                : {
-                      ...recipeResponse(request, []),
-                      operations: [{ op: "keep", source: "input", start: 0, count: 1 }],
-                  },
-        );
-        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
-        await transform.run(sessionId, { messages: own.slice(0, 1) });
-        const output = { messages: [own[0], note, own[1]] as unknown[] };
-        const outcome = await transform.run(sessionId, output);
-        expect(output.messages).toEqual([own[0], structuredClone(note), own[1]]);
-        expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: true });
-    });
-
-    // Rejects a form with the block behind a failed look for the boundary, whatever failed it, and a refusal that is told
-    // of on this way.
-    it.each([
-        ["database or disk is full", "store_load_failed"],
-        ["no such table: cache_state", "store_load_failed"],
-        ["disk I/O error", "bad_request"],
-    ])("serves the last form where the look for the boundary fails with %s under %s", async (words, code) => {
+        ["database or disk is full", "store_load_failed", false],
+        ["disk I/O error", "store_load_failed", false],
+        ["attempt to write a readonly database", "store_load_failed", false],
+        ["database disk image is malformed", "store_load_failed", false],
+        ["malformed database schema (notes)", "store_load_failed", false],
+        ["file is not a database", "store_load_failed", false],
+        ["no such table: cache_state", "store_load_failed", true],
+        ["disk I/O error", "bad_request", true],
+    ])("serves the last form where the look for the boundary fails with %s under %s, with the memory block: %p", async (words, code, hasMemory) => {
         const sessionId = `rust-fail-open-look-${words}-${code}-${Date.now()}`;
         const rows = rawRows(8);
         const HISTORY = "<session-history>\nTags ship.\n</session-history>";
@@ -5559,10 +5407,10 @@ describe("fail-open after an applied pass", () => {
         };
         await send(3);
         const before = await send(5);
-        expect(before.sent).toEqual([ahead(HISTORY), ...before.own]);
+        expect(before.sent).toEqual([ahead(whole), ...before.own]);
         for (const count of [6, 7, 8]) {
             const { outcome, sent, own } = await send(count);
-            expect(sent).toEqual([ahead(HISTORY), ...own]);
+            expect(sent).toEqual([ahead(hasMemory ? whole : HISTORY), ...own]);
             expect(outcome).not.toHaveProperty("refusedFor");
         }
         expect(discoveries).toHaveLength(4);
@@ -5763,6 +5611,11 @@ describe("fail-open after an applied pass", () => {
 });
 
 describe("fail-open after an applied pass that kept its terminal raw", () => {
+    const folded = (sessionId: string): MessageLike => ({
+        info: { id: "fold-1", role: "user", sessionID: sessionId },
+        parts: [{ type: "text", text: "folded history" }],
+    });
+
     function toolMessage(sessionId: string, id: string, completed: boolean): MessageLike {
         return {
             info: { id, role: "assistant", sessionID: sessionId },
@@ -5788,7 +5641,7 @@ describe("fail-open after an applied pass that kept its terminal raw", () => {
                 base_revision: request.base_revision,
                 output_revision: "out-terminal",
                 operations: [
-                    { op: "insert", values: [foldWithMemory(sessionId)] },
+                    { op: "insert", values: [folded(sessionId)] },
                     { op: "keep", source: "input", start: count - 1, count: 1 },
                 ],
             };
@@ -5885,6 +5738,11 @@ describe("fail-open after an applied pass that kept its terminal raw", () => {
 });
 
 describe("capture verified against the retained prefix", () => {
+    const folded = (sessionId: string): MessageLike => ({
+        info: { id: "fold-1", role: "user", sessionID: sessionId },
+        parts: [{ type: "text", text: "folded history" }],
+    });
+
     /** An admission that records each pass's lease charge at release. */
     function chargeRecordingAdmission(limits?: { maxPasses: number; maxBytes: number }) {
         const admission = new TransformCaptureAdmission(limits);
@@ -5931,7 +5789,7 @@ describe("capture verified against the retained prefix", () => {
         const rows = rawRows(5);
         installRawRows(sessionId, rows);
         const { client, bodies } = recordingClient((request) =>
-            recipeResponse(request, [foldWithMemory(sessionId)]),
+            recipeResponse(request, [folded(sessionId)]),
         );
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         const debugSpy = spyOn(logger.sessionLog, "debug");
@@ -5961,7 +5819,7 @@ describe("capture verified against the retained prefix", () => {
         const { client, bodies } = recordingClient((request, index) => {
             if (index === 1)
                 (history[0] as { parts: Array<{ text: string }> }).parts[0].text = "EDITED";
-            return recipeResponse(request, [foldWithMemory(sessionId)]);
+            return recipeResponse(request, [folded(sessionId)]);
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         const debugSpy = spyOn(logger.sessionLog, "debug");
@@ -5994,7 +5852,7 @@ describe("capture verified against the retained prefix", () => {
                         return "hooked";
                     },
                 });
-            return recipeResponse(request, [foldWithMemory(sessionId)]);
+            return recipeResponse(request, [folded(sessionId)]);
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         const debugSpy = spyOn(logger.sessionLog, "debug");
@@ -6020,7 +5878,7 @@ describe("capture verified against the retained prefix", () => {
         const rows = rawRows(4);
         installRawRows(sessionId, rows);
         const { client, bodies } = recordingClient((request) =>
-            recipeResponse(request, [foldWithMemory(sessionId)]),
+            recipeResponse(request, [folded(sessionId)]),
         );
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         const history = rowMessages(sessionId, rows.slice(0, 3));
@@ -6064,7 +5922,7 @@ describe("capture verified against the retained prefix", () => {
         const rows = rawRows(4);
         installRawRows(sessionId, rows);
         const { client, bodies } = recordingClient((request) =>
-            recipeResponse(request, [foldWithMemory(sessionId)]),
+            recipeResponse(request, [folded(sessionId)]),
         );
         const { admission } = chargeRecordingAdmission({ maxPasses: 64, maxBytes: 512 * 1024 });
         const transform = createRustModeTransform(makeDeps(), {
@@ -6110,7 +5968,7 @@ describe("capture verified against the retained prefix", () => {
         const rows = rawRows(3);
         installRawRows(sessionId, rows);
         const { client, bodies } = recordingClient((request) =>
-            recipeResponse(request, [foldWithMemory(sessionId)]),
+            recipeResponse(request, [folded(sessionId)]),
         );
         const transform = createRustModeTransform(makeDeps(), {
             moduleClient: client,
@@ -6147,7 +6005,7 @@ describe("capture verified against the retained prefix", () => {
         };
         const run = async (budget: number): Promise<number[]> => {
             const { client } = recordingClient((request) =>
-                recipeResponse(request, [foldWithMemory(sessionId)]),
+                recipeResponse(request, [folded(sessionId)]),
             );
             const transform = createRustModeTransform(makeDeps(), {
                 moduleClient: client,
@@ -6175,7 +6033,7 @@ describe("capture verified against the retained prefix", () => {
         const rows = rawRows(5);
         installRawRows(sessionId, rows);
         const { client, bodies } = recordingClient((request) =>
-            recipeResponse(request, [foldWithMemory(sessionId)]),
+            recipeResponse(request, [folded(sessionId)]),
         );
         const admission = new TransformCaptureAdmission();
         const reservations: number[][] = [];

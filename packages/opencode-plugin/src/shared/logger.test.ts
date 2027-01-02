@@ -643,7 +643,7 @@ describe("logger", () => {
             const { BoundedSessionMap } = await import("./bounded-session-map.ts");
             const sessionId = "logging-hook";
             const input = [{ info: { id: "m-1", role: "user", sessionID: sessionId }, parts: [{ type: "text", text: "input" }] }];
-            const native = [{ role: "user", parts: [{ type: "text", text: "<session-history>\\nserved\\nbytes\\n</session-history>" }] }];
+            const native = [{ role: "user", parts: [{ type: "text", text: "served\\nbytes" }] }];
             const row = { id: "m-1", timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
             const unregister = setRawMessageProvider(sessionId, {
                 readMessages: () => [row],
@@ -722,7 +722,7 @@ describe("logger", () => {
             fields: { class: "Error" },
         });
         expect(warn).toContain(
-            "rust transform failed; serving the last applied output without the project's memory:",
+            "rust transform failed; serving the last applied output with the messages appended since:",
         );
         expect(warn).toContain("provider failed");
         expect(warn).not.toContain("\u0007");

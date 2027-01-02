@@ -160,8 +160,6 @@ const sourceOf = (values: readonly unknown[]): TransformPassSource => ({
     idOf: () => "m1",
     contextLimit: () => undefined,
     prepare: async () => ({ fields: {} }),
-    // None of its messages is one that the daemon put ahead, so a last form of it has no memory to lose and can go out.
-    textAhead: () => undefined,
     publicationRejection: () => null,
     publish: () => undefined,
 });
