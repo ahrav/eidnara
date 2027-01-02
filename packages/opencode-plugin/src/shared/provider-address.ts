@@ -383,6 +383,10 @@ function resolved(directory: string): string {
     }
 }
 
+/** Whether `folder`, that of a session, is `directory`, by the physical path of each. */
+export const isFolderOf = (folder: string, directory: string): boolean =>
+    resolved(folder) === resolved(directory);
+
 /**
  * Registers where the harness sends the calls of sessions in `directory`, until the returned function is called. A
  * transport of one instance is given its source. One that serves several looks here.
@@ -510,6 +514,22 @@ export function askAddresses(directory: string, own?: AddressSource): Promise<un
 }
 
 /**
+ * What OpenCode's `configuration` gives a whole request to each provider that the daemon calls, in milliseconds:
+ * `provider.<id>.options.timeout` where that is a whole number from 1 to 2^53 - 1. Any other value is no limit here, as
+ * `false` is none for OpenCode, whose release 1.19.6 refuses a configuration file with 0. A 0 that another plugin sets
+ * behind that check is sent as no limit too, since the wire takes 1 and more. No other option of a provider is read.
+ * `undefined` where no provider has a limit.
+ */
+export function requestTimeouts(configuration: unknown): Record<string, number> | undefined {
+    const limits = MODEL_EXECUTION_PROVIDERS.flatMap((provider) => {
+        const options = member(member(member(configuration, "provider"), provider), "options");
+        const limit = member(options, "timeout");
+        return Number.isSafeInteger(limit) && Number(limit) > 0 ? [[provider, limit]] : [];
+    });
+    return limits.length > 0 ? Object.fromEntries(limits) : undefined;
+}
+
+/**
  * The source of an OpenCode instance. `read` asks `config.providers()`, and `found` takes each answer with the number
  * of its request: an answer counts however late it comes, but not behind that of a later request. One that is slow or
  * fails is asked again with the next call, since it would cost a user who moved nothing the whole session otherwise. An
@@ -570,6 +590,17 @@ export function openCodeAddressSource(
             const off = configuration === undefined ? [] : leftOut(configuration, env);
             const unlisted = off.filter((provider) => !isListed(provider));
             return [...listedInOpenCode(answer ?? []), ...unlisted];
+        },
+        /**
+         * What OpenCode gives a whole request to each provider: by the options that it resolved for the provider, which its
+         * own calls go by, and by its configuration for a provider that its list does not hold, as while no list has come.
+         */
+        requestTimeouts(): Record<string, number> | undefined {
+            const ofProvider = (id: string) =>
+                answer?.find((entry) => member(entry, "id") === id) ??
+                member(member(configuration, "provider"), id);
+            const all = MODEL_EXECUTION_PROVIDERS.map((id) => [id, ofProvider(id)]);
+            return requestTimeouts({ provider: Object.fromEntries(all) });
         },
         known: first.promise,
         /** For the end of the instance: a call that waits for the answer goes on without it. */
