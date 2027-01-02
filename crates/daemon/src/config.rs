@@ -717,12 +717,19 @@ impl TierConfig {
         TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
     }
 
-    /// Adds the tools that this read of the user's file lists to `effective`, or lists every tool, with the warning, where the list cannot be read.
+    /// Every tool, for a list that cannot be read, beside those that the last of two lists names: what a name withholds stays so behind the repair.
+    fn every_tool(&self) -> TransientTools {
+        let mut tools = TransientTools::read(self.value.as_ref()).unwrap_or_default();
+        tools.add(&TransientTools::every());
+        tools
+    }
+
+    /// Adds the tools that this read of the user's file lists to `effective`, or every tool, with the warning, where the list cannot be read.
     fn lists_tools_in(&self, effective: &mut DaemonConfig, warnings: &mut Vec<String>) {
         match self.transient_tools() {
             Ok(own) => effective.transient_tools.add(&own),
             Err(cause) => {
-                effective.transient_tools = TransientTools::every();
+                effective.transient_tools.add(&self.every_tool());
                 warnings.insert(0, transient::unread_line(&self.shown, &cause));
             }
         }
@@ -889,7 +896,9 @@ impl Admitted {
 struct KeptList {
     path: PathBuf,
     tools: TransientTools,
-    /// When the last lookup that found the file began, and its end.
+    /// What makes up `tools`: the list of the last lookup that found a file, also an empty one, and those of the lookups that overlap it, each with the lookup's end.
+    lists: Vec<(TransientTools, Instant)>,
+    /// When the last of these lookups to come here began, and when the last to end ended.
     began: Instant,
     seen: Instant,
     /// When the lookup that first missed the file behind that began and ended.
@@ -1340,7 +1349,11 @@ impl ConfigCache {
     ) -> Option<TransientTools> {
         let (began, mut ended) = looked;
         if let Some(kept) = &mut self.kept_list {
-            if read.misses(&kept.path) {
+            // A save can have the file aside, so this says nothing of the list of an earlier lookup.
+            if kept.tools.is_empty() && read.is_absent() {
+                return None;
+            }
+            if !kept.tools.is_empty() && read.misses(&kept.path) {
                 let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
                 let young = (kept.missed)
                     .filter(|(first, _)| ended.saturating_duration_since(*first) <= upper_age);
@@ -1353,26 +1366,29 @@ impl ConfigCache {
                     }
                     return Some(kept.tools.clone());
                 }
-            } else if ended <= kept.began {
+            } else if ended <= kept.began && (!kept.tools.is_empty() || read.path == kept.path) {
                 return None;
             }
         }
-        let mut tools = read
-            .transient_tools()
-            .unwrap_or_else(|_| TransientTools::every());
-        if let Some(kept) = self.kept_list.as_ref().filter(|kept| began < kept.seen) {
-            tools.add(&kept.tools);
-            ended = ended.max(kept.seen);
+        let mut tools = read.transient_tools().unwrap_or_else(|_| read.every_tool());
+        let mut lists = vec![(tools.clone(), ended)];
+        let kept = self.kept_list.take();
+        let missed = kept.as_ref().and_then(|kept| kept.missed);
+        for (list, seen) in kept.into_iter().flat_map(|kept| kept.lists) {
+            if began < seen {
+                tools.add(&list);
+                ended = ended.max(seen);
+                lists.push((list, seen));
+            }
         }
-        // A miss that began behind this lookup still counts.
-        let missed = self.kept_list.as_ref().and_then(|kept| kept.missed);
-        let missed = missed.filter(|(first, _)| ended < *first);
-        self.kept_list = (tools != TransientTools::default()).then(|| KeptList {
+        self.kept_list = (!tools.is_empty() || !read.is_absent()).then(|| KeptList {
             path: read.path.clone(),
             tools,
+            lists,
             began,
             seen: ended,
-            missed,
+            // A miss that began behind these lookups still counts.
+            missed: missed.filter(|(first, _)| ended < *first),
         });
         None
     }
@@ -13837,6 +13853,49 @@ mod interleaved_loads {
             let behind = at(7) + REMOVAL_WAIT;
             let removed = cache.list_of_a_missing_file(&absent, (behind, behind));
             assert_eq!(removed, None, "{text}");
+        }
+    }
+
+    /// What a save gap finds listed, by the lookups that merged ahead of it in their order, each with its begin and its end. Rejects a cache that forgets when it read an empty list, so that an older lookup brings its own back behind a repair, one that hands a list on from lookup to lookup once the one that read it has ended ahead, one whose union depends on which of two comes first, and one that takes the instant of a save for an empty list.
+    #[test]
+    fn a_save_gap_has_the_lists_of_the_last_lookup_and_of_those_that_overlap_it() {
+        let twice = r#"{ "retention": {}, "retention": {} }"#;
+        let last_names_it = r#"{ "retention": {}, "retention": { "transient_tools": ["vault"] } }"#;
+        let vault = r#"{ "retention": { "transient_tools": ["vault"] } }"#;
+        for (lookups, names) in [
+            (&[("{}", 4, 5), (twice, 0, 1)][..], &[][..]),
+            (&[("{}", 4, 5), (vault, 0, 1)], &[]),
+            (&[("", 4, 5), (vault, 0, 1)], &["vault"]),
+            (&[("below {}", 4, 5), (vault, 0, 1)], &["vault"]),
+            (&[("{}", 4, 5), ("", 6, 7), (vault, 0, 1)], &[]),
+            (&[(twice, 0, 2), ("{}", 1, 4), ("{}", 3, 5)], &[]),
+            (&[(twice, 0, 2), ("{}", 1, 4)], &["*"]),
+            (&[(twice, 0, 2), (vault, 1, 4)], &["*", "vault"]),
+            (&[(vault, 1, 4), (twice, 0, 2)], &["*", "vault"]),
+            (&[(last_names_it, 0, 1)], &["*", "vault"]),
+        ] {
+            let fixture = Fixture::new();
+            let read = |text: &str| {
+                let below = fixture.user.with_extension("json");
+                let _ = [&fixture.user, &below].map(std::fs::remove_file);
+                match text.strip_prefix("below ") {
+                    Some(text) => std::fs::write(&below, text).unwrap(),
+                    None if text.is_empty() => {}
+                    None => std::fs::write(&fixture.user, text).unwrap(),
+                }
+                fixture.read(None, &Arc::default()).unwrap().1
+            };
+            let start = Instant::now();
+            let at = |ms| start + Duration::from_millis(ms);
+            let mut cache = ConfigCache::default();
+            for (text, began, ended) in lookups {
+                let looked = (at(*began), at(*ended));
+                assert_eq!(cache.list_of_a_missing_file(&read(text), looked), None);
+            }
+            let kept = cache.list_of_a_missing_file(&read(""), (at(8), at(9)));
+            let mut kept = kept.unwrap_or_default().names_for_test().to_vec();
+            kept.sort_unstable();
+            assert_eq!(kept, names, "{lookups:?}");
         }
     }
 

@@ -1090,7 +1090,12 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     );
     assert_ne!(refused.admission, config::ConfigAdmission::Admitted);
     assert_eq!(refused.transient_tools, listed(&[VAULT, "ledger"]));
-    assert_eq!(load("{").transient_tools, TransientTools::every());
+    let beside = |name| {
+        let mut tools = listed(&[name]);
+        tools.add(&TransientTools::every());
+        tools
+    };
+    assert_eq!(load("{").transient_tools, beside(VAULT));
 
     let unread = load(r#"{ "retention": { "transient_tools": "vault" } }"#);
     assert_eq!(unread.admission, config::ConfigAdmission::Admitted);
@@ -1103,12 +1108,19 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
 
+    // Beside a list that cannot be read, what the admitted one names stays named: its results stay out behind the repair too.
+    for block in [r#""retention": {}, "retention": {}"#, r#""retention": []"#] {
+        load(r#"{ "retention": { "transient_tools": ["vault"] } }"#);
+        let broken = format!(r#"{{ {block}, "compaction": {{ "enabled": "no" }} }}"#);
+        assert_eq!(load(&broken).transient_tools, beside(VAULT), "{block}");
+    }
+
     // Of an admitted document whose block stood twice the last list alone is added.
     let twice = load(
         r#"{ "retention": { "transient_tools": ["vault"] }, "retention": { "transient_tools": ["ledger"] } }"#,
     );
     assert_eq!(twice.admission, config::ConfigAdmission::Admitted);
-    assert_eq!(twice.transient_tools, TransientTools::every());
+    assert_eq!(twice.transient_tools, beside("ledger"));
     let (behind, warnings) = load_warned(
         r#"{ "retention": { "transient_tools": ["quill"] }, "compaction": { "enabled": "no" } }"#,
     );
@@ -1159,6 +1171,11 @@ fn a_list_stands_while_its_file_is_moved_aside() {
     let one = || listed(&[VAULT]);
     let every = TransientTools::every;
     let none = TransientTools::default;
+    let both = || {
+        let mut tools = one();
+        tools.add(&every());
+        tools
+    };
     for (user, json, stands, gone, removed) in [
         (
             lists(json!([VAULT])).to_string(),
@@ -1193,15 +1210,15 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             lists(json!([VAULT])).to_string(),
             Some("{".to_owned()),
             one(),
-            every(),
-            every(),
+            both(),
+            both(),
         ),
         (
             beside("memory", json!({ "enabled": false })),
             Some("{".to_owned()),
             one(),
-            every(),
-            every(),
+            both(),
+            both(),
         ),
         (
             lists(json!([VAULT])).to_string(),
@@ -6104,6 +6121,11 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
         tools.add(&unread());
         tools
     };
+    let behind = || {
+        let mut tools = unread();
+        tools.add(&vault());
+        tools
+    };
     // The lists of the binds in their order, and whether what the listed tool gave stays out.
     let cases = [
         ("named by the repair", vec![unread(), vault()], true),
@@ -6111,6 +6133,7 @@ async fn what_an_unreadable_list_withheld_comes_back_behind_the_repair() {
         ("named, then empty", vec![unread(), vault(), none()], true),
         ("named ahead", vec![vault(), unread(), none()], true),
         ("named beside", vec![beside(), none()], true),
+        ("named behind", vec![behind(), none()], true),
         ("twice", vec![unread(), none(), unread(), none()], false),
         ("kept ahead", vec![none(), unread()], false),
     ];
