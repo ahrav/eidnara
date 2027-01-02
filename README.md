@@ -471,7 +471,8 @@ Without `compaction.edits`, Eidnara edits no history as long as no summarizer mo
 `false`. It then puts a message of its own at the start of a request, under the user's role, only when that message holds
 something: one holds the project's documents and the `<project-memory>` block, and one the notes that are ready. In a
 session that an earlier build served, either can hold the user's profile, and both go on, also while they are empty,
-until one of the two changes: a provider can refuse the reasoning of a model behind another beginning. Where Eidnara edits the history, the two stand in every request that it serves in a session that is no
+until Eidnara writes another text for one of the two: a provider can refuse the reasoning of a model behind another
+beginning. Where Eidnara edits the history, the two stand in every request that it serves in a session that is no
 subagent's, also while they are empty.
 
 The repository's comparison of memory means, `eval:compare`, ran twice, each time on 42 questions about a fresh project
