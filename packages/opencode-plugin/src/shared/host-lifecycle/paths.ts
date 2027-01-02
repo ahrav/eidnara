@@ -399,6 +399,8 @@ export type FilesystemAdmission =
           reason: Extract<FailingReason, "unsupported_filesystem">;
           remediation: Extract<Remediation, "set_data_directory">;
           detail: string;
+          /** The data root, where the table of mounts did not tell what file system it is on. */
+          refused?: StagingFault;
       }
     | {
           ok: false;
@@ -628,6 +630,8 @@ export function admitLifecycleFilesystem(
         remediation: "set_data_directory",
         detail,
     });
+    const unknown = (fault: string): FilesystemAdmission =>
+        Object.assign(rejected(fault), { refused: { directory: dataRoot, fault } });
     if (!path.isAbsolute(dataRoot)) return rejected("data root is not absolute");
     if (io.platform !== "linux" && io.platform !== "darwin") {
         return {
@@ -656,10 +660,10 @@ export function admitLifecycleFilesystem(
                 ? parseDarwinMounts(io.readMounts())
                 : parseMounts(io.readMounts());
     } catch {
-        return rejected("mount table is unreadable");
+        return unknown("mount table is unreadable");
     }
     const mount = longestMountFor(lookupRoot, mounts);
-    if (!mount) return rejected("no mount contains the data root");
+    if (!mount) return unknown("no mount contains the data root");
     const baseType = mount.fsType.toLowerCase();
     if (
         UNSUPPORTED_FS_TYPES.has(baseType) ||
