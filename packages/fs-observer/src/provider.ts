@@ -424,16 +424,16 @@ async function git(
     }
 }
 
-/** A shallow repository can hide that `base` is an ancestor of `tip` only behind a commit at which it cuts the history
- *  of `tip`, and not behind one from which `base` descends. Such a commit is a root to Git, and its object has parents,
- *  which the raw form of the listing gives. That form indents each line of a message. */
+/** A shallow repository can hide that `base` is an ancestor of `tip` only behind a root of `tip` that `base` does not reach
+ *  and whose object has parents. The raw listing gives those of the object, and indents each line of a message. */
 async function gitMayHideDescent(
     pathAtUse: () => Promise<string>,
     base: string,
     tip: string,
 ): Promise<boolean> {
+    // A Git that does not know the question repeats it. The roots answer then.
     const isShallow = await git(pathAtUse, ["rev-parse", "--is-shallow-repository"]);
-    if (isShallow !== "true") return false;
+    if (isShallow === "false") return false;
     // The two commits come from Git's own answers, so an error does not name them.
     const named = ["rev-list", "--max-parents=0", "--pretty=raw"];
     const roots = await git(pathAtUse, [...named, tip, `^${base}`, "--"], "utf8", named);
@@ -453,24 +453,22 @@ async function requireListableTags(pathAtUse: (below?: string) => Promise<string
     for (let next = pending.pop(); next; next = pending.pop()) {
         try {
             const directory = await pathAtUse(next.path).catch((error: unknown) => error);
-            // What resolves to itself is no link.
-            if (directory !== next.path) await refuseProcPath(next.path);
+            if (directory !== next.path) next.links = await refuseProcPath(next.path, next.links);
+            // The system follows no more links in one path, so a ring of links ends here for Git too.
+            if (next.links > MAX_SYMLINK_HOPS) continue;
             if (typeof directory !== "string") throw directory;
             // Git reads no directory for the tags of such a repository.
             if (format === "reftable") return;
-            const links = next.links + (directory === next.path ? 0 : 1);
-            // The system follows no more links in one path, so a ring of links ends here for Git too.
-            if (links > MAX_SYMLINK_HOPS) continue;
             const bytes = Buffer.from(directory, "latin1");
             for await (const entry of await opendir(bytes, { encoding: "latin1" })) {
                 if (next.path === refs && entry.name !== "tags") continue;
                 // Git passes over these names among its loose refs, so they count for nothing here.
                 if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
                 if (++entries > LOOSE_TAG_ENTRIES_MAX) throw new Error("too many entries");
-                if (!entry.isFile()) pending.push({ path: join(directory, entry.name), links });
+                if (!entry.isFile()) pending.push({ ...next, path: join(directory, entry.name) });
             }
         } catch (error) {
-            // Git passes over a link that leads nowhere or to itself, and over what is no directory.
+            // Git passes over what leads nowhere or is no directory. Some systems follow fewer links than that count.
             if (hasErrnoCode(error, "ENOENT", "ENOTDIR", "ELOOP")) continue;
             if (error instanceof ProviderError && error.code === "fenced_path") throw error;
             const shown = Buffer.from(next.path, "latin1");

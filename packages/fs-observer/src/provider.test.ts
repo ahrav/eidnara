@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
-import { chmodSync, Dir, type Dirent, mkdtempSync, readdirSync, rmdirSync } from "node:fs";
+import {
+    chmodSync,
+    Dir,
+    type Dirent,
+    lstatSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    rmdirSync,
+    rmSync,
+    symlinkSync,
+} from "node:fs";
 import {
     chmod,
     cp,
@@ -16,7 +27,7 @@ import {
     writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
@@ -51,6 +62,36 @@ function aModeClosesADirectory(): boolean {
     }
 }
 const canCloseDirectories = process.platform === "linux" && aModeClosesADirectory();
+
+/** Runs `attempt` in a directory of its own. False where it fails as `isUnknown` says; any other failure is a fault. */
+function canDo(attempt: (directory: string) => void, isUnknown: RegExp): boolean {
+    const directory = mkdtempSync(join(tmpdir(), "fs-observer-can-"));
+    try {
+        attempt(directory);
+        return true;
+    } catch (error) {
+        if (!isUnknown.test(String(error))) throw error;
+        return false;
+    } finally {
+        rmSync(directory, { recursive: true });
+    }
+}
+const canNameBytes =
+    process.platform === "linux" &&
+    canDo(
+        (directory) =>
+            mkdirSync(Buffer.concat([Buffer.from(`${directory}/`), Buffer.from([0xff])])),
+        /EILSEQ|EINVAL/,
+    );
+// Git knows the format from 2.45 on.
+const canReftable = canDo(
+    (directory) =>
+        execFileSync("git", ["init", "--ref-format=reftable", directory], {
+            env: GIT_ENV,
+            stdio: "pipe",
+        }),
+    /unknown (option|ref storage format)/,
+);
 
 async function temporaryDirectory(prefix = "fs-observer-"): Promise<string> {
     const directory = await realpath(await mkdtemp(join(tmpdir(), prefix)));
@@ -103,17 +144,6 @@ async function createRepository(
     await git(repo, "commit", "-m", "first");
     const firstSha = await git(repo, "rev-parse", "HEAD");
     return { repo, firstSha, tags: join(repo, ".git", "refs", "tags") };
-}
-
-/** Git knows the format from 2.45 on. */
-async function gitKnowsReftable(): Promise<boolean> {
-    try {
-        await git(await temporaryDirectory(), "init", "--ref-format=reftable");
-        return true;
-    } catch (error) {
-        expect(String(error)).toMatch(/unknown (option|ref storage format)/);
-        return false;
-    }
 }
 
 async function commit(repo: string, content: string): Promise<string> {
@@ -403,10 +433,14 @@ describe("git predicates", () => {
         const grafted = await temporaryDirectory();
         await git(grafted, "clone", "--no-local", repo, ".");
         await writeFile(join(grafted, ".git", "info", "grafts"), `${baseSha}\n`);
+        // Git means to read no grafts from 3.0 on.
+        const history = await git(grafted, "rev-list", "--count", baseSha);
+        expect(["1", "2"]).toContain(history);
         const other = await createRepository();
         await commit(other.repo, "other\n");
         await git(repo, "fetch", "--depth=1", other.repo, "main:other");
-        for (const repo_path of [repo, clone, whole, grafted]) {
+        const grafts = history === "1" ? [grafted] : [];
+        for (const repo_path of [repo, clone, whole, ...grafts]) {
             const config = { kind: "git_commit_after", repo_path, ref: tip, sha: "base" } as const;
             // A file can have a commit's name.
             await writeFile(join(repo_path, tip), "");
@@ -540,8 +574,8 @@ describe("git predicates", () => {
     // Rejects a walk that takes a directory's name for text: names that differ in a byte which is no text are one name to
     // it, which is the name of another directory, here of a fenced one, or of none. Rejects a fence as well that is open
     // where the data directory itself has such a name behind a link of text.
-    test.skipIf(process.platform !== "linux")(
-        "git_tag_matching reads and refuses a directory whose name is no text",
+    test.skipIf(!canNameBytes)(
+        "git_tag_matching reads each directory whose name is no text",
         async () => {
             const { repo, firstSha, tags } = await createRepository();
             await git(repo, "tag", "kept/v1");
@@ -549,16 +583,14 @@ describe("git predicates", () => {
                 Buffer.concat([Buffer.from(`${parent}/`), Buffer.from([byte]), Buffer.from(rest)]);
             const managed = "/eidnara/run";
             const place = await temporaryDirectory();
-            // Some file systems take no such name.
-            const refused = await mkdir(below(place, 0xfe)).catch((error) => error.code);
-            if (refused) return expect(["EILSEQ", "EINVAL"]).toContain(refused);
             const data = join(place, "data");
+            const fenced = join(data, managed);
             await mkdir(below(place, 0xfd, managed), { recursive: true });
             await symlink(below(place, 0xfd), data);
-            await symlink(join(data, managed), join(place, "\ufffd"));
+            await symlink(fenced, join(place, "\ufffd"));
             const linked = [0xfe, 0xff].map((byte) => below(place, byte));
             for (const [index, directory] of linked.entries()) {
-                await mkdir(directory, { recursive: true });
+                await mkdir(directory);
                 await writeFile(Buffer.concat([directory, Buffer.from("/v1")]), `${firstSha}\n`);
                 await symlink(directory, join(tags, `link-${index}`));
             }
@@ -570,20 +602,16 @@ describe("git predicates", () => {
                 (await poll({ ...config, repo_path }, null, undefined, data)).events.map(
                     (event) => event.observed.tag,
                 );
-            const isRefusedWhileClosed = async (repo_path: string, directory: Buffer) => {
-                if (!canCloseDirectories) return;
-                await chmod(directory, 0o000);
-                try {
-                    await expect(tagsTold(repo_path)).rejects.toMatchObject({ code: "git_error" });
-                } finally {
-                    await chmod(directory, 0o700);
-                }
+            // A link into the fenced root shows that the walk reads the directory in which it stands.
+            const isRead = async (repo_path: string, directory: Buffer) => {
+                const link = Buffer.concat([directory, Buffer.from("/fenced")]);
+                await symlink(fenced, link);
+                await expect(tagsTold(repo_path)).rejects.toMatchObject({ code: "fenced_path" });
+                await rm(link);
             };
             expect(await tagsTold(repo)).toEqual(told);
-            for (const directory of [...linked, own]) await isRefusedWhileClosed(repo, directory);
-            await symlink(join(data, managed), join(tags, "fenced"));
-            await expect(tagsTold(repo)).rejects.toMatchObject({ code: "fenced_path" });
-            await rm(join(tags, "fenced"));
+            for (const directory of [Buffer.from(tags), ...linked, own])
+                await isRead(repo, directory);
 
             // A worktree with a name of text, whose repository moves to a place with none.
             const worktree = join(await temporaryDirectory(), "worktree");
@@ -594,7 +622,7 @@ describe("git predicates", () => {
             await writeFile(join(worktree, ".git"), Buffer.concat(pointer));
             expect(await tagsTold(worktree)).toEqual(told);
             const kept = Buffer.concat([moved, Buffer.from("/refs/tags/kept")]);
-            await isRefusedWhileClosed(worktree, kept);
+            await isRead(worktree, kept);
         },
     );
 
@@ -629,24 +657,28 @@ describe("git predicates", () => {
 
     // Rejects a poll that answers from a repository in a fenced root, which a checkout elsewhere points to, where no
     // directory of loose tags meets the fence: the tags are packed and none is there, or the format has none.
-    test("git_tag_matching refuses a checkout whose repository stands in a fenced root", async () => {
-        const home = await temporaryDirectory("fs-observer-home-");
-        const fenced = join(home, ".local", "share", "eidnara", "run");
-        await mkdir(fenced, { recursive: true });
-        const formats = (await gitKnowsReftable()) ? ["files", "reftable"] : ["files"];
-        for (const format of formats) {
-            const place = join(fenced, format);
-            const init = [`--separate-git-dir=${place}`];
-            if (format !== "files") init.push(`--ref-format=${format}`);
-            const { repo } = await createRepository(...init);
-            await git(repo, "tag", "v1");
-            await git(repo, "pack-refs", "--all");
-            await rm(join(place, "refs", "tags"), { recursive: true, force: true });
-            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
-            expect((await poll(config)).events).toHaveLength(1);
-            await expect(poll(config, null, home)).rejects.toMatchObject({ code: "fenced_path" });
-        }
-    });
+    for (const format of ["files", "reftable"]) {
+        test.skipIf(format === "reftable" && !canReftable)(
+            `git_tag_matching refuses a checkout whose repository stands in a fenced root, its refs as ${format}`,
+            async () => {
+                const home = await temporaryDirectory("fs-observer-home-");
+                const fenced = join(home, ".local", "share", "eidnara", "run");
+                await mkdir(fenced, { recursive: true });
+                const place = join(fenced, format);
+                const init = [`--separate-git-dir=${place}`];
+                if (format !== "files") init.push(`--ref-format=${format}`);
+                const { repo } = await createRepository(...init);
+                await git(repo, "tag", "v1");
+                await git(repo, "pack-refs", "--all");
+                await rm(join(place, "refs", "tags"), { recursive: true, force: true });
+                const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
+                expect((await poll(config)).events).toHaveLength(1);
+                await expect(poll(config, null, home)).rejects.toMatchObject({
+                    code: "fenced_path",
+                });
+            },
+        );
+    }
 
     // Rejects a walk that ends the poll at a link which Git passes over: one that leads to itself, one that leads below a
     // tag's file, and one whose target goes through a missing directory and back out of it, here to a fenced place.
@@ -671,6 +703,43 @@ describe("git predicates", () => {
         expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
     });
 
+    // Rejects a walk that counts one link for a name whose link leads to a further one: it comes to a fenced directory that
+    // Git does not reach; and one that stops short of the system's forty.
+    test.skipIf(process.platform !== "linux")(
+        "git_tag_matching counts each link on the way as the system does",
+        async () => {
+            const { repo, tags } = await createRepository();
+            await git(repo, "tag", "v1");
+            const home = await temporaryDirectory("fs-observer-home-");
+            const fenced = join(home, ".local", "share", "eidnara", "run");
+            await mkdir(fenced, { recursive: true });
+            const place = await temporaryDirectory();
+            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
+            // One link leads to the first directory, and two from each to the next: thirty-nine at the last.
+            await symlink(join(place, "0"), join(tags, "chain"));
+            for (let index = 0; index < 20; index += 1) {
+                await mkdir(join(place, String(index)));
+                if (index === 0) continue;
+                await symlink(join(place, String(index)), join(place, `to-${index}`));
+                await symlink(join(place, `to-${index}`), join(place, String(index - 1), "next"));
+            }
+            const end = join(place, "19", "end");
+            const further = join(place, "further");
+            for (const target of [fenced, "/proc/sys"]) {
+                await symlink(target, end);
+                await expect(poll(config, null, home)).rejects.toMatchObject({
+                    code: "fenced_path",
+                });
+                await rm(end);
+                await symlink(target, further);
+                await symlink(further, end);
+                const told = await poll(config, null, home);
+                expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
+                for (const link of [end, further]) await rm(link);
+            }
+        },
+    );
+
     // Rejects a walk that keeps a link in the path of what stands behind it. That path is longer here than the system takes
     // one, and Git, which starts in the repository, reads the directory.
     test.skipIf(process.platform !== "linux")(
@@ -690,19 +759,59 @@ describe("git predicates", () => {
         },
     );
 
+    // Rejects a walk that looks at a name only where it reads it: a directory that waits for its turn becomes a link to a
+    // fenced directory, or one by which Git alone comes there and this process to nothing.
+    test.skipIf(process.platform !== "linux")(
+        "git_tag_matching looks at a name among the tags when its turn comes",
+        async () => {
+            const { repo, firstSha, tags } = await createRepository();
+            const home = await temporaryDirectory("fs-observer-home-");
+            const run = join(home, ".local", "share", "eidnara", "run");
+            await mkdir(run, { recursive: true });
+            await writeFile(join(run, "told"), `${firstSha}\n`);
+            const late = join(tags, "late");
+            let target = "";
+            const entries = Dir.prototype[Symbol.asyncIterator];
+            const replacing = spyOn(Dir.prototype, Symbol.asyncIterator).mockImplementation(
+                async function* (this: Dir) {
+                    yield* entries.call(this);
+                    if (!lstatSync(late).isDirectory()) return;
+                    if (!String(this.path).endsWith("/refs/tags")) return;
+                    rmdirSync(late);
+                    symlinkSync(target, late);
+                },
+            );
+            try {
+                const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
+                for (target of [run, `/proc/self/cwd/${relative(repo, run)}`]) {
+                    await mkdir(late);
+                    await expect(poll(config, null, home)).rejects.toMatchObject({
+                        code: "fenced_path",
+                    });
+                    expect(await git(repo, "tag", "--list")).toBe("late/told");
+                    await rm(late);
+                }
+            } finally {
+                replacing.mockRestore();
+            }
+        },
+    );
+
     // Rejects a walk over files in a repository that keeps its tags in a table: Git reads none of them there.
-    test("git_tag_matching reads no directory in a repository of the reftable format", async () => {
-        if (!(await gitKnowsReftable())) return;
-        const { repo, tags } = await createRepository("--ref-format=reftable");
-        await git(repo, "tag", "v1");
-        const home = await temporaryDirectory("fs-observer-home-");
-        const fenced = join(home, ".local", "share", "eidnara", "run");
-        for (const directory of [fenced, tags]) await mkdir(directory, { recursive: true });
-        await symlink(fenced, join(tags, "link"));
-        const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
-        const told = await poll(config, null, home);
-        expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
-    });
+    test.skipIf(!canReftable)(
+        "git_tag_matching reads no directory in a repository of the reftable format",
+        async () => {
+            const { repo, tags } = await createRepository("--ref-format=reftable");
+            await git(repo, "tag", "v1");
+            const home = await temporaryDirectory("fs-observer-home-");
+            const fenced = join(home, ".local", "share", "eidnara", "run");
+            for (const directory of [fenced, tags]) await mkdir(directory, { recursive: true });
+            await symlink(fenced, join(tags, "link"));
+            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "v*" } as const;
+            const told = await poll(config, null, home);
+            expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
+        },
+    );
 
     // Rejects a walk that refuses a poll at the README's limit or answers one above it; one that counts a directory once
     // which Git reads by two links; and one that counts a name which Git passes over.
@@ -1101,6 +1210,11 @@ describe("CLI exit discipline", () => {
                 `Could not inspect ${client}: git rev-list --max-parents=0 --pretty=raw ended with 3; ` +
                     "Git's own words are not repeated, since they can quote a file",
             );
+            // This one does not know the first question and repeats it.
+            const old = `#!/bin/sh\ncase "$*" in *--is-shallow*) echo "$4"; exit ;; esac\nexec ${real} "$@"\n`;
+            await writeFile(join(bin, "git"), old);
+            const asked = await invoke({ scalar: told.scalar, config }, home, path);
+            expect(JSON.parse(asked.stdout)).toEqual({ events: [], scalar: told.scalar });
             // This Git fetches the history once it has answered the question.
             const script = `#!/bin/sh
 ${real} "$@"
@@ -1215,44 +1329,36 @@ exit $status
         );
     });
 
+    /** A repository, a fenced directory, and a link's target by which Git alone comes from the one to the other. */
+    async function fencedByProcess() {
+        const home = await temporaryDirectory("fs-observer-home-");
+        const run = join(home, ".local", "share", "eidnara", "run");
+        await mkdir(run, { recursive: true });
+        const { repo, firstSha, tags } = await createRepository();
+        await writeFile(join(run, "told"), `${firstSha}\n`);
+        const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" };
+        const isRefused = async () => {
+            const result = await invoke({ scalar: null, config }, home);
+            expect(result.stdout).toBe("");
+            expect(JSON.parse(result.stderr).code).toBe("fenced_path");
+        };
+        const byProcess = `/proc/self/cwd/${relative(repo, run)}`;
+        return { repo, tags, run, byProcess, isRefused };
+    }
+
     // Rejects a walk that looks for a link's end in this process alone. Git starts in the repository and comes to the
     // fenced directory; this process starts elsewhere and finds nothing there.
     test.skipIf(process.platform !== "linux")(
         "git_tag_matching refuses a link that leads Git elsewhere than this process",
         async () => {
-            const home = await temporaryDirectory("fs-observer-home-");
-            const run = join(home, ".local", "share", "eidnara", "run");
-            await mkdir(run, { recursive: true });
-            const { repo, firstSha } = await createRepository();
-            await writeFile(join(run, "told"), `${firstSha}\n`);
-            const byProcess = `/proc/self/cwd/${relative(repo, run)}`;
+            const { repo, tags, byProcess, isRefused } = await fencedByProcess();
             const between = join(await temporaryDirectory(), "between");
             await symlink(byProcess, between);
-            const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" };
-            const listed = join(repo, ".git", "refs", "tags", "link");
-            const near = relative(dirname(listed), between);
-            // A name on the way that is no text, and a way that ends at a file where a directory is needed.
-            const bytes = Buffer.concat([Buffer.from(`${dirname(between)}/`), Buffer.from([0xff])]);
-            const noText = join(dirname(between), "no-text");
-            // Some file systems take no such name.
-            const takesBytes = await symlink(byProcess, bytes).then(
-                () => true,
-                () => false,
-            );
-            if (takesBytes) await symlink(bytes, noText);
+            const listed = join(tags, "link");
+            const near = relative(tags, between);
+            // Two ways that end at no directory: below a file, and at one.
             const noWay = ["/proc/self/status/below", "/dev/fd/0"];
-            const isRefused = async () => {
-                const result = await invoke({ scalar: null, config }, home);
-                expect(result.stdout).toBe("");
-                expect(JSON.parse(result.stderr).code).toBe("fenced_path");
-            };
-            for (const target of [
-                byProcess,
-                between,
-                near,
-                ...(takesBytes ? [noText] : []),
-                ...noWay,
-            ]) {
+            for (const target of [byProcess, between, near, ...noWay]) {
                 await symlink(target, listed);
                 if (!noWay.includes(target)) {
                     expect(await git(repo, "tag", "--list")).toBe("link/told");
@@ -1260,22 +1366,33 @@ exit $status
                 await isRefused();
                 await rm(listed);
             }
-            // The link's own name is no text, and then that of the namespace around it.
-            const odd = Buffer.concat([Buffer.from(`${dirname(listed)}/`), Buffer.from([0xff])]);
-            if (takesBytes) {
-                for (const target of [byProcess, run]) {
-                    await symlink(target, odd);
-                    await isRefused();
-                    await rm(odd);
-                }
-                await mkdir(odd);
-                await symlink(byProcess, Buffer.concat([odd, Buffer.from("/link")]));
-                await isRefused();
-                await rm(odd, { recursive: true });
-            }
-            await rmdir(dirname(listed));
-            await symlink(byProcess, dirname(listed));
+            await rmdir(tags);
+            await symlink(byProcess, tags);
             expect(await git(repo, "tag", "--list")).toBe("told");
+            await isRefused();
+        },
+    );
+
+    // Rejects the same walk where it takes the name of a link for text: one further on the way, the link's own, or that of
+    // the namespace around it.
+    test.skipIf(!canNameBytes)(
+        "git_tag_matching refuses such a link also where a name is no text",
+        async () => {
+            const { tags, run, byProcess, isRefused } = await fencedByProcess();
+            const odd = (parent: string) =>
+                Buffer.concat([Buffer.from(`${parent}/`), Buffer.from([0xff])]);
+            const further = odd(await temporaryDirectory());
+            await symlink(byProcess, further);
+            await symlink(further, join(tags, "link"));
+            await isRefused();
+            await rm(join(tags, "link"));
+            for (const target of [byProcess, run]) {
+                await symlink(target, odd(tags));
+                await isRefused();
+                await rm(odd(tags));
+            }
+            await mkdir(odd(tags));
+            await symlink(byProcess, Buffer.concat([odd(tags), Buffer.from("/link")]));
             await isRefused();
         },
     );

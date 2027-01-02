@@ -32,8 +32,8 @@ export async function resolveAndFenceProviderPath(
     return canonical;
 }
 
-/** Resolves and fences an existing absolute path. Each character of `path`, and of the result, is one byte, since a name
- *  in it may be no text. The fence compares text, so that two names that read alike are both closed. */
+/** Resolves and fences an absolute path; where `path` leads nowhere the system's own error comes out. Each character of
+ *  it and of the result is one byte, since a name may be no text. The fence compares text, and closes two that read alike. */
 export async function resolveAndFenceBytes(
     path: string,
     options: ResolveProviderPathOptions,
@@ -185,17 +185,15 @@ async function canonicalPath(
 }
 
 /** Refuses `path` where the way along it goes through `/proc` or `/dev/fd`. A name there is another thing to each process,
- *  so Git can come elsewhere than this one. Each character of `path` is one byte, since a name may be no text. */
-export async function refuseProcPath(path: string): Promise<void> {
+ *  so Git can come elsewhere than this one. Adds the links on that way to `hops`. Each character of `path` is one byte. */
+export async function refuseProcPath(path: string, hops: number): Promise<number> {
+    const shown = Buffer.from(path, "latin1");
     const names = path.split(sep);
     let at: string = sep;
-    for (let hops = 0; names.length > 0 && hops <= MAX_SYMLINK_HOPS; ) {
+    while (names.length > 0 && hops <= MAX_SYMLINK_HOPS) {
         const next = resolve(at, names.shift() ?? "");
         if (next === "/proc" || next === "/dev/fd")
-            throw new ProviderError(
-                "fenced_path",
-                `Refusing a process's own path: ${Buffer.from(path, "latin1")}`,
-            );
+            throw new ProviderError("fenced_path", `Refusing a process's own path: ${shown}`);
         // The runtime gives a target's bytes as a buffer alone.
         const link = await readlink(Buffer.from(next, "latin1"), "buffer").catch(() => "");
         const target = link.toString("latin1");
@@ -204,6 +202,7 @@ export async function refuseProcPath(path: string): Promise<void> {
         else at = next;
         if (isAbsolute(target)) at = sep;
     }
+    return hops;
 }
 
 /** Both arguments must already be canonical: the comparison is lexical, so a
