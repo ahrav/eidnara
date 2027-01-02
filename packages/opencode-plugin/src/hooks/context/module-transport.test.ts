@@ -71,12 +71,12 @@ import {
     configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
-    gotNoAnswer,
     HostModuleTransport,
     harnessForParentPackage,
     isModuleCallBodyValid,
     type ManagedDemandStart,
     managedCredentialSourceVersion,
+    metOf,
     withheldRunner,
 } from "./module-transport";
 import type { ModuleMethod } from "./module-wire";
@@ -1141,7 +1141,7 @@ describe("the connection of one process", () => {
                 bring(...clients);
                 const error = await status(transport()).catch((caught: unknown) => caught);
                 expect([at, error]).toMatchObject([at, { code: "generation_retired" }]);
-                expect([at, gotNoAnswer(error)]).toEqual([at, at === "request"]);
+                expect([at, metOf(error)]).toEqual([at, at === "request" ? "silent" : "answered"]);
             });
         }
     });

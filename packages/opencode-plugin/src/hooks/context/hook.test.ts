@@ -8885,7 +8885,7 @@ describe("eidnara hook", () => {
         useTempDataHome("hook-over-limit-");
         const model = { providerID: "eidnara-test", modelID: "small-window" };
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
-        const client = createClientMock();
+        const client = createClientMock(undefined, "/project");
         const liveSessionState = createLiveSessionState();
         let failure: Error | undefined;
         let stops: string | undefined;
@@ -9022,6 +9022,28 @@ describe("eidnara hook", () => {
                 if (then === "whole") expect(stands(sessionId)).toBeUndefined();
                 else expect(stands(sessionId)).toMatch(NOTICE);
             }
+            // One with no pass brings back no word that a request between had taken back: that one got no answer, and what
+            // the session was served last is too large for the model as well.
+            const away = "ses-over-limit-away";
+            const sends = async (size: number) => {
+                limit.mockReturnValue(size);
+                const messages = installOneRawMessage(away);
+                Object.assign(messages[0]!.info!, { model });
+                await hook["experimental.chat.messages.transform"]({}, { messages });
+                await Bun.sleep(0);
+            };
+            failure = undefined;
+            await sends(1_000_000);
+            const held = screenHeld(client);
+            await sends(1_000);
+            failure = new HostCallError("outcome_unknown", "no answer", "request_deadline");
+            await sends(1_000);
+            const admit = spyOn(defaultTransformCaptureAdmission, "admit");
+            admit.mockReturnValue({ declined: "pass_count" });
+            await sends(200_000);
+            admit.mockRestore();
+            await held.leave();
+            expect(held.said().filter((message) => NOTICE.test(message))).toEqual([]);
         } finally {
             limit.mockRestore();
         }

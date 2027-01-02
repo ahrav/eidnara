@@ -1992,7 +1992,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 noHistoryNoticed.delete(sessionId);
                 noHistoryNoticedElsewhere.delete(sessionId);
             },
-            onUnprepared: (sessionId) => ended.delete(sessionId),
+            // What a newer request had taken back stays so.
+            onUnprepared: (sessionId) => ended.has(sessionId) && ended.set(sessionId, []),
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
