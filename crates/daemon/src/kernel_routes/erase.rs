@@ -159,11 +159,16 @@ fn owed_of(
 ) -> Result<Vec<OwedCut>, KernelError> {
     let mut owed = Vec::new();
     for object_id in ids {
-        let Some(texts) = stored_texts(envelope, object_id)? else {
+        let Some(state) = envelope.object_state(object_id)? else {
             continue;
         };
-        let scope_id = (envelope.object_state(object_id)?).and_then(|state| state.scope_id);
-        let (root, queue) = readers(envelope, project, scope_id.as_deref())?;
+        let is_live = state.object.invalidated_commit_seq.is_none();
+        // A live one can have the marker for its own text. Its row tells that this build erased it.
+        let none = || is_live.then(Vec::new);
+        let Some(texts) = stored_texts(envelope, object_id)?.or_else(none) else {
+            continue;
+        };
+        let (root, queue) = readers(envelope, project, state.scope_id.as_deref())?;
         owed.push(OwedCut {
             root,
             queue,
@@ -1696,7 +1701,12 @@ mod tests {
         let soon = Instant::now() + Duration::from_secs(20);
         assert_eq!(kernel.checkpoint_truncate(soon), Ok(true));
         assert!(!kernel.owes_log_truncation());
-        let waiting = WaitingMessages::default();
+        let memory = Arc::new(MemoryStore::open_for_test(dir.path(), "erase"));
+        let store = Some(Arc::clone(&memory));
+        let waiting = WaitingMessages {
+            store,
+            ..WaitingMessages::default()
+        };
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
         kernel.fail_commit_record_writes_for_test(true);
@@ -1705,6 +1715,8 @@ mod tests {
         let taken = kernel.preview(soon, |read| read.remediated_decisions(project.scope()));
         assert_eq!(taken.unwrap().1.len(), 1, "the batch stands");
         assert!(kernel.owes_log_truncation());
+        // The maintenance makes the cut.
+        assert_eq!(memory.owed_cuts(soon).unwrap().len(), 1);
     }
 
     /// A Kernel store with the memory `note`, which says `said`, and a Memory Store with a session `open` of the project whose
@@ -1840,6 +1852,22 @@ mod tests {
         let unreadable = "ALTER TABLE facade_mutation_ledger RENAME TO gone";
         memory.execute_tag_sql_for_test(unreadable).unwrap();
         assert_eq!(asked()["cause"], "session_history");
+    }
+
+    /// A memory can have the marker for its own text. Its erase looks for nothing, and is this build's all the same. Rejects one
+    /// that is taken for an earlier release's.
+    #[test]
+    fn the_erase_of_a_memory_that_says_the_marker_is_this_builds_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let (kernel, _, project, waiting) =
+            noted_and_served(dir.path(), OPERATOR_REDACTION_PLACEHOLDER);
+        let budget = budget();
+        let begun = Begun::new(&kernel, &waiting, &project, "note", budget.shared()).unwrap();
+        let erased = erase_note(&kernel, &project, "erase", &begun.ids()).unwrap();
+        begun.end(&kernel, &waiting, true);
+        let (record, home) = (("note", erased), Some(dir.path()));
+        let erase = settle(&kernel, &project, record, &waiting, home, budget.shared());
+        assert_eq!(erase, Ok(json!({"state": "done", "joined": []})));
     }
 
     /// What is looked for of a decision: the words of a captured message and the line ahead of them, that line never alone;
