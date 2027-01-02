@@ -155,6 +155,7 @@ describe("eidnara doctor", () => {
                             "--outfile",
                             entry,
                             ...external.flatMap((name) => ["--external", name]),
+                            ...["--define", 'EIDNARA_BUILD_NAME="eidnara-2026.12.29"'],
                         ],
                     ],
                     cwd: source,
@@ -224,8 +225,19 @@ describe("eidnara doctor", () => {
                         `Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 ${digest})`,
                     ]);
                 }
-                // `eidnara --version` keeps its one line beside a payload that the doctor names.
+                // `eidnara --version` keeps its one line beside a payload that the doctor names, also in a build with a name.
                 expect(run("--version").stdout.toString()).toBe("0.1.0\n");
+                // No daemon runs here. A payload of an older build has no name, and a file that holds none is no name either.
+                const builds = () =>
+                    /^Builds: .*$/m.exec(run("daemon", "status").stdout.toString())?.[0];
+                expect(builds()).toBe("Builds: command=eidnara-2026.12.29 installed=unnamed");
+                for (const [text, name] of [
+                    ["0123456789-changed\n", "0123456789-changed"],
+                    ["two words\n", "unnamed"],
+                ]) {
+                    writeFileSync(join(host, "payload/build-name"), text);
+                    expect(builds()).toBe(`Builds: command=eidnara-2026.12.29 installed=${name}`);
+                }
                 const own = join(cli, "package.json");
                 writeFileSync(own, JSON.stringify({ name: "@eidnara/cli", type: "module" }));
                 expect(lines()[1]).toBe(

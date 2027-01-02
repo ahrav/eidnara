@@ -324,6 +324,27 @@ describe("build-host-payload", () => {
         expect(stripped(production)).toEqual(stripped(built));
     });
 
+    // The fixture is no checkout, so the payloads above have no name. Rejects one that is written and not listed, which no
+    // start would copy, and one that the manifest has as a member, which every older reader refuses.
+    test("a payload of a named build lists its name as one more file", async () => {
+        const before = process.env.EIDNARA_BUILD_NAME;
+        process.env.EIDNARA_BUILD_NAME = "eidnara-2027.01.03";
+        try {
+            const outDir = join(tmp, "out-named");
+            const options = { outDir, launcherPath, addonPath: releaseAddon };
+            const { manifest } = await buildPayload(fixture, "development", options);
+            const text = "eidnara-2027.01.03\n";
+            expect(readFileSync(join(outDir, "payload/build-name"), "utf8")).toBe(text);
+            const named = { path: "payload/build-name", type: "file", size: 19, mode: "644", sha256: sha256(Buffer.from(text)) };
+            expect(manifest.files).toContainEqual(named as never);
+            const others = manifest.files.filter(({ path }) => path !== named.path);
+            expect({ ...manifest, files: others }).toEqual(built.manifest);
+        } finally {
+            if (before === undefined) delete process.env.EIDNARA_BUILD_NAME;
+            else process.env.EIDNARA_BUILD_NAME = before;
+        }
+    });
+
     test("a launcher whose build profile does not match the payload mode is refused", async () => {
         await expect(
             buildPayload(fixture, "production", {

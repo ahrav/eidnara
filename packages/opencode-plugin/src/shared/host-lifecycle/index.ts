@@ -5,7 +5,7 @@
 export type { DaemonReason, DaemonResultV1 } from "./contract";
 export {
     createManagedLifecyclePolicy,
-    installedLauncherDigest,
+    installedPayload,
     payloadRefusal,
 } from "./managed-policy";
 export type { NativeStartupEnvelope } from "./native-launcher";

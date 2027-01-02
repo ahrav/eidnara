@@ -6,7 +6,7 @@ import {
     createManagedLifecyclePolicy,
     type DaemonReason,
     type DaemonResultV1,
-    installedLauncherDigest,
+    installedPayload,
     type LifecycleCommand,
     payloadRefusal,
     resolveLifecycleDataRoot,
@@ -31,6 +31,7 @@ import {
     formatAwsCredentialsHealth,
     UNKNOWN_AWS_CREDENTIALS,
 } from "@eidnara/opencode/shared/source-health";
+import { buildNameIn, OWN_BUILD, runningBuildName } from "../lib/build-name";
 import { TERMINAL_CONTROL_CHARS } from "../lib/terminal-text";
 
 const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status", "doctor"]);
@@ -39,8 +40,18 @@ const ACTIONS = new Set<LifecycleCommand>(["start", "stop", "restart", "status",
 export const PARENT_PACKAGE_NAME = "@eidnara/cli";
 
 export function buildSuffix(): string {
-    const digest = installedLauncherDigest(import.meta.url, PARENT_PACKAGE_NAME);
+    const digest = installedPayload(import.meta.url, PARENT_PACKAGE_NAME)?.launcherDigest;
     return digest === undefined ? "" : ` (eidnara-host SHA-256 ${digest})`;
+}
+
+/** The names of the builds that a person compares: this command's, that of the payload beside it, and the running daemon's. */
+function buildsLine(isRunning: boolean, env: Record<string, string | undefined>): string {
+    const builds: [string, string | undefined][] = [["command", OWN_BUILD]];
+    const installed = installedPayload(import.meta.url, PARENT_PACKAGE_NAME);
+    if (installed) builds.push(["installed", buildNameIn(installed.payloadDir)]);
+    const root = resolveLifecycleDataRoot(env);
+    if (isRunning && root.ok) builds.push(["running", runningBuildName(root.root)]);
+    return `Builds: ${builds.map(([of, name]) => `${of}=${name ?? "unnamed"}`).join(" ")}`;
 }
 
 /** Bounds redacted version text so a peer cannot flood the terminal or the JSON result. */
@@ -477,6 +488,8 @@ export async function runDaemonCommand(
             parsed.action === "status" ? resolveLifecycleDataRoot(dependencies.env) : undefined;
         const dataRoot = root?.ok ? shownFilePath(root.root, Number.POSITIVE_INFINITY) : undefined;
         const lines = [renderDaemonHuman(redacted, obstacle, dataRoot)];
+        if (parsed.action !== "stop")
+            lines.push(buildsLine(result.state === "running", dependencies.env));
         if (kept) {
             lines.push(
                 "The daemon was not restarted: a restart takes this terminal's environment, and the daemon's address for " +

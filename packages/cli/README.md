@@ -274,6 +274,14 @@ Add `--json` after an action to emit one `eidnara.daemon/v1` object:
 eidnara daemon status --json
 ```
 
+The text output of each action but `stop` names the builds: `command` is this CLI,
+`installed` the daemon's package beside it, and `running` the daemon that is up. The
+name is the release's tag, or the commit that the build was made from, with
+`-changed` where its checkout was not that commit's. A build from before it had a
+name, or from outside a git checkout, is `unnamed`. A name helps a person to compare:
+two builds with one name can still differ, and it says nothing of the plugins. The
+JSON object has no names.
+
 `status` and `doctor` are read-only. They do not start, stage, repair, or stop
 the daemon. Right behind a start `status` can say `running (kernel_starting)`
 with `wait_and_retry` and end with status 1: the daemon runs, and its memory

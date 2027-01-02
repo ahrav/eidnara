@@ -725,20 +725,19 @@ export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
 }
 
 /**
- * The SHA-256 that the manifest of the installed payload states for its launcher. The launcher's bytes are not hashed
- * here. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined` where no payload
- * can be used.
+ * The directory of the installed payload's package, and the SHA-256 that its manifest states for the launcher, whose bytes
+ * are not hashed here. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined`
+ * where no payload can be used.
  */
-export function installedLauncherDigest(
+export function installedPayload(
     moduleUrl: string,
     packageName: string,
-): string | undefined {
+): { payloadDir: string; launcherDigest: string } | undefined {
     const platform = checkPlatform();
     if (!platform.ok) return undefined;
     try {
         const declaringParentRoot = findDeclaringParentRoot(moduleUrl, packageName);
-        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot })
-            .launcherDigest;
+        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot });
     } catch {
         return undefined;
     }

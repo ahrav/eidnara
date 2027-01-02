@@ -16,7 +16,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/",
+    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --define EIDNARA_BUILD_NAME=\"$(bun ../../scripts/build-name.ts)\" --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "biome check .",

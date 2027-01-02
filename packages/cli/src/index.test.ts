@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { buildName } from "../../../scripts/build-name";
 import { type CliDispatchDependencies, dispatchCli, usageText } from "./dispatch";
 import { PromptCancelledError } from "./lib/prompts";
 
@@ -271,6 +272,14 @@ describe("import-safe CLI dispatch", () => {
         expect(version.exitCode).toBe(0);
         expect(version.stdout.toString().trim()).toBe("0.1.0");
         expect(version.stderr.toString()).toBe("");
+
+        // The build holds its own name, the release's tag or the commit, and the status of the daemon prints it.
+        const status = Bun.spawnSync({
+            cmd: ["node", bin, "daemon", "status"],
+            env: { PATH: process.env.PATH, HOME: builtCliRoot, XDG_DATA_HOME: builtCliRoot },
+        });
+        const name = buildName(join(cliRoot, "../..")) ?? "unnamed";
+        expect(status.stdout.toString()).toContain(`\nBuilds: command=${name}`);
 
         const child = Bun.spawn({
             cmd: ["node", bin, "--help"],

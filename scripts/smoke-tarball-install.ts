@@ -41,6 +41,7 @@ const LOCKED_INPUTS = lockedInputs(rootDir);
 const PAYLOAD_FILES = [
     "payload-manifest.json",
     "payload/bin/eidnara-host",
+    "payload/build-name",
     "payload/native/shm_native.node",
     ...LOCKED_INPUTS.map((input) => input.payload_path),
 ];

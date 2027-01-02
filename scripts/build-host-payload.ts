@@ -15,6 +15,8 @@ import { createRequire } from "node:module";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildName } from "./build-name";
+
 import {
     defaultInputsDir,
     isRecord,
@@ -29,6 +31,8 @@ function fail(message: string): never {
 
 export const LAUNCHER_PATH = "payload/bin/eidnara-host";
 export const ADDON_PATH = "payload/native/shm_native.node";
+/** Holds the build's name for a person. A reader of an older build takes it as any other file of the payload. */
+export const BUILD_NAME_PATH = "payload/build-name";
 export const MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
 
 const RELEASE_CONTRACT_PATH = "release/host-release.json";
@@ -694,6 +698,7 @@ export async function buildPayload(
     const addonBytes = readSourceFile(addonPath, "addon");
     assertLauncherMatchesRelease(launcherPath, context);
     assertLauncherProfile(launcherPath, mode);
+    const name = buildName(rootDir);
     // Every cached input is proven before the output tree is touched, so a wrong or partial cache leaves the previous payload in place.
     const inputsDir = options.inputsDir ?? defaultInputsDir(rootDir);
     const inputSources: { input: LockedInput; source: string }[] = [];
@@ -747,6 +752,17 @@ export async function buildPayload(
         throw error;
     }
 
+    if (name !== undefined) {
+        const bytes = Buffer.from(`${name}\n`);
+        writeFileSync(join(outDir, BUILD_NAME_PATH), bytes, { mode: 0o644 });
+        entries.push({
+            path: BUILD_NAME_PATH,
+            type: "file",
+            size: bytes.length,
+            mode: "644",
+            sha256: sha256Hex(bytes),
+        });
+    }
     const launcherSha256 = sha256Hex(launcherBytes);
     const addonSha256 = sha256Hex(addonBytes);
     entries.push(

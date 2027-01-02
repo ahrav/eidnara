@@ -328,7 +328,7 @@ chmod 700 "$out/eidnara-host"`,
 
     test("the script writes the release and reports its sizes, and --check builds again, compares and writes nothing", () => {
         sound();
-        for (const file of ["build-contract-release.ts", "build-host-payload.ts", "host-inputs.ts"]) {
+        for (const file of ["build-contract-release.ts", "build-host-payload.ts", "build-name.ts", "host-inputs.ts"]) {
             cpSync(join(rootDir, "scripts", file), join(root, "scripts", file));
         }
         const script = (...args: string[]) =>

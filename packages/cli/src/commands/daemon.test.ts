@@ -641,6 +641,19 @@ describe("daemon command contract", () => {
             "`package-lock.json` in the install directory, run `npm install`, and then `eidnara daemon stop` with the HOME and " +
             "XDG_DATA_HOME that the harness has.";
         const begun = `Eidnara found no store at ${scratch}/data/eidnara/context and begins a new, empty one.`;
+        // The daemon's record names the generation that it runs, and a newer one stands beside it.
+        const [running, newer] = ["a".repeat(64), "b".repeat(64)];
+        const at = (file: string) => join(env.XDG_DATA_HOME, "eidnara", file);
+        for (const [digest, name] of [
+            [running, "eidnara-2026.12.29"],
+            [newer, "eidnara-2027.01.03"],
+        ] as const) {
+            mkdirSync(at(`lifecycle/generations/${digest}/payload`), { recursive: true });
+            writeFileSync(at(`lifecycle/generations/${digest}/payload/build-name`), `${name}\n`);
+        }
+        mkdirSync(at("run"));
+        const record = JSON.stringify({ phase: "running", payload_manifest_digest: running });
+        writeFileSync(at("run/host-lifecycle.json"), record);
         for (const command of ["start", "restart", "status", "doctor"] as const) {
             expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
             const lines = (h.stdout.pop() ?? "").split("\n");
@@ -650,6 +663,9 @@ describe("daemon command contract", () => {
             if (command === "start" || command === "restart")
                 expect(lines.shift()).toStartWith(begun);
             expect(lines.shift()).toBe("Remediation: align_versions");
+            // No package stands beside these sources, and they are no build.
+            const builds = lines.findIndex((line) => line.startsWith("Versions: ")) + 1;
+            expect(lines[builds]).toBe("Builds: command=unnamed running=eidnara-2026.12.29");
             const rest = lines.join("\n");
             expect(rest).toContain("Check compatibility.daemon: fail (incompatible_daemon)");
             // The daemon that a restart ended told nothing of its settings, and the new one has this terminal's.
