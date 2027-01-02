@@ -15,15 +15,7 @@
       "cure": "#1324: Give the references a version 3 of the contract, and the name back to version 2"
     }
   },
-  "to_cure": [
-    {
-      "name": "one Find over memory, a mapped alias and the host's own records answers one ranked list and a report for each source, and a later Find answers from its own candidates alone: the new revision, and nothing of the first",
-      "step": 8,
-      "result": "fail",
-      "reason": "the reports are [SourceReport { source: \"north\", coverage: Complete { freshness: Current } }, SourceReport { source: \"host_records\", coverage: Unavailable }, SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }], not [SourceReport { source: \"north\", coverage: Complete { freshness: Current } }, SourceReport { source: \"host_records\", coverage: Complete { freshness: Current } }, SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }]",
-      "cure": "#1324: Give the references a version 3 of the contract, and the name back to version 2"
-    }
-  ],
+  "to_cure": [],
   "permitted": [
     {
       "name": "a correct and a retire at an older revision answer changed with the head's pair and write nothing, behind a statement's correction and behind a write's",
