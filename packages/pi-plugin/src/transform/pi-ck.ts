@@ -32,8 +32,8 @@ interface PiEntryRow {
     readonly typedAt?: number;
     /**
      * On the row of a user message, where what was read of the files given with it stands in its first text, as the bytes
-     * ahead of it and up to its end, or nothing where that text only has the form of a given file. Absent where the user's
-     * list takes no `read` and where nobody looked; the daemon then reads the text by its words.
+     * ahead of it and up to its end. Absent where the user's list takes no `read` and where the plugin found no file; the
+     * daemon then reads the text by its words.
      */
     readonly givenFiles?: readonly number[];
     readonly message: Record<string, unknown>;

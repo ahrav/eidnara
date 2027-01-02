@@ -3522,7 +3522,9 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
 });
 
 // Rejects a place counted in UTF-16 units, one that is left out where another handler has changed the message, one that is
-// sent while the list takes no `read`, and her words marked as not typed for the file beside them.
+// sent while the list takes no `read`, and her words marked as not typed for the file beside them. Of a changed message
+// it rejects a place in the texts as one, where the daemon looks in the first alone, a file whose text was changed that is
+// not looked for anew, and a read of what the comparison has refused.
 it("a user row says where the files given with its message stand, whatever another handler made of it", () => {
     const manager = SessionManager.inMemory("/project");
     const ahead = '<file name="/ö.md">\n';
@@ -3530,17 +3532,21 @@ it("a user row says where the files given with its message stand, whatever anoth
     const message = user(text);
     const id = manager.appendMessage(message);
     const files = [ahead.length, ahead.length + "é\n</file>\nby hand".length];
-    const row = (offer: string | null, shown: typeof message = message, namesFiles = true) => {
+    const looked: string[][] = [];
+    const filesIn = (...asked: [string, string]) => {
+        looked.push(asked);
+        return [1, 2];
+    };
+    const row = (
+        offer: string | null,
+        shown: Json = message,
+        isListed = true,
+        reader = manager,
+    ) => {
         const offered = () => ({ text: offer, files });
         const allowance = new ReferenceableAllowance();
-        const { message: _, ...rest } = entryRow(
-            id,
-            shown,
-            manager,
-            allowance,
-            offered,
-            namesFiles,
-        );
+        const given = isListed ? filesIn : undefined;
+        const { message: _, ...rest } = entryRow(id, shown, reader, allowance, offered, given);
         return rest;
     };
     // By hand: the opening has 21 bytes, and what was read 2, 9 and 7.
@@ -3551,4 +3557,23 @@ it("a user row says where the files given with its message stand, whatever anoth
     const typedLine = text.slice(0, -" it".length);
     expect(row("say")).toEqual({ ...own, userTyped: false, typedLine, givenFiles });
     expect(row("say it", user(`ü ${text}`))).toEqual({ id, givenFiles: [24, 42] });
+    expect(row("say it", user(`ü ${text}`), false)).toEqual({ id });
+    expect(looked).toEqual([]);
+    const changed = text.replace("by hand", "in haste");
+    expect(row("say it", user(changed))).toEqual({ id, givenFiles: [1, 2] });
+    const texts = ["öü", text].map((text) => ({ type: "text", text }));
+    expect(row("say it", { ...message, content: texts })).toEqual({ id, givenFiles: [2, 4] });
+    expect(looked).toEqual([
+        [changed, id],
+        ["öü", id],
+    ]);
+    const refused = Object.defineProperty({ ...message }, "content", {
+        enumerable: true,
+        get: () => {
+            throw new Error("read");
+        },
+    });
+    const entry = { ...manager.getEntry(id), message: refused };
+    const reader = { getEntry: () => entry } as unknown as typeof manager;
+    expect(row("say it", message, true, reader)).toEqual({ id });
 });

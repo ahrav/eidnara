@@ -397,12 +397,25 @@ const PI_NAME_WARNINGS_SHOWN = Symbol.for("eidnara.pi.name-warnings-shown");
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
 
-/** What a person is told where nobody can tell the end of a file that she gave. It holds her message, so no log has it. */
-const passedOver = (passed: string): string => {
-    const shown = [...passed.replace(/\s+/g, " ").trim()];
+/** What a run is told once in a session of a file given beside piped input, while the list names a tool and not `read`. */
+const PIPED_FILE_KEPT =
+    "`retention.transient_tools` does not name `read`, so it does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read` and start Pi again.";
+/**
+ * What a person is told where nobody can tell the end of a file in her message `text`. Her screen shows the part that is
+ * passed over. The error output of a run can be kept by whoever started it, so it gets the numbers of the lines alone.
+ */
+const passedOver = (
+    text: string,
+    [from = 0, to = 0]: readonly number[],
+    isScreen: boolean,
+): string => {
+    const shown = [...text.slice(from, to).replace(/\s+/g, " ").trim()];
     const cut = shown.length > 160 ? [...shown.slice(0, 80), " … ", ...shown.slice(-80)] : shown;
-    const part = shownPlainText(cut.join(""), Number.POSITIVE_INFINITY);
-    return `Eidnara cannot tell where a file in your message ends, so it keeps nothing of this part of the message: "${part}". If words of yours stand there, send them again in a message of their own.`;
+    const [first, last] = [from, to - 1].map((at) => text.slice(0, at).split("\n").length);
+    const part = isScreen
+        ? `this part of it: "${shownPlainText(cut.join(""), Number.POSITIVE_INFINITY)}"`
+        : `its lines ${first} to ${last}`;
+    return `Eidnara cannot tell where a file in your message ends, so it keeps nothing of ${part}. If words of yours stand there, send them again in a message of their own.`;
 };
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
@@ -1077,7 +1090,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     interface TypingEvent {
         /** The line as Pi gave it, which the pairing compares. */
         text: string;
-        /** What of it is offered where `typed`: {@link piTypedWords}, and nothing of a given file. */
+        /** What is offered where `typed`: {@link piTypedWords}, or the prompt of `given`, and nothing of a given file. */
         words: string | null;
         /** Where the files stand in `text`: {@link filesIn}. */
         files?: readonly number[];
@@ -1379,18 +1392,42 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "name notice not shown:", error);
         }
     });
+    const pipedFileNoticed = new Set<string>();
+    // Such a run has no interface, and its standard output carries the answer.
+    pi.on("input", ({ text }, ctx) => {
+        try {
+            const at = typeof text === "string" ? text.indexOf(OPENS_A_FILE) : -1;
+            const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
+            const sessionId = sessionIdFromContext(ctx) ?? "";
+            if (!isBeside || pipedFileNoticed.has(sessionId)) return;
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string" || !deps.withholdsResults || withholdsFiles(deps)) return;
+            // A pass goes to the daemon in the home directory too while folding or the reduce tool is on; nothing is kept only where none goes.
+            if (!deps.projectIdentity && !isReduceOffered(deps.config)) return;
+            console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
+            pipedFileNoticed.add(sessionId);
+        } catch {
+            // Nothing of what was thrown is logged: it can quote the message.
+            warn("the notice of a file beside piped input was not shown");
+        }
+    });
+    const toldOfRows = new Set<string>();
     /**
      * Where the files stand that were given with `text`, while the list takes `read` and `text` holds the opening of one.
-     * Tells at once of what was passed over.
+     * Tells at once of what was passed over, and once of a `row` that another extension changes at each request.
      */
-    function filesIn(text: string, isTyped: boolean, ctx: ExtensionContext) {
+    function filesIn(text: string, isTyped: boolean, ctx: ExtensionContext, row?: string) {
         if (!text.includes(OPENS_A_FILE)) return undefined;
         const deps = resolveProjectDepsOrRefusal(ctx);
         if (typeof deps === "string" || !withholdsFiles(deps)) return undefined;
-        const { files, passed } = givenFiles(text, isTyped);
+        const { files, passed } = givenFiles(text, isTyped) ?? {};
+        const told = row && `${row} ${passed}`;
+        if (!passed || (told && toldOfRows.has(told))) return files;
         try {
-            if (passed && ctx.hasUI) ctx.ui.notify(passedOver(passed), "warning");
-            else if (passed) console.error(`[eidnara] ${passedOver(passed)}`);
+            const notice = passedOver(text, passed, ctx.hasUI);
+            if (ctx.hasUI) ctx.ui.notify(notice, "warning");
+            else console.error(`[eidnara] ${notice}`);
+            if (told) toldOfRows.add(told);
         } catch {
             // Nothing of what was thrown is logged: it can quote the message.
             warn("the notice of words passed over with a given file was not shown");
@@ -1556,7 +1593,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // project whose configuration withdraws fold authority submits its whole
                 // array, so an additive pass omits no host message.
                 eidnaraFolds,
-                withholdsFiles: withholdsFiles(deps),
+                filesIn: withholdsFiles(deps)
+                    ? (text, row) => filesIn(text, false, ctx, row)
+                    : undefined,
                 contextLimit: geometry?.usableSoft,
                 longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
@@ -1955,8 +1994,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             try {
                 words = piTypedWords(event.text, pi.getCommands?.() ?? []);
             } catch {}
+            // The text that `/eidnara-aug` sends begins with its prompt.
+            if (own) words = own.given.prompt;
             const files = filesIn(event.text, ctx.hasUI && event.source === "interactive", ctx);
-            if (files?.length) words = besideGivenFiles(event.text, files);
+            if (files) words = besideGivenFiles(own?.given.prompt ?? event.text, files) || null;
             typing.waiting.push({
                 text: event.text,
                 words,
@@ -2090,14 +2131,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const offers = new Map<SessionMessageEntry, PiTyped>();
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
-            const { typed, given } = input;
-            const text = typed ? (given ? given.prompt : input.words) : null;
-            const at = given?.at ?? input.at;
+            const at = input.given?.at ?? input.at;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             const stored = storedText(entry);
-            // Another extension can have changed the text behind the event, and hers then stays hers.
-            const isHers = input.files?.length === 0;
-            const files = input.text === stored ? input.files : filesIn(stored, isHers, ctx);
+            // Another extension can have changed the text behind the event.
+            const files = input.text === stored ? input.files : filesIn(stored, input.typed, ctx);
+            const text = input.typed ? input.words : null;
             // The stored message says enough: its text, and a stamp that is not late.
             const isTold =
                 text === besideGivenFiles(stored, files) &&
@@ -3145,6 +3184,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         unwrittenNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);

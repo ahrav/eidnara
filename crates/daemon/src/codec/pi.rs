@@ -1167,15 +1167,14 @@ pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize
 }
 
 /// [`given_files_place`] of `text`, the first text of `row`. The plugin knows more than the text shows, so where the row names
-/// the place in its `givenFiles`, as two counts of bytes, or that there is none, by an empty array, that counts. Of a text
-/// that they do not fit, and behind any other value, nothing is kept.
+/// the place in its `givenFiles`, as two counts of bytes, that counts. Of a text that they do not fit, and behind any other
+/// value, nothing is kept.
 fn files_in(row: &Value, text: &str) -> Option<Range<usize>> {
     let Some(named) = row.get("givenFiles") else {
         return given_files_place(text, false);
     };
     let ends = <Vec<usize> as serde::Deserialize>::deserialize(named).ok();
     match ends.as_deref() {
-        Some([]) => None,
         Some(&[start, end]) if text.get(start..end).is_some() => Some(start..end),
         _ => Some(0..text.len()),
     }
@@ -2590,9 +2589,9 @@ mod tests {
         }
     }
 
-    /// Where the row names the place of the given files, or that the text only has the form of one, that counts and not the
-    /// text. Of a text that the named place does not fit, as one inside a character, or behind another value, nothing is
-    /// kept. A message of another role holds no given file, whatever its row says.
+    /// Where the row names the place of the given files, that counts and not the text. Of a text that the named place does
+    /// not fit, as one inside a character, or behind another value, nothing is kept. A message of another role holds no
+    /// given file, whatever its row says.
     #[test]
     fn a_row_that_names_the_place_of_its_given_files_is_taken_at_its_word() {
         let text = "é<file name=\"/a\">\none\n</file>\ntwo\n</file>\ncount";
@@ -2602,7 +2601,7 @@ mod tests {
         let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
         for (role, text, mark, kept) in [
             ("user", text, json!([19, 34]), Some(named)),
-            ("user", &text[2..], json!([]), None),
+            ("user", text, json!([]), Some(whole)),
             ("user", text, json!([1, 34]), Some(whole)),
             ("user", text, json!([34, 19]), Some(whole)),
             ("user", text, json!([19, 999]), Some(whole)),

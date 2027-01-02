@@ -16,7 +16,7 @@ const MAX_OPENINGS = 256;
 
 /**
  * Where what was read of the given files stands in the first text of a message, in UTF-16 units, without the line breaks
- * that Pi puts around it. It is empty where the text holds no given file, also where it has the form of one.
+ * that Pi puts around it.
  */
 export type GivenFiles = readonly number[];
 
@@ -50,68 +50,86 @@ function endOnDisk(text: string, at: number): number {
 
 /**
  * Looks in `text`, the first text of a user's message, for the files that were given with it. The command that started
- * this Pi tells where they end, and else the files themselves do, as they are now. Where neither does, a text that
- * `isTyped` at Pi's own terminal is the person's. Of any other, and of one that names a file of the command, all up to the
- * last closing counts as read. `passed` is then what of it can be the person's words.
+ * this Pi tells where they end, and else the files themselves do, as they are now. What neither tells, but has the form of
+ * a file, is read as one all the same, up to the last line that can close it. `passed` is then the place of what can be
+ * the person's words. Of a message that she `isTyped` at Pi's own terminal the form counts at the beginning alone.
  */
 export function givenFiles(
     text: string,
     isTyped: boolean,
     args: readonly string[] = process.argv.slice(2),
-): { files: GivenFiles; passed?: string } {
+): { files: GivenFiles; passed?: GivenFiles } | undefined {
+    const starts: number[] = [];
+    for (const { index } of text.matchAll(/<file name="\//g))
+        if (starts.push(index) === MAX_OPENINGS) break;
     // An extension can take the line break behind the last closing off.
     const whole = `${text}\n`;
-    const starts = [...text.matchAll(/<file name="\//g)]
-        .slice(0, MAX_OPENINGS)
-        .map((it) => it.index);
     const names = args.filter((arg) => arg.startsWith("@")).map((arg) => basename(arg.slice(1)));
     const named = starts.filter((at) => names.includes(basename(opening(whole, at).path)));
-    /** The files from `start` to `closing`. From `doubt` on, where there is one, it can be the person's. */
-    const found = (start: number, closing: number, doubt = closing) => {
-        const opened = opening(whole, start).end;
+    /** Where a file that opens at `at` can end at the latest by its form, and `at` where none does. */
+    const lastEnd = (at: number): number => {
+        const { path, end } = opening(whole, at);
+        if (!whole.startsWith(OPENS_A_FILE, at) || path === "") return at;
+        const isText = whole[end] === "\n";
+        const closing = isText ? whole.lastIndexOf(`\n${CLOSES}`) + 1 : whole.indexOf(CLOSES, end);
+        return closing < end ? at : lastEnd(closing + CLOSES.length);
+    };
+    /** The files from `start` to `end`, and what follows them in that form. From `doubt` on it can be the person's. */
+    const found = (start: number, end: number, doubt = end) => {
+        const last = lastEnd(end);
+        const closing = whole.endsWith(CLOSES, last) ? last - CLOSES.length : last;
         const isText = whole[closing - 1] === "\n";
+        const opened = opening(whole, start).end;
         const from = opened + Number(isText && whole[opened] === "\n");
         const files = [from, Math.max(from, closing - Number(isText))];
-        const passed = whole.slice(doubt, closing);
-        return passed.trim() ? { files, passed } : { files };
+        return whole.slice(doubt, closing).trim() ? { files, passed: [doubt, closing] } : { files };
     };
-    const behindClosing = (at: number) => whole.indexOf(CLOSES, at) + CLOSES.length;
 
     const said = ["", ...args].filter((arg) => text.endsWith(CLOSES + arg));
-    if (names.length > 0 && starts[0] !== undefined && said.length > 0) {
+    if (named[0] !== undefined && said.length > 0) {
         const end = text.length - Math.max(...said.map(({ length }) => length));
-        const exact = starts.find((at) => endOnDisk(whole, at) === end);
-        const start = exact ?? named[0] ?? starts[0];
-        // Piped input can hold an opening of its own.
-        const isSure = exact !== undefined || start === 0 || named.length <= names.length;
-        return found(start, end - CLOSES.length, isSure ? undefined : behindClosing(start));
+        // Piped input can hold such an opening too, and is read by its form where the message begins with one.
+        const start = starts[0] === 0 ? 0 : named[0];
+        const isSure = named[0] === 0 || (start > 0 && named.length <= names.length);
+        return found(start, end, isSure ? end : start);
     }
-    const read = starts.find((at) => endOnDisk(whole, at) > at);
-    const end = read === undefined ? 0 : endOnDisk(whole, read);
-    const goesOn = whole.startsWith(OPENS_A_FILE, end) && (!isTyped || named.includes(end));
-    if (read !== undefined && !goesOn) return found(read, end - CLOSES.length);
-    const start = read ?? named[0] ?? (isTyped ? undefined : starts[0]);
-    const closing = whole.lastIndexOf(CLOSES);
-    if (start === undefined || (closing < start && named.length === 0)) return { files: [] };
-    if (closing < start) return found(start, text.length, start);
-    const isOfTheCommand = read === undefined && named.length > 0;
-    return found(start, closing, isOfTheCommand ? behindClosing(start) : Math.max(end, start));
+    for (const start of starts) {
+        const read = endOnDisk(whole, start);
+        if (read > start) return found(start, read);
+        const isNamed = named.includes(start);
+        if (isTyped && start > 0 && !isNamed) continue;
+        const last = lastEnd(start);
+        const firstEnd = whole.indexOf(CLOSES, start) + CLOSES.length;
+        if (last > start) return found(start, last, isNamed ? firstEnd : start);
+        if (isNamed) return found(start, text.length, start);
+    }
+    return undefined;
 }
+
+/** Where the block of the first of `files` opens. What was read can begin with an opening of its own. */
+const openedAt = (text: string, [from = 0]: GivenFiles) => text.lastIndexOf(OPENS_A_FILE, from - 1);
 
 /** `text` without the blocks of `files`: what the person typed beside them, and what was piped in. */
-export function besideGivenFiles(text: string, [from, to]: GivenFiles = []): string {
-    if (from === undefined || to === undefined) return text;
-    const behind = text.slice(to).replace(/^\n?<\/file>(?:\n|$)/, "");
-    return text.slice(0, text.lastIndexOf(OPENS_A_FILE, from)) + behind;
+export function besideGivenFiles(text: string, files: GivenFiles | undefined): string {
+    if (!files) return text;
+    const behind = text.slice(files[1]).replace(/^\n?<\/file>(?:\n|$)/, "");
+    return text.slice(0, openedAt(text, files)) + behind;
 }
 
-/** The place in bytes of `files`, which stand in `stored`, in `text`, which another extension may have made of it. */
-export function filesAgain(text: string, stored: string, files: GivenFiles): number[] {
-    const [from = 0, to] = files;
-    const at = text === stored ? from : text.indexOf(stored.slice(from, to));
-    const moved = at < 0 ? givenFiles(text, false).files : files.map((place) => place - from + at);
-    return moved.map((place) => Buffer.byteLength(text.slice(0, place)));
+/** The place of `files`, which stand in `stored`, in `text`, where another extension has changed what is around them. */
+export function filesAgain(
+    text: string,
+    stored: string,
+    files: GivenFiles,
+): GivenFiles | undefined {
+    const opened = openedAt(stored, files);
+    const at = text.indexOf(stored.slice(opened, files[1]));
+    return at < 0 ? undefined : files.map((place) => place - opened + at);
 }
+
+/** `files` as the daemon counts them, in the bytes of `text`. */
+export const filesInBytes = (text: string, files: GivenFiles): number[] =>
+    files.map((place) => Buffer.byteLength(text.slice(0, place)));
 
 /** Whether a list of transient tools takes `read`, whose result a given file counts as. */
 export function namesRead(names: readonly string[] = []): boolean {

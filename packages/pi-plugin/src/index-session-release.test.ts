@@ -7592,7 +7592,12 @@ describe("Pi daemon transport across runtime teardown", () => {
      * another extension's events that come before it. Pi defers a prompt sent while it emits a
      * run's settle, and its `input` event with it: `world.defers` holds each send's events back.
      */
-    async function augExtension(result: unknown, hasUI: boolean, ahead: string[] = []) {
+    async function augExtension(
+        result: unknown,
+        hasUI: boolean,
+        ahead: string[] = [],
+        userConfig: object = {},
+    ) {
         const run = async () => {
             await Bun.sleep(5);
             world.researchedAt = Date.now();
@@ -7607,7 +7612,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         mkdirSync(configDir, { recursive: true });
         writeFileSync(
             join(configDir, "eidnara.jsonc"),
-            JSON.stringify({ context_researcher: { model: "test/model" } }),
+            JSON.stringify({ context_researcher: { model: "test/model" }, ...userConfig }),
         );
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
         __test.clearPiEidnaraActive();
@@ -9443,8 +9448,8 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     // Rejects the files' place taken from the words alone, one that a new process or a changed file moves, a file's line in
-    // what memory is offered or in the record, her words marked as not typed for the file beside them, a form that she typed
-    // taken for a file, and any change while the list takes no `read`.
+    // what memory is offered or in the record, her words marked as not typed for the file beside them, words in the form of a
+    // file that are kept since she typed them, or passed over with no word of it, and any change while the list takes no `read`.
     it.each([
         ["takes `read`", ["read"]],
         ["cannot be read", "read"],
@@ -9469,15 +9474,20 @@ describe("Pi daemon transport across runtime teardown", () => {
         const path = join(dir, "nötes.md");
         writeFileSync(path, "ö\n</file>\na lantern hums\n");
         const given = `<file name="${path}">\nö\n</file>\na lantern hums\n\n</file>\n${SENTENCE}`;
-        const typed = `<file name="/no/notes">\nis mine.\n</file>\n${SENTENCE}`;
+        const typed = `<file name="/no/notes">\na lantern dims\n</file>\n${SENTENCE}`;
+        const alone = given.slice(0, given.indexOf(SENTENCE));
         try {
             const branch: unknown[] = [];
-            const pass = async (registrations: { handlers: Map<string, unknown> }, text = "") => {
+            const pass = async (
+                registrations: { handlers: Map<string, unknown> },
+                texts: string[] = [],
+                [was, now] = ["", ""],
+            ) => {
                 const ctx = {
                     ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
                     mode: "tui",
                 };
-                if (text) {
+                for (const text of texts) {
                     await handlerOf(registrations, "input")(
                         { type: "input", text, source: "interactive" },
                         ctx,
@@ -9486,42 +9496,98 @@ describe("Pi daemon transport across runtime teardown", () => {
                 }
                 const messages = branch.flatMap((entry) => {
                     const { message } = entry as { message?: unknown };
-                    return message ? [structuredClone(message)] : [];
+                    return message ? [JSON.parse(JSON.stringify(message).replace(was, now))] : [];
                 });
                 rows.length = 0;
                 await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
                 await handlerOf(registrations, "agent_end")({}, ctx);
                 await __test.settleMemoryCapture();
-                expect(
-                    ctx.ui.notify.mock.calls.filter(([text]) => /cannot tell/.test(text)),
-                ).toEqual([]);
-                return rows.map(({ userTyped, typedLine, givenFiles }) => [
+                const notices = ctx.ui.notify.mock.calls as unknown as [string][];
+                const isTold = notices.some(([notice]) => notice.includes("cannot tell"));
+                const places = rows.map(({ userTyped, typedLine, givenFiles }) => [
                     userTyped,
                     typedLine,
                     givenFiles,
                 ]);
+                return { isTold, places };
             };
             const { registrations } = await typingExtension(branch, config);
-            // By hand: 12 bytes stand ahead of the path and 3 behind it, and the file has 3, 8 and 15 in its lines.
+            // By hand: 12 bytes stand ahead of the path and 3 behind it, and the file has 3, 8 and 15 in its lines. Ahead
+            // of what she typed in that form stand 24, and it has 14.
             const from = 12 + Buffer.byteLength(path) + 3;
-            const places = [[from, from + 26], []].map((place) => (withholds ? place : undefined));
-            const told = places.map((place) => [undefined, undefined, place]);
-            expect(await pass(registrations, given)).toEqual(told.slice(0, 1));
-            expect(await pass(registrations, typed)).toEqual(told);
-            const messages = new Map(captured(call).map((message) => [message.id, message]));
-            expect(
-                [...messages.values()].map(({ text, holds_file }) => [text, holds_file]),
-            ).toEqual([
-                [withholds ? SENTENCE : given, withholds ? false : undefined],
-                [typed, withholds ? false : undefined],
+            const read = [from, from + 26];
+            const told = [read, [24, 38]].map((place) => [
+                undefined,
+                undefined,
+                withholds ? place : undefined,
             ]);
+            // A file alone leaves nothing that she typed, in this process as in a later one.
+            told.push(withholds ? [false, undefined, read] : [undefined, undefined, undefined]);
+            const first = { isTold: false, places: told.slice(0, 1) };
+            expect(await pass(registrations, [given])).toEqual(first);
+            const both = await pass(registrations, [typed, alone]);
+            expect(both).toEqual({ isTold: withholds, places: told });
+            const offers = new Map(captured(call).map(({ id, text }) => [id, text]));
+            expect([...offers.values()]).toEqual(
+                withholds ? [SENTENCE, SENTENCE] : [given, typed, alone],
+            );
             expect(JSON.stringify(textRecords(branch))).not.toContain("lantern");
-            expect(textRecords(branch)).toHaveLength(withholds ? 2 : 0);
+            const placed = textRecords(branch).filter(({ data }) => "files" in data);
+            expect(placed).toHaveLength(withholds ? 3 : 0);
             // The file is gone as another process goes on with the session.
             rmSync(path);
             const { registrations: later } = await typingExtension(branch, config);
-            expect(await pass(later)).toEqual(told);
+            expect(await pass(later)).toEqual({ isTold: false, places: told });
+            // Another extension changes the file's text at each request: it is looked for anew, and she is told once.
+            for (const isTold of [withholds, false]) {
+                const { places, ...rest } = await pass(
+                    later,
+                    [],
+                    ["lantern hums", "lantern sways"],
+                );
+                expect(rest).toEqual({ isTold });
+                expect(places[0]?.[2]).toEqual(withholds ? [from, from + 27] : undefined);
+                expect(places.slice(1, 2)).toEqual(told.slice(1, 2));
+            }
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects the whole prompt offered to memory, with the file in it, and a line of hers that the row does not name.
+    it("a prompt in the form of a file that /eidnara-aug sends leaves memory what stands beside the file", async () => {
+        const { offered, call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
+        const assistantText =
+            "Memory context.\n\n<context_researcher-augmentation>\nfound\n</context_researcher-augmentation>";
+        const { registrations, branch, ctx, aug, runner } = await augExtension(
+            { ok: true, assistantText, durationMs: 1 },
+            true,
+            [],
+            { retention: { transient_tools: ["read"] } },
+        );
+        try {
+            const given = `<file name="/no/notes.md">\na lantern hums\n</file>\n${SENTENCE}`;
+            const sent = userEntry("sent", await aug(given));
+            branch.push(sent);
+            const messages = [structuredClone(sent.message)];
+            await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual([{ id: "sent", role: "user", text: SENTENCE }]);
+            // By hand: 27 bytes stand ahead of what was read, and it has 14.
+            expect(rows).toMatchObject([
+                { id: "sent", userTyped: false, typedLine: given, givenFiles: [27, 41] },
+            ]);
+        } finally {
+            runner.mockRestore();
             call.mockRestore();
         }
     });

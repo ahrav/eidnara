@@ -4521,7 +4521,7 @@ async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
 /// behind one, and behind a restart that offers it again, also where the plugin offers the message in parts, of which one
 /// that lies within the file is not queued. Words that only begin as such a file does are typed, and so is all that OpenCode
 /// offers, or the model said. A part whose lead does not begin where the message does shows no opening, so an example in the
-/// form of a file amid a long message is kept. Of a text that the plugin says holds no file nothing is taken. A rule that takes the message for an answer queues none of it, and one that
+/// form of a file amid a long message is kept. A rule that takes the message for an answer queues none of it, and one that
 /// finds the place in a part alone keeps the next part's lines, as one does that learns of a file from the part that opens it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() {
@@ -4544,9 +4544,6 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
     let short = format!("{OPENS}ten{TYPED}");
     let whole = || vec![json!({ "id": "u1", "role": "user", "text": short })];
     let numbered = vec![json!({ "id": "turn:7", "role": "user", "text": short })];
-    let hers = |holds: bool| {
-        vec![json!({ "id": "u1", "role": "user", "text": short, "holds_file": holds })]
-    };
     let first = OPENS.to_owned() + &size(16_384 - OPENS.len());
     let second = size(OPENS.len() + long.len() - 16_384) + TYPED;
     let kept = OPENS.to_owned() + &size(3) + TYPED;
@@ -4595,8 +4592,6 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
     for (harness, tool, offered, queue) in [
         ("pi", "read", whole(), vec![kept.clone()]),
         ("pi", "rea*", whole(), vec![kept.clone()]),
-        ("pi", "read", hers(false), vec![short.clone()]),
-        ("pi", "read", hers(true), vec![kept.clone()]),
         ("pi", "read", numbered, vec![kept]),
         ("pi", "read", broken, vec![broken_as]),
         ("pi", "read", vec![begun], vec![begun_as]),

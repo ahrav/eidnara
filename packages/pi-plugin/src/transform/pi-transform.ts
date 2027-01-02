@@ -22,7 +22,7 @@ import {
     type TransformPassOutcome,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
-import { besideGivenFiles, filesAgain } from "../given-files";
+import { besideGivenFiles, filesAgain, filesInBytes, type GivenFiles } from "../given-files";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import {
@@ -88,6 +88,12 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
     }
 }
 
+/** The first text of `message`, in which alone the daemon looks for given files. */
+function firstText({ content }: Json): string {
+    const texts = Array.isArray(content) ? content.filter(({ type }) => type === "text") : [];
+    return piMessageText({ content: Array.isArray(content) ? texts.slice(0, 1) : content });
+}
+
 /**
  * A row carries the `type` and `parentId` of the session entry it was built from, so the daemon
  * reads native entry identity from the wire; a row whose entry cannot be read keeps its id and
@@ -98,8 +104,8 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
  * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
  * that is not blank and the text begins with it, in both without the files that were given with the message. Its `typedAt`
- * is the offer's time, where it has one. With `namesFiles` the row says where those files stand, also where the message
- * is not the stored one.
+ * is the offer's time, where it has one. With `filesIn` the row says where those files stand, also where the message is
+ * not the stored one: where they stand no longer as they were given, `filesIn` looks for them in its first text.
  */
 export function entryRow(
     id: string,
@@ -107,7 +113,7 @@ export function entryRow(
     reader: PiBranchReader,
     allowance: ReferenceableAllowance,
     userOffer?: (entryId: string, stored: string) => PiTyped,
-    namesFiles = false,
+    filesIn?: PiPassInputs["filesIn"],
 ): PiRow {
     const entryId = rowEntry(id)?.entryId;
     const entry = entryId === undefined ? undefined : reader.getEntry(entryId);
@@ -116,17 +122,21 @@ export function entryRow(
     if (entry.type === "message") {
         const stored = (entry as unknown as Json).message as Json | undefined;
         const matches = allowance.admits(message, stored) && sameJsonText(message, stored);
-        const text = stored?.role === "user" ? piMessageText(stored) : "";
-        const offered = stored?.role === "user" ? userOffer?.(entry.id, text) : undefined;
-        const files =
-            namesFiles && offered?.files && message.role === "user"
-                ? { givenFiles: filesAgain(piMessageText(message), text, offered.files) }
-                : {};
-        if (!matches) return { id, ...files, message };
-        if (offered) {
-            const { text: offer, at } = offered;
+        if (!matches) {
+            const files = filesIn && userOffer?.(entry.id, "").files;
+            // What the comparison has refused can hold an accessor, and only plain data is read.
+            if (!files || !new ReferenceableAllowance().admits(message, stored))
+                return { id, message };
+            const shown = firstText(message);
+            const now = filesAgain(shown, firstText(stored ?? {}), files) ?? filesIn(shown, id);
+            return { id, ...(now && { givenFiles: filesInBytes(shown, now) }), message };
+        }
+        if (stored?.role === "user" && userOffer) {
+            const text = piMessageText(stored);
+            const { text: offer, at, files: given } = userOffer(entry.id, text);
             const typedAt = at === undefined ? {} : { typedAt: at };
-            const own = besideGivenFiles(text, offered.files);
+            const own = besideGivenFiles(text, given);
+            const files = filesIn && given && { givenFiles: filesInBytes(text, given) };
             if (offer !== own) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
                 const line =
@@ -271,8 +281,8 @@ export interface PiPassInputs {
      * the daemon's cap; otherwise the pass submits the array to its end.
      */
     eidnaraFolds: boolean;
-    /** Whether the user's list of transient tools takes a given file for a result. */
-    withholdsFiles?: boolean;
+    /** Looks for given files in the text of a row, where the user's list of transient tools takes one for a result. */
+    filesIn?: ((text: string, row: string) => GivenFiles | undefined) | undefined;
     contextLimit: number | undefined;
     /** The whole window of the model. No room for the answer is taken off, and the provider can count a request up to it. */
     longestInput?: number | undefined;
@@ -607,7 +617,7 @@ export function createPiTransform(options: PiTransformOptions) {
                                   inputs.reader,
                                   allowance,
                                   userOffer,
-                                  inputs.withholdsFiles,
+                                  inputs.filesIn,
                               );
                     // The row of a message entry has its type only where the message has been read whole.
                     const isRead = row.type === "message";

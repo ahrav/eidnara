@@ -3392,11 +3392,12 @@ serve versions 1 and 2 already.
     (#2770, #1324).** In Pi the text does not tell which of two closing lines ends a file: the first one kept the rest of
     a file, and the last one could take words that she typed. The plugin runs in Pi's own process, whose arguments hold
     the typed message, behind the last file with nothing between; else it compares the text with the named file. Where
-    neither fits, a message typed at Pi's terminal is hers. In any other all up to the last closing line is left out, and
-    she is told at once which part that is. A later process can have neither the arguments nor the file, so the place
-    stands as two numbers in the plugin's record in Pi's own session file, for as long as Pi keeps that file. A message
-    with no such record, from ahead of this or of the word `read` in the list, goes by its first closing line as before,
-    so no stored row of an open session changes. Evidence:
+    neither fits, the form alone makes a given file as before, also of a message that she types: all up to the last
+    closing line is left out, and she is told at once which part that is. Her screen shows the part, and a run without one
+    gets the numbers of its lines, since whoever starts a run can keep its error output. A later process can have neither
+    the arguments nor the file, so the place stands as two numbers in the plugin's record in Pi's own session file, for as
+    long as Pi keeps that file. A message with no such record, from ahead of this or of the word `read` in the list, goes
+    by its first closing line as before, so no stored row of an open session changes. Evidence:
     `crates/daemon/src/transient_tests.rs#a_file_that_the_person_gave_is_kept_by_its_name_and_its_size_alone`,
     `crates/daemon/src/codec/pi.rs#a_row_that_names_the_place_of_its_given_files_is_taken_at_its_word`,
     `packages/pi-plugin/src/given-files.test.ts` and `packages/e2e-tests/tests/given-file-pi.test.ts`.

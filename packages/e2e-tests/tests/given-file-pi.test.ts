@@ -3,7 +3,8 @@
  * `retention.transient_tools` names `read`. Each file holds a made-up line where an earlier build lost the file's end:
  * behind a line `</file>` of its own, behind 80 KiB, or anywhere beside piped input. Behind a fold no file below Eidnara's
  * data directory, and no request of the summarizer, holds that line, and what was typed stands in both and goes to
- * memory alone, also what she types in the form that Pi gives a file. With an empty list they do hold it, which shows that the search sees it.
+ * memory alone. What she types in the form that Pi gives a file goes as one, and Pi tells her. With an empty list they do
+ * hold it, which shows that the search sees it.
  */
 
 import { afterEach, describe, expect, it } from "bun:test";
@@ -44,8 +45,9 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const PLANTED = "amber lantern folds seven quiet maps";
 const OTHER = "copper kettle hums beside the north stair";
 const TYPED = "Always indent the ledger with tabs.";
-/** Hers as it stands: she types it in the form that Pi gives a file, and no file has that text. */
-const IN_FORM = '<file name="/no/heron.md">\nKeep each heron report short.\n</file>\nGo on.';
+/** What she types in the form that Pi gives a file is read as one, and she is told. No file has this text. */
+const FORM = "Keep each heron report short.";
+const IN_FORM = `<file name="/no/heron.md">\n${FORM}\n</file>\nGo on.`;
 const ANSWER = "The mock has answered.";
 
 /** Gives each message that the summarizer is shown back as a row of its own. */
@@ -165,6 +167,7 @@ describe.skipIf(!prereqs.ok)("a file given with a message in Pi", () => {
                     data: (_, bytes) => void (screen += Buffer.from(bytes)),
                 },
             });
+            cleanups.push(() => child.kill());
             const detail = () => Bun.stripANSI(screen).slice(-3_000);
             const type = async (text: string) => {
                 // A terminal marks what is pasted, so that a line break in it sends nothing.
@@ -172,14 +175,17 @@ describe.skipIf(!prereqs.ok)("a file given with a message in Pi", () => {
                 await Bun.sleep(300);
                 child.terminal?.write("\r");
             };
-            const before = mock.requests().length;
+            // Pi writes an answer into its session file once it has read it whole.
+            const answers = () =>
+                existsSync(session)
+                    ? readFileSync(session, "utf8").split('"role":"assistant"').length - 1
+                    : 0;
+            const before = answers();
             if (args.length === 0)
                 await until("the prompt", () => screen.includes("claude"), detail);
             let turns = before + (args.length > 0 ? 1 : 0);
             const answered = () =>
-                until("an answer", () => mock.requests().length >= turns, detail).then(() =>
-                    Bun.sleep(1_500),
-                );
+                until("an answer", () => answers() >= turns, detail).then(() => Bun.sleep(1_500));
             await answered();
             for (const line of lines) {
                 turns += 1;
@@ -237,22 +243,26 @@ describe.skipIf(!prereqs.ok)("a file given with a message in Pi", () => {
                 const h = await start(listed, files);
                 const given = ["@notes.md", "@more.md", TYPED];
                 if (piped) await h.print(given, piped);
-                await h.terminal(piped ? [] : given, [IN_FORM, "And on."]);
+                const screen = await h.terminal(piped ? [] : given, [IN_FORM, "And on."]);
                 await h.settle();
                 // The model is sent the file as ever.
                 expect(JSON.stringify(h.mock.requests()[0]?.body)).toContain(PLANTED);
                 const isKept = listed.length === 0;
-                for (const text of [PLANTED, OTHER]) {
+                for (const text of [PLANTED, OTHER, FORM]) {
                     expect(h.holding(text).length > 0, `${text}: ${h.holding(text)}`).toBe(isKept);
                     expect(h.summaries().includes(text), text).toBe(isKept);
                 }
-                for (const text of [TYPED, "Keep each heron report short."])
-                    expect(h.summaries()).toContain(text);
+                expect(h.summaries()).toContain(TYPED);
                 expect(h.holding(TYPED)).not.toEqual([]);
-                // Nothing of a run with no terminal counts as typed. Else her words are offered as those of any message.
-                const said = [IN_FORM, "And on."];
-                if (piped || isKept) expect(h.offered().slice(-2)).toEqual(said);
-                else expect(h.offered()).toEqual([TYPED, ...said]);
+                // Of the files the command knows the end, and of the form that she typed nobody does.
+                expect(screen.split("Eidnara cannot tell where a file").length - 1 > 0).toBe(
+                    !isKept,
+                );
+                // Nothing of a run with no terminal counts as typed. Else her words are offered as those of any message, and
+                // with an empty list the file ahead of them too, in as many parts as it takes.
+                const said = [isKept ? IN_FORM : "Go on.", "And on."];
+                if (isKept && !piped) expect(h.offered().slice(-2)).toEqual(said);
+                else expect(h.offered()).toEqual([...(piped ? [] : [TYPED]), ...said]);
             }, 300_000);
     }
 });
