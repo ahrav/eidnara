@@ -1517,7 +1517,8 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
         assert_eq!(held, [false, true, true], "{answer}");
     };
 
-    // The pass commits, and the boundary cannot be read behind it. So the answer fails and nobody received the block.
+    // The first pass commits, and the boundary cannot be read behind it, nor behind the next one, which commits nothing. So each
+    // answer fails, as one does at the response, and nobody received the block.
     let StorageBackend::Sqlite { path } =
         dev_descriptor_at(dir.path().join("data").to_str().unwrap()).backend
     else {
@@ -1529,18 +1530,16 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
             .execute(&format!("ALTER TABLE {from} RENAME TO {to}"), [])
             .unwrap();
     };
-    let at = path.clone();
-    crate::transform::install_transform_attempt_hook(
-        &format!("rendered_boundary:{SESSION}"),
-        move || {
-            rename(&at, "history_segments", "moved");
-        },
-    );
-    for fails_at in ["the boundary", "the response"] {
+    for fails_at in ["the boundary", "the boundary of a replay", "the response"] {
         if fails_at == "the response" {
-            rename(&path, "moved", "history_segments");
             let core = Arc::get_mut(&mut handler.core).unwrap();
             core.output_revisions = edit_recipe::RevisionAllocator::starting_at("host", u64::MAX);
+        } else {
+            let at = path.clone();
+            crate::transform::install_transform_attempt_hook(
+                &format!("rendered_boundary:{SESSION}"),
+                move || rename(&at, "history_segments", "moved"),
+            );
         }
         let failed = handler
             .handle_transform_applied_for_test(test_route(8), reverted(1))
@@ -1551,6 +1550,9 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
         );
         handler.use_outcome_writes.settled().await;
         assert_eq!(served(&other), [], "{fails_at}");
+        if fails_at != "the response" {
+            rename(&path, "moved", "history_segments");
+        }
     }
     Arc::get_mut(&mut handler.core).unwrap().output_revisions = Default::default();
 
@@ -1576,18 +1578,25 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
         recorded = stands;
     }
 
-    // The record that a committing pass writes has the time of that pass.
+    // The record that a committing pass writes has the time of that pass, and a pass that commits nothing leaves it.
     seed_memories(&kernel, &other, &[("mem-d", "Rule d.")]);
-    let answer = call_transform_request_on_channel(&handler, 8, reverted(3)).await;
-    handler.use_outcome_writes.settled().await;
-    holds_b_alone(&answer, true);
-    let stands = served(&other);
-    assert_eq!(stands.len(), 2);
-    let grown = stands
-        .iter()
-        .find(|record| record.decision_object_ids.len() == 3);
-    let serve = &grown.unwrap().serve;
-    assert_eq!(serve.last_transform_at, Some(serve.recorded_at));
+    for commits in [true, false] {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        let answer = call_transform_request_on_channel(&handler, 8, reverted(3)).await;
+        handler.use_outcome_writes.settled().await;
+        holds_b_alone(&answer, commits);
+        assert!(answer.to_string().contains("Rule d."), "{answer}");
+        let stands = served(&other);
+        assert_eq!(stands.len(), 2);
+        let grown = ["mem-b", "mem-c", "mem-d"];
+        let grown = (stands.iter()).find(|record| record.decision_object_ids == grown);
+        let serve = &grown.unwrap().serve;
+        assert_eq!(serve.last_transform_at, Some(serve.recorded_at));
+        if !commits {
+            assert_eq!(stands, recorded);
+        }
+        recorded = stands;
+    }
     assert_eq!(served(&project).len(), 1);
     let stored = format!("{:?}", store.load(SESSION).unwrap().core);
     assert!(!stored.contains("Rule b."), "{stored}");
