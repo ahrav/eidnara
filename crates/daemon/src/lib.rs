@@ -3246,6 +3246,7 @@ pub struct HandlerCore {
     capture_queue: Arc<memory_capture::CaptureQueueHealth>,
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
+    erases: Arc<kernel_routes::erase::EraseGates>,
     /// What the holds of all routes are charged to.
     hold_budget: host_runtime::wire::ByteBudget,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
@@ -4040,7 +4041,7 @@ struct PassEnv {
     receipt: PassReceipt,
     timings: PassTimings,
     /// Held until the pass's last write, for an erase that waits for what the pass read: [`MemoryStore::begin_pass`].
-    _began: Arc<()>,
+    _began: Arc<str>,
     // Fields drop in declaration order, so request-owned bytes go before their charges.
     _held: PassHold,
 }
@@ -4570,6 +4571,7 @@ impl Handler {
             capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            erases: Arc::default(),
             hold_budget: memory_capture::hold_budget(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
@@ -5269,6 +5271,7 @@ impl Handler {
             capture_queue: Arc::default(),
             block_order: Arc::default(),
             capture_commit_gate: Arc::default(),
+            erases: Arc::default(),
             hold_budget: memory_capture::hold_budget(),
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
@@ -7743,6 +7746,8 @@ impl HandlerCore {
             model_chain,
             allow_unknown_module_retry,
         } = context;
+        // An erase waits for what is read of the memories from here on, and then refuses the run that is made of it.
+        let _began = store.begin_pass(binding.kernel_project.root());
         let loaded = match store.load(&parsed.session_id) {
             Ok(loaded) => loaded,
             Err(error) => {
@@ -12062,7 +12067,7 @@ impl HandlerCore {
         // path, and the pass writes its receipt when it ends.
         let receipt = PassReceipt::owed(&store, &parsed.session_id, pass_now);
         let trace_received_ms = 0.0;
-        let began = store.begin_pass();
+        let began = store.begin_pass(binding.kernel_project.root());
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
         // every attempt the transform makes, composes from the same pinned

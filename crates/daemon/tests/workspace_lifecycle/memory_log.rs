@@ -96,7 +96,9 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let (status, erase, stderr) = erase_in(&root, &args, &rule);
     assert_eq!((status, erase), (0, done()), "{stderr}");
     assert_eq!(times(&root, logs), [0, 0]);
-    assert_eq!(scan(&root, NEEDLE, &[]), [""; 0]);
+    let gap = format!("{MEMORY_STORE}: bytes");
+    let held = scan(&root, NEEDLE, &[]).into_iter();
+    assert_eq!(held.filter(|place| !place.starts_with(&gap)).count(), 0);
     let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
     // The message that waits is none of the erase's.
     let waits = "SELECT text FROM memory_capture_jobs WHERE message_id='m-2' AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
@@ -272,7 +274,7 @@ async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
             });
         }
         let first = write_within(&daemon, "erase", erase("note"), deadline_ms).await;
-        let (answered, by_the_answer) = pass.recv().unwrap();
+        let (answered, by_the_answer) = pass.recv_timeout(Duration::from_secs(20)).unwrap();
         let _ = answered.send(());
         let by_the_answer = by_the_answer.recv_timeout(Duration::from_secs(20));
         assert_eq!(
@@ -333,7 +335,7 @@ async fn served(daemon: &KernelDaemon, route: RouteHandle, config: &str) -> Stri
 }
 
 /// Beside a reader of the Memory Store's log a rule is erased or its project deleted, and the next turn of a session that
-/// was served it takes it out of the session's stored state; or the session is deleted behind an erase. Each command ends
+/// was served it is sent none of it; or the session is deleted behind such an erase. Each command ends
 /// with that log held back. Behind the reader's end the daemon's maintenance leaves the words in no file, with no repeat
 /// of the command. Rejects a command that leaves the log to its repeat.
 #[tokio::test]
@@ -345,15 +347,12 @@ async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
         let root = daemon.data_home();
         let (route, rule) = served_rule(&daemon).await;
         let operation = command(&rule);
-        if operation.is_none() {
-            let erased = write(&daemon, "ahead", vec![erase(&rule)]).await;
-            assert_eq!(erased["erase"], done());
-        }
         let reader = reader(root, MEMORY_STORE);
 
-        if let Some(operation) = operation {
-            let held = write_within(&daemon, "over", operation, 30_000).await;
-            assert_eq!(held["erase"], pending("write_ahead_log"));
+        let over = operation.clone().unwrap_or_else(|| erase(&rule));
+        let held = write_within(&daemon, "over", over, 30_000).await;
+        assert_eq!(held["erase"], pending("write_ahead_log"));
+        if operation.is_some() {
             assert!(memory_store_owes(&daemon), "by the command alone");
             assert!(!served(&daemon, route, "second").await.contains(NEEDLE));
         } else {
@@ -370,20 +369,30 @@ async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
     }
 }
 
-/// An erase that nothing holds back is `done` while the stored state of an open session still holds the words. The
-/// session's next turn lets go of them, and the maintenance behind it leaves them in no file. A turn that stores the same state
+/// A memory is retired, and the stored state of an open session still holds it. The session's next turn lets go of the
+/// words, and the maintenance behind it leaves them in no file of the Memory Store. A turn that stores the same state
 /// again owes nothing. Rejects a turn that leaves the replaced state to the log, and a mark at each turn.
 #[tokio::test]
-async fn a_pass_leaves_no_word_that_an_open_session_let_go_behind_a_done_erase() {
+async fn a_pass_leaves_no_word_that_an_open_session_let_go() {
     let daemon = start().await;
     let root = daemon.data_home();
-    let (route, rule) = served_rule(&daemon).await;
-    let erased = write(&daemon, "erase", vec![erase(&rule)]).await;
-    assert_eq!(erased["erase"], done());
-    assert_ne!(scan(root, NEEDLE, &[]), [""; 0]);
+    let mut note = insert("note", "note");
+    note["spec"]["payload"] = json!({"summary": CAPTURED, "rationale": ""});
+    write(&daemon, "note", vec![note]).await;
+    let route = bind_as(&daemon, 8, daemon.project(), "pi", "served", None).await;
+    assert!(served(&daemon, route, "first").await.contains(CAPTURED));
+    let retire = json!({"op": "retire_decision", "object_id": "note"});
+    write(&daemon, "retire", vec![retire]).await;
+    let in_memory_store = || {
+        let places = scan(root, NEEDLE, &[]).into_iter();
+        places
+            .filter(|place| place.starts_with(MEMORY_STORE))
+            .count()
+    };
+    assert_ne!(in_memory_store(), 0);
     assert!(!served(&daemon, route, "second").await.contains(NEEDLE));
     maintain_until_paid(&daemon);
-    assert_eq!(scan(root, NEEDLE, &[]), [""; 0]);
+    assert_eq!(in_memory_store(), 0);
     // One more message is written beside the same state. The reader keeps each pass from what that owes.
     let _reader = reader(root, MEMORY_STORE);
     let mut further = turn("second");

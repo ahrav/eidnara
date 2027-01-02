@@ -2396,7 +2396,8 @@ says so.
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even
   where memory is turned off. A delete is an erase of every record of the workspace, the records that one principal
-  alone reads among them: `done` and `pending` mean for all of them what they mean for one, and `done` means also that
+  alone reads among them: `done` and `pending` mean for all of them what they mean for one, but for the cut of a
+  harness's sessions, which a delete does not make, and `done` means also that
   the call cleared the text of each captured message of the workspace that it found waiting to become a record, so
   that none of these becomes one, and that it truncated the Memory Store's write-ahead log. A delete takes each
   reference of the workspace and leaves its order and a digest of its key; an erase of one record takes no reference,
@@ -2410,7 +2411,7 @@ says so.
   mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
   holds nothing of can answer `done` while a search projection built from the discarded history still holds that
   workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
-  an erase leaves, but for the statement records, which it takes under every scope of the workspace, and the text of each
+  an erase leaves, and the texts in the stored sessions, but for the statement records, which it takes under every scope of the workspace, and the text of each
   captured message that it cleared.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
   moved row in the Memory Store's file. For a workspace mapped to a project, the delete does not take what the

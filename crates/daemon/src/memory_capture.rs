@@ -2579,6 +2579,8 @@ pub(crate) struct CaptureCheckpoint {
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
+    /// An erase waits for what it will queue: [`MemoryStore::begin_pass`].
+    began: Arc<str>,
 }
 
 impl CaptureCheckpoint {
@@ -2595,8 +2597,10 @@ impl CaptureCheckpoint {
             harness,
             pin,
             fragments,
+            began,
         } = self;
         kernel_routes::blocking(move || {
+            let _began = began;
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let CaptureWord::Yes { read_from, .. } = consent.word() else {
                 return 0;
@@ -2805,6 +2809,7 @@ impl HandlerCore {
                 .capture_consent
                 .for_session(&binding.config.session_keys),
             last_restore: self.last_restore(binding),
+            began: store.begin_pass(binding.kernel_project.root()),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2926,6 +2931,7 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
+        let began = store.begin_pass(binding.kernel_project.root());
         let queue = Arc::new(Queue {
             project: capture_project(&binding),
             queues: capture_queues(&binding),
@@ -2951,6 +2957,7 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
+            let _began = began;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
@@ -3696,6 +3703,12 @@ impl CaptureWork {
                 Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
             }
         };
+        // What an erase still owes this queue can be this message, whose words would stand as a new memory.
+        match self.store.owes_cut_to(&job.project) {
+            Ok(false) => {}
+            Ok(true) => return Ok(Published::Held),
+            Err(_) => return Err(unread()),
+        }
         // The read writes nothing: a plan the queue released since the
         // caller read the job stays released.
         let Some((plan, attempts)) = self

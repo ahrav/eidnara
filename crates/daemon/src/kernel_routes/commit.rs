@@ -77,7 +77,7 @@
 //! and copies the `reason` onto their `approval_revoked` rows; the preview
 //! reports the subject's visibility only.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -549,6 +549,8 @@ struct CommitPlan {
     classes: (SourceClass, TaintClass),
     project: ProjectBinding,
     deadline: Duration,
+    /// The decisions whose texts are stored for what their erase will owe the sessions.
+    owed: BTreeSet<String>,
     /// The caller as a dispute row records it: the derived classes and the
     /// reporting session, which names the serving record the row links. Each
     /// dispute adds its own payload.
@@ -1442,7 +1444,8 @@ fn apply(
                 object_id,
                 operator_id,
             } => {
-                let retired = super::erase::erase(envelope, filter, object_id, operator_id)?;
+                let (by, owed) = (operator_id, &plan.owed);
+                let retired = super::erase::erase(envelope, filter, object_id, by, owed)?;
                 *overwrote = true;
                 result.touched.extend(retired);
             }
@@ -1603,19 +1606,24 @@ fn run_and_settle(
         };
         *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
     }
-    let mut owed = Vec::new();
+    let mut begun = None;
     if let Order::EraseRecord(object_id) = order {
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
-        owed = super::erase::owe_cuts(store, waiting, &plan.project, object_id, deadline)
+        let erase = super::erase::Begun::new(store, waiting, &plan.project, object_id, budget)
             .map_err(CommitFailure::Kernel)?;
+        plan.owed = erase.ids();
+        begun = Some(erase);
     }
     let receipt = run(store, &plan, budget);
     // Whatever the commit answers: one that stands can answer an error. An archive's own write marks what it clears.
     if let (Order::EraseRecord(_) | Order::EraseProject, Some(memory)) = (&order, &waiting.store) {
         memory.mark_text_cleared();
     }
-    let receipt = receipt.inspect_err(|_| waiting.take_back(store, &owed))?;
+    if let Some(begun) = begun {
+        begun.end(store, waiting, receipt.is_ok());
+    }
+    let receipt = receipt?;
     let project = &plan.project;
     let settled = match order {
         // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for
@@ -1654,6 +1662,7 @@ impl HandlerCore {
     pub(crate) fn messages_that_wait(&self) -> super::erase::WaitingMessages {
         super::erase::WaitingMessages {
             store: self.store(),
+            erases: Arc::clone(&self.erases),
             gate: Arc::clone(&self.capture_commit_gate),
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
@@ -1786,6 +1795,7 @@ impl HandlerCore {
             },
             project: scope.project,
             deadline,
+            owed: BTreeSet::new(),
         };
         let store = scope.store;
         if parsed.preview {

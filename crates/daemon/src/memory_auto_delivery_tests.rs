@@ -3356,8 +3356,8 @@ async fn within<T>(steps: impl Future<Output = T>) -> T {
         .expect("a step of the test was not reached within 60 s")
 }
 
-/// The repeat is committed, and its start is not held yet when an erase overwrites the sentence, or the rejected memory,
-/// and answers. The session is told the id alone.
+/// The repeat is committed, and its start is not held yet when an erase of the sentence, or of the rejected memory, comes. It
+/// waits for the publication's gate, overwrites the text behind it and answers. The session is told the id alone.
 #[tokio::test]
 async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() {
     for erased in ["rejected", "repeat", "nothing"] {
@@ -3379,10 +3379,14 @@ async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() 
             if erased != "nothing" {
                 let operation =
                     json!({"op": "erase_decision", "object_id": target, "operator_id": "operator"});
-                let answer = commit_operation(&handler, &project, "erase", operation).await;
+                let erase = commit_operation(&handler, &project, "erase", operation);
+                let publish = async {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    drop(hold);
+                };
+                let (answer, ()) = tokio::join!(erase, publish);
                 assert_eq!(answer["state"]["kind"], "available", "{answer}");
             }
-            drop(hold);
         };
         let (repeat, ()) = within(async { tokio::join!(says, erases) }).await;
         assert_eq!(repeat, row);

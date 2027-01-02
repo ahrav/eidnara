@@ -1210,10 +1210,11 @@ async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_c
         pay(&store, 0);
         let owed = |(file, _): &(String, String)| file.starts_with("eidnara/context/store.db");
         assert!(places(root, &words).iter().all(owed), "{reason}");
+        assert!(memory_store_owes(&daemon), "{reason}");
+        drop(reader);
         let again = send(&daemon, alice, "erase", erase("note")).await;
         assert_eq!(erased(&again), &done());
         assert_eq!(places(root, &words), BTreeSet::new(), "{reason}");
-        assert!(memory_store_owes(&daemon), "{reason}");
     }
 }
 

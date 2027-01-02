@@ -74,8 +74,8 @@ const REVERT: RowEnd = Call("truncate_history_segments_for_revert");
 /// Removes the new key's own rows, or overwrites its state, for the copy of a prior key's. Of `notes` it takes those of the
 /// projects in which the prior key has a note.
 const DESCENT: RowEnd = Displaced("descend_lineage");
-/// What the erase of one memory runs over the sessions that were served it. It empties or takes the rows named here; out of
-/// the others it cuts the memory's words, and they stand.
+/// What the erase of one memory runs over the sessions that were served it. It empties or takes the rows named here, those of
+/// a waiting summary always and the others where they hold its words; out of the rest it cuts the words, and they stand.
 const CUT: RowEnd = Call("cut_sessions");
 const SYNC: RowEnd = Displaced("apply_state_sync_by_route");
 const NEW_SEED: RowEnd = Displaced("authority_begin_prepare");
@@ -356,7 +356,7 @@ impl DurableWriteFamily {
                     ],
                 ),
                 All("history_segment_events", Words, FOLD_ENDS),
-                All("primer_candidates", Words, FOLD_ENDS),
+                All("primer_candidates", Words, &[DELETE, RESET, REVERT, CUT]),
                 All("user_memory_candidates", Words, FOLD_ENDS),
                 REVIEW_JOBS,
                 REVIEW_TOTALS,

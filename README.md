@@ -2136,8 +2136,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory. Then it cuts the text out of what Eidnara stored of the project's sessions, open or ended: the
-block that the model was shown, the summaries and the messages. `[redacted:operator]` stands in its place, and an open
-session's next turn sends that. Of a memory kept for one principal it does so in that principal's sessions alone. A
+block that the model was shown, the summaries and the messages. `[redacted:operator]` stands in its place in the block and
+the summaries, and an open session's next turn sends that; the stored copy of a message that holds the text is emptied. Of a memory kept for one principal it does so in that principal's sessions alone. A
 message that waits to be read for memory and holds the text is dropped whole, so that it does not bring the memory back.
 No command brings it back but an import of a file that holds it, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
@@ -2238,8 +2238,8 @@ Any other cause means that the text is replaced, and the same command is run aga
 
 The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
 answers anew. A memory that an earlier release erased needs the command once more, and until then the store keeps a
-fingerprint and the length of its text. The answer for such a memory can hold `"session_history":"not_searched"`, and the
-command then says: "This memory was erased by an earlier release. The sessions of this project were not searched, and a
+fingerprint and the length of its text. The answer for such a memory holds `"session_history":"not_searched"`, and the
+command says: "This memory was erased by an earlier release. The sessions of this project were not searched, and a
 copy of its text can remain there until you delete them." `joined` lists the object ids of the memories that this one was merged into and
 that were merged into it. Each is another memory, and this erase left its text as it was.
 
@@ -2250,8 +2250,11 @@ that the command does not take.
 
 An erase finds the memory in the stored sessions by its words, in any case and with any punctuation. It does not reach a
 paraphrase, as where a summary says the same in other words. Nor does it reach a part of the text that is shorter than
-eight words in a row, or than three in four of a text with fewer words and never than four; a text of up to three words
-it takes only where it stands alone between line breaks or punctuation, unless one of them has twelve letters or more.
+eight words in a row. Of a text with fewer than ten words it reaches the last three in four of them, and never fewer than
+four: with another ending the sentence is another statement, and stays. A text of up to three words it takes only where it
+stands alone between line breaks or punctuation other than a comma, unless one of them has twelve letters or digits or
+more. What stands between two breaks counts as one word in Chinese, Japanese, Thai and the like. A session of which an
+earlier release kept no project is not searched.
 And a session that is still open sends what its harness holds again: a summary that is made of it behind the erase can
 hold the words once more. An erase does not reach a note that the agent wrote, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Until the erase prints `done`, the log of the store that

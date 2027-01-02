@@ -4541,12 +4541,13 @@ fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
     format!("{session_id}\0{caller_project}")
 }
 
-/// Takes the rows of one scope of the ledger, and the scans that their commands alone own.
+/// Takes the rows of one scope of the ledger, and the scans that their commands alone own. What an erase owes stands under a
+/// root, which a session's id can spell, and is no command's.
 fn drop_facade_rows(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
     retire_active_scan_scope(tx, "facade", scope)?;
     tx.execute(
-        "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
-        [scope],
+        "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1 AND tool <> ?2",
+        [scope, erase_cut::OWED_TOOL],
     )
 }
 
@@ -9123,12 +9124,14 @@ impl MemoryStore {
                     Ok(input)
                 },
             )?;
-            conn.create_scalar_function(
-                "erased_cut",
-                2,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                erase_cut::erased_cut(),
-            )?;
+            for (name, cell) in [
+                ("erased_cut", erase_cut::Cell::Plain),
+                ("erased_cut_json", erase_cut::Cell::Json),
+                ("erased_cut_packed", erase_cut::Cell::Packed),
+            ] {
+                let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+                conn.create_scalar_function(name, 2, flags, erase_cut::erased_cut(cell))?;
+            }
             conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
             ConnectionProfile::apply(conn)
         })?;
