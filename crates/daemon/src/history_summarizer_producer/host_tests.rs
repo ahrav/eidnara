@@ -190,7 +190,13 @@ impl TestHost {
     }
 
     pub(crate) async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
-        let root = tempfile::tempdir().unwrap();
+        Self::start_on(tempfile::tempdir().unwrap(), backend).await
+    }
+
+    async fn start_on(
+        root: tempfile::TempDir,
+        backend: Option<Arc<dyn LlmExecutionBackend>>,
+    ) -> Self {
         let routes = Arc::new(AtomicUsize::new(0));
         let stated = Arc::default();
         let mut config = HostConfig {
@@ -273,8 +279,13 @@ impl TestHost {
     }
 
     pub(crate) async fn end(self) {
+        self.end_and_keep_root().await;
+    }
+
+    async fn end_and_keep_root(self) -> tempfile::TempDir {
         self.stop.cancel();
         self.host.await.unwrap().unwrap();
+        self.root
     }
 }
 
@@ -437,7 +448,7 @@ async fn a_run_that_waits_in_the_hosts_queue_ends_by_its_cancel_however_busy_the
     host.end().await;
 }
 
-/// A daemon that is started again has its host started again with it. The model of a run at the first one is told to end with it, and the second one has no such run: the daemon finds nothing to take up again, and nothing goes on without a limit.
+/// A daemon that is started again has its host started again with it. The model of a run at the first one is told to end with it, and the second one, on the same data, has no such run: the daemon finds nothing to take up again, and nothing goes on without a limit.
 #[tokio::test(flavor = "current_thread")]
 async fn a_restart_ends_each_run_of_the_host_and_the_next_host_knows_none() {
     let first = TestHost::start_host(Some(Arc::new(Leaves("the run was told to end")))).await;
@@ -453,10 +464,10 @@ async fn a_restart_ends_each_run_of_the_host_and_the_next_host_knows_none() {
     }
     drop(producer);
     // The host ends once the model's task has, and that ends by its cancel alone.
-    first.end().await;
+    let root = first.end_and_keep_root().await;
     assert_eq!(supervisor.metrics().live_runs, 0);
 
-    let second = TestHost::start_host(Some(Arc::new(Leaves("unused")))).await;
+    let second = TestHost::start_on(root, Some(Arc::new(Leaves("unused")))).await;
     let factory = second.producer_factory();
     let connect = factory.connect(second.root.path(), "opencode", &claims, &addresses);
     let mut producer = connect.await.unwrap();

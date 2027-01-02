@@ -1564,15 +1564,15 @@ fn enforce_terminal_cap(
     // The scan is O(sessions) per eviction: the cap plus at most one uncounted internal terminal per backend permit does not justify an ordered structure.
     loop {
         let mut retained = 0usize;
-        // Internal terminals are evicted before any public entry, so MemoryReviewer churn cannot revoke a public deletion guard early; within one class the oldest goes first.
-        let mut oldest: Option<(RunKey, (bool, Instant))> = None;
+        // Internal terminals are evicted before any public entry, so MemoryReviewer churn cannot revoke a public deletion guard early. A run whose teardown is unproven goes behind the others, since the end of a run that is gone counts as confirmed. Within one class the oldest goes first.
+        let mut oldest: Option<(RunKey, (bool, bool, Instant))> = None;
         for (key, entry) in &index.sessions {
-            let (at, evictable) = match entry {
+            let (at, evictable, is_unproven) = match entry {
                 SessionEntry::Tombstone(tombstone) => {
                     // `keep_key` prevents eviction of the delete operation's resurrection guard.
                     // Evicting the resurrection guard would undo the guard installed by the delete operation.
                     // installed.
-                    (Some(tombstone.created_at), keep_key != Some(key))
+                    (Some(tombstone.created_at), keep_key != Some(key), false)
                 }
                 SessionEntry::Live(run) => {
                     let state = lock_run(run);
@@ -1589,12 +1589,12 @@ fn enforce_terminal_cap(
                     if !evictable && matches!(key, RunKey::Internal(_)) {
                         continue;
                     }
-                    (state.completed_at, evictable)
+                    (state.completed_at, evictable, state.work_unresolved)
                 }
             };
             retained += 1;
             if evictable && let Some(at) = at {
-                let rank = (matches!(key, RunKey::Public(_)), at);
+                let rank = (matches!(key, RunKey::Public(_)), is_unproven, at);
                 if oldest.as_ref().is_none_or(|(_, best)| rank < *best) {
                     oldest = Some((key.clone(), rank));
                 }

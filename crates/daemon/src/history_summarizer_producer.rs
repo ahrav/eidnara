@@ -18,8 +18,8 @@ use async_trait::async_trait;
 use host_runtime::model_execution::backend::{self, Harness};
 use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
-    ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
-    STATUS_RUNNING,
+    ErrorScope, RequestError, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING,
+    STATUS_QUEUED, STATUS_RUNNING,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
 use host_runtime::model_execution::usage::UsageReceipt;
@@ -1251,14 +1251,7 @@ impl HistorySummarizerProducer {
             let ended = ended
                 .await
                 .map_err(|_| HistorySummarizerProducerError::TimedOut)?;
-            // An end that is not proven outranks what the run left on the disk, so behind these two its work is over.
-            if let Err(left) = &ended
-                && matches!(left.code, "cleanup_unconfirmed" | "record_unconfirmed")
-            {
-                reportln!("daemon: run {run_id} has ended: {}", left.message);
-                return Ok(());
-            }
-            return ended.map_err(|error| {
+            return work_is_over(ended, run_id).map_err(|error| {
                 HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
                     HistorySummarizerSendOutcome::Terminal,
                     error.code,
@@ -1662,6 +1655,17 @@ async fn drain_subscribe(
         }
     }
     Err(HistorySummarizerProducerError::UnexpectedStreamEnd)
+}
+
+/// What the end of `run` by this process's own host says of its work. An end that is not proven outranks what the run left on the disk, so behind those two verdicts the work is over.
+pub(crate) fn work_is_over(ended: Result<(), RequestError>, run: &str) -> Result<(), RequestError> {
+    match ended {
+        Err(left) if matches!(left.code, "cleanup_unconfirmed" | "record_unconfirmed") => {
+            reportln!("daemon: run {run} has ended: {}", left.message);
+            Ok(())
+        }
+        ended => ended,
+    }
 }
 
 fn nonempty_env(name: &str) -> Option<String> {

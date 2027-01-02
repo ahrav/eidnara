@@ -941,13 +941,14 @@ that the daemon cancelled, each later summarizer run asks for that end first. It
 asks a model once the host confirms it, and ends with the failure backoff where
 the host does not. A placeholder that the daemon publishes in a model's place
 asks no model and waits for none of this. A run has one bound, counted from its
-first send to the host: the daemon's 660 seconds or the smaller limit of
-`provider_timeouts_ms` (Section 7.10.3), also where a later pass takes it up
-again. A restart of the daemon ends each run of its host. A run ends 120 seconds
-behind the close of its session's last route, where no route of the session
-stands then and none has closed since, whether the pass that began it waits for
-it, a later one took it up again, or nobody follows it. No run begins for a
-session without a route.
+first send to the host: the daemon's 660 seconds or, where that is under 600,000
+milliseconds, the limit of `provider_timeouts_ms` (Section 7.10.3), also where a
+later pass takes it up again. A restart of the daemon ends each run of its host.
+A run ends 120 seconds behind the close of its session's last route, where no
+route of the session stands then and none has closed since, whether the pass
+that began it waits for it, a later one took it up again, or nobody follows it.
+No summarizer run begins for a session without a route, and one that has begun
+goes on for those 120 seconds.
 
 The `context` component MAY also carry a sanitized `metrics.summarizer_failures`
 object with the member `opencode`, `pi` or both: the last failed summarizer run

@@ -701,6 +701,9 @@ async fn a_call_whose_project_closes_ahead_of_its_send_is_not_sent() {
     seed(&handler, &project, 0..2);
     script(&producer, "1 standing\n2 standing\n");
     producer.block_route.store(true, Ordering::SeqCst);
+    // There is no session to delete either, so a host that is too busy for a deletion fails nothing.
+    let busy = HistorySummarizerProducerError::TimedOut;
+    producer.purge_errors.lock().unwrap().push_back(busy);
     drained_next(&handler).await;
     wait_for_count(&producer.routes, 1).await;
     for channel in [7, WRITER] {

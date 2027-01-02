@@ -5855,7 +5855,7 @@ impl HandlerCore {
         let wait = async move {
             let bound = tokio::time::sleep_until(due);
             cancel.run_until_cancelled(bound).await?;
-            {
+            let run = {
                 let routes = routes.lock().expect("bindings mutex");
                 let mut latest = closes.lock().expect("routeless sessions mutex");
                 latest.get(&session).filter(|latest| **latest == due)?;
@@ -5870,18 +5870,27 @@ impl HandlerCore {
                 }
                 let followed = reattaching.lock().expect("reattach mutex");
                 followed.get(&session).map(CancellationToken::cancel);
-            }
-            if let (Some(run), Some(supervisor)) = (host_runs.of(&session), supervisor.get()) {
-                match supervisor.end(&run.run_id).await {
-                    Ok(()) => host_runs.over(&session),
+                host_runs.of(&session)
+            };
+            if let (Some(run), Some(supervisor)) = (run, supervisor.get()) {
+                let run_id = &run.run_id;
+                let ended = supervisor.end(run_id).await;
+                match history_summarizer_producer::work_is_over(ended, run_id) {
+                    Ok(()) => host_runs.over(&session, run_id),
                     Err(error) => reportln!(
-                        "daemon: history_summarizer run {} not ended for {session}: {}",
-                        run.run_id,
+                        "daemon: history_summarizer run {run_id} not ended for {session}: {}",
                         error.message
                     ),
                 }
             }
-            history_summarizer::free_routeless_row(store.as_ref()?, &session)
+            // A route can have opened meanwhile, and its run stands in the row then.
+            let is_routeless = || {
+                let routes = routes.lock().expect("bindings mutex");
+                let runs = live.lock().expect("live history_summarizer mutex");
+                let stands = routes.values().any(|bound| bound.session == session);
+                !stands && !runs.contains_key(&session)
+            };
+            history_summarizer::free_routeless_row(store.as_ref()?, &session, is_routeless)
                 .inspect_err(|error| {
                     reportln!("daemon: history_summarizer row not freed for {session}: {error}")
                 })
@@ -6871,6 +6880,7 @@ impl HandlerCore {
             HistorySummarizerPhase::AwaitingProducer => {
                 let factory = Arc::clone(&self.producer_factory);
                 let host_runs = Arc::clone(&self.host_runs);
+                let supervisor = Arc::clone(&self.usage_supervisor);
                 let project_root = binding.project_root.clone();
                 let live: Vec<_> = projection
                     .blocks
@@ -6966,6 +6976,14 @@ impl HandlerCore {
                                 ..
                             } => (producer_session_id, producer_run_id),
                         };
+                        // The run's time can have passed while nobody followed it, and its end asks for no connection.
+                        if let Some(supervisor) = supervisor.get()
+                            && let Some(run) = host_runs.of(&session_id)
+                            && !run.has_time()
+                        {
+                            let ended = supervisor.end(&run.run_id).await;
+                            let _ = history_summarizer_producer::work_is_over(ended, &run.run_id);
+                        }
                         let mut producer = tokio::select! { biased;
                             () = cancel.cancelled() => {
                                 return Err(history_summarizer::HistorySummarizerDriveError::Cancelled);
