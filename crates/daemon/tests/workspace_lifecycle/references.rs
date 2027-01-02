@@ -803,8 +803,9 @@ async fn no_send_under_a_new_key_is_done_while_the_log_holds_the_earlier_text() 
         told(&daemon, alice, "first", first.clone()).await;
         let other = retire("another", 9, 7);
         for (key, repeats) in [
-            ("sent", [&operation, &other]),
-            ("sent-again", [&other, &operation]),
+            ("sent", [&operation, &other, &operation]),
+            ("sent-again", [&operation, &other, &operation]),
+            ("sent-anew", [&other, &operation, &other]),
         ] {
             let open = send(&daemon, alice, key, operation.clone()).await;
             assert_eq!(state_kind(&open), "unavailable", "{key}: {open}");
@@ -830,7 +831,7 @@ async fn no_send_under_a_new_key_is_done_while_the_log_holds_the_earlier_text() 
         if by_maintenance {
             pay(&store, 0);
         }
-        for key in ["sent-last", "sent", "sent-again"] {
+        for key in ["sent-last", "sent", "sent-again", "sent-anew"] {
             let done = told(&daemon, alice, key, operation.clone()).await;
             assert_eq!(done, expected, "{key}");
             assert_eq!(places(root, overwritten), BTreeSet::new());
@@ -889,7 +890,9 @@ async fn a_commit_that_stands_behind_an_error_leaves_no_word() {
 }
 
 /// A build that knows no reference can retire one with its text, since the store's schema is the same: a retirement and a
-/// newer hand-in on this build overwrite it then. The retirement is written past the daemon here.
+/// newer hand-in on this build overwrite it then. The retirement is written past the daemon here. No text of such a key was
+/// overwritten, so a late hand-in of it answers what stands at once, also while another key's checkpoint is owed and held
+/// back. Rejects a build that takes each retired row for an overwritten one.
 #[tokio::test]
 async fn a_text_that_another_build_left_in_a_retired_row_goes() {
     let daemon = KernelDaemon::start().await;
@@ -917,6 +920,24 @@ async fn a_text_that_another_build_left_in_a_retired_row_goes() {
         left.unwrap();
         assert_stands(root, &[key, field]);
     }
+    let tries = count_checkpoints(&daemon, true);
+    let gone_by = [refer("owing", 1, 1, &["teakrudder"]), retire("owing", 1, 1)];
+    for (at, operation) in gone_by.into_iter().enumerate() {
+        let answer = send(&daemon, alice, &format!("owing-{at}"), operation).await;
+        let expected = ["available", "unavailable"][at];
+        assert_eq!(state_kind(&answer), expected, "{answer}");
+    }
+    for order in [6, 7] {
+        let late = refer("lanternquay", 3, order, &["cobaltmooring"]);
+        let told = told(&daemon, alice, &format!("late-{order}"), late).await;
+        assert_eq!(told, json!({"outcome": "retired", "order": 7}));
+    }
+    assert!(daemon.store().owes_log_truncation());
+    assert_eq!(tries.load(SeqCst), 1);
+    assert_stands(root, &["lanternquay", "cobaltmooring"]);
+
+    let step = ArtifactStorageStep::LogTruncate;
+    daemon.store().on_storage_step_for_test(step, || None);
     let checkpoints = count_checkpoints(&daemon, false);
     assert_eq!(
         told(&daemon, alice, "retire", retire("lanternquay", 3, 7)).await,

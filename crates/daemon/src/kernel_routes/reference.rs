@@ -124,12 +124,14 @@ struct Newest {
     order: i64,
     /// The host's revision and the fields, while the reference stands.
     standing: Option<(i64, Vec<String>)>,
+    /// Whether its text is gone. A build that knows no reference can have retired it with its text.
+    is_overwritten: bool,
 }
 
 impl Newest {
-    /// Whether the key had a text that was overwritten: an earlier revision's, or that of this one, which stands no longer.
+    /// Whether the key had a text that was overwritten: an earlier revision's, or that of this one.
     fn is_behind_a_text(&self) -> bool {
-        self.number > 1 || self.standing.is_none()
+        self.number > 1 || self.is_overwritten
     }
 }
 
@@ -166,11 +168,12 @@ impl Row {
         if held.is_none_or(|held| held.scope_id.is_none() || held.object.source_kind != REFERENCE) {
             return Err(KernelError::Conflict);
         }
+        let payload = self.payload(envelope, number)?;
+        let text = StoredDecision::decode(&payload)
+            .and_then(|stored| serde_json::from_str(&stored.rationale));
+        let is_overwritten = text.is_err();
         let standing = if entry.invalidated_commit_seq.is_none() {
-            let payload = self.payload(envelope, number)?;
-            let standing = StoredDecision::decode(&payload)
-                .and_then(|stored| serde_json::from_str(&stored.rationale));
-            Some(standing.map_err(|_| KernelError::CorruptCanonicalRow)?)
+            Some(text.map_err(|_| KernelError::CorruptCanonicalRow)?)
         } else {
             None
         };
@@ -178,6 +181,7 @@ impl Row {
             number,
             order: entry.source_revision,
             standing,
+            is_overwritten,
         }))
     }
 
