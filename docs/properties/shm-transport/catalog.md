@@ -1,5 +1,7 @@
 # Part 1 property catalog: shared-memory transport
 
+<!-- line anchors: pinned -->
+
 > Superseded transport. Every record below describes the FIFO ring transport
 > (layout version 3, profile `host-test-ring-v1`), which the payload-pool
 > replacement removed from the tree. Line anchors into `backend/ring.rs`,
@@ -4614,11 +4616,14 @@ record: `a dead peer leaves the reactor instead of redispatching forever`
 drops it` (`:405-467`), and `a handler that takes one frame per callback is
 redispatched until the ring is empty` (`:469-525`), and the acknowledgement
 test now registers a second channel on the same reactor and proves its edge
-still arrives (`:627-642`). No test lands edges from multiple channels inside
-one pending window.
+still arrives (`:627-642`). `a readiness call that never runs is made again, and a
+late one runs once` (`packages/shm-native/tests/mechanism.ts`) makes the watcher ask
+twice for one dispatch and counts one. No test lands edges from multiple channels
+inside one pending window.
 Guarantee: **during non-error reactor operation** the reactor never has two
 unacknowledged readiness callbacks in flight — a second dispatch occurs only
-after `readiness_handled` re-armed every channel and cleared the pending gate.
+after `readiness_handled` re-armed every channel and cleared the pending gate. A
+call that the watcher makes again, because no dispatch began, starts no second one.
 The `wait_until_handled` error arm is explicitly outside this guarantee, not an
 exception to it: at `scheduling.rs:234-239` the reactor sets `failed`, calls the
 callback again **without** a `pending` compare-exchange and **without** clearing
@@ -4629,7 +4634,11 @@ Check: `always` — a callback is dispatched only through a successful
 `pending` compare-exchange (`scheduling.rs:214-218`) and the reactor blocks in
 `wait_until_handled` (`:85-101`) until `handled()` (`:353-356`) clears the
 flag; assert no dispatch while an acknowledgement is outstanding. `always` over
-the non-error arms, which is where the compare-exchange is the sole gate. The
+the non-error arms, which is where the compare-exchange is the sole gate. Where a
+dispatch has not begun for `packages/shm-native/src/scheduling.rs#DISPATCH_BEGINS_WITHIN`,
+the watcher makes its call again without a new compare-exchange: both calls belong to
+the dispatch that the exchange admitted, and the one that finds the `owed` flag set
+clears it and runs the callback, so the other runs nothing. The
 reactor thread has three `callback.call` sites at HEAD: the readiness dispatch
 gated by the compare-exchange at `scheduling.rs:214-218` (call at `:219`), an
 `epoll::wait`-failure dispatch gated by its own compare-exchange at `:176-183`
@@ -5044,12 +5053,12 @@ Type: liveness
 Reachability: default-production - `watch` callbacks and readiness acknowledgement go through the scheduler; `poll` reads the ring directly and consults the reactor only for readiness.
 Status: active
 Exercised: partial - one unit test covers acknowledgement waiting, and `packages/shm-native/tests/mechanism.ts` covers a frame published during a callback; no test covers a lost eventfd wake with no frame behind it.
-Guarantee: At most one readiness callback batch is in flight: the next readiness notification is delivered only after the previous batch has been acknowledged through `readinessHandled()`, and an interrupted wait retries until success or close rather than reporting a spurious wake.
+Guarantee: At most one readiness callback batch is in flight: the next readiness notification is delivered only after the previous batch has been acknowledged through `readinessHandled()`, and an interrupted wait retries until success or close rather than reporting a spurious wake. A batch that the watcher asked for begins also where the JavaScript runtime accepted the call and ran nothing.
 Check: `always` - `dispatchReadiness` (`packages/shm-native/index.ts:699-729`) runs every registered handler and calls `readinessHandled()` in its `finally`, and `wait_until_handled` (`packages/shm-native/src/scheduling.rs`) does not release a new wake while the pending flag is set, so no second dispatch begins before the first is acknowledged; and `retry_interrupted` returns only a completed result or the closed sentinel, never an `EINTR` surfaced as a wake. The handler runs first and the acknowledgement follows it; the ordering this record forbids is a second dispatch ahead of that acknowledgement. The `wait_until_handled` error arm (`packages/shm-native/src/scheduling.rs:234-239`), which records failure, fires one final callback without the pending gate, and stops the reactor, is outside this guarantee, as it is for `reactor-callback-is-one-in-flight`; the record covers the non-error arms. `always` because it must hold on every wake; reaching the EOF and `EINTR` situations is the sibling record `addon-scheduling-reaches-peer-eof-and-interrupted-wait`.
-Fault/timing angle: A missed or duplicated wake leaves the JavaScript side spinning or stalled.
-Required faults and enabling state: A readiness event with no pending callback; a signal interrupting the wait.
+Fault/timing angle: A missed or duplicated wake leaves the JavaScript side spinning or stalled. Bun before 1.4 can accept a thread-safe call and leave it in its queue until a later call comes. One dispatch is under way at a time, so without a second call every channel of the process stays deaf. The watcher asks again after `packages/shm-native/src/scheduling.rs#DISPATCH_BEGINS_WITHIN` and waits with no limit where nothing is asked for.
+Required faults and enabling state: A readiness event with no pending callback; a signal interrupting the wait; a call that the runtime accepts and never runs (`packages/shm-native/src/lib.rs#set_lost_call_failpoint`).
 Confidence: medium - [evidence](evidence/addon-scheduling-wakes-only-on-acknowledged-readiness.md). `pending_callback_waits_for_acknowledgement` and `interrupted_wait_retries_until_success_or_close` (`packages/shm-native/src/scheduling.rs`).
-Existing check: The two unit tests named above; unaudited.
+Existing check: The two unit tests named above, and `a readiness call that never runs is made again, and a late one runs once` (`packages/shm-native/tests/mechanism.ts`); unaudited.
 Impact: A stalled harness client that never sees the daemon's frames.
 Open questions: None.
 
@@ -5082,12 +5091,12 @@ closing it, the count of `dispatchReadiness` invocations after the quarantine is
 bounded, and a queued macrotask (a timer or I/O callback) runs.
 Fault/timing angle: the source tree conflated the two return values and requeued
 unconditionally, so a quarantined channel spun the microtask queue until the
-caller closed it. At HEAD `readiness_handled`
-(`packages/shm-native/src/lib.rs:1352-1391`) matches on
-`(completed, arm_data_wait())` (`:1375-1386`): `(false, _) | (true, Err(_))`
-unregisters the channel (`:1385`), `(true, Ok(false))` sets `redispatch` only
-when a lease advanced during the callback (`:1372-1373`, `:1378-1381`), and a
-non-progressing `Ok(false)` does nothing (`:1384`). The dispatcher's `finally`
+caller closed it. At HEAD `packages/shm-native/src/lib.rs#readiness_handled` ends
+each ready channel with `Channel::settle_data`: an error unregisters the channel; a
+visible frame asks for another dispatch only when a lease advanced during the
+callback or when no dispatch has offered that frame yet; and with no visible frame
+the wait is armed again, where a refusal asks for one more dispatch. A frame that
+a handler was offered and left earns none. The dispatcher's `finally`
 calls `scheduleRedispatch` (`index.ts:724`), which queues a microtask only
 while `consecutiveMicrotaskRedispatches < REDISPATCH_MICROTASK_BUDGET` (16,
 `:684`) and otherwise resets the counter and defers through `setImmediate`
@@ -5155,9 +5164,9 @@ does not call `epoll_wait` while a batch is pending
 window stays unread in B's socket; the acknowledgement walk drains only the
 channels in `take_ready()` (`lib.rs:1364`, drain in `complete_data_wait`,
 `ring.rs:1237-1242`), which B is not, so the next `epoll_wait` reports B and
-raises a fresh batch. The walk's `(true, Ok(false))` arm now requeues a channel
-only when its lease advanced during the callback (`lib.rs:1372-1381`); a
-visible-but-untouched B is left to its own doorbell byte. The hazard is a
+raises a fresh batch. The walk requeues a channel when its lease advanced during
+the callback, or when a frame is visible that no dispatch has offered; a B that is
+not in the walk is left to its own doorbell byte. The hazard is a
 regression that drains or re-registers B's doorbell inside A's window, or that
 switches the registration to edge-triggered or oneshot, either of which would
 make B's progress rest on the walk's `Ok(false)` observation again. A channel

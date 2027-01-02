@@ -154,6 +154,30 @@ impl Channel {
     fn holds_aliases(&self) -> bool {
         !(self.producers.is_empty() && self.active.is_empty() && self.stranded.is_empty())
     }
+
+    /// Ends a dispatch for the frames of this channel: `true` asks for another one, `false`
+    /// leaves the next frame to the doorbell or to a `poll` of the handler.
+    fn settle_data(&mut self) -> std::result::Result<bool, RingError> {
+        let progressed = self.next_lease != self.dispatched_lease;
+        self.dispatched_lease = self.next_lease;
+        if self.from_host.has_data()? {
+            // A frame that no dispatch has offered, or one behind a lease that this one took.
+            // One that the handler was offered and left waits for its next `poll`.
+            let newest = self.from_host.newest_seen();
+            let unoffered = self.offered != newest;
+            self.offered = newest;
+            return Ok(progressed || unoffered);
+        }
+        // `poll` armed the wait behind the lease that this dispatch took.
+        if progressed && self.data_armed {
+            return Ok(false);
+        }
+        // A wake that brought no lease may be that of a signal that cleared the marker of an
+        // earlier arm, so that arm is not trusted. A refusal means that something came since
+        // the look above.
+        self.from_host.complete_data_wait()?;
+        Ok(!self.from_host.arm_data_wait()?)
+    }
 }
 
 impl Drop for GrantReservation {
@@ -1500,6 +1524,111 @@ mod tests {
         assert!(!grant_matches_profile(other_grant));
     }
 
+    /// A channel that receives from `from_host` and has done nothing yet.
+    fn receiving(from_host: Ring) -> Channel {
+        let profile = host_payload_pool_profile().expect("profile");
+        Channel {
+            producers: HashMap::new(),
+            active: HashMap::new(),
+            stranded: Vec::new(),
+            to_host: Box::new(Ring::create(&profile, 2).expect("ring")),
+            from_host: Box::new(from_host),
+            next_producer: 0,
+            next_lease: 0,
+            dispatched_lease: 0,
+            offered: 0,
+            data_armed: false,
+            closed: false,
+            hung_up: false,
+            setup: None,
+            _reservation: None,
+        }
+    }
+
+    fn publish(producer: &Ring) {
+        let header = shm_transport::backend::ring::body_header(0).expect("header");
+        let soon = std::time::Instant::now() + Duration::from_secs(10);
+        let reservation = producer.reserve_until(0, header, soon).expect("room");
+        reservation.commit(0).expect("commit");
+    }
+
+    fn rings(doorbell: &impl AsFd, within_ms: i64) -> bool {
+        let mut ready = [rustix::event::PollFd::new(
+            doorbell,
+            rustix::event::PollFlags::IN,
+        )];
+        let limit = rustix::event::Timespec {
+            tv_sec: 0,
+            tv_nsec: within_ms * 1_000_000,
+        };
+        rustix::event::poll(&mut ready, Some(&limit)).expect("poll") == 1
+    }
+
+    /// A signal can clear the marker of an arm that was made behind its bump. It rings when it
+    /// does, and that wake brings no frame, so its dispatch has to arm again: the next frame
+    /// would ring nobody. The ring itself clears the marker here, as that signal does.
+    #[test]
+    fn a_dispatch_without_a_frame_arms_the_wait_anew() {
+        let producer = Ring::create(&host_payload_pool_profile().unwrap(), 1).unwrap();
+        let mut channel = receiving(producer.attachment().unwrap().attach().unwrap());
+        let doorbell = channel.from_host.duplicate_data_ready().unwrap();
+        channel.data_armed = channel.from_host.arm_data_wait().unwrap();
+        assert!(channel.data_armed);
+        channel.from_host.complete_data_wait().unwrap();
+
+        assert_eq!(channel.settle_data(), Ok(false));
+        publish(&producer);
+        assert!(
+            rings(&doorbell, 0),
+            "the frame behind that dispatch rang nobody"
+        );
+    }
+
+    /// A frame comes at every point of the end of a dispatch. Each is offered: by the answer of
+    /// `settle_data`, or by the doorbell.
+    #[test]
+    fn a_frame_that_meets_the_end_of_a_dispatch_is_offered() {
+        const FRAMES: u32 = 50_000;
+        let consumer = Ring::create(&host_payload_pool_profile().unwrap(), 1).unwrap();
+        let producing = consumer.attachment().unwrap();
+        let taken = std::sync::atomic::AtomicU32::new(0);
+        std::thread::scope(|scope| {
+            let peer = scope.spawn(|| {
+                let producer = producing.attach().unwrap();
+                for frame in 0..FRAMES {
+                    while taken.load(std::sync::atomic::Ordering::Acquire) < frame {
+                        std::hint::spin_loop();
+                    }
+                    (0..frame % 128).for_each(|_| std::hint::spin_loop());
+                    publish(&producer);
+                }
+                // The ring hangs up with its producer, so it stays until the last frame is taken.
+                while taken.load(std::sync::atomic::Ordering::Acquire) < FRAMES {
+                    std::hint::spin_loop();
+                }
+            });
+            let mut channel = receiving(consumer);
+            let doorbell = channel.from_host.duplicate_data_ready().unwrap();
+            let mut frames = 0;
+            while frames < FRAMES {
+                // A handler that takes what it finds and does not look again.
+                if let Some(lease) = channel.from_host.try_receive().unwrap() {
+                    lease.release().unwrap();
+                    channel.next_lease += 1;
+                    channel.data_armed = false;
+                    frames += 1;
+                    taken.store(frames, std::sync::atomic::Ordering::Release);
+                }
+                if frames < FRAMES && !channel.settle_data().unwrap() && !rings(&doorbell, 999) {
+                    // Let the peer end before the failure is told.
+                    taken.store(FRAMES, std::sync::atomic::Ordering::Release);
+                    panic!("frame {frames} was neither offered nor rung");
+                }
+            }
+            peer.join().unwrap();
+        });
+    }
+
     #[test]
     fn owned_lease_survives_the_channel_that_received_it() {
         let profile = host_payload_pool_profile().expect("profile");
@@ -1658,31 +1787,9 @@ pub fn readiness_handled() -> bool {
                 reactor.unregister(channel_id);
                 continue;
             };
-            let progressed = channel.next_lease != channel.dispatched_lease;
-            channel.dispatched_lease = channel.next_lease;
-            match channel.from_host.has_data() {
-                // A lease advanced while a frame remains, or a frame came that no dispatch has
-                // offered. One that the handler was offered and left waits for its next `poll`.
-                Ok(true) => {
-                    let newest = channel.from_host.newest_seen();
-                    if progressed || channel.offered != newest {
-                        channel.offered = newest;
-                        reactor.mark_ready(channel_id);
-                    }
-                }
-                // `poll` armed the wait behind the lease that this dispatch took.
-                Ok(false) if progressed && channel.data_armed => {}
-                // A wake that brought no lease may be that of a signal that cleared the marker
-                // of an earlier arm, so that arm is not trusted. A refusal means that something
-                // came since the look above.
-                Ok(false) => {
-                    let completed = channel.from_host.complete_data_wait();
-                    match completed.and_then(|()| channel.from_host.arm_data_wait()) {
-                        Ok(true) => {}
-                        Ok(false) => reactor.mark_ready(channel_id),
-                        Err(_) => reactor.unregister(channel_id),
-                    }
-                }
+            match channel.settle_data() {
+                Ok(true) => reactor.mark_ready(channel_id),
+                Ok(false) => {}
                 Err(_) => reactor.unregister(channel_id),
             }
         }

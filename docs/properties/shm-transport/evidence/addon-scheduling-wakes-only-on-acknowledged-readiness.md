@@ -1,5 +1,7 @@
 # addon-scheduling-wakes-only-on-acknowledged-readiness
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 The addon's readiness scheduler bridges an epoll thread and the JavaScript main thread. If a second readiness dispatch could start before the previous callback batch was acknowledged, two callbacks could run for one readiness, or an interrupted wait could surface as a wake.
@@ -12,6 +14,7 @@ The addon's readiness scheduler bridges an epoll thread and the JavaScript main 
 - `pending_callback_waits_for_acknowledgement` (`scheduling.rs:406`) writes the control eventfd while `pending` is set and asserts the waiter stays blocked for 25 ms, then clears the flag, writes again, and asserts it returns.
 - `interrupted_wait_retries_until_success_or_close` (`scheduling.rs:480`) injects one `EINTR` and asserts two attempts and the completed value, then sets closing and asserts `None`.
 - `packages/shm-native/tests/mechanism.ts` publishes a frame during a callback and asserts it is observed.
+- `a readiness call that never runs is made again, and a late one runs once` (`packages/shm-native/tests/mechanism.ts`) drops one call at `packages/shm-native/src/lib.rs#set_lost_call_failpoint` and finds the frame delivered by the next one; it also holds the JavaScript thread past the bound and counts one dispatch for two calls.
 
 ## Failure scenario
 
