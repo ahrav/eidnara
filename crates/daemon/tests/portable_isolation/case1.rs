@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::{route_request, sha256_hex};
-use host_runtime::CallError;
+use daemon::kernel_route_fixtures::{route_identity, route_request, sha256_hex};
+use host_runtime::{CallError, ClientRoute, RequestOptions, RouteTarget, TargetKind};
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
@@ -14,14 +14,15 @@ use super::harness::{
     assert_missing, attribution, content, ended, found, import, real_build, set,
 };
 use super::support::applied::applied_messages;
+use super::support::direct_host::{BUDGET, send_body, try_request_json};
 use super::support::gateway_process::{GatewayProcess, find, handle_of};
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-pub(super) const NAMES: [&str; 30] = [
+pub(super) const NAMES: [&str; 32] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
-    "1.26", "1.28", "1.29", "1.30", "1.33",
+    "1.26", "1.28", "1.29", "1.30", "1.33", "1.35", "1.36",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -31,7 +32,7 @@ pub(super) const NAMES: [&str; 30] = [
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
 /// of its launch configuration, which keeps the
-/// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
+/// statements each one types apart at one project, and a data root for each does so too. Two people's plugin routes under one
 /// session id at one project share one session, which is the first's: the second's pass and delete are refused. At a second
 /// project too the second's pass is refused, and at both the discovery ahead of it.
 #[tokio::test]
@@ -167,6 +168,7 @@ async fn case1_two_users() {
         "each finds only its own field; after the retire only the second finds its field",
         "each finds only its own live reference",
     );
+    model_runs(&site, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
     deleted_session(&mut table).await;
@@ -424,6 +426,140 @@ async fn offered_twice(site: &Site, table: &mut Table) {
         "one job, the same both times, and the session's queue holds the message once",
         "one offered message",
     );
+}
+
+/// Rows 1.35 and 1.36, on the module `model_execution`, to which no plugin and no gateway opens a route. A run is
+/// alice's, whose route began it. The answers to each second route's calls and to her own later route are held together,
+/// so one failure shows them all. A build that finds a session by its root, harness and name alone fails at the first
+/// subscription, and one whose delete alone does so fails at what alice reads behind the deletes. The route that names
+/// nobody goes first, so its ended session stands while the ones that name somebody ask.
+///
+/// A real build's daemon has no runner here and refuses each send, hers too. The rows hold that refusal there and show
+/// nothing of a run, so the case's record gives neither as `same`.
+async fn model_runs(site: &Site, table: &mut Table) {
+    let project = site.project("wharf-app");
+    let prompt = "Name the tide that alice waits for.";
+    let alice = ModelRoute::open(site, &project, "run-1", Some("alice")).await;
+    let begun = alice.call(send_body(prompt)).await;
+    let units = alice.units().await;
+    let (run, its_own, hers, ended) = if real_build() {
+        let none = ["host.harness_unavailable", "host.run_missing"];
+        assert_eq!([&begun, &units], none);
+        (json!("no-run"), none[0], "missing", none[1])
+    } else {
+        let kinds: Vec<_> = (units.as_array().expect("her run's units").iter())
+            .map(|item| &item["unit"]["type"])
+            .collect();
+        assert_eq!(kinds, ["run_started", "assistant_message", "run_finished"]);
+        let run = begun["run_id"].clone();
+        (run, "a run of its own", "completed", "host.session_deleted")
+    };
+    let status = |state: &str| json!({"run_id": run, "state": state});
+
+    let own = ModelRoute::open(site, &project, "run-2", Some("bob")).await;
+    let answered = [own.units().await, own.status(&run).await];
+    let missing = [json!("host.run_missing"), status("missing")];
+    assert_eq!(answered, missing, "probe 1.36");
+    table.same(
+        "1.36",
+        "alice's route to `model_execution` sends a prompt for a run; bob's, at the same project root under a session name of \
+         its own, subscribes and asks for the status of her run",
+        "`run_missing`, `missing`",
+        "nothing of her run",
+    );
+
+    let mut answered = Vec::new();
+    for person in [None, Some("bob"), Some("Alice")] {
+        let second = ModelRoute::open(site, &project, "run-1", person).await;
+        let read = second.units().await;
+        let state = second.status(&run).await;
+        let mut sent = second.call(send_body(prompt)).await;
+        let id = sent["run_id"].clone();
+        let known = second.status(&id).await["state"].clone();
+        let stands = ["queued", "running", "completed"].map(Value::from);
+        if id != run && sent == json!({"run_id": id}) && stands.contains(&known) {
+            sent = json!("a run of its own");
+        }
+        let deleted = second.call(json!({"method": "session.delete"})).await;
+        answered.push(json!([
+            person,
+            [read, state, sent, deleted, second.units().await]
+        ]));
+    }
+    let later = ModelRoute::open(site, &project, "run-1", Some("alice")).await;
+    let (read, state) = (later.units().await, later.status(&run).await);
+    answered.push(json!([read, state, later.call(send_body(prompt)).await]));
+    let apart = json!([missing[0], missing[1], its_own, {"ok": true}, ended]);
+    let as_at_first = json!([units, status(hers), begun]);
+    let expected = json!([[null, apart], ["bob", apart], ["Alice", apart], as_at_first]);
+    assert_eq!(json!(answered), expected, "probe 1.35");
+    table.same(
+        "1.35",
+        "alice's route to `model_execution` sends a prompt for a run; under her project root, harness and session name routes \
+         that name nobody, bob and `Alice` in turn each subscribe, ask for the status of her run, send her prompt, send \
+         `session.delete` and subscribe again",
+        &format!(
+            "each is answered `run_missing` and `missing`, its send with {its_own}, its delete is served and its next \
+             subscription with `{ended}`; a later route of alice's reads what she read first and is answered her prompt as at first"
+        ),
+        "nothing of her run, which stands",
+    );
+}
+
+/// A route of the site's client to `model_execution`, with the harness `pi`.
+struct ModelRoute<'a> {
+    site: &'a Site,
+    route: ClientRoute,
+}
+
+impl<'a> ModelRoute<'a> {
+    async fn open(site: &'a Site, project: &Path, session: &str, person: Option<&str>) -> Self {
+        let target = RouteTarget {
+            module_id: "model_execution".to_owned(),
+            kind: TargetKind::ManagementSurface,
+        };
+        let mut identity = route_identity(project, PI.0, session);
+        identity.principal = person.map(str::to_owned);
+        let route = site.client.open_route(target, identity).await;
+        let route = route.unwrap_or_else(|error| panic!("{session}: no route opens: {error}"));
+        Self { site, route }
+    }
+
+    /// The answer to `body`, or the code of its refusal.
+    async fn call(&self, body: Value) -> Value {
+        let answer = try_request_json(&self.site.client, self.route, body).await;
+        answer.unwrap_or_else(|error| json!(error.code()))
+    }
+
+    /// The whole answer of `run.status` for `run`, or the code of its refusal.
+    async fn status(&self, run: &Value) -> Value {
+        let status = json!({"method": "run.status", "params": {"run_id": run}});
+        self.call(status).await
+    }
+
+    /// The units that a subscription is sent until its run ends, or the code of its refusal, behind the units where some
+    /// came ahead of it.
+    async fn units(&self) -> Value {
+        let body = json!({"method": "session.subscribe", "params": {"from": "start"}});
+        let options = RequestOptions {
+            timeout: BUDGET,
+            ..RequestOptions::default()
+        };
+        let client = &self.site.client;
+        let stream = client.request_stream(self.route, body.to_string().into_bytes(), options);
+        let mut stream = stream.await.expect("the subscription is sent");
+        let mut units = Vec::new();
+        loop {
+            match stream.next().await {
+                Ok(Some(item)) => {
+                    units.push(serde_json::from_slice(&item.body).expect("a JSON unit"));
+                }
+                Ok(None) => return Value::Array(units),
+                Err(error) if units.is_empty() => return json!(error.code()),
+                Err(error) => return json!([units, error.code()]),
+            }
+        }
+    }
 }
 
 /// What alice's session of 1.24 and 1.25 says, and the summaries that it holds of its first four messages.
