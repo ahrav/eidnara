@@ -7782,14 +7782,14 @@ fn contest_statements(
     };
     let mut observed = HashSet::new();
     // A target that is passed over makes no contest wait, and neither does a
-    // contest that records nothing: one through a marked observation, whose row
-    // no repeat and no contest writes anew, or one of the observation itself.
+    // contest through a marked observation, which records nothing and whose
+    // row no repeat and no contest writes anew.
     let mut remaining: Vec<(&PendingContest<'_>, &String)> = Vec::new();
     for contest in pending {
         if !envelope.contest_observation_marked(&contest.observation)? {
             let targets = contest.targets.iter();
-            let open = |it: &&String| !passed_over.contains(*it) && **it != contest.observation;
-            remaining.extend(targets.filter(open).map(|target| (contest, target)));
+            let open = targets.filter(|target| !passed_over.contains(target.as_str()));
+            remaining.extend(open.map(|target| (contest, target)));
         }
     }
     let mut contested = HashSet::new();
