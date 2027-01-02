@@ -60,6 +60,7 @@ describe("mode manifest validator", () => {
             "tests/retention-scan.test.ts",
             "tests/source-capture-pi.test.ts",
             "tests/standing-rules-older-store.test.ts",
+            "tests/named-model-pi.test.ts",
             "tests/named-session-pi.test.ts",
             "tests/standing-rules-pi.test.ts",
             "tests/start-directory-pi.test.ts",
