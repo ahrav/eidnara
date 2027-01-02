@@ -1,7 +1,7 @@
 //! The promise on stored text that `docs/promises.md` quotes, and nothing else. `promises.json` names each test here as
-//! a rule, and each file of `promise_redaction_faults/` is a wrong edit of the code that one of them has to refuse. What
-//! else the README says of the scan stands in `readme_secret_kinds.rs`. Every value is made up and joined at run time,
-//! so no line holds a key.
+//! a rule, and each file of `promise_redaction_faults/` is a wrong edit that one of them has to refuse. What else the
+//! README says of the scan stands in `readme_secret_kinds.rs`. Every value is made up and joined at run time, so no line
+//! holds a key.
 
 use context_core::redaction::{MAX_REDACTABLE_BYTES, redact_durable_text};
 
@@ -9,7 +9,8 @@ fn body(length: usize) -> String {
     "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc6Hd0Jf5Gs8".repeat(3)[..length].to_owned()
 }
 
-/// The kinds are those that the README names. The name of a mark is no part of the promise, so any one will do.
+/// The kinds are those that the page names, each in a usual form. Shopify stands for the makers that go without a name.
+/// The name of a mark is no part of the promise, so any one will do.
 #[test]
 fn a_secret_of_a_known_shape_is_stored_as_a_mark() {
     // The last six characters are the checksum of the 30 before them, which the rules for GitHub and npm read.
@@ -32,6 +33,7 @@ fn a_secret_of_a_known_shape_is_stored_as_a_mark() {
         ("Stripe", "{}", format!("sk_live_{}", body(24))),
         ("SendGrid", "{}", format!("SG.{}.{}", body(22), body(43))),
         ("DigitalOcean", "{}", format!("dop_v1_{hex}")),
+        ("Shopify", "{}", format!("shpat_{}", &hex[..32])),
         ("AWS", "{}", ["AKIA", "Q7ZT3KP2LM4XW2VB"].concat()),
         ("bearer token", "Authorization: Bearer {}", body(30)),
         ("private key", &header, body(64)),
@@ -63,4 +65,24 @@ fn a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored() {
     let value = format!("sk-ant-api03-{}AA", body(93));
     let text = format!("{value} {}", "x".repeat(MAX_REDACTABLE_BYTES));
     assert!(!redact_durable_text(&text).text.contains(&value));
+}
+
+/// The README holds both passages of the page, the sentence and the limits of the scan, wherever their lines break.
+#[test]
+fn the_readme_gives_the_promise_of_the_page() {
+    let folded = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let readme = folded(include_str!("../../../README.md"));
+    let page = include_str!("../../../docs/promises.md");
+    for begins in [
+        "- Text is redacted for the secrets ",
+        "The scan knows the usual forms ",
+    ] {
+        let mut passages = page.split("\n\n").map(folded);
+        let passage = passages.find(|passage| passage.starts_with(begins));
+        let passage = passage.expect("the page holds the passage");
+        assert!(
+            readme.contains(passage.trim_start_matches("- ")),
+            "{begins}"
+        );
+    }
 }

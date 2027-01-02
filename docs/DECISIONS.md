@@ -3599,22 +3599,31 @@ serve versions 1 and 2 already.
 - State: in force from the day it lands, as advice (`"required": false` in `promises.json`). No job of `ci.yml` runs it:
   `promise-check` is a program outside this repository, and it judges a change by the `promises.json` of its base.
 - Choice:
-  - `docs/promises.md` quotes the README's sentence on what is redacted before it is stored. `promises.json` names three
-    tests that state it, and `crates/context-core/tests/promise_redaction_faults/` holds four wrong edits of the code.
-    Each edit has to make its test fail, so the check shows that it can fail.
-  - The tests have a file of their own. A changed or removed line of a file that decides needs a ruling, and
-    `crates/context-core/tests/readme_secret_kinds.rs` lists every rule of the scan by name, so a new rule changes it.
-    Three of the 60 changes named below added or removed the name of a rule. The price is 18 samples in both files.
-  - One of the three tests holds a text that the scan gives up on. `readme_secret_kinds.rs` passes when such a text is
-    stored as it stands. Of the crate's other tests only some in `crates/context-core/tests/redaction_policy.rs` fail.
-- What it does not show: that each place that stores a text calls the redaction first; that the README still holds the
-  sentence, since a promise names one source and this one names `docs/promises.md`; and that no added line skips one
-  kind, since a planted fault on the known shapes breaks all kinds at once. The last has to be closed before the promise
-  blocks a change.
+  - `docs/promises.md` quotes two passages of the README: the sentence on what is redacted before it is stored, and the
+    limits of the scan. `promises.json` holds both as the words of the promise, so a change of the limits is a change of
+    the promise. Each test that it names has planted faults, wrong edits that the test has to refuse, so the check shows
+    that it can fail.
+  - The check `stored-text` asks the redaction alone. Its tests have a file of their own. A changed or removed line of a
+    file that decides needs a ruling, and `crates/context-core/tests/readme_secret_kinds.rs` lists every rule of the
+    scan by name, so a new rule changes it. The price is 19 samples in both files.
+  - Each kind of secret has a fault that leaves that kind alone unmarked, so a line added to the test that skips a kind
+    fails the check. These faults quote one expression of `crates/context-core/src/redaction.rs`, and a change of that
+    expression brings all of them along.
+  - One test holds a text that the scan gives up on. `readme_secret_kinds.rs` passes when such a text is stored as it
+    stands. Of the crate's other tests only some in `crates/context-core/tests/redaction_policy.rs` fail.
+  - One test holds both passages of the page to the README, since a promise names one source and this one names the
+    page. The price is that each change of the README asks this check again, for about 30 seconds.
+- What it does not show:
+  - That each place that stores a text calls the redaction first. A check of every place needs a test and a fault for
+    each of the 24 families of `DURABLE_WRITE_REGISTRY` in `crates/memory-store/src/lib.rs`. The registry names a test
+    for each, but those tests stand in large files that change for other reasons, some of them production code, so they
+    need files of their own first. What the daemon writes outside of these families needs a list first.
+  - That an identifier is redacted. A session id of a secret's shape that the store already holds is copied into the
+    table `pass_trace` as it stands (#2826).
 - Evidence: `crates/context-core/tests/promise_redaction.rs#a_secret_of_a_known_shape_is_stored_as_a_mark`,
-  `crates/context-core/tests/promise_redaction.rs#a_key_of_an_unknown_shape_is_stored_as_it_stands` and
-  `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored`.
-  With the check laid over 60 changes of `main` since 2026-09-06 and over the base of each, it kept all 60: the 33 that
-  touched `crates/context-core` and the newest 27 others that touched another of its inputs. Changes before 2026-11-24
-  were asked with 16 of the 18 kinds, since the scan did not know a private key's body or a password in a URL yet, and
-  nine of them without `.cargo`, which the tree did not have.
+  `crates/context-core/tests/promise_redaction.rs#a_key_of_an_unknown_shape_is_stored_as_it_stands`,
+  `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored` and
+  `crates/context-core/tests/promise_redaction.rs#the_readme_gives_the_promise_of_the_page`.
+  Laid over 58 changes of `main` and over the base of each, the check kept all 58: the newest twenty to the scan and its
+  build, the newest twenty to the Memory Store and what it is built on, and the newest twenty to the README. Of the
+  first twenty, 18 were asked without the test on the README, which did not hold both passages yet.
