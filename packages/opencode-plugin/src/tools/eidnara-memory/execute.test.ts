@@ -2684,7 +2684,7 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(transport.methods().slice(changesAt)).toEqual(["kernel.read"]);
     });
 
-    // Rejects an id that is told as missing though nobody looked for its newest version, and a cancelled call that gives memories.
+    // Rejects an id that is told as missing though nobody looked for its newest version, a hidden one that reads in another way than one that does not exist, and a cancelled call that gives memories.
     test.each([
         ["gives an error", false],
         ["is cancelled", true],
@@ -2693,6 +2693,8 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         const version = { decision_kind: "ARCHITECTURE", summary: "Text d." };
         kernel.seedDecision({ ...version, object_id: id("a") });
         kernel.seedCorrection(id("a"), { ...version, object_id: id("d") });
+        const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1 });
+        kernel.seedDecision({ object_id: id("e"), decision_kind: "REJECTED_APPROACH", summary });
         Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });
         const controller = new AbortController();
         const send = transport.call.bind(transport);
@@ -2705,7 +2707,7 @@ describe("executeEidnaraMemory get of a marked memory", () => {
             }
             return { state: { kind: "unavailable", reason: "store_starting" } };
         };
-        const args = { objectIds: [id("c"), id("a")] };
+        const args = { objectIds: [id("c"), id("a"), id("e"), id("f")] };
         const text = await run(client, "get", args, "call-knows", controller.signal);
         expect(transport.methods()).toEqual(["kernel.read", "kernel.read"]);
         if (cancels) {
@@ -2715,8 +2717,28 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(JSON.parse(text)).toMatchObject({
             memories: [{ objectId: id("c") }],
             missingObjectIds: [],
-            unresolvedObjectIds: [id("a")],
+            unresolvedObjectIds: [id("a"), id("e"), id("f")],
         });
+    });
+
+    test("where the connection changed and every id has its answer, the first look does not say that it is cut", async () => {
+        const { kernel, transport, client } = harness();
+        const version = { decision_kind: "ARCHITECTURE", summary: "Text." };
+        kernel.seedDecision({ ...version, object_id: id("a") });
+        kernel.seedCorrection(id("a"), { ...version, object_id: id("d") });
+        Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 1) });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            const answer = await send(call);
+            if (transport.calls.length < 3) return answer;
+            return { state: { kind: "unavailable", reason: "store_starting" } };
+        };
+        const text = await run(client, "get", { objectIds: [id("a"), id("d")] }, "call-whole");
+        const answer = JSON.parse(text);
+        expect(answer.memories).toHaveLength(1);
+        expect(answer.notes).toEqual([expect.stringContaining(id("a")), UNREAD]);
+        expect(answer.missingObjectIds).toEqual([]);
+        expect(answer).not.toHaveProperty("truncated");
     });
 
     test("where both reads fail, the answer tells the failure of the daemon that is there now", async () => {

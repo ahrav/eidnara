@@ -633,7 +633,8 @@ const ROUTE_CHANGED =
  * throws at any other. At the end both are asked for once more, the project from the session's directory. Where one
  * differs no memory is given, since it can be one that is kept for another person or project. Where the connection alone
  * changed, the first look lacks what was not asked yet, so a second one is made over the new connection. Where that one
- * gives only an error, as while the store opens, the first stands, with its word on what was not read.
+ * gives only an error, as while the store opens, the first stands, with its word on what was not read. A call that is
+ * cancelled by then ends as the second look does.
  */
 async function heldGet(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, rootNow = () => client.projectRoot } = input;
@@ -1166,9 +1167,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
         if (unread.length > 0 && signal?.aborted)
             return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
-        // Over a connection that changed, nobody looked for the newest version of an id, so the id is not told as missing.
-        const isCut = unread.length > 0 && client.connectionIdentity() !== connection;
-        read.truncated ||= newest.truncated || isCut;
+        const isCut = client.connectionIdentity() !== connection;
+        read.truncated ||= newest.truncated;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
         const rows = [...read.rows, ...newest.rows].filter((row) =>
             isServedMemoryDecisionRow(row, Date.now()),
@@ -1209,8 +1209,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));
         // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
-        const hidden = notServed.filter((id) => returnedIds.has(id));
-        const absent = notServed.filter((id) => !returnedIds.has(id));
+        // Over a connection that changed nobody looked for an absent one, so it is not told as missing, and a hidden one reads the same.
+        read.truncated ||= isCut && notServed.length > 0;
+        const hidden = notServed.filter((id) => !isCut && returnedIds.has(id));
+        const absent = notServed.filter((id) => isCut || !returnedIds.has(id));
         let remainingBytes =
             budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);
         const missing = packEchoedIds(read.truncated ? hidden : notServed, remainingBytes);
