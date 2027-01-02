@@ -29,12 +29,13 @@
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
-//! Behind `content` with no mark `outdated` the task sends one Find of the saved query, since a correction that was stored as a record of its own
-//! leaves the saved pair as it was. The line then holds `beside`, each other result with no label as the Find answered it,
-//! and `said_at_ms` of the record that it used, where the binding is of version 3 and the store knows the time; each of
-//! `beside` has its own there. The saved record stays the one that the task used, and the task calls neither settled: no
-//! answer says which of two holds, and two machines' clocks can differ. A host reads the others and shows them with their
-//! times to its model or a person. Where that Find is not served, standard error says so and the line holds neither.
+//! Behind `content` with no mark `outdated` the task sends one Find of the saved query, since a correction that was stored
+//! as a record of its own leaves the saved pair as it was. The line then holds `beside`, each other result with no label
+//! as the Find answered it. Where the binding is of version 3 and the store knows the times, it holds `said_at_ms` of the
+//! record that the task used as well, and `said_later`, the key of the one among `beside` that the user said last, where
+//! that is later. The saved record stays the one that the task used, and the task calls neither settled: two machines'
+//! clocks can differ, and no answer says which of two holds. A host reads the others and shows them with their times to its
+//! model or a person. Where that Find is not served, standard error says so and the line holds none of these.
 //!
 //! Of a Find it takes and names no labeled result: a host checks what such a record says before an act rests on it, and nobody
 //! checked one for the task. A Find of the saved query names a correction of its own only where that holds a word of the
@@ -170,6 +171,9 @@ struct Used {
     said_at_ms: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     beside: Vec<FindResult>,
+    /// The key of the one among `beside` that the user said last, where its time is later than the record's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    said_later: Option<String>,
 }
 
 /// The word that the first Read of a pair answered, and the record behind its follows, or none where it is gone.
@@ -486,13 +490,24 @@ impl Gateway {
         let (own, mut beside): (Vec<_>, Vec<_>) = (results.into_iter())
             .partition(|it| (&it.source, &it.key) == (&used.source, &used.key));
         beside.retain(|it| it.label.is_none());
-        if !beside.is_empty() {
-            say("other records answer the saved query too; nothing says which holds");
-        }
         let said_at_ms = own.first().and_then(|it| it.said_at_ms);
+        // Each time is by the clock of the machine where she typed, so the later one is for a host to show and no answer.
+        let is_later = |it: &&FindResult| said_at_ms.is_some() && it.said_at_ms > said_at_ms;
+        let later = (beside.iter().filter(is_later)).max_by_key(|it| it.said_at_ms);
+        let said_later = later.map(|it| it.key.clone());
+        if !beside.is_empty() {
+            let and_later = said_later.as_ref().map_or(
+                "",
+                |_| ", one of them said later by the clock of the machine where it was typed",
+            );
+            say(&format!(
+                "other records with no label answer the saved query{and_later}; nothing says which holds"
+            ));
+        }
         Used {
             said_at_ms,
             beside,
+            said_later,
             ..used
         }
     }
@@ -568,6 +583,7 @@ impl Gateway {
                         content,
                         said_at_ms: None,
                         beside: Vec::new(),
+                        said_later: None,
                     };
                     return Ok((told, Some(used)));
                 }

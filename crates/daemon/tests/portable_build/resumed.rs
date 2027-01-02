@@ -608,7 +608,8 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
 }
 
 /// Behind a `content` the task sends one Find of the query that it saved and prints each other result with no label beside
-/// the record, with the times that the Find tells, the earlier and the later alike. The record stays the one that it used
+/// the record, with the times that the Find tells, the earlier and the later alike, and names the one that the user said
+/// last where that is later than the record. The record stays the one that it used
 /// and is told `content`, and the task says that nothing settles the two. Rejects today's task, which prints the record
 /// alone, one that takes the statement with the greater time in its place and one that leaves out a result that is earlier
 /// or has no time. Where that Find is not served the record is printed all the same, and the task says what it does not know.
@@ -640,10 +641,25 @@ fn a_task_prints_what_stands_beside_an_unchanged_record_and_settles_nothing() {
     let mut expected = used("content", "k", 1);
     expected["said_at_ms"] = 5.into();
     expected["beside"] = json!([later, earlier, untimed]);
-    let line = "other records answer the saved query too; nothing says which holds";
+    expected["said_later"] = "l".into();
+    let line = "other records with no label answer the saved query, one of them said later by the clock of the machine where it was typed; nothing says which holds";
     assert_eq!(end, (0, vec![expected], said(&[line])));
     let find: Value = serde_json::from_str(&sent[2]).expect("a request line is JSON");
     assert_eq!((&find["find"]["query"], sent.len()), (&json!(QUERY), 3));
+
+    // A time alone, on either side, says nothing of an order.
+    for (own, other) in [(Some(5), None), (None, Some(9)), (Some(5), Some(5))] {
+        let results = json!([result("l", other), result("k", own)]);
+        let found = answer(3, json!({"results": results, "sources": [report]}));
+        let (end, _) = run(alice, task, &[bound.clone(), content(2, 1, None), found]);
+        let mut expected = used("content", "k", 1);
+        if let Some(at_ms) = own {
+            expected["said_at_ms"] = at_ms.into();
+        }
+        expected["beside"] = json!([result("l", other)]);
+        let line = "other records with no label answer the saved query; nothing says which holds";
+        assert_eq!(end, (0, vec![expected], said(&[line])), "{own:?} {other:?}");
+    }
 
     let unserved = answer(3, json!({"refusal": "malformed_request"}));
     let (end, _) = run(alice, task, &[bound, content(2, 1, None), unserved]);

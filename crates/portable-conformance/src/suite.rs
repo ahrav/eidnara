@@ -347,6 +347,8 @@ struct CaseState {
     offered: Vec<([String; 3], String)>,
     /// Each quotation of a `result` that was `taken`, with the workspace whose memory may hold it since.
     quoted: Vec<(String, String)>,
+    /// Whether the store was restarted since the case began, or may have been, by a `lapse`.
+    restarted: bool,
 }
 
 struct BindTarget {
@@ -540,6 +542,7 @@ impl Run<'_> {
             pieces: HashMap::new(),
             offered: Vec::new(),
             quoted: Vec::new(),
+            restarted: false,
         };
         for (index, step) in case.steps.iter().enumerate() {
             match self.step(&mut state, step) {
@@ -676,6 +679,7 @@ impl Run<'_> {
                     StoreState::Unavailable | StoreState::Paused => state.unavailable = true,
                     StoreState::Resumed => state.unavailable = false,
                     StoreState::Restarted => {
+                        state.restarted = true;
                         state.unavailable = false;
                         (state.grants.values_mut()).for_each(|grant| grant.lost = true);
                     }
@@ -694,6 +698,7 @@ impl Run<'_> {
             Step::Lapse(lapse) => {
                 let work_id = &state.pieces[&lapse.piece].work_id;
                 self.provider.lapse(work_id).map_err(failed)?;
+                state.restarted = true;
             }
             Step::Bind(bind) => return self.bind(state, bind),
             Step::Reach(reach) => self.reach(state, reach)?,
@@ -1925,11 +1930,12 @@ impl Run<'_> {
                     "{opens:?} says which of the results read with a summary that opens with {USER_STATED:?}, and {stated} are to"
                 ));
             }
-            // What a `result` left is of a part that the provider took in at a time it knows.
+            // What a `result` left is of a part that the provider took in at a time it knows, but behind a restart.
             let left = |result: &FindResult| !state.memories.values().any(|m| m.key == result.key);
             let mut told = results.iter().zip(&opens).filter(|(it, _)| left(it));
-            if tells && told.any(|(result, opens)| result.said_at_ms.is_some() != *opens) {
-                return Err("a result of a `capture` under version 3 tells when the user said it exactly where it is a statement of the user".into());
+            let fits = |said: bool, opens: bool| said == opens || opens && state.restarted;
+            if tells && !told.all(|(it, opens)| fits(it.said_at_ms.is_some(), *opens)) {
+                return Err("a result of a `capture` under version 3 tells when the user said it where it is a statement of the user, and nowhere else".into());
             }
         }
         if let Some(name) = &find.name {
