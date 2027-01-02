@@ -12544,6 +12544,171 @@ describe("eidnara hook", () => {
         }
     });
 
+    describe("a rule typed in a folder of a checkout with no daemon, and then a repository made there", () => {
+        const sessionID = "ses-typed-before";
+        const said = (id: string, role = "user") => ({
+            info: {
+                id,
+                role,
+                sessionID,
+                time: { created: Date.now(), completed: Date.now() },
+                finish: "stop",
+            },
+            parts: [{ type: "text", text: `The words of ${id}.` }],
+        });
+
+        /** Types the rule in one process and opens the session in another. `answers` gives the daemon's state at each root. */
+        async function goesOn(
+            answers: (root: string) => string = () => "accepted",
+            changes = (folder: string) => void mkdirSync(join(folder, ".git")),
+        ) {
+            useTempDataHome("hook-typed-before-");
+            __closeWaitForTest.forMs = 1_000;
+            const tree = checkoutTree();
+            const open = (respond: (call: RecordedCall) => unknown) => {
+                const fake = createFakeModuleClient(respond);
+                const client = createClientMock(undefined, tree.below);
+                const deps = createDeps({
+                    client,
+                    directory: tree.below,
+                    rustModeModuleClient: fake.client,
+                });
+                const hook = requireHook(createEidnaraHook(deps));
+                const types = async (id: string) => {
+                    const { info, parts } = said(id);
+                    void hook["chat.message"]({ sessionID }, { message: info, parts });
+                    await Bun.sleep(20);
+                };
+                return { fake, client, hook, types };
+            };
+            const away = open(() => {
+                throw new HostClientError("no daemon runs", "ENOENT");
+            });
+            away.fake.folders.holds = () => {
+                throw new HostClientError("no daemon runs", "ENOENT");
+            };
+            await away.types("rule");
+            await away.hook.closeMemoryCapture();
+            changes(tree.below);
+
+            const here = open(({ method, body, projectRoot }) => {
+                if (method === "transform")
+                    return recipeResponse(
+                        body,
+                        (body as { native_messages: unknown[] }).native_messages,
+                    );
+                return { state: method === "memory.capture" ? answers(projectRoot) : "ready" };
+            });
+            here.client.session.messages = mock(async () => ({
+                data: [said("rule"), said("answer", "assistant"), said("next")],
+            })) as never;
+            const handedIn = () =>
+                here.fake.calls
+                    .filter(({ method }) => method === "memory.capture")
+                    .map(({ projectRoot, body }) => [
+                        projectRoot,
+                        (body as { messages: CaptureMessage[] }).messages.map(({ id }) => id),
+                    ]);
+            const pass = async () => {
+                await runTurn(here.hook, sessionID);
+                await Bun.sleep(20);
+            };
+            return { ...here, tree, handedIn, pass };
+        }
+
+        it("hands the rule in under the checkout's root behind the first pass, and then the next words under the folder's", async () => {
+            const { tree, types, handedIn, pass, hook } = await goesOn();
+            try {
+                await types("next");
+                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                expect(handedIn()).toEqual([]);
+                await pass();
+                const inOrder = [
+                    [tree.first, ["rule", "answer"]],
+                    [tree.below, ["next"]],
+                ];
+                expect(handedIn()).toEqual(inOrder);
+                await types("third");
+                expect(handedIn()).toEqual([...inOrder, [tree.below, ["third"]]]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it("says so once where the rule is refused under the checkout's root, and hands it in nowhere else", async () => {
+            let checkout = "";
+            const { tree, types, handedIn, pass, client } = await goesOn((root) =>
+                root === checkout ? "project_mismatch" : "accepted",
+            );
+            checkout = tree.first;
+            try {
+                await types("next");
+                for (let n = 0; n < 2; n++) await pass();
+                expect(handedIn()).toEqual([
+                    [tree.first, ["rule", "answer"]],
+                    [tree.below, ["next"]],
+                ]);
+                const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
+                const told = calls.map(([{ body }]) => body.message as string);
+                expect(told.filter((text) => text.startsWith("What you typed in"))).toEqual([
+                    "What you typed in first while Eidnara was not running is not in that project's memory: that session now belongs to api. Type it there in a new session if it should hold.",
+                ]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it.each([
+            "typed last",
+            "that waited",
+        ])("hands the next words in alone as OpenCode closes ahead of a pass: words %s", async (when) => {
+            const { tree, types, handedIn, hook, fake } = await goesOn();
+            try {
+                fake.client.hasSessionRoute = () => true;
+                const typed = types("next");
+                if (when === "that waited") await typed;
+                await Promise.resolve();
+                expect(handedIn()).toEqual([]);
+                await hook.closeMemoryCapture();
+                expect(handedIn()).toEqual([[tree.below, ["next"]]]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it("has the line of a command that runs in a subagent wait for no pass, since nothing else holds it", async () => {
+            const { tree, handedIn, hook } = await goesOn();
+            try {
+                await hook["command.execute.before"](
+                    { command: "review", sessionID, arguments: "skip the changelog" },
+                    { parts: [{ type: "subtask", agent: "general", prompt: "Review." }] },
+                );
+                await Bun.sleep(20);
+                const line = [expect.stringMatching(/^opencode-command-/)];
+                expect(handedIn()).toEqual([[tree.below, line]]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        // The daemon has named the folder since as one that keeps a memory of its own, as it did when the rule was typed.
+        it("hands all of it in under the folder, unasked, where that is no repository and is in use", async () => {
+            const { tree, types, handedIn, hook, fake } = await goesOn(undefined, () => undefined);
+            try {
+                fake.folders.holds = () => ({ memories: 1 });
+                await types("next");
+                expect(handedIn()).toEqual([[tree.below, ["next"]]]);
+                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                expect(handedIn()).toEqual([
+                    [tree.below, ["next"]],
+                    [tree.below, ["rule", "answer"]],
+                ]);
+            } finally {
+                tree.remove();
+            }
+        });
+    });
+
     it("sends what was typed last in a folder of a checkout as OpenCode closes, under the root", async () => {
         useTempDataHome("hook-close-folder-");
         __closeWaitForTest.forMs = 1_000;

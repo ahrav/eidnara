@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
@@ -43,6 +43,7 @@ import {
     tellingOfTheSwitch,
 } from "./memory-capture";
 import { FAILURE_CAUSES } from "./summarizer-failure";
+import { noteTyped } from "./typed-roots";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -1105,6 +1106,115 @@ describe("memory capture checkpoint", () => {
         expect(calls).toHaveLength(2);
         await capture({ ...scope, messages: [{ ...message, text: "Correction: use port 8765." }] });
         expect(calls).toHaveLength(3);
+    });
+
+    describe("of a session in which the user typed under another root before", () => {
+        const sessionId = "typed-elsewhere";
+        let top: string;
+        let dataHome: string | undefined;
+        const roots = () => [join(top, "checkout"), join(top, "checkout", "app")] as const;
+        const says = (id: string, role: CaptureMessage["role"] = "user") => ({
+            id,
+            role,
+            text: id,
+        });
+        const transcript = [
+            says("rule"),
+            says("answer", "assistant"),
+            says("next"),
+            says("answer-2", "assistant"),
+        ];
+
+        beforeEach(() => {
+            top = realpathSync(mkdtempSync(join(tmpdir(), "typed-elsewhere-")));
+            dataHome = process.env.XDG_DATA_HOME;
+            process.env.XDG_DATA_HOME = join(top, "data");
+            for (const root of roots()) mkdirSync(join(root, ".git"), { recursive: true });
+            noteTyped(sessionId, roots()[0], ["rule"]);
+        });
+        afterEach(() => {
+            if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = dataHome;
+            rmSync(top, { recursive: true, force: true });
+        });
+
+        /** A checkpoint of the session under the folder's root, with each request as the daemon got it and what was told. */
+        function checkpoint(answers: (at: string) => string = () => "accepted") {
+            const [checkout, folder] = roots();
+            const sent: [string, string[]][] = [];
+            const told: unknown[][] = [];
+            const capture = createMemoryCaptureCheckpoint(
+                {
+                    call: async ({ projectRoot, body }) => {
+                        const at = projectRoot === checkout ? "checkout" : "folder";
+                        const { messages } = body as { messages: CaptureMessage[] };
+                        sent.push([at, messages.map(({ id }) => id)]);
+                        return { state: answers(at) };
+                    },
+                },
+                (...all) => told.push(all),
+            );
+            const send = (messages: CaptureMessage[], how = {}) =>
+                capture({ sessionId, projectRoot: folder, messages, ...how });
+            return { capture, folder, sent, told, send };
+        }
+
+        it("hands nothing in before a pass, then the earlier words where they were typed, then the rest", async () => {
+            const { capture, folder, sent, told, send } = checkpoint();
+            const whole = { isWhole: true };
+            expect(await send(transcript, whole)).toBe("stopped");
+            expect(await send([says("next")])).toBe("stopped");
+            expect(sent).toEqual([]);
+
+            expect(capture.served(sessionId, folder)).toBe(true);
+            // This one does not say that there is more.
+            expect(await send([says("next")])).toBe("stopped");
+            expect(sent).toEqual([]);
+            expect(await send(transcript, whole)).toBe("accepted");
+            const inOrder = [
+                ["checkout", ["rule", "answer"]],
+                ["folder", ["next", "answer-2"]],
+            ];
+            expect(sent as unknown).toEqual(inOrder);
+            expect(await send([says("third")])).toBe("accepted");
+            expect(sent as unknown).toEqual([...inOrder, ["folder", ["third"]]]);
+            expect(told).toEqual([]);
+            expect(capture.served(sessionId, folder)).toBe(false);
+        });
+
+        it("waits for no pass with what holds none of the earlier words", async () => {
+            const { sent, send } = checkpoint();
+            expect(await send([says("next")], { isWhole: true })).toBe("accepted");
+            expect(await send([says("third")])).toBe("accepted");
+            expect(sent).toEqual([
+                ["folder", ["next"]],
+                ["folder", ["third"]],
+            ]);
+        });
+
+        it("hands in the last words with no pass, and never the earlier ones here", async () => {
+            const { sent, send } = checkpoint();
+            expect(await send(transcript, { isWhole: true, isLast: true })).toBe("accepted");
+            expect(sent).toEqual([["folder", ["next", "answer-2"]]]);
+        });
+
+        it("tells once of earlier words that are refused, once the rest stands", async () => {
+            let atFolder = "store_failed";
+            const { capture, folder, sent, told, send } = checkpoint((at) =>
+                at === "folder" ? atFolder : "project_mismatch",
+            );
+            capture.served(sessionId, folder);
+            await expect(send(transcript, { isWhole: true })).rejects.toThrow("store_failed");
+            expect(told).toEqual([]);
+            atFolder = "accepted";
+            for (let n = 0; n < 2; n++) await send(transcript, { isWhole: true });
+            const notice = (session: string) =>
+                `What you typed in checkout while Eidnara was not running is not in that project's memory: ${session} now belongs to app. Type it there in a new session if it should hold.`;
+            expect(told).toEqual([[sessionId, notice("this session"), notice("that session")]]);
+            expect(sent.filter(([at]) => at === "folder").flatMap(([, ids]) => ids)).not.toContain(
+                "rule",
+            );
+        });
     });
 
     it("offers no message again behind an answer that names a job for one of two", async () => {

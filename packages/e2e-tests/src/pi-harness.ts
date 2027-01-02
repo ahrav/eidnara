@@ -22,6 +22,8 @@ export interface PiTestHarnessOptions {
     command?: string;
     /** See `PiRunnerOptions.extraEnv`. */
     extraEnv?: Record<string, string>;
+    /** See `PiRunnerOptions.sessionFile`. */
+    sessionFile?: string;
     /** An isolated environment the caller owns and removes; a fresh one when unset. */
     env?: PiIsolatedEnv;
 }
@@ -70,6 +72,7 @@ export class PiTestHarness {
             promptTemplates: options.promptTemplates,
             command: options.command,
             extraEnv: options.extraEnv,
+            sessionFile: options.sessionFile,
         });
         const ownsEnv = options.env === undefined;
 

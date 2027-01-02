@@ -8,6 +8,7 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { typedElsewhere } from "@eidnara/opencode/shared/typed-roots";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -608,6 +609,35 @@ it("the_close_ends_the_running_checkpoint_and_offers_each_of_its_messages_once",
     await Bun.sleep(20);
     expect(checkpoints).toHaveLength(3);
     expect(checkpoints.drain).not.toHaveBeenCalled();
+});
+
+// Rejects a runtime that notes no root for what is typed, one that hands the earlier words in under the folder's root, and
+// one whose end waits for a pass as its turns do.
+it("what_was_typed_in_the_checkout_waits_for_a_pass_in_the_folder_and_the_end_hands_in_the_rest", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    const outer = pi.ctx.cwd;
+    const nested = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(join(nested, ".git"), { recursive: true });
+    pi.branch.splice(0);
+    await type(pi, "one");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.reject(new Error("no daemon runs"));
+    expect(typedElsewhere(SESSION, nested)).toEqual(new Map([["one", outer]]));
+
+    pi.ctx.cwd = nested;
+    await type(pi, "two");
+    await pi.emit("agent_end");
+    await Bun.sleep(20);
+    expect(checkpoints).toHaveLength(1);
+
+    const ended = pi.emit("session_shutdown", { reason: "quit" });
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]).toMatchObject({ ids: ["two"], root: nested });
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await ended;
+    expect(checkpoints).toHaveLength(2);
 });
 
 it("a_turn_behind_which_pi_goes_on_is_offered_as_it_ended", async () => {

@@ -545,6 +545,22 @@
             ]
         },
         {
+            "path": "tests/typed-where-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a rule typed in an OpenCode session while no daemon ran (#1324), in a folder of a checkout that is a repository of its own by the next start, is kept for the checkout's project or for none with a word on that, and the next words for the folder's",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/typed-where-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the same in a Pi session (#1324), where the folder's project keeps the model's answer to the rule by the first pass: the rule is then kept for no project, and its user is told once",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/typed-capture-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the words typed behind a template's name and not its body, before the first model call and at the run's end, and stores the product's record of those words beside the user entry in its session file",

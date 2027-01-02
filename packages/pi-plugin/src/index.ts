@@ -157,6 +157,7 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import { noteTyped } from "@eidnara/opencode/shared/typed-roots";
 import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
@@ -1565,7 +1566,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 refusedNotices.set(sessionId, refused);
                 refusedSessions.add(sessionId);
             } else if (outcome && !refused) refusedNotices.delete(sessionId);
-            if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
+            if (outcome?.kind === "applied") {
+                refusedSessions.delete(sessionId);
+                if (sendCapture.served(sessionId, deps.projectDir)) void checkpointMemory(ctx);
+            }
             const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
             const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
@@ -1695,9 +1699,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Aborts at the deadline of this runtime's end. No capture waits for the daemon behind it; a start of the daemon
      * that one waited for is shared and goes on. */
     const endOverdue = new AbortController();
-    const sendCapture = createMemoryCaptureCheckpoint(captureClient);
-    const captureCheckpoint: typeof sendCapture = (input) =>
-        sendCapture({ signal: endOverdue.signal, ...input });
+    const sendCapture = createMemoryCaptureCheckpoint(captureClient, (sessionId, notice) => {
+        const ctx = contextInUse;
+        if (ctx?.hasUI && readableSessionId(ctx) === sessionId) ctx.ui.notify(notice, "warning");
+    });
+    const captureCheckpoint = (input: Parameters<typeof sendCapture>[0]) =>
+        sendCapture({ signal: endOverdue.signal, isWhole: true, ...input });
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
@@ -2141,12 +2148,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return users.filter((entry) => typing.paired.has(entry.id));
     }
     /** Pairs the session's new user entries; a failure leaves them to the next read. */
-    function pairTypedSafely(
-        sessionId: string | undefined,
-        reader: PiBranchReader,
-    ): SessionEntry[] {
+    function pairTypedSafely(sessionId: string | undefined, ctx: ExtensionContext): SessionEntry[] {
         try {
-            return sessionId ? pairTyped(sessionId, reader) : [];
+            if (!sessionId) return [];
+            const paired = pairTyped(sessionId, ctx.sessionManager);
+            const ids = paired.map(({ id }) => id);
+            // A later process can find another root for the folder.
+            noteTyped(sessionId, resolveCurrentProjectDeps(ctx).projectDir, ids);
+            return paired;
         } catch (error) {
             warnFailed(sessionId, "typed input not paired:", error);
             return [];
@@ -2175,7 +2184,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function offerTyped(sessionId: string, ctx: ExtensionContext): void {
         // The pairing moves this mark past the entries it pairs.
         const lastRead = typingBySession.get(sessionId)?.readLeaf;
-        const paired = pairTypedSafely(sessionId, ctx.sessionManager);
+        const paired = pairTypedSafely(sessionId, ctx);
         if (paired.length === 0) return;
         try {
             const scope = captureScope(ctx);
@@ -2523,10 +2532,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = readableSessionId(ctx);
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
-            pairTypedSafely(sessionId, ctx.sessionManager);
+            pairTypedSafely(sessionId, ctx);
             if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
-            pairTypedSafely(sessionId, ctx.sessionManager);
+            pairTypedSafely(sessionId, ctx);
             scope = captureScope(ctx);
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
@@ -2555,6 +2564,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const input = {
                 ...scope,
                 offer,
+                isLast: turn?.isLast,
                 ...(turn?.stop ? { stop: turn.stop, signal: turnsOver.signal } : {}),
                 messages,
             };
@@ -2613,7 +2623,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
             // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
-            pairTypedSafely(sessionId, ctx.sessionManager);
+            pairTypedSafely(sessionId, ctx);
             const previous = turnCheckpoints.get(sessionId);
             const isNext = async () => {
                 await previous;

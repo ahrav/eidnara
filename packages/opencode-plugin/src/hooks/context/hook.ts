@@ -100,6 +100,7 @@ import {
     KEEPS_FAILING_NOTICE,
     summaryOutage,
 } from "../../shared/summarizer-failure";
+import { noteTyped } from "../../shared/typed-roots";
 import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -507,7 +508,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return showCaptureWarning(notice, holds, 20_000);
         },
     );
-    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
+    const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient, (...told) =>
+        warnForeignSession(...told),
+    );
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
@@ -629,10 +632,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
     const foreignWarned: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
-    const warnForeignSession = (sessionId: string): void => {
+    const warnForeignSession = (
+        sessionId: string,
+        notice = foreignSessionNotice(),
+        elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE,
+    ): void => {
         if (foreignWarned.has(sessionId)) return;
-        const here = foreignSessionNotice;
-        const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
+        const here = () => notice;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
     /** Shows `message` in a terminal of its session while `isHeld`. Where none answers, every terminal of the server is
@@ -940,6 +946,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         inHand.add(entry);
         // The guard stands before the wait, so a deletion during it stops the offer.
         const guard = guardCheckpoint(sessionId);
+        // A command's line stands in no transcript that a later process reads.
+        const typed = offer ? [] : messages.map(({ id }) => id);
+        const note = (root: string): void => {
+            if (!guard.stop()) noteTyped(sessionId, root, typed);
+        };
+        // While no daemon says whether the folder is in use, that is the checkout's.
+        void (async () => {
+            const directory = await sessionDirectoryFor(sessionId);
+            note(knownSessionRoot(sessionDirectoryDeps, sessionId, directory));
+        })().catch(() => undefined);
         return inOrder(sessionId, async () => {
             try {
                 if (guard.stop()) return guard.stoppedBy();
@@ -958,6 +974,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const model = liveModelBySession.get(sessionId);
                 const projectRoot = await rootForOffer(sessionId, directory);
                 if (projectRoot === undefined) return "held";
+                note(projectRoot);
                 const isGuess = isCaptureClosing && !hasRoot(sessionId);
                 // The one call of such a hand-in is not to meet the pause that the question's tries left in the transport.
                 if (isGuess) moduleClient.endBackoff?.();
@@ -969,14 +986,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     stop: () => guard.stop() || captureDisabled(sessionId),
                     signal: captureStop.signal,
                     offer,
+                    isLast: isCaptureClosing || offer !== undefined,
                 };
                 // Where the store keeps the session's earlier messages for another project, its refusal is the answer that
                 // the question did not give: the session is the folder's, and the folder is asked once, and no other root.
                 const outcome = await captureCheckpoint(handed).catch((error) => {
                     if (!isGuess || !refusesForeignSession(error)) throw error;
-                    return captureCheckpoint({ ...handed, projectRoot: physical(directory) });
+                    const folder = physical(directory);
+                    note(folder);
+                    return captureCheckpoint({ ...handed, projectRoot: folder });
                 });
-                return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
+                if (outcome !== "stopped") return outcome;
+                if (guard.stop()) return guard.stoppedBy();
+                // It can wait for the session's first pass, and a close hands it in without one.
+                waitingSessions.set(sessionId, {});
+                return "held";
             } finally {
                 guard.release();
                 inHand.delete(entry);
@@ -1289,6 +1313,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 }),
                 stop: () => guard.stop() || captureDisabled(sessionId),
                 signal: captureStop.signal,
+                isWhole: true,
+                isLast: isCaptureClosing,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
@@ -2049,6 +2075,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
+            const root = knownSessionRoot(sessionDirectoryDeps, sessionId);
+            if (captureCheckpoint.served(sessionId, root)) void checkpointMemory(sessionId, true);
             if (outcome.hasProjectMemory) withoutMemory.delete(sessionId);
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);

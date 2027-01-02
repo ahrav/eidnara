@@ -16,17 +16,20 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { BoundedSessionMap } from "./bounded-session-map";
 import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
 import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
+import { sessionLog } from "./logger";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
+import { typedElsewhere } from "./typed-roots";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -2068,20 +2071,34 @@ export function foreignSessionNotice(): string {
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
     "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
 
+/** What the user is told where the daemon does not take what was typed under the root `from` of a session that goes on
+ * under `to`. A terminal that does not show the session is told of `session`. */
+const typedElsewhereNotice = (from: string, to: string, session: string): string =>
+    `What you typed in ${basename(from)} while Eidnara was not running is not in that project's memory: ${session} now belongs to ${basename(to)}. Type it there in a new session if it should hold.`;
+
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
  * one; callers must not treat the input as offered.
  * `"stopped"` means `stop()` answered true before a batch: the session was deleted or capture
- * closed mid-checkpoint, and the remaining batches were never sent.
+ * closed mid-checkpoint, and the remaining batches were never sent. It also means that the session waits for its pass.
  * A `project_mismatch` ends no checkpoint. Where rows of this project under another name, or none, hold the
  * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
  * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
  * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
- * the outcome. */
-export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
+ * the outcome.
+ * What is noted as typed under another root goes to that one and never to `projectRoot`, and so does an answer to it. It goes
+ * once a pass is `served` under `projectRoot`, since the daemon can give a session to the first root that it hears of it from,
+ * and ahead of what was typed here, since that can have it refused there. So an input that `isWhole`, with all that the
+ * session has to hand in, waits for the pass where it holds such a message, and any other one waits for the first whole one.
+ * Where it is refused, `tell` gets the words for the session's terminal and for the others once the rest stands here. What
+ * `isLast` waits for nothing and leaves what was typed elsewhere to a later process. */
+export function createMemoryCaptureCheckpoint(
+    client: Pick<RustModeModuleClient, "call">,
+    tell?: (sessionId: string, notice: string, inOthers: string) => void,
+) {
     const acknowledged = new Map<string, string>();
-    return async (input: {
+    const handIn = async (input: {
         sessionId: string;
         projectRoot: string;
         model?: string;
@@ -2196,4 +2213,45 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         if (mismatch) throw mismatch;
         return "accepted";
     };
+    const servedAt = new BoundedSessionMap<string>(1_000);
+    const handedInAt = new BoundedSessionMap<string>(1_000);
+    const told = new Set<string>();
+    type Input = Parameters<typeof handIn>[0] & { isWhole?: boolean; isLast?: boolean };
+    const handInByRoot = async (input: Input): ReturnType<typeof handIn> => {
+        const { sessionId, projectRoot, isWhole, isLast } = input;
+        const elsewhere = typedElsewhere(sessionId, projectRoot);
+        if (elsewhere.size === 0) return handIn(input);
+        const parts = new Map<string, CaptureMessage[]>([[projectRoot, []]]);
+        let root = projectRoot;
+        for (const message of input.messages) {
+            if (message.role === "user") root = elsewhere.get(message.id) ?? projectRoot;
+            parts.set(root, [...(parts.get(root) ?? []), message]);
+        }
+        const [[, messages = []] = [], ...others] = parts;
+        const isReady = (isWhole ? servedAt : handedInAt).peek(sessionId) === projectRoot;
+        const isOrdered = !isWhole || others.length > 0;
+        if (isOrdered && !isReady && !isLast) return "stopped";
+        const refused: string[] = [];
+        for (const [projectRoot, messages] of isReady ? others : [])
+            await handIn({ ...input, projectRoot, messages }).catch((error) => {
+                sessionLog.warn(sessionId, "what was typed under another root is refused:", error);
+                refused.push(projectRoot);
+            });
+        const outcome = await handIn({ ...input, messages });
+        if (isWhole) handedInAt.set(sessionId, projectRoot);
+        // Another checkpoint of the session can have run beside this one.
+        for (const from of refused.filter((from) => !told.has(`${sessionId}\n${from}`))) {
+            told.add(`${sessionId}\n${from}`);
+            const notice = (session: string) => typedElsewhereNotice(from, projectRoot, session);
+            tell?.(sessionId, notice("this session"), notice("that session"));
+        }
+        return outcome;
+    };
+    /** Says that a pass of the session was applied, and answers whether what it has to hand in can have waited for that. */
+    const served = (sessionId: string, projectRoot: string): boolean => {
+        const isFirst = servedAt.peek(sessionId) !== projectRoot;
+        servedAt.set(sessionId, projectRoot);
+        return isFirst && typedElsewhere(sessionId, projectRoot).size > 0;
+    };
+    return Object.assign(handInByRoot, { served });
 }

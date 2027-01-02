@@ -5,6 +5,7 @@ import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import type { HostModuleClient } from "@eidnara/opencode/hooks/context/module-transport";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
 import { shownPersonName } from "@eidnara/opencode/shared/named-person";
+import { dropTyped } from "@eidnara/opencode/shared/typed-roots";
 import { goneSessions, noteFile, toldFile } from "../opened-sessions";
 import type { RegisterEidnaraMemoryMarkDeps } from "./eidnara-memory-mark";
 import { answerCommand, resolveSessionId } from "./pi-command-utils";
@@ -82,6 +83,7 @@ async function forget(
             outcome = `Left alone: ${line}\n\n${NOT_ASKED}`;
             return false;
         });
+        dropTyped(sessionId);
         const isNamed = name !== undefined || places.some((place) => place.name !== undefined);
         outcome = `Deleted: ${line}${isNamed ? reach(name) : ""}`;
         if (isAsShown()) {

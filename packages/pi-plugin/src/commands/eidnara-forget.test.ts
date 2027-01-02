@@ -21,6 +21,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
+import { noteTyped, typedElsewhere } from "@eidnara/opencode/shared/typed-roots";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
 import { noteFile, noteGoneTold, noteOpened, type Place, toldFile } from "../opened-sessions";
 import { FORGET_COMMAND, registerEidnaraForgetCommand } from "./eidnara-forget";
@@ -164,6 +165,11 @@ describe("/eidnara-forget", () => {
         expect(before.told).toContain("no session of this project whose file is gone");
 
         rmSync(sessionFile);
+        // Typed under another root than the one that the deletion names.
+        const other = join(project, "..", "other");
+        mkdirSync(join(other, ".git"), { recursive: true });
+        noteTyped("one", project, ["typed"]);
+        const typed = () => [...typedElsewhere("one", other).keys()];
         for (const typed of ["", "y", "no", "yes please"]) {
             const { asked, told } = await run({ typed });
             expect(named(asked)).toBe(sessionFile);
@@ -171,6 +177,7 @@ describe("/eidnara-forget", () => {
             expect(told).toBe(NOTHING);
         }
         expect(sent).toEqual([]);
+        expect(typed()).toEqual(["typed"]);
         expect(notes()).toHaveLength(2);
 
         // A message behind an opening that told of the session left its mark, which goes with the notes.
@@ -182,6 +189,7 @@ describe("/eidnara-forget", () => {
         expect(closeSession.mock.calls).toEqual([["one"]]);
         expect(told).toBe(`${HEAD}Deleted: 1. ${sessionFile}`);
         expect(notes()).toHaveLength(1);
+        expect(typed()).toEqual([]);
         // A message that comes behind the yes marks nothing: the session has no note any more.
         noteGoneTold(project, "open-now", undefined, ["one"]);
         expect(notes()).toHaveLength(1);

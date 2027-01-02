@@ -27,6 +27,7 @@ import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
 import { log, sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
+import { dropTyped } from "./typed-roots";
 import { withTimeout } from "./with-timeout";
 
 const MAX_NOTE_BYTES = 64 * 1024;
@@ -266,6 +267,7 @@ async function send(
         if (earlier) await earlier.catch(() => undefined);
         await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
+        dropTyped(sessionId);
     } catch (error) {
         if (!isWithdrawn) throw error;
     } finally {
