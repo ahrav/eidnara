@@ -133,7 +133,7 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            Ok(result(worked.insert(answered), call.tool, call.puts())?)
                         }
                         Err(error) => Err(error),
                     },
@@ -450,12 +450,17 @@ impl<'a> Call<'a> {
             _ => None,
         }
     }
+
+    /// Whether the call holds a `put`, which is its one form where the answer is `written`.
+    fn puts(&self) -> bool {
+        serde_json::from_str::<Value>(self.arguments).is_ok_and(|held| held.get("put").is_some())
+    }
 }
 
 /// The result of a call of `tool`: the contract's answer as it is, twice, what its word, its results or its fault ask of
 /// the caller and, in a last block where the answer carries a label, a line for each of its labels, in the order of
-/// [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
+/// [`label_step`], with what the label asks. A `written` is told for whom the change is, by whether the call `puts`.
+fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -470,6 +475,13 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
+    } else if answered.outcome == "written" {
+        let readers = if puts {
+            "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone."
+        } else {
+            "Where the record's `scope` is `workspace`, the change holds for every user of the workspace."
+        };
+        format!("{} {readers}", write_step(&answered.outcome))
     } else if tool.operation == Operation::Write {
         write_step(&answered.outcome).to_owned()
     } else {
@@ -638,6 +650,7 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     } else {
         " or a member of one"
     };
+    let alone = if forms.is_empty() { "" } else { NOT_FOR_ONE };
     let argument = |is: &str| match member {
         // A value at fault inside a form names the form, and a member that a form repeats names none.
         Some(member) if forms.contains(&member) && rule != "repeated_member" => {
@@ -649,7 +662,7 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     let broken = match rule {
         "unknown_member" => {
             format!(
-                "The call holds an argument{or_within} that `{name}` does not take; it takes {takes}."
+                "The call holds an argument{or_within} that `{name}` does not take; it takes {takes}.{alone}"
             )
         }
         "not_one_form" => {
@@ -667,6 +680,9 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     };
     format!("{broken} Fix the call; the same call is refused again.")
 }
+
+/// What a call of `memory_write` is told behind a member that the tool does not take, which can ask for such a write.
+const NOT_FOR_ONE: &str = " A `put` of this tool records nothing for one user alone.";
 
 /// `bytes` as the listing writes a count of thousands.
 fn grouped(bytes: usize) -> String {
@@ -782,12 +798,12 @@ fn write_tool() -> Value {
                 )},
                 "put": object("A new record.", &["content"], json!({"content": content})),
                 "correct": object(
-                    "New text in the place of the text of the record that the pair names.",
+                    "New text in the place of the text of the record that the pair names, for every user where its `scope` is `workspace`.",
                     &["key", "revision", "content"],
                     json!({"key": key, "revision": revision, "content": content}),
                 ),
                 "retire": object(
-                    "The end of the record that the pair names: no search finds it afterwards.",
+                    "The end of the record that the pair names, for every user where its `scope` is `workspace`: no search finds it afterwards.",
                     &["key", "revision"],
                     json!({"key": key, "revision": revision}),
                 ),
@@ -900,7 +916,7 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND).expect("a result");
+        let refused = result(&answered, &FIND, false).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
     }

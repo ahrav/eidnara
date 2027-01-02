@@ -494,7 +494,7 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
-        let held = self.holds_of(&binding.session, &binding.config.transient_tools);
+        let held = self.holds_of(&binding);
         let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
         let replaced = self.remove(&channel);
         self.by_route.insert(
@@ -555,16 +555,14 @@ impl RouteBindings {
         self.by_route.get(channel).map(|route| &route.binding)
     }
 
-    /// The holds of each route of `session` that lists `tools`: what a pass shows goes by the list of its route.
-    pub(crate) fn holds_of(
-        &self,
-        session: &str,
-        tools: &TransientTools,
-    ) -> Vec<memory_capture::RouteHold> {
+    /// The holds of each route of the session, the list and the person of `binding`: what a pass shows goes by the list of its route, and is told to no other person.
+    pub(crate) fn holds_of(&self, binding: &SessionBinding) -> Vec<memory_capture::RouteHold> {
         let routes = self.by_route.values();
         let of_session = routes.filter(|route| {
-            let own = &route.binding.config.transient_tools;
-            route.binding.session == session && own == tools
+            let (own, tools) = (&route.binding, &binding.config.transient_tools);
+            own.session == binding.session
+                && own.config.transient_tools == *tools
+                && own.principal == binding.principal
         });
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
@@ -3986,7 +3984,7 @@ fn is_passed_through(response: &transform::TransformResponse) -> bool {
     response.action == memory_store::PassAction::Passthrough.as_str()
 }
 
-/// What capture takes of a pass on a route with a transient tool, once it has committed.
+/// What capture takes of a pass on a route with a transient tool, or of a session that has withheld something, once it has committed.
 struct AfterCommit {
     checkpoint: Option<memory_capture::CaptureCheckpoint>,
     shown: memory_capture::Shown,
@@ -6086,19 +6084,11 @@ impl HandlerCore {
         project: &kernel_routes::ProjectBinding,
     ) -> Option<Result<(Option<bool>, Vec<PathBuf>), PreparedOutcome>> {
         let resolved_root = project.root();
-        let named = project.named.as_deref().unwrap_or(project).root();
-        let named = named.to_path_buf();
         let deletes = self.source_capture.epoch();
         let store = self.store()?;
-        let (asked, session) = (store, session_id.to_string());
-        let root = resolved_root.to_path_buf();
-        let proven = kernel_routes::blocking(move || {
-            let still_named = || lineage_root(&root) == named;
-            let stood = still_named();
-            let (proven, marks) = asked.session_lineage(&session, [&root, &named])?;
-            let proven = proven.map(|is_root| is_root && stood && still_named());
-            Ok::<_, MemoryStoreError>((proven, marks))
-        });
+        // In a box, since the future of each call that asks holds it.
+        let (session, asked) = (session_id.to_string(), Box::new(project.clone()));
+        let proven = kernel_routes::blocking(move || lineage_of(&store, &session, &asked));
         let Ok(Ok((proven, marks))) = proven.await else {
             return Some(Err(store_unavailable_error()));
         };
@@ -8234,6 +8224,10 @@ impl HandlerCore {
         let session_id = task.session_id.clone();
         let result = Self::execute_history_summarizer_firing_task(factory, task).await;
         match &result {
+            // The state can hold words of the conversation.
+            Ok(history_summarizer::HistorySummarizerDriveOutcome::Busy(_)) => {
+                reportln!("daemon: history_summarizer firing for {session_id} found another one")
+            }
             Ok(outcome) => {
                 reportln!(
                     "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
@@ -8707,20 +8701,29 @@ impl HandlerCore {
         }
     }
 
+    /// Whether the store tells that the session waits for the answer to a transient result. A wait that cannot be read is told by nothing.
+    fn wait_is_told(&self, session: &str) -> bool {
+        let waits = self.store().map(|store| store.load_transient_wait(session));
+        matches!(waits, Some(Ok(true)))
+    }
+
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
-    /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
-    /// Without a listed tool there is none, whatever an earlier list left.
+    /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
+    /// cannot be read counts as such a step on a route that lists one. On a route that lists none a wait that cannot be read tells
+    /// of no step, and neither does a session of another root; a told wait counts where the rest of the state cannot be read.
     pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
-        let session = {
-            let bindings = self.bindings.lock().expect("bindings mutex");
-            let listed = bindings.get(&channel);
-            let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
-            let Some(binding) = listed else {
-                return false;
-            };
-            binding.session.clone()
+        let Ok(binding) = self.facade_binding(channel) else {
+            return false;
         };
-        let store = self.store();
+        let (session, store) = (binding.session.clone(), self.store());
+        if binding.config.transient_tools.is_empty() {
+            let is_told = self.wait_is_told(&session);
+            if !is_told
+                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
+            {
+                return false;
+            }
+        }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
             Ok(Some(Ok(meta))) => transient::step_answers(&meta),
@@ -10132,6 +10135,8 @@ impl HandlerCore {
                 );
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_window:{session_id}"));
         let parsed = Arc::clone(&ready.request);
         let initial_snapshot = match store
             .load_history_summarizer_assembly_snapshot(&session_id, WRAPUP_REFERENCE_ROWS)
@@ -10145,6 +10150,8 @@ impl HandlerCore {
                 };
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_assembled:{session_id}"));
         if ready.revert_epoch != initial_snapshot.revert_epoch {
             return Self::retryable_wrapup_response(
                 RetryableWrapupReason::SnapshotStale,
@@ -10497,15 +10504,22 @@ impl HandlerCore {
             .filter(|message| final_end.is_some_and(|end| message.ordinal <= end))
             .count();
         // The mark stands on the blocks of the model's own answers too, so a result is told by its kind, and a shell line that
-        // the person ran by the codec's mark of its output. A to-do pair that a harness plays back without its
-        // synthetic mark has no number, ordinal 0, and is no result among the compacted messages.
+        // the person ran, or a file that they gave, by the codec's mark of it. A message with such files counts once, as Pi puts
+        // all into one text. A to-do pair that a harness plays back without its synthetic mark has no number, ordinal 0, and is
+        // no result among the compacted messages.
         let numbered = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
+        let mut counted = None;
         let withheld_results = projection
             .blocks
             .iter()
-            .filter(|block| block.kind_tag == "tool_result" || block.wire.shell_output.is_some())
             .filter(|block| block.transient && !block.synthetic)
             .filter(|block| numbered.contains(&block.ordinal))
+            .filter(|block| {
+                block.kind_tag == "tool_result"
+                    || block.wire.shell_output.is_some()
+                    || (block.wire.given_file.is_some()
+                        && counted.replace(block.ordinal) != Some(block.ordinal))
+            })
             .count();
         // Appends take sequences above the newest, so its rise counts the rows created.
         let history_segments_created = usize::try_from(
@@ -11540,7 +11554,12 @@ impl HandlerCore {
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
-        if !parsed.transient_tools.is_empty() {
+        let withholds = !parsed.transient_tools.is_empty()
+            || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
+        // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
+        let is_unknown = parsed.transient_tools.is_empty()
+            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
+        if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
                 TransientAnswers::in_window(&store, &parsed, meta)
@@ -11573,8 +11592,9 @@ impl HandlerCore {
             parsed.messages.len(),
             entry.meter.reserve(),
         );
-        // On a route with a transient tool no message is a source until a pass that holds it has committed.
-        let after_commit = if parsed.transient_tools.is_empty() {
+        // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
+        // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
+        let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }
@@ -11589,12 +11609,13 @@ impl HandlerCore {
         };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
-        if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
+        if !is_unknown && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
         // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
         let consents = binding.principal.is_none()
+            && !is_unknown
             && source_capture::consents(
                 &binding.config,
                 parsed.is_subagent,
@@ -13611,7 +13632,7 @@ impl HandlerCore {
                 ))
             }
         };
-        // As `todo_state.set` stores none there: what is stored stays.
+        // As `todo_state.set` stores none there: what is stored stays. The store sees to a session that has withheld something.
         if !binding.config.transient_tools.is_empty() {
             todo_synthetic_anchor_present = false;
             parsed.last_todo_state = match store.load_meta(&binding.session) {
@@ -15982,10 +16003,10 @@ impl HandlerCore {
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
         // Ahead of the look for a waiting step: a first pass behind that can leave one.
         let looked = Some(self.first_marks());
-        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing.
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing. A route that lists no tool asks it where the session's wait is told: what a pass withheld stays withheld behind an emptied list.
         if is_mutation
             && let Ok(binding) = self.facade_binding(channel)
-            && !binding.config.transient_tools.is_empty()
+            && (!binding.config.transient_tools.is_empty() || self.wait_is_told(&binding.session))
             && let lineage = self.ask_lineage(&binding.session, &binding).await
             && self.transient_result_waits(channel).await
         {
@@ -19745,6 +19766,21 @@ fn route_lineage(reader: &kernel_routes::ProjectBinding) -> Option<memory_store:
     })
 }
 
+/// What the store says of `session` for the route of `project`, by [`MemoryStore::session_lineage`]. A root is proven by the name that it
+/// had at the bind, and only while the path still leads there on both sides of the read. It waits on the root's file system.
+pub(crate) fn lineage_of(
+    store: &MemoryStore,
+    session: &str,
+    project: &kernel_routes::ProjectBinding,
+) -> Result<(Option<bool>, Vec<PathBuf>), MemoryStoreError> {
+    let named = project.named.as_deref().unwrap_or(project).root();
+    let still_named = || lineage_root(project.root()) == named;
+    let stood = still_named();
+    let (proven, marks) = store.session_lineage(session, [project.root(), named])?;
+    let proven = proven.map(|is_root| is_root && stood && still_named());
+    Ok((proven, marks))
+}
+
 /// The person's part of the lineage rule, by all marks that the store and this process hold of a session: any stand, on
 /// whatever root, and none is of the person whose term is `person`.
 fn refuses_person(marks: &[PathBuf], person: &str) -> bool {
@@ -19846,7 +19882,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool, or in a session whose wait for the answer to a transient result is told, asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
@@ -29516,9 +29552,9 @@ mod tests {
                 "processed"
             );
         }
-        fn assert_waits(reply: &Value) {
+        fn assert_waits(reply: &Value, messages: usize) {
             assert_eq!(reply["state"], "pending", "{reply}");
-            assert_eq!(reply["pending"], 1, "{reply}");
+            assert_eq!(reply["pending"], messages, "{reply}");
             assert!(reply.get("lease").is_none(), "{reply}");
         }
         let state = Arc::new(ProducerState::default());
@@ -29556,11 +29592,14 @@ mod tests {
 
         bind(Vec::new());
         let first = capture("u1", "House rules:\n- squash before merging");
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
-            "accepted"
-        );
-        assert_waits(&claim(&handler).await);
+        let beside = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"a1","role":"assistant","text":"I will squash before merging."}]});
+        for (message, waiting) in [(first, 1), (beside, 2)] {
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &message).await)["state"],
+                "accepted"
+            );
+            assert_waits(&claim(&handler).await, waiting);
+        }
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");
@@ -29583,14 +29622,14 @@ mod tests {
         assert_eq!(work["system"], reading, "{work}");
         answer(&handler, &work, json!({"statements":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], changes, "{work}");
         assert_eq!(work["model"], "reader/model");
         answer(&handler, &work, json!({"changes":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], extraction, "{work}");
@@ -43585,6 +43624,7 @@ mod tests {
         let changed = memory_store::BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "of an edited message".to_string(),
+            ..Default::default()
         };
         let changed = std::collections::BTreeMap::from([("m2".to_string(), vec![changed])]);
         store.upsert_block_identities_for_test("ses", changed);
@@ -43773,6 +43813,7 @@ mod tests {
         let unseen = memory_store::BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "of a message outside the window".to_string(),
+            ..Default::default()
         };
         let unseen = std::collections::BTreeMap::from([("unseen".to_string(), vec![unseen])]);
         store.upsert_block_identities_for_test("ses", unseen);
@@ -56015,12 +56056,68 @@ mod tests {
         assert_eq!(
             shown["model_usage"]["session"],
             json!([{
-                "kind": "summary", "calls": 1, "unreported": 0, "refused": 0,
+                "kind": "summary", "model": "test/model", "calls": 1, "unreported": 0, "refused": 0,
                 "input": 31, "output": 17, "cache_read": 5, "cache_write": 2
             }])
         );
         assert!(shown["model_usage"].get("project").is_none());
         assert_eq!(status().await["model_usage"], shown["model_usage"]);
+        host.end().await;
+    }
+
+    /// A summary that fell back counts in two rows: the chain's first model, whose answer the parser refused, and its
+    /// second, whose answer was kept, each with the report of its own run. Fails for a firing that counts each attempt
+    /// under the chain's first model, which gives one row with two calls, and for one that counts a run's report in the
+    /// row of the other model.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_summary_that_fell_back_counts_in_the_row_of_each_model_that_was_asked() {
+        use crate::history_summarizer_producer::host_tests::TestHost;
+        use host_runtime::model_execution::{backend::BackendRequest, usage::TokenUsage};
+
+        let first = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+        let second = json!({"input": 43, "output": 19, "cache_read": 7, "cache_write": 3});
+        let reports = [first.clone(), second.clone()].map(|report| TokenUsage::from_wire(&report));
+        let report = move |request: &BackendRequest| reports[usize::from(request.model != "first")];
+        let host = TestHost::reporting(report, |request| match request.model.as_str() {
+            "first" => "no summary".to_owned(),
+            _ => history_summarizer_output_for_prompt(&request.prompt),
+        })
+        .await;
+        let config = DaemonConfig {
+            model_chain: vec!["test/first".into(), "test/model".into()],
+            ..default_test_config()
+        };
+        let (handler, _store, _dir, project) = handler_with_factory(
+            host.producer_factory(),
+            config,
+            Arc::new(MissingSessionResolver),
+            "opencode",
+        );
+        let route = test_route(7);
+        handler.bind_route(
+            route,
+            SessionBinding {
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(project.to_str().unwrap(), "opencode", "ses")
+            },
+        );
+        cache_wrapup_messages(&handler, wrapup_messages(20, 40));
+        let ask = async |request: Value| tool_body(handler.dispatch_value(route, request).await);
+        let wrapup = ask(json!({"method": "session.wrapup", "session_id": "ses", "keep": 5})).await;
+        assert_eq!(wrapup["disposition"], "completed", "{wrapup}");
+        let shown = ask(json!({"method": "session.status", "session_id": "ses"})).await;
+        let row = |model: &str, refused: u64, report: &Value| {
+            let mut row = json!({"kind": "summary", "model": model, "calls": 1, "unreported": 0, "refused": refused});
+            row.as_object_mut()
+                .unwrap()
+                .extend(report.as_object().unwrap().clone());
+            row
+        };
+        assert_eq!(
+            shown["model_usage"]["session"],
+            json!([row("test/first", 1, &first), row("test/model", 0, &second)])
+        );
         host.end().await;
     }
 
@@ -56363,6 +56460,16 @@ mod tests {
             },
         );
         summarizer.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        let block = memory_store::BlockIdentity {
+            byte_fingerprint: "a kept digest".to_string(),
+            unread_list: true,
+            ..Default::default()
+        };
+        summarizer.selected_range_identities =
+            vec![memory_store::HistorySummarizerSelectedMessageIdentity {
+                mid: "m1".to_string(),
+                block_identities: vec![block],
+            }];
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
@@ -56384,8 +56491,12 @@ mod tests {
                 "{answer}"
             );
             assert!(!answer.to_string().contains("words of hers"), "{answer}");
+            assert!(!answer.to_string().contains("unread_list"), "{answer}");
+            assert!(!answer.to_string().contains("a kept digest"), "{answer}");
         }
         let stored = store.load("ses").unwrap().meta.history_summarizer;
+        let kept = &stored.selected_range_identities[0].block_identities[0];
+        assert!(kept.unread_list && kept.byte_fingerprint == "a kept digest");
         assert_eq!(
             stored.recent_firings[0].refused_answer.as_deref(),
             Some("words of hers")
@@ -63084,6 +63195,7 @@ mod tests {
             block_identities: vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "seeded-content".to_string(),
+                ..Default::default()
             }],
         }]
     }

@@ -1283,7 +1283,8 @@ span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
 decode, request checks, the lineage rule, session lane wait, the walk of the
-transient answers where the route lists a tool, and unit permit, less the
+transient answers where the route lists a tool or the session has withheld
+something, and unit permit, less the
 derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
@@ -4680,6 +4681,8 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 (`keyed`), Eidnara (`eidnara`), and Eidnara installed with its memory turned off
 (`eidnara_off`). A cell is a harness, a workflow, and a project age (`fresh` or
 `aged`), and means are compared inside one cell alone.
+`bun run --cwd packages/e2e-tests eval:compare` makes such a run;
+`packages/e2e-tests/README.md` describes it under "A comparison of record".
 
 ### The record of a run
 
@@ -5116,7 +5119,7 @@ that it is for. The harness files that this repository keeps stand in
 | `version` | The release of the harness that the file is for. |
 | `driver` | How the driver runs the harness: `pi-rpc`, `opencode-serve`, or `command`, one process a prompt. |
 | `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`. |
-| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. |
+| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. `eval:compare` runs no means with Eidnara for a `command` harness or for `tools`. |
 | `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
 | `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
 | `capabilities` | `tool_access`, `memory_writes`, `automatic_capture` and `history_editing`: each a `state` of `yes`, `no` or `waits`, an optional `reason`, and under `default` the configuration member that sets its default, where one does. |
