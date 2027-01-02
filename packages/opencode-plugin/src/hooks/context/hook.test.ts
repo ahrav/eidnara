@@ -10750,8 +10750,14 @@ describe("eidnara hook", () => {
                 liveSessionState.foldsNothing = folds;
                 // A subagent has no prompt at which the command could be typed.
                 liveSessionState.subagentSessions.add("ses-compacted-child");
-                await use("ses-compacted-child", "m-1", 90_000);
-                expect(told()).toEqual([]);
+                const shown: unknown[] = [];
+                const disconnect = registerNotificationSink({
+                    sessionId: "ses-compacted-child",
+                    protocol: 2,
+                    send: ({ payload }) => shown.push(payload),
+                });
+                await use("ses-compacted-child", "m-1", 90_000).finally(disconnect);
+                expect([...shown, ...told()]).toEqual([]);
                 await use("ses-compacted", "m-1", 90_000);
                 expect(told()).toHaveLength(times);
             });
