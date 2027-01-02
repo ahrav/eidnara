@@ -941,18 +941,27 @@ async fn a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_a
     }
 }
 
-/// The bound on corrections goes by the count of the daemon's look-up, and not by the revision. A record that stands
-/// at revision 70,000 with no correction behind it, as an import brings one, takes its `correct`. A record that the
-/// gateway corrected once stands one correction past its first version, by the daemon's own entry. In the daemon's
-/// place at the look-up of that head,
-/// an entry that counts 65,000 corrections leaves a `correct` refused with `record_protected`, behind the head's read
-/// and the second look-up, and stores nothing; one that counts 64,999 lets the same `correct` be written; and a
-/// `retire` is written behind an entry that counts 65,000. Rejects a build that refuses only past 65,000, one that
-/// refuses a `retire` too, and one that asks the revision, which refuses the first record and none of the others.
+/// The bound on corrections goes by the count of the daemon's look-up, and not by the revision. The daemon's own entry
+/// counts 0, 1 and 2 behind a `put` and two corrections through the gateway. A record that stands at revision 70,000
+/// with no correction behind it, as an import brings one, takes its `correct`. In the daemon's place at the look-up of
+/// that record's head, whose revision leaves room for each count, an entry that counts 65,001 or 65,000 corrections
+/// leaves a `correct` refused with `record_protected`, behind the head's read and the second look-up, and stores
+/// nothing; one that counts 64,999 lets the same `correct` be written; and a `retire` is written behind an entry that
+/// counts 65,000. An entry that names no count is no answer of the look-up: the `correct` is `unavailable` behind
+/// that call. Rejects a build that refuses only past 65,000 or at 65,000 alone, one that refuses a `retire` too,
+/// one that takes a missing count for none,
+/// and one that asks the revision, which refuses the record's first `correct`.
 #[tokio::test]
 async fn a_correct_behind_65000_corrections_is_refused_and_a_retire_is_not() {
     let daemon = Daemon::start().await;
     let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let mut pair = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let key = pair.0.clone();
+    for (hops, summary) in [(0, "a velvet quay"), (1, "a velvet pier")] {
+        assert_eq!(chain(&daemon, &key).await["head_hops"], hops);
+        pair = pair_of(&other.write(summary, correct(&pair, summary)).await);
+    }
+    assert_eq!(chain(&daemon, &key).await["head_hops"], 2);
     let brought = insert_decision("brought", "a tin kite", json!({"source_revision": 70_000}));
     daemon
         .commit(Path::new(ALPHA_ROOT), "brought", vec![brought])
@@ -960,41 +969,41 @@ async fn a_correct_behind_65000_corrections_is_refused_and_a_retire_is_not() {
     let brought = ("brought".to_owned(), 70_000);
     assert_eq!(chain(&daemon, &brought.0).await["head_hops"], 0);
     let answer = other.write("brought", correct(&brought, "a tin kite"));
-    assert_eq!(answer.await, named("written", &next(&brought)));
-    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
-    assert_eq!(chain(&daemon, &first.0).await["head_hops"], 0);
-    let second = pair_of(&other.write("once", correct(&first, "a velvet quay")).await);
-    let entry = chain(&daemon, &first.0).await;
-    assert_eq!(entry["head_hops"], 1, "{entry}");
-    let tip = daemon.tip().await;
-    let third = named("written", &next(&second));
-    for (hops, form, expected, calls, moved) in [
-        (
-            65_000,
-            correct(&second, "a pier"),
-            refused("record_protected"),
-            5,
-            0,
-        ),
-        (64_999, correct(&second, "a pier"), third, 5, 1),
-    ] {
-        let mut entry = entry.clone();
+    let second = pair_of(&answer.await);
+    assert_eq!(second, next(&brought));
+    // The entry of a head at revision 70,001, in which each of the counts below is one that a store can hold.
+    let scripted_at = async |hops: u64| {
+        let mut entry = chain(&daemon, &brought.0).await;
         entry["head_hops"] = json!(hops);
         let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
         // The look-up of the head is the third call of a `correct` and of a `retire`.
-        let (writer, turns) = scripted(&daemon, 2, Act::Answer(answer)).await;
+        scripted(&daemon, 2, Act::Answer(answer)).await
+    };
+    let tip = daemon.tip().await;
+    let mut entry = chain(&daemon, &brought.0).await;
+    entry.as_object_mut().unwrap().remove("head_hops");
+    let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+    let (writer, turns) = scripted(&daemon, 2, Act::Answer(answer)).await;
+    let form = correct(&second, "a tin kite, corrected");
+    let answered = writer.write("no count", form).await;
+    let calls = turns.calls.load(Ordering::SeqCst);
+    assert_eq!((answered, calls), (said("unavailable"), 3));
+    let third = named("written", &next(&second));
+    for (hops, expected, moved) in [
+        (65_001, refused("record_protected"), 0),
+        (65_000, refused("record_protected"), 0),
+        (64_999, third, 1),
+    ] {
+        let (writer, turns) = scripted_at(hops).await;
+        let form = correct(&second, "a tin kite, corrected");
         let answered = (
             writer.write(&format!("at {hops}"), form).await,
             turns.calls.load(Ordering::SeqCst),
         );
-        assert_eq!(answered, (expected, calls), "{hops}");
+        assert_eq!(answered, (expected, 5), "{hops}");
         assert_eq!(daemon.tip().await, tip + moved, "{hops}");
     }
-    let mut entry = chain(&daemon, &first.0).await;
-    assert_eq!(entry["head_hops"], 2, "{entry}");
-    entry["head_hops"] = json!(65_000);
-    let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
-    let (writer, _) = scripted(&daemon, 2, Act::Answer(answer)).await;
+    let (writer, _) = scripted_at(65_000).await;
     let retired = writer.write("retire", retire(&next(&second))).await;
     assert_eq!(retired, named("written", &next(&second)));
     assert_eq!(other.read(&next(&second)).await, said("missing"));

@@ -167,8 +167,10 @@ fn is_of_capture(lineage: &str) -> bool {
 ///
 /// The count is the lookup's, of the head's own way back to the record's first version in the store, and not the
 /// revision: an import keeps the revision of its file. Past a merge or a fold the head has a first version of its own,
-/// and the count begins there. The bound is the count that release 1 promises to follow. The lookup's walk ends a little
-/// later, at 65,536 hops, and a record that is corrected past that is read, found, corrected and retired by nobody.
+/// and the count begins there; a key that was merged or folded into the record has a way of its own to the same head,
+/// shorter or longer, which the count does not see. The bound is the count that release 1 promises to follow. The
+/// lookup's walk ends a little later, at 65,536 hops, and a record that is corrected past that is read, found,
+/// corrected and retired by nobody.
 fn cannot_keep(hops: u64, revision: u64, provenance: &Provenance, principal: &str) -> bool {
     let written = (provenance.scope == Scope::Principal).then_some(principal);
     hops >= u64::from(RELEASE_1_CORRECTIONS_BOUND)

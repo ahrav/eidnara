@@ -608,6 +608,8 @@ pub(super) fn resolved_entry(
         "head_id": head_id,
         "head_first_id": head_first_id,
         "head_revision": revision,
+        // One correction where the head is not its own first id, and none where it is.
+        "head_hops": u64::from(head_id != head_first_id),
         "head_live": live,
     });
     if live {

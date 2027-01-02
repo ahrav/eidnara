@@ -556,9 +556,8 @@ pub(crate) enum Chain {
         /// which the head's row must then hold.
         head_revision: i64,
         /// The corrections on the way from the record's first version, at `head_first_id`, to its head, as the lookup's
-        /// walk back from the head counted them. A daemon of another build that names none reads as 0, by which a
-        /// `write` refuses nothing.
-        #[serde(default)]
+        /// walk back from the head counted them. An entry that names none is no answer of the lookup: a gateway binds a
+        /// daemon of its own build alone, which names the count in every resolved entry.
         head_hops: u64,
         head_live: bool,
         /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which
