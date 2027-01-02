@@ -97,6 +97,7 @@ export function pluginFoldAuthority(
     const asked = { ...startup.config };
     // Each copy of the configuration that is made from here on shares this member, and so hears of a later look.
     const compaction = { ...asked.compaction };
+    const { enabled } = compaction;
     startup.config.compaction = compaction;
     const authority = foldAuthorityOf(startup);
     return {
@@ -109,7 +110,7 @@ export function pluginFoldAuthority(
                 resolvedCompaction,
             });
             const isOff = found.disposition === "disable";
-            compaction.enabled = isOff ? false : asked.compaction?.enabled;
+            Object.assign(compaction, { enabled: isOff ? false : enabled });
             this.startup = besideConflict(authority, found);
             this.conflict = isOff ? noSummaryNotice(found) : undefined;
             return found;

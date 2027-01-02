@@ -614,9 +614,8 @@ describe("the connection of one process", () => {
         };
         await overOneFile(async ({ bring }) => {
             bring(asClient(servingClient({ routeOpen }).client));
-            const file = "/tmp/unused-eidnara-host.json";
             const compacts = () => stated.length > 0;
-            const made = createHostModuleClient(file, undefined, undefined, compacts);
+            const made = createHostModuleClient("/tmp/none.json", undefined, undefined, compacts);
             const method = "session.status";
             const call = { projectRoot: tmpdir(), method, body: { method } };
             await made.call({ ...call, sessionId: "folds" });
