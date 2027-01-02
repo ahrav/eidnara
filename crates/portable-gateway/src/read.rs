@@ -1,5 +1,6 @@
 //! Read of one memory by its key and the revision the caller holds: one chain lookup of the key, a read of the
-//! head at the tip, and only then the comparison of keys and revisions. The head is read first so a key whose
+//! head at the tip unless the lookup reports it as hidden, and only then the comparison of keys and revisions. The
+//! head is read first so a key whose
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
 
@@ -41,10 +42,12 @@ pub(crate) type Judged = (ReadOutcome, (String, u64));
 /// The outcome of a Read of `pair`, a key and a revision, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
 /// row under the current key that lookup names. That lookup holds the moved head to the first's checks in
-/// [`resolve`]: a head that is not live, whose current key passes a key's bounds or whose revision lies outside the
-/// contract's range answers `missing` with no read. Where the moved head's read returns no row either, a third lookup
-/// decides by the same rule: the moved head again, or no live head, answers `missing`, from one state; another live
-/// head answers `unavailable`, since the record moved twice during the Read. Nothing is read after the third lookup.
+/// [`resolve`]: a head that is not live, that the lookup reports as hidden, whose current key passes a key's bounds or
+/// whose revision lies outside the contract's range answers `missing` with no read. Where the moved head's read
+/// returns no row either, a third lookup
+/// decides by the same rule: the moved head again, or no such head, answers `missing`, from one state; another live
+/// head that it does not report as hidden answers `unavailable`, since the record moved twice during the Read.
+/// Nothing is read after the third lookup.
 /// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
 /// head's row at another revision than the lookup it follows names, since one id has one stored revision. So does a
 /// row the contract serves with the labeled mark where that lookup gave no caution ([`at_revision`]).
@@ -127,8 +130,8 @@ fn at_revision<R>(
 
 /// What one lookup of a key gives.
 enum Resolved {
-    /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
-    /// revision lies outside the contract's range.
+    /// The key leads to no record, or to a head that is not live, that the lookup reports as hidden, whose key passes
+    /// the contract's bound or whose revision lies outside the contract's range.
     Missing,
     Head(Head),
 }
@@ -153,7 +156,7 @@ async fn resolve<D: Daemon>(
     budget: &Budget<'_>,
     key: &str,
 ) -> Option<Resolved> {
-    let mut chains = lookup(daemon, source, budget, &[key]).await.ok()??;
+    let mut chains = lookup(daemon, source, budget, &[key], true).await.ok()??;
     match chains.pop()? {
         Chain::Resolved {
             head_id,
@@ -161,6 +164,7 @@ async fn resolve<D: Daemon>(
             head_revision,
             head_hops,
             head_live: true,
+            head_hidden: false,
             caution,
             ..
         } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())

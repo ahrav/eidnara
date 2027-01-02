@@ -27,6 +27,7 @@ import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 
@@ -35,6 +36,7 @@ import { collectDiagnostics } from "../lib/diagnostics-pi";
 import { endWithoutFailure } from "../lib/doctor-end";
 import { changedMeanwhile } from "../lib/file-snapshot";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
+import { otherInstall } from "../lib/installed-package";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { ConfigParseError, parseJsoncObject, writeEmptyUserConfig } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -51,6 +53,7 @@ import {
     detectPiBinary,
     eidnaraPiPackageEntry,
     getPiVersion,
+    installedPiPackage,
     PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
     type PiBinaryInfo,
@@ -69,7 +72,7 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { missingLevelNotice } from "../lib/standing-researcher";
-import { printableBlock, printableLine } from "../lib/terminal-text";
+import { escapeControls, printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
     keylessModelNotice,
@@ -112,6 +115,8 @@ interface DoctorDeps {
     collectDiagnostics: typeof collectDiagnostics;
     detectPiBinary: () => PiBinaryInfo | null;
     getPiVersion: (piPath: string) => string | null;
+    /** The `@eidnara/pi` directory of this install, which the entry that Pi loads is compared with. */
+    installedPiPackage: () => string;
     /** The looks at a Pi for the daemon's own Pi calls. */
     runner: {
         whyNotPinned: typeof whyNotPinned;
@@ -140,6 +145,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     collectDiagnostics,
     detectPiBinary,
     getPiVersion,
+    installedPiPackage,
     runner: { whyNotPinned, root: runnerRoot, fetchedPi },
     selfVersion,
     now: () => new Date(),
@@ -411,6 +417,20 @@ async function runHealthChecks(options: {
             );
             if (loaded) {
                 add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
+                const entry = packages.find((entry) => asEidnaraEntry(entry)?.state === "loads");
+                const other = otherInstall(loaded.where, options.deps.installedPiPackage);
+                if (other && !Object.hasOwn(Object(entry), "extensions")) {
+                    const shown = escapeControls(loaded.where);
+                    const plain = /^[\w@./-]+$/.test(shown);
+                    const remove = `with \`pi remove ${plain ? shown : shellQuote(shown)}\``;
+                    const out = shown === loaded.where ? remove : "of packages[]";
+                    // `pi remove` matches the entry's path as text, so the line names that one and not the real path.
+                    add(
+                        results,
+                        "warn",
+                        `${PI_PACKAGE_NAME} at ${shown} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out} and run \`eidnara setup --harness pi\``,
+                    );
+                }
             } else if (dead.length === 0 && closed.length === 0) {
                 add(results, "fail", `${PI_PACKAGE_NAME} is missing from packages[]`);
             }
