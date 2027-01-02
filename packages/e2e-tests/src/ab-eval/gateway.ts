@@ -375,10 +375,12 @@ export function estimateTokens(bytes: number): number {
 }
 
 /**
- * How often a scripted agent sends a write again whose outcome is unknown. Eidnara's tool asks for it in its answer, a
- * bounded number of times and with the same `write_id`, and a busy host gives that answer now and then.
+ * How often a scripted agent sends a write again whose outcome is unknown, and how long it waits ahead of each. Eidnara's
+ * tool asks for it in its answer, a bounded number of times and with the same `write_id`. A daemon that still loads its
+ * store gives that answer at once, so sends one right behind the other would all come to it.
  */
-const RESENDS = 3;
+const RESENDS = 5;
+const RESEND_MS = 1_000;
 
 /** A turn with the calls of a tool server that an arm's scripted agent makes ahead of the turn's last step. */
 export interface ArmTurn extends Turn {
@@ -709,7 +711,7 @@ export class BedrockGateway {
         }
         const turn = scope?.turn;
         if (this.options.role === "main" && caller === "main" && turn && turn.kind !== "probe") {
-            const step = this.scriptedStep(body, turn);
+            const step = await this.scriptedStep(body, turn);
             if (step) {
                 const usage = {
                     inputTokens: base.estimatedInputTokens,
@@ -806,7 +808,7 @@ export class BedrockGateway {
         return undefined;
     }
 
-    private scriptedStep(body: ConverseBody, turn: ArmTurn): AnswerEvents | null {
+    private async scriptedStep(body: ConverseBody, turn: ArmTurn): Promise<AnswerEvents | null> {
         const messages = body.messages ?? [];
         // A turn starts at its prompt: behind a compaction of its own, the harness asks on with a message of its own.
         // The user's last text is read only where no user message holds the prompt whole.
@@ -830,6 +832,7 @@ export class BedrockGateway {
         const done = made.length - Math.min(unknown.length, RESENDS);
         const all = [...steps.slice(0, -1), ...own, ...steps.slice(-1)];
         const step = all[done] ?? { kind: "text" as const, text: "Done." };
+        if (step.kind === "own" && unknown.length > 0) await Bun.sleep(RESEND_MS);
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(
             (tool) => tool.toolSpec?.name.toLowerCase() === step.tool.toLowerCase(),
