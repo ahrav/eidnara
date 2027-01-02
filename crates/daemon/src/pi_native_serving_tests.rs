@@ -2750,9 +2750,10 @@ async fn a_pi_session_is_told_which_configured_models_pi_does_not_have() {
     }
 }
 
-/// Under Eidnara's fold authority a session is served at a second root. Its first root's note is not, and that root
-/// still is served it, also by the handler behind a restart. A third root that a notes authority binds to the first
-/// root's notes project is served the note as well: the handler asks with the project that the authority names.
+/// Under Eidnara's fold authority a session is served at a second root, with an m0 that holds the document of the route's
+/// own root alone. Its first root's note is not served there, and that root still is served it, also by the handler
+/// behind a restart. A third root that a notes authority binds to the first root's notes project is served the note as
+/// well: the handler asks with the project that the authority names.
 #[tokio::test(flavor = "current_thread")]
 async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     const LOW: (u64, u64) = (1_000, 200_000);
@@ -2760,8 +2761,10 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     let (mut handler, mut store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let [other, bound] = ["other", "bound"].map(|name| dir.path().join(name));
-    for root in [&other, &bound] {
-        std::fs::create_dir(root).unwrap();
+    let documents = ["alpha", "beta", "gamma"].map(|name| format!("{name}-only document"));
+    for (root, document) in [&project, &other, &bound].into_iter().zip(&documents) {
+        std::fs::create_dir_all(root).unwrap();
+        std::fs::write(root.join("ARCHITECTURE.md"), document).unwrap();
     }
     let notes_project = project.to_str().unwrap();
     activate_module_authority(
@@ -2790,8 +2793,11 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
         let own = serve(&handler, &rows, LOW.0, LOW.1).await;
         let second = serve_on(&handler, 8, &rows, LOW).await;
         let third = serve_on(&handler, 9, &rows, LOW).await;
-        for response in [&own, &second, &third] {
+        for (at, response) in [&own, &second, &third].into_iter().enumerate() {
             assert_eq!(response["action"], "SOFT+", "{response}");
+            let m0 = &synthetic_texts(&response["native_messages"])[0];
+            let held = documents.each_ref().map(|document| m0.contains(document));
+            assert_eq!(held, [0, 1, 2].map(|root| root == at), "route {at}: {m0}");
         }
         assert_eq!(own["native_messages"], first["native_messages"]);
         let native = &second["native_messages"];
@@ -2799,6 +2805,78 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
         assert!(!second.to_string().contains("alpha note"), "{second}");
         assert_eq!(&synthetic_texts(&third["native_messages"])[1], notes);
     }
+}
+
+/// The path of a route is looked up once for each run of the transform. A link that is turned between the composition and the
+/// commit leaves the row of the root whose document m0 holds, and a route that was bound elsewhere and whose link leads to that
+/// root by now is served no stored m0: an edited document shows in its answer.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn a_turned_link_neither_files_an_m0_under_another_root_nor_proves_one() {
+    const TURNED: &str = "a-link-turned";
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let (other, link) = (dir.path().join("other"), dir.path().join("link"));
+    std::fs::create_dir(&other).unwrap();
+    let document = project.join("ARCHITECTURE.md");
+    std::fs::write(&document, "alpha-only document").unwrap();
+    let turn = |link: &Path, root: &Path| {
+        let _ = std::fs::remove_file(link);
+        std::os::unix::fs::symlink(root, link).unwrap();
+    };
+    let m0_of = async |channel: u16| {
+        let rows = pi_rows(&[ck("m1", 1, "hello"), ck("m2", 2, "again")]);
+        let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
+        let ck = ingress(codec::pi::decode_pi_rows(&shared).unwrap());
+        let mut request = request_with_usage(ck, 1_000, 200_000);
+        request["serializer_profile"] = json!("pi");
+        request["native_messages"] = json!(rows);
+        request["session_id"] = json!(TURNED);
+        let request = request.as_object_mut().unwrap();
+        request.remove("base_revision");
+        let answer = call_transform_request_on_channel(&handler, channel, json!(request)).await;
+        let m0 = synthetic_texts(&answer["native_messages"]).swap_remove(0);
+        (answer["action"].as_str().unwrap().to_owned(), m0)
+    };
+
+    turn(&link, &project);
+    handler.bind_route(test_route(7), binding(link.to_str().unwrap(), TURNED));
+    let (at, to) = (link.clone(), other.clone());
+    crate::transform::install_transform_attempt_hook(TURNED, move || {
+        std::fs::remove_file(&at).unwrap();
+        std::os::unix::fs::symlink(&to, &at).unwrap();
+    });
+    let (action, m0) = m0_of(7).await;
+    assert_eq!(action, "HARD");
+    assert!(m0.contains("alpha-only document"), "{m0}");
+    assert_eq!(std::fs::read_link(&link).unwrap(), other);
+    let root = canonical_root(&project);
+    assert_eq!(rows_of(&store, TURNED).2, [root.to_str().unwrap()]);
+
+    std::fs::write(&document, "alpha-only document, edited").unwrap();
+    handler.bind_route(test_route(8), binding(link.to_str().unwrap(), TURNED));
+    turn(&link, &project);
+    let (action, m0) = m0_of(8).await;
+    assert_eq!(action, "SOFT+");
+    assert!(m0.contains("alpha-only document, edited"), "{m0}");
+
+    // The name of this directory cannot be handed on, so its fold proves nothing for any root.
+    let lossy: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"lossy-\xFF");
+    let lossy = dir.path().join(lossy);
+    std::fs::create_dir(&lossy).unwrap();
+    std::fs::write(lossy.join("ARCHITECTURE.md"), "lossy document").unwrap();
+    turn(&link, &lossy);
+    handler.bind_route(test_route(9), binding(link.to_str().unwrap(), "ses"));
+    let rows = pi_rows(&[ck("m1", 1, "hello")]);
+    let fold = serve_on(&handler, 9, &rows, (1_000, 200_000)).await;
+    assert_eq!(fold["action"], "HARD");
+    std::fs::write(lossy.join("ARCHITECTURE.md"), "lossy document, edited").unwrap();
+    let kept = serve_on(&handler, 9, &rows, (1_000, 200_000)).await;
+    assert_eq!(kept["action"], "SOFT+");
+    assert!(synthetic_texts(&kept["native_messages"])[0].contains("lossy document, edited"));
+    // The row is of the directory, and not of the link, which can lead to another one by the time that a route asks for its session.
+    let root = canonical_root(&lossy).to_string_lossy().into_owned();
+    assert_eq!(rows_of(&store, "ses").2, [root]);
 }
 
 /// A session under Eidnara's own folds that begins with no message.

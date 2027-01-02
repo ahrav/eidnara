@@ -97,8 +97,13 @@ const _: () = assert!(
     4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS,
     "a plain chain at the hop bound must resolve from each member asked first"
 );
+/// The corrections that the portable contract's release 1 promises to follow, at which the portable gateway refuses
+/// a further `correct`: the count that the figures of the promise above are worked from.
+const PROMISED_CORRECTIONS: usize = portable_contract::RELEASE_1_CORRECTIONS_BOUND as usize;
 const _: () = assert!(
-    4 * 65_000 - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS && 65_001 <= MAX_CHAIN_HOPS,
+    4 * PROMISED_CORRECTIONS - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS
+        // One hop more than the count, for a record merged into the first id, still fits a walk.
+        && PROMISED_CORRECTIONS < MAX_CHAIN_HOPS,
     "the documented promise and the rows it leaves for later folds must fit the row total, and its walks the hop bound"
 );
 
@@ -166,6 +171,10 @@ pub(crate) enum ChainEntry {
         head_first_id: String,
         /// The head's `source_revision`.
         head_revision: i64,
+        /// The hops of the head's own backward walk, from the head to
+        /// `head_first_id`: the corrections on the way from the record's first
+        /// version to its head.
+        head_hops: usize,
         /// Whether the head has no invalidating commit.
         head_live: bool,
         /// Whether the explicit-search surface serves no row of the live head, as
@@ -637,6 +646,7 @@ impl Walks<'_, '_> {
             );
         }
         Ok(ChainEntry::Resolved {
+            head_hops: head_back.as_ref().map_or(own.hops, |back| back.hops),
             head_first_id: head_back.map_or_else(|| own.first_id.clone(), |back| back.first_id),
             first_id: own.first_id,
             head_id: head.id,

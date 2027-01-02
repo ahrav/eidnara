@@ -115,8 +115,11 @@ headings it holds until a pass composes that block anew: a pass that defers
 replays both, a SOFT pass composes m1 and keeps m0, and a HARD pass or a refold
 composes both. Where the memory went off or the project moved, a pass that is no
 HARD one composes an m0 for its answer alone and leaves the summaries out of m1
-(`m0-bytes-change-only-at-hard`). No render epoch moves for this change (issue
-#2472, Limit b).
+(`m0-bytes-change-only-at-hard`). Where the stored m0 may be another project's
+(`crates/daemon/src/transform.rs#m0_may_be_of_another_root`), a pass that
+defers or a SOFT composes an m0 for its answer too; the deferral replays m1 with
+memory on, and the SOFT composes it. No render
+epoch moves for this change (issue #2472, Limit b).
 
 Validation does not sanitize values (#835 D-4 and C-11), so a hostile
 value that is a substring of its cited span passes validation and reaches

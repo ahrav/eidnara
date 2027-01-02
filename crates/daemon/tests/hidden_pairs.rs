@@ -108,8 +108,8 @@ enum Kind {
     /// Records of a workspace under an alias that the Bind does not list.
     UnlistedSource,
     /// Records of a workspace under an alias that the Bind lists and no `reach` maps. A Bind of version 1 lists no
-    /// alias, and the tool mode keeps `memory` alone of what its launch lists, so there this kind and the next ask what
-    /// [`Self::UnlistedSource`] asks.
+    /// alias, so there this kind and the next ask what [`Self::UnlistedSource`] asks, and the tool mode sends no `reach`,
+    /// so there the next asks what this one asks.
     UnreachedAlias,
     /// Records of a workspace under an alias that a `reach` mapped and an `end` ended, on a gateway of version 2.
     EndedGrant,

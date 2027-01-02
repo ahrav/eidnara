@@ -1043,8 +1043,14 @@ async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_st
         compaction_enabled: false,
         ..default_test_config()
     };
+    // The missing model is the nearer cause where the harness compacts as well.
+    let beside_the_harness = DaemonConfig {
+        harness_compacts: true,
+        ..native_config()
+    };
     for (config, no_fire) in [
         (native_config(), "no_models"),
+        (beside_the_harness, "no_models"),
         (compaction_off, "compaction_off"),
     ] {
         let producer = Arc::new(ProducerState::default());

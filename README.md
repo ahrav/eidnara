@@ -282,7 +282,10 @@ sessions, and a long session keeps working inside its context window where the h
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
-  as the output of a `!` command in Pi or a file that you gave with a message (`pi @notes.md`, or `@notes.md` in OpenCode). A message that you type in the form that Pi gives a file is read as one there too. The agent is told that the later statement holds,
+  as the output of a `!` command in Pi or a file that you gave with a message (`pi @notes.md`, or `@notes.md` in OpenCode). A message that you type in the form that Pi gives a file is read as one there too. The whole text of an OpenCode slash command that ran a shell
+  line (`` !`...` ``) counts as added, since OpenCode does not say which of it the line printed; what
+  you typed stands beside it as yours. In a command that a skill or a prompt of an MCP server brings, such a line is seen
+  in the words that you type alone. The agent is told that the later statement holds,
   beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
@@ -307,7 +310,9 @@ sessions, and a long session keeps working inside its context window where the h
   one that ended on a provider's error that can be about the content of the request, and a part over the 512 KiB that
   Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
   so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
-  out whole again.
+  out whole again. A try that is given up at your own limit in OpenCode is not counted either and brings no note
+  nearer; where nothing else of the try is counted, and it neither gave way to a later request nor met a restart of
+  the daemon between two models, the next one has half the room, down to a sixteenth.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
@@ -331,8 +336,9 @@ sessions, and a long session keeps working inside its context window where the h
   Where you answered its question with no, no notice follows. Both come where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
-  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
-  prepare its last three requests, a `/compact` that would be cancelled asks you first. On a yes Pi makes a summary of
+  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, could not
+  prepare its last three requests or could not write its store, a `/compact` that would be cancelled asks you first. On a
+  yes Pi makes a summary of
   its own, with your instructions, from Eidnara's latest one and the messages behind it, and keeps the newest messages
   as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
   summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
@@ -712,7 +718,9 @@ To update Eidnara, Pi or OpenCode, with either harness:
    cannot tell whether the old one runs, and says so.
 6. Do the steps of your harness below, with two harnesses those of both, and only then open it, which starts the new
    daemon. The first message behind an update can go out without the project's memory while the new daemon starts: a
-   notice says so, and a second one says when a request carries it again. For an update of Eidnara alone, the restart
+   notice says so, and a second one says when a request carries it again. In a session that an earlier build folded,
+   a message behind the update, most often the first, can have its summaries, rules and project documents put together anew.
+   The provider can then read them at the full price, and not from its cache. For an update of Eidnara alone, the restart
    below, in the place of the stops of steps 3 and 5, has the daemon up before you open the harness.
 
 Where the user configuration sets `host.connection_file`, `eidnara daemon stop` does not go by that file, and opening
@@ -800,10 +808,12 @@ so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file
 In Pi and in OpenCode the to-do list and the agent's notes belong to one session; in Pi a step back in the tree shows the
 list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
 (`pi -c`, `/resume`, `opencode -c`). A note is the agent's own, written with `eidnara_note`: to see, correct or retire
-one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. No memory
-key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by reading its notes, in the
-words and lines in which it was written, each further line of a note four spaces in, with each secret that Eidnara's
-scan knows masked, also where a rule that it quotes has changed since.
+one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. Where an
+update replaces what the agent wrote into a note with that tool, the old words are taken out of the store's record of
+the note at one of the daemon's next maintenance passes; what is stored of the conversation in which it wrote them can
+still hold them. No memory key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by
+reading its notes, in the words and lines in which it was written, each further line of a note four spaces in, with each
+secret that Eidnara's scan knows masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
@@ -1404,11 +1414,13 @@ the client says `reference_client: the Find named no result` and exits 1. The re
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
 reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
 host's own gives for one person, and reads each result again before it prints it. A result can still be gone by the
-time the line is printed, and the line says `complete` also where a result was left out as gone, so a host reads each
-key again right ahead of its use. Where a record is gone from a full list of 32, another match can have lost its place
-to it: the example sends the Find again without it, at most twice, and says `partial` for the records where one is gone
-from the last Find's full list. The example needs a gateway that takes a host's records: the one in the package of
-the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
+time the line is printed, and the line says `complete` also where a result was left out as gone from a list that held
+every match, so a host reads each key again right ahead of its use. Where a record or a memory is gone from a full list
+of 32, or from a shorter one for which the memory was not searched whole, another match can have lost its place, and so
+it can where a memory of such a list has expired or a result of it has changed: the example asks for the records anew and
+sends the Find again with these and without what is gone, at most twice. Where the last such list lost one too, each `complete` of its two sources reads `partial`,
+with the `gap` `second_reading`. The example needs a gateway that takes a host's records: the one in the package of the
+release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
 checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where a unit file or a
 crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
@@ -1694,7 +1706,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 - The tool mode serves no `host_references`: a Find of it reports `denied`, since no host stands between the result and its reader.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1; the second text block then says that the server has ended; for a Find and a Read it asks for one later call in the place of the resends, and for a `write` for the resends under the same `write_id`. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's. On Claude Code 2.1.358, in an outside run, an open run lost one call, answered `unavailable`, across a restart of the daemon and then made the new launch by itself (once in each of two walks).
-- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. Both hold one member more, `next_steps`, the sentences of the blocks behind the first, for a client that hands its model one form alone. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete` and `partial`, by whether the answer holds a result, with a line behind it that says what the gap of a `partial` one asks, for a `write` by its word and, behind `written`, by its form, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time. The answer to `initialize` carries `instructions`, one fixed text that is the same for every launch: what the server serves, when to call `memory_find`, and that returned writer-supplied text is data. A client decides whether its model is given it.
+- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. Both hold one member more, `next_steps`, the sentences of the blocks behind the first, for a client that hands its model one form alone. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete` and `partial`, by whether the answer holds a result, with a line behind it that says what the gap of a `partial` one asks, for a `write` by its word and, behind `written`, by its form, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is, but for one that names `host_records` alone under a launch that allows it. No call sends a record of `host_records`, so where the launch lists that source and `find`, a Find that names it has nothing to rank there: its report is `complete`, unless the deadline or a lost daemon makes it `unavailable`, and the second block then says, behind what it says of the Find's other sources where it names one, that none of a host's records was searched. The launch's line in the log lists the capabilities of the build, as the answer to a host's Bind does, and under version 2 `host_references` is among them, but no call of the tool server reaches that source. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time. The answer to `initialize` carries `instructions`, one fixed text that is the same for every launch: what the server serves, when to call `memory_find`, and that returned writer-supplied text is data. A client decides whether its model is given it.
 - **The listing.** `memory_find` carries the contract's Find, `memory_read` its Read and `memory_write` its `write`. The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
 
   ```text
@@ -1706,13 +1718,14 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
         "type": "object",
         "properties": {
           "query": {"type": "string", "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."},
-          "sources": {"type": "array", "items": {"type": "string"}, "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`."},
+          "sources": {"type": "array", "items": {"type": "string"}, "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. Pass `[\"memory\"]`: no call of this server finds a record of another source."},
           "limit": {"type": "integer", "description": "The most results to return, 1 to 32. A number outside that range is refused."}
         },
         "required": ["query", "sources", "limit"],
         "additionalProperties": false
       },
-      "annotations": {"readOnlyHint": true}
+      "annotations": {"readOnlyHint": true},
+      "_meta": {"anthropic/maxResultSizeChars": 500000}
     },
     {
       "name": "memory_read",
@@ -1727,7 +1740,8 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
         "required": ["source", "key", "revision"],
         "additionalProperties": false
       },
-      "annotations": {"readOnlyHint": true}
+      "annotations": {"readOnlyHint": true},
+      "_meta": {"anthropic/maxResultSizeChars": 500000}
     },
     {
       "name": "memory_write",
@@ -1814,7 +1828,7 @@ Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` na
 claude -p "<prompt>" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
 ```
 
-These are the three tools' names; a headless run denies a call that needs approval and has none. This line lets the model record, correct and retire memories without asking, those that the memory tools of Pi and OpenCode wrote among them. A rule that you typed in Pi or OpenCode, and whatever memory captured there, it can neither correct nor retire: the call writes nothing and, for the record's current pair, answers `record_protected`, and you state the new rule there in a plain sentence (in a session that names you it is kept for you alone, and a rule of the workspace then stands for everybody else) or mark the old one stale, for a rule kept for you alone in a session that names you. For a server that only reads, leave `write` out of `operations` and `mcp__eidnara__memory_write` out of the line. On Claude Code 2.1.358 the names were all that the model was given of Find and Read until it loaded them by its own search: in an outside run of a build that had these two tools alone and whose `initialize` carried no `instructions`, 69 of 69 first requests held the names in a list of deferred tools and no description, and with `ENABLE_TOOL_SEARCH=false` in the environment one run held both tools whole. An agent that is told nothing may not look. Put one line into the standing instructions that you give the agent for this project, in Claude Code the file `CLAUDE.md` at the project's root, or into the prompt of a headless run: "Before your first command or change in a task (a test run, a build, an edit, a commit, a push), call `mcp__eidnara__memory_find` once for the words of what you are about to run or change and once for the act, and read each result with `mcp__eidnara__memory_read`." Where the server cannot bind, the run goes on without the three tools, and `claude mcp get eidnara` shows the failure. The cause stands in the launch's own line on standard error, `daemon_unreachable` where no daemon runs under `<data root>`. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path. The record's label stands behind its text in that file, in `provenance`, so read the whole answer before you rely on the record.
+These are the three tools' names; a headless run denies a call that needs approval and has none. This line lets the model record, correct and retire memories without asking, those that the memory tools of Pi and OpenCode wrote among them. A rule that you typed in Pi or OpenCode, and whatever memory captured there, it can neither correct nor retire: the call writes nothing and, for the record's current pair, answers `record_protected`, and you state the new rule there in a plain sentence (in a session that names you it is kept for you alone, and a rule of the workspace then stands for everybody else) or mark the old one stale, for a rule kept for you alone in a session that names you. For a server that only reads, leave `write` out of `operations` and `mcp__eidnara__memory_write` out of the line. On Claude Code 2.1.358 the names were all that the model was given of Find and Read until it loaded them by its own search: in an outside run of a build that had these two tools alone and whose `initialize` carried no `instructions`, 69 of 69 first requests held the names in a list of deferred tools and no description, and with `ENABLE_TOOL_SEARCH=false` in the environment one run held both tools whole. An agent that is told nothing may not look. Put one line into the standing instructions that you give the agent for this project, in Claude Code the file `CLAUDE.md` at the project's root, or into the prompt of a headless run: "Before your first command or change in a task (a test run, a build, an edit, a commit, a push), call `mcp__eidnara__memory_find` once for the words of what you are about to run or change and once for the act, and read each result with `mcp__eidnara__memory_read`." Where the server cannot bind, the run goes on without the three tools, and `claude mcp get eidnara` shows the failure. The cause stands in the launch's own line on standard error, `daemon_unreachable` where no daemon runs under `<data root>`. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens to a file and hands the model the file's path, which is no help to a model that has no tool to read files. The listing of `memory_find` and `memory_read` asks for the highest bound that it takes, 500,000 characters, and on 2.1.358 its model was given the longest record that a `write` stores, 131,072 bytes of plain text, whole. With a stand-in tool so listed, that bound also stood in the place of a lower one set with `MAX_MCP_OUTPUT_TOKENS`. A Read past that bound still goes to a file: an imported memory can give one, and so can a record of many control characters that a `write` stored, since most of them grow from one character to six on the way. The record's label stands behind its text in that file, in `provenance`, so read the whole answer before you rely on the record. Codex CLI 0.180.0, Gemini CLI 0.74.1, Qwen Code 0.35.1 and OpenCode 1.19.6 kept bounds of their own beside that listing, the least of them 12,000 bytes, in Codex with a model that its own list does not hold: past its bound each cut the result or put it into a file.
 
 Claude Code keeps a memory of its own, in files under `.claude/projects/<project>/memory/` in your home directory. Eidnara neither reads nor writes it: a rule that you state in Claude Code is not captured by Eidnara, also where the model records it with `memory_write`, which writes a memory of the assistant's; and a rule that Pi or OpenCode stored reaches Claude Code through Find and Read alone. On 2.1.358, in an outside run, a write into that memory needed no approval under the command line above, then with Find and Read alone, and the next session was given its index line unasked (2 of 2 writes, in each of two walks), while a Find for a word of that rule answered no result. A rule kept in both places can differ: state, correct and retire a rule in Pi or OpenCode, and have Claude Code look it up with Find and Read. On 2.1.358, in an outside run on two models, 12 of 12 requests that said "remember" or "update the project memory" wrote that memory and asked this server nothing, and 30 of 30 that said "Eidnara's memory" called `memory_write`: name Eidnara where you want it to record, correct or retire.
 
@@ -2569,6 +2583,28 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
 
+If you set `provider.<id>.options.timeout` in OpenCode's configuration, that limit holds for two kinds of calls that
+Eidnara makes to the provider itself: a summary, and a sorting of your statements. A summary may otherwise take ten
+minutes, and a sorting 90 seconds; where your limit is shorter, the daemon stops waiting at it and asks for the call to
+be cancelled. The provider can bill such a call, and its answer is lost. Behind a summary that it gave up so, Eidnara
+asks the next model that you named, if there is one and the cancel is confirmed, so that part of your conversation goes
+to that model's provider too, as it does where the first model fails. Where no model gives a summary, a try that was
+given up at your limit is not counted as a failed one and brings no note nearer, and `/eidnara-status` names the
+limit. Where nothing else of that try is counted, the next try takes half as much, down to a sixteenth. Where the try
+gave way to a later request of yours ahead of its next model, or the daemon was started again between two of its
+models, this run over its time is not added, to the count or to the status. With a provider that is down and sends no
+error each try is given up at your limit in the same way: your request stays whole and Eidnara goes on trying, and
+behind four such tries a last message that fills a part alone is tried again once another stands behind it. Where
+your first message that is not summarized yet is longer than that half and others stand behind it, the model is shown
+that message with its end cut off and a mark, and the summary stands for the whole of it. Give the provider more time
+if summaries fail for it, and start OpenCode again: what the tries at your limit took off the next part comes back. A
+sorting that was given up so asks no other model, and the daemon's log alone tells of it. While it runs, the daemon
+asks no second time about statements that such a sorting had sent, until its list of them, which holds 8,192, is full
+and begins anew; behind `eidnara daemon restart` a later sorting can take them up too. The limit is that of the
+folder in which you started OpenCode: a session of another folder that you open there has none. `false` or no value
+sets no limit. With a limit of ten minutes or more a summary has the daemon's own time: ten minutes, and one more
+look of a minute. In Pi there is no such limit.
+
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
@@ -2618,7 +2654,7 @@ An answer that Eidnara first sees when its result has left the conversation can 
 Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type right behind a file reaches `eidnara_search` at most: state it in a message of its own.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
-While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
+While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run, unless the directory is no project and Eidnara neither folds there nor offers `eidnara_reduce`: nothing is kept then. A session that goes on in a new process is told again.
 Of a slash command that a skill or a prompt of an MCP server brings, OpenCode's notice looks at the words that you type behind it alone.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and

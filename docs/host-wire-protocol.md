@@ -908,7 +908,7 @@ can still expire (`memory.capture`, Section 7.9).
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
 one to four objects in the order of the model chain, each with `model` and
-`cause`, and with `content_filter` or `over_host_bound` where the table says so. It is present from the end of a run that gave no summary until a
+`cause`, and with `content_filter`, `over_host_bound` or `harness_limit_ms` where the table says so. It is present from the end of a run that gave no summary until a
 model gives an answer that passes validation, or until a transform pass under
 Eidnara's folds finds no run in flight and a configuration that names another
 model chain. It is absent where the applied fold authority is the harness's own, and on a route that was bound with `compaction.edits` at `true` and for which one of three holds: no summarizer model is in effect, `compaction.enabled` is `false`, or the route states `harness_compacts` (Section 7.2).
@@ -924,6 +924,7 @@ while it is present.
 | `cause` | string | `credential_missing`: the run was refused for its credential or for the address of the session's calls: the daemon has no credential for the provider, or another one than the session, or makes no call by what the session's route stated of where its harness calls the provider (Section 13.7). `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was not reached, was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy, or did not verify one in time; the reason itself is not reported. `too_long`: the request was longer than the model takes, or than the host takes for a run. `unusable_answer`: validation refused the answer, or the provider ended it, as by its content filter. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
 | `content_filter` | boolean | present, and then `true`, only where the provider's content filter ended the answer, by a word that is known for one; `cause` is `unusable_answer` there |
 | `over_host_bound` | boolean | present, and then `true`, only where the request was over the 512 KiB that the host takes for a run, so that no model was asked; `cause` is `too_long` there |
+| `harness_limit_ms` | integer | present only where the daemon's wait for the model's answer ended at the limit that the session's harness sets on a whole request to the model's provider (`provider_timeouts_ms`, Section 7.10.3): that limit in milliseconds, from 1 to 599,999; `cause` is `unavailable` there, and a consumer that does not know the member reads that cause alone |
 
 A run is made from the messages of one request. Where a later request of the
 session is answered before the run has asked a model, the run gives way, no model
@@ -1204,7 +1205,17 @@ compaction and the handlers of other extensions are done. Where the plugin offer
 at most one second behind the event, the stamp counts and no record is written. The prompt that `/eidnara-aug` was
 given is sent as a message once the researcher is done, and it is of the time of the command. The plugin keeps the time
 under the key `eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed`
-record in Pi. A prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a
+record in Pi. Where the text of a command ran a shell line, the OpenCode plugin records it under the key
+`eidnara-typed-ran` of the same part's `metadata`, beside the typed record, as the SHA-256 of the part's text in
+lowercase hexadecimal: the record counts beside that text alone, and goes where the text goes, as into a fork. It writes
+none on a text that opens with the line of an editor's attachment, a path or a URI alone in brackets, and takes an
+older one off the text of a command that ran no shell line.
+OpenCode 1.19.6 puts what the line printed
+among the template's words and keeps no trace of which bytes those are. The plugin fills the command's template with
+the typed words as OpenCode 1.19.6 does, and looks there for OpenCode's own form of such a line, a `!` and a text
+between backquotes; of a command whose template it does not know, as one that a skill or a prompt of an MCP server
+brings, it looks at the typed words alone. The key reaches the daemon with the part, in the window of a pass
+(`native_messages`); OpenCode hands a part's metadata to no model. A prompt that Pi's terminal holds back until a compaction is over has its `input` event then, and a
 message that the plugin can lay to no event keeps Pi's stamp. OpenCode names no time of the submit of a command. There
 `/eidnara-aug` and the line of a command that runs in a subagent are of the time of the plugin's hook, which OpenCode
 calls once it has prepared the command and the hooks of earlier plugins are done, and any other command is of its
@@ -1380,7 +1391,7 @@ and 8,192 overall. The overall limit is shared by every project of the data root
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
-identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
+identifier. Optional `provider_timeouts_ms` has the shape and the bounds of the member of a transform request (Section 7.10.3): what the consumer's harness gives a whole request to each of the four providers. `opencode-aisdk` reads it as it makes the call's body ready for the send, behind the opening of the route, and leaves it out as it leaves out the member of a transform request: where none of the four has a limit, and for a session that OpenCode names in another folder than its instance's. A judging that the call starts (below) goes by it, and it bounds nothing else. A value that is no object, as `null`, or a member of the four that is no integer from 1 to 2^53 - 1, is refused with `invalid_params`: such a call issues no lease and starts no judging. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
 reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
 issues no lease, and a call that finds a source waiting answers `pending`.
 Section 8.2 gives the exceptions of an observational route, here and in the rest of this section: its work is made from the queued sources of its own session alone, waits for no chain and names no `model`, its submit carries none, and its drained queue starts no judging.
@@ -1760,7 +1771,7 @@ The prompt is numbered lines `<n>. <statement>`, a statement being
 the memory's text as the Kernel stored it after redaction, with each run of
 control characters, U+2028, and U+2029 inside it shown as one space, the runs
 at its ends dropped, and the result cut to 600 characters. A call requests
-4,096 output tokens and waits 90 seconds from its connect to its reply. A
+4,096 output tokens and waits 90 seconds from its connect to its reply, or the limit of its model's provider where the `next` call that started the run brought a smaller one (`provider_timeouts_ms`, above). A
 call is one request to the host's model execution. When the answer to that
 request is lost, the producer may send it once more after a reconnect to the
 same host; the host answers a resend with the first run while it holds the
@@ -1837,8 +1848,11 @@ yet, leave the set of asked memories. Where the no comes ahead of a repeat,
 the first request can have arrived, so the memories that it named stay. The
 memories of a call leave it too where the host refuses its start for the
 provider's credential or for the route's entry of
-`identity.provider_addresses` (Section 13.7), or its 90 seconds end before
-the request left: no model has seen them.
+`identity.provider_addresses` (Section 13.7), or its wait ends before
+the request left: no model has seen them. The memories of a call whose wait
+ends behind that stay in the set, also where the wait was a limit of
+`provider_timeouts_ms` and a later call brings a larger one
+or none.
 
 The harness executes without tools using its native model/auth manager.
 OAuth refresh tokens and provider credentials are never capture API fields.
@@ -2614,7 +2628,17 @@ own blocks are. A pass takes no answer and no comment whose revision lies more t
 none; what an earlier pass took stays, and the message's own text has no age limit. No counter tells of one that is
 passed over. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an
 integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the
-message's source units (any other value is none). Source capture admits the text of a Pi `user` message as the user's
+message's source units (any other value is none). Where one of those parts holds, under the key `eidnara-typed-ran` of
+its `metadata`, the SHA-256 of its own text in lowercase hexadecimal, the chunk that
+the model of the history summarizer is sent shows the part's whole text in the mark `[not typed: "…"]`. Where the
+part also holds a command line under `eidnara-typed`, a string of the shape above, the chunk shows that line once,
+ahead of the message's texts, as the user's own typed words. Any other value under the key is no record, and so is the
+key beside another text, on a part that was added, on a note of another plugin, on a part that an editor attached and
+on a comment on a line. Where no
+line was typed, every text of the message is empty or begins with the line of a directive of Eidnara's own, and the
+message holds nothing else that the chunk shows, the
+message is in no chunk, as without the record. Source capture reads the part as it does without the
+key, and a daemon that does not know the key shows the text as the user's. Source capture admits the text of a Pi `user` message as the user's
 own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the
 message is admitted as untrusted repository text in the same way, and a block published before the daemon read the
 member keeps the class it was admitted under; a row whose `userTyped` holds another value, or stands beside a message
@@ -3027,7 +3051,8 @@ that holds no memory and was composed from no read: while automatic injection is
 served rebuilds m0 as `HARD` with the project's memory, and a withheld read leaves m0 as it is until then. The first
 pass of a route opened with memory on does the same behind a route of the session opened with memory off. An m0 with no
 readable inventory, such as one a build before the inventory composed or one an earlier build stored, rebuilds once at
-the next pass on every additive profile, and that `HARD` records a readable inventory. An inventory past 256 KiB, or one
+the next pass on every additive profile, and under Eidnara fold authority at the next pass that may fold, and that
+`HARD` records a readable inventory. An inventory past 256 KiB, or one
 that lists an item and whose core would pass the 512 KiB that a lineage copy scans the whole core under after a `HARD`
 or a `SOFT`, is recorded as oversized: such an m0 holds no epoch and rebuilds at the first one, or at the next pass if
 it had already held one. A pending state-sync epoch waits for an available read. Every other profile, and a session
@@ -4419,6 +4444,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `effective_execute_threshold`, `history_budget_tokens` | optional | numbers |
 | `protected_tags` (default 20), `clear_reasoning_age`, `detected_context_limit` | optional | unsigned integers |
 | `memory_enabled` | optional, default `true` | boolean: the consumer's own reading of `memory.enabled`, which `pi` and `opencode-aisdk` send with every pass. For a pass that carries `false` the daemon composes no project memory and reads no record, as for a pass on a route whose memory is off (Section 7.12), and the first such pass rebuilds m0 without its memory (Section 7.9); and the pass hands nothing to capture. `true`, or no member, changes nothing and turns on no memory that the route's configuration turned off. A value that is not a boolean fails the request, and no pass is served. A daemon that predates the member ignores it as an unknown field and serves the pass by the route's configuration alone, and no answer tells the consumer so |
+| `provider_timeouts_ms` | optional; `opencode-aisdk` sends it where its harness sets such a limit | object: for each of `anthropic`, `openai`, `google` and `amazon-bedrock` on whose whole request the consumer's harness sets a limit, a member of that name with the limit, an integer of milliseconds from 1 to 2^53 - 1. For OpenCode that is `provider.<id>.options.timeout` of its joined configuration where it is such a number; for any other value, as for `false`, which OpenCode takes for no limit, the consumer sends no member. It leaves the field out where none of the four has a limit, and for a session that OpenCode names in another folder than the one that its instance was started in, whose configuration it has not read; a session whose folder OpenCode has not named goes by the folder that its calls are routed under. The daemon waits for the answer of each model that it asks in a summarizer run which this pass fires, or which `session.wrapup` fires from this pass, for the smaller of its own 600 seconds and the member of that model's provider. A member under 600,000 counts from the daemon's first send of the model's run to the host, so the host's answer to that send, the run's wait for a free place and the start of the harness that makes the call count in it. A send that is repeated begins no new count, and it goes also behind the end of that time, where it finds the run that the first send began or begins one. The answer to the send names the run, so the daemon waits for it without this bound. With the name it writes the run into the session's row and looks for the run's answer. Where the name came behind the end of that time, this first look has a second of its own, so that it takes an answer which the host retains, a failure as a summary, and the run is cancelled where that second brings none. So a run can go on past the member for as long as the answer to its send is under way, and a second more. The daemon's own 600 seconds count from its wait for the answer, as without the field. The limits are fixed when the summarizer run begins, and no later pass of this route or another changes them. Where the member is the smaller and the wait ends at it, the daemon looks for the answer no second time and cancels the model's run, and `history_summarizer.model_failures` names the limit for that model (Section 7.6) where the summarizer run gives no summary. It asks the next model of the chain where there is one and the cancel is confirmed. Where the cancel is not confirmed the run can go on, so the failure backoff holds for the 660 seconds that the daemon waits and looks for a run without such a limit. A wait that ended so adds no failure to the chunk's count, so it brings a placeholder no nearer. Where the summarizer run gives no summary and no other end of it counts against the chunk, the wait counts once, as a run over its time, under the provider of the last model whose wait ended so: the next chunk that begins at the same message is built under half of the budget, down to a sixteenth, and a chunk that ends on the last message it is given gets no further run behind four of them until the request stands at 95 percent of the model's hard limit, as behind the daemon's own bound. An end of another model of the run that counts, as a content filter's stop does, counts as it does without the field. A run that ended so is counted under its provider and that provider's member: a pass whose member for that provider is another, or none, forgets the runs that ended at the earlier one, and it forgets no run that ended at the daemon's own bound and no failure. So the halvings of such runs end behind a limit that the user changes for that provider. A run that began under the earlier member and ends behind that pass is counted under the earlier one, and the next pass forgets it. A member of 600,000 or more changes nothing there. A run that the daemon takes up again behind a restart is waited for by the daemon's bound alone and counts by its own end: the end of an earlier model of its firing at the limit is forgotten with the restart, and so it is where the run gives way to a later pass ahead of its next model. A judging of the block order goes by the member of the `memory.capture.next` that starts it (Section 7.9), and by no pass. The field bounds no other model call of the daemon. A pass without it, as of `pi` or of a consumer that predates it, sets no limit. A member of another name is ignored. A value that is no object, as `null`, or a member of the four that is not such an integer, fails the request, and no pass is served. A daemon that predates the field ignores it as an unknown one |
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
 | `prompt_surface_preset`, `prompt_surface_model_key`, `prompt_surface_config_identity`, `prompt_surface_tool_descriptions`, `prompt_surface_guidance_override` | optional | the prompt-surface selection; a blank tool description is `invalid_params` |
 | `channel2_nudge_state`, `channel2_delivered_id`, `emergency_recovery_armed`, `emergency_recovery_no_head_escape`, `detected_context_limit_model_key` | optional | host delivery and recovery state |
@@ -4469,7 +4495,7 @@ The rendered boundary moves only on a pass that renders, a `HARD` or a `SOFT` th
 
 A pass that moves the rendered boundary looks in its resolved window for the newest message the user sent, passing over the harness's own lines, shell and injected text, and tool results in which the user said nothing. It chooses that message to serve beside the segment only if the segment or an earlier one covers it, it holds text that the daemon takes as typed and no tool result, and its nonblank texts together are within two fifths of the tokens at which the session's execute threshold stands, and within 96,000 tokens. Text marked as the body of a command or a template, and text of a Pi row that carries `userTyped: false`, does not count as typed here. For this choice the OpenCode mark `false` under `metadata.eidnara-typed` does not exclude otherwise eligible text: the prompt of an `opencode run` can be served, also where a command made it. Where the pass finds a user message that does not qualify, it chooses no older one; where it finds no user message, the previous choice stays if it precedes the window's first live message and its stored text fits the new bound. Where the segment ends on the chosen message, the answer serves it from the window as it serves other window messages. An edit that leaves it one that would not be chosen for who typed it takes it out. Where the pass chooses a message that the segment ends behind, every nonblank text must match what the daemon stored with its tags, at the same block and behind the secret scan, or none is chosen. A text that holds a given file (below) matches a row that holds it with the placeholder, too. Where the chosen message stands before the end, the answer serves the stored texts in block order, behind the secret scan, as one `user` message of the daemon's own, or serves none where there is no such text. In either case the message stands once, behind the messages the daemon inserts ahead of the window and ahead of the window's messages behind the boundary. A pass that does not move the rendered boundary makes no new choice, and leaves the message out where it alone is over the window's limit, and serves the message only where the coverage it serves still reaches it.
 
-A pass that defers serves the notes of the stored m1 only where the session has recorded note deliveries and each of them is of the route's own notes project: the project that its notes authority names, else the path the route was opened with (Section 8.2). Otherwise it leaves the `<new-notes>` block out. It claims no delivery and changes no note, and the stored m1 keeps the block.
+A pass that defers serves the notes of the stored m1 only where the session has recorded note deliveries and each of them is of the route's own notes project: the project that its notes authority names, else the path the route was opened with (Section 8.2). Otherwise it leaves the `<new-notes>` block out. It claims no delivery and changes no note, and the stored m1 keeps the block. Under Eidnara's fold authority a pass of a primary session that keeps the stored m0, one that defers or a `SOFT`, serves it only where the Memory Store records the session's transform lineage on the root that the route's path resolves to and on no other. Otherwise an m0 composed for the route's own project stands in its place in the answer, and the daemon stores nothing of that m0.
 
 A write that races the pass's commit makes the pass resolve again from a fresh snapshot. A revert whose removal committed before its fold commits (a conflict or a crash between the two) leaves the newest surviving segment as the rendered boundary, or, when the removal left none, no coverage; the next pass sends `null`. The removal itself leaves the reconcile pending. The retry after a conflict, or the next pass after a crash, resolves against that segment, whatever else of the removed one is still in the window, and folds from the surviving history; its fold renders that segment's end message, so it removes nothing further.
 
@@ -4699,12 +4725,12 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hops":1025,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4721,7 +4747,10 @@ to the same entry, an object made by merging several is a first id of its own,
 and an object folded into an existing one by a later commit keeps its own
 `first_id` and leaves the other's as it was. `head_first_id` is where the same
 walk from the head ends, and differs from `first_id` only where the way to the
-head crosses such a merge or fold. A later commit can change the head members
+head crosses such a merge or fold. `head_hops` is the number of steps of that
+walk from the head: 0 where the head is its own `head_first_id`, one more for
+each object on the way that alone was superseded into the next, and never more
+than the bound of a walk below. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
 `caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
@@ -4739,7 +4768,8 @@ that admission holds the head disputed, `outdated` where it holds it stale,
 and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+the same entry without one fits. `head_hops` is a member of every resolved
+entry, and its bytes count toward the cap as well.
 
 What the two paragraphs above say that an entry does not tell of a hidden head
 holds for a request that does not ask for it. A request whose `head_hidden` is

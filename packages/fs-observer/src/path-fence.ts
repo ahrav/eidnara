@@ -169,6 +169,25 @@ async function canonicalPath(
     }
 }
 
+/** Refuses `path` where the way along it goes through `/proc` or `/dev/fd`. A name there is another thing to each process,
+ *  so Git can come elsewhere than this one. Each character of a name is one byte here, since it may be no text. */
+export async function refuseProcPath(path: string): Promise<void> {
+    const names = Buffer.from(path).toString("latin1").split(sep);
+    let at: string = sep;
+    for (let hops = 0; names.length > 0 && hops <= MAX_SYMLINK_HOPS; ) {
+        const next = resolve(at, names.shift() ?? "");
+        if (next === "/proc" || next === "/dev/fd")
+            throw new ProviderError("fenced_path", `Refusing a process's own path: ${path}`);
+        // The runtime gives a target's bytes as a buffer alone.
+        const link = await readlink(Buffer.from(next, "latin1"), "buffer").catch(() => "");
+        const target = link.toString("latin1");
+        if (target) names.unshift(...target.split(sep));
+        if (target) hops += 1;
+        else at = next;
+        if (isAbsolute(target)) at = sep;
+    }
+}
+
 /** Both arguments must already be canonical: the comparison is lexical, so a
  *  symlinked spelling of either side would place a fenced path outside the root. */
 export function isFencedPath(canonicalPath: string, canonicalDataDirectory: string): boolean {

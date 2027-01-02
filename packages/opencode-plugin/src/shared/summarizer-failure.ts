@@ -46,6 +46,8 @@ interface Failure {
     readonly content_filter?: boolean;
     /** Whether the request was over the host's bound, so that no model was asked. */
     readonly over_host_bound?: boolean;
+    /** The limit in milliseconds that OpenCode sets on a whole request to the provider, where the wait ended at it. */
+    readonly harness_limit_ms?: number;
 }
 
 /** A run of the model chain with this digest that gave no summary: each model by its place, from 1, and why. */
@@ -194,6 +196,18 @@ const OVER_HOST_BOUND: Words = {
     step: () => TRIES_SHORTER,
     otherModel: false,
 };
+/** The wait for a model ended at `ms`, which OpenCode's configuration gives a whole request to the model's provider. */
+const limited = (ms: number): Words => ({
+    short: (model) => `${model} gave no answer within OpenCode's limit of ${ms} ms`,
+    fact: (model) =>
+        `${model} gave no answer within the ${ms} ms that \`options.timeout\` of its provider in OpenCode's configuration gives a whole request, so Eidnara stopped waiting and asked for the call to be cancelled. The provider can bill such a call, and its summary is lost.`,
+    step: () =>
+        `${TRIES_SHORTER}. To give a summary more time, raise that limit or take it out, and start OpenCode again; it holds for every model of that provider`,
+    otherModel: true,
+});
+/** `ms` where it is a limit as the daemon reports one, whole milliseconds under its own ten minutes, and else nothing. */
+const limitOf = (ms: unknown): number | undefined =>
+    Number.isSafeInteger(ms) && 0 < Number(ms) && Number(ms) < 600_000 ? Number(ms) : undefined;
 
 /**
  * Shown once in a session of which eight runs of the summarizer in a row gave no summary, whatever the cause was. The
@@ -247,6 +261,7 @@ function parseFailures(failures: unknown): Failure[] {
                       cause: failure.cause,
                       content_filter: failure.content_filter === true,
                       over_host_bound: failure.over_host_bound === true,
+                      harness_limit_ms: limitOf(failure.harness_limit_ms),
                   },
               ]
             : [],
@@ -264,7 +279,9 @@ export function summaryOutage(
     const failures = parseFailures(isRecord(summarizer) ? summarizer.model_failures : undefined);
     const has = (cause: string) => failures.some((failure) => failure.cause === cause);
     if (has("credential_refused")) return "key_refused";
-    return has("unavailable") ? "no_answer" : undefined;
+    // A wait that the user's own limit ended is no outage of the provider's, and the status names that limit.
+    const isOut = (f: Failure) => f.cause === "unavailable" && f.harness_limit_ms === undefined;
+    return failures.some(isOut) ? "no_answer" : undefined;
 }
 
 /** Whether `value` is an object with the members `keys` and no other. */
@@ -369,7 +386,7 @@ function movedWords(provider: string, address: string, isNamedDaemon: boolean): 
 }
 
 function byName(
-    { model, cause, content_filter, over_host_bound }: Failure,
+    { model, cause, content_filter, over_host_bound, harness_limit_ms: limit }: Failure,
     moved: MovedAddresses,
     host: SummarizerHost,
     isNamedDaemon = false,
@@ -389,7 +406,9 @@ function byName(
     const variable = own(KEY_VARIABLES, provider) ?? "the key";
     const codex = provider === "openai-codex" ? own(CODEX_WORDS, cause) : undefined;
     const told = over_host_bound ? OVER_HOST_BOUND : content_filter ? FILTERED : undefined;
-    return { name, quoted: `\`${name}\``, variable, words: told ?? codex ?? wordsOf(cause) };
+    // The limit stands beside `unavailable` alone.
+    const held = cause === "unavailable" && limit !== undefined ? limited(limit) : codex;
+    return { name, quoted: `\`${name}\``, variable, words: told ?? held ?? wordsOf(cause) };
 }
 
 function byPlace(position: number, cause: string): NamedFailure {
@@ -526,10 +545,15 @@ export function summarizerDoctorText(
         host,
         names === chain ? lead : `${lead} ${unnamed}`,
     )?.text;
+    const has = (named: string) => run.models.some(({ cause }) => cause === named);
     // The cause of a session with another credential, or another address, than the daemon's.
-    return run.models.some(({ cause }) => cause === "credential_missing")
+    const moved = has("credential_missing")
         ? `${text} Or ${host} calls that provider at an address that you moved, which the daemon does not use: \`/eidnara-status\` in that session names it then.`
         : text;
+    // The daemon's report has the cause alone, and a call that a limit of the user's ended gave no answer in time.
+    return host === "OpenCode" && has("unavailable")
+        ? `${moved} Or Eidnara stopped waiting at a limit of your own, \`options.timeout\` of that provider in OpenCode's configuration: \`/eidnara-status\` in that session names it then.`
+        : moved;
 }
 
 /** What the user can do about `failures`, each sentence once and the restart behind the last step that needs it. */
@@ -545,13 +569,15 @@ function stepsFor(failures: readonly NamedFailure[], host: SummarizerHost): stri
     const again = openings.includes(TRIES_SHORTER) ? TRIES_SHORTER : TRIES_AGAIN;
     const goesOn = steps.findIndex(({ text }, at) => openings[at] !== "" && text !== openings[at]);
     const teller = goesOn < 0 ? openings.findIndex((words) => words !== "") : goesOn;
+    const rests = steps.map(({ text }, at) => text.slice(openings[at]?.length));
+    const isFirst = (at: number) => at === teller || rests.indexOf(rests[at] ?? "") === at;
     const said = steps
         .map((step, at) => {
-            const rest = step.text.slice(openings[at]?.length);
+            const rest = rests[at] ?? "";
             if (openings[at] === "") return step;
             return { ...step, text: at === teller ? again + rest : rest.replace(/^\. /, "") };
         })
-        .filter(({ text }, at, all) => text !== "" && all.findIndex((s) => s.text === text) === at);
+        .filter(({ text }, at) => text !== "" && isFirst(at));
     const lastRestart = said.filter(({ restart }) => restart).at(-1);
     const sentences = said.map((step) => `${step.text}${step === lastRestart ? RESTART : ""}.`);
     if (failures.some(({ words }) => words.otherModel === "first"))

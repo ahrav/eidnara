@@ -175,6 +175,7 @@ impl Daemon for Surface<'_> {
                     "head_id": id,
                     "head_first_id": format!("key-{id}"),
                     "head_revision": 1,
+                    "head_hops": 1,
                     "head_live": true,
                 })
             })

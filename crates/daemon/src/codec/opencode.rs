@@ -385,6 +385,12 @@ fn decode_rows<'a, E>(
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     block.is_added = crate::harness_sources::is_added_text(part);
+                    // The codec's word that a part was added is not serialized, so such a part keeps no record that a shell line ran.
+                    let extras = block.provider_extras.get_mut(HARNESS);
+                    let metadata = extras.and_then(|it| it.get_mut("metadata"));
+                    if let (true, Some(Value::Object(it))) = (block.is_added, metadata) {
+                        it.remove("eidnara-typed-ran");
+                    }
                     block.given_file = is_given.then(|| Box::new(read));
                     blocks.push(block, part_index, part, "text");
                 }
@@ -1114,10 +1120,20 @@ fn render_with_meta(
 }
 
 fn update_native_part(part: &mut Cow<'_, Value>, block: &WireBlock) {
+    let was = part["type"].as_str();
+    let was_reasoning = matches!(was, Some("reasoning" | "thinking" | "redacted_thinking"));
     if let Cow::Borrowed(native) = *part {
         *part = Cow::Owned(part_for_update(native, block));
     }
-    update_part_from_block(part.to_mut(), block);
+    let part = part.to_mut();
+    update_part_from_block(part, block);
+    // A text that stands for reasoning takes its part's place and nothing that the decoder reads as reasoning.
+    if was_reasoning && matches!(block.kind(), BlockKind::Text { .. }) {
+        if let Some(fields) = part.as_object_mut() {
+            fields.retain(|key, _| !["thinking", "redacted", "data"].contains(&&**key));
+        }
+        remove_nested_value(part, "metadata", "redacted");
+    }
 }
 
 fn part_for_update(part: &Value, block: &WireBlock) -> Value {
@@ -1217,10 +1233,6 @@ fn update_part_from_block(part: &mut Value, block: &WireBlock) {
         BlockKind::Text { text } => {
             set_string(part, "type", "text");
             set_string(part, "text", text);
-            // A text that stands for reasoning takes its part's place and none of its words.
-            if let Some(fields) = part.as_object_mut() {
-                fields.retain(|key, _| !["thinking", "redacted", "data"].contains(&&**key));
-            }
             if let Some(metadata) = block
                 .provider_extras
                 .get(HARNESS)
@@ -2894,14 +2906,15 @@ pub(crate) mod tests {
     }
 
     /// Thinking that was stripped to an empty text, a call that was taken out and a tagged text stand side by side. Each of the
-    /// two texts takes its own part's place, and nothing of the thinking is served.
+    /// two texts takes its own part's place. Nothing that the decoder reads of the thinking is served, and the part that was a
+    /// text keeps each field of its own, also one of such a name.
     #[test]
     fn a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place() {
         let tool = |id: &str| json!({ "id": id, "type": "tool", "callID": id, "tool": "read", "state": { "status": "completed", "input": {}, "output": "out" } });
         let raw = vec![
             json!({ "info": { "id": "m", "role": "assistant" }, "parts": [
-            { "id": "p1", "type": "thinking", "thinking": "an old trace" }, tool("c1"),
-            { "id": "p2", "type": "text", "text": "I read on." }, tool("c2"),
+            { "id": "p1", "type": "thinking", "thinking": "an old trace", "redacted": "sealed", "data": "sealed", "metadata": { "redacted": "sealed", "by": "m" } }, tool("c1"),
+            { "id": "p2", "type": "text", "text": "I read on.", "thinking": 1, "redacted": false, "data": 2, "metadata": { "redacted": 3 } }, tool("c2"),
         ] }),
         ];
         let decoded = decode_opencode(&raw);
@@ -2912,8 +2925,8 @@ pub(crate) mod tests {
         }
         let served = encode_opencode(&[message], &decoded.sidecar, None);
         let texts = [
-            json!({ "id": "p1", "type": "text", "text": "" }),
-            json!({ "id": "p2", "type": "text", "text": "§3§ I read on." }),
+            json!({ "id": "p1", "type": "text", "text": "", "metadata": { "by": "m" } }),
+            json!({ "id": "p2", "type": "text", "text": "§3§ I read on.", "thinking": 1, "redacted": false, "data": 2, "metadata": { "redacted": 3 } }),
         ];
         assert_eq!(served[0]["parts"], json!([texts[0], texts[1], tool("c2")]));
     }

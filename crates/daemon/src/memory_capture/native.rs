@@ -729,10 +729,18 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model", "unattended"],
+            &["model", "unattended", "provider_timeouts_ms"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
+        };
+        // What the harness gives a whole request to each provider: a judging that this call starts goes by it.
+        let limits = request.get("provider_timeouts_ms").cloned();
+        let Ok(provider_timeouts) = serde_json::from_value(limits.unwrap_or_else(|| json!({})))
+        else {
+            return invalid_params_error(
+                "provider_timeouts_ms must be an object of integers from 1 to 2^53 - 1 by provider",
+            );
         };
         let Some(is_unattended) = is_unattended(request) else {
             return unattended_refusal();
@@ -852,7 +860,7 @@ impl HandlerCore {
                 return word.refusal(&work.binding);
             };
             work.keep_named_models(named);
-            let (plan, prompt) = match work.claim(compact_references) {
+            let (plan, prompt) = match work.claim(compact_references, provider_timeouts) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
                 NextStep::StoreOpening => {
                     met_opening.store(true, Ordering::Release);
@@ -1828,7 +1836,11 @@ impl CaptureWork {
         looked.ok().map(|(_, looked)| looked)
     }
 
-    fn claim(&self, compact_references: bool) -> NextStep {
+    fn claim(
+        &self,
+        compact_references: bool,
+        limits: crate::transform::ProviderTimeouts,
+    ) -> NextStep {
         match self.next_native_plan(compact_references) {
             Err(STORE_OPENING) => NextStep::StoreOpening,
             Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
@@ -1838,7 +1850,7 @@ impl CaptureWork {
                     // of the project's lasting rows: the queue is drained.
                     let drained = status.pending == 0;
                     if drained {
-                        self.judge_drained();
+                        self.judge_drained(limits);
                     }
                     // For what waits for others alone this session has nothing to come back for.
                     let is_done = drained || self.waits_for_others_alone();
