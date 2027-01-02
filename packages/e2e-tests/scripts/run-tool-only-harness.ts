@@ -16,7 +16,8 @@
  *
  * With `--table` it runs a table in the place of the case: for each kind of answer and for the longest records, the line
  * that a host of its own gateway is given, the texts that the harness's model is given, read from the model's own
- * requests, and each difference. It then exits 0 where the model was given each of those lines whole.
+ * requests, and each difference. It then exits 0 where the model was given each of those lines whole, but for the
+ * record past the harness's own bound, which is printed and not judged.
  *
  * The run stands in one temporary directory. It is removed at the end, but for the daemon's data root where no stop
  * of the daemon is confirmed: the script then names that directory.
@@ -480,10 +481,13 @@ async function harnessAnswers(
     return answers;
 }
 
-/** Every text of the result of the call `id`, in order. */
-function textsOf(messages: unknown, id: string): string[] {
-    const { content = [] } = blocks(messages).find(({ tool_use_id }) => tool_use_id === id) ?? {};
-    return typeof content === "string" ? [content] : content.map(({ text, type }) => text ?? type);
+/** Every text of the result of the call `id`, in order, and behind them a word of ours where it is marked as an error. */
+export function textsOf(messages: unknown, id: string): string[] {
+    const { content = [], is_error } =
+        blocks(messages).find(({ tool_use_id }) => tool_use_id === id) ?? {};
+    const texts =
+        typeof content === "string" ? [content] : content.map(({ text, type }) => text ?? type);
+    return is_error ? [...texts, "MARKED AS AN ERROR"] : texts;
 }
 
 /**
@@ -505,14 +509,28 @@ export function nextCall(
 
 /**
  * Whether the model was given the native host's line in the first text of a result, and what stood beside it or instead:
- * the next steps, which that text holds as a member and the texts behind it repeat.
+ * the next steps, which that text holds as a member, and each text behind it that repeats none of them.
  */
 export function difference(native: string, [line = "", ...behind]: string[]) {
     const given = parsed({ find: line, read: line }, NEXT_STEPS) as Answers;
     const same = isDeepStrictEqual(given, parsed({ find: native, read: native }));
     const steps: string[] = same ? (JSON.parse(line)[NEXT_STEPS] ?? []) : [line, ...behind];
-    const named = same ? steps : ["NOT GIVEN", ...steps];
+    const more = behind.filter((text) => !steps.includes(text)).map((text) => `BESIDE IT: ${text}`);
+    const named = same ? [...steps, ...more] : ["NOT GIVEN", ...steps];
     return { same, named: named.map((it) => it.slice(0, 110).replace(/\s+/g, " ")) };
+}
+
+/**
+ * The table's line for `row`, and whether the row holds: the model was given the native host's line, and that line has the
+ * word that `row` begins with.
+ */
+export function tableRow(row: string, native: string, texts: string[]) {
+    const { same, named } = difference(native, texts);
+    const { outcome, sources, results } = JSON.parse(native);
+    const word: string = outcome ?? `${sources[0].outcome}, ${results.length} results`;
+    const given = `${word}, ${Buffer.byteLength(native)} bytes`;
+    const line = `| ${[row, given, same ? "yes" : "NO", named.join("; ")].join(" | ")} |`;
+    return { line, held: same && row.startsWith(word) };
 }
 
 /** A host's own gateway over lines, started with `options` and bound by `bind`, and what it is given for a request. */
@@ -615,12 +633,9 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
     console.log("| row | the native host is given | the model the same | beside it, or instead |");
     console.log("|---|---|---|---|");
     const show = (row: string, line: string, texts: string[]) => {
-        const { same, named } = difference(line, texts);
-        const { outcome, sources, results: found } = JSON.parse(line);
-        const word = outcome ?? `${sources[0].outcome}, ${found.length} results`;
-        const given = `${word}, ${Buffer.byteLength(line)} bytes`;
-        console.log(`| ${[row, given, same ? "yes" : "NO", named.join("; ")].join(" | ")} |`);
-        return same && row.startsWith(word);
+        const shown = tableRow(row, line, texts);
+        console.log(shown.line);
+        return shown.held;
     };
     const asked = async (rows: Record<string, Ask>, from = native, ahead?: () => void) => {
         const calls = Object.entries(rows).map(([id, [operation, input]]) => {
@@ -671,6 +686,10 @@ async function main(): Promise<boolean> {
     const launcher = join(payload, "payload/bin/eidnara-host");
     const digest = payloadManifestDigest(payload);
     console.log(`build: payload-manifest digest ${digest} (SHA-256 without the final newline)`);
+    const isTheBuild = () => {
+        if (payloadManifestDigest(payload) !== digest)
+            throw new Error("the payload was built anew during the run");
+    };
 
     const test = roundTripCase();
     const parent = realpathSync(tmpdir());
@@ -694,6 +713,7 @@ async function main(): Promise<boolean> {
         if (process.argv.includes("--table")) {
             const held = await table(host, launcher, dataRoot, env);
             host = undefined;
+            isTheBuild();
             return held;
         }
         const { object_id: key, revision } = await seed(host, launcher, dataRoot, test);
@@ -711,8 +731,7 @@ async function main(): Promise<boolean> {
         if (lines.length !== 3 || find === undefined || read === undefined)
             throw new Error(`the reference client wrote ${lines.length} lines in place of 3`);
         const reference = { find, read };
-        if (payloadManifestDigest(payload) !== digest)
-            throw new Error("the payload was built anew during the run");
+        isTheBuild();
 
         for (const name of ["find", "read"] as const) {
             const { request_id, ...answer } = expected[name];

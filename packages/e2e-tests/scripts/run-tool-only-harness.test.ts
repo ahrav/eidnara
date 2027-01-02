@@ -25,6 +25,8 @@ import {
     roundTripCase,
     scriptedAnswer,
     shown,
+    tableRow,
+    textsOf,
 } from "./run-tool-only-harness";
 
 const KEY = "mem_0123456789abcdef0123456789abcdef";
@@ -234,6 +236,10 @@ describe("the table", () => {
         for (const given of [[line], [line, ...steps]])
             expect(difference(native, given)).toEqual({ same: true, named });
         expect(difference(native, [CONTENT])).toEqual({ same: true, named: [] });
+        // What the harness says beside the answer is a difference too.
+        const noted = textsOf([reply(result("read", [line, "cut"].map(text), true))], "read");
+        const beside = ["BESIDE IT: cut", "BESIDE IT: MARKED AS AN ERROR"];
+        expect(difference(native, noted)).toEqual({ same: true, named: [...named, ...beside] });
         // A native host is given no such member.
         expect(difference(line, [line]).same).toBe(false);
     });
@@ -246,6 +252,14 @@ describe("the table", () => {
     ] as [string, string[]][])("says NOT GIVEN for %s", (_name, texts) => {
         const { same, named } = difference(native, texts);
         expect([same, named[0]]).toEqual([false, "NOT GIVEN"]);
+    });
+
+    it("holds a row by the word it begins with as well, so that two lost answers are no content", () => {
+        const lost = '{"request_id":"native","outcome":"unavailable"}';
+        expect(tableRow("content", lost, [lost]).held).toBe(false);
+        expect(tableRow("content", native, [lost]).held).toBe(false);
+        const line = "| unavailable: a | unavailable, 47 bytes | yes |  |";
+        expect(tableRow("unavailable: a", lost, [lost])).toEqual({ line, held: true });
     });
 
     it("makes each call once and in order, the loading call first where the names are held back", () => {
