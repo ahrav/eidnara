@@ -306,9 +306,8 @@ Earlier turns of a long session are folded into a summarized history, and the ag
   `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
-  Where the agent has `eidnara_reduce`, Eidnara puts a mark such as `§12§` into the request ahead of each message of
-  yours and of the agent's and ahead of each text that a tool gave back. By its number the agent says which output it is
-  done with.
+  Where the agent has `eidnara_reduce`, Eidnara puts a mark such as `§12§` into the request ahead of your messages, the
+  agent's and the texts that tools gave back. By its number the agent says which output it is done with.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
   `§12§`, into the request. It still makes its own cuts of old tool output. In Pi with a model of provider `anthropic` it
