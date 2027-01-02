@@ -445,6 +445,37 @@ Object.assign(groups, {
     },
 });
 
+/** A session whose first summary begins and then stalls (`everyMs` of zero) or goes on with a few words at a time. */
+async function limitCase(mark: string, everyMs: number): Promise<void> {
+    const hold = gate();
+    rules.push({
+        peer: "closure",
+        match: (line) => line.caller === "history_summarizer",
+        fault: () => (everyMs === 0 ? { kind: "hold", release: hold.release } : { kind: "drip", everyMs, release: hold.release }),
+        times: 1,
+    });
+    const session = await open(mark);
+    await buildUp(session);
+    void say(session, "history follow-up").catch((error) => log(`follow-up of ${mark} ended: ${String(error).slice(0, 160)}`));
+    const end = Date.now() + 180_000;
+    let line: MeterLine | undefined;
+    while (Date.now() < end && !line) {
+        line = peers.closure.lines.find((one) => one.caller === "history_summarizer");
+        await sleep(100);
+    }
+    log(`held ${mark}: ${line ? `closure#${line.n} read at ${line.t_in}` : "no request"}`);
+    await watch(line, line?.t_in ?? t(), 900_000, "the run's time limit");
+    await sleep(3_000);
+    await reading(session, "after-limit");
+    hold.open();
+    await bill(session, "after-limit");
+}
+
+Object.assign(groups, {
+    ocstall: () => limitCase("Osl", 0),
+    ocflow: () => limitCase("Ofl", 15_000),
+});
+
 const run = groups[group];
 if (!run) throw new Error(`no group ${group}`);
 try {

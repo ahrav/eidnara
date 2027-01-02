@@ -17,6 +17,7 @@ import {
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF, type Peers } from "../src/bedrock-peer/scenario";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
+import { PiRpcClient } from "../src/pi-runner/rpc-client";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, PI_CLI } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
@@ -142,13 +143,57 @@ interface Session {
 const sessions: Session[] = [];
 const tagOf = (mark: string): string => `h701case${mark}x`;
 
-async function open(mark: string): Promise<Session> {
-    const talk = piTalk(
-        peers as unknown as Peers,
-        env,
+/** A Pi whose own user file turns the review of sessions on, with the members of a talk that the day uses. */
+function reviewingTalk(): Talk {
+    let rpc: PiRpcClient | undefined;
+    const client = (): PiRpcClient => {
+        if (!rpc) throw new Error("no session is open");
+        return rpc;
+    };
+    const talk = {
+        client,
         host,
-        group === "review" ? { settings: { source_capture: { enabled: true } } } : {},
-    );
+        peer: peers.live,
+        notices: [] as string[],
+        diagnostics: () => `pi stderr:\n${rpc?.getStderr().slice(-2_000)}`,
+        close: async () => {
+            await rpc?.shutdown();
+            rpc = undefined;
+        },
+        open: async () => {
+            rpc = new PiRpcClient({
+                mockProviderURL: peers.sentinel.http1Url,
+                env,
+                extraEnv: { PWD: env.workdir },
+                modelContextLimit: 30_000,
+                bedrock: { baseUrl: peers.live.h2Url, model: MODEL, env: AWS_ENV, anthropicSentinelUrl: peers.sentinel.http1Url },
+                eidnaraConfig: {
+                    host: { connection_file: host.connectionFile },
+                    execute_threshold_percentage: 25,
+                    history_summarizer: { model: MODEL_REF },
+                    memory: { enabled: true, auto_capture: true, auto_search: { enabled: false }, git_commit_indexing: { enabled: false } },
+                    memory_reviewer: { enabled: true, model: MODEL_REF },
+                    source_capture: { enabled: true },
+                },
+            });
+            await rpc.start();
+            const { data } = await rpc.sendCommand<{ sessionId?: string }>("get_state");
+            return String(data?.sessionId);
+        },
+        reopen: async () => undefined,
+        prompt: async (message: string) => {
+            const end = client().waitForEvent((event) => event.type === "agent_end", { timeoutMs: 180_000, label: "agent_end" });
+            end.catch(() => undefined);
+            await client().sendCommand("prompt", { message }, { timeoutMs: 180_000 });
+            await end;
+        },
+        identity: (session: string) => ({ project_root: env.workdir, harness: "pi", session }),
+    };
+    return talk as unknown as Talk;
+}
+
+async function open(mark: string): Promise<Session> {
+    const talk = group === "review" ? reviewingTalk() : piTalk(peers as unknown as Peers, env, host, {});
     const id = await talk.open();
     const state = await talk
         .client()
@@ -636,6 +681,7 @@ Object.assign(groups, {
             );
         const drained = await host.reviewDrain(120_000).catch((error) => `drain failed: ${String(error).slice(0, 300)}`);
         log(`review drain: ${JSON.stringify(drained)}`);
+        writeFileSync(join(OUT, "status-whole.json"), JSON.stringify(await status(second).catch((error) => String(error)), null, 1));
         const line = await lineOf("a request of the review", other, 45_000);
         log(`review request: ${JSON.stringify(line)}`);
         await sleep(8_000);
