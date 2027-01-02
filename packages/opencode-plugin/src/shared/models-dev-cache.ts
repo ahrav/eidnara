@@ -105,6 +105,9 @@ export interface ModelLimits {
     onApplied?: () => void;
     /** Receives the providers of each answer with the number of its request, also of one that came too late for `table`. */
     onProviders?: (providers: readonly unknown[], request: number) => void;
+    /** What OpenCode gives a whole request to each provider that the daemon calls in this instance's folder, read as a pass is
+     * made and as a call for capture work is sent. */
+    requestTimeouts?: () => Record<string, number> | undefined;
     /** The reads that OpenCode has not answered. A read is never called off, so one that hangs stays here. */
     openReads: number;
     /** When the last read went out, by `performance.now`. */

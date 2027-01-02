@@ -882,6 +882,79 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
+    it("says behind a failed pass that the store could not be written by the engine's words alone, and sends no rule", async () => {
+        writeUserConfig(CHAIN);
+        const UNWRITTEN =
+            "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
+        const FAILED =
+            "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.";
+        const engine = "store: store: storage backend:";
+        const LOST = "store: cas conflict: expected Some(3), found 4";
+        let failure: string | undefined;
+        const { call, transforms } = daemon((body) => {
+            if (failure === undefined) return additive(body);
+            throw new HostCallError("terminal", failure, "transform_failed");
+        });
+        const answers = call.getMockImplementation() as (input: Json) => Promise<unknown>;
+        // Without an answer of the daemon the status is a text and no dialog.
+        call.mockImplementation(async (input) => {
+            if (input.method === "session.status") throw new Error("no answer");
+            return answers(input as unknown as Json);
+        });
+        try {
+            for (const [words, notice] of [
+                [`${engine} database or disk is full`, UNWRITTEN],
+                [`${engine} disk I/O error`, UNWRITTEN],
+                [`${engine} attempt to write a readonly database`, UNWRITTEN],
+                [LOST, FAILED],
+                [`${engine} database disk image is malformed`, FAILED],
+                [`${engine} file is not a database`, FAILED],
+                ["duplicate flattened block id: disk I/O error", FAILED],
+            ] as const) {
+                const notices: string[] = [];
+                harness = await createTestAgentSession({
+                    cwd: root,
+                    extensionFactories: [eidnaraPiExtension],
+                    ui: { notify: (message) => void notices.push(message) },
+                });
+                const { session, sessionManager, requests } = harness;
+                /** The one request that `prompt` sends, whole, behind one pass. */
+                const sentBy = async (prompt: string) => {
+                    const before = [requests.length, transforms.length];
+                    await session.prompt(prompt);
+                    expect([requests.length, transforms.length]).toEqual(before.map((n) => n + 1));
+                    const sent = JSON.stringify(requests.at(-1));
+                    expect(sent).toContain(prompt);
+                    return sent;
+                };
+                failure = undefined;
+                const before = await sentBy("before it");
+                expect(before).toContain("<project-memory>");
+                expect(before).toContain("Deliver it.");
+                failure = words;
+                for (const [at, told] of [[], [], [notice], [notice]].entries()) {
+                    const sent = await sentBy(`behind it ${at}`);
+                    expect(notices.filter((said) => said.includes("the last three"))).toEqual(told);
+                    expect(sent).not.toContain("<project-memory>");
+                    expect(sent).not.toContain("Deliver it.");
+                }
+                await session.prompt("/eidnara-status");
+                const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
+                expect(String(entry.data?.text)).toContain(notice);
+                // Behind a notice of another cause the store is told of too, and each of them once.
+                failure = notice === UNWRITTEN ? LOST : `${engine} disk I/O error`;
+                const both = [notice, notice === UNWRITTEN ? FAILED : UNWRITTEN];
+                for (const told of [[notice], [notice], both, both]) {
+                    await session.prompt("with another cause");
+                    expect(notices.filter((said) => said.includes("the last three"))).toEqual(told);
+                }
+                await disposeHarness();
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     // Rejects a way out that the notice names and that does not lead out.
     it("goes on with memory and summaries once /tree has left a message with half of a character behind", async () => {
         writeUserConfig(CHAIN);

@@ -45,7 +45,7 @@ use portable_contract::{
     ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
     Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
     WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_request, expired, has_host_prefix, query_terms, rank,
+    decode_request, expired, query_terms, rank,
 };
 use serde_json::json;
 
@@ -597,8 +597,9 @@ impl ScriptedProvider {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
                 && !binding.is_reached
-                && (request.sources.iter())
-                    .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
+                && (request.sources.iter()).all(|entry| {
+                    binding.names(&entry.source) && entry.source != HOST_REFERENCES_SOURCE
+                })
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
             let outcome = ReachOutcome::Denied;
@@ -1368,16 +1369,6 @@ impl Provider for ScriptedProvider {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
-                    report.coverage = Coverage::Unavailable;
-                }
-            }
-        }
-        // Behind the rule of a lost store, which would take this report for a loss and report each source `unavailable`.
-        // Under version 2 a Find with no `candidates` member offers none to search; an empty list says there is none.
-        let of_version_2 = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
-        if of_version_2 && request.candidates.is_none() {
-            for report in &mut sources {
-                if self.takes(&report.source) && report.coverage != Coverage::Denied {
                     report.coverage = Coverage::Unavailable;
                 }
             }

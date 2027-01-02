@@ -17,8 +17,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, REJECTED_APPROACH, ReadAnswer, ReadRequest,
-    Request,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadAnswer,
+    ReadRequest, Request,
 };
 use portable_gateway::{
     ANOTHER_BUILD, Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows,
@@ -26,7 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
+use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_under};
 use crate::support::gateway_process::answer_in;
 
 #[path = "host_records_scripted.rs"]
@@ -609,6 +609,8 @@ pub(super) fn resolved_entry(
         "head_id": head_id,
         "head_first_id": head_first_id,
         "head_revision": revision,
+        // One correction where the head is not its own first id, and none where it is.
+        "head_hops": u64::from(head_id != head_first_id),
         "head_live": live,
     });
     if live {
@@ -2316,14 +2318,27 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
         fixture.calls();
     }
 
-    // A first lookup that gives no entries, fewer or more entries than ids, or a state that is not available
+    // A first lookup that gives no entries, fewer or more entries than ids, a state that is not available, or an
+    // entry whose count its own ids or the walk's bound contradict,
     // leaves out every row, also where the entries it holds are right for the rows they stand beside.
     let pair = || vec![memory(3, "m-3", "alpha"), memory(1, "m-1", "alpha")];
     let unavailable = Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
     let mut refused = chains(&["m-3", "m-1"]);
     refused.as_mut().unwrap()["state"]["kind"] = json!("unavailable");
     let longer = chains(&["m-3", "m-1", "m-1"]);
-    for lookup in [None, chains(&["m-3"]), longer, unavailable, refused] {
+    // A correction counted behind a head that is its own first id, none behind one that is not, and more than a
+    // walk takes.
+    let counted = |first: &str, hops: u64| {
+        let mut lookup = chains(&["m-3", "m-1"]);
+        let entry = &mut lookup.as_mut().unwrap()["chains"][1];
+        entry["head_first_id"] = json!(first);
+        entry["head_hops"] = json!(hops);
+        lookup
+    };
+    let miscounted =
+        [("m-1", 1), ("m-0", 0), ("m-0", 65_537)].map(|(first, hops)| counted(first, hops));
+    let failing = [None, chains(&["m-3"]), longer, unavailable, refused];
+    for lookup in failing.into_iter().chain(miscounted) {
         let failed = chain(0, lookup.clone()).asking(&["m-3", "m-1"]);
         fixture.script(vec![read(0, page(pair(), false)), failed]);
         let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
@@ -3232,7 +3247,11 @@ async fn a_tie_row_without_a_key_is_partial() {
             "corrected behind",
             2,
             at_9(&pair),
-            vec![altered(&pair, &[1], json!({"head_id": "new"}))],
+            vec![altered(
+                &pair,
+                &[1],
+                json!({"head_id": "new", "head_hops": 1}),
+            )],
             &["a-9", "short-key"],
             full(),
         ),
@@ -6012,7 +6031,7 @@ async fn tool_session(
 /// answer says of the build.
 fn launched() -> Value {
     json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
-        "mapped": false, "version": 1, "capabilities": served_to_tools(1)})
+        "mapped": false, "version": 1, "capabilities": served_under(1)})
 }
 
 fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
@@ -6245,12 +6264,42 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     );
 }
 
-/// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its
-/// version, one whose text is no Bind and one that its caller dropped while the route opened, a plain Bind of the same
-/// gateway lists both sources and a Find of `host_records` ranks its candidate. A tool server that does not clear the
-/// limit fails behind the text, and a Bind that does not take it fails behind the dropped launch.
+/// A Find of `host_records` alone that came too late for its deadline reads `unavailable` and makes no call, and is told, as
+/// one in time is, that no call carries a record of the source and that a further call searches none, and nothing of a
+/// denied one. Rejects a mode that says so beside `complete` alone.
 #[tokio::test]
-async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
+async fn a_late_call_for_the_hosts_records_is_told_that_no_call_sends_one() {
+    let mut fixture = Fixture::new();
+    let bind = BindRequest {
+        sources: vec!["host_records".to_owned()],
+        ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+    };
+    let now = fixture.double.clock.now();
+    let arguments = json!({"query": "alpha", "sources": ["host_records"], "limit": 2});
+    let call = |id, at| tool_call(id, "memory_find", arguments.clone(), at);
+    let arrivals = [call(1, now), call(2, now - Duration::from_secs(9))];
+    let (_, replies, _) = tool_replies_to(&mut fixture, bind, arrivals).await;
+    assert_eq!(fixture.calls(), [Call::Open]);
+    assert_eq!(replies.len(), 2);
+    for (reply, report) in replies.iter().zip([complete(), outcome("unavailable")]) {
+        let result = &reply["result"];
+        let report = host_records_scripted::of_host(report);
+        assert_eq!(result["structuredContent"]["sources"], json!([report]));
+        let said = result["content"][1]["text"].as_str().expect("a text");
+        assert!(said.starts_with("`host_records` names"), "{said}");
+        assert!(
+            said.ends_with("a further call searches none either."),
+            "{said}"
+        );
+    }
+}
+
+/// What the tool mode leaves out of its launch's sources it leaves out of no later Bind's: behind a launch refused for its
+/// version, one whose text is no Bind and one that its caller dropped while the route opened, a plain Bind of the same
+/// gateway serves `host_references` and ranks a candidate of `host_records`. A tool server that does not clear the limit
+/// fails behind the text, and a Bind that does not take it fails behind the dropped launch.
+#[tokio::test]
+async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
     let text = |version| {
         let bind = Request::Bind(bind_request("b-0", &[version], "ws-alpha", "p-1"));
         serde_json::to_value(bind).unwrap()["bind"].to_string()
@@ -6277,16 +6326,18 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
         assert_eq!(ended, (!is_dropped).then_some(None), "{text}");
         pends.store(false, Ordering::SeqCst);
         let plain = BindRequest {
-            sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
-            ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+            sources: ["memory", "host_records", "host_references"]
+                .map(str::to_owned)
+                .to_vec(),
+            ..bind_request("b-1", &[2], "ws-alpha", "p-1")
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
-        let both = json!([
-            {"source": "memory", "operations": ["find", "read", "capture", "write"]},
-            {"source": "host_records", "operations": ["find"], "candidates": true},
-        ]);
-        assert_eq!(bound["capabilities"], both, "{text}");
+        assert_eq!(bound["capabilities"], served_under(2), "{text}");
         let handle = bound["handle"].as_str().expect("a handle");
+        let binding = fixture.gateway.binding(handle).expect("the binding");
+        for source in ["memory", "host_references"] {
+            assert!(binding.allows(source, Operation::Find), "{text}: {source}");
+        }
         let asked = [("a", "alpha")];
         let request =
             host_records_scripted::carrying(handle, &["host_records"], "alpha", 5, &asked);

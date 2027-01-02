@@ -35,8 +35,9 @@ pub(crate) async fn read<D: Daemon>(
 }
 
 /// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a
-/// [`write`](crate::write) names to the daemon. Beside another outcome the id says nothing.
-pub(crate) type Judged = (ReadOutcome, String);
+/// [`write`](crate::write) names to the daemon, and the corrections on the way from the record's first version to that
+/// head, as the lookup counted them. Beside another outcome the two say nothing.
+pub(crate) type Judged = (ReadOutcome, (String, u64));
 
 /// The outcome of a Read of `pair`, a key and a revision, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
@@ -56,7 +57,7 @@ pub(crate) async fn judged<D: Daemon>(
     budget: &Budget<'_>,
     pair: (&str, u64),
 ) -> Option<Judged> {
-    const MISSING: Judged = (ReadOutcome::Missing, String::new());
+    const MISSING: Judged = (ReadOutcome::Missing, (String::new(), 0));
     let Resolved::Head(head) = resolve(daemon, source, budget, pair.0).await? else {
         return Some(MISSING);
     };
@@ -122,8 +123,9 @@ fn at_revision<R>(
 ) -> Option<Judged> {
     let unworded = head.caution.is_none() && row.labeled && row.ranks();
     let head_id = head.id.clone();
+    let hops = head.hops;
     (row.object.source_revision == head.revision && !unworded)
-        .then(|| (compare(pair, source, head, row), head_id))
+        .then(|| (compare(pair, source, head, row), (head_id, hops)))
 }
 
 /// What one lookup of a key gives.
@@ -134,12 +136,14 @@ enum Resolved {
     Head(Head),
 }
 
-/// A live head; a single lookup supplies its `id`, `current_key`, stored `revision` and `caution`.
+/// A live head; a single lookup supplies its `id`, `current_key`, stored `revision`, `hops` and `caution`.
 struct Head {
     id: String,
     /// The first id of the head's own chain.
     current_key: String,
     revision: i64,
+    /// The corrections on the way from `current_key` to the head.
+    hops: u64,
     caution: Option<Label>,
 }
 
@@ -158,6 +162,7 @@ async fn resolve<D: Daemon>(
             head_id,
             head_first_id,
             head_revision,
+            head_hops,
             head_live: true,
             head_hidden: false,
             caution,
@@ -169,6 +174,7 @@ async fn resolve<D: Daemon>(
                 id: head_id,
                 current_key: head_first_id,
                 revision: head_revision,
+                hops: head_hops,
                 caution,
             }))
         }

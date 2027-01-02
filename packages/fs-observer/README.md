@@ -11,7 +11,9 @@ response to stdout.
 A successful check exits `0` and returns `{"events": [...], "scalar": {...}}`. An empty
 `events` array means the filesystem or repository was checked and the condition did not fire.
 A check that could not be performed exits nonzero, writes no stdout, and writes one JSON line
-to stderr: `{"code":"...","message":"..."}`.
+to stderr: `{"code":"...","message":"..."}`. Where a Git command fails, the message names it and how
+it ended, and repeats none of Git's own words, which can quote a line of any file that a link
+in the repository leads to.
 
 ## Configuration
 
@@ -71,6 +73,9 @@ Other children of `~/.local/share/eidnara/` are admitted unless their basename m
 fenced basename. A consumer that resolves this package's source through a `tsconfig` path
 alias needs `moduleResolution: "bundler"` and `resolveJsonModule: true`, because the fence
 imports the release contract JSON.
+
+A link among a repository's loose tags that leads through `/proc` or `/dev/fd` is `fenced_path`
+wherever it ends, since each process finds another thing there.
 
 The fence is re-checked immediately before each filesystem or Git operation. `file_contains`
 additionally binds the check to the opened descriptor: the file is opened with `O_NOFOLLOW`,

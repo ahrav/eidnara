@@ -66,6 +66,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
+import { requestTimeouts } from "../../shared/provider-address";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -8636,6 +8637,135 @@ describe("eidnara hook", () => {
         }
     });
 
+    /** The folder of a session in the two tests of the limits: that of the instance, but for one session. */
+    const folderOf = (id: string) => (id.endsWith("-elsewhere") ? "/project" : "/tmp");
+
+    // Rejects a plugin that sends a limit which OpenCode takes for none, one of a provider that the daemon never calls, or
+    // an empty member where OpenCode sets no limit, which would change the bytes of a request that has none today.
+    it("sends OpenCode's limit on a whole request for each provider that the daemon calls, and no other value", async () => {
+        useTempDataHome("hook-provider-timeouts-");
+        const client = createClientMock();
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => {
+            // OpenCode names no folder for one session, whose calls go by the instance's own then.
+            if (path.id.endsWith("-unnamed")) throw new Error("no such session");
+            return { data: hostSession(path.id, folderOf(path.id)) };
+        }) as never;
+        const limit = (timeout: unknown) => ({
+            options: { timeout, baseURL: "https://a.example" },
+        });
+        const four = {
+            anthropic: limit(1500),
+            openai: limit(false),
+            google: limit(2 ** 53),
+            "amazon-bedrock": { options: {} },
+            mistral: limit(2000),
+        };
+        const none = { openai: limit(0), google: limit(1.5), anthropic: limit("1500") };
+        const each = { anthropic: 1, openai: 2, google: 3, "amazon-bedrock": 4 };
+        const ofEach = Object.fromEntries(Object.entries(each).map(([id, ms]) => [id, limit(ms)]));
+        const cases = [
+            [{ provider: four }, { anthropic: 1500 }],
+            [
+                { provider: { ...four, google: limit(2 ** 53 - 1) } },
+                { anthropic: 1500, google: 2 ** 53 - 1 },
+            ],
+            [{ provider: ofEach }, each],
+            [{ provider: none }, undefined],
+            [{ provider: "anthropic" }, undefined],
+            [undefined, undefined],
+        ] as const;
+        for (const [at, [joined, sent]] of cases.entries()) {
+            const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+            const liveSessionState = createLiveSessionState();
+            liveSessionState.modelLimits.requestTimeouts = () => requestTimeouts(joined);
+            const deps = createDeps({
+                client,
+                rustModeModuleClient: fake.client,
+                liveSessionState,
+            });
+            const hook = requireHook(createEidnaraHook(deps));
+            const messages = installOneRawMessage(`ses-provider-timeouts-${at}`);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const body = fake.calls.find((call) => call.method === "transform")?.body;
+            expect(body).toMatchObject({ memory_enabled: true });
+            expect((body as Record<string, unknown>).provider_timeouts_ms).toEqual(sent);
+            expect(Object.hasOwn(body as object, "provider_timeouts_ms")).toBe(sent !== undefined);
+        }
+        // Two passes of one session: the limit is read at each, so one that is taken away between them is sent no more.
+        const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+        const liveSessionState = createLiveSessionState();
+        const limits = [{ anthropic: 1500 }, undefined];
+        liveSessionState.modelLimits.requestTimeouts = () => limits.shift();
+        const deps = createDeps({ client, rustModeModuleClient: fake.client, liveSessionState });
+        const hook = requireHook(createEidnaraHook(deps));
+        const messages = installOneRawMessage("ses-provider-timeouts-twice");
+        for (const _ of [1, 2])
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+        const sent = fake.calls.filter((call) => call.method === "transform");
+        const told = sent.map(({ body }) => (body as Record<string, unknown>).provider_timeouts_ms);
+        expect(told).toEqual([{ anthropic: 1500 }, undefined]);
+        // A session of another folder: this instance read no limits of that folder, so its pass tells none.
+        liveSessionState.modelLimits.requestTimeouts = () => ({ anthropic: 1500 });
+        const elsewhere = installOneRawMessage("ses-provider-timeouts-elsewhere");
+        await hook["experimental.chat.messages.transform"]({}, { messages: elsewhere });
+        const last = fake.calls.filter((call) => call.method === "transform").at(-1)?.body;
+        expect(last).toMatchObject({ session_id: "ses-provider-timeouts-elsewhere" });
+        expect(Object.hasOwn(last as object, "provider_timeouts_ms")).toBe(false);
+        const unnamed = installOneRawMessage("ses-provider-timeouts-unnamed");
+        await hook["experimental.chat.messages.transform"]({}, { messages: unnamed });
+        const own = fake.calls.filter((call) => call.method === "transform").at(-1)?.body;
+        expect(own).toMatchObject({
+            session_id: "ses-provider-timeouts-unnamed",
+            provider_timeouts_ms: { anthropic: 1500 },
+        });
+    });
+
+    // Rejects a hook whose drains tell the daemon no limit, the limits that stood when the hook was made, or its own
+    // folder's limits for a session of another folder, whose sorting would end at a limit that nobody set for it.
+    it("tells the daemon OpenCode's limits with each call for capture work, at an opening and at a turn's end", async () => {
+        useTempDataHome("capture-provider-timeouts-");
+        const client = createClientMock();
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+            data: hostSession(path.id, folderOf(path.id)),
+        })) as never;
+        // Each call for work as it is sent, without the root that the hook resolved for the session's folder.
+        const told: string[] = [];
+        const fake = createFakeModuleClient(({ method, body }) => {
+            if (method !== "memory.capture.next") return { state: "accepted" };
+            told.push(JSON.stringify({ ...(body as object), project_root: undefined }));
+            return { state: "ready" };
+        });
+        const liveSessionState = createLiveSessionState();
+        const deps = createDeps({ client, rustModeModuleClient: fake.client, liveSessionState });
+        const hook = requireHook(createEidnaraHook(deps));
+        const next = (session_id: string, provider_timeouts_ms?: object) =>
+            JSON.stringify({ method: "memory.capture.next", session_id, provider_timeouts_ms });
+        const opened = async (sessionID: string) => {
+            const properties = { sessionID, info: hostSession(sessionID, folderOf(sessionID)) };
+            await hook.event({ event: { type: "session.created", properties } });
+            await Bun.sleep(0);
+            await hook.memoryCaptureDrain.settle();
+        };
+        // No source of limits is installed yet: the call has the bytes that it had without the member.
+        await opened("capture-limits");
+        expect(told).toEqual([next("capture-limits")]);
+        liveSessionState.modelLimits.requestTimeouts = () => ({ anthropic: 1500 });
+        await opened("capture-limits-later");
+        await opened("capture-limits-elsewhere");
+        // A turn's end of each, with the instance's limit installed: the session of another folder has none there either.
+        for (const sessionID of ["capture-limits", "capture-limits-elsewhere"]) {
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+        }
+        expect(told.slice(1)).toEqual([
+            next("capture-limits-later", { anthropic: 1500 }),
+            next("capture-limits-elsewhere"),
+            next("capture-limits", { anthropic: 1500 }),
+            next("capture-limits-elsewhere"),
+        ]);
+        await hook.closeMemoryCapture();
+    });
+
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {
         useTempDataHome("hook-source-limit-");
         const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
@@ -14463,6 +14593,204 @@ describe("eidnara hook", () => {
             causes.push(liveSessionState.standingNotices.get("ses-raw"));
         }
         expect(causes).toStrictEqual([undefined, said("form"), undefined, undefined]);
+    });
+
+    describe("a session of the last form that the daemon refuses", () => {
+        const unwritten = (sent: string) =>
+            `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`;
+        const UNWRITTEN = unwritten(
+            "with the memory that the session had, also what you marked or erased since",
+        );
+        const FAILED =
+            "Eidnara could not prepare the last three requests of this session, so they went out with the summary and the memory that it had, also what you marked or erased since, and nothing new. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.";
+        const [SUMMARY, RULE, LINE] = ["Tags ship.", "Deploy from main.", "a made-up line"];
+        const HISTORY = `<session-history>\n${SUMMARY}\n</session-history>`;
+        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: ${RULE}\n</project-memory>`;
+        const engine = "store: store: storage backend:";
+        const FULL = `${engine} database or disk is full`;
+        const LOST = "store: cas conflict: expected Some(3), found 4";
+        const ahead = (text: string) => ({
+            info: { role: "user" },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        /** A session with its hook. `say` sends one more request, which `fails` refuses or answers in the daemon's place. */
+        const sessionOf = (sessionID: string, client: EidnaraDeps["client"], m0 = whole) => {
+            useTempDataHome("hook-last-form-");
+            const liveSessionState = createLiveSessionState();
+            let fails: (() => unknown) | undefined;
+            const fake = createFakeModuleClient(({ body }) => {
+                if (fails) return fails();
+                const { native_messages } = body as { native_messages: unknown[] };
+                return recipeResponse(body, [ahead(m0), ...native_messages]);
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                ),
+            );
+            const messages = installOneRawMessage(sessionID);
+            const say = async (failure?: () => unknown) => {
+                fails = failure;
+                const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
+                messages.push({ info, parts: [{ type: "text", text: LINE }] });
+                const output = { messages: [...messages] as unknown[] };
+                await hook["experimental.chat.messages.transform"]({}, output as never);
+                const stands = liveSessionState.standingNotices.get(sessionID);
+                return { sent: output.messages, stands };
+            };
+            const passes = () => fake.calls.filter(({ method }) => method === "transform").length;
+            return { messages, say, passes };
+        };
+        const refuses =
+            (message: string, code = "transform_failed") =>
+            () => {
+                throw new HostCallError("terminal", message, code);
+            };
+
+        it("says behind a failed pass that the store could not be written by the engine's words alone, and sends the last form", async () => {
+            for (const [at, [failure, notice, code]] of (
+                [
+                    [FULL, UNWRITTEN],
+                    [`${engine} disk I/O error`, UNWRITTEN],
+                    [`${engine} attempt to write a readonly database`, UNWRITTEN],
+                    // The daemon says it with fewer words ahead of it too, and with the failure of a cleanup.
+                    ["store: storage backend: disk I/O error", UNWRITTEN],
+                    [`${FULL}; storage backend: interrupted`, UNWRITTEN],
+                    [`${engine} interrupted; storage backend: disk I/O error`, UNWRITTEN],
+                    // A read ahead of the pass has a code of its own.
+                    [
+                        "store: storage backend: disk I/O error",
+                        UNWRITTEN,
+                        "authority_project_resolution_failed",
+                    ],
+                    [LOST, FAILED],
+                    // Every word that stands ahead of the engine's, and another sentence of it.
+                    [`${engine} no such table: cache_state`, FAILED],
+                    [`${engine} database disk image is malformed`, FAILED],
+                    // Another failure can quote the engine, and so can another refusal.
+                    ["duplicate flattened block id: disk I/O error", FAILED],
+                    ["duplicate flattened block id: storage backend: disk I/O error", FAILED],
+                    [`${engine} no such table: disk I/O error`, FAILED],
+                    [`${engine} disk I/O error`, FAILED, "internal_error"],
+                ] as [string, string, string?][]
+            ).entries()) {
+                const client = createClientMock();
+                const showToast = mock(async (_toast: { body: TuiToast }) => ({ data: true }));
+                client.tui.showToast = showToast as never;
+                const { messages, say, passes } = sessionOf(`ses-last-form-${at}`, client);
+                const told = async () => {
+                    await Bun.sleep(0);
+                    return showToast.mock.calls.map(([{ body }]) => body.message);
+                };
+                expect(await say()).toEqual({
+                    sent: [ahead(whole), ...messages],
+                    stands: undefined,
+                });
+                const warn = spyOn(logger.sessionLog, "warn");
+                const others = (["debug", "info", "error"] as const).map((level) =>
+                    spyOn(logger.sessionLog, level),
+                );
+                const logs = [warn, ...others];
+                try {
+                    for (const notices of [[], [], [notice], [notice]]) {
+                        expect(await say(refuses(failure, code))).toEqual({
+                            sent: [ahead(whole), ...messages],
+                            stands: notices[0],
+                        });
+                        expect(await told()).toEqual(notices);
+                    }
+                    // The notice sends its reader to the log, which has the daemon's words.
+                    const warned = warn.mock.calls.map(([, line, error]) => [
+                        line,
+                        (error as Error | undefined)?.message,
+                    ]);
+                    const failures = warned.filter(([line]) =>
+                        /^rust transform/.test(String(line)),
+                    );
+                    expect(failures).toEqual(
+                        Array(4).fill([
+                            "rust transform failed; serving the last applied output with the messages appended since:",
+                            failure,
+                        ]),
+                    );
+                    expect(warned).toContainEqual([
+                        `each request of the session is refused: ${failure}`,
+                        undefined,
+                    ]);
+                    const written = logs
+                        .flatMap((log) => log.mock.calls)
+                        .map((call) =>
+                            JSON.stringify(call, (_, value) =>
+                                value instanceof Error ? [value.message, value.stack] : value,
+                            ),
+                        );
+                    expect(written.some((line) => line.includes("rust pass: "))).toBe(true);
+                    for (const text of [SUMMARY, RULE, LINE])
+                        expect(written.filter((line) => line.includes(text))).toEqual([]);
+                } finally {
+                    for (const log of logs) log.mockRestore();
+                }
+                // A failed pass is sent once.
+                expect(passes()).toBe(5);
+                expect(await say()).toEqual({
+                    sent: [ahead(whole), ...messages],
+                    stands: undefined,
+                });
+                expect(await told()).toEqual([notice]);
+            }
+        });
+
+        // Rejects one record of every cause, and a second notice of one.
+        it("is told of the store once, also behind another refusal", async () => {
+            const client = createClientMock();
+            const held = screenHeld(client);
+            const { say } = sessionOf("ses-two-causes", client);
+            const [lost, full] = [refuses(LOST), refuses(FULL)];
+            const both = [FAILED, UNWRITTEN];
+            await say();
+            for (const [failure, stands, told] of [
+                [lost, undefined, []],
+                [lost, undefined, []],
+                [lost, FAILED, [FAILED]],
+                [full, undefined, [FAILED]],
+                [full, undefined, [FAILED]],
+                [full, UNWRITTEN, both],
+                [undefined, undefined, both],
+                [full, undefined, both],
+                [full, undefined, both],
+                [full, UNWRITTEN, both],
+                [lost, undefined, both],
+                [lost, undefined, both],
+                [lost, FAILED, both],
+            ] as const) {
+                expect((await say(failure)).stands).toBe(stands);
+                await held.move(20_000);
+                expect(held.said()).toEqual([...told]);
+            }
+        });
+
+        // Rejects a notice that names a memory which the session's last form does not hold.
+        it("is told that no memory went out where the last form has none", async () => {
+            const { messages, say } = sessionOf("ses-no-block", createClientMock(), HISTORY);
+            await say();
+            for (const _ of [1, 2]) await say(refuses(FULL));
+            expect(await say(refuses(FULL))).toEqual({
+                sent: [ahead(HISTORY), ...messages],
+                stands: unwritten("without the project's memory"),
+            });
+        });
+
+        it("is not told of a cause that has given way to another while its notice waited", async () => {
+            const client = createClientMock();
+            const held = screenHeld(client);
+            const { say } = sessionOf("ses-waiting-cause", client);
+            await say();
+            for (const failure of [LOST, LOST, LOST, FULL, FULL, FULL]) await say(refuses(failure));
+            expect(held.said()).toEqual([]);
+            await held.leave();
+            await held.move(20_000);
+            expect(held.said()).toEqual([UNWRITTEN]);
+        });
     });
 
     describe("a session whose summaries keep failing", () => {

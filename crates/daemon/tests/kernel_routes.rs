@@ -8735,6 +8735,7 @@ fn absent() -> Value {
     json!({"state": "absent"})
 }
 
+/// The entry of a head that is its own first id, with no correction behind it; [`past`] gives another its hops.
 fn resolved(
     first_id: &str,
     head_id: &str,
@@ -8748,8 +8749,15 @@ fn resolved(
         "head_id": head_id,
         "head_first_id": head_first_id,
         "head_revision": revision,
+        "head_hops": 0,
         "head_live": live,
     })
+}
+
+/// `entry` for a head that stands `hops` corrections past the first id of its own chain.
+fn past(mut entry: Value, hops: u64) -> Value {
+    entry["head_hops"] = json!(hops);
+    entry
 }
 
 /// The entry of a live head the commit route wrote: it admits a memory as a
@@ -8845,11 +8853,14 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
     let after = daemon
         .chain(&["decision-object-1", "decision-object-2"])
         .await;
-    let entry = candidate(
-        "decision-object-1",
-        "decision-object-2",
-        "decision-object-1",
-        2,
+    let entry = past(
+        candidate(
+            "decision-object-1",
+            "decision-object-2",
+            "decision-object-1",
+            2,
+        ),
+        1,
     );
     assert_eq!(after["chains"], json!([entry, entry]));
     daemon.handler.shutdown().await.unwrap();
@@ -8937,11 +8948,14 @@ async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
             vec![],
         )
         .await;
-    let survivor = candidate(
-        "decision-object-1",
-        "decision-object-2",
-        "decision-object-1",
-        2,
+    let survivor = past(
+        candidate(
+            "decision-object-1",
+            "decision-object-2",
+            "decision-object-1",
+            2,
+        ),
+        1,
     );
     let before = daemon.chain(&["decision-object-2"]).await;
     assert_eq!(before["chains"], json!([survivor]));
@@ -8960,11 +8974,14 @@ async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
         after["chains"],
         json!([
             survivor,
-            candidate(
-                "decision-object-3",
-                "decision-object-2",
-                "decision-object-1",
-                2,
+            past(
+                candidate(
+                    "decision-object-3",
+                    "decision-object-2",
+                    "decision-object-1",
+                    2,
+                ),
+                1
             ),
         ])
     );
@@ -8997,12 +9014,15 @@ async fn a_retired_memory_resolves_to_a_head_that_is_not_live() {
     let chains = daemon
         .chain(&["decision-object-1", "decision-object-2"])
         .await;
-    let entry = resolved(
-        "decision-object-1",
-        "decision-object-2",
-        "decision-object-1",
-        2,
-        false,
+    let entry = past(
+        resolved(
+            "decision-object-1",
+            "decision-object-2",
+            "decision-object-1",
+            2,
+            false,
+        ),
+        1,
     );
     assert_eq!(chains["chains"], json!([entry, entry]));
     daemon.handler.shutdown().await.unwrap();
@@ -9054,11 +9074,14 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     assert_eq!(
         on_b["chains"],
         json!([
-            candidate(
-                "decision-object-5",
-                "decision-object-6",
-                "decision-object-5",
-                6,
+            past(
+                candidate(
+                    "decision-object-5",
+                    "decision-object-6",
+                    "decision-object-5",
+                    6,
+                ),
+                1
             ),
             absent(),
         ])
@@ -9474,7 +9497,10 @@ async fn a_chain_of_1025_links_resolves_from_its_head_its_first_id_and_below_it(
     let (route_b, project_b) = daemon.bind_project("project-b").await;
     extend_chain(&store, "a", &scope_a, 0..=1025);
     let ids = ["chain-a-1025", "chain-a-0", "chain-a-1024"];
-    let entry = resolved("chain-a-0", "chain-a-1025", "chain-a-0", 1026, true);
+    let entry = past(
+        resolved("chain-a-0", "chain-a-1025", "chain-a-0", 1026, true),
+        1025,
+    );
     assert_eq!(
         daemon.chain(&ids).await["chains"],
         json!([entry, entry, entry])
@@ -9588,7 +9614,10 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
         })
         .unwrap();
     extend_chain(&store, "l", &scope_a, 1..=1025);
-    let entry = resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1026, true);
+    let entry = past(
+        resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1026, true),
+        1025,
+    );
     let head = "chain-l-1025";
     let past = daemon
         .chain(&[head, head, "never-written", "decision-object-1"])
@@ -9659,8 +9688,8 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A resolved entry of a chain whose first id and head are 43,657 bytes long
-/// encodes to 101 + 3 × 43,657 = 131,072 bytes, so 64 of them take exactly the
+/// A resolved entry of a chain of two corrections whose first id is 43,652 bytes long and whose head is 43,653
+/// encodes to 115 + 2 × 43,652 + 43,653 = 131,072 bytes, so 64 of them take exactly the
 /// reply's 8 MiB cap and resolve. An entry whose head is one byte longer
 /// encodes to 131,073 bytes and has no ceiling of its own: asked first, ahead
 /// of 63 of the others, it resolves, and the 64th entry, which would bring
@@ -9677,7 +9706,7 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
         .await;
     let scope_a = daemon.project_scope_id().await;
     let wide = |label: &str, head_bytes: usize| {
-        let first = format!("{label}{}", "a".repeat(43_657 - label.len()));
+        let first = format!("{label}{}", "a".repeat(43_652 - label.len()));
         let head = format!("{label}{}", "h".repeat(head_bytes - label.len()));
         let middle = format!("chain-{label}-1");
         let mut specs = [0, 1, 2].map(|index| chain_spec(label, index, &scope_a));
@@ -9696,14 +9725,14 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
             })
             .unwrap();
         }
-        (resolved(&first, &head, &first, 3, true), middle)
+        (past(resolved(&first, &head, &first, 3, true), 2), middle)
     };
 
-    let (entry, middle) = wide("w", 43_657);
+    let (entry, middle) = wide("w", 43_653);
     let chains = daemon.chain(&[middle.as_str(); 64]).await;
     assert_eq!(chains["chains"], json!(vec![entry.clone(); 64]));
 
-    let (longer_entry, longer) = wide("v", 43_658);
+    let (longer_entry, longer) = wide("v", 43_654);
     let mut ids = vec![longer.as_str()];
     ids.extend([middle.as_str(); 63]);
     let chains = daemon.chain(&ids).await;
@@ -9743,12 +9772,15 @@ async fn a_corrected_observation_resolves_to_its_successor() {
             Ok(String::new())
         })
         .unwrap();
-    let entry = resolved(
-        "observation-object-1",
-        "observation-object-2",
-        "observation-object-1",
-        2,
-        true,
+    let entry = past(
+        resolved(
+            "observation-object-1",
+            "observation-object-2",
+            "observation-object-1",
+            2,
+            true,
+        ),
+        1,
     );
     assert_eq!(
         daemon
@@ -9804,7 +9836,7 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         place_decision_under(&store, member, "scope-member");
     }
     let ids = ["never-written", "chain-e-1", "chain-g-5"];
-    let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
+    let entry = past(resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true), 1);
     let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);
     assert_eq!(
         daemon.chain(&ids).await["chains"],
@@ -9853,11 +9885,14 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
     assert_eq!(daemon.tip(), tip);
     let entries = chains["chains"].as_array().unwrap();
     assert_eq!(entries.len(), 64);
-    let entry = candidate(
-        "decision-object-1",
-        "decision-object-2",
-        "decision-object-1",
-        2,
+    let entry = past(
+        candidate(
+            "decision-object-1",
+            "decision-object-2",
+            "decision-object-1",
+            2,
+        ),
+        1,
     );
     assert_eq!(entries[..2], [entry.clone(), entry]);
     assert!(entries[2..].iter().all(|entry| *entry == absent()));
@@ -10565,8 +10600,8 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
 /// The answer to a request that asks for `head_hidden`, in its bytes: for a head that the surface hides and one that
 /// it serves with no label, and for a head whose id the redactor flags, a labeled one and a retired one. The hidden
 /// head alone carries the member.
-const HIDDEN_THEN_SERVED: &str = r#"{"chains":[{"first_id":"decision-object-1","head_first_id":"decision-object-1","head_hidden":true,"head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"store-decision-object-1","head_first_id":"store-decision-object-1","head_id":"store-decision-object-1","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}"#;
-const FLAGGED_LABELED_RETIRED: &str = r#"{"chains":[{"caution":"disputed","first_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_live":true,"head_revision":1,"state":"resolved"},{"caution":"inferred","first_id":"decision-object-1","head_first_id":"decision-object-1","head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"decision-object-2","head_first_id":"decision-object-2","head_id":"decision-object-2","head_live":false,"head_revision":2,"state":"resolved"}],"state":{"kind":"available"}}"#;
+const HIDDEN_THEN_SERVED: &str = r#"{"chains":[{"first_id":"decision-object-1","head_first_id":"decision-object-1","head_hidden":true,"head_hops":0,"head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"store-decision-object-1","head_first_id":"store-decision-object-1","head_hops":0,"head_id":"store-decision-object-1","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}"#;
+const FLAGGED_LABELED_RETIRED: &str = r#"{"chains":[{"caution":"disputed","first_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_hops":0,"head_id":"AKIAQ7RSTUVWXYZ23456","head_live":true,"head_revision":1,"state":"resolved"},{"caution":"inferred","first_id":"decision-object-1","head_first_id":"decision-object-1","head_hops":0,"head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"decision-object-2","head_first_id":"decision-object-2","head_hops":0,"head_id":"decision-object-2","head_live":false,"head_revision":2,"state":"resolved"}],"state":{"kind":"available"}}"#;
 
 #[tokio::test]
 async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {

@@ -119,7 +119,7 @@ export type ChunkedObjectRead =
           knownAsOf: number;
           unresolvedObjectIds: string[];
       }
-    | { ok: false; state: MemoryState };
+    | { ok: false; state: MemoryState; isRefusal?: true };
 
 /**
  * Reads the named objects through the daemon's id filter, halving any chunk
@@ -166,7 +166,7 @@ export async function readObjectRowsChunked(args: {
             ...(args.signal ? { signal: args.signal } : {}),
             ...(args.deadline ? { deadlineMs: args.deadline.remainingMs() } : {}),
         });
-        if (!isAvailable(read)) return { ok: false, state: read.state };
+        if (!isAvailable(read)) return { ok: false, ...read };
         if (snapshot === null) {
             snapshot = read.known_as_of;
         } else if (read.known_as_of !== snapshot) {
