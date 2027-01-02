@@ -2353,20 +2353,41 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
     })
 }
 
-/// Reads the value behind a quote that nothing closes, up to where one without the quote ends.
-fn read_open_quoted(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
-    let (input, start) = (reader.input.as_bytes(), reader.at);
+/// Reads the value behind a quote that nothing closes: the rest of its line, up to the next quote of any kind or a line break
+/// that serialized text writes. A name with a quote behind it is a member's, and has to fill its quotes. A line over the match
+/// limit is no value: it would cost the whole text, where the quote is most often a slip.
+fn read_open_quoted(
+    reader: &mut WordReader<'_>,
+    key: Option<TextSpan>,
+) -> Result<Option<Word>, Abort> {
+    let (text, start) = (reader.input, reader.at);
+    let input = text.as_bytes();
     let closing = quoted_end(input, start, input[start - 1]);
     let (Ok(read) | Err(read)) = closing;
+    reader.read += read - start;
     if read - start > reader.allowance {
         return Err(Abort::Work);
     }
-    reader.read += read - start;
-    let end = unquoted_value_end(input, start);
-    let len = reader.input[start..end].find(is_separator);
-    let end = len.map_or(end, |len| start + len);
-    let has_value = closing.is_err() && input.get(start).is_some_and(u8::is_ascii_alphanumeric);
-    Ok(has_value.then_some(Word {
+    let Some(key) = key else { return Ok(None) };
+    let fills_its_quotes = match input[key.end()] {
+        quote @ (b'"' | b'\'') => input[..key.start()].last() == Some(&quote),
+        _ => true,
+    };
+    let mut escaped = false;
+    let end = text[start..].char_indices().find(|&(at, next)| {
+        let ends = is_line_break(next)
+            || !escaped && matches!(next, '"' | '\'' | '`')
+            || !escaped && opens_a_serialized_line_break(&input[start + at..]);
+        escaped = !escaped && next == '\\';
+        ends
+    });
+    let end = end.map_or(text.len(), |(at, _)| start + at);
+    let value = text[start..end].trim_end_matches(is_blank);
+    let has_value =
+        closing.is_err() && fills_its_quotes && value.starts_with(char::is_alphanumeric);
+    let end = start + value.len();
+    let fits = end - key.start() <= MAX_MATCH_BYTES;
+    Ok((has_value && fits).then_some(Word {
         start,
         plain_start: start,
         end,
@@ -2765,7 +2786,7 @@ impl CredentialForm {
             }
             Self::BasicAuthorization => return read_basic_credentials(reader),
             Self::PrivateKeyBody => return read_key_body(reader),
-            Self::OpenQuoted => return read_open_quoted(reader),
+            Self::OpenQuoted => return read_open_quoted(reader, spans.key),
             Self::OptionValue => (0, true),
             Self::ClientPasswordOption => (MAX_OPTION_BLANKS, true),
             Self::FieldValue | Self::PasswordAssignment | Self::ClientPassword => (0, false),
@@ -2819,7 +2840,13 @@ impl CredentialForm {
                 return matches!(validate_basic_credentials(word), OfflineVerdict::Valid)
                     .then_some(word);
             }
-            Self::PrivateKeyBody | Self::OpenQuoted => return Some(word),
+            Self::PrivateKeyBody => return Some(word),
+            // What stands behind a blank can be the value or what was written behind it, so the first word tells.
+            Self::OpenQuoted => {
+                let first = word.split(u8::is_ascii_whitespace).next()?;
+                let memorized = key.is_some_and(ends_in_memorized_secret_word);
+                return (!is_count(first, memorized)).then_some(first);
+            }
             _ => {}
         }
         let ValueText {

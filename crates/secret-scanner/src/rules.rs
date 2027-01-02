@@ -25,7 +25,7 @@ pub const UPSTREAM_CORPUS_SHA256: &str =
     "5249f06114ae7f48b7f049c1735da373bfbda50e96a95db45488778e45bbfc50";
 /// Expected SHA-256 digest of the embedded conservative overlay document.
 pub const CONSERVATIVE_OVERLAY_SHA256: &str =
-    "1f820c3f6f164eac3cef2ff68bb4c802fadde8632b4374ceb3528718e91b0614";
+    "f2c8ccbd210354ea875330ad7799b68c4d25af124e0d6198e7b8e05c9b176aab";
 
 const UPSTREAM_BYTES: &[u8] = include_bytes!("../default_rules.yaml");
 const OVERLAY_BYTES: &[u8] = include_bytes!("../conservative_overlay.yaml");
@@ -169,7 +169,7 @@ pub(crate) enum CredentialForm {
     DigitsQuoted,
     BasicAuthorization,
     PrivateKeyBody,
-    /// The value behind a quote that nothing closes: `password="VALUE`.
+    /// The rest of the line behind a quote that nothing closes: `password="VALUE`.
     OpenQuoted,
 }
 
@@ -1543,8 +1543,8 @@ mod tests {
                 digest(ScanProfile::Comprehensive),
             ],
             [
-                "4bbafdceb74aec35332a9fd320387162e95a056cbdb2e616eef5f842027781d4",
-                "449f052e78a1abb25fdba75d5089eedee2ea255909f7bf7468f7b4331002c403",
+                "20fedacdec54c394e9f92d278c392b7737e1cc549afe965580c58189e0dce875",
+                "8d83a03e8a7c5048b6cb78b1c0979519a78ca959f83aed90f296a004e94dda94",
             ]
         );
     }

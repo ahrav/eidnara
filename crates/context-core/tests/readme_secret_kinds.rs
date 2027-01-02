@@ -34,9 +34,10 @@ URL password | <REDACTED:url_password> | magic-value-url-userinfo
 named value | <REDACTED:key> <REDACTED:token> <REDACTED:password> | generic-api-key magic-keyed-assignment \
     magic-keyed-assignment-double-quoted magic-keyed-assignment-single-quoted magic-keyed-double-quoted \
     magic-keyed-double-single magic-keyed-single-double magic-keyed-single-quoted magic-value-digits \
-    magic-value-digits-quoted magic-value-field magic-value-open-quoted magic-value-passphrase-assignment magic-value-passphrase-digits \
+    magic-value-digits-quoted magic-value-field magic-value-passphrase-assignment magic-value-passphrase-digits \
     magic-value-passphrase-field magic-value-passphrase-quoted magic-value-password-assignment \
-    magic-value-pwd-assignment";
+    magic-value-pwd-assignment
+named value, cut off | <REDACTED:password> | magic-value-open-quoted";
 
 /// The other rules: those of another maker, and forms that are no key of a named one, such as a cookie or a webhook.
 const UNNAMED: &str = "
@@ -118,6 +119,7 @@ fn each_kind_that_the_readme_names_is_stored_as_a_mark_by_a_rule_of_its_row() {
     let aws = ["AKIA", "Q7ZT3KP2LM4XW2VB"].concat();
     let [key, token, password] =
         [["key", "="], ["token", ": "], ["password", "="]].map(|name| name.concat());
+    let cut = ["password", "='"].concat();
     // The kind, the text ahead of the value, and the value. Shopify stands for the makers that go without a name.
     let samples = [
         ("Anthropic", "", format!("sk-ant-api03-{}AA", body(93))),
@@ -139,6 +141,11 @@ fn each_kind_that_the_readme_names_is_stored_as_a_mark_by_a_rule_of_its_row() {
         ("named value", &key, body(24)),
         ("named value", &token, body(24)),
         ("named value", &password, "lantern4482".to_owned()),
+        (
+            "named value, cut off",
+            &cut,
+            "lantern4482 for the upload job.".to_owned(),
+        ),
     ];
     let mut samples = samples.into_iter();
     let scanner = Scanner::new(ScanProfile::Comprehensive).unwrap();
@@ -147,6 +154,7 @@ fn each_kind_that_the_readme_names_is_stored_as_a_mark_by_a_rule_of_its_row() {
             let (named, ahead, value) = samples.next().expect("a sample for each mark");
             assert_eq!(kind, named);
             let end = [" ", "@db.internal/app "][usize::from(kind == "URL password")];
+            let end = [end, "\n"][usize::from(kind == "named value, cut off")];
             let text = |value: &str| format!("Use {ahead}{value}{end}for the upload job.");
             let stored = redact_durable_text(&text(&value)).text;
             assert!(stored == text(mark), "{kind}: not stored as {mark}");

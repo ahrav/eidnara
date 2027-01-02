@@ -219,7 +219,7 @@ rules:
 # | magic-value-password-assignment | `XPASSWORD=WORD`, the name ending in `PASSWORD` or `password` joined to a letter of the same case or a digit | WORD, which for this rule also ends at a serialized line break |
 # | magic-value-digits | `name=DIGITS`, `name: DIGITS` with a blank after `:`, `"name": DIGITS`, the name ending in `password` or `secret` | 4 or more digits that are the whole assigned word: only quotes, `,`, `;`, and closing brackets, fewer than 1,008 bytes of them, follow the digits up to the next blank, `&`, or serialized line break |
 # | magic-value-digits-quoted | the same names before `=` or `:` and digits in quotes (`"name": "DIGITS"`, `name='DIGITS'`) | 4 or more digits between two quotes of one kind |
-# | magic-value-open-quoted | `name="VALUE`, `name='VALUE`, `"name": "VALUE` with no closing quote in the rest of the text | the value that `name=VALUE` has, where it begins with a letter or a digit |
+# | magic-value-open-quoted | `name="VALUE`, `name='VALUE`, `"name": "VALUE` with no closing quote in the rest of the text | the rest of the line, up to a quote of any kind or a serialized line break, where it begins with a letter or a digit |
 # | magic-value-url-userinfo | `scheme://user:VALUE@` | from the first `:` of the authority to its last `@`; no separator, `/`, `?`, `#`, quote, backquote, angle bracket, or backslash |
 # | magic-value-basic-authorization | `Authorization: Basic VALUE` on one line | 4 or more Base64 characters of either alphabet and up to two `=`, decoding to `user:password` |
 # | magic-value-client-attached | `mysql ... -pWORD` (MySQL and MariaDB clients) | WORD |
@@ -526,10 +526,10 @@ rules:
   unicode: true
   value_suppressors_any: *overlay_value_suppressors
 # A value in quotes behind a name that the keyed rules above read, `name=` or `"name":`, where nothing closes the quote: a line
-# that was cut off, or a quote that was left out. Those rules read a quoted value up to its closing quote, and one without quotes up to
-# its first quote, so they see nothing here. The value is what `magic-keyed-assignment` would take if the quote were not there.
-# It begins with a letter or a digit: what code or a data format puts behind the end of a string (`"?token="+token`,
-# `{"query":"token="}`) begins with a sign. A quote that closes anywhere behind it leaves the text to the rules above.
+# or a record that was cut off, or a quote that was left out. Those rules want the closing quote, and see nothing here. The
+# value is the rest of its line, up to the next quote of any kind or a serialized line break, and its first word goes through
+# the gates. It begins with a letter or a digit: what code or a data format puts behind the end of a string
+# (`"?token="+token`, `{"query":"token="}`) begins with a sign.
 - name: magic-value-open-quoted
   regex: '(?i)(?-u:\b)(?P<key>[A-Za-z0-9_.-]*(?:key|token|secret|password|auth|bearer|credential)[A-Za-z0-9_.-]*)(?:[\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]*=|["''][\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]*:)[\t\n\x0B\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]*(?P<value>["''])'
   anchors: [key, token, secret, password, auth, bearer, credential]
@@ -537,6 +537,5 @@ rules:
   unicode: true
   key_group: key
   value_group: value
-  reject_scalars: true
   value_suppressors_any: *overlay_value_suppressors
   credential_form: open_quoted

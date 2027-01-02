@@ -40479,7 +40479,8 @@ mod tests {
     /// opening of the second note along. The comparison knows what m1 was given and not what that scan leaves.
     #[tokio::test(flavor = "current_thread")]
     async fn a_note_text_that_a_mask_reaches_into_is_compared_as_it_was_written_into_m1() {
-        let ahead = ["The door has password=", "\"Open"].concat();
+        // A value that begins with a sign is not taken for one while its quote is open.
+        let ahead = ["The door has password=", "\"+Open"].concat();
         let mut note = ReadyNote::holding(&ahead, "always", "It is so.");
         let content = "sesame\" is what R&D said.\nCall Ada.";
         note.id = note.add(content, "always", "It is so.");

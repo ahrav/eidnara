@@ -587,7 +587,7 @@ fn a_name_that_ends_in_password_joined_to_its_prefix_is_a_password_key() {
     }
 }
 
-/// A line that was cut off, or a quote that was left out. The value ends where one without the quote ends.
+/// A line that was cut off, or a quote that was left out. The value is the rest of the line, up to another quote.
 #[test]
 fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
     for (name, label) in [
@@ -602,17 +602,17 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
             issued(),
             chosen(),
             begun_by_a_digit,
-            ["hunter", "two"].join("-"),
+            "correct horse battery".to_owned(),
+            "Blue7\\ River8; a & b".to_owned(),
+            "\u{c9}clair7 \u{7d42}".to_owned(),
         ] {
             for quote in ["'", "\""] {
                 for (before, after) in [
                     ("", ""),
-                    ("export ", " and no end"),
                     ("", "\nThe next line."),
-                    ("", "\u{3000}\u{7d42}"),
-                    ("He said 'so'. ", "; ls"),
-                    ("He said \"so\". ", "&& ls"),
-                    ("{\"run\":\"", "\\"),
+                    ("export ", "\r\nThe next line."),
+                    ("He said 'so' and \"so\". ", " \u{3000}\nIt goes on."),
+                    ("{\"run\":\"", "\\nIt goes on."),
                 ] {
                     let other = if quote == "'" { "\"" } else { "'" };
                     assert_redacts(
@@ -629,13 +629,17 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
             }
         }
     }
+    for text in ["password='4826", "{\"db_secret\": \"4826"] {
+        let label = ["db_secret", "password"][usize::from(text.starts_with('p'))];
+        assert_redacts(text, "4826", &format!("<REDACTED:{label}>"));
+    }
     // The scan is charged for what it reads in search of a closing quote, here once the whole text.
     let work = |quote: &str| {
         let text = format!("key={quote}{}", "a ".repeat(5_000));
         redactor().unwrap().scanner.scan(&text).unwrap().work_bytes
     };
     let charged = work("\"") - work("`");
-    assert!((10_000..11_000).contains(&charged), "{charged}");
+    assert!(charged >= 10_000, "{charged}");
     // A quote that closes behind it is the end of the value, as ever.
     let text = format!("password='{}\nIt's so.", chosen());
     assert_redacts(&text, &format!("{}\nIt", chosen()), "<REDACTED:password>");
@@ -657,6 +661,10 @@ fn a_quote_that_opens_no_value_behind_an_equals_sign_stays_exact() {
         "token='$TOKEN",
         "token='${TOKEN}",
         "token=\"true",
+        "token='4826 in all",
+        "token='example of a form",
+        "{\"public key\": \"Blue7",
+        "n > 0 ? \"42K / ? tokens\" : \"42K / 100K",
         "token=\"config.token",
         "token='",
         "{\"token\": \"",

@@ -1531,13 +1531,14 @@ fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
 /// contest quotes nothing. The statement is the last line of its block, so no other quotation mark follows it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
+    // While its quote is open, a value that begins with a sign is masked by no rule.
     for (open, report, quote) in [
         ('"', "It is ready.", ": \"It is ready.\""),
         ('"', "The script sets API_KEY=", ""),
         ('\'', "It isn't ready.", ": \"It isn't ready.\""),
         ('\'', "It isn't API_KEY=", ""),
     ] {
-        let s = contested(report, &format!("token = {open}correct horse battery")).await;
+        let s = contested(report, &format!("token = {open}+correct horse battery")).await;
         let (_, served) = s.m0().await;
         for block in [&served, &summarizers(&s.read())] {
             let opens = format!(" by mem-report{quote}): User stated: token = ");
@@ -1563,7 +1564,7 @@ async fn a_statement_is_scanned_with_the_quotation_marks_that_its_own_mark_bring
 
     let s = NativeMemory::new(native_config_with_a_live_chain()).await;
     let scope = s.bound.kernel_project.scope_id();
-    let text = "User stated: token = \"correct horse battery";
+    let text = "User stated: token = \"+correct horse battery";
     s.change("replaced", |envelope| {
         kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
         let mut spec = statement(&scope, "mem-stated", 1);

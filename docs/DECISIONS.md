@@ -1460,9 +1460,11 @@ repository.
 
 - State: in force with the pull request that adds this entry. Since version 15 of the scanner (#1704) a generated value
   behind the colon of these names is also read ahead of more text, as the known limits say. Since version 16 (#1324) a value
-  behind `=`, or behind the name and colon of a JSON member, in a quote that nothing closes (`password='…`,
-  `"password": "…` at a cut) is read up to where one without the quote ends. It
-  has to begin with a letter or a digit, since a sign there is most often what code puts behind the end of a string.
+  in a quote that nothing closes is read to the end of its line, as in `password='…` and `"password": "…` at a cut. That
+  holds for the names that the keyed rules read (`password`, `token`, `key`, `secret` and the like), and not for the names
+  of this entry. Its first word goes through the gates and has to begin with a letter or a digit, since a sign there is most
+  often what code puts behind the end of a string; a letter there, as in `"key="sv` of C++, is taken for a value. Where a
+  person left the closing quote out and wrote on, the rest of that line is masked too.
 - Choice: six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`,
   `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and
   `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`).
