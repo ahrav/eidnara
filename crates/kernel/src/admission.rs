@@ -4275,6 +4275,7 @@ impl ScopeJudge<'_, '_> {
             return Ok(*verdict);
         }
         if !self.project.admits_id(scope_id) {
+            self.verdicts.insert(scope_id.to_owned(), false);
             return Ok(false);
         }
         let kept = match self.matching {

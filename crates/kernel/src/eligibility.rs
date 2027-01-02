@@ -71,8 +71,9 @@ pub const SCOPE_ID_PREFIX: &str = "project:";
 /// What a principal's `entity` term opens with, ahead of its digest.
 pub const PRINCIPAL_TERM: &str = "principal:";
 
-/// Whose a stored scope is, for one reader: by its id, and then by its terms. The terms must carry the exact `project`
-/// value, and no `entity` term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
+/// Whose a stored scope is, for one reader: by its id, and then by its terms. The terms must carry a `project` term
+/// that matches the reader's project, which a route writes as the exact value, and no `entity` term but one the reader
+/// resolves, which a reader made by [`Self::with_entity`] alone does.
 /// The id only restricts: a scope whose id has the form of a principal's serves the reader whose own id it is and no
 /// other, whatever terms the store holds for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -893,7 +894,12 @@ mod tests {
             (format!("project:{own}:principal:notes"), false, all),
             (format!("project:legacy:{hers}"), false, all),
             (format!("project:{own}:{hers}0"), false, all),
-            (format!("project:{own}:{}", hers.to_uppercase()), false, all),
+            (
+                format!("project:{own}:principal:{}", "C".repeat(64)),
+                false,
+                all,
+            ),
+            (format!("project:{}:{hers}", "A".repeat(64)), false, all),
             (
                 format!("project:{own}:entity:{}", "c".repeat(64)),
                 false,

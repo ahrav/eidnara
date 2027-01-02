@@ -3409,10 +3409,6 @@ fn batch_judges_each_unit_against_its_own_publishers_scope() {
         })
         .unwrap();
     let publisher = corpus.publisher();
-    let hers = SourcePublisher {
-        scope_id: Some(&of_one),
-        ..corpus.publisher()
-    };
     let other = SourcePublisher {
         scope_id: Some(OTHER_SCOPE),
         ..corpus.publisher()
@@ -3427,24 +3423,38 @@ fn batch_judges_each_unit_against_its_own_publishers_scope() {
     for (units, refused) in [
         ([(&publisher, &first), (&other, &misplaced)], 1),
         ([(&other, &misplaced), (&publisher, &first)], 0),
-        ([(&publisher, &first), (&hers, &misplaced)], 1),
     ] {
         let refusal = publish_batch(&corpus.kernel, Vec::new(), &units, NOW, None).unwrap_err();
         assert_eq!(refusal.error, kernel::KernelError::NotFound);
         assert_eq!(refusal.unit, Some(refused));
         assert_eq!(refusal.conflicting_unit(), None);
     }
-    let screened = publish_screened(&hers, std::slice::from_ref(&first), NOW, None).unwrap();
-    assert!(
-        matches!(
-            &screened[0],
-            UnitDisposition::Refused(PublishError::Kernel {
-                error: kernel::KernelError::NotFound,
-                evidence: None,
-            })
-        ),
-        "{screened:?}"
-    );
+    // A publisher under a principal's scope is refused for a unit of the project by the scope's id, in a batch and in
+    // a screened window, whatever the store holds for the scope: the project's term alone, a term that does not load,
+    // or no row.
+    let refused_by_its_id = |scope: &str| {
+        let of_one = SourcePublisher {
+            scope_id: Some(scope),
+            ..corpus.publisher()
+        };
+        let units = [(&publisher, &first), (&of_one, &misplaced)];
+        let refusal = publish_batch(&corpus.kernel, Vec::new(), &units, NOW, None).unwrap_err();
+        let told = (refusal.error, refusal.unit);
+        assert_eq!(told, (kernel::KernelError::NotFound, Some(1)), "{scope}");
+        let screened = publish_screened(&of_one, std::slice::from_ref(&first), NOW, None);
+        let not_found = PublishError::Kernel {
+            error: kernel::KernelError::NotFound,
+            evidence: None,
+        };
+        let refused = format!("{:?}", [UnitDisposition::Refused(not_found)]);
+        assert_eq!(format!("{:?}", screened.unwrap()), refused, "{scope}");
+    };
+    refused_by_its_id(&of_one);
+    let unloaded = "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1";
+    let store = Connection::open(&corpus.kernel_db).unwrap();
+    assert_eq!(store.execute(unloaded, [&of_one]), Ok(1));
+    refused_by_its_id(&of_one);
+    refused_by_its_id(&format!("project:{PROJECT}:principal:{}", "d".repeat(64)));
     assert_eq!(corpus.tip(), tip, "no refused attempt committed");
     assert_eq!(
         corpus.kernel.staged_artifacts_for_test(),

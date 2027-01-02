@@ -252,11 +252,6 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 /// both sessions. A pass's answer is compared less the sequence that it read the project's memory at: the daemon
 /// records what a pass served in a commit of its own behind the pass's answer, so the next pass reads at a sequence
 /// that says whether that record has landed, which the two stores need not agree in.
-/// The last round and the passes are asked behind the loss of the row of the `entity` term of alice's scope, which
-/// leaves the scope its id and its project term: each reader that the kernel's one rule judges for answers the others
-/// as before, and alice is served as before. Each store takes one commit behind the loss, since the daemon keeps a
-/// batch's verdicts by the store's tip and would answer the round from the ones it kept. Rejects a walk, a batch or a
-/// filter that goes by the stored terms alone.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
@@ -282,16 +277,7 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
             Reader::open(&without, channel, without.project(), session, principal).await,
         ));
     }
-    for round in ["ahead of alice", "behind alice", "behind the loss"] {
-        if round == "behind the loss" {
-            let db = rusqlite::Connection::open(with.store().db_path_for_test()).unwrap();
-            let lost = "DELETE FROM scope_term WHERE dimension='entity'";
-            assert_eq!(db.execute(lost, []), Ok(1));
-            let row = insert(row("shared-3", 1, "pier nine"));
-            for writer in [&others[1].0, &others[1].1] {
-                writer.committed("behind-the-loss", vec![row.clone()]).await;
-            }
-        }
+    for round in ["ahead of alice", "behind alice"] {
         for (here, there) in &others {
             let (told, expected) = (answers(here).await, answers(there).await);
             for ((what, told), (_, expected)) in told.iter().zip(&expected) {
@@ -369,6 +355,63 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     assert!(
         told.contains("harbor fact") && told.contains(hers),
         "{told}"
+    );
+    with.shutdown().await;
+    without.shutdown().await;
+}
+
+/// C37. The stores of the test above, where the row of the `entity` term of alice's scope is lost ahead of every
+/// question, which leaves the scope its id and its project term. Bob and a route that names no principal are answered
+/// by each reader of the kernel, and by a pass, as on the store that holds her notes in another project, and alice is
+/// served her notes. Rejects a walk, a batch or a filter that judges a scope by its stored terms alone.
+#[tokio::test]
+async fn a_scope_that_lost_its_entity_term_answers_others_as_a_store_without_the_records() {
+    let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
+    let elsewhere = without.data_home().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let alice = Reader::open(&with, 21, with.project(), "alice-1", Some("alice")).await;
+    let away = Reader::open(&without, 21, &elsewhere, "alice-1", Some("alice")).await;
+    lay_down(&with, &alice).await;
+    lay_down(&without, &away).await;
+    let db = rusqlite::Connection::open(with.store().db_path_for_test()).unwrap();
+    let lost = "DELETE FROM scope_term WHERE dimension='entity'";
+    assert_eq!(db.execute(lost, []), Ok(1));
+    let hers = "harbor lantern fact";
+    for (channel, session, principal) in [(30, "bob-1", Some("bob")), (31, "none-1", None)] {
+        let here = Reader::open(&with, channel, with.project(), session, principal).await;
+        let there = Reader::open(&without, channel, without.project(), session, principal).await;
+        let (told, expected) = (answers(&here).await, answers(&there).await);
+        for ((what, told), (_, expected)) in told.iter().zip(&expected) {
+            assert_eq!(told["state"]["kind"], "available", "{what}: {told}");
+            let (told, expected) = (of_project(&with, told), of_project(&without, expected));
+            assert_eq!(told, expected, "{what}, {session}");
+        }
+        let judged = verdicts(&told.last().unwrap().1).into_iter();
+        let judged = judged.map(|(_, verdict)| verdict).collect::<Vec<_>>();
+        assert_eq!(judged, ["ok", "wrong_scope", "wrong_scope", "retracted"]);
+        let ((block, mut answer), (_, mut expected)) = (here.pass().await, there.pass().await);
+        for answer in [&mut answer, &mut expected] {
+            answer["project_memory"]["known_as_of"].take();
+        }
+        let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
+        assert_eq!(answer, expected, "{session}");
+        assert!(
+            block.contains("harbor fact") && !block.contains(hers),
+            "{block}"
+        );
+    }
+    let mine = answers(&alice).await;
+    let of = |what: &str| &mine.iter().find(|(name, _)| *name == what).unwrap().1;
+    assert_eq!(
+        object_ids(of("page by id")),
+        ["note-0b", "note-1", "shared-1"]
+    );
+    assert_eq!(of("chain lookup")["chains"][1]["head_id"], "note-0b");
+    assert_eq!(of("eligibility batch")["verdicts"][1]["verdict"], "ok");
+    let (block, _) = alice.pass().await;
+    assert!(
+        block.contains("harbor fact") && block.contains(hers),
+        "{block}"
     );
     with.shutdown().await;
     without.shutdown().await;
@@ -1216,16 +1259,21 @@ async fn an_erased_writes_key_is_free_in_another_project() {
 
 /// RM1 and I3. The publisher of the shared search projection leaves a record that one principal alone reads out of
 /// it, by its reason, and publishes the shared one beside it; her corrected record adds nothing either.
-/// So it does where her scope has lost the row of its `entity` term ahead of the episode, by the scope's id. Rejects a
-/// publisher that goes by the stored terms alone, which publishes nine units there and her corrected record among them.
+/// So it does where her scope has lost the row of its `entity` term ahead of the episode, and where it does not load
+/// either, by the scope's id. Rejects a publisher that goes by the stored terms alone, which publishes nine units
+/// behind the loss, her corrected record among them, and one that reads the terms ahead of the id, which leaves her
+/// records out as those of no scope.
 #[tokio::test]
 async fn the_shared_projections_publisher_leaves_the_record_out() {
-    for lost in [false, true] {
-        the_publisher_leaves_the_record_out(lost).await;
+    let lost = "DELETE FROM scope_term WHERE dimension='entity'";
+    // The set of an `exact` term is unused, and a blob there is no JSON: a scope with one does not load.
+    let unloaded = "UPDATE scope_term SET set_values=x'' WHERE scope_id LIKE '%:principal:%'";
+    for damage in [&[][..], &[lost], &[lost, unloaded]] {
+        the_publisher_leaves_the_record_out(damage).await;
     }
 }
 
-async fn the_publisher_leaves_the_record_out(lost: bool) {
+async fn the_publisher_leaves_the_record_out(damage: &[&str]) {
     use daemon::claim_sources::{ClaimExclusion, ClaimMaterializer};
     use kernel::source_identity::OccurrenceClass;
     use std::num::{NonZeroU64, NonZeroUsize};
@@ -1238,10 +1286,9 @@ async fn the_publisher_leaves_the_record_out(lost: bool) {
     alice.committed("rows", vec![hers, ours]).await;
     let later = supersede("hers", alone(row("hers-2", 2, "harbor lantern later")));
     alice.committed("later", vec![later]).await;
-    if lost {
-        let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
-        let lost = "DELETE FROM scope_term WHERE dimension='entity'";
-        assert_eq!(db.execute(lost, []), Ok(1));
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    for change in damage {
+        assert_eq!(db.execute(change, []), Ok(1), "{change}");
     }
 
     let bounds = kernel::CommitPageBounds {

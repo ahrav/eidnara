@@ -531,9 +531,12 @@ impl<'a> ClaimMaterializer<'a> {
     }
 
     /// Why the shared projection takes nothing that stands under `scope_id`: one principal's, where its id has the form
-    /// of a principal's scope or a stored term names a principal; `None` where it loads and neither holds. One that is
-    /// absent or does not load serves nobody.
+    /// of a principal's scope, whatever the store holds for it, or a stored term names a principal; `None` where it loads
+    /// and neither holds. Any other scope that is absent or does not load serves nobody.
     fn scope_exclusion(&self, scope_id: &str) -> Result<Option<ClaimExclusion>, KernelError> {
+        if kernel::ProjectScope::is_a_principals(scope_id) {
+            return Ok(Some(ClaimExclusion::OnePrincipal));
+        }
         if let Some(known) = self.scopes.borrow().get(scope_id) {
             return Ok(*known);
         }
@@ -541,13 +544,10 @@ impl<'a> ClaimMaterializer<'a> {
             Some(budget) => self.kernel.scope_terms_within_budget(scope_id, budget),
             None => self.kernel.scope_terms(scope_id).map(Some),
         };
-        let of_one = |terms: &[kernel::ScopeTermSpec]| {
-            let names_one =
-                |term: &kernel::ScopeTermSpec| term.dimension == Dimension::Entity.as_str();
-            kernel::ProjectScope::is_a_principals(scope_id) || terms.iter().any(names_one)
-        };
         let excluded = match terms {
-            Ok(Some(terms)) => of_one(&terms).then_some(ClaimExclusion::OnePrincipal),
+            Ok(Some(terms)) => (terms.iter())
+                .any(|term| term.dimension == Dimension::Entity.as_str())
+                .then_some(ClaimExclusion::OnePrincipal),
             Ok(None) | Err(KernelError::NotFound | KernelError::CorruptCanonicalRow) => {
                 Some(ClaimExclusion::Unscoped)
             }

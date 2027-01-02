@@ -1291,6 +1291,9 @@ impl SourcePublisher<'_> {
     ) -> Result<Option<ProjectScope>, KernelError> {
         match self.scope_id {
             Some(scope_id) => {
+                if !Self::scope_admits(unit, scope_id, None) {
+                    return Err(KernelError::NotFound);
+                }
                 let position = match read.iter().position(|(id, _)| *id == scope_id) {
                     Some(position) => position,
                     None => {
@@ -1309,18 +1312,16 @@ impl SourcePublisher<'_> {
         }
     }
 
-    /// Whether the publisher's scope `scope_id` with its stored `terms` admits the unit's project, by its id and then its terms; an absent scope row admits it here, and the descriptor commit decides it.
+    /// Whether the publisher's scope `scope_id` admits the unit's project: by its id, and by its stored `terms` where the caller has read them. An absent scope row admits it here by its id alone, and the descriptor commit decides it.
     fn scope_admits(
         unit: &Prepared<'_>,
         scope_id: &str,
         terms: Option<&[kernel::ScopeTermSpec]>,
     ) -> bool {
-        match (&unit.project, terms) {
-            (Some(project), Some(terms)) => {
-                project.admits_id(scope_id) && project.names_project(Some(terms))
-            }
-            _ => true,
-        }
+        unit.project.as_ref().is_none_or(|project| {
+            let by_terms = terms.is_none_or(|terms| project.names_project(Some(terms)));
+            project.admits_id(scope_id) && by_terms
+        })
     }
 
     fn descriptor_intent(&self, unit: &Prepared<'_>) -> CommitIntent {
@@ -2012,7 +2013,7 @@ pub(crate) fn publish_screened_between(
                 }
             };
             if let (Some(_), Some(scope_id)) = (&prepared.project, publisher.scope_id) {
-                if terms.is_none() {
+                if terms.is_none() && SourcePublisher::scope_admits(&prepared, scope_id, None) {
                     let (_, read) = publisher
                         .kernel
                         .preview(deadline, |preview| preview.scope_terms(scope_id))

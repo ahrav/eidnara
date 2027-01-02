@@ -318,6 +318,9 @@ async fn a_principals_scope_that_lost_its_entity_term_serves_no_other_reader() {
             let of_hers = wire.chain(&route, &[&hers], WAIT).await.unwrap();
             let of_none = wire.chain(&route, &["never-written"], WAIT).await.unwrap();
             assert_eq!(of_hers, of_none, "{state}: {principal:?}");
+            let absent = json!({"chains": [{"state": "absent"}], "state": {"kind": "available"}});
+            let of_none: Value = serde_json::from_slice(&of_none).unwrap();
+            assert_eq!(of_none, absent, "{state}: {principal:?}");
         }
         if change == &lost {
             let own = answers("alice", 2).await;
