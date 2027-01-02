@@ -1,0 +1,18 @@
+release 1: retire answered {"object_id":"mem_…","revision":1}
+release 1, a binding that lists find and read; the key written, the key retired, a key that never was:
+  {"request_id":"r-N","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the orchard gate is painted green","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidna
+  {"request_id":"r-N","outcome":"missing"}
+  {"request_id":"r-N","outcome":"missing"}
+release 1, a binding that lists find alone; the same three keys:
+  {"request_id":"r-N","outcome":"denied"}
+  {"request_id":"r-N","outcome":"denied"}
+  {"request_id":"r-N","outcome":"denied"}
+the tip: retire answered {"object_id":"mem_…","revision":1}
+the tip, a binding that lists find and read; the key written, the key retired, a key that never was:
+  {"request_id":"r-N","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the orchard gate is painted green","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidna
+  {"request_id":"r-N","outcome":"missing"}
+  {"request_id":"r-N","outcome":"missing"}
+the tip, a binding that lists find alone; the same three keys:
+  {"request_id":"r-N","outcome":"denied"}
+  {"request_id":"r-N","outcome":"denied"}
+  {"request_id":"r-N","outcome":"denied"}

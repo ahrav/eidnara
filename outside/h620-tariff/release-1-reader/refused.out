@@ -1,0 +1,33 @@
+# refused.sh <room> on the pinned build of release 1: a setting that its daemon does not refuse
+## the other setting: "toast_duration_ms": "long"
+the daemon holds no version; memory on beside the other setting: finds the memory (exit 0)
+the daemon holds no version; memory off beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+an accepted file that turns memory off: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+behind it, memory on beside the other setting: finds the memory (exit 0)
+an accepted file that leaves memory on: finds the memory (exit 0)
+behind it, memory off beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+behind it, memory on beside the other setting: finds the memory (exit 0)
+no file again: finds the memory (exit 0)
+# refused.sh <room> '"history_summarizer": 5' on the pinned build of release 1
+## the other setting: "history_summarizer": 5
+the daemon holds no version; memory on beside the other setting: finds the memory (exit 0)
+daemon: config warning: configuration unresolved (history_summarizer in the user tier is not an object); no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks; no session newly takes Eidnara's f
+the daemon holds no version; memory off beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+an accepted file that turns memory off: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+behind it, memory on beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+an accepted file that leaves memory on: finds the memory (exit 0)
+behind it, memory off beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+behind it, memory on beside the other setting: finds the memory (exit 0)
+no file again: finds the memory (exit 0)
+# H620_BUILD=2 refused.sh <room> '"history_summarizer": 5' on a build of the tip
+## the other setting: "history_summarizer": 5
+the daemon holds no version; memory on beside the other setting: finds the memory (exit 0)
+2027-01-02T05:24:13Z daemon: config warning: configuration unresolved (history_summarizer in the user tier is not an object); no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks; no session ne
+2027-01-02T05:24:13Z daemon: the user's configuration file <room>/c2/config/eidnara/eidnara.jsonc was read whole and leaves memory on
+the daemon holds no version; memory off beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+an accepted file that turns memory off: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+behind it, memory on beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+an accepted file that leaves memory on: finds the memory (exit 0)
+behind it, memory off beside the other setting: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+behind it, memory on beside the other setting: finds the memory (exit 0)
+no file again: finds the memory (exit 0)

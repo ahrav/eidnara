@@ -114,3 +114,9 @@ H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<director
   check could print. With release 1 on file: 856 new sentences, 199 under a filed heading in the sheet's own words,
   56 under "Client rules" or "Evolution". One reader's classes of the 199: 22 say what a client or a host is to do in
   a matter of the sheet on file, 73 what the provider or a build does there, 104 speak of a new matter.
+- `release-1-reader/no-boolean.sh`, `unreadable.sh`, `refused.sh`, `other-letters.sh`, `denied.sh`, each with its
+  output: eleven of the new sentences that say what a build does, and two filed ones, run on the pinned build of
+  release 1 and on a build of the tip, both started by the README's blocks as for `runs.sh`: a `memory.enabled` that
+  is no boolean, a file that the daemon cannot read whole, a file that it refuses for another setting, the switch in
+  other spellings, a workspace id in other bytes, and a Read that is `denied` for a key that was written, retired or
+  never was. 38 cases on each build, each as the contract page at the tip says of that build.

@@ -1,0 +1,28 @@
+# no-boolean.sh on the pinned build of release 1
+the build: eidnara-host 0.1.0 (eidnara-host/0.1.0) 
+seeded: {"object_id":"mem_03bdcb7fc2eefe874f18cf41ff22bc32","revision":1}
+no file: finds the memory (exit 0)
+{ "memory": { "enabled": false } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": true } }: finds the memory (exit 0)
+{ "memory": { "enabled": "false" } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": 0 } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": null } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": null }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": "off" }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": [] }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": false }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+no file again: finds the memory (exit 0)
+# H620_BUILD=2 no-boolean.sh on a build of the tip
+the build: eidnara-host 0.1.0 (eidnara-host/0.1.0) sha256: e72ea68e7c0535009f2315d51dbac01716425b9d264b273465d05f92e6cad37b 
+seeded: {"object_id":"mem_ea77e844d434313712339bb9bf7ca1a7","revision":1}
+no file: finds the memory (exit 0)
+{ "memory": { "enabled": false } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": true } }: finds the memory (exit 0)
+{ "memory": { "enabled": "false" } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": 0 } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": null } }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": null }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": "off" }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": [] }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": false }: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+no file again: finds the memory (exit 0)

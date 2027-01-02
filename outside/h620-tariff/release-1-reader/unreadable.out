@@ -1,0 +1,32 @@
+# unreadable.sh on the pinned build of release 1
+## the daemon holds no version of the user's file
+empty: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+cut short: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+malformed: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+a JSON value that is no object: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+no UTF-8 text: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+over 1 MiB: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+no regular file: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+reading refused: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+## the daemon holds a whole version of the user's file
+a whole file that turns memory off: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+the same file cut short behind it: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+a whole file that leaves memory on: finds the memory (exit 0)
+the same file cut short behind it: finds the memory (exit 0)
+no file again: finds the memory (exit 0)
+# H620_BUILD=2 unreadable.sh on a build of the tip
+## the daemon holds no version of the user's file
+empty: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+cut short: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+malformed: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+a JSON value that is no object: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+no UTF-8 text: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+over 1 MiB: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+no regular file: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+reading refused: with no file, finds the memory (exit 0); with it, the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+## the daemon holds a whole version of the user's file
+a whole file that turns memory off: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+the same file cut short behind it: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+a whole file that leaves memory on: finds the memory (exit 0)
+the same file cut short behind it: finds the memory (exit 0)
+no file again: finds the memory (exit 0)

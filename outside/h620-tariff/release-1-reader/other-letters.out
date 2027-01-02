@@ -1,0 +1,20 @@
+## the switch in other spellings: release 1 | the tip
+no file: finds the memory | finds the memory
+{ "Memory": { "enabled": false } }: finds the memory | no result, the source reports complete
+{ "memory": { "Enabled": false } }: finds the memory | no result, the source reports complete
+{ "memory": { "enable": false } }: finds the memory | no result, the source reports complete
+{ "enable": false }: finds the memory | no result, the source reports complete
+{ "MEMORY.ENABLE": false }: finds the memory | no result, the source reports complete
+{ "Memory": "off" }: finds the memory | no result, the source reports complete
+{ "Memory": true }: finds the memory | no result, the source reports complete
+{ "memory": { "enabled": true }, "enabled": false }: finds the memory | no result, the source reports complete
+{ "memory": { "enabled": true }, "memory.enabled": "no" }: finds the memory | no result, the source reports complete
+{ "memory": { "enabled": false }, "enabled": true }: no result, the source reports complete | no result, the source reports complete
+{ "memory": { "enabled": true }, "enabled": true, "memory.enabled": true }: finds the memory | finds the memory
+no file again: finds the memory | finds the memory
+## the workspace id in other bytes: release 1 | the tip
+ws-n: finds the memory | finds the memory
+WS-N: no result, the source reports complete | no result, the source reports complete
+ws-n with a space behind it: no result, the source reports complete | no result, the source reports complete
+the seeded id with one composed letter (c3 a9): finds the memory | finds the memory
+the same word with the letter and its accent apart (65 cc 81): no result, the source reports complete | no result, the source reports complete
