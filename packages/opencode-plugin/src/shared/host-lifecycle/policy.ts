@@ -118,11 +118,12 @@ export interface CompatibilitySnapshot {
     network?: NetworkReport;
     /** Where the daemon's Bedrock calls through Pi go, where it told that. */
     bedrock_endpoint?: ShownEndpoint;
+    /** Where the daemon's AWS credentials are from, and how they stand, where it told that. */
+    aws_credentials?: AwsCredentialsHealth;
 }
 
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
-    aws_credentials?: AwsCredentialsHealth;
     summarizer_failures?: FailedRuns;
     open_files?: OpenFilesShortage;
     memory_capture?: CaptureQueue;

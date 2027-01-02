@@ -686,6 +686,7 @@ describe("native invocation mapping", () => {
         const settings = {
             network: { taken: [], left_out: {} },
             bedrock_endpoint: "https://gw.corp",
+            aws_credentials: { kind: "environment", state: "ready", consecutive_failures: 0 },
         };
         const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
         try {

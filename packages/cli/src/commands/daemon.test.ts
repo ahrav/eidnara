@@ -932,12 +932,9 @@ describe("daemon command contract", () => {
             AWS_REGION: "us-east-1",
         };
         const taken = ["https_proxy", "NODE_EXTRA_CA_CERTS"];
-        const refused = { ok: false, reason: "startup_timeout" } as const;
-        const notMade = {
-            ok: false,
-            reason: "harness_unavailable",
-            effects: { stop_committed: false, start_committed: false },
-        } as const;
+        const effects = { stop_committed: false, start_committed: false };
+        const refused = { ok: false, reason: "startup_timeout", effects } as const;
+        const notMade = { ok: false, reason: "harness_unavailable", effects } as const;
         const had = (kind: "environment" | "profile" | "none") => ({
             aws_credentials: { kind, state: "ready", consecutive_failures: 0 } as const,
         });
@@ -977,6 +974,14 @@ describe("daemon command contract", () => {
             [undefined, {}, undefined, undefined, had("profile")],
             [undefined, {}, undefined, undefined, had("none")],
             [undefined, {}, undefined, notMade, had("environment")],
+            [undefined, {}, undefined, { ...notMade, effects: null }, had("environment")],
+            [
+                undefined,
+                {},
+                "had AWS credentials; this terminal sets none. ",
+                { ok: false, reason: "shutdown_timeout" },
+                had("environment"),
+            ],
             [
                 taken,
                 certificates,
@@ -1002,7 +1007,8 @@ describe("daemon command contract", () => {
                 }),
             );
             h.dependencies.env = env;
-            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(outcome ? 1 : 0);
+            const exit = outcome ? 1 : 0;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(exit);
             expect(h.calls).toEqual(["status", "restart"]);
             const text = h.stdout.pop() ?? "";
             expect([...h.stdout, ...h.stderr]).toEqual([]);
@@ -1015,9 +1021,9 @@ describe("daemon command contract", () => {
                 expect(text.split("\n").filter((line) => line.startsWith("The daemon "))).toEqual([
                     `The daemon ${told}Stop it with \`eidnara daemon stop\`, and start it from a terminal or a harness that does.`,
                 ]);
-                expect(await runDaemonCommand(["restart", "--json"], h.dependencies)).toBe(0);
+                expect(await runDaemonCommand(["restart", "--json"], h.dependencies)).toBe(exit);
                 expect(h.stderr).toEqual([]);
-                const made = result("restart", { reason: "started" });
+                const made = result("restart", { reason: "started", ...outcome });
                 expect(h.stdout.map((line) => JSON.parse(line))).toEqual([made]);
             }
         }

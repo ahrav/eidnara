@@ -29,6 +29,7 @@ import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-pa
 import {
     type ConfigAdmission,
     compactionOffText,
+    EIDNARA_DISABLED,
     foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
@@ -811,14 +812,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         addresses,
     );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
+    const foldAuthority = pluginFoldAuthority(projectDir, loaded, () => {});
+    /** Whether the user's own file turned Eidnara off since the start. Each call reads the file. */
+    const isDisabledSince = () => foldAuthority.readDisk().reason === EIDNARA_DISABLED;
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff: compactionOffText(foldAuthorityOf(loaded)),
-        foldAuthority: pluginFoldAuthority(projectDir, loaded, () => {}),
+        foldAuthority,
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
-        foldsNothing: () => isUnfolded,
+        foldsNothing: () => isUnfolded || isDisabledSince(),
     };
 
     type ResolvedPiProjectDeps = {
@@ -1202,7 +1206,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Nothing said outside of a project is taken, whatever a file says.
                 projectCaptureOff: identity ? projectCaptureOffText(cfg) : undefined,
                 storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
-                standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
+                standingNotice:
+                    [
+                        isDisabledSince() && `${EIDNARA_DISABLED} in your own file.`,
+                        refusedNotices.get(readableSessionId(ctx) ?? ""),
+                    ]
+                        .filter(Boolean)
+                        .join(" ") || undefined,
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: [
                     unreadProjectFileNotice(ctx.cwd),
