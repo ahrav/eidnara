@@ -999,3 +999,38 @@ async fn a_correct_behind_65000_corrections_is_refused_and_a_retire_is_not() {
     assert_eq!(retired, named("written", &next(&second)));
     assert_eq!(other.read(&next(&second)).await, said("missing"));
 }
+
+/// A caution is a word. In the daemon's place at the look-up of a head that is marked stale, the daemon's own entry
+/// reads `outdated`, behind the head's read. An entry whose caution is an object, which the derived decoder of the
+/// label takes for `inferred`, is no answer of the look-up: the Read is `unavailable` behind that one call. A `null`
+/// reads as an absent member does, and the Read is `unavailable` one call later: the head's read serves a marked row,
+/// and the look-up gave no word for its mark. Rejects a build that takes such an object for the word, which answers
+/// the stale record as `inferred`, and one to which a `null` is no entry.
+#[tokio::test]
+async fn a_caution_that_is_no_word_is_no_label() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let root = Path::new(ALPHA_ROOT);
+    daemon.dispose(root, &first.0, "mark_stale", "stale").await;
+    let entry = chain(&daemon, &first.0).await;
+    assert_eq!(entry["caution"], "outdated", "{entry}");
+    for (caution, label, calls) in [
+        (json!("outdated"), Some("outdated"), 2),
+        (json!({"inferred": null}), None, 1),
+        (Value::Null, None, 2),
+    ] {
+        let mut entry = entry.clone();
+        entry["caution"] = caution;
+        let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+        // The look-up of the head is the first call of a Read.
+        let (writer, turns) = scripted(&daemon, 0, Act::Answer(answer.clone())).await;
+        let read = writer.read(&first).await;
+        let calls_made = turns.calls.load(Ordering::SeqCst);
+        match label {
+            Some(label) => assert_eq!(read["provenance"]["label"], label, "{answer}: {read}"),
+            None => assert_eq!(read, said("unavailable"), "{answer}"),
+        }
+        assert_eq!(calls_made, calls, "{answer}");
+    }
+}
