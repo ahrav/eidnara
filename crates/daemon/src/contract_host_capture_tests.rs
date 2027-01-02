@@ -1667,7 +1667,8 @@ async fn a_canonical_reference_carries_its_commit_on_a_hosts_route_as_on_a_plugi
 
 /// What a host is offered goes by no count of commits in the store, which another workspace moves. A prompt of fifty
 /// memories that fills the daemon's bound to the last byte where their commit has one digit holds the same memories where
-/// it has two. Rejects a daemon that takes the memories away by the length of the prompt with the commits in it.
+/// it has two. A plugin is told the commits and is offered all that the bound has room for. Rejects a daemon that takes the
+/// memories away by the length of the prompt with the commits in it, and one that counts a plugin's prompt as a host's.
 #[tokio::test]
 async fn a_hosts_references_do_not_go_by_how_long_their_commit_is() {
     const BOUND: usize = 240 * 1024;
@@ -1708,14 +1709,17 @@ async fn a_hosts_references_do_not_go_by_how_long_their_commit_is() {
         laid.unwrap();
         assert_eq!(kernel.tip().unwrap() > 9, foreign > 9);
         // The first prompt says how much text fills the bound; it names a short id, so the ids are the memories' own.
-        let sessions: &[&str] = if foreign == 1 {
-            &["s-1", "s-2"]
+        let sessions: &[(&str, &str)] = if foreign == 1 {
+            &[
+                ("s-1", OBSERVATIONAL_HARNESS),
+                ("s-2", OBSERVATIONAL_HARNESS),
+                ("s-3", "pi"),
+            ]
         } else {
-            &["s-2"]
+            &[("s-2", OBSERVATIONAL_HARNESS)]
         };
-        for (route, session) in (7..).zip(sessions) {
-            let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
-            let host = Host::bind(&handler, route, binding);
+        for (route, (session, harness)) in (7..).zip(sessions) {
+            let host = Host::bind(&handler, route, binding_of(&project, harness, session));
             let asked = format!(
                 "Keep an index of the samples, m1 first. {}",
                 "x".repeat(pad)
@@ -1726,11 +1730,13 @@ async fn a_hosts_references_do_not_go_by_how_long_their_commit_is() {
             let rows = prompt_of(&work)["existing_memories"].clone();
             let ids = rows.as_array().unwrap().iter().map(|row| row["id"].clone());
             let ids: Vec<Value> = ids.collect();
-            if *session == "s-1" {
-                assert_eq!(ids.len(), 50);
-                pad += BOUND - prompt.len();
-            } else {
-                offered.push(ids);
+            match *session {
+                "s-1" => {
+                    assert_eq!(ids.len(), 50);
+                    pad += BOUND - prompt.len();
+                }
+                "s-2" => offered.push(ids),
+                _ => assert_eq!((ids.len(), prompt.len()), (50, BOUND)),
             }
             let output = extraction(&work, json!([]));
             assert_eq!(host.answer(&work, &output).await["state"], "processed");
