@@ -34039,18 +34039,15 @@ mod tests {
             Some("## Eidnara\n\nTrusted route guidance.")
         );
 
-        let mut open_code_request: TransformRequest = serde_json::from_value(value).unwrap();
-        open_code_request.serializer_profile = "opencode-aisdk".to_string();
-        let unchanged = open_code_request.clone();
-        apply_claude_code_config_controls(
-            &mut open_code_request,
-            &configured,
-            Some(SerializerProfile::OpencodeAiSdk),
-        );
-        assert_eq!(
-            serde_json::to_vec(&open_code_request).unwrap(),
-            serde_json::to_vec(&unchanged).unwrap()
-        );
+        // A plugin's own word stands, here its no to the hint that the daemon's file turns on.
+        for profile in [SerializerProfile::OpencodeAiSdk, SerializerProfile::Pi] {
+            let mut plugins: TransformRequest = serde_json::from_value(value.clone()).unwrap();
+            plugins.serializer_profile = profile.wire_id().to_string();
+            plugins.auto_search_enabled = false;
+            let unchanged = serde_json::to_vec(&plugins).unwrap();
+            apply_claude_code_config_controls(&mut plugins, &configured, Some(profile));
+            assert_eq!(serde_json::to_vec(&plugins).unwrap(), unchanged);
+        }
     }
 
     #[test]
@@ -61845,18 +61842,20 @@ mod tests {
 
     /// The plugin's read of its file decides on the search hint, by the request's `auto_search_enabled`, and the daemon's
     /// read decides on the time markers, for which the request has no word. So where one of the two reads a file that turns
-    /// both on and the other reads none, each feature goes by its owner. A daemon that serves the hint by its own file
-    /// fails here, and so does one that marks the time where no file of its own says so.
+    /// a feature on and the other reads none, each feature goes by its owner. A daemon that serves the hint by its own file
+    /// fails here, and so does one that marks the time where no file of its own says so, or where its file turns the hint
+    /// on alone.
     #[tokio::test(flavor = "current_thread")]
     async fn the_hint_goes_by_the_plugins_file_and_the_time_markers_by_the_daemons() {
-        const BOTH_ON: &str =
-            r#"{ "memory": { "auto_search": { "enabled": true } }, "temporal_awareness": true }"#;
+        const HINT: &str = r#"{ "memory": { "auto_search": { "enabled": true } } }"#;
+        const TIME: &str = r#"{ "temporal_awareness": true }"#;
         const PROMPT: &str = "what did we decide about the cursor digest envelope";
-        for (daemons_file, plugin_asks) in [
-            (None, false),
-            (None, true),
-            (Some(BOTH_ON), false),
-            (Some(BOTH_ON), true),
+        for (daemons_file, plugin_asks, marks) in [
+            (None, false, false),
+            (None, true, false),
+            (Some(HINT), false, false),
+            (Some(TIME), false, true),
+            (Some(TIME), true, true),
         ] {
             let home = tempfile::tempdir().unwrap();
             let file = home.path().join("eidnara.jsonc");
@@ -61922,7 +61921,7 @@ mod tests {
                     served.contains("<eidnara-search-hint>"),
                     served.contains("<!-- +12m -->"),
                 ),
-                (plugin_asks, daemons_file.is_some()),
+                (plugin_asks, marks),
                 "{daemons_file:?}, {plugin_asks}: {served}"
             );
         }

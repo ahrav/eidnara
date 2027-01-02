@@ -8641,17 +8641,13 @@ describe("eidnara hook", () => {
     it("asks for the search hint only where the loaded configuration turns it on", async () => {
         useTempDataHome("hook-search-hint-");
         const base = createDeps().config;
-        const shipped = EidnaraConfigSchema.parse({});
-        const on = EidnaraConfigSchema.parse({
-            memory: { auto_search: { enabled: true } },
-            temporal_awareness: true,
-        });
+        const read = [
+            {},
+            { memory: { auto_search: { enabled: true } } },
+            { temporal_awareness: true },
+        ].map((file) => ({ ...base, ...EidnaraConfigSchema.parse(file) }));
         const asked: unknown[] = [];
-        for (const [index, config] of [
-            base,
-            { ...base, ...shipped },
-            { ...base, ...on },
-        ].entries()) {
+        for (const [index, config] of [base, ...read].entries()) {
             const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
             const hook = requireHook(
                 createEidnaraHook(createDeps({ config, rustModeModuleClient: fake.client })),
@@ -8663,7 +8659,7 @@ describe("eidnara hook", () => {
             asked.push(body.auto_search_enabled);
             expect(Object.keys(body).filter((key) => key.includes("temporal"))).toEqual([]);
         }
-        expect(asked).toEqual([false, false, true]);
+        expect(asked).toEqual([false, false, true, false]);
     });
 
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {

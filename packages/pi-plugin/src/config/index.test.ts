@@ -2163,18 +2163,19 @@ describe("what a file turns off stays off in both loaders", () => {
     // Rejects a fallback to the user's tier that drops the project's word on a switch with the rest of its file.
     it("a project's false, and its yes to the search hint, through a load that falls back to the user's tier", () => {
         for (const [loader, load] of failing) {
-            for (const [project, reads] of [
-                ['{"memory": {"enabled": false}}', [false, false]],
-                ['{"memory": {"enabled": "false"}}', [false, false]],
-                ['{"memory": {"auto_search": {"enabled": true}}}', [true, true]],
-                ["{}", [true, false]],
+            for (const [project, reads, hint] of [
+                ['{"memory": {"enabled": false}}', [false, false], false],
+                ['{"memory": {"enabled": "false"}}', [false, false], false],
+                ['{"memory": {"auto_search": {"enabled": true}}}', [true, true], false],
+                ["{}", [true, false], false],
+                ["{}", [true, true], true],
             ] as const) {
                 const cwd = makeTempRoot("eidnara-pi-cwd-");
                 const home = makeTempRoot("eidnara-pi-home-");
                 withHome(home);
                 writeUserConfig(
                     home,
-                    '{"command":{"review":{"template":7}},"memory":{"auto_search":{"enabled":false}}}',
+                    `{"command":{"review":{"template":7}},"memory":{"auto_search":{"enabled":${hint}}}}`,
                 );
                 writeProjectConfig(cwd, project);
 

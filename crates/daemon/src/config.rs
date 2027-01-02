@@ -7563,10 +7563,16 @@ mod memory_switch {
         }
     }
 
-    /// What `text` gives as the only file, the user's or a project's: the configuration, and the warnings behind the words that name the file. Each has to name it. No text here touches folding or the admission, so both stand as without a file.
+    /// A user's file that turns on the two features of the daemon's own that are off by default, so that a file above it that turns one off shows.
+    const HINT_AND_TIME_ON: &str =
+        r#"{ "memory": { "auto_search": { "enabled": true } }, "temporal_awareness": true }"#;
+
+    /// What `text` gives as the user's file, or as a project's above `HINT_AND_TIME_ON`: the configuration, and the warnings behind the words that name the file. Each has to name it. No text here touches folding or the admission, so both stand as without a file.
     fn read_alone(user_tier: bool, text: &str) -> (DaemonConfig, Vec<String>) {
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
+        let users = tier_dir(true, home.path(), project.path());
+        write_tier(users, Some(HINT_AND_TIME_ON), 1_000);
         let dir = tier_dir(user_tier, home.path(), project.path());
         write_tier(dir.clone(), Some(text), 1_000);
         let (config, warnings) =
@@ -7895,7 +7901,7 @@ mod memory_switch {
 
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
-        let folds = r#"{ "history_summarizer": { "model": "a/b" }, "cache_ttl": "30m" }"#;
+        let folds = r#"{ "history_summarizer": { "model": "a/b" }, "cache_ttl": "30m", "memory": { "auto_search": { "enabled": true } }, "temporal_awareness": true }"#;
         write_tier(home.path().join("eidnara"), Some(folds), 1_000);
         let load = || {
             let mut cache = ConfigCache::default();
@@ -7903,6 +7909,7 @@ mod memory_switch {
         };
         let without = load().0;
         assert!(without.eidnara_folds() && without.memory_enabled);
+        assert!(without.auto_search.enabled && without.temporal_awareness);
         write_tier(project.path().join(".eidnara"), Some(PRODUCT_OFF), 1_000);
         let off = DaemonConfig {
             memory_enabled: false,
@@ -9382,7 +9389,7 @@ mod memory_switch {
             (EVERYTHING_ELSE, Some(NEITHER), None),
         ] {
             let nested = Nested::new();
-            write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+            write_tier(nested.home.join("eidnara"), Some(HINT_AND_TIME_ON), 1_000);
             write_tier(nested.project.join(".eidnara"), below, 1_000);
             let (without, _) = load_of_route(&nested.home, &nested.project);
             let own = below != Some(NEITHER);
@@ -9390,6 +9397,7 @@ mod memory_switch {
                 (without.memory_enabled, without.memory_auto_capture),
                 (own, own)
             );
+            assert!(without.auto_search.enabled && without.temporal_awareness);
 
             write_tier(nested.checkout.join(".eidnara"), Some(at_the_root), 1_000);
             let (config, warnings) = load_of_route(&nested.home, &nested.project);
@@ -9702,7 +9710,7 @@ mod memory_switch {
         ]
     }
 
-    /// A value that no reader can read turns its own switch off in either tier, and the one warning names the key and the file and not the value. A loader that leaves such a switch on fails here, and so does a warning that names the tier alone. An arm that takes a `1` or the text `"true"` for a yes fails here too, and one that takes an object in a switch's place for a key left out.
+    /// A value that no reader can read turns its own switch off in either tier, and the one warning names the key and the file and not the value. A project's stands above a user's file that turns the hint on, which a loader that takes the value for none leaves on. A loader that leaves such a switch on fails here, and so does a warning that names the tier alone. An arm that takes a `1` or the text `"true"` for a yes fails here too, and one that takes an object in a switch's place for a key left out.
     #[test]
     fn a_wrong_form_names_its_key_and_its_file() {
         const OFF: &str = "memory is off";
@@ -9759,6 +9767,8 @@ mod memory_switch {
                     let text = format!(r#"{{ "memory": {} }}"#, block.replace('@', value));
                     let home = tempfile::tempdir().unwrap();
                     let project = tempfile::tempdir().unwrap();
+                    let users = tier_dir(true, home.path(), project.path());
+                    write_tier(users, Some(HINT_AND_TIME_ON), 1_000);
                     let dir = tier_dir(user_tier, home.path(), project.path());
                     write_tier(dir.clone(), Some(&text), 1_000);
                     let (config, warnings) = ConfigCache::default().effective_for_env(

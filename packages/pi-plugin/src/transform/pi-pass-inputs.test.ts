@@ -91,14 +91,12 @@ describe("Pi pass usage sample", () => {
 // goes by its own file for the time markers, so the request has no word on them.
 it("asks for the search hint only where the loaded configuration turns it on", () => {
     const { memory: _, ...bare } = config;
-    const on = EidnaraConfigSchema.parse({
-        memory: { auto_search: { enabled: true } },
-        temporal_awareness: true,
-    });
-    const sent = [bare as typeof config, config, on].map((config) =>
+    const hint = EidnaraConfigSchema.parse({ memory: { auto_search: { enabled: true } } });
+    const time = EidnaraConfigSchema.parse({ temporal_awareness: true });
+    const sent = [bare as typeof config, config, hint, time].map((config) =>
         fields([], undefined, { config }),
     );
-    expect(sent.map((body) => body.auto_search_enabled)).toEqual([false, false, true]);
+    expect(sent.map((body) => body.auto_search_enabled)).toEqual([false, false, true, false]);
     expect(sent.flatMap(Object.keys).filter((key) => key.includes("temporal"))).toEqual([]);
 });
 
