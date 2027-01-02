@@ -1,0 +1,11 @@
+start: ok:true,"state":"running","reason":"started","reme
+a memory of the outer checkout: mem_178ffccc071e676bd0b87999535e7ac3
+a memory of the inner checkout: mem_a52682a2af1641531971c2c863f7d634
+volume open: show --directory <inner>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/m10/outer/inner","project":"project:b854e4ae9cc0a11344605db74f2c433caa019d99ba6e2eeabda2afecd541cf71"} | eidnara-host workspace: read; nothing was written
+volume open: show --directory <outer>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/m10/outer","project":"project:9f1c667ed7175164c3695c530db45023115b8eab0018e8f33ea7f34e6c88726f"} | eidnara-host workspace: read; nothing was written
+volume closed: show --directory <inner>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/m10/outer","project":"project:9f1c667ed7175164c3695c530db45023115b8eab0018e8f33ea7f34e6c88726f"} | eidnara-host workspace: read; nothing was written
+volume closed: delete-memory --directory <inner>: exit 1 |  | eidnara-host workspace: delete refused: /m10/outer/inner is inside /m10/outer, and the delete would take all memory of /m10/outer; give that folder if you mean it; nothing was written
+volume closed: archive --directory <inner>: exit 1 |  | eidnara-host workspace: archive refused: /m10/outer/inner is inside /m10/outer, and the archive would take all memory of /m10/outer out of use; give that folder if you mean it; nothing was written
+volume closed: export --directory <inner>: exit 1 |  | eidnara-host workspace: export refused: /m10/outer/inner is inside /m10/outer, and the export would write all memory of /m10/outer to a file; give that folder if you mean it; nothing was written
+volume open again: show --directory <inner>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/m10/outer/inner","project":"project:b854e4ae9cc0a11344605db74f2c433caa019d99ba6e2eeabda2afecd541cf71"} | eidnara-host workspace: read; nothing was written
+volume open again: show --directory <outer>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/m10/outer","project":"project:9f1c667ed7175164c3695c530db45023115b8eab0018e8f33ea7f34e6c88726f"} | eidnara-host workspace: read; nothing was written

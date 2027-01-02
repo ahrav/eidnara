@@ -1,0 +1,10 @@
+start: ok:true,"state":"running","reason":"started","reme
+a memory of the checkout's project: {"request_id":"w-1","outcome":"written","key":"mem_879453aaa4eba5af2315c728bb91e136","revision":1}
+volume open: show --directory <checkout>/pkg/app: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/p9/proj","project":"project:c9f4719b84eab02b347b6f5f3978dd900bc5110e3881d59913a729c0a8d24436"} | eidnara-host workspace: read; nothing was written
+volume closed: show --directory <checkout>/pkg/app: exit 1 |  | eidnara-host workspace: show refused with directory_unresolved; nothing was written
+volume closed: show --directory <checkout>: exit 1 |  | eidnara-host workspace: show refused with directory_unresolved; nothing was written
+volume closed: erase-record --directory <checkout>/pkg/app --key <the memory>: exit 1 |  | eidnara-host workspace: erase refused with directory_unresolved; nothing was written
+volume closed: delete-memory --directory <checkout>/pkg/app: exit 1 |  | eidnara-host workspace: delete refused with directory_unresolved; nothing was written
+volume open again: show --directory <checkout>/pkg/app: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/p9/proj","project":"project:c9f4719b84eab02b347b6f5f3978dd900bc5110e3881d59913a729c0a8d24436"} | eidnara-host workspace: read; nothing was written
+volume open again: delete-memory --directory <checkout>/pkg/app: exit 1 |  | eidnara-host workspace: delete refused: /p9/proj/pkg/app is inside /p9/proj, and the delete would take all memory of /p9/proj; give that folder if you mean it; nothing was written
+volume open again: show --directory <checkout>: exit 0 | {"memories":1,"kept_for_one_person":0,"state":"open","root":"/p9/proj","project":"project:c9f4719b84eab02b347b6f5f3978dd900bc5110e3881d59913a729c0a8d24436"} | eidnara-host workspace: read; nothing was written
