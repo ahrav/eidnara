@@ -3644,15 +3644,7 @@ async fn a_drain_bound_read_on_the_rotation_path_is_retained() {
     corpus.seed();
     corpus.publish("held-row", "held text");
     let identity = identity(&kernel_incarnation_id(home));
-    write_records(
-        home,
-        &manifest_json_with(
-            &identity,
-            &ProjectionHook::ALL,
-            &[("physical_drain_ms", 4_000)],
-        ),
-        &campaign_json(&identity),
-    );
+    records(home);
     let engine = TestEngine::new();
     let held = engine.block_calls();
     let _release_on_unwind = support::embedding_fixtures::GateGuard(Arc::clone(&held));
@@ -3666,9 +3658,9 @@ async fn a_drain_bound_read_on_the_rotation_path_is_retained() {
         vec![("project:a".to_owned(), scope.clone())]
     }));
     let _ = owner.run_slice(&slice_budget());
-    let mut short = rebuild(home);
-    short.deadline = now() + 4_000;
-    owner.request(&short, now(), &slice_budget()).unwrap();
+    owner
+        .request(&rebuild(home), now(), &slice_budget())
+        .unwrap();
     for _ in 0..2 {
         let _ = owner.run_slice(&slice_budget());
     }
@@ -3720,15 +3712,7 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
     corpus.seed();
     corpus.publish("held-row", "held text");
     let identity = identity(&kernel_incarnation_id(home));
-    write_records(
-        home,
-        &manifest_json_with(
-            &identity,
-            &ProjectionHook::ALL,
-            &[("physical_drain_ms", 4_000)],
-        ),
-        &campaign_json(&identity),
-    );
+    records(home);
     let engine = TestEngine::new();
     let held = engine.block_calls();
     let _release_on_unwind = support::embedding_fixtures::GateGuard(Arc::clone(&held));
@@ -3742,9 +3726,9 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
         vec![("project:a".to_owned(), scope.clone())]
     }));
     let _ = owner.run_slice(&slice_budget());
-    let mut short = rebuild(home);
-    short.deadline = now() + 4_000;
-    owner.request(&short, now(), &slice_budget()).unwrap();
+    owner
+        .request(&rebuild(home), now(), &slice_budget())
+        .unwrap();
     for _ in 0..2 {
         let _ = owner.run_slice(&slice_budget());
     }
@@ -3755,6 +3739,19 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
         assert!(started.elapsed() < Duration::from_secs(10));
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+
+    // One slice reads the four seconds that the records approve behind the rebuild, whose deadline they would cut short.
+    write_records(
+        home,
+        &manifest_json_with(
+            &identity,
+            &ProjectionHook::ALL,
+            &[("physical_drain_ms", 4_000)],
+        ),
+        &campaign_json(&identity),
+    );
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(matches!(outcome, SliceOutcome::Current), "{outcome:?}");
 
     // Only the manifest is reloaded: it names a new protocol version, which the campaign does not, and a much shorter grace.
     let mut renewed = identity.clone();
