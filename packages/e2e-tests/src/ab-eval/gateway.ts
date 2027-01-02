@@ -576,7 +576,8 @@ export class BedrockGateway {
     private async handle(received: Received, sink: Sink): Promise<void> {
         this.inFlight++;
         try {
-            await this.answer(...atDoor(received, sink));
+            const taken = atDoor(received, sink);
+            if (taken) await this.answer(...taken);
         } finally {
             this.inFlight--;
         }

@@ -55,7 +55,7 @@ const spec = (name: string, properties: object) => ({
 async function answered(
     body: object,
     upstream: Upstream,
-    given: { turn?: Turn; windowTokens?: number } = {},
+    given: { turn?: Turn; windowTokens?: number; path?: string } = {},
 ) {
     const records: CallRecord[] = [];
     const sent: unknown[] = [];
@@ -72,10 +72,13 @@ async function answered(
     gateway.scope = { key: "0:0", turn, probe: null, deadlineAt: Number.POSITIVE_INFINITY };
     await gateway.start();
     try {
-        const response = await fetch(`${gateway.http1Url}/v1/messages?beta=true`, {
-            method: "POST",
-            body: JSON.stringify(body),
-        });
+        const response = await fetch(
+            `${gateway.http1Url}${given.path ?? "/v1/messages"}?beta=true`,
+            {
+                method: "POST",
+                body: JSON.stringify(body),
+            },
+        );
         const text = await response.text();
         const events = text.split("\n\n").flatMap((event) => {
             const [name, data] = /^event: (.*)\ndata: (.*)$/.exec(event)?.slice(1) ?? [];
@@ -229,6 +232,43 @@ describe("a request in the form of anthropic-messages", () => {
         ];
         const second = await answered({ ...ASKED, messages }, never, { turn });
         expect(second.events[2]?.[1].delta.text).toBe("It is short.");
+    });
+
+    it("keeps each block of an answer with more than one at its place", async () => {
+        const second = toolUseEvents("t", "Bash", { command: "ls" }).map(([type, member]) =>
+            type.startsWith("contentBlock")
+                ? ([type, { ...(member as object), contentBlockIndex: 1 }] as const)
+                : ([type, member] as const),
+        );
+        const isBlock = ([type]: readonly [string, unknown]) => type.startsWith("contentBlock");
+        const [opening, ...rest] = second;
+        const both = [opening, ...textEvents("I look.").filter(isBlock), ...rest];
+        const { events } = await answered(ASKED, saying(both as [string, unknown][]));
+        const blocks = events.filter(([type]) => type.startsWith("content_block"));
+        expect(blocks.map(([type, { index }]) => [type, index])).toEqual([
+            ["content_block_start", 0],
+            ["content_block_delta", 0],
+            ["content_block_stop", 0],
+            ["content_block_start", 1],
+            ["content_block_delta", 1],
+            ["content_block_stop", 1],
+        ]);
+    });
+
+    it("is refused where it asks for a count of tokens, which is no call of a model", async () => {
+        const never: Upstream = async () => {
+            throw new Error("a count asked the model");
+        };
+        const path = "/v1/messages/count_tokens";
+        const { status, text, records } = await answered(ASKED, never, { path });
+        expect([status, JSON.parse(text)]).toEqual([
+            404,
+            {
+                type: "error",
+                error: { type: "invalid_request_error", message: "the gateway counts no tokens" },
+            },
+        ]);
+        expect(records).toEqual([]);
     });
 
     it("is refused in the harness's own form, and recorded with the reason", async () => {
