@@ -213,7 +213,7 @@ impl HandlerCore {
             ));
         };
         // With memory off the store is not read, so its check of the digest is made here.
-        let Some(scope) = scope else {
+        let Ok(scope) = scope else {
             if !is_lower_hex(&parsed.artifact_digest, 64) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
             }

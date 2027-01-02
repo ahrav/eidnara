@@ -107,32 +107,41 @@ impl Reader {
     }
 }
 
+/// The answer lines to the Finds `finds` and then the Reads `reads` of `source` while an archive withholds its memory.
+fn withheld(source: &str, finds: &[&str], reads: &[&str]) -> Vec<String> {
+    let report = format!(r#"{{"source":"{source}","outcome":"unavailable"}}"#);
+    let find = |id: &&str| format!(r#"{{"request_id":"{id}","results":[],"sources":[{report}]}}"#);
+    let read = |id: &&str| format!(r#"{{"request_id":"{id}","outcome":"unavailable"}}"#);
+    (finds.iter().map(find))
+        .chain(reads.iter().map(read))
+        .collect()
+}
+
 /// A reader bound ahead of the archive, one bound behind it and one bound behind a restart of the daemon are each
-/// answered the bytes that a reader of a workspace that holds nothing is, and the last is served the records behind the
-/// restore. A reader of another workspace is answered the same bytes meanwhile, and that workspace is written to. Rejects
+/// answered `unavailable` for every Find and Read, and the last is served the records behind the restore. A reader of
+/// another workspace is answered the same bytes meanwhile, and that workspace is written to. Rejects
 /// a state that a Bind alone reads, one that stands in the daemon's memory alone, and one that the data root shares.
 #[tokio::test]
 async fn a_binding_made_before_the_archive_is_answered_the_same() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
-    let empty = Reader::bound(&root, "workspace-empty").look();
+    let withheld = withheld("memory", &["f-1", "f-2"], &["r-1", "r-2"]);
     let mut before = Reader::bound(&root, SUBJECT);
     let served = before.look();
     let mut other = Reader::bound(&root, "workspace-b");
     let theirs = other.look();
     assert!(theirs[0].contains("theirs-note"), "{theirs:?}");
     assert!(served[0].contains("ours-note"), "{served:?}");
-    assert_ne!(served, empty);
 
     archive(&root, SUBJECT);
-    assert_eq!(before.look(), empty, "bound ahead of the archive");
+    assert_eq!(before.look(), withheld, "bound ahead of the archive");
     assert_eq!(other.look(), theirs, "another workspace");
     assert_eq!(Reader::bound(&root, "workspace-b").look(), theirs);
     drop(other);
     assert_eq!(
         Reader::bound(&root, SUBJECT).look(),
-        empty,
+        withheld,
         "bound behind it"
     );
     drop(before);
@@ -144,7 +153,7 @@ async fn a_binding_made_before_the_archive_is_answered_the_same() {
     let retired = send(&daemon, &project, retired).await;
     assert_eq!(retired["state"]["kind"], "available", "{retired}");
     let mut while_archived = Reader::bound(&root, SUBJECT);
-    assert_eq!(while_archived.look(), empty, "bound behind a restart");
+    assert_eq!(while_archived.look(), withheld, "bound behind a restart");
 
     restore(&root, SUBJECT);
     assert_eq!(while_archived.look(), served, "behind the restore");
@@ -152,22 +161,19 @@ async fn a_binding_made_before_the_archive_is_answered_the_same() {
     daemon.shutdown();
 }
 
-/// A binding of another workspace that reaches the archived one by an alias finds and reads nothing under that alias, as
-/// under an alias of a workspace that holds nothing, while its own `memory` and the records that its host sends are
+/// A binding of another workspace that reaches the archived one by an alias is answered `unavailable` for each Find and
+/// Read of that alias, while its own `memory` and the records that its host sends are
 /// answered as before; behind the restore the alias serves what it did. The same holds for an alias of an existing
 /// project, archived and restored with `--directory`. Rejects an archive that a `reach` does not meet, one that ends the
 /// binding or its other sources, and one with `--directory` that takes the id's own workspace.
 #[tokio::test]
-async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_binding_stands() {
+async fn an_alias_of_an_archived_workspace_is_unavailable_and_the_rest_of_its_binding_stands() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
     let scratch = tempfile::tempdir().expect("a scratch directory");
-    let [desk, bare] = ["desk", "bare"].map(|name| {
-        let checkout = std::fs::canonicalize(scratch.path()).unwrap().join(name);
-        std::fs::create_dir_all(checkout.join(".git")).unwrap();
-        checkout
-    });
+    let desk = std::fs::canonicalize(scratch.path()).unwrap().join("desk");
+    std::fs::create_dir_all(desk.join(".git")).unwrap();
     let summary = "the shared words of the desk";
     let note = json!({"op": "insert_decision", "spec": spec("desk-note", 1, summary, "")});
     let written = send(&daemon, &desk, commit(&desk, "write", vec![note])).await;
@@ -218,9 +224,7 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
             requests.into_iter().map(answer).collect::<Vec<_>>()
         })
     };
-    let mut empty = bound("workspace-empty", &bare);
-    let [_, _, no_team, no_desk] = look(&mut empty);
-    drop(empty);
+    let [no_team, no_desk] = ["team", "desk"].map(|source| withheld(source, &["f-1"], &["r-1"]));
     let mut reader = bound(SUBJECT, &desk);
     let first = look(&mut reader);
     let served = ["theirs-note", "h-1", "ours-note", "desk-note"];

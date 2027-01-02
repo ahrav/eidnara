@@ -326,7 +326,7 @@ impl HandlerCore {
                 "{USE_OUTCOME} requires an object_id of 1 to {MAX_OBJECT_ID_BYTES} bytes"
             ));
         }
-        let Some(scope) = scope else {
+        let Ok(scope) = scope else {
             return response(
                 json!({"kind": "counts", "object_id": parsed.object_id, "served_sessions": 0, "disputed_after_serve": 0}),
             );

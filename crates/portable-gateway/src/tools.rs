@@ -577,9 +577,10 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
         _ => {
             "Resend a bounded number of times, each once the earlier line has its answer, since a line the client gave \
              up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a \
-             provider that is down or no longer serves the binding's project, or the bound on corrections under keys \
-             and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the \
-             provider."
+             provider that is down or no longer serves the binding's project, an operator's archive of the workspace, \
+             or the bound on corrections under keys and revisions, among other causes; keep the keys held for the source, \
+             since it tells of no record that it is gone; an `unavailable` the client made at its own cutoff says nothing \
+             of the provider."
         }
     }
 }

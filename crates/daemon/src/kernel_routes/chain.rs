@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 use super::chain_memo::{Ahead, Back, MEMO_PROBE_HOPS, ProjectMemo, note_scope};
 use super::commit::names_bound_project;
 use super::project::ScopeFilter;
-use super::{KernelOutcome, kernel_response, read_unit, state_only};
+use super::{KernelOutcome, MemoryOff, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
 use crate::transform_unit::PassEntry;
@@ -730,19 +730,23 @@ impl HandlerCore {
                 "{OPERATION} ids must name 1 to {MAX_CHAIN_IDS} objects"
             ));
         }
-        let Some(scope) = scope else {
-            let chains = vec![ChainEntry::Absent; parsed.ids.len()];
-            return kernel_response(&KernelOutcome::Available, json!({ "chains": chains }));
+        let absent = parsed.ids.len();
+        let off =
+            move |why: MemoryOff| why.answer(json!({"chains": vec![ChainEntry::Absent; absent]}));
+        let scope = match scope {
+            Ok(scope) => scope,
+            Err(why) => return off(why),
         };
         let store = scope.store;
         let project = scope.project;
+        let digest = project.digest().to_owned();
         let lists = scope.scope_lists;
         let kernel = std::sync::Arc::clone(&self.kernel);
         // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
         // the request. A walk stops soon after the bridge raises the request's interrupt, however long its chain: its
         // reads are cached prepared statements, and the reader's progress handler counts steps across a statement's
         // runs, so each read stops within the handler's interval of its own steps once the interrupt is raised.
-        read_unit(entry.runner, move |budget| {
+        let outcome = read_unit(entry.runner, move |budget| {
             lookup(
                 &store,
                 &project,
@@ -752,7 +756,8 @@ impl HandlerCore {
                 budget,
             )
         })
-        .await
+        .await;
+        self.unless_archived(&digest, outcome, off)
     }
 }
 

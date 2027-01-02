@@ -345,7 +345,7 @@ impl HandlerCore {
                 "{OPERATION} artifact_digest must be lowercase sha256 hex"
             ));
         }
-        let Some(scope) = scope else {
+        let Ok(scope) = scope else {
             let candidates = parsed.candidates.iter();
             let verdicts: Vec<Value> = candidates
                 .map(|candidate| {

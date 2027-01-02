@@ -18,15 +18,15 @@ use kernel::{
     VisibleRow,
 };
 use serde::Deserialize;
-use serde_json::Value;
 use serde_json::value::RawValue;
+use serde_json::{Value, json};
 
 use super::payload_terms::{
     APPLIES_TO, AUTHOR, PayloadTerms, RATIONALE, SUMMARY, Tokens, canonical_tokens,
 };
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
-use super::{InvalidReason, KernelOutcome, read_unit, state_only};
+use super::{InvalidReason, KernelOutcome, MemoryOff, read_unit, state_only};
 use crate::HandlerCore;
 use crate::canonical_memory;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
@@ -1776,6 +1776,7 @@ fn write_row(
 /// into the body, and a row after the first that passes the budget is taken back out. Rows are newest first, so the
 /// budget retains a contiguous prefix of the most recent rows. `truncated` reports rows the read or the budget left
 /// out.
+#[cfg(test)]
 fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, EncodeError> {
     encode(page, Pager::plain(gated), &|| false)
 }
@@ -1965,10 +1966,11 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let bound = if request.get("user_list") == Some(&Value::Bool(true)) {
+        let is_user_list = request.get("user_list") == Some(&Value::Bool(true));
+        let bound = if is_user_list {
             // The list that a user asks for is read on every route as on one whose memory is on.
             self.kernel_request::<ReadRequest>(entry.route, request, OPERATION)
-                .map(|(scope, parsed)| (Some(scope), parsed))
+                .map(|(scope, parsed)| (Ok(scope), parsed))
         } else {
             self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION)
         };
@@ -2002,17 +2004,18 @@ impl HandlerCore {
         // Any other read of a route whose memory is off is answered here, behind the checks that ask nothing of the store
         // and ahead of the store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to
         // its floor alone, since only the store knows the tip.
-        let Some(scope) = scope else {
-            if parsed.as_of.is_some_and(|as_of| as_of < 0) {
+        let (floor, gated) = (parsed.as_of, parsed.gated);
+        let off = move |why: MemoryOff| {
+            if floor.is_some_and(|as_of| as_of < 0) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
             }
-            let page = Page {
-                known_as_of: 0,
-                tip: 0,
-                rows: Vec::new(),
-                truncated: false,
-            };
-            return page_outcome(encode_page(&page, parsed.gated));
+            why.answer(json!({
+                "known_as_of": 0, "rows": [], "tip": 0, "truncated": false, "gated": gated
+            }))
+        };
+        let scope = match scope {
+            Ok(scope) => scope,
+            Err(why) => return off(why),
         };
         let mut as_of = parsed.as_of;
         // The read is judged by the consumers whose output a search serves.
@@ -2021,6 +2024,7 @@ impl HandlerCore {
             .then(|| (parsed.clock_ms(), self.kernel.unserved_consumers()));
         let store = scope.store;
         let project = scope.project;
+        let digest = project.digest().to_owned();
         let lists = scope.scope_lists;
         let fit = parsed.block_room.then(|| {
             let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
@@ -2039,9 +2043,8 @@ impl HandlerCore {
         });
         let object_ids = parsed.object_ids;
         let before = parsed.before;
-        let gated = parsed.gated;
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
-        read_unit(entry.runner, move |budget| {
+        let outcome = read_unit(entry.runner, move |budget| {
             if let Some((now_ms, unserved)) = gate {
                 let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
                     store
@@ -2109,7 +2112,11 @@ impl HandlerCore {
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })
-        .await
+        .await;
+        if is_user_list {
+            return outcome;
+        }
+        self.unless_archived(&digest, outcome, off)
     }
 }
 

@@ -1892,12 +1892,55 @@ async fn a_route_bound_ahead_of_an_archive_answers_as_one_whose_memory_is_off() 
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A read of memory and a lookup that found the project open, and wait for their turn at the store while an operator
+/// archives it, answer as the same calls do behind the archive, and not with the rows they read. The list that a user asks
+/// for is read under an archive too, and keeps its rows. Rejects a daemon that asks for the archive ahead of the store alone.
+#[tokio::test]
+async fn a_read_that_an_archive_overtakes_answers_as_one_behind_it() {
+    let records = Records::seeded().await;
+    for (request, is_withheld) in [
+        (records.read(json!({})), true),
+        (records.read(json!({"object_ids": ["mem-note"]})), true),
+        (
+            records.request("kernel.chain", json!({"ids": ["mem-note"]})),
+            true,
+        ),
+        (records.read(json!({"user_list": true})), false),
+    ] {
+        let ahead = records.ask(MAIN, request.clone()).await;
+        let names_it = |answer: &Value| answer.to_string().contains("mem-note");
+        assert!(names_it(&ahead), "{ahead}");
+        let (gate, submitted) = (Arc::new(tokio::sync::Semaphore::new(0)), Arc::default());
+        let (handler, waits) = (&records.handler, Arc::clone(&submitted));
+        let waiting = handler.dispatch_value_for_test_gated(
+            test_route(MAIN),
+            request.clone(),
+            Arc::clone(&gate),
+            submitted,
+        );
+        let archive = async {
+            while waits.load(Ordering::SeqCst) == 0 {
+                tokio::task::yield_now().await;
+            }
+            set_archive(handler, &records.project, true).await;
+            gate.add_permits(1);
+        };
+        let (overtaken, ()) = tokio::join!(waiting, archive);
+        let behind = records.ask(MAIN, request.clone()).await;
+        assert_eq!(answer_of(overtaken), behind, "{request}");
+        assert_ne!(names_it(&behind), is_withheld, "{request}");
+        assert_eq!(behind["archived"] == true, is_withheld, "{request}");
+        set_archive(handler, &records.project, false).await;
+    }
+}
+
 /// Under an archive a plugin's route refuses each of the user's marks as every other commit, a preview and a commit
 /// alike, with nothing written, on a route that a file turns off and on one whose file leaves memory on. A mark that was
 /// applied ahead of the archive is refused there too and is answered from its receipt behind the restore, where each
 /// refused mark applies. The operator's three operations are refused on such a route, and more marks than a commit
 /// carries are `invalid_params` as anywhere. The read that carries `user_list` gives the rows there and a read without it
-/// the empty page. Rejects a daemon whose exception for the marks passes the archive.
+/// the empty page, which names the archive where nothing else turns memory off. Rejects a daemon whose exception for the
+/// marks passes the archive, and one that names the archive on a route whose file turns memory off.
 #[tokio::test]
 async fn the_users_marks_are_refused_under_an_archive() {
     const REFUSED: &str = r#"{"state":{"kind":"invalid","reason":"admission_policy"}}"#;
@@ -1945,7 +1988,18 @@ async fn the_users_marks_are_refused_under_an_archive() {
             let rows = listed(&records.bytes(route, &asked).await);
             assert_eq!(rows, stored, "{case}");
             let plain = records.bytes(route, &records.read(json!({}))).await;
-            assert_eq!(plain, EMPTY_PAGE, "{case}");
+            // The files leave memory on for the second route, so the archive alone withholds it, and the answer says so.
+            let is_withheld = route == OTHER;
+            let mark = if is_withheld {
+                r#"{"archived":true,"#
+            } else {
+                "{"
+            };
+            assert_eq!(plain, EMPTY_PAGE.replacen('{', mark, 1), "{case}");
+            let lookup = records.request("kernel.chain", json!({"ids": ["mem-a"]}));
+            let lookup = records.ask(route, lookup).await;
+            assert_eq!(lookup["chains"], json!([{"state": "absent"}]), "{case}");
+            assert_eq!(lookup["archived"] == true, is_withheld, "{case}");
         }
         assert_eq!(records.kernel.tip().unwrap(), tip, "{harness}");
 

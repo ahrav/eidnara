@@ -206,6 +206,9 @@ pub(crate) struct Page {
     /// scan's own arithmetic, and no answer is made from it.
     #[serde(default)]
     ranked_at_most: Option<u64>,
+    /// An operator archived the workspace, so the page holds nothing, whatever stands.
+    #[serde(default)]
+    archived: bool,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -542,6 +545,9 @@ pub(crate) fn names_fit(stated: &Attribution) -> bool {
 struct Chains {
     state: State,
     chains: Vec<Chain>,
+    /// As [`Page::archived`].
+    #[serde(default)]
+    archived: bool,
 }
 
 #[derive(Deserialize)]
@@ -739,7 +745,7 @@ impl Referred {
     /// fails, with the same gap, and where the budget has ended behind it, with `deadline`. A gap that was set earlier stays.
     ///
     /// Where the references were read at 0 and the memory at `memory_at` above it, a read of no object tells whether
-    /// their route still stands at 0, as one does whose memory is off or whose workspace is archived. Else the store's first
+    /// their route still stands at 0, as one does whose memory is off. Else the store's first
     /// commit or a restore came between the two, and the gap is `read_interrupted`.
     ///
     /// The answer is the state that the read stood at, `None` where there was none.
@@ -1102,7 +1108,8 @@ pub(crate) struct Searched {
 ///
 /// A daemon lost at a call answers no results, the candidates' among them, and `unavailable` for every source, whatever
 /// time is left. A source whose
-/// own route alone ended, or whose root the daemon refuses, answers `unavailable` with no result, and the others stand.
+/// own route alone ended, whose root the daemon refuses, or whose workspace an operator archived, answers `unavailable`
+/// with no result, and the others stand.
 /// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row,
 /// behind each scan, once behind the last, after each source's `keys` returns and behind each second read of a source's
 /// heads.
@@ -1121,8 +1128,8 @@ pub(crate) struct Searched {
 /// When `search` omits a row, it preserves any gap cause already set.
 ///
 /// The references within the cut are held to the tip ahead of that ([`Referred::hold_to_the_tip`]), and the state of that
-/// read is one of those that the newest is taken from. A read at 0 behind references that were read above it says that the
-/// workspace was archived since, so the memories of every source are read once more.
+/// read is one of those that the newest is taken from. Where that read finds the workspace
+/// archived, the memories of every source are read once more.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
@@ -1244,12 +1251,13 @@ pub(crate) async fn search<D: Daemon>(
             Err(Lost::Daemon) => return unavailable(),
         };
     }
-    let mut held_at = None;
+    let (mut held_at, mut is_archived) = (None, false);
     if let Some(source) = references {
         let held = referred.hold_to_the_tip(daemon, source, &budget, &mut places, snapshot);
         match held.await {
             Ok(read_at) => held_at = read_at,
             Err(Lost::Source) => {
+                is_archived = true;
                 for place in &mut places {
                     place.take_if(|result| result.source == source.name);
                 }
@@ -1258,7 +1266,6 @@ pub(crate) async fn search<D: Daemon>(
             Err(Lost::Daemon) => return unavailable(),
         }
     }
-    let is_archived = held_at == Some(0) && referred.snapshot.is_some();
     let read_ats = confirmed.iter().map(|(.., read_at)| *read_at);
     let newest = read_ats.chain(held_at).max();
     for (position, source, mut keyed, read_at) in confirmed {
@@ -1631,7 +1638,8 @@ async fn scan<D: Daemon>(
 /// connection, and the end of the Bind's own route, also mark the gateway lost through [`Budget::lose`]; every other
 /// loss leaves the gateway serving.
 pub(crate) enum Lost {
-    /// The source's own route ended, or its root is refused: the source answers `unavailable`.
+    /// The source's own route ended, its root is refused, or an operator archived its workspace: the source answers
+    /// `unavailable`.
     Source,
     /// The connection ended, or the Bind's own route: the whole operation answers `unavailable`.
     Daemon,
@@ -1683,7 +1691,10 @@ pub(crate) async fn page<D: Daemon>(
     {
         (page.ranked, page.ranked_at_most) = (None, None);
     }
-    Ok(page)
+    match page {
+        Some(page) if page.archived => Err(Lost::Source),
+        page => Ok(page),
+    }
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose root the
@@ -1873,7 +1884,10 @@ pub(crate) async fn lookup<D: Daemon>(
     let chains = decoded(budget, source.is_own, answer, |answer: &Chains| {
         answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
     })?;
-    Ok(chains.map(|answer| answer.chains))
+    match chains {
+        Some(answer) if answer.archived => Err(Lost::Source),
+        chains => Ok(chains.map(|answer| answer.chains)),
+    }
 }
 
 /// The chain lookup supplies the memory's key, whether the memory is its chain's live head, and the head's caution.

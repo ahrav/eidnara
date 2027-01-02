@@ -182,6 +182,11 @@ impl Store {
         self.tip = self.tip.max(seq);
     }
 
+    /// Whether an archive alone withholds the memory, which the daemon then says in its answer.
+    fn is_withheld(&self, route: &Opened) -> bool {
+        !route.is_off && self.archived.contains(&route.root)
+    }
+
     /// Whether the workspace's memory was off at the route's open or is archived now.
     fn is_off(&self, route: &Opened) -> bool {
         route.is_off || self.archived.contains(&route.root)
@@ -313,6 +318,7 @@ impl Seam for Workspaces {
             None => scope_of(&route.root),
         };
         let (null_name, is_off) = (store.null_name, store.is_off(route));
+        let is_withheld = store.is_withheld(route);
         drop(store);
         let rows = served.iter().map(|(seq, id, summary)| {
             let mut row = memory(*seq, id, summary);
@@ -329,6 +335,9 @@ impl Seam for Workspaces {
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
         answer["known_as_of"] = json!(if is_off { 0 } else { as_of });
+        if is_withheld {
+            answer["archived"] = json!(true);
+        }
         Ok(self.answered(route, kind, answer))
     }
 
@@ -344,6 +353,7 @@ impl Seam for Workspaces {
         let store = self.store();
         let served = store.served(route, store.tip);
         let keys = store.keys.clone();
+        let is_withheld = store.is_withheld(route);
         drop(store);
         let chains = ids.iter().map(|id| {
             if served.iter().any(|(_, served, _)| served == id) {
@@ -354,7 +364,10 @@ impl Seam for Workspaces {
             }
         });
         let chains: Vec<Value> = chains.collect();
-        let answer = json!({"chains": chains, "state": {"kind": "available"}});
+        let mut answer = json!({"chains": chains, "state": {"kind": "available"}});
+        if is_withheld {
+            answer["archived"] = json!(true);
+        }
         Ok(self.answered(route, "chain", answer))
     }
 
@@ -1240,11 +1253,11 @@ async fn a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_rec
     }
 }
 
-/// A restore of the first source's workspace lands between two scans of a gateway's first Find. The second source's record
-/// was there throughout, so its report says that the search was cut short. A Find behind the restore is the control.
-/// Rejects a gateway that takes the restore for the store's first commit and calls every source `complete`.
+/// A restore of the first source's workspace lands between two scans of a gateway's first Find. The daemon said that an
+/// archive withholds the first source, so it is `unavailable`, and the second one's record, which was there throughout, is a
+/// result. A Find behind the restore is the control. Rejects a gateway that takes the restore for the store's first commit.
 #[tokio::test]
-async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
+async fn a_restore_in_the_middle_of_a_cold_find_serves_the_sources_behind_it() {
     let double = Workspaces::default();
     double.write("w-a", 3, "in-a", "alpha");
     double.write("w-b", 4, "in-b", "alpha");
@@ -1254,11 +1267,49 @@ async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
     let restore = |store: &mut Store| store.archived.clear();
     double.store().behind = Some((0, "page", Box::new(restore)));
     let answer = bound.find(&["a", "b", HOST], "alpha", 4).await;
-    let reports = vec![interrupted("a"), interrupted("b"), complete(HOST)];
-    assert_eq!(answer, found(&[(HOST, "mine")], reports));
+    let reports = vec![word("a", "unavailable"), complete("b"), complete(HOST)];
+    assert_eq!(answer, found(&[("b", "in-b"), (HOST, "mine")], reports));
     let answer = bound.find(&["a", "b"], "alpha", 4).await;
     let reports = vec![complete("a"), complete("b")];
     assert_eq!(answer, found(&[("b", "in-b"), ("a", "in-a")], reports));
+}
+
+/// An archive of an alias's workspace withholds its memory and nothing else: a Find reports the alias `unavailable` with
+/// no result of it, and a Read of it answers `unavailable`, while `memory` is `complete` with its results. So it is where
+/// the archive stood ahead of the Find, and where it lands behind the alias's page or its lookup. The restore gives all
+/// back on the same binding. Rejects a gateway that answers `complete` or `missing` there, whose caller then drops the
+/// key of a record that stands, and one that gives the other source up with the alias.
+#[tokio::test]
+async fn an_archived_alias_is_unavailable_and_the_other_source_stands() {
+    for behind in [None, Some((1, "page")), Some((0, "chain"))] {
+        let double = Workspaces::default();
+        for (seq, workspace, id) in [(1, "ws-own", "own"), (2, "w-a", "a-1"), (3, "w-a", "a-2")] {
+            double.write(workspace, seq, id, "alpha");
+        }
+        let bound = Bound::reached(&double, &[("a", "w-a")]).await;
+        let sources = ["memory", "a"];
+        let all = [("a", "a-2"), ("a", "a-1"), ("memory", "own")];
+        let whole = found(&all, sources.map(complete).to_vec());
+        assert_eq!(bound.find(&sources, "alpha", 4).await, whole);
+        let archive = |store: &mut Store| store.archived = [unmapped_root("w-a")].into();
+        match behind {
+            None => archive(&mut double.store()),
+            Some((ahead, kind)) => double.store().behind = Some((ahead, kind, Box::new(archive))),
+        }
+        let reports = vec![complete("memory"), word("a", "unavailable")];
+        let withheld = found(&all[2..], reports);
+        assert_eq!(
+            bound.find(&sources, "alpha", 4).await,
+            withheld,
+            "{behind:?}"
+        );
+        let unavailable = json!({"outcome": "unavailable"});
+        assert_eq!(bound.read("a", "a-1").await, unavailable);
+        assert_eq!(bound.read("memory", "own").await["outcome"], "content");
+        double.store().archived.clear();
+        assert_eq!(bound.find(&sources, "alpha", 4).await, whole);
+        assert_eq!(bound.read("a", "a-1").await["outcome"], "content");
+    }
 }
 
 /// Behind the store's first commit each source that stood at 0 is looked at by itself. Where one of them has the state by

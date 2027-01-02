@@ -703,6 +703,23 @@ pub(crate) struct RouteScope {
     pub(crate) context_capabilities: crate::context_capabilities::LatchedCapabilities,
 }
 
+/// Memory that a route does not reach: by the configuration that it was opened with, or by an archive alone.
+#[derive(Clone, Copy)]
+pub(crate) struct MemoryOff {
+    by_archive: bool,
+}
+
+impl MemoryOff {
+    /// The answer that holds nothing in `payload`. Where an archive alone withholds the memory it has the member
+    /// `archived`, so that a reader does not take a record that stands for one that is gone.
+    fn answer(self, mut payload: Value) -> PreparedOutcome {
+        if self.by_archive {
+            payload["archived"] = json!(true);
+        }
+        kernel_response(&KernelOutcome::Available, payload)
+    }
+}
+
 impl HandlerCore {
     fn kernel_route_scope(
         &self,
@@ -777,23 +794,43 @@ impl HandlerCore {
         Ok((scope, parsed))
     }
 
-    /// [`Self::kernel_request`] for a call that answers as over an empty store. The scope is `None` where memory is off in the
-    /// configuration the route was opened with: the route then answers as a project with no memory. The handler's work
-    /// for that answer reads neither the store nor its state; the waits it shares with other requests, for the bindings
-    /// and for the host's output, stand outside it.
+    /// [`Self::kernel_request`] for a call that answers as over an empty store. There is no scope where memory is off in
+    /// the configuration the route was opened with, or the project is archived: the route then answers as a project with
+    /// no memory. The handler's work for that answer reads neither the store nor its state; the waits it shares with
+    /// other requests, for the bindings and for the host's output, stand outside it.
     pub(crate) fn kernel_memory_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
         request: Value,
         operation: &str,
-    ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
+    ) -> Result<(Result<RouteScope, MemoryOff>, T), PreparedOutcome> {
         let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
+        // The files leave memory on, also where it was on a moment ago and an archive landed since.
+        let by_archive = memory_on || binding.config.memory_before_archive == Some(true);
         let scope = memory_on
             .then(|| self.scope_of(channel, binding))
             .transpose()?
-            .filter(|scope| !scope.archived);
+            .filter(|scope| !scope.archived)
+            .ok_or(MemoryOff { by_archive });
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
+    }
+
+    /// `outcome`, which a call read from the store for the project `digest`, or what `off` answers where the project is
+    /// archived by now. [`Self::kernel_memory_request`] asks for the archive ahead of the work, and one can land while the
+    /// work waits for its turn and reads. The routes are set ahead of an archive's own answer, so one that was answered is
+    /// seen here.
+    pub(crate) fn unless_archived(
+        &self,
+        digest: &str,
+        outcome: PreparedOutcome,
+        off: impl FnOnce(MemoryOff) -> PreparedOutcome,
+    ) -> PreparedOutcome {
+        let is_archived = (self.bindings.lock().expect("bindings mutex")).is_archived(digest);
+        match is_archived {
+            true => off(MemoryOff { by_archive: true }),
+            false => outcome,
+        }
     }
 
     /// [`Self::kernel_request`] for a call that memory off refuses. On a route whose memory is off, `refusal`
