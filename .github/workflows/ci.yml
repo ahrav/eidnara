@@ -851,6 +851,16 @@ jobs:
           cargo +1.98 nextest run --profile ci --workspace
           --all-features --locked --test '[l-p]*'
 
+      - name: The last release's suite on this build
+        # The release's crates stand at a commit that the checkout lacks.
+        if: ${{ !cancelled() }}
+        run: |
+          known=crates/daemon/tests/portable_build/last_release/known.json
+          git fetch --depth 1 origin "$(jq -er .commit "$known")"
+          cargo +1.98 nextest run --profile ci --workspace \
+            --all-features --locked --test portable_build \
+            --run-ignored only -E 'test(/^last_release::/)'
+
       - name: Kernel storage-exhaustion staging cells
         # Shard 2 runs these, and the landing gate has no such step.
         if: >-
