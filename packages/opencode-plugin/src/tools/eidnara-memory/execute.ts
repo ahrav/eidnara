@@ -686,6 +686,14 @@ async function readMemoryRows(
     };
 }
 
+/** The order of the daemon's reply, newest first and then by id, which the halves of a cut one do not keep between them. */
+function byServingOrder({ object: left }: ReadRow, { object: right }: ReadRow): number {
+    return (
+        right.created_commit_seq - left.created_commit_seq ||
+        Buffer.compare(Buffer.from(left.object_id), Buffer.from(right.object_id))
+    );
+}
+
 /** The revise and merge preflight reads its targets through chunked filtered reads: the id filter bypasses the daemon's row cap but not its byte budget, and a byte-truncated preflight would misclassify the dropped live targets as missing. After chunking, `truncated` is true only for an id whose single-row read stayed truncated, so `requireVisible` rejects only targets the daemon provably does not serve. */
 async function readMemoryRowsChunked(
     client: KernelClient,
@@ -707,7 +715,7 @@ async function readMemoryRowsChunked(
     if (!read.ok) return read;
     return {
         ok: true,
-        rows: askedMemoryRows(read.rows, objectIds),
+        rows: askedMemoryRows(read.rows, objectIds).sort(byServingOrder),
         knownAsOf: read.knownAsOf,
         truncated: read.unresolvedObjectIds.length > 0,
     };
@@ -1208,7 +1216,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));
-        // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — and over a connection that changed its newest version may not have been looked for, so such ids report as unresolved. An id the daemon did return and the served-row filter hid reports the same, so that no answer tells that it exists.
+        // A truncated read cannot prove an absent id is missing — the daemon can leave its row out for its size — and over a connection that changed its newest version may not have been looked for, so such ids report as unresolved. An id the daemon did return and the served-row filter hid reports the same, so that no answer tells that it exists.
         read.truncated ||= isCut && notServed.length > 0;
         const remainingBytes =
             budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);

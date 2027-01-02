@@ -2302,7 +2302,7 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         kernel.seedDecision(seed("3"));
         kernel.filteredReadRowCap = 1;
         const reply = await get(client, "1", "2", "3", "9");
-        expect(idsOf(reply).sort()).toEqual([id("2"), id("3")]);
+        expect(idsOf(reply)).toEqual([id("3"), id("2")]);
         expect(reply.missingObjectIds).toEqual([id("9")]);
         expect(reply).not.toHaveProperty("truncated");
     });
@@ -3593,14 +3593,19 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
     const EXPIRED_ID = `mem_${"e".repeat(32)}`;
 
     // Rejects an answer that tells by any byte that the store holds a row under the id: an expired one, or one of another project.
-    // The expired row is the newest, so it stands first in each reply, and a reply that holds one row has no room for a live one.
+    // The expired row is the newest, so a reply that holds two rows has no room for the older of the two live ones beside it.
     test.each([
-        ["each reply of the daemon holds one row", false],
+        ["each reply of the daemon holds two rows", false],
         ["the connection changed at the second request and the second look fails", true],
     ])("where %s, a hidden id and one that does not exist read the same", async (_why, changes) => {
         const answers: string[] = [];
         for (const asked of [["mem_expired"], ["mem_other"], ["mem_absent"]]) {
             const { kernel, transport, client } = harness();
+            kernel.seedDecision({
+                object_id: "mem_older",
+                decision_kind: "NAMING",
+                summary: "C.",
+            });
             kernel.seedDecision({
                 object_id: "mem_other",
                 decision_kind: "NAMING",
@@ -3616,7 +3621,7 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
             const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
             const decision_kind = "REJECTED_APPROACH";
             kernel.seedDecision({ object_id: "mem_expired", decision_kind, summary });
-            if (!changes) kernel.filteredReadRowCap = 1;
+            if (!changes) kernel.filteredReadRowCap = 2;
             if (changes) {
                 const connectionIdentity = () => String(transport.calls.length > 1);
                 Object.assign(transport, { connectionIdentity });
@@ -3627,12 +3632,16 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
                     return { state: { kind: "unavailable", reason: "store_starting" } };
                 };
             }
-            const objectIds = ["mem_live", ...asked];
+            const objectIds = ["mem_live", ...asked, "mem_older"];
             const text = await run(client, "get", { objectIds }, "call-get-cut");
             answers.push(text.replaceAll(asked[0] as string, "mem_asked"));
         }
         const answer = JSON.parse(answers[0] as string);
-        expect(answer.memories).toMatchObject([{ objectId: "mem_live" }]);
+        expect(answer.memories).toMatchObject([
+            { objectId: "mem_live" },
+            { objectId: "mem_older" },
+        ]);
+        expect(answer.truncated).toBe(changes || undefined);
         expect(answer.missingObjectIds).toEqual(changes ? [] : ["mem_asked"]);
         expect(answer.unresolvedObjectIds).toEqual(changes ? ["mem_asked"] : undefined);
         expect(new Set(answers).size).toBe(1);
