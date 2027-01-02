@@ -33,8 +33,10 @@
 //! with the memories equal to the last of them, and then one for
 //! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
-//! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
-//! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
+//! `kernel.chain` of the key, which alone asks for `head_hidden`, and, where it names a live head that it does not
+//! report as hidden, the read of that head by id, and where a head's read returns a complete page with
+//! no row a further `kernel.chain` and, by the same rule, the read of a head that moved, then a last `kernel.chain`:
+//! at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
 //! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A Find of
@@ -66,7 +68,8 @@
 //!
 //! # What Read serves
 //!
-//! Read reads the head of the key's chain before it compares keys or revisions, so a key that the lookup resolves to
+//! Read reads the head of the key's chain, or has the lookup's word that it is hidden, before it compares keys or
+//! revisions, so a key that the lookup resolves to
 //! a head the binding may not see answers `missing` as an unwritten key does, whatever revision it holds, except on a
 //! damaged store: where a scope or record that the lookup or the head's read goes through does not load (the head's
 //! read goes through the project terms of every scope of the store), that call can fail, and Read then answers
@@ -97,14 +100,17 @@
 //!
 //! Four residuals stand:
 //!
-//! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
-//!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
-//!   only a head the lookup reports as live, under a current key of a key's length and at a revision of the
-//!   contract, is read.
+//! - A head the lookup reports as not live, as hidden, at a revision outside the contract's range, or live under a
+//!   current key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
+//!   only a head the lookup reports as live and not as hidden, under a current key of a key's length and at a revision
+//!   of the contract, is read.
 //! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
-//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
-//!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
-//!   second lookup), and five where its head moves once during the Read. That difference in calls concerns records of
+//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, each from one
+//!   call, the lookup. A hidden head that the lookup does not report as hidden still takes three (the lookup, the read,
+//!   a second lookup): one whose id the daemon's scanner takes for a secret, and one hidden only by the time of its
+//!   read. Where the second lookup names another live head that it does not report as hidden, that head is read too,
+//!   and a last lookup follows a complete page with no row of it: five calls at most. The lookup of a hidden head walks
+//!   its chain and reads the surface, so its time can differ from that of a key never written. That concerns records of
 //!   the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
 //!   timing.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
@@ -1324,14 +1330,17 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
     /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, or to a head
-    /// that is not live, whose current key lies outside a key's 1 to 512 bytes or whose revision lies outside the
-    /// contract's range, answers `missing` from the lookup alone, and a head that no read serves or that is no
+    /// that is not live, that the lookup reports as hidden, whose current key lies outside a key's 1 to 512 bytes or
+    /// whose revision lies outside the contract's range, answers `missing` from the lookup alone, and a head that no
+    /// read serves or that is no
     /// memory the contract serves answers `missing` too, whatever revision the request holds. Where the
     /// read returns a complete page with no row, the key is looked up once
     /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
-    /// live head answers `unavailable`. The second and the third lookup hold the head they name to the first's
-    /// checks, so one that is not live, whose current key lies outside a key's bytes or whose revision lies outside
+    /// live head that the lookup does not report as hidden answers `unavailable`. The second and the third lookup hold
+    /// the head they name to the first's
+    /// checks, so one that is not live, that the lookup reports as hidden, whose current key lies outside a key's
+    /// bytes or whose revision lies outside
     /// the contract's range answers `missing` there too. Then a key that is not the head's current key, or another
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
