@@ -2,7 +2,7 @@ OUTSIDE use: the two walks at the harness's own terminal (the lead's word of 07:
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: what the two long walks of `OUTSIDE-use-no-copy-cancels-pi-compaction` and `OUTSIDE-use-opencode-1195-yes-no-fold-no-compaction` look like at a real terminal in place of RPC and `serve`, which the lead's answer to the second asked for.
+Nothing. This is an outside seat's finding for the lead. It says what the two long walks of `OUTSIDE-use-no-copy-cancels-pi-compaction` and `OUTSIDE-use-opencode-1195-yes-no-fold-no-compaction` look like at a real terminal in place of RPC and `serve`, which the lead's answer to the second asked for.
 
 ## What I have
 
