@@ -13767,6 +13767,23 @@ fn full_drop_tool_ids(
             remove.insert(id.clone());
         }
     }
+    // A provider can give a later call the id of an earlier one, and two calls under one id cannot both be sent: a call
+    // that stands as a placeholder's gives way, with its exchange, to a later one that is served.
+    let mut served_under = HashMap::new();
+    for block in projection.blocks.iter().rev() {
+        let wire::BlockKind::ToolCall { id, .. } = block.wire.kind() else {
+            continue;
+        };
+        let exchange = exchange_id(block);
+        if remove.contains(exchange) {
+            continue;
+        }
+        let later = *served_under.entry(id.as_str()).or_insert(exchange);
+        let is_placeholder = matches!(frozen_kind(block.id()), Some("skeleton" | "edit_marker"));
+        if later != exchange && is_placeholder {
+            remove.insert(exchange.to_string());
+        }
+    }
     remove
 }
 
@@ -14067,7 +14084,8 @@ fn new_merged_reasoning_strip_units(
     }
     let is_output = |block: &WireBlock| matches!(block.kind(), wire::BlockKind::ToolResult { provider_executed, .. } if !provider_executed);
     let live: Vec<_> = req.projection.live_messages().collect();
-    // A pass without cuts of its own strips only what a drop of the agent's made adjacent: the output between the two
+    // A pass without cuts of its own strips only what an exchange that left whole made adjacent, as one that an
+    // earlier build's drop took, or one that gave way to a later call under its id: the output between the two
     // steps is gone, and the provider would refuse the turn that they make together. A step of text alone keeps them joined.
     // With the user's `false` a message that stands behind another with no output between them is repaired however
     // they came to stand so, as without the key; a step behind one that still holds its output keeps its reasoning.
@@ -33322,6 +33340,14 @@ pub(crate) mod tests {
         let frozen = FrozenUnitLookup::Scan(&frozen);
         let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
         assert_eq!(taken, HashSet::from(["late#0".to_string()]));
+        // A placeholder's exchange gives way to a later one under its call id that is served.
+        let frozen = [
+            red_unit("early#0", "skeleton", "[skeleton]"),
+            red_unit("early-result#0", "drop", "[dropped]"),
+        ];
+        let frozen = FrozenUnitLookup::Scan(&frozen);
+        let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
+        assert_eq!(taken, HashSet::from(["early#0".to_string()]));
     }
 
     /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
@@ -33416,7 +33442,9 @@ pub(crate) mod tests {
         let targets = ["wallaby-1013#0", "old output#0"].map(str::to_string);
         (store.append_pending_agent_drops("unnamed", &targets, 1)).unwrap();
         let served = pass("cfg1");
-        assert!(served.contains("wallaby-1013") && !served.contains("old output"));
+        // The output's message is named by its text and stays, with the placeholder: the text behind its tag is gone.
+        assert!(served.contains("wallaby-1013") && !served.contains("§ old output"));
+        assert!(served.contains("[dropped §"), "{served}");
         assert!((store.load_pending_agent_drops("unnamed").unwrap()).is_empty());
     }
 

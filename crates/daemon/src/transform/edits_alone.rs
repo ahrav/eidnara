@@ -239,7 +239,7 @@ fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing
     let cut = passes.iter().map(|pass| changed(pass, &window()));
     assert_eq!(cut.collect::<Vec<_>>(), vec![named(&[]); 3]);
 
-    let drops = ["call#0", "out#0"].map(str::to_string);
+    let drops = ["out#0".to_string()];
     edits.append_pending_agent_drops("ses", &drops, 1).unwrap();
     let behind = serve(&edits, &window(), true);
     assert_eq!(behind.last(), Some(&named(&["call", "out"])));
@@ -247,9 +247,10 @@ fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing
 }
 
 /// The provider reads neighboring assistant messages as one turn, and refuses one with two runs of reasoning. OpenCode
-/// keeps the output of a call in the message of its step, so two steps are neighbors of the provider's once it is gone.
+/// keeps the output of a call in the message of its step, and a marked output leaves its placeholder there, so the two
+/// steps stay apart and the later one keeps its reasoning. Rejects a build that takes the exchange out whole.
 #[test]
-fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lose_theirs() {
+fn a_drop_between_two_steps_leaves_its_placeholder_and_the_later_step_its_reasoning() {
     let said = |mid: &str| vec![text(mid), thought(&format!("why {mid}"))];
     let step = |mid: &str, ordinal| {
         let blocks = [said(mid), read(mid, false)].concat();
@@ -282,25 +283,26 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
     let store = store(dir.path());
     assert_eq!(serve(&store, &messages, true), vec![named(&[]); 3]);
 
-    let drops = ["marked#2", "marked#3"].map(str::to_string);
+    let drops = ["marked#3".to_string()];
     store.append_pending_agent_drops("ses", &drops, 1).unwrap();
     let passes = served(&store, &messages, true);
-    let both = named(&["marked", "behind"]);
+    let alone = named(&["marked"]);
     let each = passes.each_ref().map(|pass| changed(pass, &messages));
     assert!(
-        each.iter().all(|pass| *pass == both || pass.is_empty()),
+        each.iter().all(|pass| *pass == alone || pass.is_empty()),
         "{each:?}"
     );
-    assert_eq!(each[2], both);
+    assert_eq!(each[2], alone);
     let left =
         |blocks: Vec<wire::BlockKind>| Some(content(&message("left", 1, "assistant", blocks).ck));
-    let marked = [said("marked"), read("own", true)].concat();
+    let short =
+        json!({ "path": "notes.txt", "reduced": true, "summary": r#"{"path":"notes.txt"}"# });
+    let placeholder = exchange("marked", "read", short, "[dropped §3§]", false);
+    let marked = [said("marked"), placeholder, read("own", true)].concat();
     assert_eq!(content_of(&passes[2], "marked"), left(marked));
-    let behind = [vec![text("behind"), text("")], read("behind", false)].concat();
-    assert_eq!(content_of(&passes[2], "behind"), left(behind));
-    // With the user's `false` and under the eviction's band the same drop joins the two steps and takes the same. The
-    // repair of messages that stand beside each other as they came stays too, as without the key: the whole answer is
-    // the one above, but for the reasoning of the two that stand behind a neighbor.
+    // With the user's `false` and under the eviction's band the same drop leaves the same. The repair of messages
+    // that stand beside each other as they came stays, as without the key: the whole answer is the one above, but
+    // for the reasoning of the three that stand behind a neighbor with no output between them.
     let dir = tempfile::tempdir().unwrap();
     let limit_alone = self::store(dir.path());
     (limit_alone.append_pending_agent_drops("ses", &drops, 1)).unwrap();
@@ -308,7 +310,7 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
     let joined = served_at(&limit_alone, &messages, &[(7, 70_000)], set);
     let mut repaired = whole(&passes[2]);
     for served in &mut repaired {
-        if let Some("its neighbor" | "behind it") = served.meta.harness_id.as_deref() {
+        if let Some("behind" | "its neighbor" | "behind it") = served.meta.harness_id.as_deref() {
             let blocks = served.content_mut().iter_mut();
             let reasoning = blocks.filter(|block| is_reasoning_block(block));
             reasoning.for_each(|block| *block = WireBlock::bare(text("")));
@@ -319,18 +321,29 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
 
 /// A call and its output in the message of one step, as OpenCode keeps them.
 fn read(mid: &str, provider_executed: bool) -> Vec<wire::BlockKind> {
+    let input = json!({ "path": "notes.txt" });
+    exchange(mid, "read", input, "an output", provider_executed)
+}
+
+fn exchange(
+    mid: &str,
+    name: &str,
+    input: serde_json::Value,
+    output: &str,
+    provider_executed: bool,
+) -> Vec<wire::BlockKind> {
     vec![
         wire::BlockKind::ToolCall {
             id: format!("c-{mid}"),
-            name: "read".to_string(),
-            input: json!({ "path": "notes.txt" }),
+            name: name.to_string(),
+            input,
             provider_executed,
         },
         wire::BlockKind::ToolResult {
             id: format!("c-{mid}"),
-            tool_name: "read".to_string(),
+            tool_name: name.to_string(),
             output: wire::ToolOutput::bare(wire::OutputKind::Text {
-                text: "an output".to_string(),
+                text: output.to_string(),
             }),
             provider_executed,
         },
@@ -361,7 +374,7 @@ fn a_marked_output_of_a_step_of_reasoning_and_calls_alone_stays() {
     ];
     let dir = tempfile::tempdir().unwrap();
     let store = store(dir.path());
-    let drops = ["silent#1", "silent#2", "said#1", "said#2"].map(str::to_string);
+    let drops = ["silent#2", "said#2"].map(str::to_string);
     store.append_pending_agent_drops("ses", &drops, 1).unwrap();
     let served = serve(&store, &messages, true);
     assert_eq!(served.last(), Some(&named(&["said"])));
@@ -425,7 +438,7 @@ fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_oth
     assert_eq!(cut(&kept, &under_pressure, true), vec![repaired.clone(); 3]);
 
     // What the agent marked still leaves, as in any session that Eidnara serves.
-    let marked = ["built#0", "log#0"].map(str::to_string);
+    let marked = ["log#0".to_string()];
     kept.append_pending_agent_drops("ses", &marked, 1).unwrap();
     let dropped = &named(&["built", "log"]) | &repaired;
     assert_eq!(cut(&kept, &[(21, 70_000)], true), vec![dropped.clone()]);
@@ -529,6 +542,112 @@ fn with_the_users_false_the_marks_of_a_step_stay_as_they_came() {
         for pass in &passes {
             let cut = changed(pass, &messages);
             assert_eq!(!cut.is_empty(), emptied, "{limit_alone}: {cut:?}");
+        }
+    }
+}
+
+/// The help text of `eidnara_reduce` says that released content becomes a short placeholder. The agent marks each output
+/// by the tag that it shows. At its release the output reads `[dropped §N§]` with that tag, also behind a summary, and
+/// its call stays with its name and its id and with its input in the short form of a recent exchange: whole up to 500
+/// bytes, and of a longer one each string cut to five characters, with the path of a file that the tool names. Rejects a
+/// build that takes the exchange out whole, one that leaves a call its file, one whose placeholder names no tag or
+/// another one, and one that loses the path.
+#[test]
+fn a_marked_output_leaves_a_placeholder_with_its_tag_and_its_call_in_its_short_form() {
+    let file = "const value = compute(input);\n".repeat(100);
+    let typed = format!("cat > notes.txt <<'END'\n{file}END");
+    let cut = "...[truncated]";
+    let calls = [
+        (
+            "shell",
+            "bash",
+            json!({ "command": "make" }),
+            json!({ "reduced": true, "summary": r#"{"command":"make"}"# }),
+        ),
+        (
+            "written",
+            "write",
+            json!({ "path": "src/value.ts", "content": file }),
+            json!({ "path": "src/value.ts", "reduced": true, "summary": format!(r#"{{"content":"const{cut}","path":"src/v{cut}"}}"#) }),
+        ),
+        (
+            "typed",
+            "bash",
+            json!({ "command": typed }),
+            json!({ "reduced": true, "summary": format!(r#"{{"command":"cat >{cut}"}}"#) }),
+        ),
+    ];
+    let step = |mid: &str, name: &str, input: &serde_json::Value, output: &str| {
+        let blocks = [
+            vec![text(mid)],
+            exchange(mid, name, input.clone(), output, false),
+        ];
+        message(mid, 0, "assistant", blocks.concat())
+    };
+    let log = "a line of the build's log\n".repeat(100);
+    let mut messages = vec![item("prompt", 0, "Look.")];
+    messages.extend(
+        calls
+            .iter()
+            .map(|(mid, name, input, _)| step(mid, name, input, &log)),
+    );
+    messages.extend([item("more", 0, "Go on."), item("last", 0, "Thanks.")]);
+    (1..)
+        .zip(&mut messages)
+        .for_each(|(ordinal, message)| message.ordinal = ordinal);
+    // The tag that a message's output shows in an answer, and the mark of it as the tool's handler queues it.
+    let shown = |pass: &TransformResponse, mid: &str| {
+        let served = serde_json::to_string(&whole(pass)).unwrap();
+        let output = served
+            .split(&format!(r#""tool_result","id":"c-{mid}""#))
+            .nth(1)
+            .unwrap();
+        let tag = output.split('§').nth(1).unwrap();
+        tag.parse::<i64>().unwrap()
+    };
+    let mark = |store: &MemoryStore, tag: i64| {
+        let tags = store.load_tags_for_session("ses").unwrap();
+        let row = tags.iter().find(|row| row.tag_number == tag).unwrap();
+        let marked = std::slice::from_ref(&row.block_id);
+        store.append_pending_agent_drops("ses", marked, 1).unwrap();
+    };
+    for (alone, limit_alone) in [(true, false), (false, false), (false, true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let set = |ctx: &mut ProducerContext<'_>| {
+            ctx.agent_drops_alone = alone;
+            ctx.cuts_at_the_limit_alone = limit_alone;
+        };
+        let first = &served_at(&store, &messages, &[(0, 10_000)], set)[0];
+        let tags = calls.each_ref().map(|(mid, ..)| shown(first, mid));
+        assert_eq!(tags, [3, 5, 7]);
+        tags[..2].iter().for_each(|tag| mark(&store, *tag));
+        let mut minute = 7;
+        if !alone {
+            // A summary takes the first step; the third is marked behind it, by the tag that it shows there.
+            let released = &served_at(&store, &messages, &[(minute, 10_000)], set)[0];
+            assert_eq!(shown(released, "shell"), 3);
+            let summary = comp(1, 1, 2, "shell", "A summary.");
+            store.replace_history_segments("ses", &[summary]).unwrap();
+            minute += 7;
+        }
+        let behind = &served_at(&store, &messages, &[(minute, 10_000)], set)[0];
+        mark(&store, shown(behind, "typed"));
+        let last = &served_at(&store, &messages, &[(minute + 7, 10_000)], set)[0];
+        for ((mid, name, _, short), tag) in calls.iter().zip(tags).skip(usize::from(!alone)) {
+            let placeholder = exchange(
+                mid,
+                name,
+                short.clone(),
+                &format!("[dropped §{tag}§]"),
+                false,
+            );
+            let left = message(mid, 0, "assistant", [vec![text(mid)], placeholder].concat());
+            assert_eq!(
+                content_of(last, mid),
+                Some(content(&left.ck)),
+                "{alone} {limit_alone}"
+            );
         }
     }
 }

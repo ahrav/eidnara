@@ -230,6 +230,10 @@ sessions, and a long session keeps working inside its context window where the h
   marks spent tool output with `eidnara_reduce`. A marked output leaves the request when Eidnara next rewrites it, as
   behind a pause longer than the provider's cache of it lasts, or with a summary; one among the session's newest 20
   tagged texts and outputs that the summary does not cover stays through that rewrite and leaves at a later one.
+  Where it stood the request reads `[dropped §N§]` with the output's tag, and the call that brought it keeps its name
+  and a short form of its input: whole up to 500 bytes, and of a longer one each text cut to five characters, with
+  the path of a file that the call names. An output that left under an earlier build left with its call and has
+  no such line.
   The words of your latest message stay in each request until your next
   one, also where a summary took that message. One that is longer than about a quarter of the room that the model has for
   a request at the default threshold, or than 96,000 tokens, goes under the summary as other messages do, and so does the
@@ -274,7 +278,7 @@ sessions, and a long session keeps working inside its context window where the h
   still takes old tool output out and can shorten the input of an old call, so that the session does
   not run into the limit. What the agent marks with `eidnara_reduce` still leaves; take the tool out as above to have
   the summaries alone. In OpenCode with a model of provider `anthropic`, a step that comes to stand directly behind
-  another, as where a drop takes the output from between them, loses its reasoning unless it is the session's newest
+  another, as where the eviction takes an old output and its call from between them, loses its reasoning unless it is the session's newest
   answer: the provider can refuse two runs of reasoning in one turn. A cut that was made before stays as it is. With
   `false` a request is rewritten less often, and one thing waits for a rewrite: behind a start of Eidnara's daemon,
   the pieces of earlier summaries that it can put beside the first message you type come with the next rewrite of the

@@ -747,6 +747,7 @@ fn select_agent_drops(
     ctx: &SelectionContext,
     live_ids: &HashSet<&str>,
     frozen: &HashSet<String>,
+    arcs: &[ToolArc<'_>],
     out: &mut Vec<ReductionDecision>,
 ) {
     for id in &ctx.agent_drop_ids {
@@ -777,6 +778,13 @@ fn select_agent_drops(
             kind: RedKind::Drop.as_str().to_string(),
             payload: DROPPED_PLACEHOLDER.to_string(),
         });
+        // A marked output leaves its placeholder behind: its call stays, in the short form of a recent exchange.
+        for arc in arcs
+            .iter()
+            .filter(|arc| arc.result_ids.contains(&id.as_str()))
+        {
+            expand_arc(arc, ArcShape::Skeleton, frozen, out);
+        }
     }
 }
 
@@ -1099,7 +1107,9 @@ pub fn select_reductions_with_outcome(
             ArcShape::Skeleton => ArcShape::Skeleton,
             ArcShape::FullDrop
                 if reasoning_adjacency_collapse_arcs.contains(arc_id)
-                    || skeleton_window.contains(arc_id) =>
+                    || skeleton_window.contains(arc_id)
+                    // What the agent marked leaves a placeholder also where Eidnara's own cut takes it first.
+                    || (arc.result_ids.iter()).any(|id| ctx.agent_drop_ids.iter().any(|marked| marked == id)) =>
             {
                 ArcShape::Skeleton
             }
@@ -1109,7 +1119,7 @@ pub fn select_reductions_with_outcome(
     }
 
     // eidnara_reduce agent drops stay block-granular, and Media and Opaque cannot become reduction targets because pass-through carriers are absent from live_ids.
-    select_agent_drops(ctx, &live_ids, frozen_keys, &mut out);
+    select_agent_drops(ctx, &live_ids, frozen_keys, &arcs, &mut out);
 
     // Agent-directed ids can name either half of a tool arc, so the whole-message guard runs after block-granular decisions.
     let arc_by_block_id: HashMap<&str, &str> = items
@@ -2662,6 +2672,18 @@ mod tests {
         assert_eq!(call_kind("c2"), "drop", "2nd oldest full-drops");
         assert_eq!(call_kind("c22"), "skeleton", "newest keeps a skeleton call");
         assert_eq!(call_kind("c3"), "skeleton", "inside the window → skeleton");
+        // What the agent marked leaves its placeholder also where Eidnara's own cut takes the exchange first.
+        ctx.agent_drop_ids = vec![result_block_id("c1")];
+        let marked = select_reductions(&items, &HashSet::new(), &ctx, &SelectionConfig::default());
+        let kind = |id: String| {
+            marked
+                .iter()
+                .find(|d| d.target_id == id)
+                .map(|d| d.kind.as_str())
+        };
+        assert_eq!(kind(call_block_id("c1")), Some("skeleton"));
+        assert_eq!(kind(result_block_id("c1")), Some("drop"));
+        assert_eq!(kind(call_block_id("c2")), Some("drop"));
     }
 
     #[test]
