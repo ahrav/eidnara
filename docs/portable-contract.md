@@ -1336,7 +1336,7 @@ form, as that of a further reading which the user's file can turn on, goes ahead
 The `prompt` is a JSON object there. Its `messages` holds an object for each part of the piece, with `id`, `role` and `text`,
 and its `existing_memories` the stored memories that stand beside them, each with an `id`.
 
-```json
+```text
 {"version": 1, "decisions": [
   {"message_id": "source_1", "memories": [
     {"category": "PROJECT_RULES", "content": "The harbor relay is never restarted by hand.",

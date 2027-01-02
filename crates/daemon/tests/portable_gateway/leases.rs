@@ -576,7 +576,7 @@ async fn an_offer_sent_again_behind_a_reach_states_its_sources_and_queues_each_p
 fn shown_output() -> Value {
     let page = include_str!("../../../../docs/portable-contract.md");
     let (_, section) = (page.split_once("### The document of an `output`\n")).expect("the section");
-    let (_, shown) = section.split_once("```json\n").expect("the example");
+    let (_, shown) = section.split_once("```text\n").expect("the example");
     let (shown, _) = shown.split_once("```").expect("the example's end");
     serde_json::from_str(shown).expect("a JSON document")
 }
@@ -652,6 +652,7 @@ async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
         (first("message_id", json!(null)), "schema", none),
         (all("version", json!(null)), "schema", none),
         (all("version", json!(2)), "schema", none),
+        (all("unknown", json!(1)), "schema", none),
         (format!("Here it is: {whole}"), "schema", none),
     ];
     let daemon = Daemon::start().await;
