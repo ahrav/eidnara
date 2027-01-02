@@ -456,7 +456,8 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     #[rustfmt::skip]
     let gateways = [
         (vec!["/dev/null/no-gateway".into()], "the gateway did not start"),
-        (scripted(null, &[]), "the Bind got no usable answer"),
+        (scripted(null, &[]), "the program was given no argument `gateway` and answered no Bind"),
+        (scripted(null, &["gateway".into()]), "the Bind got no usable answer"),
         (scripted(null, &[refused(1)]), "the Bind was refused; see the gateway's log"),
     ];
     for (gateway, phrase) in gateways {
@@ -501,7 +502,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         assert_eq!(ended(task(&kept, &answers)), expected, "{answers:?}");
     }
 
-    let usage = "usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]";
+    let usage = "usage: resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> gateway [<gateway argument>...]";
     let kept = kept.to_str().expect("a UTF-8 path");
     for arguments in [
         &[kept, "/project", QUERY][..],

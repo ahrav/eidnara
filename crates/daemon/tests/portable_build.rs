@@ -4625,8 +4625,9 @@ fn a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real
 /// blocks behind the first run as written, in order, each as one shell command with `PATH` alone in the environment, in
 /// a directory laid out as the unpacked build, where the launcher hands the seed to the test seeder and every other call
 /// to the binary. The seed prints its pair, the reference client is bound, finds that memory
-/// first with complete coverage and reads the walk's memory with its source kind and lineage, and `host stop` stops the
-/// daemon that the client was answered by, which the reason tells from one that had ended before. This crate's build has
+/// first with complete coverage and reads the walk's memory with its source kind and lineage, the example of a resumed
+/// task finds the same memory, seeded into a project, at its first start and prints it at its second, and `host stop`
+/// stops the daemon that they were answered by, which the reason tells from one that had ended before. This crate's build has
 /// no release file, so the daemon's start is the test's own: of the first block, the line that defines `host` is used
 /// here and the steps from `cd` on are compared. A text fails that has no `stop` or has it ahead of the client, that
 /// lays the marker elsewhere, that states another memory, whose query or client arguments do not reach it, or whose
@@ -4646,9 +4647,12 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
             block
         })
         .collect();
-    let [chain, seed, client, stop] = blocks.as_slice() else {
-        panic!("the section holds four bash blocks: {blocks:#?}");
+    let [chain, seed, client, task, stop] = blocks.as_slice() else {
+        panic!("the section holds five bash blocks: {blocks:#?}");
     };
+    let task =
+        task.strip_prefix("cargo build --locked -p portable-conformance --example resumed_task\n");
+    let task = task.expect("the task's block builds it first");
     let last_steps = r#"
   cd -P ../contract && contract=$PWD && mkdir -m 700 data &&
   digest=$(set -o pipefail; head -c -1 build/payload-manifest.json | sha256sum | cut -d ' ' -f 1) &&
@@ -4658,10 +4662,16 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
         .expect("the first block defines host");
     let build = Build::new();
     let contract = build.scratch.path();
-    std::fs::create_dir_all(contract.join("build/payload/bin")).expect("the unpacked build");
+    for place in ["build/payload/bin", "target/debug/examples", "project/.git"] {
+        std::fs::create_dir_all(contract.join(place)).expect("the unpacked build and the checkout");
+    }
     for (program, place) in [
         (build.launcher(), "build/payload/bin/eidnara-host"),
         (&example("reference_client"), "build/reference_client"),
+        (
+            &example("resumed_task"),
+            "target/debug/examples/resumed_task",
+        ),
     ] {
         std::os::unix::fs::symlink(program, contract.join(place)).expect("a program of the build");
     }
@@ -4703,6 +4713,20 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     assert_eq!(read["content"], content, "{read}");
     assert_eq!(read["provenance"]["source_kind"], "assistant", "{read}");
     assert_eq!(read["provenance"]["lineage"], "eidnara_memory", "{read}");
+    let project = contract.join("project");
+    let mapped = format!(
+        r#""directory":"{}","existing_project":true"#,
+        project.display()
+    );
+    let in_project = seed.replace(r#""existing_project":false"#, &mapped);
+    let written = &shell(&in_project, 1)[0];
+    let set = r#"export XDG_DATA_HOME="$contract/data" project="$contract/project" eidnara_host="$contract/build/payload/bin/eidnara-host""#;
+    let start = format!("{set}\n{task}");
+    assert_eq!(shell(&start, 0), [Value::Null; 0], "the first start");
+    let used = &shell(&start, 1)[0];
+    assert_eq!(used["told"], "content", "{used}");
+    assert_eq!(used["key"], written["object_id"], "{used}");
+    assert_eq!(used["content"], content, "{used}");
     let stopped = &shell(stop, 1)[0];
     assert_eq!(stopped["state"], "stopped", "{stopped}");
     assert_eq!(stopped["reason"], "stopped", "{stopped}");

@@ -1413,7 +1413,19 @@ checkout's source; `cargo build -p portable-conformance --example reference_writ
 crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
 `eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's data root: `XDG_DATA_HOME`
 where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
-up to eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+up to eight times. In a checkout, with `$project` and `$eidnara_host` set to the absolute paths of a project's folder and
+of your install's `eidnara-host`, and with a word of the memory that it is to use in the place of `harbor`, this builds it
+and starts it a first time. The word `gateway` stands behind the program:
+
+```bash
+cargo build --locked -p portable-conformance --example resumed_task
+target/debug/examples/resumed_task "$project.state" "$project" harbor "$eidnara_host" gateway
+```
+
+That start says that it is half way and waits for the end of its standard input, at a terminal Ctrl-D. The second one, by
+the same line, prints one JSON line: `told`, the word that a Read of the record it had used answers now, and the record.
+
+Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file

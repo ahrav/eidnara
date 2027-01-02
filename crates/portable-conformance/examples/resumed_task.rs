@@ -1,8 +1,9 @@
 //! A host's task that is stopped half way and, started again, goes on from the record it used: it asks the memory what
 //! that record says now, and never answers from a text it kept.
 //!
-//! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
-//! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
+//! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> gateway [<gateway argument>...]`
+//! starts the gateway, which `eidnara-host` is by its argument `gateway`, and binds the existing project that the absolute
+//! path `directory` maps to. With `--principal` it binds
 //! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
 //! Both starts of one task have to name the same store, the same project behind the directory and the same principal.
 //! Under another binding the saved pair can read `missing` though its record stands, and a key that was saved under one
@@ -64,7 +65,8 @@
 //!
 //! - `the state file was not read`, `the state file holds no state of this task`, `the state file was not written`;
 //! - `this start names `, what differs, and ` than the first start's; no result`;
-//! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
+//! - `the gateway did not start`, `the Bind got no usable answer` or, where no argument of the program is `gateway`,
+//!   ``the program was given no argument `gateway` and answered no Bind``, `the Bind was refused; see the gateway's log`;
 //! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
 //!   not whole and no result was named;
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
@@ -197,7 +199,7 @@ fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some(task) = Task::of(&args) else {
         let usage = "usage: resumed_task [--principal <name>] <state file> <directory> <query> \
-                     <gateway program> [<gateway argument>...]";
+                     <gateway program> gateway [<gateway argument>...]";
         let _ = writeln!(std::io::stderr(), "{usage}");
         return ExitCode::from(2);
     };
@@ -358,6 +360,9 @@ impl<'a> Task<'a> {
                 BindBody::Bound { handle, .. } => return Ok(Gateway { client, handle }),
                 BindBody::Refused { .. } => "the Bind was refused; see the gateway's log",
             },
+            _ if !self.gateway_args.iter().any(|arg| arg == "gateway") => {
+                "the program was given no argument `gateway` and answered no Bind"
+            }
             _ => "the Bind got no usable answer",
         };
         let _ = client.close(EXIT_WAIT);
