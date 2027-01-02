@@ -139,18 +139,37 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
         // What memory does not hold is asked for under an id that no row has.
         const ids = TEXTS.map((text) => rows.find((row) => row.summary === text)?.id ?? "none");
         const hits: string[][] = [];
-        for (const query of TEXTS.map(tokenOf))
-            hits.push(hitTexts(await model.call(session, "eidnara_search", { query }), query));
+        /** The texts whose header in a search's answer says that they are kept for the reader alone. */
+        const markedHits: string[] = [];
+        for (const query of TEXTS.map(tokenOf)) {
+            const answer = await model.call(session, "eidnara_search", { query });
+            hits.push(hitTexts(answer, query));
+            const ofOwn =
+                /^\[\d+\] \[memory\] .* \(for this user alone\)(?: lifetime=.*)?\n {2}(.*)$/gm;
+            markedHits.push(...[...answer.matchAll(ofOwn)].map(([, text]) => text ?? ""));
+        }
         const get = { action: "get", objectIds: ids };
         const answer = untagged(await model.call(session, "eidnara_memory", get));
         const { memories, missingObjectIds } = JSON.parse(answer) as {
-            memories: { objectId: string; content: string }[];
+            memories: { objectId: string; content: string; keptFor?: string }[];
             missingObjectIds: string[];
         };
         const textOf = (id: string) => memories.find(({ objectId }) => objectId === id)?.content;
         const got = ids.map((id) => (missingObjectIds.includes(id) ? [] : [textOf(id)]));
+        // `get` answers with the newest first.
+        const isMarked = (id: string) =>
+            memories.find(({ objectId }) => objectId === id)?.keptFor === "this user alone";
+        const markedGot = TEXTS.filter((_, at) => isMarked(ids[at] ?? "none"));
         await read();
-        return { rules, isFileListed, hits, listed, got };
+        return {
+            rules,
+            isFileListed,
+            hits,
+            markedHits,
+            listed,
+            got,
+            markedGot,
+        };
     };
     const fresh = await givenTo(second);
     await second.type(said(HELD.second));
@@ -221,10 +240,11 @@ export function itKeepsEachPersonsWords(
     for (const person of ["first", "second", "new", "unnamed"] as const) {
         const { own, others } = READERS[person];
         const given = TEXTS.map((text) => (others.includes(text) ? [] : [text]));
+        const kept = [HELD.typed, HELD.noted, HELD.second].filter((text) => !others.includes(text));
 
         it(`gives the ${person} person's block the rule that person typed and the project's`, () => {
-            const kept = own.map((rule) => `(for this user alone) ${rule}`);
-            expect(run[person].rules).toEqual([...kept, HELD.nameless]);
+            const lines = own.map((rule) => `(for this user alone) ${rule}`);
+            expect(run[person].rules).toEqual([...lines, HELD.nameless]);
         });
 
         if (name === "pi")
@@ -234,6 +254,12 @@ export function itKeepsEachPersonsWords(
 
         it(`finds nothing of the other's by the ${person} person's search`, () => {
             expect(run[person].hits).toEqual(given);
+        });
+
+        // Rejects an answer that hands the reader's own memory and the project's over in one form, or marks the project's.
+        it(`says of each memory kept for the ${person} person alone, and of no other, whose it is`, () => {
+            expect(run[person].markedHits).toEqual(kept);
+            expect(run[person].markedGot).toEqual(kept);
         });
 
         it(`lists nothing of the other's for the ${person} person`, () => {

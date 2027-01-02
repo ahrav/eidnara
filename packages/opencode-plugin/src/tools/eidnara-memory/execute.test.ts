@@ -899,6 +899,24 @@ describe("executeEidnaraMemory", () => {
         expect(reply.missingObjectIds).toEqual([]);
     });
 
+    // Rejects a `get` that hands the reader's own memory and one of the project over in one form.
+    test("get says which memory is kept for the reader alone", async () => {
+        const { kernel, client } = harness();
+        for (const object_id of ["mem_own", "mem_shared"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        kernel.scopeIds.set("mem_own", aliceScopeId(PROJECT));
+        const objectIds = ["mem_own", "mem_shared"];
+        const { memories } = JSON.parse(await run(client, "get", { objectIds }, "call-get"));
+        const said = memories.map((memory: Record<string, unknown>) => [
+            memory.objectId,
+            memory.keptFor,
+        ]);
+        expect(Object.fromEntries(said)).toEqual({
+            mem_own: "this user alone",
+            mem_shared: undefined,
+        });
+    });
+
     describe("a content that opens with a label of capture's", () => {
         const LABELS = [
             "User stated:",

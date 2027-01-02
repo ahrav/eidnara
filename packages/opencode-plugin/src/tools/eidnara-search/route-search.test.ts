@@ -6,6 +6,7 @@ import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { checkoutTree } from "../../testing/checkout-tree";
+import { aliceScopeId } from "../../testing/named-person";
 import type { KernelClientResolver } from "../eidnara-memory/types";
 import { LABELED_ROW_NOTE } from "./constants";
 import { executeEidnaraSearch } from "./execute";
@@ -1011,6 +1012,48 @@ describe("eidnara_search through the fused route", () => {
         expect(transport.calls[1]?.timeoutMs ?? Infinity).toBeLessThanOrEqual(
             ROUTE_SEARCH_DEADLINE_MS - 35,
         );
+    });
+
+    // Rejects a mark of one of the two searches alone, one that a rejected approach lacks, and one on a row of the project.
+    it.each([
+        ["the ranked route", () => fused([1, 2, 3, 4].map((n) => ({ object: id(n) })))],
+        ["the scan", () => ({ kind: "terminal", terminal: "disabled" })],
+    ])("says in the header which memory is kept for the reader alone: %s", async (_by, reply) => {
+        const { kernel, run } = harness();
+        const rejected = {
+            trigger: "harbor cache",
+            rejectedStrategy: "Redis",
+            rejectionReason: "it needs a server",
+        };
+        const rows = [
+            { decision_kind: "PROJECT_RULES", summary: "The harbor opens at six." },
+            {
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: I am painting the harbor.",
+                source_id: "memory_capture",
+                rationale: JSON.stringify({ source: "memory_capture", lifetime: "current_work" }),
+            },
+            { decision_kind: "REJECTED_APPROACH", summary: renderAntiMemoryContent(rejected) },
+            { decision_kind: "PROJECT_RULES", summary: "The harbor of the project." },
+        ];
+        for (const [at, row] of rows.entries()) {
+            kernel.seedDecision({ ...row, object_id: id(at + 1) });
+            if (at < 3) kernel.scopeIds.set(id(at + 1), aliceScopeId("git:route-project"));
+        }
+        kernel.routeReply = reply;
+        const { text } = await run({ query: "harbor" });
+        const headers = text.split("\n").filter((line) => /^\[\d\] \[/.test(line));
+        const marks = headers.map((line) => [
+            /id=(\S+)/.exec(line)?.[1],
+            / \(for this user alone\).*$/.exec(line)?.[0],
+        ]);
+        const own = " (for this user alone)";
+        expect(marks.sort()).toEqual([
+            [id(1), own],
+            [id(2), `${own} lifetime=current_work`],
+            [id(3), own],
+            [id(4), undefined],
+        ]);
     });
 
     it("reports a degraded or truncated ranking and renders a ranked anti-memory warning", async () => {

@@ -26,6 +26,7 @@ import {
     antiMemoryExpired,
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { keptFor } from "../../shared/named-person";
 import { isRecord } from "../../shared/record-type-guard";
 import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
@@ -58,6 +59,8 @@ export interface MemorySearchResult {
     lanes?: readonly string[];
     /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
     sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
+    /** Present where the row is kept for the one person whom the session names, and not for the project. */
+    isOwn?: true;
     policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
@@ -98,6 +101,8 @@ export interface AntiMemorySearchResult {
     saferAlternative: string | null;
     /** Decision rationale served alongside the anti-memory summary; lexical ranking scores it, so renderers that show ranked text include it. */
     rationale?: string;
+    /** As of a {@link MemorySearchResult}. */
+    isOwn?: true;
     matchType: KernelMemoryMatchType | "semantic";
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
@@ -516,6 +521,7 @@ export function memoryResultFromRow(
     policyLabel: KernelMemorySearchResult["policyLabel"] = row.labeled ? "labeled" : undefined,
 ): KernelMemorySearchResult {
     const decision = row.decision;
+    const own = keptFor(row) === "person" ? { isOwn: true as const } : {};
     if (decision?.decision_kind === ANTI_MEMORY_CATEGORY) {
         const payload = antiMemory ?? null;
         // The digest of the served summary stands in for both content hashes.
@@ -534,6 +540,7 @@ export function memoryResultFromRow(
             saferAlternative: payload?.saferAlternative ?? null,
             // `rowText` ranks the rationale, so the warning carries it too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),
+            ...own,
             matchType,
             ...(policyLabel ? { policyLabel } : {}),
         };
@@ -554,6 +561,7 @@ export function memoryResultFromRow(
         ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID
             ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
             : {}),
+        ...own,
         ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),

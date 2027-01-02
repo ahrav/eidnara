@@ -2474,10 +2474,11 @@ the file changes nothing by itself. A session goes by the name that the harness 
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With
 no name set then, new captures of a new session belong to the project as before. In the memory block the line of a
-statement that is kept for you says `(for this user alone)` behind its id or its number. A name keeps your statements
-from other people only. A statement captured with no name set belongs to the project, and any of its sessions, named or
-not, can be given it: to be kept apart, each person sets a name before a
-first session in the project, or each uses a data root of their own.
+statement that is kept for you says `(for this user alone)` behind its id or its number. What `eidnara_search` answers
+says the same in the first line of each such memory, and a `get` of `eidnara_memory` gives it `keptFor` with the words
+`this user alone`. A memory of the project has neither. A name keeps your statements from other people only. A statement
+captured with no name set belongs to the project, and any of its sessions, named or not, can be given it: to be kept
+apart, each person sets a name before a first session in the project, or each uses a data root of their own.
 
 A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a

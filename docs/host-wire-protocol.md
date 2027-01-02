@@ -3073,6 +3073,9 @@ handle (the fact's id or its number in the block), then any contest, replacement
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
 charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
+In the plugins, `eidnara_search` puts the same words into the header line of a fact or a rejected approach that is kept
+for the route's principal alone, behind its other fields and ahead of any ` lifetime=current_work`, and `eidnara_memory`
+`get` returns it with `keptFor` `this user alone`.
 A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1

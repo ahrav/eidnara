@@ -19,7 +19,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
-import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
+import { LABELED_ROW_NOTE, OWN_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -57,6 +57,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
     const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
+    const own = result.isOwn ? ` ${OWN_ROW_NOTE}` : "";
     if (result.source === "anti_memory") {
         const policy = result.policyLabel
             ? ` status=${boundDynamicField(result.policyLabel)}`
@@ -65,7 +66,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         const rationale = result.rationale
             ? `\nRationale: ${continueLines(boundStoredText(result.rationale, readId))}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${own}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
     const isFinding = result.category === FINDING_CATEGORY;
@@ -95,7 +96,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${own}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
