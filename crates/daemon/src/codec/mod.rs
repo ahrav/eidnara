@@ -604,11 +604,12 @@ mod tests {
             let mut json = serde_json::to_value(&content[1]).unwrap();
             json["not_typed"] = json!(true);
             json["is_added"] = json!(true);
+            json["is_given_to_a_run"] = json!(true);
             json["typed_line_bytes"] = json!(1);
             json["called_tools"] = json!(["vault"]);
             let block = serde_json::from_value::<WireBlock>(json).unwrap();
             assert_eq!((block.not_typed, block.typed_line_bytes), (false, 0));
-            assert!(!block.is_added && block.called_tools.is_empty());
+            assert!(!block.is_added && !block.is_given_to_a_run && block.called_tools.is_empty());
         }
     }
 

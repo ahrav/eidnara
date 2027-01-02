@@ -159,17 +159,25 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
+    /** Who gave Pi the text where nobody typed it into the session: `run` for what a run without an interface was given. */
+    givenBy?: "run";
 }
 
-/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
-export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, its `at` and its `givenBy`. */
+export type PiTypedRecordData = { entry: string; text?: string; at?: number; givenBy?: "run" };
 
 export function piTypedRecordData(
     entry: string,
     text: string | null,
     at?: number,
+    givenBy?: PiTyped["givenBy"],
 ): PiTypedRecordData {
-    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+    return {
+        entry,
+        ...(text === null ? {} : { text }),
+        ...(at === undefined ? {} : { at }),
+        ...(givenBy && { givenBy }),
+    };
 }
 
 /** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
@@ -177,8 +185,9 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
+    const givenBy = data?.givenBy === "run" ? data.givenBy : undefined;
     return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
+        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at), givenBy }
         : undefined;
 }
 
@@ -203,7 +212,8 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
  * that holds the stored text hides no other. A later record that holds a start of the stored text
  * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
- * Its `at` is the earliest that any of them names, whichever of them gives the text.
+ * Its `at` is the earliest that any of them names, whichever of them gives the text, and its `givenBy` is of
+ * the one that does.
  */
 export function piUserOffer(
     stored: string,
@@ -211,8 +221,8 @@ export function piUserOffer(
     recorded: readonly PiTyped[],
 ): PiTyped {
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
-    const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const { text, givenBy }: PiTyped = paired ?? latest ?? { text: stored };
+    return { text, givenBy, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
 }
 
 /**

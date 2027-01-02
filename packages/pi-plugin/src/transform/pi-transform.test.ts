@@ -3289,6 +3289,26 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         expect(rows[0]).not.toHaveProperty("typedAt");
     });
 
+    it("names the run that an entry was given to from a record a new adapter reads on the branch, and no other word", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const words = ["run", "Run", true, undefined];
+        for (const givenBy of words) {
+            const entry = manager.appendMessage(user("Why does the export job fail?"));
+            manager.appendCustomEntry(TYPED_RECORD, { entry, at: 7, givenBy });
+            manager.appendMessage(assistant("done"));
+        }
+        const { rows } = await sent(manager);
+        const users = rows.filter(({ message }) => message.role === "user");
+        expect(users.map(({ id: _, parentId: __, message: ___, ...row }) => row)).toEqual(
+            words.map((_, at) => ({
+                type: "message",
+                userTyped: false,
+                typedAt: 7,
+                ...(at === 0 ? { givenBy: "run" as const } : {}),
+            })),
+        );
+    });
+
     it("names the time at which the user typed what /eidnara-aug sent later, beside a line and alone", async () => {
         const manager = SessionManager.inMemory("/project");
         const line = "tidy the README";

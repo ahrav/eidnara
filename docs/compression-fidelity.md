@@ -311,7 +311,9 @@ takes the place of one.
 
 A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line,
 stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
-shows and counts that text without the mark. An output that is withheld has no mark at either site.
+shows and counts that text without the mark. An output that is withheld has no mark at either site. What a run was given, by the record of
+the OpenCode part or of the Pi row, has the role `U (given to the run)` in the chunk alone, so its line stands apart from the user's; the
+boundary shows and counts it under `U`.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the

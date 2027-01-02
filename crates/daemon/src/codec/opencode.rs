@@ -320,8 +320,11 @@ fn decode_rows<'a, E>(
                         .flatten()
                         .unwrap_or_default();
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
-                    block.not_typed = not_typed || !crate::harness_sources::own_text(part);
+                    let is_own = crate::harness_sources::own_text(part);
+                    block.not_typed = not_typed || !is_own;
                     block.is_added = crate::harness_sources::is_added_text(part);
+                    block.is_given_to_a_run =
+                        not_typed && is_own && crate::harness_sources::is_prompt_of_a_run(&block);
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {

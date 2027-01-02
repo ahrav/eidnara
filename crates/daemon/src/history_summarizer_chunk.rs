@@ -1392,6 +1392,10 @@ fn message_meta(message: &FlatMessage<'_>) -> MessageMeta {
     }
 }
 
+/// The role of what a run was given, as the instruction names it. Nobody typed it into the session, so it is that run's task and no standing
+/// word of the user's. It is no evidence either, so it has no mark ([`not_typed_range`]).
+const GIVEN_TO_A_RUN: &str = "U (given to the run)";
+
 fn message_part(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
@@ -1413,7 +1417,13 @@ fn message_part(
         return MessagePart::ToolOnly(Builder::part(message, summaries.join(" / "), true));
     }
 
-    let (role, text_parts) = (compact_role(message.role), text_parts(message, true));
+    // One text's record stands for the whole message.
+    let mut blocks = message.blocks.iter();
+    let role = match blocks.any(|block| block.wire.is_given_to_a_run) {
+        true => GIVEN_TO_A_RUN.to_string(),
+        false => compact_role(message.role),
+    };
+    let text_parts = text_parts(message, true);
     let narrative_parts = text_parts.len();
     let user_text = user_text_ranges(message.role, message.mid, &text_parts);
     // A message with narrative shows the digests of the tool results it holds; one without also shows its calls that have no result here. Digests follow the compacted narrative and bare calls.

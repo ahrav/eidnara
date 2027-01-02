@@ -96,7 +96,8 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
  * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
- * that is not blank and the text begins with it. Its `typedAt` is the offer's time, where it has one.
+ * that is not blank and the text begins with it, and the offer's `givenBy`. Its `typedAt` is the offer's time,
+ * where it has one.
  */
 export function entryRow(
     id: string,
@@ -115,7 +116,7 @@ export function entryRow(
         if (!matches) return { id, message };
         if (stored?.role === "user" && userOffer) {
             const text = piMessageText(stored);
-            const { text: offer, at } = userOffer(entry.id, text);
+            const { text: offer, at, givenBy } = userOffer(entry.id, text);
             const typedAt = at === undefined ? {} : { typedAt: at };
             if (offer !== text) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
@@ -125,7 +126,8 @@ export function entryRow(
                     (offer as string & { isWellFormed(): boolean }).isWellFormed()
                         ? { typedLine: offer }
                         : {};
-                return { ...row, userTyped: false, ...line, ...typedAt, message };
+                const given = givenBy && { givenBy };
+                return { ...row, userTyped: false, ...line, ...given, ...typedAt, message };
             }
             return { ...row, ...typedAt, message };
         }

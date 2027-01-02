@@ -49,6 +49,8 @@ interface PiMarkedRow extends PiEntryRow {
      * surrogate pair, and where the stored text does not begin with it.
      */
     readonly typedLine?: string;
+    /** `run` beside `userTyped: false` where the entry holds what a run without an interface was given. */
+    readonly givenBy?: "run";
 }
 
 /** A typed line stands beside the mark alone: the daemon refuses a row that names one without it. */

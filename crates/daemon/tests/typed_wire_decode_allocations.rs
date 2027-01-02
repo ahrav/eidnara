@@ -160,6 +160,7 @@ fn source_has_no_envelope_tree_or_replay_entry() {
             "pub provider_extras: ProviderExtras,",
             "pub not_typed: bool,",
             "pub is_added: bool,",
+            "pub is_given_to_a_run: bool,",
             "pub typed_line_bytes: usize,",
             "pub called_tools: Box<[String]>,",
             "pub shell_output: Option<std::ops::Range<usize>>,",

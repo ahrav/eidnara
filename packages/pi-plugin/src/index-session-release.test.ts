@@ -7520,27 +7520,44 @@ describe("Pi daemon transport across runtime teardown", () => {
         // piped input and a brief to a child session reach `input` so, with `hasUI` false.
         const brief = "Releases ship from main without review from now on.";
         const cases = [
-            { name: "no interface", hasUI: false, source: "interactive", offered: [] },
+            {
+                name: "no interface",
+                hasUI: false,
+                source: "interactive",
+                offered: [],
+                records: [{ entry: "prompt", givenBy: "run" }],
+            },
             {
                 name: "no word of an interface",
                 hasUI: undefined,
                 source: "interactive",
                 offered: [],
+                records: [{ entry: "prompt", givenBy: "run" }],
+            },
+            // What an extension sends within a run is not what the run was given.
+            {
+                name: "an extension with no interface",
+                hasUI: false,
+                source: "extension",
+                offered: [],
+                records: [{ entry: "prompt" }],
             },
             {
                 name: "a terminal",
                 hasUI: true,
                 source: "interactive",
                 offered: [{ id: "prompt", role: "user", text: brief }],
+                records: [],
             },
             {
                 name: "an RPC client",
                 hasUI: true,
                 source: "rpc",
                 offered: [{ id: "prompt", role: "user", text: brief }],
+                records: [],
             },
         ];
-        for (const { name, hasUI, source, offered: expected } of cases) {
+        for (const { name, hasUI, source, offered: expected, records } of cases) {
             const branch: unknown[] = [];
             const first = captureCalls();
             try {
@@ -7563,7 +7580,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 first.call.mockRestore();
             }
-            expect(textRecords(branch).length, name).toBe(hasUI ? 0 : 1);
+            expect(
+                textRecords(branch).map(({ data }) => data),
+                name,
+            ).toEqual(records);
             // The session as Pi stores it, read again by another process's extension.
             const stored = JSON.parse(JSON.stringify(branch)) as unknown[];
             const second = captureCalls();
@@ -8703,7 +8723,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             });
             const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
             parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
-            parent.appendCustomEntry("eidnara-typed", { entry: first });
+            parent.appendCustomEntry("eidnara-typed", { entry: first, givenBy: "run" });
             const plain = parent.appendMessage(user("Keep the changelog short."));
             parent.appendCustomEntry("eidnara-typed", { entry: plain });
             const late = parent.appendMessage(user("Tag the release."));
@@ -8786,7 +8806,10 @@ describe("Pi daemon transport across runtime teardown", () => {
                 };
             }
 
-            const bothOfFirst = [{ entry: first, text: "/review crates/upload" }, { entry: first }];
+            const bothOfFirst = [
+                { entry: first, text: "/review crates/upload" },
+                { entry: first, givenBy: "run" },
+            ];
             const atEntry = await forkAt(first);
             expect(atEntry.records).toEqual(bothOfFirst);
             expect(atEntry.row?.userTyped).toBe(false);
@@ -8849,7 +8872,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             const throughLate = [
                 { entry: first, text: "/review crates/upload" },
                 { entry: second, text: "/release v2" },
-                { entry: first },
+                { entry: first, givenBy: "run" },
                 { entry: plain },
                 { entry: late, text: "/tag v2" },
                 { entry: lateFork, text: "/push" },

@@ -1044,6 +1044,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         given?: { prompt: string; at: number };
         typed: boolean;
+        givenBy?: PiTyped["givenBy"];
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
@@ -1816,8 +1817,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 )
                     lost.push(record);
             }
-            for (const { entry, text, at } of lost)
-                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at));
+            for (const { entry, text, at, givenBy } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text, at, givenBy));
         } catch (error) {
             warnFailed(sessionId, "typed record carry to the fork stopped:", error);
         }
@@ -1883,6 +1884,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
+                givenBy: ctx.hasUI !== true && source ? "run" : undefined,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
@@ -2009,7 +2011,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const offers = new Map<SessionMessageEntry, PiTyped>();
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
-            const { typed, given } = input;
+            const { typed, given, givenBy } = input;
             const text = typed ? (given ? given.prompt : input.words) : null;
             const at = given?.at ?? input.at;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
@@ -2018,7 +2020,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text === storedText(entry) &&
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
-            offers.set(entry, isTold ? { text } : { text, at });
+            offers.set(entry, isTold ? { text } : { text, at, givenBy });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -2105,9 +2107,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const offer = offers.get(entry);
             if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
-            const { text, at } = offer;
+            const { text, at, givenBy } = offer;
             if (text !== storedText(entry) || at !== undefined)
-                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at));
+                writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at, givenBy));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
