@@ -3,7 +3,7 @@
  * call that is made of the model, the harness's own and the product's alike, and each tool call that an answer asks for. A
  * call that the provider refused for now and that the gateway sends once more is one call.
  * A call that would pass a limit ends the task, as one does of which the usage shows that it passed it, or whose answer was
- * cut at what was left. The harness's calls are refused from there on.
+ * cut at what was left. The harness's calls are refused from there on, but for a compaction (`comesAgain`).
  */
 import { canonicalJson } from "../canonical-json";
 import type { GivenInputs, ModelCall } from "./compare";
