@@ -162,15 +162,15 @@ tracing the initialization clause.
   ends the test instead of leaving the scope waiting, and it checks that every
   word it copies holds eight equal bytes. A lead of any length up to the word
   count is correct, since it changes only how words group into steps.
-- Missing evidence: x86-64, the shipped target, runs scalar `AtomicU64` steps
-  with the same lead split. No CI job runs on aarch64. No retained
+- Missing evidence: x86-64 runs scalar `AtomicU64` steps with the same lead
+  split. The CI job `arm64-tests` runs the lease tests on aarch64. No retained
   before-and-after measurement exists; the catalog owns none, so no payoff
   figure is claimed here. A faster cross-core reader can raise the cost of
   the producer's next write, and a Node peer writes inbound frames in
   production.
 - Conclusion: resolved with answer - the step kernels keep the shape at the
   hardware level, the portable steps remain the Miri-checked definition, and
-  no CI job runs the aarch64 kernels.
+  the CI job `arm64-tests` runs the aarch64 kernels natively.
 
 [agents]: ../../../../../crates/shm-transport/AGENTS.md
 [span-doc]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/crates/shm-transport/src/lease.rs#L10-L13

@@ -1781,11 +1781,10 @@ them required witnesses there, and the [Valgrind job][ci-valgrind]; all
 unaudited.
 Impact: A torn multi-byte read or an uninitialized payload byte reaches the
 handler.
-Open questions:
-- No CI job runs on aarch64, so the `ldp q`/`stp q` step kernels run only in
-  native and memcheck runs on aarch64 hosts; the CI Miri and Valgrind jobs
-  check the portable steps on x86-64. Whether to add an aarch64 runner is a CI
-  decision. (needs human input)
+Open questions: None. The CI job `arm64-tests` runs the lease tests, and so the
+`ldp q`/`stp q` step kernels, natively on aarch64. The CI Miri and Valgrind
+jobs check the portable steps on x86-64, so memcheck sees these kernels only in
+a run by hand on an aarch64 host.
 
 ### direct-frame-publishes-declared-length-or-nothing-and-holds-its-charges
 

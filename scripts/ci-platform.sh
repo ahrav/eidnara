@@ -146,7 +146,7 @@ fi
 free() { df -m --output=avail . | tail -n 1 | tr -d ' '; }
 memory() { awk '/MemAvailable/ { print int($2 / 1024) }' /proc/meminfo; }
 
-echo "$(uname -srm), $(getconf GNU_LIBC_VERSION), $(nproc) processors, $(memory) MB of memory and $(free) MB of disk free"
+echo "$(uname -srm), $(getconf GNU_LIBC_VERSION), pages of $(getconf PAGESIZE) bytes, $(nproc) processors, $(memory) MB of memory and $(free) MB of disk free"
 table="| part | result | minutes | disk free, MB | memory free, MB |"$'\n'"| --- | --- | --- | --- | --- |"
 failed=()
 [ $# -gt 0 ] || set -- "${PARTS[@]}"
