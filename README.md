@@ -2712,9 +2712,10 @@ With `memory.auto_capture` on, whoever posts a message or a command to your Open
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
 a prompt, can state a rule; with `opencode run --attach` give the sentence as separate words behind a bare `--` that follows the options, since OpenCode takes an option's name in it for an option, and an argument that holds a space arrives in quotation marks, so that capture can take it for a quotation and keep it for search alone; `opencode run` on its own cannot state a rule, and neither can `pi -p`, since a script gives its prompt
 as well as a person does. What you type behind the name of a command, a prompt template or a skill is kept as your
-sentence, with the name where you typed it, and the same sentence typed without the name is no second one. What you type
-behind the name of a command that runs in a subagent, as in `/review main`, is
-offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
+sentences. The one directly behind the name is kept with the name, as you typed it, and typed again without the name it
+is no second one. A name that you type alone is kept as nothing. What you type behind the name of a command that runs in
+a subagent, as in `/review main`, is offered to memory once, as you submit it. If the daemon refuses it or cannot be
+reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
 most for the daemon, and four where the daemon's first start under a new data root still copies its files, or six then
 in a run without Pi's terminal, as with `pi -p`. What you typed and the daemon had not taken by then is read for memory
