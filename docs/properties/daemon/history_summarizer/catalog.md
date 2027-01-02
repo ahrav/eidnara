@@ -482,7 +482,7 @@ Open questions:
   these stale: the status, the size and, where the result takes another call's
   id, which call the summary names it with. Where a pass between the fire and the
   commit changes the entry between a digest and the fixed word, as under a list
-  that newly takes a result that was kept, or under an empty one, the two sides
+  that newly takes a result that no pass had withheld, the two sides
   differ and the commit is rejected. The guarantee holds
   for every other block.
 - Update, 2026-12-29 (#2073): neither does the fence see an edit of a transient
@@ -491,6 +491,11 @@ Open questions:
   results of its calls has the fixed word, and so has the result of a to-do or
   `question` call in it, which repeats what the call was given. The summarizer is shown the size of its
   text and the name of each tool that it calls, so an edit can make these stale.
+- Update, 2026-12-29 (#2361): nor, while a tool is listed, an edit of what a block
+  of a summary says that the harness made itself
+  (`crates/daemon/src/transient.rs#is_a_summary`): each has the fixed word, and
+  the summarizer is shown the size of its text. A block more, or one of another
+  kind, is seen.
 - Update, 2026-12-29 (#2362): nor does it see an edit of a shell line that the
   user ran in Pi where the list takes `bash`: its one block has the fixed word
   (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,
@@ -502,14 +507,25 @@ Open questions:
   OpenCode's `task` brings a subagent's answer to a transient result
   (`crates/daemon/src/transient_answer_tests.rs#a_stored_report_keeps_its_class_when_its_subagent_goes_on`): each has the
   fixed word, and the summarizer is shown it as it is shown a listed tool's result,
-  so an edit can make the same stale. A result that a pass has withheld has the word
-  under a changed list too, as long as that names a tool
-  (`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`),
+  so an edit can make the same stale. A result that a pass has withheld, and that a
+  later one knows again by its message's id, has the word
+  under a changed list too, since #2423 also under an empty one
+  (`crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names`),
   so the two sides stay equal over such a change and the commit is no longer
   rejected for it. A shell line that the user ran in Pi goes by the list alone
   (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`),
-  so its entry changes where `bash` leaves a list that names another tool. No test
+  so its entry changes where `bash` leaves the list. No test
   fires a run between two lists.
+- Update, 2026-12-31 (#2423): a word that stands for want of a readable list
+  alone has a mark beside it (`unread_list`), in the stored row and in the
+  selected range alike. The first pass under a list that can be read and that does
+  not name the tool puts the digest in its place, and one that names it takes the
+  mark away, so by the comparison of whole identities a run that read the message
+  under the unreadable list is rejected at its commit; no test fires a run between
+  two such lists. Under a list that cannot be read a digest that stands stays, unless an
+  entry that could be read or another rule withholds the block too, with
+  the mark beside it in both places, while the summarizer is shown the result as a
+  transient one, and such a run publishes (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`).
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

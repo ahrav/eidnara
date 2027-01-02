@@ -3458,6 +3458,70 @@ grep -q '"ok":true' answer.json`,
         });
     });
 
+    // As the launcher answers each. Rejects a sign read without the check, which the second start passes, without the state,
+    // as of the third, or without the reason, as of the fourth, and one that the pause or a refusal behind the pass loses.
+    test.each([
+        [
+            "to which a running daemon gave no answer",
+            "running",
+            "startup_timeout",
+            "startup_timeout",
+            { noAnswer: "silent" },
+        ],
+        [
+            "that was cut ahead of any look at the running daemon",
+            "running",
+            "startup_timeout",
+            "healthy",
+            { isNotUp: true },
+        ],
+        [
+            "that was cut and left no state to read",
+            "wedged",
+            "startup_timeout",
+            "wedged",
+            { isNotUp: true },
+        ],
+        [
+            "that a running daemon refused",
+            "running",
+            "authentication_failed",
+            "authentication_failed",
+            {},
+        ],
+    ] as const)("%s is told as what it is by the pass that waits for it and in the pause", async (_start, state, reason, published, member) => {
+        const check = (id: string, said: typeof reason | typeof published) =>
+            said === "healthy"
+                ? { id, status: "pass", reason: said, remediation: null }
+                : { id, status: "fail", reason: said, remediation: remediationForReason(said) };
+        const answer = {
+            ...REFUSED,
+            state,
+            reason,
+            remediation: remediationForReason(reason),
+            checks: [
+                check("lifecycle.fences", state === "wedged" ? state : "healthy"),
+                check("lifecycle.publication", published),
+            ],
+        };
+        const said = { kind: "declined", servedLastApplied: false, ...member };
+        await withLauncher(answer, async ({ pass, starts }) => {
+            expect(await pass(true)).toEqual(said);
+            expect(await pass(false)).toEqual(said);
+            expect(starts()).toBe(1);
+        });
+        await withLauncher(answer, async ({ pass, answers, starts }) => {
+            expect(await pass(false)).toEqual({
+                kind: "declined",
+                servedLastApplied: false,
+                isNotUp: true,
+            });
+            await answers();
+            expect(await pass(false)).toEqual(said);
+            expect(starts()).toBe(1);
+        });
+    });
+
     test("that runs out of its time behind three passes counts once, and is told at the third", async () => {
         const reason = "startup_timeout";
         const late = { ...REFUSED, reason, remediation: remediationForReason(reason) };

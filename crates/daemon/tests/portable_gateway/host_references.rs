@@ -17,13 +17,15 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 use tokio::sync::Notify;
 
+use super::find::find_request;
+use super::label::disposition;
 use super::memory_off::{OFF, ON, checkout, switch_memory, user_tier};
 use super::own::flagged;
 use super::write_effects::{
     WORKSPACE, Writer, commits, named, order, pair_of, put, said, write_request, writing,
 };
 use super::write_receipts::named_route;
-use super::{ALPHA_ROOT, Daemon, Unhurried, handle_of, start};
+use super::{ALPHA_ROOT, Daemon, Unhurried, decoded, find, handle_of, insert_decision, start};
 
 const SOURCE: &str = "host_references";
 
@@ -348,6 +350,35 @@ async fn candidates_and_references_make_one_list() {
     }
 }
 
+/// Two newer memories of the workspace's own that the store hides, one `secret` and one rejected, each with every word of
+/// the query, move no byte of a Find of `memory` and the references whose results fill the limit and whose rows fill the
+/// scan bound. The same text in a memory that is served moves it. Rejects a page, a bound or a cut that counts a hidden
+/// row or gives one a place.
+#[tokio::test]
+async fn a_find_of_memory_and_references_is_byte_equal_beside_the_workspaces_hidden_rows() {
+    let daemon = Daemon::start().await;
+    let (root, words) = (Path::new(ALPHA_ROOT), "harbor lantern quay beacon");
+    let memory = |id, text, extra| vec![insert_decision(id, text, extra)];
+    let kept = memory("kept", "harbor lantern", json!({}));
+    daemon.commit(root, "kept", kept).await;
+    let gateway = daemon.unhurried().with_clock(start).with_scan_bound(1);
+    let host = Host::of(gateway, "s-1").await;
+    host.hand_in(&["doc-1"], "harbor quay").await;
+    let mut request = find_request(&host.handle, words, 2);
+    request.sources.push(SOURCE.to_owned());
+    let asked = || async { String::from_utf8(find(&host.gateway, &request).await).unwrap() };
+    let before = asked().await;
+    assert_eq!(keys_of(&decoded(before.as_bytes())), ["kept", "doc-1"]);
+    let mut hidden = memory("secret", words, json!({"sensitivity": "secret"}));
+    hidden.extend(memory("rejected", words, json!({})));
+    hidden.push(disposition("rejected", "explicit_reject"));
+    daemon.commit(root, "hidden", hidden).await;
+    assert_eq!(asked().await, before);
+    let shown = memory("shown", words, json!({}));
+    daemon.commit(root, "shown", shown).await;
+    assert_ne!(asked().await, before);
+}
+
 /// KTD13: a Find of an archived workspace names no reference, and both forms are `denied` there, on a binding made ahead of
 /// the archive. The restore gives the reference back, and the same binding writes again. Rejects a gateway that keeps the
 /// `denied` for the binding's life.
@@ -390,6 +421,69 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     let longest = format!("delta {}", "x".repeat(4090));
     let found = host.found(&longest, 32).await;
     assert_eq!(found, (keys[..32].to_vec(), partial("read_interrupted")));
+}
+
+/// A gateway of the host that is bound for the reader `principal`, in a host session of that name.
+async fn bound_for(daemon: &Daemon, principal: &str) -> Host {
+    let mut request = binding(principal);
+    request.principal = principal.to_owned();
+    let mut gateway = daemon.unhurried().with_clock(start);
+    let handle = handle_of(&gateway.bind(&request).await);
+    Host { gateway, handle }
+}
+
+/// A reader's own record stands first once the host has retired what its fetch shows closed. The host hands 40 records
+/// of one word in for each of two readers, every fifth a second time at a higher order, and its own list closes the 32
+/// that rank first to `p-1`. His Find at 32 names those 32, and the host's fetch passes none: he is shown nothing. The
+/// host retires for him each one that its fetch refused, at the order of its newest hand-in, and asks again: the Find
+/// answers what it answers in a store where the 32 never stood, the eight that he may read, each once and by their
+/// rank. The reader `p-2`, to whom none is closed, finds all 40 at 32, by the word of each half, as before. Rejects a
+/// retired reference that keeps a place at the limit or shapes the answer, a `retire` that takes another reader's
+/// reference, and a host that asks again with no `retire` or retires at the order of an earlier hand-in.
+#[tokio::test]
+async fn a_reader_finds_his_own_records_once_the_host_retired_what_its_fetch_refused() {
+    let keys: Vec<String> = (0..40).map(|at| format!("doc-{at:02}")).collect();
+    let (closed, open) = keys.split_at(32);
+    // The host's own list: each record's field, the order of its newest hand-in, and whether `p-1` may read it.
+    let field = |key: &str| ["delta alder", "delta birch"][usize::from(key >= "doc-20")];
+    let newest = |key: &str| 1 + u64::from(key.ends_with(['0', '5']));
+    let fetch = |key: &str| !closed.iter().any(|it| it == key);
+
+    let (daemon, bare) = (Daemon::start().await, Daemon::start().await);
+    let reader = bound_for(&daemon, "p-1").await;
+    let other = bound_for(&daemon, "p-2").await;
+    let never = bound_for(&bare, "p-1").await;
+    for (host, handed_in) in [(&reader, &keys[..]), (&other, &keys[..]), (&never, open)] {
+        for key in handed_in {
+            for order in 1..=newest(key) {
+                let answer = host.write("a-lamp", refer(key, 1, order, &[field(key)]));
+                assert_eq!(answer.await, named("written", &pair(key, 1)));
+            }
+        }
+    }
+    let halves = [("alder", &keys[..20]), ("birch", &keys[20..])];
+    for (word, half) in halves {
+        assert_eq!(other.found(word, 32).await, (half.to_vec(), complete()));
+    }
+
+    let asked = json!({"query": "delta", "limit": 32});
+    let found = reader.find(asked.clone()).await;
+    assert_eq!(keys_of(&found), closed);
+    for key in keys_of(&found) {
+        assert!(!fetch(key), "{key}");
+        let gone = reader.write("a-lamp", retire(key, 1, newest(key)));
+        assert_eq!(gone.await, named("written", &pair(key, 1)));
+    }
+    let found = reader.find(asked.clone()).await;
+    assert_eq!(keys_of(&found), open);
+    assert!(open.iter().all(|key| fetch(key)));
+    assert_eq!(found, never.find(asked).await);
+    assert_eq!(found["sources"], json!([complete()]));
+
+    assert_eq!(other.found("delta", 32).await.0, closed);
+    for (word, half) in halves {
+        assert_eq!(other.found(word, 32).await, (half.to_vec(), complete()));
+    }
 }
 
 /// KTD12: a page serves a row of the domain that keeps no reference, as a caller of an earlier build stored one, and masks a

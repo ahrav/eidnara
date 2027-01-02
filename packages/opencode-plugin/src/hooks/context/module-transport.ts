@@ -134,13 +134,14 @@ export interface ManagedDemandResult {
     reason: string;
     /** The daemon's state behind a refused start. */
     state?: string;
+    checks?: DaemonResultV1["checks"];
     storage: StorageReadiness | null;
     /** `false` where no daemon said so: the look for the store failed. */
     storageReported?: boolean;
     authenticatedDaemonId?: Uint8Array;
 }
 
-type RefusedDemand = Pick<ManagedDemandResult, "reason" | "state">;
+type RefusedDemand = Pick<ManagedDemandResult, "reason" | "state" | "checks">;
 
 export interface ManagedDemandStart {
     (request: {
@@ -495,6 +496,7 @@ export function createLazyManagedDemandStart(
             ok: outcome.result.ok,
             reason: outcome.result.reason,
             state: outcome.result.state,
+            checks: outcome.result.checks,
             storage: outcome.storage,
             ...(outcome.storageReported === undefined
                 ? {}
@@ -640,6 +642,28 @@ export const wasSent = (error: unknown): boolean => hostCallErrorKind(error) ===
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;
+}
+
+/** Why a call got no answer: `silent` of a daemon that is there, `lost` where the connection went behind the sending. */
+export type NoAnswer = "silent" | "lost";
+/** The codes of a sent call whose connection was lost. */
+const CONNECTION_LOST: ReadonlySet<string> = new Set([
+    "connection_dropped",
+    "generation_retired",
+    "write_failed",
+]);
+/**
+ * Whether the call that failed with `error` got no answer: nothing came back in the time of a call that was sent, its
+ * connection was lost, or a start check met a running daemon that did not answer. It holds in the pause behind that too.
+ */
+export function noAnswerOf(error: unknown): NoAnswer | undefined {
+    if (!isRecord(error)) return undefined;
+    if (error.code === CONNECTION_BACKOFF_CODE) return noAnswerOf(error.behind);
+    if (error.isUnanswered === true) return "silent";
+    if (!wasSent(error)) return undefined;
+    // The client's own timer gives a sent call the second code, as behind a process that stood still.
+    if (error.code === "request_deadline" || error.code === "deadline_expired") return "silent";
+    return CONNECTION_LOST.has(String(error.code)) ? "lost" : undefined;
 }
 
 /**
@@ -1977,9 +2001,16 @@ export class HostModuleTransport {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
         if (this.startsNone) throw new Error("no daemon is started while the instance closes");
-        const refusedStart = ({ reason: code, state }: RefusedDemand): Error => {
+        const refusedStart = ({ reason: code, state, checks }: RefusedDemand): Error => {
             const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
-            return Object.assign(new Error(said), { code, state });
+            // A start that was cut ahead of any look at a running daemon has this reason too, and its check passes.
+            const isUnanswered =
+                code === "startup_timeout" &&
+                state === "running" &&
+                checks?.some(
+                    ({ id, status }) => id === "lifecycle.publication" && status === "fail",
+                );
+            return Object.assign(new Error(said), { code, state, isUnanswered });
         };
         const onLateRefusal = (refused: RefusedDemand): void => {
             if (performance.now() >= this.nextProbeMs) this.beginBackoff(refusedStart(refused));
