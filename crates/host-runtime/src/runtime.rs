@@ -1366,6 +1366,7 @@ mod tests {
                     crate::config::TERMINAL_CREDITS_PER_CONNECTION,
                 )),
                 next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+                is_command: false,
             }),
             queue,
         )

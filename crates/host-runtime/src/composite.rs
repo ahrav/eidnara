@@ -105,6 +105,12 @@ pub trait PrimaryComponent: CompositeComponent {
     ) -> impl Future<Output = Option<ProjectList>> + Send {
         async { None }
     }
+
+    /// [`crate::handler::HostHandler::opens_for_command`] for a route to this component. No other one opens a route for
+    /// such a connection.
+    fn opens_for_command(&self, _identity: &RouteIdentity) -> bool {
+        false
+    }
 }
 
 /// A missing or invalid artifact resolves to `Ok(())` with the component disabled.
@@ -295,6 +301,10 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
             self.tertiary.activate()
         )?;
         Ok(())
+    }
+
+    fn opens_for_command(&self, target: &RouteTarget, identity: &RouteIdentity) -> bool {
+        *target.module_id == *self.primary_id && self.primary.opens_for_command(identity)
     }
 
     /// The components are asked in their order, and the first reason is the answer.

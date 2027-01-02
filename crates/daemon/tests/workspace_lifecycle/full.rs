@@ -4,7 +4,9 @@
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use host_runtime::Client;
+use daemon::kernel_route_fixtures::{route_identity, route_request};
+use host_runtime::{Client, RequestOptions, RouteTarget, TargetKind};
+use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
 use super::command::printed;
@@ -200,4 +202,77 @@ async fn a_row_of_commands_that_wait_shuts_out_no_client() {
         said[1].starts_with("eidnara-host workspace: read; "),
         "{said:?}"
     );
+}
+
+/// The daemon's answer on `client` to `method`, or the code of its refusal. `harness` is the route's.
+async fn answer(client: &Client, harness: &str, method: &str) -> Result<Value, String> {
+    let root = unmapped_root("workspace-a");
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let identity = route_identity(&root, harness, "session-1");
+    let route = client.open_route(target, identity).await;
+    let route = route.map_err(|error| error.code().to_owned())?;
+    let body = route_request(method, "session-1", &root).to_string();
+    let options = RequestOptions::default();
+    let answer = client.request(route, body.into_bytes(), options).await;
+    client.close_route(route).await.expect("the route closes");
+    let answer = answer.map_err(|error| error.code().to_owned())?;
+    Ok(serde_json::from_slice(&answer.body).expect("a JSON answer"))
+}
+
+/// A program that says falsely that it is an operator's command has the two places and no session: no route of a harness
+/// opens for it, and on a route of its own each method but the three of the commands and the seeding line is refused,
+/// where a client's connection is served. It cannot stop the daemon either. Rejects a daemon that counts such a connection
+/// among the commands and serves it as a client.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connection_that_says_it_is_a_command_has_no_session() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start_for_seeding(&root).await;
+    let file = daemon.connection_file();
+    let command = Client::connect_command(&file, |_| true, Duration::ZERO).await;
+    let command = command.expect("a place of a command");
+    let client = daemon.client().await;
+
+    for harness in ["opencode", "pi", "claude-code"] {
+        let refused = answer(&command, harness, "kernel.project.show").await;
+        assert_eq!(
+            refused,
+            Err("host.unsupported_operation".to_owned()),
+            "{harness}"
+        );
+    }
+    let served = answer(&client, "opencode", "kernel.project.show").await;
+    assert_eq!(
+        served.expect("a session's route")["state"]["kind"],
+        "available"
+    );
+
+    for method in [
+        "kernel.read",
+        "session.status",
+        "session.delete",
+        "memory.capture",
+        "transform",
+    ] {
+        let refused = answer(&command, "cli", method).await;
+        let code = "host.method_not_open_to_a_command".to_owned();
+        assert_eq!(refused, Err(code), "{method}");
+    }
+    let read = answer(&client, "cli", "kernel.read")
+        .await
+        .map_err(|code| code.contains("command"));
+    assert_ne!(read, Err(true), "a client's read is judged as a read");
+    for method in ["kernel.project.show", "kernel.project.export"] {
+        let served = answer(&command, "cli", method).await.expect(method);
+        assert_eq!(served["state"]["kind"], "available", "{method}: {served}");
+    }
+    let refused = command
+        .host_shutdown()
+        .await
+        .expect_err("no command stops the daemon");
+    assert_eq!(refused.code(), "host.unsupported_operation");
+    client.host_status().await.expect("the daemon serves on");
 }

@@ -16474,6 +16474,13 @@ impl CompositeComponent for Handler {
         if let Err(outcome) = admit_body_with(body, &meter, scan.as_ref()) {
             return settle_prepared(&ctx, outcome).await;
         }
+        if ctx.is_command() && !kernel_routes::is_call_of_a_command(body) {
+            let refused = PreparedOutcome::Error {
+                code: "method_not_open_to_a_command".to_owned(),
+                message: "an operator's command calls no such method".to_owned(),
+            };
+            return settle_prepared(&ctx, refused).await;
+        }
         let probe = cap_probe.or_else(|| lane_probe_with(body, scan.as_ref()));
         let entry = PassEntry {
             core: &self.core,
@@ -16708,6 +16715,11 @@ impl CompositeComponent for Handler {
 }
 
 impl PrimaryComponent for Handler {
+    /// A command-line client's route and no harness's, so that such a connection holds no session.
+    fn opens_for_command(&self, identity: &RouteIdentity) -> bool {
+        identity.harness == "cli"
+    }
+
     async fn projects(&self, deadline: Instant) -> Option<ProjectList> {
         self.stored_projects(deadline).await
     }

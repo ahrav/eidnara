@@ -1215,15 +1215,17 @@ repository.
 ### D52. The daemon serves sixteen connections, and its ceiling counts what could become resident
 
 - State: in force with the pull request that adds this entry.
-- Choice: `MAX_RING_COMMITTED_BYTES` is 3,136 MiB in place of 1 GiB, so the daemon admits 16 connections in place of 5,
-  and has one more for its own runs. The blocks of a connection stay as they are, and so does what the wire promises.
+- Choice: `MAX_RING_COMMITTED_BYTES` is 3,488 MiB in place of 1 GiB, so the daemon admits 16 connections in place of 5,
+  and has one more for its own runs and two for an operator's commands. The blocks of a connection stay as they are, and
+  so does what the wire promises.
 - Reason: each harness process holds one connection until it ends, so the sixth terminal ran without Eidnara. The old
   number was no choice about users. It divided 1 GiB by the 191,668,296 bytes that one connection could fill, and 70 of
   every 100 of those bytes are two blocks of 64 MiB that an ordinary session does not touch.
 - What stands behind it: a page of the shared memory is real once it is touched. In the count of 2026-12-24, with the
   built daemon and plugin, one connection mapped 192 MB and held 0.4 MB after a hundred passes, and sixteen held 1.8 MB
   after twenty passes each.
-- Cost: sixteen processes and the daemon's own connection could fill 3,258,361,032 bytes, if each had sent and received
+- Cost: sixteen processes, the daemon's own connection and two commands could fill 3,641,697,624 bytes, if each had sent
+  and received
   a body of 64 MiB and filled every smaller class beside it. Pages are not given back while a connection lasts, so a
   large pass stays with it.
 - Not raised with it: the budgets that all connections share for requests on their way in, for parsing them, and for
@@ -1252,6 +1254,17 @@ repository.
   over a fresh connection before. While another run is on the connection it gets the same one now, and can meet the same
   stall. It then ends with the outcome unknown, as a first send that is not repeated does. A run that gets no connection
   within two seconds, since another one dials it or closes it, fails as one that has sent nothing.
+- An operator's commands on one workspace (#1324): the host keeps two places for them beside the sixteen, with their
+  memory, since sixteen terminals of one workspace had each `workspace` command on every other one refused. The ceiling
+  was 3,136 MiB until then. Two and not one: a delete can wait 25 seconds on a reader and an import runs for as long as
+  its file has lines, and with one place another workspace's command would wait behind it, which on a daemon with free
+  connections it did not before. A command takes none of the sixteen, so no number of them shuts a terminal out, and it
+  waits for its turn in its own process: 32 commands that waited in the host would hold each slot in which a terminal
+  signs in. In a debug build fifteen lines at once take 0.4 seconds, in place of 0.03 to 0.09 at a daemon with free ones.
+  A connection that says it is a command has no session's route and three methods, so the member is no way around the
+  sixteen for anything else. It is out of the sum by which an answer waits for its bytes, which stays at 62 seconds. Not
+  cured: a command that is stopped with Ctrl-Z keeps its place, since the daemon pings no client and a stopped process
+  keeps the memory of its rings anyway, and `stop`, `restart` and `status` still need one of the sixteen.
 - Open files: a connection holds fourteen descriptors in the daemon and twenty while it is set up, so sixteen take up to
   320. At its start the daemon raises its own soft limit to the 864 that it needs with everything else, as far as the
   hard limit lets it. Where that is too low it still admits sixteen, and its log and `eidnara doctor` give both numbers.
@@ -1268,7 +1281,11 @@ repository.
   `crates/daemon/tests/lifecycle_status_query.rs`. For the daemon's own runs,
   `the_daemons_runs_share_one_connection_beside_those_of_sixteen_clients` there, the three tests in
   `crates/daemon/src/history_summarizer_producer/host_tests.rs`, and
-  `no_other_client_takes_the_room_of_the_hosts_own_process` in `crates/host-runtime/src/ring_transport.rs`.
+  `no_other_client_takes_the_room_of_the_hosts_own_process` in `crates/host-runtime/src/ring_transport.rs`. For an
+  operator's commands, the three tests in `crates/daemon/tests/workspace_lifecycle/full.rs`,
+  `a_command_has_a_place_beside_all_clients_and_takes_none_of_theirs` in
+  `crates/host-runtime/tests/shm_failure_modes.rs`, and V58 and V59 in
+  `crates/host-runtime/tests/protocol_vectors.rs`.
 
 ### D60. The daemon loads the embedding model at the first need of the search index, not at each start
 

@@ -251,7 +251,15 @@ impl RawClient {
     }
 
     pub async fn connect_with_role(info: &Discovered, role: &str) -> Result<Self, String> {
-        let client = Self::connect_setup_only_with_role(info, role).await?;
+        Self::connect_saying(info, serde_json::json!({"role": role})).await
+    }
+
+    /// A connection behind a hello with the members of `said` beside its nonce.
+    pub async fn connect_saying(
+        info: &Discovered,
+        said: serde_json::Value,
+    ) -> Result<Self, String> {
+        let client = Self::connect_setup_only_saying(info, said).await?;
         let Self {
             mut stream,
             raw_tx: _,

@@ -107,6 +107,9 @@ pub struct GenerationCore {
     /// pre-admission rejection.
     pub terminal_credits: Arc<tokio::sync::Semaphore>,
     pub next_ping_corr: std::sync::atomic::AtomicU64,
+    /// Whether the hello said that an operator's command connects, which bounds what the connection may ask for
+    /// ([`HostHandler::opens_for_command`], [`crate::RequestCtx::is_command`]).
+    pub is_command: bool,
 }
 
 /// Runs one accepted setup socket to completion: authenticate, transfer the
@@ -250,7 +253,13 @@ pub async fn run_connection<H: HostHandler>(
     shared.ring.record_activation();
 
     let io_task = AbortOnDropHandle::new(shared.tracker.spawn(io));
-    let generation = new_generation(&shared, root.clone(), read_cancel.clone(), sender);
+    let generation = new_generation(
+        &shared,
+        root.clone(),
+        read_cancel.clone(),
+        sender,
+        peer.is_command(),
+    );
     let peer_gen = Arc::clone(&generation);
     let peer_read_cancel = read_cancel.clone();
     let peer_ring = Arc::clone(&shared.ring);
@@ -298,6 +307,7 @@ fn new_generation<H: HostHandler>(
     token: CancellationToken,
     read_cancel: CancellationToken,
     writer: FrameSender,
+    is_command: bool,
 ) -> Arc<GenerationCore> {
     Arc::new(GenerationCore {
         id: shared.gen_counter.fetch_add(1, Ordering::SeqCst),
@@ -314,6 +324,7 @@ fn new_generation<H: HostHandler>(
             crate::config::TERMINAL_CREDITS_PER_CONNECTION.min(shared.limits.max_pending_requests),
         )),
         next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+        is_command,
     })
 }
 
@@ -633,6 +644,21 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
+    let is_open_to_a_command = match &action {
+        ControlAction::HostStatus | ControlAction::Reject { .. } => true,
+        ControlAction::RouteOpen { target, identity } => {
+            shared.handler.opens_for_command(target, identity)
+        }
+        _ => false,
+    };
+    let action = if generation.is_command && !is_open_to_a_command {
+        ControlAction::Reject {
+            code: crate::control::CODE_UNSUPPORTED_OPERATION,
+            message: "not open to an operator's command".to_owned(),
+        }
+    } else {
+        action
+    };
     // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
@@ -1132,6 +1158,7 @@ mod tests {
                 crate::config::TERMINAL_CREDITS_PER_CONNECTION,
             )),
             next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+            is_command: false,
         };
 
         discard_unregistered_generation(&generation);
