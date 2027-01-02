@@ -375,8 +375,9 @@ sessions, and a long session keeps working inside its context window where the h
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy that you put back holds its own day. What you
   erased, deleted, dropped, archived, corrected or marked since stands in it as before. What you stated since is not in
   it. Where you go on in the session in which you stated it, capture can read the last 48 hours anew, and a memory
-  review, where you turned one on, what is older. Where ranked search is set up, its files beside the store can still
-  hold what you stated since, also behind a delete that says `done`. Erase, delete, drop and archive again behind it,
+  review, where you turned one on, what is older. Where ranked search is set up, its files beside the store hold what
+  you stated since until the daemon has built them anew, which it does by itself behind a start; an erase and a delete
+  say `pending` until then. Erase, delete, drop and archive again behind it,
   with `memory.auto_capture` set to `false` in your user file before you open a harness and until you are done. The
   stored rows of a session that you deleted since are back too. Move the old directory away before you put the copy in its
   place. Where you wrote the copy over it, or rolled back a snapshot of the whole disk or machine, the daemon cannot see

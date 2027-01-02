@@ -2403,10 +2403,11 @@ says so.
   request goes on to take. A workspace of which the store holds no record, live or retired, and no waiting message
   answers `done`, unless the call ended with `records`, a log could not be truncated, or a search projection stands that
   the daemon cannot tell to be of the store's present history, as one that is being built, one that another store built,
-  or one built from a commit that this store has not reached. An id that was never written is such a workspace, so a
-  mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
-  holds nothing of can answer `done` while a search projection built from the discarded history still holds that
-  workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
+  one built from a commit that this store has not reached, or one that was built in the time behind the backup that the
+  store was restored from. An id that was never written is such a workspace, so a
+  mistyped id answers in the same way. Behind a restore of the store from a backup that was made with the daemon
+  stopped, a search projection built from the discarded history stands until the daemon has built one anew, and each
+  erase and delete is `pending` until then, also once the store has reached that history's commit number again. A delete leaves for every record what
   an erase leaves, but for the statement records, which it takes under every scope of the workspace, and the text of each
   captured message that it cleared.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a

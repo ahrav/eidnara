@@ -86,7 +86,7 @@ pub async fn rebuild(daemon: &KernelDaemon) {
 }
 
 /// The projection's places that hold a text.
-fn places(root: &Path, texts: &[Needles]) -> BTreeSet<&'static str> {
+pub fn places(root: &Path, texts: &[Needles]) -> BTreeSet<&'static str> {
     let files = standing(root, texts);
     let place = |place: &&str| files.iter().any(|(file, _)| file.starts_with(*place));
     [FAMILIES, SEEDS, REPLACEMENT]

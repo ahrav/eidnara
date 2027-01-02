@@ -2622,6 +2622,56 @@ fn a_same_lineage_restore_from_before_the_capture_lets_cleanup_release_the_missi
     candidate.revalidate().unwrap();
 }
 
+/// A build is cut behind its capture, and the kernel's files are put back from a copy that is older than it. The copy's next
+/// lease then has the number of the one that the capture was made under, and the kernel holds no row of that hold. The next
+/// build clears the record and goes on. Rejects a clean-up that goes by the number of the lease.
+#[test]
+fn a_capture_of_a_lost_time_is_cleared_under_the_same_lease_number() {
+    let (root, beside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (kernel, copy) = (root.path().join("kernel"), beside.path().join("copy"));
+    let copied = |from: &std::path::Path, to: &std::path::Path| {
+        let ended = std::process::Command::new("cp")
+            .arg("-a")
+            .args([from, to])
+            .status();
+        assert!(ended.unwrap().success());
+    };
+    {
+        let corpus = Corpus::open(root.path());
+        corpus.seed();
+        corpus.publish("base", "bytes");
+    }
+    copied(&kernel, &copy);
+    let lost_lease = {
+        let corpus = Corpus::open(root.path());
+        let (gate, config) = (open_gate(), spec(root.path()));
+        record(root.path(), &gate, None, &config.identity);
+        let cut = budget(Duration::from_secs(30));
+        let failure = ReplacementBuilder::open(root.path(), &corpus.kernel, &gate, config)
+            .unwrap()
+            .build(&cut, &mut |event| {
+                if matches!(event, BuildEvent::Captured { .. }) {
+                    cut.cancel();
+                }
+            });
+        drop(failure.err().expect("a cancelled build"));
+        corpus.kernel.lease_epoch()
+    };
+    let capture = control(root.path()).replacement_capture;
+    assert_eq!(capture.expect("a recorded capture").lease_epoch, lost_lease);
+    std::fs::rename(&kernel, beside.path().join("away")).unwrap();
+    copied(&copy, &kernel);
+
+    let corpus = Corpus::open(root.path());
+    assert_eq!(corpus.kernel.lease_epoch(), lost_lease);
+    let gate = open_gate();
+    let candidate = ReplacementBuilder::open(root.path(), &corpus.kernel, &gate, spec(root.path()))
+        .unwrap()
+        .build(&budget(Duration::from_secs(30)), &mut |_| {})
+        .unwrap();
+    candidate.revalidate().unwrap();
+}
+
 #[test]
 fn restarted_capture_and_staging_cuts_rebuild_at_a_fresh_fence_without_moving_t() {
     for cut in ["capture-before-record", "before-stage", "after-stage"] {

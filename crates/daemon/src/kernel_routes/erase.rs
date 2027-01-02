@@ -305,9 +305,13 @@ fn left_outside(
     let tried = memory_log_emptied(LOG_TRY);
     let log_is_empty = truncated() & (tried || memory_log_emptied(READ_WAIT));
     let history = consumer.as_ref().map(|read| read.target.incarnation);
+    let made = |hold: &str| {
+        let until = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
+        store.made_source_hold_within_budget(&until, hold) == Ok(true)
+    };
     let projection_is_clean = data_home
         .zip(consumer)
-        .is_some_and(|(home, read)| built_from(home, &read, clean_from).unwrap_or(false));
+        .is_some_and(|(home, read)| built_from(home, &read, clean_from, made).unwrap_or(false));
     if !projection_is_clean {
         Some("search_projection")
     } else if !passed || !artifacts_gone {

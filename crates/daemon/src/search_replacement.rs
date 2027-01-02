@@ -991,7 +991,7 @@ impl<'a> ReplacementBuilder<'a> {
         if budget.is_exhausted() {
             return Err(BuildError::Expired);
         }
-        let target = self.checked_target(budget)?;
+        self.checked_target(budget)?;
         let (intent, _) = self.lifecycle.admitted_intent(self.gate)?;
         if let Some(capture) = &self.capture
             && let Some(stage) = capture.stage.as_deref()
@@ -1050,10 +1050,8 @@ impl<'a> ReplacementBuilder<'a> {
                 &capture.hold_id,
                 wall_ms()?,
             ) {
-                Err(SourceHoldError::Invalid(SourceHoldInvalidity::Missing))
-                    if self
-                        .incarnation
-                        .is_some_and(|held| held != target.incarnation) => {}
+                // The kernel was restored, or its files were put back from a copy that is older than the hold.
+                Err(SourceHoldError::Invalid(SourceHoldInvalidity::Missing)) => {}
                 released => released?,
             }
         }

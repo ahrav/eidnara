@@ -224,15 +224,18 @@ impl SearchSelection {
         })?;
         let checkpoint =
             kernel.outbox_consumer_checkpoint_within_budget(budget, receipt.old_consumer)?;
+        // The restore itself supplies the retirement proof: one of this process, or one that put the kernel's files back from a
+        // copy that is older than the old family's hold.
+        let is_restored = certificate.intent.cause
+            == crate::projection_lifecycle::Cause::KernelRestored
+            || !kernel.made_source_hold_within_budget(budget, &old.seed.hold_id)?;
         let mut written = None;
         if recovered {
             self.remove_retiring_family(old, transaction)?;
         } else {
             // The proof is the immediate prior disable, or the one an aborted follow-up retained.
             let prior = certificate.intent.prior_disabled.as_deref();
-            // The restore itself supplies the retirement proof for `Cause::KernelRestored`.
-            let retired = certificate.intent.cause
-                == crate::projection_lifecycle::Cause::KernelRestored
+            let retired = is_restored
                 || prior
                     .into_iter()
                     .chain(
@@ -314,6 +317,9 @@ impl SearchSelection {
         }
         observer(RetirementEvent::LocalReleased);
         check()?;
+        if is_restored {
+            self.retire_strays(kernel, budget, family, receipt.old_consumer)?;
+        }
         if checkpoint.is_none() {
             return Ok(written);
         }
@@ -350,7 +356,39 @@ impl SearchSelection {
         Ok(written)
     }
 
-    fn remove_retiring_family(
+    /// Ends each consumer of an index but those of `family` and of the one that it replaces. A kernel that was put back from
+    /// an earlier copy still registers the consumer of its own time, whose index is gone: no record names it, and its
+    /// checkpoint would keep the outbox from being pruned.
+    fn retire_strays(
+        &self,
+        kernel: &KernelStore,
+        budget: &EvalBudget,
+        family: &SelectedFamily,
+        replaced: &str,
+    ) -> Result<(), BuildError> {
+        let of_index = crate::search_lifecycle_owner::REGISTERED_CONSUMER;
+        let kept = [replaced, &family.certificate.intent.consumer.consumer_id];
+        for stray in kernel.outbox_consumers_within_budget(budget)? {
+            if !stray.starts_with(of_index) || kept.contains(&&*stray) {
+                continue;
+            }
+            let intent = CommitIntent {
+                producer: "search-retirement".to_owned(),
+                operation_key: format!("{}-{stray}", family._seed_pin.digest),
+                request_digest: family._seed_pin.digest.clone(),
+                actor: "daemon".to_owned(),
+                cause: "consumer of an index that is gone".to_owned(),
+            };
+            kernel.commit_within_budget(budget, intent, |envelope| {
+                let now = super::super::wall_ms().map_err(|_| kernel::KernelError::InvalidInput)?;
+                envelope.retire_outbox_consumer(&stray, 0, now)?;
+                Ok(String::new())
+            })?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn remove_retiring_family(
         &self,
         old: &RetiringFamily,
         transaction: &LifecycleTransactionLock,

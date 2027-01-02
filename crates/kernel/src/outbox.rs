@@ -615,6 +615,25 @@ impl KernelStore {
         Ok(checkpoint)
     }
 
+    /// The ids of the registered consumers, in their order.
+    pub fn outbox_consumers_within_budget(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<Vec<String>, KernelError> {
+        let limit = budget.acquire_limit();
+        limit.run(|| {
+            let reader = self.reader_with_limit(&limit)?;
+            let sql = "SELECT consumer_id FROM outbox_consumers ORDER BY consumer_id";
+            let mut statement = reader.prepare_cached(sql).map_err(map_sqlite)?;
+            let ids = statement
+                .query_map([], |row| row.get(0))
+                .map_err(map_sqlite)?;
+            let ids = ids.collect::<Result<_, _>>().map_err(map_sqlite)?;
+            limit.check()?;
+            Ok(ids)
+        })
+    }
+
     /// Reads the committed tip with its incarnation, the durable database identity, and `consumer_id`'s checkpoint from one reader snapshot, so a caller comparing the three takes one reader.
     ///
     /// # Errors

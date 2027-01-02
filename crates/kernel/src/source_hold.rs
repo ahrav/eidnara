@@ -1046,6 +1046,24 @@ impl KernelStore {
         Ok(stale)
     }
 
+    /// Whether this store made the source hold `hold_id`, live or released. The id is random and its row is never deleted, so
+    /// a store that was put back from an earlier copy of its files knows no hold that was made behind the copy.
+    pub fn made_source_hold_within_budget(
+        &self,
+        budget: &EvalBudget,
+        hold_id: &str,
+    ) -> Result<bool, KernelError> {
+        let limit = budget.acquire_limit();
+        limit.run(|| {
+            let reader = self.reader_with_limit(&limit)?;
+            let sql =
+                "SELECT EXISTS(SELECT 1 FROM capture_pins WHERE capture_pin_id=?1 AND pin_kind=?2)";
+            let made = reader.query_row_cached(sql, [hold_id, SOURCE_HOLD_KIND], |row| row.get(0));
+            limit.check()?;
+            made.map_err(map_sqlite)
+        })
+    }
+
     /// Returns `None` when no pin exists or its `pin_kind` is not `SOURCE_HOLD_KIND`.
     fn load_pin(
         &self,

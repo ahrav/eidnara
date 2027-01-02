@@ -45,6 +45,8 @@ mod isolation;
 mod memory_log;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
+#[path = "workspace_lifecycle/put_back.rs"]
+mod put_back;
 #[path = "workspace_lifecycle/references.rs"]
 mod references;
 #[path = "workspace_lifecycle/roots.rs"]

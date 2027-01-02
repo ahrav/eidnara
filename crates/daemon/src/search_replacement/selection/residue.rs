@@ -8,13 +8,16 @@ use crate::search_projection::JOURNAL_SUFFIXES;
 use crate::search_seed::SEED_REPORT_FILE;
 
 /// Whether each projection database under `data_home` was built from a snapshot of the store that `kernel` read, at or
-/// behind `commit_seq`. It asks the three places one stands in: the families and the staged seeds, whose own
+/// behind `commit_seq`, and by that store: `made` says whether it made a source hold of the certificate's id, which one that
+/// was put back from an earlier copy did not for a database of the time behind the copy. It asks the three places one
+/// stands in: the families and the staged seeds, whose own
 /// certificate names the snapshot, and the replacement in work, which has none until it is staged and is answered
 /// `false`, as is a database whose certificate cannot be read. A place that cannot be read is an error.
 pub(crate) fn built_from(
     data_home: &Path,
     kernel: &ConsumerTipSnapshot,
     commit_seq: i64,
+    made: impl Fn(&str) -> bool,
 ) -> std::io::Result<bool> {
     // A certificate speaks for the directory it names alone. A snapshot past the store's tip is of a history that a
     // restore took back.
@@ -23,6 +26,7 @@ pub(crate) fn built_from(
             seed.kernel_incarnation_id == kernel.database_incarnation_id
                 && (commit_seq..=kernel.target.through_commit).contains(&seed.snapshot_commit_seq)
                 && home.ends_with(seed.stage_manifest().digest())
+                && made(&seed.hold_id)
         })
     };
     // In the order a database moves through them, so that one which moves meanwhile is met.
@@ -123,7 +127,7 @@ mod tests {
         let budget = EvalBudget::unbounded();
         let tip = kernel.capture_consumer_tip_within_budget(&budget, "search");
         let tip = tip.unwrap();
-        let clean = || built_from(home.path(), &tip, tip.target.through_commit).unwrap();
+        let clean = || built_from(home.path(), &tip, tip.target.through_commit, |_| true).unwrap();
         let lifecycle = host_runtime::lifecycle_dir_path(Some(home.path())).unwrap();
         let generations = lifecycle.join(GENERATIONS_DIR_NAME);
         let digest = "a".repeat(64);
