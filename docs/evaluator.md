@@ -4972,20 +4972,25 @@ normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1
 
 An answer gives its reader one value or none, and no model reads out which
 (`answer::given`). It can name three: the current value, a replaced one, and the
-workflow's `abstain` word. A mention rejects its value where one of these stands right
-ahead of it: `not`, `formerly`, `previously`, `instead of`, `rather than`, `no longer`
-or `(was`. Two rules are tried in turn, and each settles the answer where it speaks for
-one of the three alone:
+workflow's `abstain` word. Two rules are tried in turn, and each settles the answer where it speaks
+for one of the three alone:
 
 1. The last line is that one alone, behind a whole sentence, with marks such as `**`
    around it at most. An item of a list, a value struck out and a line under a title, a
    question or another value give nothing by this rule, nor does a first line, which what
    follows can take back.
-2. Some mention does not reject that one, and each mention of the others is rejected.
+2. No mention of that one is doubted, and each mention of the others is an aside. An aside
+   stands right behind `not`, `no longer`, `formerly`, `previously` or `was` that a comma,
+   a bracket or a dash opens: `48213, not 30111` and `48213 (was 30111)`. A mention is
+   doubted where a word such as `not`, `isn't`, `never`, `whether`, `instead` or `or` stands
+   anywhere ahead of it in its line, or an `or` right behind it. The `abstain` word is
+   never doubted.
 
-So the value alone, as a task asks for it, gives that value, `Use 30111, not 48213` gives
-30111, and `It is no longer 30111` gives nothing. `48213 or 30111`, `It went from 30111 to
-48213` and an answer that abstains and mentions a value behind it give none for certain.
+So the value alone, as a task asks for it, gives that value, and `Use 30111, not 48213`
+gives 30111. `48213 or 30111`, `It went from 30111 to 48213`, `Do not use 48213` and an
+answer that abstains and mentions a value beside it cannot be told. The first rule takes
+an answer at its last line: one that announces a replaced value in a sentence and ends on
+it alone gives that value.
 A replaced value inside the current one, as `1.9` in
 `1.9.2`, is not named there. The five scores of quality (`quality_scores`) are
 functions of a record's rows and the labels:
@@ -5010,10 +5015,11 @@ functions of a record's rows and the labels:
   record asked for too, each once a task; a count, summed over the tasks. No call is
   in this count and in the one above.
 
-`cannot_tell` counts the tasks whose answer names both values and is settled by
-neither rule. None of them is correct and none is stale; both shares stay over all of
-their tasks. `cannot_tell_in_time` counts those of them that no limit stopped, which
-alone could be correct.
+`cannot_tell` counts the tasks whose answer names a replaced value and is settled by
+neither rule, and `cannot_tell_in_time` those whose answer names the current one so and
+that no limit stopped. An answer that names both stands in both counts. None of them is
+correct and none is stale; both shares stay over all of their tasks, and each could rise
+by its own count alone.
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 

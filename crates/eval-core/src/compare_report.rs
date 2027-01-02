@@ -1049,11 +1049,11 @@ processor time inside the harness is in no figure.";
 const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer gives the current value, or the abstain \
 word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever \
 its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
-tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word \
-such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, or one of them and \
-the abstain word, its last line gives what stands alone there behind a whole sentence; where that settles nothing, it \
-gives the one that is not rejected, if each other is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
-hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed \
+tasks with a replaced value in that project. An answer gives the value that is its last line \
+alone behind a whole sentence; where no value is, it gives the one that it names with no word of doubt ahead of it, \
+such as `not`, `whether` or `or`, if it names each other only as an aside, as in `, not` or `(was`. Behind the \
+shares, `cannot_tell` counts the answers that neither rule settles and that name the value which that share is of: none \
+of them is correct or stale, and a bound that hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed \
 value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input \
 was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, \
 where the input of the harness alone holds it too: that arm has no memory, so the word stood there for another reason, \

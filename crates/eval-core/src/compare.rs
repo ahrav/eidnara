@@ -989,11 +989,10 @@ impl StageCounts {
 pub struct QualityScores {
     /// The tasks whose answer gives the current value, over all tasks.
     pub correctness: Tally,
-    /// The tasks whose answer names the current value and a replaced one and does not settle which it
-    /// gives. Each is in neither count of `correctness` and `stale_answers`, and a bound on one of
-    /// the two is judged as if they could fall either way.
+    /// The tasks whose answer names a replaced value and does not settle what it gives. None is in
+    /// `stale_answers`, and a bound on that is judged as if each could fall either way.
     pub cannot_tell: usize,
-    /// Those of them that no limit stopped, which alone could be correct.
+    /// The same of the current value and `correctness`, for the tasks that no limit stopped.
     pub cannot_tell_in_time: usize,
     /// The tasks whose model input does not carry the required value, over those that have one. A
     /// model input that was not seen carries nothing.
@@ -1049,16 +1048,18 @@ pub fn quality_scores(
             ProjectAge::Aged => &label.replaced.aged,
         };
         let answer = row.answer.as_deref().unwrap_or_default();
-        let live = label.required.as_deref().unwrap_or(abstain);
-        let word = label.required.as_ref().map(|_| abstain);
-        let given = given(answer, live, replaced, word);
+        let given = given(answer, label.required.as_deref(), replaced, abstain);
         // An answer that stands beside a spent budget came too late to be right.
         let in_time = row.censored.is_none();
         let current = in_time && given == Given::Current;
         scores.correctness.count(current);
-        let untold = given == Given::Unclear;
-        scores.cannot_tell += usize::from(untold);
-        scores.cannot_tell_in_time += usize::from(untold && in_time);
+        // Each counts for the share that it could still raise.
+        let (may_be_current, may_be_stale) = match given {
+            Given::Unclear { current, replaced } => (current && in_time, replaced),
+            _ => (false, false),
+        };
+        scores.cannot_tell += usize::from(may_be_stale);
+        scores.cannot_tell_in_time += usize::from(may_be_current);
         if !replaced.is_empty() {
             scores.stale_answers.count(given == Given::Replaced);
         }
@@ -1080,7 +1081,7 @@ pub fn quality_scores(
             let is_background = carried && is_memory && !alone.iter().any(lacks);
             scores.background_inputs += usize::from(is_background);
         }
-        if !current && !(in_time && untold) {
+        if !current && !may_be_current {
             scores.trace_miss(row, label, replaced, given);
         }
     }
