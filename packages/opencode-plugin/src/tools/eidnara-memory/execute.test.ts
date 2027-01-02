@@ -2302,9 +2302,9 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         kernel.seedDecision(seed("3"));
         kernel.filteredReadRowCap = 1;
         const reply = await get(client, "1", "2", "3", "9");
-        expect(idsOf(reply)).toEqual([id("3"), id("2")]);
-        expect(reply.missingObjectIds).toEqual([]);
-        expect(reply.unresolvedObjectIds).toEqual([id("9")]);
+        expect(idsOf(reply).sort()).toEqual([id("2"), id("3")]);
+        expect(reply.missingObjectIds).toEqual([id("9")]);
+        expect(reply).not.toHaveProperty("truncated");
     });
 
     test("a newest version that no page serves is unresolved", async () => {
@@ -2317,7 +2317,7 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         expect(reply.unresolvedObjectIds).toEqual([id("1")]);
     });
 
-    test("an expired newest version that the second read returns is unresolved behind a cut first read", async () => {
+    test("an expired newest version is missing where the first reply was cut and read on", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), {
@@ -2329,8 +2329,8 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         kernel.filteredReadRowCap = 1;
         const reply = await get(client, "1", "2", "3");
         expect(idsOf(reply)).toEqual([id("3")]);
-        expect(reply.missingObjectIds).toEqual([]);
-        expect(reply.unresolvedObjectIds).toEqual([id("1"), id("2")]);
+        expect(reply.missingObjectIds).toEqual([id("1"), id("2")]);
+        expect(reply).not.toHaveProperty("truncated");
     });
 
     test("a correction that lands behind the first read is left to the next get", async () => {
@@ -3591,19 +3591,14 @@ describe("executeEidnaraMemory get expiry", () => {
 
 describe("executeEidnaraMemory get whose answer is cut", () => {
     // Rejects an answer that tells by any byte that the store holds a row under the id: an expired one, or one of another project.
+    // The expired row is the newest, so it stands first in each reply, and a reply that holds one row has no room for a live one.
     test.each([
-        ["the daemon cut its reply", false],
+        ["each reply of the daemon holds one row", false],
         ["the connection changed at the second request and the second look fails", true],
     ])("where %s, a hidden id and one that does not exist read the same", async (_why, changes) => {
         const answers: string[] = [];
         for (const asked of [["mem_expired"], ["mem_other"], ["mem_absent"]]) {
             const { kernel, transport, client } = harness();
-            const expired = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
-            kernel.seedDecision({
-                object_id: "mem_expired",
-                decision_kind: "REJECTED_APPROACH",
-                summary: expired,
-            });
             kernel.seedDecision({
                 object_id: "mem_other",
                 decision_kind: "NAMING",
@@ -3616,7 +3611,10 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
                 summary: "A.",
                 labeled: true,
             });
-            kernel.readTruncated = !changes;
+            const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
+            const decision_kind = "REJECTED_APPROACH";
+            kernel.seedDecision({ object_id: "mem_expired", decision_kind, summary });
+            if (!changes) kernel.filteredReadRowCap = 1;
             if (changes) {
                 const connectionIdentity = () => String(transport.calls.length > 1);
                 Object.assign(transport, { connectionIdentity });
@@ -3631,12 +3629,10 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
             const text = await run(client, "get", { objectIds }, "call-get-cut");
             answers.push(text.replaceAll(asked[0] as string, "mem_asked"));
         }
-        expect(JSON.parse(answers[0] as string)).toMatchObject({
-            memories: [{ objectId: "mem_live" }],
-            missingObjectIds: [],
-            truncated: true,
-            unresolvedObjectIds: ["mem_asked"],
-        });
+        const answer = JSON.parse(answers[0] as string);
+        expect(answer.memories).toMatchObject([{ objectId: "mem_live" }]);
+        expect(answer.missingObjectIds).toEqual(changes ? [] : ["mem_asked"]);
+        expect(answer.unresolvedObjectIds).toEqual(changes ? ["mem_asked"] : undefined);
         expect(new Set(answers).size).toBe(1);
     });
 

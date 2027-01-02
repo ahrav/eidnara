@@ -1154,7 +1154,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             );
         }
         const connection = client.connectionIdentity();
-        const read = await readMemoryRows(client, signal, wanted);
+        // A reply that the daemon cut for its size is read on in halves, so no live memory falls out for a row that is hidden below.
+        const read = await readMemoryRowsChunked(client, wanted, signal);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
         const unread = wanted.filter((id) => !returnedIds.has(id));
