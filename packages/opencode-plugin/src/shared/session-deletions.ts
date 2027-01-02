@@ -6,9 +6,9 @@
  * of all else of a session that comes back under its id, until
  * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
  * session is another project's, and else behind thirty days. A note holds the session's id, one root where the daemon can
- * keep it, the time and the store that it is for, and none of the session's text. A session whose directory is not its root
- * has a note for each: an earlier release kept it under the directory. A note is sent to its store alone, since the daemon
- * of another one also answers for a session it never held.
+ * keep it, the checkout around that, the time and the store that it is for, and none of the session's text. A session whose
+ * directory is not its root has a note for each: an earlier release kept it under the directory. A note is sent to its store
+ * alone, since the daemon of another one also answers for a session it never held.
  * While it counts as open for a client's store, that client starts no drain of its project, and holds a session
  * that comes back under its id: the request names no time, so it would delete what that one has stored since.
  */
@@ -17,7 +17,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { physicalIdentityPath, readGitEntry } from "../features/context/project-identity";
+import {
+    physicalIdentityPath,
+    readGitEntry,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getDataDir, getEidnaraStorageDir } from "./data-path";
@@ -55,6 +59,9 @@ export const RECORD_UNREAD =
 interface Deletion {
     sessionId: string;
     projectRoot: string;
+    /** The root of the checkout around `projectRoot` as it was noted, by which the tools of the memories went. A note of an
+     * earlier build has none. */
+    checkout: string | undefined;
     notedAt: number;
     /** The `store` of the client it was asked through. A note of an earlier build has none, and any client sends it. */
     store: string | undefined;
@@ -94,7 +101,11 @@ function notesDirectory(): string {
 
 /** The name for each root of a session in its store, so that a later deletion of it there writes over the file, and the
  * name that an earlier build gave its one note: of the store and the session's id, or of the id alone where it names none. */
-function noteNames({ sessionId, store, projectRoot }: Omit<Deletion, "notedAt">): [string, string] {
+function noteNames({
+    sessionId,
+    store,
+    projectRoot,
+}: Omit<Deletion, "checkout" | "notedAt">): [string, string] {
     const named = (words: string) => `${createHash("sha256").update(words).digest("hex")}.json`;
     const earlier = store === undefined ? sessionId : JSON.stringify([store, sessionId]);
     return [named(JSON.stringify([store, sessionId, projectRoot])), named(earlier)];
@@ -153,11 +164,12 @@ function readNote(file: string): Deletion | undefined {
             typeof note.sessionId === "string" &&
             typeof note.projectRoot === "string" &&
             typeof note.notedAt === "number" &&
+            (note.checkout === undefined || typeof note.checkout === "string") &&
             (note.store === undefined || typeof note.store === "string")
         ) {
-            const { sessionId, projectRoot, notedAt, store } = note;
+            const { sessionId, projectRoot, checkout, notedAt, store } = note;
             if (noteNames({ sessionId, store, projectRoot }).includes(basename(file)))
-                return { sessionId, projectRoot, notedAt, store };
+                return { sessionId, projectRoot, checkout, notedAt, store };
         }
     } catch {
         // The line below says so.
@@ -225,7 +237,7 @@ export function openDeletionsOf(client: DeletingClient, sessionId: string, last?
     const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
     if (again) known.push(again);
     const open = known.filter(isOpenOf(client, sessionId));
-    return open.length === 0 && isUnread && last ? [last] : open;
+    return isUnread && last ? [...open, last] : open;
 }
 
 /** One of {@link openDeletionsOf}, where the session has any. */
@@ -298,7 +310,13 @@ export async function deleteDaemonSession(
     unnoted = "so it is sent once",
 ): Promise<void> {
     if (!client.deleteSession) return;
-    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
+    const deletion: Deletion = {
+        sessionId,
+        projectRoot,
+        checkout: resolveProjectRootDirectory(projectRoot),
+        notedAt: Date.now(),
+        store: client.store,
+    };
     const file = join(notesDirectory(), noteNames(deletion)[0]);
     let isNoted = false;
     try {

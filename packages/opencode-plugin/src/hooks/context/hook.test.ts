@@ -15977,7 +15977,7 @@ describe("rust-mode guidance fetch", () => {
                         const note = JSON.parse(readFileSync(file, "utf8"));
                         return {
                             file,
-                            ...(note as Record<"sessionId" | "projectRoot", string>),
+                            ...(note as Record<"sessionId" | "projectRoot" | "checkout", string>),
                             notedAt: Number(note.notedAt),
                         };
                     });
@@ -15995,6 +15995,11 @@ describe("rust-mode guidance fetch", () => {
                     closed: () => fake.closeSession.mock.calls.flat() as unknown[],
                     /** The projects of the notes. */
                     roots: () => stand().map(({ projectRoot }) => projectRoot),
+                    /** Leaves the notes that stand as an earlier build wrote them. */
+                    takeCheckouts() {
+                        for (const { file, checkout: _, ...note } of stand())
+                            writeFileSync(file, JSON.stringify(note));
+                    },
                     /** Dates the notes that stand back to the first millisecond, so that one written later tells itself. */
                     age() {
                         for (const { file, ...note } of stand())
@@ -16442,37 +16447,35 @@ describe("rust-mode guidance fetch", () => {
                 live.projectRootBySession.set(BACK, directory);
             }
 
-            // Rejects a held session below its project's root that is taken for one of another project, also by the first note
-            // alone or where its folder's note alone is open, one that goes by the tool call's folder ahead of OpenCode's
-            // record, one that is refused or answered in silence where the record is not read, a sentence on the record where it
-            // is, and a question to the daemon of the session's folder.
+            // Rejects a held session in a folder of its project that is taken for one of another project, also where a note of
+            // another folder alone is open or an earlier build wrote it, one that goes by the tool call's folder ahead of
+            // OpenCode's record, one that is refused or answered in silence where the record is not read, a sentence on the
+            // record where it is, and a question to the daemon of the session's folder.
             it.each([
-                ["by OpenCode's record", true, "elsewhere", ["repo/docs-older", "repo"]],
-                ["by its folder's note", true, "elsewhere", ["repo/docs-older/plans"]],
+                ["by OpenCode's record", true, "elsewhere", ["repo/docs", "repo"], false],
+                ["by the note of another folder of it", true, "elsewhere", ["repo/docs"], false],
+                ["by an earlier build's note of its root", true, "elsewhere", ["repo"], true],
                 [
                     "and says that OpenCode's record is not read",
                     false,
-                    "repo/docs-older/plans",
-                    ["repo/docs-older", "repo"],
+                    "repo/src",
+                    ["repo/docs", "repo"],
+                    false,
                 ],
-            ])("answers a held session in a folder of the project that its note names, %s", async (_how, isRead, from, noted) => {
+            ])("answers a held session in a folder of the project that its note names, %s", async (_how, isRead, from, noted, isEarlier) => {
                 const home = useTempDataHome("hook-held-folder-");
-                mkdirSync(join(home, "repo/docs-older/plans"), { recursive: true });
+                for (const folder of ["docs", "src"])
+                    mkdirSync(join(home, "repo", folder), { recursive: true });
                 const live = createLiveSessionState();
-                const session = laterProcess({
-                    home,
-                    at: join(home, "repo/docs-older/plans"),
-                    live,
-                });
+                const session = laterProcess({ home, at: join(home, "repo/src"), live });
                 const { hook, host, folders } = session;
                 const { searches, remembers } = memoryTools(session, from);
                 pin(live, join(home, "elsewhere"));
                 if (!isRead) host.session.get = unread();
                 for (const root of noted) await session.note(BACK, undefined, join(home, root));
+                if (isEarlier) session.takeCheckouts();
                 session.failing.set(BACK, off());
                 const found = String(await searches(BACK));
-                // The try behind the search put one of the notes behind the other. Now the folder's is read first.
-                orderNotes();
                 const get = { action: "get", objectIds: [MEMORY] };
                 const read = JSON.parse(String(await remembers(BACK, get)));
                 expect(found).toContain(`id=${MEMORY}`);
@@ -16485,15 +16488,16 @@ describe("rust-mode guidance fetch", () => {
                 const other = `${BACK}-other`;
                 await session.note(other, undefined, join(home, "elsewhere"));
                 session.failing.set(other, off());
-                for (const call of [undefined, ""])
+                for (const call of [undefined, "", "."])
                     expect(await hook.resolveSessionDirectory(other, call, true)).toBe(
                         join(home, "elsewhere"),
                     );
             });
 
             // Rejects the noted project's memories in a session that is in another project, by OpenCode's record or, where
-            // that is not read, by the folder of the tool call, those of the other one, which the note does not name, a checkout
-            // that is taken for the noted one since it holds that folder, and a root pinned ahead that outlasts the hold.
+            // that is not read, by the folder of the tool call, those of the other one, which the note does not name, a project
+            // that is taken for the noted one since it holds that folder today or a link leads from there to it, and a root
+            // pinned ahead that outlasts the hold.
             it.each([
                 ["came back in another project", "elsewhere", "repo", "repo", ELSEWHERE],
                 [
@@ -16504,11 +16508,19 @@ describe("rust-mode guidance fetch", () => {
                     MEMORY,
                 ],
                 [
-                    "came back in the checkout around its removed worktree",
+                    "came back in the checkout around its worktree, which is removed,",
                     "repo",
                     "repo",
                     "repo/tree",
                     MEMORY,
+                ],
+                ["is in what was its worktree", "repo/tree", "repo/tree", "repo/tree", MEMORY],
+                [
+                    "came back where a link leads from its project's place",
+                    "elsewhere",
+                    "elsewhere",
+                    "moved",
+                    ELSEWHERE,
                 ],
             ])("gives a held session that %s no memory until the deletion is confirmed", async (_where, at, from, noted, own) => {
                 const home = useTempDataHome("hook-held-elsewhere-");
@@ -16519,7 +16531,12 @@ describe("rust-mode guidance fetch", () => {
                 const { searches, remembers, asked } = memoryTools(session, from);
                 pin(live, join(home, own === MEMORY ? "elsewhere" : "repo"));
                 if (at === undefined) host.session.get = unread();
+                for (const project of ["repo/tree", "moved"])
+                    mkdirSync(join(home, project, ".git"), { recursive: true });
                 await session.note(BACK, undefined, join(home, noted));
+                rmSync(join(home, "repo/tree/.git"), { recursive: true });
+                rmSync(join(home, "moved"), { recursive: true });
+                symlinkSync(join(home, "elsewhere"), join(home, "moved"));
                 session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
                 const nothing =
                     "Eidnara holds nothing of this session until an earlier deletion of it is confirmed; nothing was read or written.";
@@ -16538,31 +16555,51 @@ describe("rust-mode guidance fetch", () => {
                 expect(found).not.toContain(own === MEMORY ? ELSEWHERE : MEMORY);
             });
 
-            // Rejects a read that goes by the note as the session was first held, and a refusal in a session that was let go of
-            // while OpenCode was asked where it is.
+            // Rejects a read that goes by the notes as the session was first held or as the read began, or by one of two, and a
+            // refusal in a session that was let go of while OpenCode was asked where it is, by this process or another one.
             it("answers a held session by the deletions of it that are open behind OpenCode's answer", async () => {
                 const home = useTempDataHome("hook-held-now-");
-                const session = laterProcess({ home, at: join(home, "elsewhere") });
+                const session = laterProcess({ home });
                 const { host } = session;
                 const { searches } = memoryTools(session);
+                const notes = join(getEidnaraStorageDir(), "deletions");
+                /** Searches in the session, which is in `project`, where `meanwhile` happens as OpenCode is asked that. */
+                const found = async (id: string, project: string, meanwhile = async () => {}) => {
+                    const directory = join(home, project);
+                    const data = hostSession(id, directory);
+                    host.session.get = mock(async () => {
+                        host.session.get = mock(async () => ({ data })) as never;
+                        await meanwhile();
+                        return { data };
+                    }) as never;
+                    return searches(id);
+                };
                 await session.note(BACK);
                 session.failing.set(BACK, off());
-                await expect(searches(BACK)).rejects.toThrow("nothing was read");
+                await expect(found(BACK, "elsewhere")).rejects.toThrow("nothing was read");
                 // Another process has the first one confirmed, and notes one for the project in which the session is now.
-                rmSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
-                await session.note(BACK, undefined, join(home, "elsewhere"));
-                expect(await searches(BACK)).toContain(`id=${ELSEWHERE}`);
-                const again = `${BACK}-again`;
-                await session.note(again);
-                session.failing.set(again, off());
-                const { get } = host.session;
-                host.session.get = mock(async (asked: never) => {
-                    host.session.get = get;
-                    session.failing.clear();
-                    await session.prompts(again);
-                    return get(asked);
-                }) as never;
-                expect(await searches(again)).toContain(`id=${ELSEWHERE}`);
+                const moved = found(BACK, "elsewhere", async () => {
+                    rmSync(notes, { recursive: true });
+                    await session.note(BACK, undefined, join(home, "elsewhere"));
+                });
+                expect(await moved).toContain(`id=${ELSEWHERE}`);
+                await session.note(BACK);
+                expect(await found(BACK, "repo")).toContain(`id=${MEMORY}`);
+                expect(await found(BACK, "elsewhere")).toContain(`id=${ELSEWHERE}`);
+                for (const [name, confirm] of [
+                    ["here", (id: string) => session.prompts(id)],
+                    ["in another process", async () => rmSync(notes, { recursive: true })],
+                ] as const) {
+                    const id = `${BACK}-${name}`;
+                    await session.note(id);
+                    session.failing.set(id, off());
+                    const released = found(id, "elsewhere", async () => {
+                        session.failing.delete(id);
+                        await confirm(id);
+                    });
+                    expect(await released, name).toContain(`id=${ELSEWHERE}`);
+                    expect(await session.writes(id), name).toBe("Noted.");
+                }
             });
 
             // Rejects a notice that counts as told where nobody could see it, or where another session's terminal took it.

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isAbsolute } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
     contextResearcherOffText,
@@ -16,6 +17,7 @@ import {
 import {
     goesByHome,
     resolveProjectIdentityForSession,
+    resolveProjectRootDirectory,
 } from "../../features/context/project-identity";
 import {
     type RustToolBackends,
@@ -152,7 +154,6 @@ import {
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
-    rootOf,
     type SessionDirectoryResolver,
 } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
@@ -440,10 +441,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return subagentSessions.has(sessionId);
     };
     /** The root of a held session's project, and none where the session came back in another project than its deletion's notes
-     * name, so that no read crosses from one to the other. A note names it by its root, or by the session's own folder; a
-     * checkout that holds a noted folder today is not named by that. OpenCode's record says where the session is. Where that
-     * is not read, the answer `says` so, and the folder that came with the tool's `call` alone can show that the session
-     * moved. Nothing of the record is kept while the session is held. */
+     * name, so that no read crosses from one to the other. A note names it by the checkout as that was then, and not by what
+     * holds its folder today. OpenCode's record says where the session is. Where that is not read, the answer `says` so, and
+     * the folder that came with the tool's `call` alone can show that the session moved. Nothing of the record is kept while
+     * the session is held. */
     const heldProjectRoot = async (
         sessionId: string,
         last: OpenDeletion,
@@ -456,12 +457,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         await resolveSessionDirectory(asks, sessionId);
         // A note can have been confirmed, or another one written, in that wait or since the session was held.
         const open = openDeletionsOf(moduleClient, sessionId, last);
-        const noted = open.map(({ projectRoot }) => physical(projectRoot));
+        const noted = open.map(({ checkout, projectRoot }) => checkout ?? projectRoot);
+        const [first] = noted;
+        if (first === undefined) return void release(sessionId);
         const recorded = named.get(sessionId);
-        const at = recorded ?? (call || noted[0]);
-        if (at === undefined) return undefined;
-        const root = rootOf(sessionDirectoryDeps, at);
-        if (!noted.includes(root) && !noted.includes(physical(at))) return undefined;
+        const at = recorded ?? (call && isAbsolute(call) ? call : first);
+        const root = resolveProjectRootDirectory(at);
+        if (!noted.includes(root)) return undefined;
         if (recorded === undefined) says?.(RECORD_UNREAD);
         return root;
     };
@@ -481,7 +483,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (held) {
             const heldRoot = await heldProjectRoot(sessionId, held, fallbackDirectory, says);
             if (heldRoot !== undefined && !isStopped()) return heldRoot;
-            // Another call of the session can have let go of it in that wait, and then it goes on as any other.
+            // It can have been let go of in that wait, and then it goes on as any other.
             const isHeld = heldSessions.has(sessionId);
             if (isHeld || isStopped()) throw new RustToolSessionDeletedError(isHeld);
         }

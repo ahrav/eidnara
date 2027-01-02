@@ -25,6 +25,8 @@ import { log, sessionLog } from "./logger";
 import {
     deleteDaemonSession,
     isDeletionOpen,
+    openDeletionOf,
+    openDeletionsOf,
     otherStoreNotice,
     resendDeletions,
     settleDeletions,
@@ -125,7 +127,8 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
-    it("is noted ahead of the daemon's answer, by id and directory alone", async () => {
+    it("is noted ahead of the daemon's answer, by id and directories alone", async () => {
+        mkdirSync(join(project, ".git"));
         const answer = Promise.withResolvers<void>();
         const deletion = deleteDaemonSession(
             daemon(() => answer.promise),
@@ -134,7 +137,12 @@ describe("deletions the daemon has not confirmed", () => {
         );
         const notes = noteFiles().map((file) => JSON.parse(readFileSync(file, "utf8")));
         expect(notes).toEqual([
-            { sessionId: "cut-off", projectRoot: project, notedAt: expect.any(Number) },
+            {
+                sessionId: "cut-off",
+                projectRoot: project,
+                checkout: project,
+                notedAt: expect.any(Number),
+            },
         ]);
         answer.resolve();
         await deletion;
@@ -774,6 +782,18 @@ describe("deletions the daemon has not confirmed", () => {
                     chmodSync(path, 0o700);
                 }
             }
+        },
+    );
+
+    it.if(process.getuid?.() !== 0)(
+        "is open as it was read last beside a later one of its session, where it cannot be read now",
+        async () => {
+            await deleteWhileOffIn("/first", "back");
+            const last = openDeletionOf(off(), "back");
+            for (const file of noteFiles()) chmodSync(file, 0);
+            await deleteWhileOffIn("/second", "back");
+            const roots = openDeletionsOf(off(), "back", last).map((note) => note.projectRoot);
+            expect(roots.sort()).toEqual(["/first", "/second"]);
         },
     );
 
