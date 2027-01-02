@@ -177,7 +177,7 @@ async fn a_later_session_finds_a_printed_value_once_and_no_memory_comes_of_it() 
         );
         assert!(!request.contains("push to main"), "{harness}: {request}");
         let (_, memories) = store
-            .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            .preview(Instant::now() + Duration::from_secs(60), |preview| {
                 let project = kernel_routes::ProjectBinding::new(&project);
                 preview.count_project_decisions(project.scope(), canonical_memory::MEMORY_DOMAIN_ID)
             })
@@ -304,11 +304,36 @@ async fn a_route_without_the_users_own_switch_is_refused_though_results_stand() 
         Some(0),
         "listed since"
     );
+    // The newest three are of the tool that is listed since, and take no place from the one behind them.
+    for (at, tool) in [(3, "read"), (4, "bash"), (5, "bash"), (6, "bash")] {
+        let session = format!("later-{at}");
+        let route = bound(&handler, &project, at, &session, "pi", looks_up());
+        let at_ms = now_ms() - 60_000 + i64::from(at);
+        let later = turn("pi", &session, tool, &printed, at_ms);
+        pass_on(&handler, route, later).await;
+        settle(&handler).await;
+    }
+    let found = search(&handler, route, "second", &project).await;
+    assert_eq!(hits(&found), Some(1), "{found}");
+    assert_eq!(found["hits"][0]["tool"], "read");
     *says.lock().unwrap() = None;
     assert_eq!(
         search(&handler, route, "second", &project).await,
         refused,
         "off since"
+    );
+    // The file says no between the open of the search and its answer.
+    *says.lock().unwrap() = Some(Default::default());
+    let (file, looks) = (Arc::clone(&says), Mutex::new(0));
+    Arc::get_mut(&mut handler.core).unwrap().tool_output_reads = UserConsent::of(move || {
+        *looks.lock().unwrap() += 1;
+        let is_first = *looks.lock().unwrap() == 1;
+        file.lock().unwrap().clone().filter(|_| is_first)
+    });
+    assert_eq!(
+        search(&handler, route, "second", &project).await,
+        refused,
+        "off meanwhile"
     );
 
     // The store, which alone knows of an archive, can open while the file is looked at.

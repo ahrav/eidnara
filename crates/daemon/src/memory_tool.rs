@@ -167,7 +167,7 @@ pub async fn search_history_segments_by_words(
         return Ok(Vec::new());
     }
     let question = Question::new(query);
-    let mut looked_through: Vec<(StoredPlace, Held)> = Vec::new();
+    let mut tally = Tally::of(&question);
     let (mut before, mut has_more) = (None, true);
     while has_more {
         let rows = store.history_segments_newest_first(session_id, before)?;
@@ -179,10 +179,10 @@ pub async fn search_history_segments_by_words(
             else {
                 continue;
             };
-            looked_through.push((StoredPlace::of(&row), held));
+            tally.take(StoredPlace::of(&row), held);
         }
     }
-    let (weights, ranked) = question.ranked(looked_through);
+    let (weights, ranked) = tally.ranked();
     let mut found = Vec::new();
     for (place, held) in ranked {
         if found.len() == limit {
@@ -247,6 +247,48 @@ impl Held {
     }
 }
 
+/// What a walk finds for a question: how many of what it looked through hold each word, and the places that answer it. It
+/// keeps nothing of the others.
+pub(crate) struct Tally<'q, P> {
+    question: &'q Question,
+    looked_through: usize,
+    holders: Vec<usize>,
+    hits: Vec<(P, Held)>,
+}
+
+impl<'q, P> Tally<'q, P> {
+    pub(crate) fn of(question: &'q Question) -> Self {
+        Self {
+            question,
+            looked_through: 0,
+            holders: vec![0; question.words.len()],
+            hits: Vec::new(),
+        }
+    }
+
+    pub(crate) fn take(&mut self, place: P, held: Held) {
+        self.looked_through += 1;
+        for word in &held.words {
+            self.holders[*word] += 1;
+        }
+        if self.question.is_answered_by(&held) {
+            self.hits.push((place, held));
+        }
+    }
+
+    /// The hits, the best first and of equal ones in the order that they came in, behind what each word weighs: the more,
+    /// the fewer hold it.
+    pub(crate) fn ranked(mut self) -> (Vec<f64>, Vec<(P, Held)>) {
+        let all = self.looked_through as f64 + 1.0;
+        let weights: Vec<f64> = (self.holders.iter())
+            .map(|holders| (all / (*holders as f64 + 1.0)).ln() + 1.0)
+            .collect();
+        let weight = |held: &Held| held.weight(&weights);
+        (self.hits).sort_by(|(_, one), (_, other)| weight(other).total_cmp(&weight(one)));
+        (weights, self.hits)
+    }
+}
+
 impl Question {
     pub(crate) fn new(query: &str) -> Self {
         let whole = folded(without_redaction_tokens(query).trim());
@@ -293,28 +335,6 @@ impl Question {
                 let start = word.as_ptr().addr() - text.as_ptr().addr();
                 Some((start..start + word.len(), at))
             })
-    }
-
-    /// Of `looked_through`, those that answer it, the best first and of equal ones in the order that they came in, behind
-    /// what each word weighs: the more, the fewer of them hold it.
-    pub(crate) fn ranked<P>(&self, looked_through: Vec<(P, Held)>) -> (Vec<f64>, Vec<(P, Held)>) {
-        let mut holders = vec![0usize; self.words.len()];
-        for (_, held) in &looked_through {
-            for word in &held.words {
-                holders[*word] += 1;
-            }
-        }
-        let all = looked_through.len() as f64 + 1.0;
-        let weights: Vec<f64> = holders
-            .into_iter()
-            .map(|holders| (all / (holders as f64 + 1.0)).ln() + 1.0)
-            .collect();
-        let mut ranked = looked_through;
-        ranked.retain(|(_, held)| self.is_answered_by(held));
-        ranked.sort_by(|(_, one), (_, other)| {
-            other.weight(&weights).total_cmp(&one.weight(&weights))
-        });
-        (weights, ranked)
     }
 
     /// A piece of `text`, a masked one, of some `bytes` at the most: around the whole query, or else around the run of it
@@ -1343,11 +1363,11 @@ mod tests {
     /// The piece of `text` for `query`, where the words weigh as they do in a store that holds `text` and `others`.
     fn piece(query: &str, text: &str, others: &[&str], bytes: usize) -> String {
         let question = Question::new(query);
-        let all = std::iter::once(&text).chain(others);
-        let held = all
-            .map(|text| ((), question.held_in_texts([*text])))
-            .collect();
-        question.heaviest_piece(text, &question.ranked(held).0, bytes)
+        let mut tally = Tally::of(&question);
+        for text in std::iter::once(&text).chain(others) {
+            tally.take((), question.held_in_texts([*text]));
+        }
+        question.heaviest_piece(text, &tally.ranked().0, bytes)
     }
 
     #[test]
