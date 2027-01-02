@@ -749,7 +749,9 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
     let unconfirmed = "Unconfirmed lift (notes.unread): All of these notes are read.";
     let (read, typed) = ("I read the notes file", cite(&second, 10, LIFT));
     let p1 = |line: &str| {
-        format!("{line}\n{read} for each pull request: re-own, disown, ownpull, own.5.")
+        format!(
+            "{line}\n{read} for each pull request: re-own, disown, ownpull, own.5, own_it, my_own."
+        )
     };
     let claims = [
         claim("baseline.state", &cite(&second, 9, read), read, read),

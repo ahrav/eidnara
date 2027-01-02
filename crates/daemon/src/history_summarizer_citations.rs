@@ -222,11 +222,16 @@ pub enum ClaimsOutcome {
 /// Whether a group separator and a digit stand `beside` the `edge` of a value, which is a digit too.
 fn is_grouped(mut beside: impl Iterator<Item = char>, edge: Option<char>) -> bool {
     let is_digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
-    is_digit(edge) && beside.next().is_some_and(|c| ",_'’".contains(c)) && is_digit(beside.next())
+    is_digit(edge)
+        && beside
+            .next()
+            .is_some_and(|c| ",'’\u{a0}\u{202f}\u{2009}".contains(c))
+        && is_digit(beside.next())
 }
 
 /// The places at which `text` states `value` by itself: not within a longer word or number, as `80` stands in `8080`, in
-/// `80.5` and in `80,000`. An empty value is stated nowhere.
+/// `80.5` and in `80,000`, and `write` in `write_mode`. A plain space ends a number: `HTTP/1.1 200` states `200`. An empty
+/// value is stated nowhere.
 pub(crate) fn places_of(text: &str, value: &str) -> impl Iterator<Item = Range<usize>> {
     let places = text.match_indices(value);
     places.filter_map(|(at, _)| {
@@ -235,8 +240,8 @@ pub(crate) fn places_of(text: &str, value: &str) -> impl Iterator<Item = Range<u
         let is_stated = !value.is_empty()
             && !is_grouped(text[..at].chars().rev(), value.chars().next())
             && !is_grouped(text[end..].chars(), value.chars().next_back())
-            && !text[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
-            && !behind.starts_with(char::is_alphanumeric);
+            && !text[..at].ends_with(|c: char| c.is_alphanumeric() || "._-".contains(c))
+            && !behind.starts_with(|c: char| c.is_alphanumeric() || c == '_');
         is_stated.then_some(at..end)
     })
 }
@@ -577,6 +582,18 @@ mod tests {
                 anchor_missing: 3,
             }
         );
+    }
+
+    /// A space that does not break groups a number, ahead of the value and behind it, and a plain one ends it.
+    #[test]
+    fn a_number_goes_on_over_a_space_that_does_not_break() {
+        for space in ['\u{a0}', '\u{202f}', '\u{2009}', ' '] {
+            let text = format!("80{space}000");
+            for value in ["80", "000"] {
+                let is_stated = places_of(&text, value).next().is_some();
+                assert_eq!(is_stated, space == ' ', "{value} in {text:?}");
+            }
+        }
     }
 
     #[test]

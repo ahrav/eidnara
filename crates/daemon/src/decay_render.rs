@@ -2058,6 +2058,11 @@ mod tests {
                 format!("{day} retry for 1,000 requests, or {day}, not 1_000"),
             ),
             ("2,000 or 12,000", vec![("ci.day", "000")], day.clone()),
+            (
+                "write_mode, pre_write or write",
+                vec![("ci.mode", "write")],
+                format!("write_mode, pre_write or {mode}"),
+            ),
             ("v1.5 is out", vec![("ci.day", "1.5")], day.clone()),
             ("v1.5 is out", vec![("ci.day", "released")], day.clone()),
             ("on Monday, and monday it is", vec![monday], day.clone()),
