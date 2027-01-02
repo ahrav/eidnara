@@ -678,7 +678,10 @@ describe("the three runs in a scripted world", () => {
             {
                 tools: (answer, { name, isMapped }) =>
                     name === "memory_find" && !isMapped
-                        ? { ...answer, sources: [{ ...answer.sources[0], reaches_no_memory: true }] }
+                        ? {
+                              ...answer,
+                              sources: [{ ...answer.sources[0], reaches_no_memory: true }],
+                          }
                         : answer,
             },
             all("FAILED at step 7"),

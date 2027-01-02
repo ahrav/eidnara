@@ -129,7 +129,9 @@ function pairsOf(found: Json): Pair[] | undefined {
 
 /** The outcome that a Find's answer reports of `memory`, and `undefined` for the `complete` of a memory that was not searched. */
 const outcomeOf = ({ sources }: Json): unknown => {
-    const report = Array.isArray(sources) ? sources.find((it) => it.source === "memory") : undefined;
+    const report = Array.isArray(sources)
+        ? sources.find((it) => it.source === "memory")
+        : undefined;
     return report?.reaches_no_memory === true ? undefined : report?.outcome;
 };
 
