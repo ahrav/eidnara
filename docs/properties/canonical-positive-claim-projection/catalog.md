@@ -670,10 +670,10 @@ Open questions: None.
 
 Type: safety
 Reachability: explicit-config-only - the search lifecycle owner's `catch_up`
-(`crates/daemon/src/search_lifecycle_owner.rs:1388`) runs
-`SearchCatchUp::run_episode` (`:1432`) over the claim commits the claim slice
+(`crates/daemon/src/search_lifecycle_owner.rs#catch_up`) runs
+`SearchCatchUp::run_episode` over the claim commits the claim slice
 publishes, after an installed search admission admits `EmbeddingBootstrap`
-and `GitDurableRows` (`:1407-1413`).
+and `GitDurableRows`.
 Status: active
 Exercised: partial - claim rows travel through the RP2.1 shared catch-up.
 `claim_catch_up_crash_cuts_recover_to_the_seed_ledger_and_never_acknowledge_early`
@@ -779,10 +779,10 @@ Open questions: None.
 
 Type: safety
 Reachability: explicit-config-only - the search lifecycle owner's `catch_up`
-(`crates/daemon/src/search_lifecycle_owner.rs:1388`) runs claim catch-up under
-a budget linked to the caller's (`:1431`) and cancels the episode when an
-admission grant is invalidated (`:1439-1441`), after an installed search
-admission admits `EmbeddingBootstrap` and `GitDurableRows` (`:1407-1413`).
+(`crates/daemon/src/search_lifecycle_owner.rs#catch_up`) runs claim catch-up under
+a budget linked to the caller's and cancels the episode when an
+admission grant is invalidated, after an installed search
+admission admits `EmbeddingBootstrap` and `GitDurableRows`.
 Status: active
 Exercised: partial -
 `cancelling_claim_catch_up_at_each_boundary_keeps_durable_work_and_replays_to_the_ledger`

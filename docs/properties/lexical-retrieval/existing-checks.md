@@ -91,7 +91,7 @@ every admission batch and before the final re-judgment.
 | `allocations_follow_the_scan_bound_and_the_rank_budget` | `lexical_retrieval.rs:2801` | Rust allocation events and bytes at the bound, one row below it, and 32 rows past the common thresholds; the daemon's `alloc_recorder` as the global allocator | unaudited |
 | `work_counters_report_exact_and_over_bound_work` | `lexical_retrieval.rs:2876` | probes, counted rows, scanned rows, ranked matches, judgments, batches, and `sql_steps` at the bound and one row below it; equal scanned rows and fewer SQL steps under a result cap of one | unaudited |
 | `lexical_scan_p99_at_one_million_occurrences` | `lexical_retrieval.rs:2203` | D26b open-loop p99 at one million occurrences under production bounds; `#[ignore]`, release, D21 host | unaudited |
-| `each_bound_saturates_before_its_protected_work` | `crates/daemon/tests/query_route.rs:320` | each D23 limit refuses or truncates before the work it protects | unaudited |
+| `each_bound_saturates_before_its_protected_work` | `crates/daemon/tests/query_route.rs#each_bound_saturates_before_its_protected_work` | each D23 limit refuses or truncates before the work it protects | unaudited |
 | `the_lexical_ranking_bounds_report_every_scope_they_skip` | `query_route.rs:679` | the route reports every skipped scope | unaudited |
 | `production_limits_are_the_d23_set` | `query_route.rs:532` | the daemon's limits equal D23 | unaudited |
 
@@ -170,8 +170,9 @@ exact, lexical, f32, fusion, packing, and application path.
   patterns in `.rs` files; a caller that reaches the entry points through a
   macro, a `use ... as` alias, or generated code is not seen. The scan also
   covers only `judge_eligibility`; the kernel's public
-  `judge_surface_eligibility` family (`crates/kernel/src/eligibility.rs:369`,
-  `:381`, `:439`, `:467`) is called from `crates/daemon/src/memory_reviewer/broker.rs:1480`,
+  `judge_surface_eligibility` family
+  (`crates/kernel/src/eligibility.rs#judge_surface_eligibility` and its three
+  siblings) is called from `crates/daemon/src/memory_reviewer/broker.rs:1480`,
   `crates/daemon/src/memory_reviewer/selection.rs:155`, and
   `crates/retrieval/src/claims.rs:517`. Every one funnels into the private
   `judge` (`crates/kernel/src/eligibility.rs#judge`), and for a scope that asks

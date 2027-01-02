@@ -239,7 +239,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
-(`canonical_memory.rs:777`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
+(`crates/daemon/src/kernel_routes/read.rs#domain_decisions_in_serving_order`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
 (`crates/daemon/src/memory_capture.rs#select_existing_memories`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
@@ -560,7 +560,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `decision_page_within_budget` is a public
 Kernel API with one production caller at HEAD: the claim materializer's
-bootstrap page (`crates/daemon/src/claim_sources.rs:808`), run from the
+bootstrap page (`crates/daemon/src/claim_sources.rs#bootstrap_page`), run from the
 search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs#run_claim_slice`).
 Tests call it at `crates/kernel/tests/kernel_slice.rs:1813-1951`. P5 would be
 its second production caller. (Refinement R2 proposed `test-only`; the

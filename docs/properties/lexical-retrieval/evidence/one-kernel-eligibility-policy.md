@@ -105,11 +105,10 @@ retrieval's manifest, and the kernel source.
 
 ### Q: Does the scan cover every public kernel eligibility entry?
 
-- Sources examined: `crates/kernel/src/eligibility.rs:369`
-  `judge_surface_eligibility`, `:381`
-  `judge_surface_eligibility_within_budget`, `:439`
-  `judge_surface_eligibility_with_claims`, `:467`
-  `judge_surface_eligibility_with_selected_claims`; their callers
+- Sources examined: `crates/kernel/src/eligibility.rs#judge_surface_eligibility`,
+  `crates/kernel/src/eligibility.rs#judge_surface_eligibility_within_budget`,
+  `crates/kernel/src/eligibility.rs#judge_surface_eligibility_with_claims` and
+  `crates/kernel/src/eligibility.rs#judge_surface_eligibility_with_selected_claims`; their callers
   `crates/daemon/src/memory_reviewer/broker.rs:1480`,
   `crates/daemon/src/memory_reviewer/selection.rs:155`,
   `crates/retrieval/src/claims.rs:517`.
