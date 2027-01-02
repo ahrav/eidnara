@@ -43,9 +43,9 @@ use portable_contract::{
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
     ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, USER_STATED, WorkForm,
-    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    choose_version, decode_request, expired, has_host_prefix, query_terms, rank,
+    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
+    WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
+    decode_request, expired, has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
 
@@ -54,9 +54,10 @@ use crate::case::{
     lacks_inference, named_by_version_2, takes_form,
 };
 use crate::provider::{
-    Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
+    Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, Opened, Provider, ProviderError, Sent,
+    SentCapture, Statement, StoreState, Stored,
 };
+use crate::suite::USER_STATED;
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
 /// holds the copy behind the records, each Find whose query holds a term compares the binding's own visible records
@@ -952,10 +953,10 @@ impl Provider for ScriptedProvider {
                 self.store.owners.insert(workspace.clone(), owner);
                 Ok(None)
             }
-            Statement::Put { memory, .. } if memory.own && memory.author.is_none() => {
-                Err(ProviderError(OWN_WITHOUT_AUTHOR.into()))
-            }
             Statement::Put { workspace, memory } => {
+                if let Some(why) = memory.refused() {
+                    return Err(ProviderError(why.into()));
+                }
                 let owner = (self.store.owners.get(workspace).cloned())
                     .ok_or_else(|| ProviderError(format!("no statement names {workspace:?}")))?;
                 self.put(owner, memory.clone()).map(Some)
@@ -1245,13 +1246,7 @@ impl Provider for ScriptedProvider {
                     Some(outcome) => outcome,
                     None => {
                         let (owner, author, _) = identity.clone();
-                        let mut form = request.form.clone();
-                        if let WriteForm::Put(PutForm { content })
-                        | WriteForm::Correct(CorrectForm { content, .. }) = &mut form
-                        {
-                            *content = content.as_stored();
-                        }
-                        let written = self.apply(owner, Some(author), form)?;
+                        let written = self.apply(owner, Some(author), request.form.clone())?;
                         let receipt = (request.form.clone(), written.clone());
                         self.store.receipts.insert(identity, receipt);
                         let Stored { key, revision } = written;
@@ -1428,15 +1423,18 @@ impl Provider for ScriptedProvider {
                         key: entry.key.clone(),
                         revision: entry.revision,
                         label: None,
+                        lapsed: false,
                         provenance: None,
                     };
                 };
                 let record = (self.store.rows.iter()).find(|record| record.key == row.key);
+                let record = record.unwrap_or(row);
                 FindResult {
                     source: request.sources[place].clone(),
                     key: row.key.clone(),
                     revision: row.revision,
-                    label: Some(record.unwrap_or(row).label()),
+                    label: Some(record.label()),
+                    lapsed: record.memory.lapsed,
                     provenance: binding.and_then(Binding::reader).map(|_| row.attribution()),
                 }
             })

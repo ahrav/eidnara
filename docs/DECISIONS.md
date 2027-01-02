@@ -3457,10 +3457,19 @@ serve versions 1 and 2 already.
     `outdated` (#2759).** They read `inferred`, the label of a claim that nobody verified, so a finished plan read as
     open. No word, no stored member and no call to the daemon was added. A row of that form that capture did not write
     reads so too: a writer can only lower the standing of its own text by it. Superseded on 2 January 2027: the contract
-    gives `outdated` to the store's stale mark alone, so they read `inferred` again, and a Read says `lapsed` beside it,
-    from capture's own rows alone. Evidence:
+    gives `outdated` to the store's stale mark alone, so they have the store's own caution again, which is `inferred` where
+    nobody marked them, and a Find and a Read say `lapsed` beside it, by the row's lineage, source kind and category and
+    the form of its rationale. A client or a relay that was built from a commit with the earlier label is built anew
+    with the gateway: it passes over `lapsed` and is left with `inferred`. No release had that label. Evidence:
     `crates/daemon/tests/portable_gateway/captured.rs#an_ended_plan_is_read_inferred_and_lapsed` and
     `crates/daemon/tests/portable_gateway/scripted.rs#what_holds_no_longer_has_lapsed_by_its_heads_own_record`.
+  - **Each line that shows the text of a memory which capture did not write says `(as a caller wrote it)` ahead of it, and
+    the text stays as it was sent (#1324).** A `write` can send a summary that opens with `User stated:`, and the block
+    quoted it beside the user's own statement as hers. Capture's own openings in such a text were first to get a mark in
+    the store. That changed a text which the contract gives back as it was sent, and it missed each opening that it did
+    not list, each other spelling of one and each text stored before. The row's lineage knows the writer, so the lines go
+    by it and by no word of the text. A host has the same in Read's `lineage`. Evidence:
+    `crates/daemon/tests/portable_gateway/captured.rs#a_callers_text_that_a_block_quotes_beside_her_statement_is_told_as_the_callers`.
   - **An import that would store a memory of the workspace without the author that its file gives is refused ahead of
     the first write (#2790).** With a name left out or mistyped it stored such a memory with no author and ended as
     done, and no later import gives an author back. `--drop-unnamed-authors` stores it so by the operator's word. No

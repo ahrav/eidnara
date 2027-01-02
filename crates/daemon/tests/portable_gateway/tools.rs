@@ -117,7 +117,8 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 /// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
 /// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind, two
 /// labels' words exchanged in both copies, an `outdated` that names more than the stale mark, a `memory_write` that has a
-/// denied call repeated or a description that does not
+/// denied call repeated or says of the record more than what the call did to it, a claim that has lapsed told as one that
+/// stands or a description that does not
 /// say that a result with no label holds over a labeled one fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
@@ -152,7 +153,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
         "A call repeated under its `write_id` has no further effect.",
         "repeat the call with the same `write_id` and arguments a limited number of times, on the same store, workspace \
          and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
-        "A denied `correct` or `retire` changed nothing: tell the user that the record stands.",
+        "A denied `correct` or `retire` changed nothing by that call: tell the user so; if still wanted once allowed, \
+         make it anew.",
         "take a new one only for a write you never sent",
         "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
          session's memory, but a line on the user's own statement can quote it where the two disagree. Pi and OpenCode \
@@ -201,10 +203,14 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             assert!(described.contains(&says), "{says}: {described}");
             assert!(action(label).contains(of_row), "{label}");
         }
-        let unlabeled = "a result without one is served with no caution and holds over a labeled one, whatever their \
-                         order; where one labeled `inferred` on the same matter says something else, tell the user \
-                         that both stand.";
-        assert!(described.contains(unlabeled), "{described}");
+        for says in [
+            "a result without one is served with no caution and holds over a labeled one, whatever their order",
+            "here one labeled `inferred` that has not lapsed says otherwise on the same matter, tell the user that both \
+             stand.",
+            "or a statement that a later one replaced or made moot: use it as history",
+        ] {
+            assert!(described.contains(says), "{says}: {described}");
+        }
     }
 
     let member = |tool: usize, member: &str| {
@@ -1252,11 +1258,21 @@ fn label_block(label: &str) -> String {
     format!("{label}: {}", action(label))
 }
 
+/// The line of the last block where a Read gives a record that capture did not write: it says so, whatever words the
+/// record's text opens with.
+const OF_A_CALLER: &str = "content: (as a caller wrote it) Memory capture did not write this record, so no opening of its \
+    text, such as `User stated:`, tells what the user said.";
+
+/// The last block of a Read that carries `label` alone, of a record that capture did not write.
+fn read_block(label: &str) -> String {
+    format!("{}\n{OF_A_CALLER}", label_block(label))
+}
+
 /// The sentence of `content` beside the label `outdated` and beside `lapsed`, where the row would call the record current:
 /// written by hand here and held to the row's first and last words.
 fn sentence_of_history() -> &'static str {
     let kept =
-        "Use the content as the last line below says; it is the record at the revision asked for.";
+        "Use the content as each line below says; it is the record at the revision asked for.";
     for text in [kept, action("content")] {
         assert!(text.starts_with("Use the content"), "{text}");
         assert!(text.ends_with("the revision asked for."), "{text}");
@@ -1428,7 +1444,12 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         assert_eq!(blocks.len(), if labeled { 3 } else { 2 }, "{result}");
         assert!(labeled || word != "partial", "{plainly}");
         if labeled {
-            assert_eq!(blocks[2]["text"], label_block("inferred"), "{word}");
+            let block = if word == "content" {
+                read_block
+            } else {
+                label_block
+            };
+            assert_eq!(blocks[2]["text"], block("inferred"), "{word}");
         }
         assert!(
             blocks.iter().all(|block| block["type"] == "text"),
@@ -1543,7 +1564,7 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
             _ => sentence("content"),
         };
         let asked = read("r", &handle, &written.object_id, written.revision);
-        let answer = ask(asked, &[next, label_block(label)]);
+        let answer = ask(asked, &[next, read_block(label)]);
         assert_eq!(answer["provenance"]["label"], *label, "{answer}");
         let summary = format!("a {name} lantern");
         assert_eq!(answer["content"]["summary"], summary, "{answer}");
@@ -1568,26 +1589,44 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
-/// O3.1: tool mode's Read of a plan that a later remark of the user ended says what the label `inferred` asks, then what
-/// `lapsed` asks, and calls the content current nowhere. A mode that gives the ended plan the row of `inferred` alone, that
-/// of `outdated`, or the row of `content`, fails.
+/// O3.1: tool mode's Read and Find of a plan that a later remark of the user ended say what its label asks, then what
+/// `lapsed` asks, and the Read calls the content current nowhere. So they do where the plan was marked as disputed or as
+/// stale as well, and the Read sends its caller to both lines. The plan is capture's, so no line names a caller. A mode that
+/// gives the ended plan the row of its label alone, that sends its caller past the label's line, or that gives the row of
+/// `content`, fails.
 #[tokio::test]
 async fn a_read_of_an_ended_plan_carries_the_row_of_lapsed() {
     let daemon = Daemon::start().await;
     let (key, revision) = captured::ended_plan(&daemon).await;
+    let head = captured::row_of(&daemon, captured::PLAN).await;
+    let head = head["object"]["object_id"].as_str().expect("an id");
     let mut plain = started(&daemon, &[]).await;
     let handle = handle_of(&plain.exchange(&bind("b-1", "ws-alpha")), "b-1");
     let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
-    let asked = read("r", &handle, &key, revision);
-    let behind = [
-        sentence_of_history().to_owned(),
-        ["inferred", "lapsed"].map(label_block).join("\n"),
-    ];
-    compared(&mut plain, &mut server, 1, asked, &behind);
+    for (id, label, event) in [
+        (1, "inferred", None),
+        (3, "disputed", Some(("mark_disputed", "disputed"))),
+        (5, "outdated", Some(("mark_stale", "stale"))),
+    ] {
+        if let Some((event, disposition)) = event {
+            let root = Path::new(ALPHA_ROOT);
+            daemon.dispose(root, head, event, disposition).await;
+        }
+        let block = [label, "lapsed"].map(label_block).join("\n");
+        let asked = read("r", &handle, &key, revision);
+        let behind = [sentence_of_history().to_owned(), block.clone()];
+        let line = compared(&mut plain, &mut server, id, asked, &behind);
+        assert!(line.contains(r#""lapsed":true"#), "{line}");
+        let asked = find("r", &handle, "client config");
+        let behind = [sentence("complete"), block];
+        let line = compared(&mut plain, &mut server, id + 1, asked, &behind);
+        assert!(line.contains(r#""lapsed":true"#), "{line}");
+    }
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
-/// O1.3: an answer that carries no label holds two blocks and no other, the line a plain gateway answers to the same
+/// O1.3: an answer that carries no label holds two blocks and no other, but for a Read of a record that capture did not
+/// write, whose third block says that alone: the line a plain gateway answers to the same
 /// request, byte for byte, and its own sentence: each word that has no result, and a Read and a Find of a memory
 /// served with no caution. A mode that reads an absent label as an unknown one, or that writes the answer anew, fails.
 #[tokio::test]
@@ -1627,7 +1666,9 @@ async fn an_answer_without_a_label_is_as_today() {
         if word == "unavailable" {
             daemon.fixture.kill();
         }
-        let line = compared(&mut plain, &mut server, id, asked, &[next]);
+        let of_caller = (word == "content").then(|| OF_A_CALLER.to_owned());
+        let behind: Vec<String> = std::iter::once(next).chain(of_caller).collect();
+        let line = compared(&mut plain, &mut server, id, asked, &behind);
         assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
         assert!(!line.contains(r#""label""#), "{word}: {line}");
         lines.push(line);

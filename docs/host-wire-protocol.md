@@ -2927,7 +2927,7 @@ quotation to the session's reader; a fact found to have been taken out gives onl
 that reader gives no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id
 but adds none for it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>:
 marked stale` or `<id>: disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms
-of a contest and is escaped as block text. Where a session review found a replacement, the line names the later sentence
+of a contest, with the words that stand ahead of a caller's text there, and is escaped as block text. Where a session review found a replacement, the line names the later sentence
 recorded by the review, not the copy the review left; if that sentence was itself superseded with a live successor it is
 still named by its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or
 made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
@@ -3666,7 +3666,10 @@ the block, with `[…]` between the two spans of one message whether or not text
 stood between them; the stored summary is `User stated: <quotation>`, and any
 mark on the line precedes both spans. A contest shown in the
 `<project-memory>` block gives the statement's line the mark
-` (stated <date>; contested <date> by <fact id>: "<excerpt>")`. If the
+` (stated <date>; contested <date> by <fact id>: "<excerpt>")`. Where capture did not write the contesting fact's row, the
+words `(as a caller wrote it)` and a space stand ahead of the excerpt's opening quotation mark, where no text of the fact
+can put them. The row's `source_id` decides that, and never how its text begins: capture writes under `memory_capture`,
+`tool_failure` and the lineages that begin `tool_failure:`, and a row under any other is a caller's. If the
 daemon's scan for secrets of the mark with the statement, a double and a single
 quotation mark behind it gives different text than the scans of the two apart,
 the mark ends with `by <fact id>)` instead.
@@ -3706,7 +3709,9 @@ session's own.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
-of that fact's served text. After reading it, the plugins ask `kernel.chain`
+of that fact's served text, behind the same words where a caller wrote it. Those words also stand ahead of the text of
+each result of `eidnara_search`, of each row of the explicit memory list and of each later version that an answer of
+`eidnara_memory` quotes, where a caller wrote the row; a `get` gives them as the member `writtenBy` beside `content`. After reading it, the plugins ask `kernel.chain`
 at the tip: a stale or disputed caution on the same live head suppresses the
 contest line. If the observation or the head's caution cannot be checked, the
 line is `Contested by <fact id>` and a note says so. The explicit memory list

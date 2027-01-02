@@ -1262,20 +1262,23 @@ describe("eidnara_search through the fused route", () => {
                 });
             // The fallback puts the newest of equal rank first, which is the last one seeded.
             expect(shown).toEqual([
-                [`${id(1)} PASTED_TEXT`, "  The nightly import stops at queue 1."],
+                [
+                    `${id(1)} PASTED_TEXT`,
+                    "  (as a caller wrote it) The nightly import stops at queue 1.",
+                ],
                 [
                     `${id(2)} CONSTRAINTS`,
-                    "  The nightly import stops at queue 2.",
+                    "  (as a caller wrote it) The nightly import stops at queue 2.",
                     "  agreed in review",
                 ],
                 [
                     `${id(3)} FINDING`,
-                    "  The nightly import stops at queue 3.",
+                    "  (as a caller wrote it) The nightly import stops at queue 3.",
                     "Evidence: src/queue.rs:41 returns AttemptsExhausted",
                 ],
                 [
                     `${id(4)} FINDING`,
-                    "  The nightly import stops at queue 4.",
+                    "  (as a caller wrote it) The nightly import stops at queue 4.",
                     "Evidence: cargo test -p importer fails",
                 ],
             ]);
@@ -1347,7 +1350,9 @@ describe("eidnara_search through the fused route", () => {
                 fallback ? { kind: "terminal", terminal: "disabled" } : fused([{ object: id(1) }]);
             const { text } = await run({ query: "nightly import" });
             const block = text.split("\n\n").find((part) => part.includes(` id=${id(1)} `));
-            expect(block?.split("\n").slice(1)).toEqual(["  The nightly import stops."]);
+            expect(block?.split("\n").slice(1)).toEqual([
+                "  (as a caller wrote it) The nightly import stops.",
+            ]);
         }
     });
 

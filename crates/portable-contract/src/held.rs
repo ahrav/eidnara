@@ -27,14 +27,15 @@ pub struct HeldContent {
     pub lineage: String,
     /// The label of the Find's result, not the one the Read answered.
     pub label: Option<Label>,
-    /// What the last Read of the pair said of `lapsed`, which no Find says.
+    /// What the Find's result says of `lapsed`, not what the Read answered.
     pub lapsed: bool,
 }
 
 /// A source, and a key and a revision within it.
 type Pair = (String, String, u64);
 
-/// What a Read answered for a pair. The answer's label is left out: each Find that names the pair gives its own.
+/// What a Read answered for a pair. The answer's label and its `lapsed` are left out: each Find that names the pair gives
+/// its own.
 struct Record {
     held: HeldContent,
     /// What a later answer for the pair is held to beside `held`.
@@ -81,7 +82,7 @@ impl Held {
     /// revision asked for alone, where the record fits beside what is held. A pair that is held already keeps its
     /// record. Where the answer differs from
     /// it, the provider has broken the rule that a pair names one content, one scope, one author and one principal it applies
-    /// to, and nothing it answers is held any more. `lapsed` is no part of that: the record takes the later answer's. Nothing is kept of a source that an `end` named.
+    /// to, and nothing it answers is held any more. Nothing is kept of a source that an `end` named.
     ///
     /// An answer that takes a record from the binding withdraws what is held of it, as the contract has a caller do:
     /// a `missing` drops what is held under the request's source and key, at every revision, and a `denied` what is
@@ -110,8 +111,7 @@ impl Held {
         let (source_kind, lineage) = (&provenance.source_kind, &provenance.lineage);
         let attribution = provenance.attribution();
         let pair = (request.source.clone(), request.key.clone(), *revision);
-        if let Some(record) = self.records.get_mut(&pair) {
-            record.held.lapsed = provenance.lapsed;
+        if let Some(record) = self.records.get(&pair) {
             let held = &record.held;
             if (&held.content, &held.source_kind, &held.lineage) != (content, source_kind, lineage)
                 || record.attribution != attribution
@@ -150,7 +150,7 @@ impl Held {
             source_kind: source_kind.clone(),
             lineage: lineage.clone(),
             label: None,
-            lapsed: provenance.lapsed,
+            lapsed: false,
         };
         self.records.insert(
             pair,
@@ -247,17 +247,19 @@ impl Held {
                 && record.agrees_with(result)
             {
                 record.held.label = result.label;
+                record.held.lapsed = result.lapsed;
                 record.named_by = Some(self.finds);
             }
         }
     }
 
-    /// The record held for `result`, where the latest Find named its pair with its label, and neither that Find nor
+    /// The record held for `result`, where the latest Find named its pair with its label and its `lapsed`, and neither that Find nor
     /// `result` says anything else of it than the Read did.
     pub(crate) fn beside(&self, result: &FindResult) -> Option<HeldContent> {
         let record = self.records.get(&pair(result))?;
         (record.named_by == Some(self.finds)
             && record.held.label == result.label
+            && record.held.lapsed == result.lapsed
             && record.agrees_with(result))
         .then(|| record.held.clone())
     }

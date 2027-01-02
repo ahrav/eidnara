@@ -4179,7 +4179,7 @@ mod tests {
         assert_eq!(
             request["statements"][0]["text"],
             format!(
-                "User stated: The limit is 300. (stated {}; contested {} by mem-report: \"The file holds 500.\")",
+                "User stated: The limit is 300. (stated {}; contested {} by mem-report: (as a caller wrote it) \"The file holds 500.\")",
                 day(1),
                 day(written)
             )

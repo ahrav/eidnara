@@ -19,7 +19,7 @@ use portable_contract::{
 use serde_json::{Value, json};
 
 use crate::AVAILABLE;
-use crate::find::{Budget, Clock, Met, Source, decoded, is_masked};
+use crate::find::{Budget, Clock, Met, Source, decoded, is_capture_lineage, is_masked};
 use crate::identity::{new_handle, tagged_digest};
 use crate::read::judged;
 use crate::route::{Commit, Daemon, Rows};
@@ -145,18 +145,12 @@ const fn refused(refusal: Refusal) -> WriteBody {
     WriteBody::Refused { refusal }
 }
 
-/// The memory of `content`, as [`MemoryContent::as_stored`] gives it, as the memory tool writes one.
+/// The memory of `content` as the memory tool writes one.
 fn tool_memory(content: &MemoryContent) -> SeedMemory<'_> {
     SeedMemory {
         rationale: &content.rationale,
         ..SeedMemory::tool(&content.category, &content.summary)
     }
-}
-
-/// Whether a record under `lineage` is one that capture wrote, of what was said or of a command that failed. No `write`
-/// changes one: the daemon keeps the workspace's from a route that names a principal, and would let the principal's own go.
-fn is_of_capture(lineage: &str) -> bool {
-    ["memory_capture", "tool_failure"].contains(&lineage) || lineage.starts_with("tool_failure:")
 }
 
 /// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`: no revision
@@ -271,8 +265,7 @@ impl<D: Daemon> Sending<'_, D> {
     }
 
     async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {
-        let content = content.as_stored();
-        let memory = tool_memory(&content);
+        let memory = tool_memory(content);
         let (spec, new) = decision(&self.key, &memory, 1, false);
         let operation = json!({"op": "insert_decision", "spec": spec});
         let written = written(&new.object_id, new.revision);
@@ -292,7 +285,9 @@ impl<D: Daemon> Sending<'_, D> {
         if let ReadOutcome::Content { provenance, .. } = &outcome {
             let is_unkept = change.content.is_some()
                 && cannot_keep(change.revision, provenance, self.writer.principal);
-            is_protected = is_unkept || is_of_capture(&provenance.lineage);
+            // No `write` changes a record of capture's: the daemon keeps the workspace's from a route that names a
+            // principal, and would let the principal's own go. That no `write` sets `lapsed` rests on it.
+            is_protected = is_unkept || is_capture_lineage(&provenance.lineage);
             if !is_protected {
                 let said = self.commit_change(change, Some((&head, provenance)));
                 is_protected = match said.await? {
@@ -352,8 +347,7 @@ impl<D: Daemon> Sending<'_, D> {
             let commit = self.commit(operation, SOURCE_KIND, known, is_look_up, change.written());
             return commit.await;
         };
-        let content = content.as_stored();
-        let mut memory = tool_memory(&content);
+        let mut memory = tool_memory(content);
         let mut is_own = false;
         if let Some((_, kept)) = head {
             (memory.source_kind, memory.lineage) = (&kept.source_kind, &kept.lineage);

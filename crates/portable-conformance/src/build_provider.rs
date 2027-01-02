@@ -1071,6 +1071,9 @@ impl Provider for BuildProvider {
                 return Ok(None);
             }
             Statement::Put { workspace, memory } => {
+                if let Some(why) = memory.refused() {
+                    return Err(error(why));
+                }
                 self.puts += 1;
                 let put =
                     json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});

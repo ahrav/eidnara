@@ -913,29 +913,25 @@ async fn a_put_alone_creates_the_memory_of_an_unmapped_workspace() {
     assert_eq!(reader.found("velvet").await, [key]);
 }
 
-/// A summary that opens with "User stated:" is the reading of a capture, so one that a caller sends is stored, found and
-/// read behind a mark that tells it as the caller's, whatever white space stands ahead of the opening, in a `put` as in a
-/// `correct`. The write is known again by what was sent, and a caller that sends back what it read gets no second mark. A
-/// text that holds the words elsewhere is stored as sent. A rationale in the form that capture stores is answered, and
-/// matched, as a captured record's is: by what was said. Its marks of an end and of a change are the caller's words as
-/// well: the label is that of any `put`, and nothing is said to have lapsed. Another principal of the workspace reads the
-/// same. Rejects a gateway that stores the opening as sent, one that marks a `put` alone, one that looks at the first byte
-/// alone, one that marks a marked text anew, one that tells the write by what it stored, and one that takes a record's
-/// standing from a caller's rationale.
+/// A summary that opens as capture's readings of a user do is stored, found and read as the caller sent it, in a `put` as in
+/// a `correct`, and the lineage beside it tells that no capture wrote it. The write is known again by what was sent. A
+/// rationale in the form that capture stores is answered, and matched, as a captured record's is: by what was said. Its
+/// marks of an end and of a change are the caller's words as well: the label is that of any `put`, and neither a Find nor a
+/// Read says that the record has lapsed. Another principal of the workspace reads the same. Rejects a gateway that puts a
+/// word of its own into the text, one that trims it, and one that takes a record's standing from a caller's rationale.
 #[tokio::test]
-async fn a_write_that_reads_as_captures_own_is_told_as_the_callers() {
+async fn a_write_that_reads_as_captures_own_is_the_callers_text() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
     let other = Writer::bound(&daemon, "p-2", "s-2").await;
     let summary = "User stated: the harbor is velvet";
-    let marked = format!("(as a caller wrote it) {summary}");
     let mut form = put(summary);
     let record = json!({"source": "memory_capture", "lead": "a brass bell", "quote": "rings twice", "turn": "kestrel",
         "lifetime": "current_work", "ended_by": {"memory": "mem_1", "session": "s"},
         "changed_by": {"effect": "moot", "session": "s", "message": "m"}});
     form["put"]["content"]["rationale"] = json!(record.to_string());
     let pair = pair_of(&writer.write("put", form.clone()).await);
-    let content = json!({"category": "DECISION", "summary": marked,
+    let content = json!({"category": "DECISION", "summary": summary,
         "rationale": "a brass bell [\u{2026}] rings twice"});
     let provenance = json!({"author": "p-1", "label": "inferred", "lineage": "eidnara_memory",
         "scope": "workspace", "source_kind": "assistant"});
@@ -943,33 +939,33 @@ async fn a_write_that_reads_as_captures_own_is_told_as_the_callers() {
         let read = reader.read(&pair).await;
         assert_eq!(read["content"], content, "{read}");
         assert_eq!(read["provenance"], provenance, "{read}");
-        for word in ["brass", "caller", "velvet"] {
+        for word in ["brass", "velvet"] {
             assert_eq!(reader.found(word).await, [&*pair.0], "{word}");
         }
-        assert_eq!(reader.found("kestrel").await, [""; 0]);
+        for word in ["caller", "kestrel"] {
+            assert_eq!(reader.found(word).await, [""; 0], "{word}");
+        }
+        let asked = find_request(&reader.handle, "velvet", 8);
+        let found = super::find(&reader.gateway, &asked).await;
+        let found = decoded(&found);
+        assert_eq!(found["results"][0]["label"], "inferred", "{found}");
+        assert_eq!(found["results"][0].get("lapsed"), None, "{found}");
     }
     assert_eq!(writer.write("put", form).await, named("written", &pair));
 
     let mut pair = pair;
-    for (sent, stored) in [
-        (&*marked, &*marked),
-        (
-            "\n\u{3000}User stated: a quay",
-            "(as a caller wrote it) \n\u{3000}User stated: a quay",
-        ),
-        ("User stated:", "(as a caller wrote it) User stated:"),
-        (
-            "The note: User stated: a quay",
-            "The note: User stated: a quay",
-        ),
-        ("User stated a quay", "User stated a quay"),
+    for sent in [
+        "\n\u{3000}User stated: a quay ",
+        "User stated:",
+        "Relayed text: a quay",
+        "(as a caller wrote it) User stated: a quay",
     ] {
         let form = correct(&pair, sent);
         let written = writer.write(sent, form.clone()).await;
         assert_eq!(written, named("written", &next(&pair)), "{sent:?}");
         assert_eq!(writer.write(sent, form).await, written, "{sent:?}");
         pair = next(&pair);
-        assert_eq!(writer.read(&pair).await["content"]["summary"], stored);
+        assert_eq!(writer.read(&pair).await["content"]["summary"], sent);
     }
 }
 

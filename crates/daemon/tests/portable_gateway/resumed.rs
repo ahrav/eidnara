@@ -7,17 +7,16 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-use super::captured::ended_plan;
+use super::captured::{PLAN, ended_plan};
 use super::label::put;
-use super::own::plant;
-use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, ended, is_of_the_log, said};
+use super::read::supersede;
+use super::resumed_task::{
+    CHANGED, FINDING_AGAIN, LAPSED_AGAIN, OUTDATED_AGAIN, OVER, Task, ended, is_of_the_log, said,
+};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
 
 const QUERY: &str = "release caution";
-
-/// What the example says where it finds again behind content that has lapsed.
-const LAPSED_AGAIN: &str = "the record has lapsed; finding again";
 
 fn example(name: &str) -> PathBuf {
     example_of(&["-p", "portable-conformance"], name)
@@ -39,9 +38,10 @@ async fn the_reference_client_prints_a_stale_and_a_lapsed_record_as_it_reads_the
         )
         .await;
     let (plan, _) = ended_plan(&daemon).await;
-    for (query, label, lapsed) in [
-        (QUERY, "outdated", Value::Null),
-        ("move retry budget", "inferred", json!(true)),
+    let of_plan = format!("User stated: {PLAN}");
+    for (query, label, lapsed, summary) in [
+        (QUERY, "outdated", Value::Null, "release caution, now stale"),
+        ("move retry budget", "inferred", json!(true), &of_plan),
     ] {
         let mut command = Command::new(example("reference_client"));
         command
@@ -64,13 +64,15 @@ async fn the_reference_client_prints_a_stale_and_a_lapsed_record_as_it_reads_the
         assert_eq!(found, Some(&**first), "{printed:?}");
         let read = printed.last().expect("the Read's line");
         assert_eq!(read["outcome"], "content", "{read}");
+        assert_eq!(read["content"]["summary"], summary, "{read}");
         assert_eq!(read["provenance"]["label"], label, "{read}");
         assert_eq!(read["provenance"]["lapsed"], lapsed, "{read}");
     }
 }
 
 /// Behind a record that was marked stale, behind one that has lapsed and behind one that was rejected, which reads as
-/// `missing`, a task that was stopped finds again. While no unmarked record is left it takes none and exits with 1, and it
+/// `missing`, a task that was stopped finds again. What lapses gets a new revision, as capture gives it one, so the task
+/// learns of it behind a `changed`. While no unmarked record is left it takes none and exits with 1, and it
 /// sends nobody to a start anew for one that is stale or has lapsed. Once one is stored it prints that one, though a newer
 /// marked record stands ahead of it in the Find. A task that takes an `outdated` or a lapsed record as current fails at the
 /// first start of its row, and one that takes the Find's first result at the last row's second at the latest.
@@ -80,16 +82,16 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
     let program = example("resumed_task");
     #[rustfmt::skip]
     let rows = [
-        ("mark_stale", "stale", "content", OUTDATED_AGAIN, "only a record marked `outdated` is left; no result"),
-        ("lapsed", "", "content", LAPSED_AGAIN, "only a record marked `inferred` is left; no result"),
-        ("explicit_reject", "rejected", "missing", FINDING_AGAIN, "the Find named no result"),
+        ("mark_stale", "stale", "content", &[OUTDATED_AGAIN][..], "only a record marked `outdated` is left; no result"),
+        ("lapsed", "", "changed", &[CHANGED, LAPSED_AGAIN], OVER),
+        ("explicit_reject", "rejected", "missing", &[FINDING_AGAIN], "the Find named no result"),
     ];
     for (at, (event, disposition, told, again, left)) in rows.into_iter().enumerate() {
         let directory = daemon.scratch.path().join(event);
         std::fs::create_dir_all(directory.join(".git")).expect("a checkout");
         let root = directory.canonicalize().expect("the checkout's real path");
         let id = |of: &str| format!("mem_{}", format!("{at}{of}").repeat(16));
-        let [used, unmarked, newer] = ["a", "b", "c"].map(id);
+        let [used, unmarked, newer, over] = ["a", "b", "c", "d"].map(id);
         let state_file = daemon.scratch.path().join(format!("{event}.json"));
         let task = Task {
             program: &program,
@@ -112,21 +114,24 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         if is_lapsed {
             let change = json!({"effect": "moot", "session": "s", "message": "m"});
             let record = json!({"source": "memory_capture", "changed_by": change}).to_string();
-            let payload = json!({"summary": "release caution, now moot", "rationale": record});
-            plant(&daemon, &used, &payload.to_string());
+            let mut moot = supersede(&used, &over, "release caution, now moot", 2);
+            moot["spec"]["source_id"] = json!("memory_capture");
+            moot["spec"]["payload"]["rationale"] = json!(record);
+            daemon.commit(&root, &over, vec![moot]).await;
         } else {
             daemon.dispose(&root, &used, event, disposition).await;
         }
         daemon.await_live_connections(1).await;
-        let none = (1, vec![], said(&[again, left]));
+        let none = (1, vec![], said(&[again, &[left]].concat()));
         assert_eq!(task.ended(), none, "{event}");
 
-        daemon.verified(&used, &unmarked, "release caution, verified");
+        let head = if is_lapsed { &over } else { &used };
+        daemon.verified(head, &unmarked, "release caution, verified");
         let marked = insert_decision(&newer, "release caution, newer", json!({}));
         daemon.commit(&root, &newer, vec![marked]).await;
         daemon.await_live_connections(1).await;
         let (code, printed, lines) = task.ended();
-        assert_eq!((code, lines), (0, said(&[again])), "{event}");
+        assert_eq!((code, lines), (0, said(again)), "{event}");
         let [printed] = printed.as_slice() else {
             panic!("one line: {printed:?}");
         };

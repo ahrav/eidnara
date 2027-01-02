@@ -1277,7 +1277,9 @@ async fn a_withdrawn_contest_rebuilds_the_native_pi_m0_that_quotes_it() {
     });
     let (first, m0) = s.m0().await;
     assert!(
-        m0.contains(&format!("by mem-report: \"{report}\"")),
+        m0.contains(&format!(
+            "by mem-report: (as a caller wrote it) \"{report}\""
+        )),
         "{first}"
     );
     assert!(!m0.contains(&format!("mem-report: {report}")), "{first}");
@@ -1532,9 +1534,17 @@ fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
 #[tokio::test(flavor = "current_thread")]
 async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
     for (open, report, quote) in [
-        ('"', "It is ready.", ": \"It is ready.\""),
+        (
+            '"',
+            "It is ready.",
+            ": (as a caller wrote it) \"It is ready.\"",
+        ),
         ('"', "The script sets API_KEY=", ""),
-        ('\'', "It isn't ready.", ": \"It isn't ready.\""),
+        (
+            '\'',
+            "It isn't ready.",
+            ": (as a caller wrote it) \"It isn't ready.\"",
+        ),
         ('\'', "It isn't API_KEY=", ""),
     ] {
         let s = contested(report, &format!("token = {open}correct horse battery")).await;
@@ -1620,7 +1630,9 @@ async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone()
             let mut rows = s.read();
             let shown_there = summarizers(&rows);
             let mark = if report == &cut && name == "API_KEY=" {
-                format!(" by mem-report: \"{long}&lt;REDACTED:api_key&gt;\")")
+                format!(
+                    " by mem-report: (as a caller wrote it) \"{long}&lt;REDACTED:api_key&gt;\")"
+                )
             } else {
                 " by mem-report)".to_owned()
             };
@@ -1708,7 +1720,7 @@ async fn a_statement_with_a_lead_takes_one_mark_ahead_of_both_of_its_spans() {
                 "mem-contested",
                 "1",
                 format!(
-                    " (stated {}; contested {} by mem-report: \"{REPORT}\")",
+                    " (stated {}; contested {} by mem-report: (as a caller wrote it) \"{REPORT}\")",
                     at(1).format("%Y-%m-%d"),
                     written.format("%Y-%m-%d")
                 ),
@@ -1755,7 +1767,7 @@ async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
     );
     assert!(!m0.contains(REPORT), "{first}");
 
-    let quote = format!("by mem-report: \"{REPORT}\"");
+    let quote = format!("by mem-report: (as a caller wrote it) \"{REPORT}\"");
     for (step, quoted) in [("label-report", true), ("stale-report", false)] {
         s.change(step, |envelope| {
             if quoted {
@@ -1812,7 +1824,9 @@ async fn a_verified_report_leaves_native_pi_m0_as_a_row_and_a_quote_when_marked_
     let (first, m0) = s.m0().await;
     assert!(m0.contains(&format!("mem-report: {REPORT}")), "{first}");
     assert!(
-        m0.contains(&format!("by mem-report: \"{REPORT}\"")),
+        m0.contains(&format!(
+            "by mem-report: (as a caller wrote it) \"{REPORT}\""
+        )),
         "{first}"
     );
 
@@ -2019,7 +2033,12 @@ async fn a_contest_recorded_after_the_freeze_rebuilds_native_pi_m0() {
         rebuilt["materialize_reason"], "project_memory_epoch",
         "{rebuilt}"
     );
-    assert!(m0.contains(&format!("by mem-report: \"{REPORT}\"")), "{m0}");
+    assert!(
+        m0.contains(&format!(
+            "by mem-report: (as a caller wrote it) \"{REPORT}\""
+        )),
+        "{m0}"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -2492,7 +2511,7 @@ fn write_quoted_report(kernel: &kernel::KernelStore, scope: &str, report: &str) 
 /// quote and not the old, then a steady pass. The control restores the same report and keeps m0.
 #[tokio::test(flavor = "current_thread")]
 async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0_once() {
-    let quote = |report: &str| format!("by mem-report: \"{report}\")");
+    let quote = |report: &str| format!("by mem-report: (as a caller wrote it) \"{report}\")");
     let mark = |rows: Vec<canonical_memory::CanonicalMemory>| {
         let stated = rows.into_iter().find(|row| row.object_id == "mem-stated");
         stated.map(|row| row.mark)

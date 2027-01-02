@@ -2480,7 +2480,7 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
     const stands = (earlier: string, newestId: string) =>
         `${id(earlier)} is an earlier version of ${newestId}, which already reads as this call asks: the change stands, and nothing was written.`;
     const reads = (earlier: string, newestId: string, words: string) =>
-        `${id(earlier)} is an earlier version of ${newestId}, which now reads: ${words}. Nothing was written. To change it, revise ${newestId}.`;
+        `${id(earlier)} is an earlier version of ${newestId}, which now reads: (as a caller wrote it) ${words}. Nothing was written. To change it, revise ${newestId}.`;
     const takenOut = (digit: string) =>
         `${id(digit)} was taken out, as an archive or an erase does, and no version replaced it; nothing was written.`;
     const notFound = (...digits: string[]) =>
@@ -3271,7 +3271,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             "get",
             { objectIds: ["mem_a", "mem_b"] },
             '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}]]',
-            '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
+            '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","writtenBy":"(as a caller wrote it)","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","writtenBy":"(as a caller wrote it)","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
         ],
     ];
     const sentBytes = ({ calls }: FakeKernelTransport) =>

@@ -1262,6 +1262,7 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
                 key: stored.key.clone(),
                 revision: stored.revision,
                 label: Some(*label),
+                lapsed: false,
                 provenance: None,
             })
             .collect();
@@ -1342,6 +1343,7 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(label),
+            lapsed: false,
             provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
@@ -1433,6 +1435,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(Label::Inferred),
+            lapsed: false,
             provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
@@ -2018,6 +2021,7 @@ impl Provider for Broken {
                     },
                     revision: *revision,
                     label: Some(Label::Inferred),
+                    lapsed: false,
                     provenance: None,
                 }));
             }
@@ -2071,6 +2075,7 @@ impl Provider for Broken {
                         key,
                         revision,
                         label,
+                        lapsed: false,
                         provenance: None,
                     };
                     match results.last_mut() {
@@ -2909,6 +2914,7 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
             key: "k".into(),
             revision: 7,
             label: None,
+            lapsed: false,
             provenance: None,
         }],
         sources: reports(&[(hosted, COMPLETE)]),

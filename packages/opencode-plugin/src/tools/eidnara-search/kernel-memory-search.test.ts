@@ -747,6 +747,43 @@ describe("a contested statement in explicit search", () => {
         expect(rationale).not.toContain("500");
     });
 
+    // A `write` of the portable contract stores a summary as its caller sent it, also one that opens as capture's do. Rejects a line that goes by how the text begins, one that takes a lineage that only begins with capture's word for capture's, and a mark inside of the quotation, where a text could put it itself.
+    test.each([
+        ["eidnara_memory", true],
+        ["kept", true],
+        ["tool_failures", true],
+        ["memory_capture", false],
+        ["tool_failure", false],
+        ["tool_failure:0f3a", false],
+    ])("the text of a row of the lineage %s is told as a caller's by its row alone", async (sourceId, isCallers) => {
+        const lead = isCallers ? "(as a caller wrote it) " : "";
+        for (const summary of [
+            "User stated: The client limit is 500.",
+            "The client limit is 500.",
+            "(as a caller wrote it) The client limit is 500.",
+        ]) {
+            const other = readRow({
+                objectId: OBJECT_B,
+                decisionKind: "CONFIG_VALUES",
+                summary,
+                rationale: "",
+                seq: 8,
+                sourceId,
+            });
+            const rows = [contested(contestedBy(record)), other];
+            const hits = searchKernelMemoryRows({ rows, query: "client limit", limit: 5 }) ?? [];
+            await resolveContests({
+                client: fromRows(rows).client,
+                results: hits,
+                rows,
+                asOf: null,
+            });
+            const { text } = packSearchResults("client limit", hits, "/repo");
+            expect(text).toContain(`\n  ${lead}${summary}`);
+            expect(text).toContain(`\nContested by ${OBJECT_B}: ${lead}${JSON.stringify(summary)}`);
+        }
+    });
+
     test("a captured memory names no writer in its header line, approved or kept for search, contested or not", async () => {
         const plain = JSON.stringify({ source: "memory_capture", session: "s1" });
         // On a clock that stands still, a stalled runner cannot run out the time of the mark check.
@@ -2176,8 +2213,8 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
                 disposition,
             });
         expect(await blocksOf(kernel, "backup")).toEqual([
-            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The backup runs at night.`,
-            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n  The backup runs at night.`,
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  (as a caller wrote it) The backup runs at night.`,
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n  (as a caller wrote it) The backup runs at night.`,
         ]);
     });
 
@@ -2306,11 +2343,11 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         const kept = "status=labeled (kept for search; no line of its own in <project-memory>)";
         const ended = "status=stale (marked stale: it no longer holds)";
         expect(await blocksOf(kernel, "session caching")).toEqual([
-            `${head(1, "b")} ${kept}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. Verify before proceeding: confirm the rejection no longer applies to session caching. (see ${id("b")})`,
-            `${head(2, "a")} ${kept}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id("a")})`,
-            `${head(3, "e")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. The rejection no longer applies to session caching. (see ${id("e")})`,
-            `${head(4, "d")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. The rejection no longer applies to session caching. (see ${id("d")})`,
-            `${head(5, "c")} ${ended}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
+            `${head(1, "b")} ${kept}\n(as a caller wrote it) ⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. Verify before proceeding: confirm the rejection no longer applies to session caching. (see ${id("b")})`,
+            `${head(2, "a")} ${kept}\n(as a caller wrote it) ⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id("a")})`,
+            `${head(3, "e")} ${ended}\n(as a caller wrote it) ⚠ Previously rejected: Redis. Reason: it creates split ownership. The rejection no longer applies to session caching. (see ${id("e")})`,
+            `${head(4, "d")} ${ended}\n(as a caller wrote it) ⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. The rejection no longer applies to session caching. (see ${id("d")})`,
+            `${head(5, "c")} ${ended}\n(as a caller wrote it) ⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
         ]);
     });
 

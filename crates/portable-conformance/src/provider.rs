@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part, ReachAnswer, ReachRequest,
-    ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
+    LeasedWork, MAX_DIRECTORY_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, OfferForm, Part,
+    ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -364,11 +364,38 @@ pub struct Memory {
     pub author: Option<String>,
     /// Whether the author alone finds and reads the memory, under version 2 alone, and it applies to that principal.
     pub own: bool,
-    /// Whether a Read says `lapsed` of the memory, until a correction.
+    /// Whether a Find and a Read say `lapsed` of the memory, until a correction.
     pub lapsed: bool,
 }
 
 impl Memory {
+    /// Why no provider takes the memory as a put, where none does. A build of this product says `lapsed` of what its
+    /// capture keeps alone, so a put of it that another writer makes would read one way on a provider that answers the
+    /// statement and another way on a build.
+    #[must_use]
+    pub fn refused(&self) -> Option<&'static str> {
+        let Self {
+            content,
+            writer,
+            lineage,
+            author,
+            own,
+            lapsed,
+        } = self;
+        let is_of_capture = (&**writer, &**lineage) == ("assistant", "memory_capture")
+            && content.category != "FINDING";
+        let fits = |text: &str| text.len() <= MAX_TEXT_FIELD_BYTES;
+        if *own && author.is_none() {
+            Some(OWN_WITHOUT_AUTHOR)
+        } else if *lapsed && !is_of_capture {
+            Some(LAPSED_OF_ANOTHER)
+        } else if *lapsed && fits(&content.rationale) && !fits(&self.seeded_rationale()) {
+            Some(LAPSED_PAST_A_BOUND)
+        } else {
+            None
+        }
+    }
+
     /// The rationale that a build of this product is seeded with: for a memory that has lapsed the record that its capture
     /// keeps of work that was ended, of which a Read answers the quotation alone.
     #[must_use]
@@ -382,6 +409,13 @@ impl Memory {
             .to_string()
     }
 }
+
+/// What a put of a lapsed memory is refused with where another than capture would have written it.
+const LAPSED_OF_ANOTHER: &str = "a lapsed memory has the writer `assistant`, the lineage `memory_capture` and another category than `FINDING`";
+
+/// What a put of a lapsed memory is refused with whose rationale is within a text field's bound and whose record is not.
+const LAPSED_PAST_A_BOUND: &str =
+    "the record that a build is seeded with for a lapsed memory passes a text field's bound";
 
 /// What a put that keeps a memory for one principal is refused with where it names none.
 pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";

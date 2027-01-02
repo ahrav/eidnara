@@ -74,10 +74,12 @@
 //! memory of the class `sensitive` is read as any other memory of the workspace, as the plugins' explicit search serves
 //! it: the provenance's label is the caution the lookup that resolved the key read for its head, the class adds none of
 //! its own, and the provenance holds no member for it. The provenance says `lapsed` beside the label where the head's row is
-//! labeled and capture's own, by its lineage and source kind, and its rationale is a capture's record (below) of work in
+//! labeled and of capture's lineage, source kind `assistant` and a category other than `FINDING`, which prove no writer but
+//! which no `write` gives a row, and its rationale is a capture's record (below) of work in
 //! progress that ended, one whose `lifetime` is `current_work` and whose `ended_by` is an object with a string
 //! `memory` and a string `session`, or of a statement that a later one changed, one whose `changed_by` is an object with
-//! the `effect` `replaced` or `moot`, a string `session` and a string `message`. The surface hides
+//! the `effect` `replaced` or `moot`, a string `session` and a string `message`; Find says it of a result by the same rule.
+//! The surface hides
 //! the class `secret` and a memory the store
 //! marks `rejected`, `contradicted` or `quarantined`.
 //!
@@ -259,7 +261,7 @@ pub use capture::LEASE_MS;
 pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
-pub use find::{DEFAULT_SCAN_BOUND, Received, said};
+pub use find::{CALLER_WROTE, DEFAULT_SCAN_BOUND, Received, is_capture_lineage, said};
 pub use identity::{RESERVED_PATH, internal_session, is_listed_name, unmapped_root};
 pub use import::{Imported, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};

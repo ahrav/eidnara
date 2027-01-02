@@ -11,8 +11,24 @@ use serde_json::Value;
 /// What the example says where it finds again behind a `missing`.
 pub const FINDING_AGAIN: &str = "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again";
 
+/// What it says where it follows a `changed`.
+pub const CHANGED: &str = "the record changed; reading its current revision";
+
+/// What it says where it sends a request again. A slow host can meet one of these in any run.
+const RESENDING: [&str; 3] = [
+    "the Bind found no daemon ready; sending it again",
+    "the Find answered `unavailable`; sending it again",
+    "the Read answered `unavailable`; sending it again",
+];
+
 /// What it says where it finds again behind content that is marked `outdated`.
 pub const OUTDATED_AGAIN: &str = "the record is marked outdated; finding again";
+
+/// What it says where it finds again behind content that has lapsed.
+pub const LAPSED_AGAIN: &str = "the record has lapsed; finding again";
+
+/// How it ends where nothing but what has lapsed is left.
+pub const OVER: &str = "only a record that has lapsed is left; no result";
 
 /// The absolute path of `state_file` as the example says it, with what does not print escaped.
 fn shown(state_file: &Path) -> String {
@@ -85,12 +101,7 @@ impl Task<'_> {
             .strip_prefix(&*begun)
             .expect("the line of a start with no state");
         assert!(log.ends_with("{\"event\":\"input_ended\"}\n"), "{said}");
-        let again = [
-            "the Bind found no daemon ready; sending it again",
-            "the Find answered `unavailable`; sending it again",
-            "the Read answered `unavailable`; sending it again",
-        ];
-        let again = self::said(&again);
+        let again = self::said(&RESENDING);
         let is_expected = |line: &str| is_of_the_log(line) || again.iter().any(|it| it == line);
         assert!(log.lines().all(is_expected), "{said}");
         let input = child.stdin.as_mut().expect("standard input");
@@ -104,10 +115,11 @@ impl Task<'_> {
     }
 
     /// Runs the task to its end with no input: its status, the JSON lines it printed, and what it said on standard error
-    /// beside its gateway's log.
+    /// beside its gateway's log and the lines of a request that it sent again.
     pub fn ended(&self) -> (i32, Vec<Value>, Vec<String>) {
         let (code, printed, mut said) = ended(self.command());
-        said.retain(|line| !is_of_the_log(line));
+        let again = self::said(&RESENDING);
+        said.retain(|line| !is_of_the_log(line) && !again.contains(line));
         (code, printed, said)
     }
 }

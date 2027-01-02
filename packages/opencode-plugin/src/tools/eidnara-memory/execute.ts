@@ -46,6 +46,8 @@ import {
 } from "../eidnara-search/bounds";
 import {
     CAPTURE_LABEL,
+    callerLead,
+    callerOf,
     contestMemoryId,
     isCaptureRow,
     PASTED_LABEL,
@@ -96,6 +98,7 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         objectId: row.object.object_id,
         category,
         content,
+        ...callerOf(row),
         ...(antiMemory ? { antiMemory } : {}),
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         labeled: row.labeled,
@@ -1008,7 +1011,7 @@ async function unservedText(
         if (stands)
             return `${earlier} already reads as this call asks: the change stands, and nothing was written.`;
         const words = boundedText(row.decision?.payload.summary ?? "", MAX_RENDER_FIELD_BYTES);
-        const now = `${earlier} now reads: ${words}. Nothing was written.`;
+        const now = `${earlier} now reads: ${callerLead(callerOf(row))}${words}. Nothing was written.`;
         const isKeptCapture = row.labeled && isCaptureRow(row);
         // A create can write for the whole project, so a memory that one person alone is given gets no advice to store its words again.
         if (isKeptCapture && row.decision?.payload.applies_to !== undefined) return now;

@@ -5516,15 +5516,15 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
 }
 
-/// Ended work and a changed statement are said to have lapsed by a Read, from their head's own row, with no call beyond the
-/// lookup and the read of the head. The label beside it, in a Find too, is the word of the lookup. The record of ended work is that of the plugins' standing tests of
+/// Ended work and a changed statement are said to have lapsed by a Find and by a Read, from their head's own row, with no
+/// call beyond the lookup and the read of the head. The label beside it is the word of the lookup. The record of ended work is that of the plugins' standing tests of
 /// their scan, member for member (`route-search.test.ts`, the object 2), and the next is the same with JSON escapes
 /// in its strings. A change is `replaced` or `moot`, and names the later memory or none, as the scan's tests have
 /// both. A record that holds both marks has lapsed too, and where one of them is no whole mark it goes by the other.
 /// Of no other row is it said: a record with no whole mark, `ended_by` on what is no `current_work`
 /// or an unknown `effect` among them, a record of another source, a rationale that is no JSON, a head served with
-/// no labeled mark, and a row of another lineage or source kind than capture's, as a caller's `put` with such a rationale
-/// is. It rejects a gateway that labels one of them `outdated`, one that calls every inferred head lapsed, one that takes a
+/// no labeled mark, a finding, whose rationale is its evidence, and a row of another lineage or source kind than capture's,
+/// as a caller's `put` with such a rationale is. It rejects a gateway that labels one of them `outdated`, one that calls every inferred head lapsed, one that takes a
 /// caller's rationale for capture's record, one that goes by `ended_by` alone or by the word `current_work` anywhere in the record, one that reads
 /// no string that holds a JSON escape, one that takes a list for a mark's object, one that asks a change for a memory
 /// or for a `lifetime`, one that lets a broken mark hide the other, and one that fails on a rationale it cannot read.
@@ -5605,7 +5605,7 @@ async fn what_holds_no_longer_has_lapsed_by_its_heads_own_record() {
     for (rationale, caution, labeled, lapsed) in rows {
         let marked = |row: Value| if labeled { row } else { unlabeled(row) };
         let mut served = heads(0, &["m-1"]);
-        let row = marked(memory(SCANNED, "m-1", "the head"));
+        let row = of_capture(marked(memory(SCANNED, "m-1", "the head")));
         served.body.as_mut().unwrap()["rows"][0] = with_rationale(row, &rationale);
         fixture.script(vec![
             read(0, page(vec![memory(1, "m-1", "alpha")], false)),
@@ -5616,6 +5616,9 @@ async fn what_holds_no_longer_has_lapsed_by_its_heads_own_record() {
         let mut expected = json!({"source": "memory", "key": "first-m-1", "revision": 1});
         if let Some(label) = caution {
             expected["label"] = json!(label);
+        }
+        if lapsed {
+            expected["lapsed"] = json!(true);
         }
         assert_eq!(found, answer(vec![expected], complete()), "{rationale}");
         assert_eq!(fixture.calls().len(), 3, "{rationale}");
@@ -5636,14 +5639,34 @@ async fn what_holds_no_longer_has_lapsed_by_its_heads_own_record() {
         assert_eq!(provenance.get("lapsed"), said, "{rationale}");
         assert_eq!(fixture.calls().len(), 2, "{rationale}");
     }
-    for (member, value) in [("source_id", "eidnara_memory"), ("source_kind", "model")] {
-        let mut row = of_capture(with_rationale(head("h-1", 7), &whole));
-        row["object"][member] = json!(value);
+    for (of, member, value) in [
+        ("object", "source_id", "eidnara_memory"),
+        ("object", "source_kind", "model"),
+        ("decision", "decision_kind", "FINDING"),
+    ] {
+        let of_another = |row: Value| {
+            let mut row = of_capture(with_rationale(row, &whole));
+            row[of][member] = json!(value);
+            row
+        };
+        let row = of_another(head("h-1", 7));
+        let mut served = heads(0, &["m-1"]);
+        served.body.as_mut().unwrap()["rows"][0] = of_another(memory(SCANNED, "m-1", "the head"));
+        fixture.script(vec![
+            read(0, page(vec![memory(1, "m-1", "alpha")], false)),
+            with_caution(lookup(0, &["m-1"]), 0, inferred),
+            served,
+        ]);
+        let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+        let expected =
+            json!({"source": "memory", "key": "first-m-1", "revision": 1, "label": "inferred"});
+        assert_eq!(found, answer(vec![expected], complete()), "{member}");
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, inferred),
             head_rows(vec![row]),
         ]);
         let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(read["outcome"], "content", "{read}");
         assert_eq!(read["provenance"]["label"], "inferred", "{read}");
         assert_eq!(read["provenance"].get("lapsed"), None, "{read}");
     }

@@ -190,14 +190,14 @@ const EXPIRED: Head = {
 
 const RANKING_OFF =
     "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.";
-const LISTED = `- ${NEWEST}\n  block: Run clippy with --locked.`;
+const LISTED = `- ${NEWEST}\n  block: (as a caller wrote it) Run clippy with --locked.`;
 
 const NEWEST_ANSWERS: Answers = {
     list: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}`,
     show: `Eidnara Memory\n\n${SENTENCE}\n${LISTED}\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${SENTENCE}\n${LISTED}\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale ${NEWEST}`,
-    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES source=eidnara_memory match=exact\n  Run clippy with --locked.`,
-    get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"Run clippy with --locked.","labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
+    search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES source=eidnara_memory match=exact\n  (as a caller wrote it) Run clippy with --locked.`,
+    get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"Run clippy with --locked.","writtenBy":"(as a caller wrote it)","labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,
 };
 
 const RECORD =

@@ -12,7 +12,6 @@ use portable_contract::{
 
 use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page};
 use crate::route::{Daemon, Rows};
-use crate::seed::SOURCE_KIND;
 
 /// Answers `request` from `source`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
 /// at `received`. If the budget has ended when [`judged`] returns, `read` returns `ReadOutcome::Unavailable`.
@@ -188,6 +187,7 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
         ..
     } = head;
     let revision = u64::try_from(row.object.source_revision).ok();
+    let lapsed = row.has_lapsed();
     let (true, Some(revision), Some(mut decision)) = (row.ranks(), revision, row.decision) else {
         return ReadOutcome::Missing;
     };
@@ -208,11 +208,6 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
         author,
         applies_to,
     } = attribution;
-    // Capture's own record of a memory with no approval left says more than `inferred` does. No `write` starts a row of its
-    // lineage.
-    let is_of_capture =
-        row.object.source_id == "memory_capture" && row.object.source_kind == SOURCE_KIND;
-    let lapsed = is_of_capture && row.labeled && decision.payload.is_past();
     let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,

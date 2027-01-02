@@ -380,8 +380,8 @@ async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again()
     }
 }
 
-/// Shared acceptance case 4, a deletion that was owed: a `retire` that a binding made while memory was off was answered
-/// `denied` changed nothing. Sent again on a binding made once memory is on, ahead of that binding's first Find, it is
+/// Shared acceptance case 4, a deletion that was denied: a `retire` that a binding made while memory was off was answered
+/// `denied` changed nothing and is over. Where its caller still wants it and sends it on a binding made once memory is on, ahead of that binding's first Find, it is
 /// `written`, and the Find names nothing of the record. The tests beside this one search first and retire then. A daemon
 /// that held the denial against the `write_id`, or whose Find still named the record behind the `written`, fails here.
 #[tokio::test]

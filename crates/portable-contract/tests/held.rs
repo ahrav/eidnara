@@ -151,6 +151,7 @@ fn result(source: &str, key: &str, revision: u64, label: Option<Label>) -> FindR
         key: key.to_owned(),
         revision,
         label,
+        lapsed: false,
         provenance: None,
     }
 }
@@ -264,26 +265,28 @@ fn held_content_stands_beside_the_latest_finds_result_under_its_label_alone() {
     peer.join().unwrap();
 }
 
-/// A Find does not say that a record has lapsed, so content that stands beside its result says what the last Read of the
-/// pair said. Fails a client that leaves it out, under which ended work stands as a claim alone, one that keeps the first
-/// Read's word and one that takes another word for a contradiction.
+/// Held content stands beside the latest Find's result with that result's `lapsed`, as it does with its label, and beside no
+/// result that says otherwise. Fails a client that leaves it out, under which ended work stands as a claim alone, and one
+/// that gives the Read's word, which the Find behind it may have left behind.
 #[test]
-fn held_content_says_lapsed_as_the_last_read_of_its_pair_did() {
-    let mut lapsed = content(4, "port 4321");
-    lapsed["provenance"]["label"] = json!("inferred");
-    lapsed["provenance"]["lapsed"] = json!(true);
-    let named = result("memory", "k-1", 4, Some(Label::Inferred));
-    let found = found(std::slice::from_ref(&named));
-    let (mut client, peer) = connect(vec![lapsed, found, content(4, "port 4321")]);
+fn held_content_says_lapsed_as_the_latest_finds_result_does() {
+    let open = result("memory", "k-1", 4, Some(Label::Inferred));
+    let over = FindResult {
+        lapsed: true,
+        ..open.clone()
+    };
+    let [first, second] = [&open, &over].map(|named| found(std::slice::from_ref(named)));
+    let (mut client, peer) = connect(vec![content(4, "port 4321"), first, second]);
     let of = |lapsed| {
         let held = held("port 4321", Some(Label::Inferred));
         held.map(|held| HeldContent { lapsed, ..held })
     };
     read(&mut client, "k-1", 4);
-    find(&mut client);
-    assert_eq!(client.held(&named), of(true));
-    read(&mut client, "k-1", 4);
-    assert_eq!(client.held(&named), of(false));
+    for (named, other) in [(&open, &over), (&over, &open)] {
+        find(&mut client);
+        assert_eq!(client.held(named), of(named.lapsed));
+        assert_eq!(client.held(other), None);
+    }
     drop(client);
     peer.join().unwrap();
 }

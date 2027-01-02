@@ -315,6 +315,7 @@ fn reference(key: String, revision: u64) -> FindResult {
         key,
         revision,
         label: None,
+        lapsed: false,
         provenance: None,
     }
 }

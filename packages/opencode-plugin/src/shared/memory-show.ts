@@ -8,6 +8,8 @@ import { shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     CAPTURE_LABEL,
+    callerLead,
+    callerOf,
     captureRecordOf,
     contestMemoryId,
     isCaptureRow,
@@ -130,7 +132,8 @@ async function blockSentence(
         const { row: stated } = await readMemoryRow(client, later, signal);
         const quote = stated && captureRecordOf(stated)?.quote;
         const text = typeof quote === "string" ? quote : stated?.decision?.payload.summary;
-        const sentence = text === undefined ? "." : `: ${quoted(text)}`;
+        const lead = stated === undefined ? "" : callerLead(callerOf(stated));
+        const sentence = text === undefined ? "." : `: ${lead}${quoted(text)}`;
         return `${state} The later memory is ${markableId(later)}${sentence}`;
     }
     const kind = row.decision?.decision_kind ?? "";
@@ -154,7 +157,7 @@ function contestLines({ result }: ListedMemory): string[] {
     const id = whole(contestMemoryId(contest.memory));
     return contest.excerpt === undefined
         ? [`It may be contested by ${id}, which could not be checked.`]
-        : [`Contested by ${id}: ${whole(contest.excerpt)}`];
+        : [`Contested by ${id}: ${callerLead(contest)}${whole(contest.excerpt)}`];
 }
 
 /** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */

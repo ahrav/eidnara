@@ -19,8 +19,8 @@ use portable_contract::{
     KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
     NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, USER_STATED,
-    WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
+    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
     decode_request,
 };
 use serde::Serialize;
@@ -47,6 +47,9 @@ pub const NO_BINDING: &str = "conformance-no-binding";
 
 /// Starting with `UNWRITTEN_KEY`, the suite selects a key that no put of the case returned and no `refer` handed in.
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
+
+/// How the summary of a statement opens that a provider stored as the user's own.
+pub(crate) const USER_STATED: &str = "User stated:";
 
 /// The `result` of a step that names no piece, whose `work_id` no provider gives out.
 pub(crate) fn unleased() -> ResultForm {
@@ -586,19 +589,7 @@ impl Run<'_> {
                 state.workspaces.insert(statement.name.clone(), target);
             }
             Step::Put(put) => {
-                let content = MemoryContent {
-                    category: put.category.clone(),
-                    summary: put.summary.clone(),
-                    rationale: put.rationale.clone(),
-                };
-                let memory = Memory {
-                    content,
-                    writer: put.writer.clone(),
-                    lineage: put.lineage.clone(),
-                    author: put.author.clone(),
-                    own: put.own,
-                    lapsed: put.lapsed,
-                };
+                let memory = put.memory();
                 let workspace = state.workspaces[&put.workspace].id.clone();
                 let statement = Statement::Put {
                     workspace,
@@ -1475,8 +1466,8 @@ impl CaseState {
             }
             _ => false,
         });
-        let is_bare = result.label.is_none() && result.provenance.is_none();
-        (is_bare && !is_vouched).then_some(()).ok_or_else(|| "a result of `host_references` carries a label or a provenance, or stands beside `current`".into())
+        let is_bare = result.label.is_none() && result.provenance.is_none() && !result.lapsed;
+        (is_bare && !is_vouched).then_some(()).ok_or_else(|| "a result of `host_references` carries a label, a `lapsed` or a provenance, or stands beside `current`".into())
     }
 
     /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
@@ -1520,7 +1511,7 @@ impl CaseState {
                 let stored = Stored { key, revision };
                 match &write.form {
                     WriteCallForm::Put(PutForm { content }) => {
-                        let content = content.as_stored();
+                        let content = content.clone();
                         let (writer, lineage) = (String::new(), String::new());
                         let own = false;
                         let put = Memory {
@@ -1535,7 +1526,7 @@ impl CaseState {
                     }
                     WriteCallForm::Correct { content, .. } => {
                         let corrected = self.memories.get_mut(memory).expect("checked");
-                        corrected.corrected(stored, content.as_stored())?;
+                        corrected.corrected(stored, content.clone())?;
                         corrected.memory.author = author;
                     }
                     WriteCallForm::Retire { .. } => {
@@ -1787,8 +1778,9 @@ impl Run<'_> {
         let counts = find.expect.user_stated.is_some() && state.may_hold_a_quotation(&find.gateway);
         if let FindBody::Found { results, sources } = &answer.body {
             let hosted = |result: &&FindResult| supplied(&sent.request, result);
-            if (results.iter().filter(hosted)).any(|result| result.label.is_some()) {
-                return Err("a result that the request supplied carries a label, the store's caution on a record of its own".into());
+            if (results.iter().filter(hosted)).any(|result| result.label.is_some() || result.lapsed)
+            {
+                return Err("a result that the request supplied carries a label or a `lapsed`, the store's word on a record of its own".into());
             }
             let stale = sources.iter().any(|report| match &report.coverage {
                 Coverage::Complete { freshness } | Coverage::Partial { freshness, .. } => {
@@ -1941,7 +1933,7 @@ impl Run<'_> {
                     provenance,
                 }) if revision == result.revision
                     && within_bounds(&content, &provenance.source_kind, &provenance.lineage)
-                    && provenance.label == result.label
+                    && (provenance.label, provenance.lapsed) == (result.label, result.lapsed)
                     && Some(provenance.attribution()) == result.provenance =>
                 {
                     opens += usize::from(content.summary.starts_with(USER_STATED));
@@ -2074,6 +2066,17 @@ fn found(
     };
     if (results.iter()).filter(seeded).any(cautioned) {
         return Err("a memory under a stated caution is found with another label".into());
+    }
+    let says_otherwise = |result: &FindResult| {
+        (state.memories.values()).any(|memory| {
+            (&memory.key, memory.latest) == (&result.key, result.revision)
+                && memory.memory.lapsed != result.lapsed
+        })
+    };
+    if (results.iter()).filter(seeded).any(says_otherwise) {
+        return Err(
+            "a result says `lapsed` of a memory that has not, or not of one that has".into(),
+        );
     }
     let found_under_its_key = |memory: &str| {
         let key = &state.memories[memory].key;

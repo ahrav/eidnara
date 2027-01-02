@@ -586,6 +586,7 @@ fn a_key_that_no_write_returned_is_no_memory_of_the_race() {
             key: key.to_owned(),
             revision,
             label: None,
+            lapsed: false,
             provenance: None,
         };
         Answer::Find(FindBody::Found {

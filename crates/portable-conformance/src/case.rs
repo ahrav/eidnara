@@ -35,8 +35,8 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::provider::{
-    BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
-    READ_FIELDS, Sent, SentCapture, StoreState,
+    BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, Memory, READ_FIELDS,
+    Sent, SentCapture, StoreState,
 };
 use crate::suite::{REQUEST_IDS, unleased};
 
@@ -193,7 +193,7 @@ impl Write {
 }
 
 /// The loader evaluates expiry at a fixed instant: 9 September 2001 UTC, 10^12 ms after the epoch.
-const LAPSED_BY_MS: u64 = 1_000_000_000_000;
+const EXPIRED_BY_MS: u64 = 1_000_000_000_000;
 
 /// One case. Its derived `Deserialize` applies neither the once-only rule for members nor the one-form rule;
 /// [`load_cases`] applies both, and [`Case::check`] the rest.
@@ -287,8 +287,8 @@ pub struct WorkspaceStatement {
 
 /// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`). With `author` it
 /// is written in that principal's name, and with `own` beside it that principal alone finds and reads it, on a binding of
-/// version 2. With `lapsed` a Read says so of it until a correction; on a build of this product it is then one of capture's,
-/// whose `writer` is `assistant` and whose `lineage` is `memory_capture`.
+/// version 2. With `lapsed` a Find and a Read say so of it until a correction; it is then one of capture's, as
+/// [`Memory::refused`] has it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PutStatement {
@@ -305,6 +305,25 @@ pub struct PutStatement {
     pub own: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lapsed: bool,
+}
+
+impl PutStatement {
+    /// The memory that the statement puts.
+    #[must_use]
+    pub fn memory(&self) -> Memory {
+        Memory {
+            content: MemoryContent {
+                category: self.category.clone(),
+                summary: self.summary.clone(),
+                rationale: self.rationale.clone(),
+            },
+            writer: self.writer.clone(),
+            lineage: self.lineage.clone(),
+            author: self.author.clone(),
+            own: self.own,
+            lapsed: self.lapsed,
+        }
+    }
 }
 
 /// A correction keeps the memory's key, workspace, category, writer, lineage and author, and whose own it is, gives it
@@ -1153,9 +1172,9 @@ struct Declared {
     /// The one principal that finds and reads each memory that is a principal's own.
     readers: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
-    /// contract's rule at `LAPSED_BY_MS`.
+    /// contract's rule at `EXPIRED_BY_MS`.
     rejected: HashSet<String>,
-    lapsed: HashSet<String>,
+    expired: HashSet<String>,
     /// The versions the case shows the build not to serve: those that Binds expected refused with
     /// `unsupported_version` offer, those above the version a Bind is expected bound at that it offers, and version 2
     /// where a well-formed `reach` or `end` that no binding allows is refused.
@@ -1339,10 +1358,10 @@ impl Declared {
         } else {
             self.unserved.insert(memory.to_owned());
         }
-        if self.rejected.contains(memory) && expired(REJECTED_APPROACH, summary, LAPSED_BY_MS) {
-            self.lapsed.insert(memory.to_owned());
+        if self.rejected.contains(memory) && expired(REJECTED_APPROACH, summary, EXPIRED_BY_MS) {
+            self.expired.insert(memory.to_owned());
         } else {
-            self.lapsed.remove(memory);
+            self.expired.remove(memory);
         }
     }
 
@@ -2554,10 +2573,10 @@ impl Case {
                     Some(author) if put.own => {
                         (declared.readers).insert(put.memory.clone(), author.clone());
                     }
-                    None if put.own => {
-                        return Err(OWN_WITHOUT_AUTHOR.into());
-                    }
                     _ => {}
+                }
+                if let Some(why) = put.memory().refused() {
+                    return Err(why.into());
                 }
                 if put.category.len() > MAX_TEXT_FIELD_BYTES
                     || put.writer.len() > MAX_SOURCE_KIND_BYTES
@@ -3419,13 +3438,11 @@ impl WriteCall {
                 new_name(&mut declared.memories, memory)?;
                 let grant = &declared.bound[&self.gateway];
                 let home = grant.workspace.clone();
-                let content = content.as_stored();
                 let text = [content.summary.as_str(), &content.rationale];
                 declared.put(memory, &home, &content.category, text);
             }
             WriteCallForm::Correct { content, .. } => {
                 declared.categorize(memory, &content.category);
-                let content = content.as_stored();
                 declared.correct(memory, &content.summary, &content.rationale);
             }
             WriteCallForm::Retire { .. } => declared.retire(memory),
@@ -3719,7 +3736,7 @@ impl FindExpect {
         let asked: Vec<&String> = self.memories().chain(&self.all_or_none).collect();
         for memory in &asked {
             declared.served(memory)?;
-            if declared.lapsed.contains(*memory) {
+            if declared.expired.contains(*memory) {
                 return Err(format!("{memory:?} has expired, so Find leaves it out"));
             }
         }
@@ -4244,7 +4261,7 @@ struct Mark {
     corrections: usize,
     /// Neither retired nor hidden, with every field inside the contract's bounds: a record its binding sees.
     visible: bool,
-    /// Visible, and not expired by the contract's rule at `LAPSED_BY_MS`: a record Find may return.
+    /// Visible, and not expired by the contract's rule at `EXPIRED_BY_MS`: a record Find may return.
     findable: bool,
     caution: Option<Caution>,
 }
@@ -4371,7 +4388,7 @@ impl Declared {
             step: self.step,
             corrections: self.corrections(memory),
             visible,
-            findable: visible && !self.lapsed.contains(memory),
+            findable: visible && !self.expired.contains(memory),
             caution: self.cautions.get(memory).copied(),
         };
         self.history

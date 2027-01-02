@@ -485,7 +485,10 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
 async fn contested_work_of_one_person_has_its_mark_ahead_of_whom_it_is_for() {
     const WORK: &str = "I am moving \"main\" to the new parser.";
     for (report, quote) in [
-        ("The parser is in place.", ": \"The parser is in place.\""),
+        (
+            "The parser is in place.",
+            ": (as a caller wrote it) \"The parser is in place.\"",
+        ),
         ("The parser reads API_KEY=", ""),
     ] {
         for memory_numbered_block in [false, true] {

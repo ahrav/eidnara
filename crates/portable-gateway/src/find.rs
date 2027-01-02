@@ -8,7 +8,7 @@
 //! at most one lookup for each result in all, the order of equal rows by their keys on a version 2 binding, whose first
 //! lookup also names the rows equal to the last one of the cut,
 //! and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it. Beside it stands the ranking of the candidates a request carries ([`candidates`]), and
+//! hidden since the scan read it and tells of each that is left whether it has lapsed ([`Row::has_lapsed`]). Beside it stands the ranking of the candidates a request carries ([`candidates`]), and
 //! [`ranking`] makes one list of the two. The references of a host stand in it as candidates do, each read from the daemon's
 //! rows of the binding's principal ([`read_references`]). Read shares the decoded answers, the rule of the rows the contract serves, the
 //! texts a payload answers ([`Payload::answered`]) and the budgeted calls.
@@ -31,6 +31,7 @@ use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 
 use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
+use crate::seed::SOURCE_KIND;
 use crate::{AVAILABLE, MEMORY_DOMAIN};
 
 /// The scan bound a gateway has unless it is given another: a scan counts at most this many rows of the binding's
@@ -249,6 +250,46 @@ pub(crate) struct Row {
     pub(crate) visibility: String,
 }
 
+impl Row {
+    /// Whether the row, a chain's head, says that its memory has lapsed: it is labeled, so no approval is left, and its
+    /// rationale is capture's record of what holds no longer ([`Payload::is_past`]) on a row that can hold one
+    /// ([`can_hold_capture_record`]).
+    pub(crate) fn has_lapsed(&self) -> bool {
+        let Object {
+            source_id,
+            source_kind,
+            ..
+        } = &self.object;
+        self.labeled
+            && self.decision.as_ref().is_some_and(|decision| {
+                can_hold_capture_record(source_id, source_kind, &decision.decision_kind)
+                    && decision.payload.is_past()
+            })
+    }
+}
+
+/// Whether a row of `lineage`, `source_kind` and `category` can hold capture's record in its rationale; a finding's is its
+/// evidence. The three are what a writer gave, so they prove no writer: the seeding mode and an import can store such a
+/// row. A `write` cannot, since a `put` has another lineage and the gateway lets no `correct` change a row that
+/// [`is_capture_lineage`] names, as this one is.
+pub(crate) fn can_hold_capture_record(lineage: &str, source_kind: &str, category: &str) -> bool {
+    lineage == CAPTURE_LINEAGE && source_kind == SOURCE_KIND && category != "FINDING"
+}
+
+/// The lineage of the rows in which the product's capture keeps what was said.
+const CAPTURE_LINEAGE: &str = "memory_capture";
+
+/// Whether `lineage` is one that the product's capture writes under, of what was said or of a command that failed. A row of
+/// any other is a caller's, as the memory tools, a `write`, the seeding mode and an import store one.
+pub fn is_capture_lineage(lineage: &str) -> bool {
+    [CAPTURE_LINEAGE, "tool_failure"].contains(&lineage) || lineage.starts_with("tool_failure:")
+}
+
+/// What a line that shows the text of a caller's row says ahead of it. It goes by the row's lineage and never by how the
+/// text begins, and the text itself is stored and answered as it was sent. The plugins show the same words by the same rule
+/// (`callerLead` in their `kernel-memory-search.ts`).
+pub const CALLER_WROTE: &str = "(as a caller wrote it)";
+
 #[derive(Deserialize)]
 pub(crate) struct Decision {
     pub(crate) decision_kind: String,
@@ -285,9 +326,8 @@ impl Payload {
     /// The daemon's capture writes both (`Rewrite::Ended` and `Rewrite::Changed` in its `memory_capture.rs`), and the
     /// plugins' search reads the same members (`workInProgressOf` and `changeOf` in `kernel-memory-search.ts`), but
     /// that `changeOf` asks for no `source`. It also asks for a kind that is neither a finding nor a rejected approach.
-    /// A caller can send a rationale of this form, so the form is no proof that capture wrote the row: Read goes by the
-    /// row's lineage and source kind too.
-    pub(crate) fn is_past(&self) -> bool {
+    /// A caller can send a rationale of this form, so [`Row::has_lapsed`] goes by the row as well.
+    fn is_past(&self) -> bool {
         let Some(record) = captured(&self.rationale) else {
             return false;
         };
@@ -318,7 +358,7 @@ fn member<'a, T: Deserialize<'a>>(members: &Members<'a>, name: &str) -> Option<T
 /// The members of a `rationale` that is a capture's record, as [`said`] tells one, and `None` for every other.
 fn captured(rationale: &str) -> Option<Members<'_>> {
     let record: Members<'_> = serde_json::from_str(rationale).ok()?;
-    (member::<String>(&record, "source")? == "memory_capture").then_some(record)
+    (member::<String>(&record, "source")? == CAPTURE_LINEAGE).then_some(record)
 }
 
 /// What was said, for a `rationale` that is the record the product's capture keeps of a memory: a JSON object
@@ -685,6 +725,7 @@ fn candidates(
                 key: sent[position].key.clone(),
                 revision: sent[position].revision,
                 label: None,
+                lapsed: false,
                 provenance: None,
             };
             (counted[position].matched, result)
@@ -1271,6 +1312,7 @@ pub(crate) async fn search<D: Daemon>(
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
                 label: keyed.caution,
+                lapsed: keyed.lapsed,
                 provenance: keyed.memory.attribution,
             });
         }
@@ -1794,6 +1836,7 @@ async fn keys<D: Daemon>(
                     memory,
                     first_id,
                     caution,
+                    lapsed: false,
                     served: None,
                 });
             }
@@ -1867,6 +1910,8 @@ struct Keyed {
     first_id: String,
     is_result: bool,
     caution: Option<Label>,
+    /// Whether the read by id that confirms the head says so ([`Row::has_lapsed`]).
+    lapsed: bool,
     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
     /// lookup gave no caution; the mark that read serves it with decides no label.
     served: Option<bool>,
@@ -1878,7 +1923,8 @@ struct Keyed {
 /// for. A head confirms its result only as the row the scan ranked: within the contract, at the ranked revision
 /// and created by the same commit, since an object's creating commit and revision never change. A head the read
 /// serves with the labeled mark, where the lookup gave no caution, confirms none: the lookup read it hidden or
-/// served with no label, another state than the read's, and no word for its label was read.
+/// served with no label, another state than the read's, and no word for its label was read. The head that confirms its
+/// result says too whether the memory has lapsed.
 async fn served<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -1930,6 +1976,7 @@ async fn served<D: Daemon>(
                     && head.object.created_commit_seq == keyed.memory.recency
                     && (keyed.caution.is_some() || !head.labeled),
             );
+            keyed.lapsed = head.has_lapsed();
             progressed = true;
         }
         if !heads.truncated || !progressed {

@@ -821,7 +821,9 @@ describe("renderMemoryList", () => {
             source_id: "memory_capture",
             ...fields,
         });
-        const row = `- ${id(1)}\n  ${state}: User stated: Cut releases on Thursdays.`;
+        // Its text opens as capture's do, and its lineage tells who wrote it.
+        const lead = "source_id" in fields ? "(as a caller wrote it) " : "";
+        const row = `- ${id(1)}\n  ${state}: ${lead}User stated: Cut releases on Thursdays.`;
         expect(await listedMemory(h.client, id(1))).toBe(row);
         expect(await h.list()).toContain(`\n${row}\n`);
     });
@@ -1079,12 +1081,12 @@ describe("renderMemoryList", () => {
         h.capture(7, "User stated: Keep commits small.", false);
         const without = await pages(h, 2);
         expect(without).toContain("  not in block: Assistant reported: The limit is 500.");
-        expect(without).toContain("  not in block: The build fails.");
-        expect(without).toContain("  block: Use tabs.");
+        expect(without).toContain("  not in block: (as a caller wrote it) The build fails.");
+        expect(without).toContain("  block: (as a caller wrote it) Use tabs.");
         expect(without).not.toContain("memory tool");
 
         h.byTool(5, "Cut releases on Tuesdays.");
-        const row = `- ${id(5)}\n  not in block${reason}: Cut releases on Tuesdays.`;
+        const row = `- ${id(5)}\n  not in block${reason}: (as a caller wrote it) Cut releases on Tuesdays.`;
         const page = (await h.list("list 2")).split("\n");
         expect(page.join("\n")).toContain(row);
         // The reason stands on that row alone, and the legend once, behind the rows.
@@ -1110,7 +1112,7 @@ describe("renderMemoryList", () => {
         });
         h.byTool(6, rejected, true, ANTI_MEMORY_CATEGORY);
         expect(await listedMemory(h.client, id(6))).toBe(
-            `- ${id(6)}\n  not in block${reason}: Rejected approach: Redis`,
+            `- ${id(6)}\n  not in block${reason}: (as a caller wrote it) Rejected approach: Redis`,
         );
     });
 
@@ -1131,7 +1133,7 @@ describe("renderMemoryList", () => {
         });
         expect(marked.state.kind).toBe("available");
         // The ranked search returns no stale memory, so the reason would not hold of it.
-        const row = `- ${id(1)}\n  stale, not in block: Cut releases on Tuesdays.`;
+        const row = `- ${id(1)}\n  stale, not in block: (as a caller wrote it) Cut releases on Tuesdays.`;
         const page = await h.list();
         expect(page).toContain(row);
         expect(page.match(/a search finds it/g)).toHaveLength(1);
@@ -1144,7 +1146,7 @@ describe("renderMemoryList", () => {
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : reply(call);
         const unread = await h.list();
-        expect(unread).toContain(`- ${id(2)}\n  not in block: Use tabs.`);
+        expect(unread).toContain(`- ${id(2)}\n  not in block: (as a caller wrote it) Use tabs.`);
         expect(unread).not.toContain("memory tool");
     });
 
@@ -1160,7 +1162,7 @@ describe("renderMemoryList", () => {
             ] as const) {
                 const h = harness(true, root);
                 h.byTool(1, "Use tabs.");
-                const row = `- ${id(1)}\n  not in block${reason}: Use tabs.`;
+                const row = `- ${id(1)}\n  not in block${reason}: (as a caller wrote it) Use tabs.`;
                 expect(await listedMemory(h.client, id(1))).toBe(row);
                 expect(await h.list()).toContain(`${row}\n`);
             }
@@ -1269,8 +1271,9 @@ describe("renderMemoryList", () => {
                 labeled: false,
             });
         const page = await pages(h, Math.ceil((kinds.length + 1) / 3));
-        for (const kind of kinds) expect(page).toContain(`  block: Of ${kind}.`);
-        expect(page).toContain("  not in block: Of PASTED_TEXT.");
+        for (const kind of kinds)
+            expect(page).toContain(`  block: (as a caller wrote it) Of ${kind}.`);
+        expect(page).toContain("  not in block: (as a caller wrote it) Of PASTED_TEXT.");
         // It is the newest and unlabeled, and still stands behind every row that can enter the block.
         expect(ids(page)).toEqual([...[...kinds.keys()].reverse(), kinds.length].map(id));
     });
@@ -1283,7 +1286,9 @@ describe("renderMemoryList", () => {
             summary: "From a user message: The build fails.",
             labeled: false,
         });
-        expect(await h.list()).toContain("  not in block: From a user message: The build fails.");
+        expect(await h.list()).toContain(
+            "  not in block: (as a caller wrote it) From a user message: The build fails.",
+        );
     });
 
     test("keeps sensitive rows and rejected approaches out of the block's rows", async () => {
@@ -1306,8 +1311,24 @@ describe("renderMemoryList", () => {
             labeled: false,
         });
         const page = await h.list();
-        expect(page).toContain("  not in block: Sensitive.");
-        expect(page).toContain("  not in block: Rejected approach: Vendor the toolchain");
+        expect(page).toContain("  not in block: (as a caller wrote it) Sensitive.");
+        expect(page).toContain(
+            "  not in block: (as a caller wrote it) Rejected approach: Vendor the toolchain",
+        );
+    });
+
+    test("says of a contesting memory that the memory tool wrote that a caller wrote it, in the list and in the show form", async () => {
+        const h = harness();
+        h.byTool(1, "User stated: The limit is 500.");
+        h.capture(2, "User stated: The limit is 300.", false, {
+            contested_by: { memory: id(1), stated_seq: 1 },
+        });
+        const quoted = `${id(1)}: (as a caller wrote it) "User stated: The limit is 500."`;
+        expect(await h.list()).toContain(
+            `  block, contested: User stated: The limit is 300.\n  contested by ${quoted}\n`,
+        );
+        const shown = await renderMemoryShow(h.client, PROJECT, id(2));
+        expect(shown?.text).toContain(`\nContested by ${quoted}\n`);
     });
 
     test("marks a contested statement only while the observation is served", async () => {
@@ -2318,8 +2339,8 @@ describe("a rule marked stale", () => {
         const page = await h.list();
         const first = [
             `- ${id(9)}\n  block: User stated: Keep commits small.`,
-            `- ${id(4)}\n  not in block (written with the memory tool; a search finds it): ${RULE}`,
-            `- ${id(3)}\n  stale, not in block: ${RULE}`,
+            `- ${id(4)}\n  not in block (written with the memory tool; a search finds it): (as a caller wrote it) ${RULE}`,
+            `- ${id(3)}\n  stale, not in block: (as a caller wrote it) ${RULE}`,
         ];
         expect(page).toContain(`\n\n${first.join("\n")}\n\n`);
         expect(page.split("\n").filter((line) => line === LEGEND)).toHaveLength(1);
@@ -2340,7 +2361,7 @@ describe("a rule marked stale", () => {
         // A named person reads whose it is behind what the tool's writing says of it.
         h.transport.person = ALICE;
         expect(await h.list()).toContain(
-            `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: ${RULE}\n`,
+            `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: (as a caller wrote it) ${RULE}\n`,
         );
     });
 
@@ -2439,7 +2460,7 @@ describe("a rule marked stale", () => {
             disposition: "stale",
         });
         expect(await h.list()).toContain(
-            "\n  stale, not in block: Rejected approach: Vendor the toolchain\n",
+            "\n  stale, not in block: (as a caller wrote it) Rejected approach: Vendor the toolchain\n",
         );
     });
 
@@ -2860,9 +2881,9 @@ test("the list shows a note that the agent wrote for one person as hers, and say
         [
             "",
             `- ${id(2)}`,
-            `  not in block (${everybodys}), the project's: Made up: cut releases on Tuesdays.`,
+            `  not in block (${everybodys}), the project's: (as a caller wrote it) Made up: cut releases on Tuesdays.`,
             `- ${id(1)}`,
-            `  not in block (${hers}), yours: Made up: use tabs.`,
+            `  not in block (${hers}), yours: (as a caller wrote it) Made up: use tabs.`,
             "",
         ].join("\n"),
     );

@@ -324,7 +324,7 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.confirmations).toEqual([
                 {
                     title: "Apply mark_stale to mem_verified",
-                    message: `The memory, as the list shows it:\n- mem_verified\n  block${owner}: Use tabs.\n\nmark_stale on mem_verified changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled${reach}`,
+                    message: `The memory, as the list shows it:\n- mem_verified\n  block${owner}: (as a caller wrote it) Use tabs.\n\nmark_stale on mem_verified changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled${reach}`,
                 },
             ]);
             // The first session is under no name, and a named one's answer is that and the sentence.
@@ -372,7 +372,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const declined = await h.run("quarantine mem_verified");
         expect(h.confirmations).toHaveLength(1);
         expect(h.confirmations[0]?.message).toStartWith(
-            "The memory, as the list shows it:\n- mem_verified\n  block: The words of the rule.\n\nquarantine on mem_verified changes what is served",
+            "The memory, as the list shows it:\n- mem_verified\n  block: (as a caller wrote it) The words of the rule.\n\nquarantine on mem_verified changes what is served",
         );
         expect(h.confirmations[0]?.message).toContain("auto_inject: visible -> hidden");
         const final =
@@ -413,7 +413,7 @@ describe("Pi /eidnara-memory-mark", () => {
         });
         await h.run("mark_stale --id=note%20one");
         expect(h.confirmations[3]?.message).toStartWith(
-            "The memory, as the list shows it:\n- --id=note%20one\n  block: Use tabs.\n\nmark_stale on --id=note%20one changes what is served",
+            "The memory, as the list shows it:\n- --id=note%20one\n  block: (as a caller wrote it) Use tabs.\n\nmark_stale on --id=note%20one changes what is served",
         );
     });
 
@@ -860,7 +860,7 @@ describe("Pi /eidnara-memory-mark", () => {
             ]);
             expect(stderr).toHaveBeenCalledTimes(1);
             expect(stderr.mock.calls[0]?.[0]).toContain(
-                "- mem_print_rule\n  block: Put the tools back on the shelf.",
+                "- mem_print_rule\n  block: (as a caller wrote it) Put the tools back on the shelf.",
             );
             expect(h.entries).toEqual([]);
             expect(h.notified).toEqual([]);

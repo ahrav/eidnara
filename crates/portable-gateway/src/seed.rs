@@ -34,12 +34,14 @@ const CAUSE: &str = "portable_seed";
 /// The domain tag of the digest seeded ids and operation keys are taken from.
 const SEED_TAG: &[u8] = b"eidnara.portable.seed.v1";
 
-/// The text of a seeded memory and the names its writer gives it. The seeding function writes each as given,
+/// The text of a seeded memory and the names its writer gives it. The seeding function writes each as given, but for a
+/// [`category`](Self::category) that is blank, which it refuses,
 /// also past the contract's bounds where the daemon stores it (a source kind is a word of the daemon's table), so a
 /// test can build a record the contract does not serve.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct SeedMemory<'a> {
-    /// The decision kind.
+    /// The decision kind. Seeding refuses one that is empty or white space alone, for a put and for a correct. The
+    /// contract's `write` and the daemon refuse the empty one alone.
     pub category: &'a str,
     /// The decision's summary: the memory's text.
     pub summary: &'a str,
@@ -194,7 +196,8 @@ impl fmt::Display for SeedError {
 /// wrote a revision of it is rejected with `operation_key_reused`, also where it is equal in every field.
 /// A request the contract's decoder would refuse is refused
 /// with `malformed_request` first, and a correct whose predecessor stands at the contract's highest revision is
-/// rejected next; neither sends anything.
+/// rejected next; neither sends anything. A put or a correct whose category is empty or white space alone is rejected with
+/// `invalid: invalid_input` once the route is open: no commit is sent.
 ///
 /// # Panics
 ///
@@ -247,12 +250,6 @@ async fn seed_on(
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
-    // The README's rule of a statement, which the daemon does not hold: a `write` may send such a category.
-    if let SeedStatement::Put { memory, .. } | SeedStatement::Correct { memory, .. } = statement
-        && memory.category.trim().is_empty()
-    {
-        return Err(SeedError::Rejected("invalid: invalid_input".to_owned()));
-    }
     if identity
         .route_principal()
         .is_some_and(|principal| principal != writer_of(statement))
@@ -265,6 +262,14 @@ async fn seed_on(
             Some(Cause::AnotherBuild) => SeedError::Rejected(ANOTHER_BUILD.to_owned()),
             _ => SeedError::Refused(refusal),
         })?;
+    // The README's rule of a statement, which the daemon no longer holds: a `write` may send such a category. The word is
+    // the one that the daemon refused it with, and it still stands behind each refusal above.
+    if let SeedStatement::Put { memory, .. } | SeedStatement::Correct { memory, .. } = statement
+        && memory.category.trim().is_empty()
+    {
+        route.close().await;
+        return Err(SeedError::Rejected("invalid: invalid_input".to_owned()));
+    }
     let write = commit_of(
         &route.project_root().to_string_lossy(),
         &bind.principal,

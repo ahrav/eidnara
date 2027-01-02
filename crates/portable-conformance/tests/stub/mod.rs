@@ -499,6 +499,7 @@ impl Provider for Stub {
                 row.caution = None;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
+                row.memory.lapsed = false;
                 if rekeys {
                     row.key = format!("{key}-rekeyed");
                 }
@@ -779,6 +780,7 @@ impl Provider for Stub {
                             key,
                             revision,
                             label,
+                            lapsed: false,
                             provenance: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
@@ -1034,7 +1036,7 @@ impl Stub {
                 },
                 author: None,
                 applies_to: None,
-                lapsed: false,
+                lapsed: row.memory.lapsed,
             },
         }
     }
@@ -1118,6 +1120,7 @@ impl Stub {
                         _ => row.revision,
                     },
                     label: self.label(row),
+                    lapsed: false,
                 };
                 ranked.push((matched, number, result));
             }

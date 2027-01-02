@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
 use crate::export::{MOST_BYTES, page_of};
-use crate::find::{Met, said};
+use crate::find::{Met, can_hold_capture_record, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
@@ -280,12 +280,10 @@ fn anew(row: &mut Revision, here: &str) {
 }
 
 /// Whether the rationale of `row` is capture's record, by the rule of the plugin's `holdsCaptureRecord` and
-/// `captureRecordOf`, kept in step by hand. A finding's rationale is its evidence, and an agent that revised a captured
+/// `captureRecordOf`, kept in step by hand. An agent that revised a captured
 /// memory can have put a reason of its own in the record's place; a reader that does not ask for that follows its names too.
 fn holds_capture_record(row: &Revision) -> bool {
-    row.lineage == "memory_capture"
-        && row.source_kind == SOURCE_KIND
-        && row.category != "FINDING"
+    can_hold_capture_record(&row.lineage, &row.source_kind, &row.category)
         && said(&row.rationale).is_some()
 }
 

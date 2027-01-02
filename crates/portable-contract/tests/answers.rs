@@ -166,6 +166,7 @@ fn find_answers_decode_and_encode_back() {
                     key: "k-1".to_owned(),
                     revision: 3,
                     label: None,
+                    lapsed: false,
                     provenance: None,
                 },
                 FindResult {
@@ -173,6 +174,7 @@ fn find_answers_decode_and_encode_back() {
                     key: "k-2".to_owned(),
                     revision: 0,
                     label: Some(Label::Inferred),
+                    lapsed: false,
                     provenance: None,
                 },
             ],
@@ -331,6 +333,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     key: "k".to_owned(),
                     revision: 1,
                     label: None,
+                    lapsed: false,
                     provenance: None,
                 }],
                 sources: vec![SourceReport {
@@ -1436,16 +1439,31 @@ fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
     results.remove(0).provenance
 }
 
-/// `lapsed` is a boolean: absent it is `false`, which encodes to nothing. A value that is none is passed over, since a field
-/// that a later build adds makes no line undecodable.
+/// `lapsed` is a boolean in a Find's result and in a `content` answer's provenance: absent it is `false`, which encodes to
+/// nothing. A value that is none makes either line undecodable, since read as absent it would give ended work as open; an
+/// answer that has no content to tell of is not held to it. Rejects a decoder that takes such a value for `false` or for
+/// `true`, and one that takes an answer without the member for a broken one.
 #[test]
 fn lapsed_is_a_boolean_that_an_answer_leaves_out_where_it_is_false() {
-    let lapsed = |line: &str| match decode_answer::<ReadAnswer>(line.as_bytes()).map(read_outcome) {
+    let of_read = |line: &str| match decode_answer::<ReadAnswer>(line.as_bytes()).map(read_outcome)
+    {
         Some(ReadOutcome::Content { provenance, .. }) => Some(provenance.lapsed),
         other => other.map(|other| panic!("{other:?}")),
     };
+    let of_find = |line: &str| match decode_answer::<FindAnswer>(line.as_bytes())?.body {
+        FindBody::Found { results, .. } => Some(results[0].lapsed),
+        other => panic!("{other:?}"),
+    };
+    let found = |more: &str| {
+        format!(
+            r#"{{"request_id":"r","results":[{{"source":"memory","key":"k","revision":1,"label":"inferred"{more}}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
+        )
+    };
     let plain = content_with(r#""label":"inferred","scope":"workspace""#);
-    assert_eq!(lapsed(&plain), Some(false));
+    assert_eq!(
+        (of_read(&plain), of_find(&found(""))),
+        (Some(false), Some(false))
+    );
     for (value, read) in [
         ("true", Some(true)),
         ("false", Some(false)),
@@ -1458,11 +1476,18 @@ fn lapsed_is_a_boolean_that_an_answer_leaves_out_where_it_is_false() {
         let line = content_with(&format!(
             r#""label":"inferred","scope":"workspace","lapsed":{value}"#
         ));
-        assert_eq!(lapsed(&line), Some(read == Some(true)), "{line}");
+        let result = found(&format!(r#","lapsed":{value}"#));
+        assert_eq!((of_read(&line), of_find(&result)), (read, read), "{value}");
         if let Some(read) = read {
             let encoded = serde_json::to_string(&decoded::<ReadAnswer>(&line)).unwrap();
             assert_eq!(encoded, if read { line } else { plain.clone() });
+            let encoded = serde_json::to_string(&decoded::<FindAnswer>(&result)).unwrap();
+            assert_eq!(encoded, if read { result } else { found("") });
         }
+        let missing = format!(
+            r#"{{"request_id":"r","outcome":"missing","provenance":{{"lapsed":{value}}}}}"#
+        );
+        assert_eq!(read_outcome(decoded(&missing)), ReadOutcome::Missing);
     }
 }
 
@@ -2155,6 +2180,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 key: "k".to_owned(),
                 revision: 4,
                 label: Some(Label::Outdated),
+                lapsed: false,
                 provenance: None,
             }],
             sources: vec![SourceReport {

@@ -11,18 +11,18 @@ mod own_cases;
 
 use portable_conformance::{
     CaptureCallForm, Case, CaseResult, Lacked, Memory, NO_BINDING, Needed, Opened, Provider,
-    ProviderError, Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step,
-    StoreState, Stored, UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir,
+    ProviderError, PutStatement, Quotation, ScriptedProvider, Sent, SentCapture, Speaker,
+    Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir,
     fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, Author, BindAnswer, BindBody, BindRequest, CALLER_WROTE, Candidate, CaptureAnswer,
-    CaptureBody, CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label,
-    LeasedWork, MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Retention, RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES,
-    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
+    CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, LeasedWork,
+    MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -342,11 +342,17 @@ enum Fault {
     /// A `put` or a `correct` of this category is taken as one of the other: the empty one is refused, and the other names
     /// something.
     TakesTheCategoryFor(&'static str, &'static str),
-    /// A Read answers this summary of a `write` with its mark taken off, or with the mark twice.
-    ReadsTheOpeningUnmarked(&'static str),
-    MarksAMarkedSummary,
-    /// A Read on this gateway leaves `lapsed` out.
+    /// A `write` stores a summary that opens with "User stated:", behind white space or none, behind a mark of its own, and
+    /// for the second a `correct` alone does.
+    MarksAnOpening,
+    MarksAnOpeningOfACorrect,
+    /// A `write` whose summary opens so is told by what it stored, so its second send is refused.
+    TellsAnOpeningByAMark(&'static str),
+    /// A Read on this gateway leaves `lapsed` out, and a Find on it.
     LeavesLapsedOut(&'static str),
+    FindsNoLapsed(&'static str),
+    /// A Find says `lapsed` of every memory.
+    FindsEachLapsed,
     /// A Read says `lapsed` of every memory, or of a lapsed one still behind its correction.
     SaysLapsedOfEach,
     SaysLapsedOfACorrection,
@@ -1172,21 +1178,17 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AppliesADeniedWrite(3), blank, 10),
         (Fault::AppliesADeniedWrite(4), blank, 10),
         (Fault::SpendsAWriteIdInVain, blank, 9),
-        (
-            Fault::ReadsTheOpeningUnmarked("User stated: delta echo"),
-            opens,
-            3,
-        ),
-        (
-            Fault::ReadsTheOpeningUnmarked(" \n User stated: delta foxtrot"),
-            opens,
-            6,
-        ),
-        (Fault::MarksAMarkedSummary, opens, 8),
+        (Fault::MarksAnOpening, opens, 3),
+        (Fault::MarksAnOpeningOfACorrect, opens, 6),
+        (Fault::TellsAnOpeningByAMark("put"), opens, 4),
+        (Fault::TellsAnOpeningByAMark("correct"), opens, 7),
+        (Fault::FindsNoLapsed("g"), lapsed, 4),
+        (Fault::FindsEachLapsed, lapsed, 4),
+        (Fault::FindsNoLapsed("h"), lapsed, 8),
         (Fault::LeavesLapsedOut("g"), lapsed, 5),
-        (Fault::LeavesLapsedOut("h"), lapsed, 8),
+        (Fault::LeavesLapsedOut("h"), lapsed, 9),
         (Fault::SaysLapsedOfEach, lapsed, 6),
-        (Fault::SaysLapsedOfACorrection, lapsed, 11),
+        (Fault::SaysLapsedOfACorrection, lapsed, 12),
         (Fault::StoresNothing("put"), "write-put", 5),
         (Fault::StoresItsContentTwice, "write-put", 5),
         (Fault::AnswersAStandingKey, "write-put", 4),
@@ -2673,6 +2675,57 @@ fn text_of(file: &str) -> Value {
     serde_json::from_slice(&text).expect("the case file parses")
 }
 
+/// A build says `lapsed` of what its capture keeps alone, in a record of its own around the text. So the loader and the
+/// scripted provider, asked past the loader, take a lapsed memory of capture's writer, lineage and categories alone, and one
+/// whose record a text field holds: the record adds 108 bytes, and a quotation mark takes two in it. A memory that has not
+/// lapsed is held to none of it. Rejects a loader that takes a case which passes on the scripted provider and which no
+/// build can, and one that measures the text in the record's place.
+#[test]
+fn a_lapsed_memory_is_put_as_a_build_can_keep_one_or_not_at_all() {
+    let around = r#"{"source":"memory_capture","lifetime":"current_work","quote":"","ended_by":{"memory":"mem_later","session":"s"}}"#;
+    assert_eq!(around.len(), 108);
+    let room = 512 * 1024 - 108;
+    let of_another = Some("has the writer `assistant`");
+    let past_the_bound = Some("passes a text field's bound");
+    let rows = [
+        ("lineage", "eidnara_memory".to_owned(), of_another),
+        ("writer", "user".to_owned(), of_another),
+        ("category", "FINDING".to_owned(), of_another),
+        ("category", "REJECTED_APPROACH".to_owned(), None),
+        ("rationale", "r".repeat(room), None),
+        ("rationale", "r".repeat(room + 1), past_the_bound),
+        ("rationale", "\"".repeat(room / 2 + 1), past_the_bound),
+    ];
+    let mut provider = ScriptedProvider::both_versions();
+    provider.open(None).expect("the store opens");
+    let stated = Statement::workspace("a");
+    provider.seed(&stated).expect("the workspace is stated");
+    for (member, value, refusal) in rows {
+        for lapsed in [true, false] {
+            let mut case = text_of("record-that-has-lapsed");
+            let put = &mut case["steps"][1]["put"];
+            put[member] = json!(value);
+            put["lapsed"] = json!(lapsed);
+            let put: PutStatement = serde_json::from_value(put.clone()).expect("a put");
+            // The steps behind the put expect it as the file has it.
+            case["steps"].as_array_mut().unwrap().truncate(2);
+            let case: Case = serde_json::from_value(case).expect("the case decodes");
+            let (workspace, memory) = ("a".to_owned(), put.memory());
+            let seeded = provider.seed(&Statement::Put { workspace, memory });
+            match refusal.filter(|_| lapsed) {
+                Some(words) => {
+                    assert!(case.check().expect_err(member).contains(words), "{member}");
+                    assert!(seeded.expect_err(member).0.contains(words), "{member}");
+                }
+                None => {
+                    assert_eq!(case.check(), Ok(()), "{member}");
+                    seeded.expect(member);
+                }
+            }
+        }
+    }
+}
+
 /// The loader refuses a step of `own-note` once it states an own memory of a binding that no build serves it to, or its
 /// absence on the one that finds it, and a put that says whose own it is with no author, or with one out of its bounds or
 /// with a NUL. The scripted provider, asked past the loader, stores no own memory that names no author.
@@ -4135,6 +4188,21 @@ impl Provider for Faulty {
         {
             content.category = taken.to_owned();
         }
+        if self.has(Fault::MarksAnOpening)
+            || self.has(Fault::MarksAnOpeningOfACorrect) && form == "correct"
+        {
+            let (WriteForm::Put(PutForm { content })
+            | WriteForm::Correct(CorrectForm { content, .. })) = &mut told.request.form
+            else {
+                panic!("the case writes no other form");
+            };
+            content.summary.insert_str(0, "(as a caller wrote it) ");
+        }
+        if self.has(Fault::TellsAnOpeningByAMark(form)) && is_reused {
+            let (request_id, refusal) = (own, Refusal::WriteIdReused);
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
             let by = match what {
                 "handle" => sent.request.handle.clone(),
@@ -4646,6 +4714,7 @@ impl Provider for Faulty {
                         key: entry.key.clone(),
                         revision: entry.revision,
                         label: None,
+                        lapsed: false,
                         provenance: None,
                     })
                     .collect();
@@ -4664,6 +4733,12 @@ impl Provider for Faulty {
             {
                 let gap = Gap::ScanBound;
                 sources[0].coverage = Coverage::Partial { gap, freshness };
+            }
+            if matches!(self.fault, Some(Fault::FindsNoLapsed(on)) if on == gateway) {
+                results.iter_mut().for_each(|r| r.lapsed = false);
+            }
+            if self.has(Fault::FindsEachLapsed) {
+                results.iter_mut().for_each(|r| r.lapsed = true);
             }
             if self.has(Fault::SendsNoProvenance) {
                 results.iter_mut().for_each(|r| r.provenance = None);
@@ -4797,15 +4872,6 @@ impl Provider for Faulty {
             }
             if self.has(Fault::AppliesANoteToItsAuthor) {
                 provenance.applies_to.clone_from(&provenance.author);
-            }
-        }
-        if let ReadOutcome::Content { content, .. } = outcome
-            && let Some(sent) = content.summary.strip_prefix(CALLER_WROTE)
-        {
-            if self.has(Fault::MarksAMarkedSummary) && sent.ends_with("golf") {
-                content.summary.insert_str(0, CALLER_WROTE);
-            } else if matches!(self.fault, Some(Fault::ReadsTheOpeningUnmarked(it)) if it == sent) {
-                content.summary = sent.to_owned();
             }
         }
         let is_corrected = self.corrects(&sent.request.key);

@@ -126,8 +126,8 @@ use portable_contract::{
 use portable_gateway::{
     ANOTHER_BUILD, Arrival, BUSY_WINDOW, CallFailed, Commit, Daemon as Seam, Denied, Gateway,
     GatewayConfig, HARNESS, RESERVED_PATH, Received, Route, Rows, SeedError, SeedMemory,
-    SeedStatement, Served, ToolLaunch, Unreachable, Wire, Written, internal_session, seed, serve,
-    serve_tools, unmapped_root,
+    SeedStanding, SeedStatement, Served, ToolLaunch, Unreachable, Wire, Written, internal_session,
+    seed, seed_as, serve, serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -1698,13 +1698,28 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     );
     // The README has a statement name its memory's category.
     for category in ["", " \t"] {
+        let memory = SeedMemory::tool(category, "tabs, not spaces");
+        let writer = "agent:seeder";
         let unnamed = SeedStatement::Put {
             name: "unnamed",
-            memory: SeedMemory::tool(category, "tabs, not spaces"),
-            writer: "agent:seeder",
+            memory,
+            writer,
+        };
+        let unnamed_later = SeedStatement::Correct {
+            predecessor: &first,
+            memory,
+            writer,
         };
         let invalid = Err(SeedError::Rejected("invalid: invalid_input".to_owned()));
-        assert_eq!(seed(&config, &request, &unnamed).await, invalid);
+        for statement in [unnamed, unnamed_later] {
+            assert_eq!(seed(&config, &request, &statement).await, invalid);
+            let named = seed_as(&config, &request, &statement, SeedStanding::Authored).await;
+            let of_another = Err(SeedError::Rejected("writer_not_the_principal".to_owned()));
+            assert_eq!(
+                named, of_another,
+                "the category is judged behind the writer"
+            );
+        }
     }
     assert_eq!(daemon.tip().await, tip, "a rejected put writes nothing");
     // A second name is a second memory, also with the first one's category, text and writer.

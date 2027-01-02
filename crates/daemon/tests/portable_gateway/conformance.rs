@@ -425,6 +425,9 @@ impl Provider for Library {
                 Ok(None)
             }
             Statement::Put { workspace, memory } => {
+                if let Some(why) = memory.refused() {
+                    return Err(ProviderError(why.into()));
+                }
                 store.puts += 1;
                 let name = format!("put-{}", store.puts);
                 let rationale = memory.seeded_rationale();

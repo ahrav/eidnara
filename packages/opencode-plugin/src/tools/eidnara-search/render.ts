@@ -22,6 +22,7 @@ import {
 import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
+    callerLead,
     contestMemoryId,
     type KernelMemorySearchResult,
 } from "./kernel-memory-search";
@@ -65,7 +66,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         const rationale = result.rationale
             ? `\nRationale: ${continueLines(boundStoredText(result.rationale, readId))}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${callerLead(result)}${renderAntiMemoryWarning(result)}${rationale}`;
     }
     // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
     const isFinding = result.category === FINDING_CATEGORY;
@@ -78,7 +79,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.
     const contest = result.contestedBy
-        ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
+        ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${callerLead(result.contestedBy)}${result.contestedBy.excerpt}`}`
         : "";
     const evidence =
         isFinding && result.rationale
@@ -95,7 +96,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${callerLead(result)}${continueLines(content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";

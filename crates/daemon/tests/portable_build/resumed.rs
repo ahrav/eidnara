@@ -11,16 +11,16 @@ use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, Stor
 use portable_contract::MemoryContent;
 use serde_json::{Value, json};
 
-use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, beginning, ended, half_way, said};
+use super::resumed_task::{
+    CHANGED, FINDING_AGAIN, LAPSED_AGAIN, OUTDATED_AGAIN, OVER, Task, beginning, ended, half_way,
+    said,
+};
 use super::{Build, example, run_client};
 
 const QUERY: &str = "kiln glaze";
 const SUMMARY: &str = "fire each kiln glaze at the amber mark";
 const CORRECTED: &str = "fire each kiln glaze at the cobalt mark";
 const RATIONALE: &str = "the shelves warp beyond it";
-
-/// What the example says at each `changed` that it follows.
-const CHANGED: &str = "the record changed; reading its current revision";
 
 /// What it says where the client answered its Find or its Read by itself.
 const NO_FIND: &str = "no usable answer to the Find came; the gateway's log may show one";
@@ -243,6 +243,11 @@ fn text() -> Value {
     json!({"category": "FACT", "summary": "heliotrope", "rationale": ""})
 }
 
+/// `line`, a Read's `content`, with `lapsed` in its provenance.
+fn lapsed(line: String) -> String {
+    line.replace("\"scope\":", "\"lapsed\":true,\"scope\":")
+}
+
 fn content(id: usize, revision: u64, label: Option<&str>) -> String {
     let mut provenance = json!({"source_kind": "assistant", "lineage": "l", "scope": "workspace"});
     if let Some(label) = label {
@@ -384,7 +389,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
 /// the query or of the state file. A task that says one phrase for two causes fails at one of them, and one that follows
 /// `changed` with no bound, stops short of the bound or goes by the first key fails at a row. A state file that came to
 /// stand since the task looked for one stays as it is. The first half ends with 0 at the end of its input. A
-/// record that is gone or marked `outdated`, also behind a `changed`, gives way to the first one with no label, and one that
+/// record that is gone, marked `outdated` or said to have lapsed, also behind a `changed`, gives way to the first one with no label, and one that
 /// is `disputed` is printed with that label. A usage error exits with 2 behind the call's form alone.
 #[test]
 fn behind_a_scripted_gateway_each_end_says_its_line() {
@@ -419,7 +424,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let read_not_served = "the Read was not served; see the gateway's log";
     let gone = "the record that the Find named is gone";
     #[rustfmt::skip]
-    let rows: [(&Path, Vec<String>, &[&str]); 17] = [
+    let rows: [(&Path, Vec<String>, &[&str]); 21] = [
         (&fresh, vec![], &[NO_FIND]),
         (&fresh, vec![refused(2)], &[find]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "unavailable"}))], &[again, NO_FIND]),
@@ -434,6 +439,12 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (&kept, vec![read(2, "missing"), unsearched(3, json!({"source": "memory", "outcome": "denied"}))], &[FINDING_AGAIN, find]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
         (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
+        // A record that has lapsed is none to take, by the word of its Read or of the Find, whatever its label is, and the
+        // hint goes by what a start anew would take.
+        (&kept, vec![read(2, "missing"), found(3, &["l"]), lapsed(content(4, 1, None))], &[FINDING_AGAIN, OVER]),
+        (&kept, vec![read(2, "missing"), found(3, &["marked l"]).replace("\"label\":", "\"lapsed\":true,\"label\":")], &[FINDING_AGAIN, OVER]),
+        (&kept, vec![read(2, "missing"), found(3, &["marked l", "marked k"]).replacen("\"label\":", "\"lapsed\":true,\"label\":", 1)], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
+        (&kept, vec![lapsed(content(2, 1, Some("inferred"))), found(3, &[])], &[LAPSED_AGAIN, "the Find named no result"]),
         (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
         (scratch.path(), vec![], &["the state file was not read"]),
         (&scratch.path().join("absent/state"), vec![found(2, &["k"]), content(3, 1, None)], &["the state file was not written"]),
@@ -485,7 +496,9 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     type Row<'a> = (Vec<String>, &'a str, &'a str, u64, &'a [&'a str]);
     let outdated = |id, revision| content(id, revision, Some("outdated"));
     #[rustfmt::skip]
-    let used: [Row; 6] = [
+    let used: [Row; 8] = [
+        (vec![changed(2, "other", 2), lapsed(content(3, 2, Some("inferred"))), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, LAPSED_AGAIN]),
+        (vec![read(2, "missing"), found(3, &["l", "m"]), lapsed(content(4, 1, None)), content(5, 1, None)], "missing", "m", 1, &[FINDING_AGAIN]),
         (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", 1, &[FINDING_AGAIN]),
         (vec![changed(2, "other", 2), read(3, "missing"), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, FINDING_AGAIN]),
         (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, OUTDATED_AGAIN]),

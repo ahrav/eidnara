@@ -35,18 +35,25 @@ import {
     splitQueryOperands,
 } from "./bounds";
 
+/** What a line that shows the text of a row says ahead of it where capture did not write the row. The daemon's block and the gateway's tools say the same (`CALLER_WROTE` in `crates/portable-gateway/src/find.rs`). */
+export const CALLER_WROTE = "(as a caller wrote it)";
+
 /** The observation that contests a user's statement: its own result id and excerpt. The excerpt is absent when its text or tip caution could not be checked. */
 export interface MemoryContest {
     memory: string;
     excerpt?: string;
     /** Present where the excerpt ends in the ellipsis of its own cut. */
     isCut?: true;
+    /** Present where capture did not write it ({@link callerOf}). */
+    writtenBy?: typeof CALLER_WROTE;
 }
 
 export interface MemorySearchResult {
     source: "memory";
     /** The memory's stored text. */
     content: string;
+    /** Present where capture did not write it ({@link callerOf}). */
+    writtenBy?: typeof CALLER_WROTE;
     /** Decision rationale served alongside the stored text; lexical ranking scores it, so renderers that show ranked text include it. That of a finding is its evidence. */
     rationale?: string;
     score: number;
@@ -94,6 +101,8 @@ export interface AntiMemorySearchResult {
     normalizedHash: string;
     trigger: string;
     rejectedStrategy: string;
+    /** Present where capture did not write the row ({@link callerOf}). */
+    writtenBy?: typeof CALLER_WROTE;
     rejectionReason: string;
     saferAlternative: string | null;
     /** Decision rationale served alongside the anti-memory summary; lexical ranking scores it, so renderers that show ranked text include it. */
@@ -209,6 +218,19 @@ export const CAPTURE_LABEL = /^(?:(?<typed>User stated)|Relayed text|Assistant r
 
 /** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
 export const PASTED_LABEL = /^From a user message: /;
+
+/** The lineages that capture writes under, of what was said or of a command that failed: `is_capture_lineage` of the gateway's `find.rs`. */
+const CAPTURE_LINEAGE = /^(?:memory_capture|tool_failure)$|^tool_failure:/;
+
+/** Who wrote the row, where capture did not. A row's text can open with any words, such as capture's own "User stated:", so this goes by the lineage that the store holds and never by how the text begins, and each line that shows such a text says it outside of the text. */
+export function callerOf(row: ReadRow): { writtenBy?: typeof CALLER_WROTE } {
+    return CAPTURE_LINEAGE.test(row.object.source_id) ? {} : { writtenBy: CALLER_WROTE };
+}
+
+/** What a line says ahead of a text of `writtenBy`. */
+export function callerLead({ writtenBy }: { writtenBy?: typeof CALLER_WROTE }): string {
+    return writtenBy === undefined ? "" : `${writtenBy} `;
+}
 
 /**
  * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its attribution label
@@ -487,7 +509,7 @@ export async function resolveContests(args: {
         for (const id of checked ? marks.unread : asked) unreadIds.add(id);
     }
     let unresolved = false;
-    const excerpts = new Map<string, ReturnType<typeof excerptOf>>();
+    const excerpts = new Map<string, Omit<MemoryContest, "memory">>();
     for (const result of pending) {
         delete result.contestedBy;
         if (marked.has(result.contestingMemoryId)) continue;
@@ -497,7 +519,10 @@ export async function resolveContests(args: {
             unresolved = true;
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {
             const memory = result.contestingMemoryId;
-            const excerpt = excerpts.get(memory) ?? excerptOf(row.decision.payload.summary);
+            const excerpt = excerpts.get(memory) ?? {
+                ...excerptOf(row.decision.payload.summary),
+                ...callerOf(row),
+            };
             excerpts.set(memory, excerpt);
             result.contestedBy = { memory, ...excerpt };
         }
@@ -528,6 +553,7 @@ export function memoryResultFromRow(
             normalizedHash: digest,
             trigger: payload?.trigger ?? "",
             rejectedStrategy: payload?.rejectedStrategy ?? decision.payload.summary,
+            ...callerOf(row),
             rejectionReason:
                 payload?.rejectionReason ??
                 `stored anti-memory payload is unparseable${policyLabel === "stale" ? "" : "; the approach stays rejected"}`,
@@ -544,6 +570,7 @@ export function memoryResultFromRow(
     return {
         source: "memory",
         content: decision?.payload.summary ?? "",
+        ...callerOf(row),
         // A hit can match in the rationale alone, or in what a capture's record says there, so the rationale renders too; the hit would otherwise display none of the matched terms and read as unrelated.
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         score,

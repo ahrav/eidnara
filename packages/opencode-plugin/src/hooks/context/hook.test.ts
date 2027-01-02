@@ -14389,8 +14389,12 @@ describe("eidnara hook", () => {
                 const asked = await answer(`mark_stale ${id}`);
                 const applied = await answer(`mark_stale ${id} --yes`);
                 if (isNamed) {
-                    expect(listed).toContain("- mem_b\n  block: The rule of b.");
-                    expect(asked).toContain("- mem_b\n  block: The rule of b.");
+                    expect(listed).toContain(
+                        "- mem_b\n  block: (as a caller wrote it) The rule of b.",
+                    );
+                    expect(asked).toContain(
+                        "- mem_b\n  block: (as a caller wrote it) The rule of b.",
+                    );
                     expect(applied).toContain("active -> stale");
                     const roots = call.mock.calls.map(([request]) => request.projectRoot);
                     expect(new Set(roots)).toEqual(new Set(["/project/b"]));

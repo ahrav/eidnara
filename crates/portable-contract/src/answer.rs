@@ -182,6 +182,11 @@ fn optional<T: DeserializeOwned>(member: Option<Option<Text>>) -> Option<Option<
     }
 }
 
+/// Reads the value of a member defined as a boolean; `None` within stands for a value that is none.
+fn boolean(line: &mut Reader) -> Option<Option<bool>> {
+    Some(line.raw()?.parse().ok())
+}
+
 /// Reads the value of a member defined as a list: the entries `entry` gives, in their order. `None` within
 /// stands for a value that is no list, which is passed over. Where `every` entry is required, the read ends at
 /// the first entry `entry` gives nothing for, with `None`; where not, such an entry is left out.
@@ -397,8 +402,8 @@ impl Sealed for FindAnswer {
 /// Reads one entry of `results`; `None` within stands for an entry that is no result.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision) = (None, None, None);
-    let (mut label, mut provenance) = (None, None);
-    let members = ["source", "key", "revision", "label", "provenance"];
+    let (mut label, mut provenance, mut lapsed) = (None, None, Some(false));
+    let members = ["source", "key", "revision", "label", "provenance", "lapsed"];
     line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
@@ -409,12 +414,13 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
                 let names = ["scope", "author", "applies_to"];
                 provenance = Some(strings(line, names, [ANY_LENGTH, NAME_BYTES, NAME_BYTES])?);
             }
+            5 => lapsed = boolean(line)?,
             _ => return None,
         }
         Some(())
     })?;
-    let (Some(source), Some(key), Some(revision), Some(label)) =
-        (source, key, revision, optional(label))
+    let (Some(source), Some(key), Some(revision), Some(label), Some(lapsed)) =
+        (source, key, revision, optional(label), lapsed)
     else {
         return Some(None);
     };
@@ -430,6 +436,7 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
         key: key.into_string(),
         revision,
         label,
+        lapsed,
         provenance,
     }))
 }
@@ -488,7 +495,7 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        let (mut content, mut provenance, mut lapsed) = ([None; 3], [None; 6], false);
+        let (mut content, mut provenance, mut lapsed) = ([None; 3], [None; 6], Some(false));
         let members = [
             "request_id",
             "outcome",
@@ -527,12 +534,12 @@ impl Sealed for ReadAnswer {
                         NAME_BYTES,
                     ];
                     line.object(&names, |line, member| {
-                        let Some(bounds) = bounds.get(member) else {
-                            lapsed = line.raw()? == "true";
+                        if names[member] == "lapsed" {
+                            lapsed = boolean(line)?;
                             return Some(());
-                        };
+                        }
                         let text = line.string()?;
-                        provenance[member] = Some(text.filter(|text| text.within(*bounds)));
+                        provenance[member] = Some(text.filter(|text| text.within(bounds[member])));
                         Some(())
                     })?;
                 }
@@ -580,7 +587,7 @@ impl Sealed for ReadAnswer {
                         scope: attribution.scope,
                         author: attribution.author,
                         applies_to: attribution.applies_to,
-                        lapsed,
+                        lapsed: lapsed?,
                     },
                 }
             }
@@ -1001,6 +1008,9 @@ pub struct FindResult {
         deserialize_with = "word"
     )]
     pub label: Option<Label>,
+    /// What a Read of the pair says so in its provenance ([`Provenance::lapsed`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lapsed: bool,
     /// Under version 2, what Read's provenance says of who can read the record, who made it and whom it applies to. A
     /// version 1 binding is sent none, and a result of `host_records` or of `host_references`, which names a record of the
     /// host's own, carries none.
@@ -1351,20 +1361,6 @@ pub struct MemoryContent {
     pub rationale: String,
 }
 
-impl MemoryContent {
-    /// The content that a provider stores of a `put` or a `correct` that sends this one. A summary that opens with
-    /// [`USER_STATED`](crate::USER_STATED), behind white space or none, is a capture's reading, so the caller's stands
-    /// behind [`CALLER_WROTE`](crate::CALLER_WROTE).
-    #[must_use]
-    pub fn as_stored(&self) -> Self {
-        let mut stored = self.clone();
-        if self.summary.trim_start().starts_with(crate::USER_STATED) {
-            stored.summary.insert_str(0, crate::CALLER_WROTE);
-        }
-        stored
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     /// The kind of writer that recorded the memory, as the writer named it.
@@ -1393,8 +1389,9 @@ pub struct Provenance {
         deserialize_with = "present"
     )]
     pub applies_to: Option<String>,
-    /// Whether the product's own record of the memory says that the work it states was ended, or that a later statement of
-    /// the user replaced it or made it moot. It stands beside the label and is no part of it.
+    /// Whether the record that the provider's capture keeps of a memory says that the work it states was ended, or that a
+    /// later statement of the user replaced it or made it moot. It stands beside the label and is no part of it. No
+    /// `write` sets it; a memory that an operator seeded or imported in that form has it too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lapsed: bool,
 }

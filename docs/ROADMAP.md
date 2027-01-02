@@ -493,9 +493,9 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
     part of `assistant` that it hands in. Without it the `offer` is refused with `unsupported_use`, or answers
     `denied` where another part names an alias or a source that the binding does not list, and no part of it is taken in
     (#2742).
-  - Find and Read label `outdated` work of the user's own that a later statement ended, and a statement of the user's
-    that a later one replaced or made moot, where memory capture recorded the change (#2759). They read `inferred`
-    before.
+  - Find and Read say `lapsed` of work of the user's own that a later statement ended, and of a statement of the user's
+    that a later one replaced or made moot, where memory capture recorded the change (#1324). The label beside it is the
+    store's caution, so `inferred` unless the store also marked the record; #2759 had labeled them `outdated`.
   - The tool mode's `memory_write` says behind `written` for whom the write is (#2745).
   - A source of a Find whose time ends behind the second read of its heads reports `partial` and no longer `complete`
     (#2756), and the time of a Find tells less of a hidden record's words (#2769).

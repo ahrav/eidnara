@@ -313,7 +313,9 @@ describe("a stored text that is longer than its field", () => {
         });
         const text = searched(kernel, "zebrafish");
         const field = text.split("\n")[3] ?? "";
-        expect(field).toBe(`  ${LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)))}${endFor(ID)}`);
+        // What the line says of the writer stands outside of the field and its bound.
+        const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)));
+        expect(field).toBe(`  (as a caller wrote it) ${kept}${endFor(ID)}`);
         expect(text).toEndWith(field);
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, content: LONG });
     });
@@ -403,7 +405,9 @@ describe("a stored text that is longer than its field", () => {
         });
         const text = searched(kernel, "zebrafish");
         const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)));
-        expect(text).toEndWith(`\n  ${summary}\nEvidence: ${kept}${endFor(ID)}`);
+        expect(text).toEndWith(
+            `\n  (as a caller wrote it) ${summary}\nEvidence: ${kept}${endFor(ID)}`,
+        );
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
     });
 
@@ -416,7 +420,7 @@ describe("a stored text that is longer than its field", () => {
         }
         const text = searched(kernel, "zebrafish");
         const field = (id: string, end: string) =>
-            `\n  ${`${id}|${LONG}`.slice(0, 1024 - Buffer.byteLength(end))}${end}`;
+            `\n  (as a caller wrote it) ${`${id}|${LONG}`.slice(0, 1024 - Buffer.byteLength(end))}${end}`;
         expect(text).toContain(field(`${ID} `, MARKER));
         expect(text).toContain(field(` ${ID}`, MARKER));
         expect(text).toContain(field(ID, endFor(ID)));

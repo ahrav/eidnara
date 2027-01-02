@@ -39,14 +39,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use portable_conformance::{
-    BindCall, BindExpect, CloseCall, CorrectStatement, FindCall, FindExpect, KeyRef, Memory,
-    NO_BINDING, Provider, ProviderError, PutStatement, ReadCall, ReadExpect, RetireStatement, Sent,
-    Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement, ahead_revision,
+    BindCall, BindExpect, CloseCall, CorrectStatement, FindCall, FindExpect, KeyRef, NO_BINDING,
+    Provider, ProviderError, PutStatement, ReadCall, ReadExpect, RetireStatement, Sent, Statement,
+    Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement, ahead_revision,
 };
 use portable_contract::{
     BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, HANDLE_BYTES, KEY_BYTES,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody, ReadOutcome,
-    ReadRequest, matched_terms, query_terms,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_TEXT_FIELD_BYTES, ReadBody, ReadOutcome, ReadRequest,
+    matched_terms, query_terms,
 };
 use serde_json::{Map, Value, json};
 
@@ -706,19 +706,7 @@ impl Side<'_> {
             }
             Step::Put(put) => {
                 let workspace = self.workspaces[&put.workspace].0.clone();
-                let content = MemoryContent {
-                    category: put.category.clone(),
-                    summary: put.summary.clone(),
-                    rationale: put.rationale.clone(),
-                };
-                let memory = Memory {
-                    content,
-                    writer: put.writer.clone(),
-                    lineage: put.lineage.clone(),
-                    author: put.author.clone(),
-                    own: put.own,
-                    lapsed: false,
-                };
+                let memory = put.memory();
                 self.stored(&put.memory, &Statement::Put { workspace, memory })
             }
             Step::Correct(correct) => {

@@ -8,6 +8,7 @@
 import { shownFilePath, shownPlainText, shownSentence } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    callerLead,
     captureRecordOf,
     contestMemoryId,
     isPlainContestId,
@@ -321,7 +322,7 @@ function listedRow(
         }
     }
     const text = listedText(row).replace(/\s+/g, " ").trim();
-    const shown = shownSentence(text, MAX_SHOWN_TEXT_CHARS);
+    const shown = `${callerLead(result)}${shownSentence(text, MAX_SHOWN_TEXT_CHARS)}`;
     const late =
         laterRule === undefined
             ? ""
@@ -343,7 +344,7 @@ function contestLine(result: KernelMemorySearchResult): string | undefined {
     const text = (JSON.parse(contest.excerpt) as string).replace(/["\\]/g, "\\$&");
     const [words, end] = contest.isCut ? [text.slice(0, -1), "…"] : [text, ""];
     const quote = `"${shownSentence(words, Number.POSITIVE_INFINITY)}${end}"`;
-    return `  contested by ${markableId(contest.memory)}: ${quote}`;
+    return `  contested by ${markableId(contest.memory)}: ${callerLead(contest)}${quote}`;
 }
 
 function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {

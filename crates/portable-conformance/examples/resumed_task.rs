@@ -25,7 +25,8 @@
 //! bound. Behind `missing`, and behind content that is marked `outdated` or has lapsed, it finds again by the saved query,
 //! not by the one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
-//! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
+//! which a host shows with the content. What has lapsed it never prints, and a first start saves the pair of one only where
+//! the Find names nothing else. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
 //! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
@@ -74,8 +75,9 @@
 //! - ``the record reads `missing` ``, `the record is marked outdated` or `the record has lapsed`, and ` under another
 //!   principal than the first start's; no result`;
 //! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named, with `; a start with
-//!   no state file takes it` for another label than `outdated` and another record than the saved one that has lapsed,
-//!   where that start is given the query of the first one;
+//!   no state file takes it` for another label than `outdated`, where that start is given the query of the first one and
+//!   the record does not lapse before it;
+//! - `only a record that has lapsed is left; no result`;
 //! - `the result was not written`.
 //!
 //! None holds a text of a record, the query, a handle or a value of the state file. The gateway's log stands on standard
@@ -159,6 +161,7 @@ struct Used {
     revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<Label>,
+    /// The task prints no record of which it holds.
     #[serde(skip)]
     lapsed: bool,
     content: MemoryContent,
@@ -396,13 +399,27 @@ struct Gateway {
     handle: String,
 }
 
+/// Whether the result has no label and has not lapsed.
+fn is_unmarked(result: &FindResult) -> bool {
+    result.label.is_none() && !result.lapsed
+}
+
+/// The first of the other results: one that has not lapsed, where there is one.
+fn marked(results: &[FindResult]) -> Option<&FindResult> {
+    let mut marked = results.iter().filter(|result| !is_unmarked(result));
+    let first = marked.clone().next();
+    marked.find(|result| !result.lapsed).or(first)
+}
+
 impl Gateway {
-    /// The first half: the pair of the query's first result with no label or, where each has one, of the first, as a Read
-    /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated.
+    /// The first half: the pair of the query's first result with no label or, where each has one, of the first that has not
+    /// lapsed, and else of the first, as a Read of it answered with content. A record that nobody vouches for can stand
+    /// ahead of one that the user stated.
     fn first(&mut self, query: &str, now: Start) -> Result<Saved, Fault> {
         let results = self.find(query)?;
-        let unmarked = results.iter().find(|result| result.label.is_none());
-        let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
+        let unmarked = results.iter().find(|result| is_unmarked(result));
+        let found = unmarked.or_else(|| marked(&results));
+        let found = found.ok_or("the Find named no result")?;
         let (_, used) = self.read(&found.source, &found.key, found.revision)?;
         let used = used.ok_or("the record that the Find named is gone")?;
         Ok(Saved {
@@ -419,12 +436,8 @@ impl Gateway {
     /// person, so the task takes none.
     fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
-        let mut over = None;
         let (state, cause) = match used {
-            Some(used) if used.lapsed => {
-                over = Some(used.key);
-                ("has lapsed", "")
-            }
+            Some(used) if used.lapsed => ("has lapsed", ""),
             Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
             Some(_) => ("is marked outdated", ""),
             None => (
@@ -438,26 +451,24 @@ impl Gateway {
         }
         say(&format!("the record {state}{cause}; finding again"));
         let results = self.find(&saved.query)?;
-        let labeled = results.iter().find(|result| result.label.is_some());
-        // No Find says that a record has lapsed: of this one the Read above did.
-        let is_over = labeled.is_some_and(|result| over.as_ref() == Some(&result.key));
-        let mut label = labeled.and_then(|result| result.label);
-        for found in results.iter().filter(|result| result.label.is_none()) {
-            // The record may have been marked since the Find, or be gone.
+        let mut left = marked(&results).map(|result| (result.label, result.lapsed));
+        for found in results.iter().filter(|result| is_unmarked(result)) {
+            // The record may have been marked or have lapsed since the Find, or be gone.
             if let (_, Some(used)) = self.read(&found.source, &found.key, found.revision)? {
-                if used.label.is_none() {
+                if used.label.is_none() && !used.lapsed {
                     return Ok(Used { told, ..used });
                 }
-                label = used.label;
+                left = Some((used.label, used.lapsed));
             }
         }
-        // The second half of such a start would print no outdated record either, and none that has lapsed.
+        // The second half of a start anew would print no outdated record either, and none that has lapsed.
+        let (label, has_lapsed) = left.unwrap_or_default();
         let hint = match label {
             Some(Label::Outdated) => "",
-            _ if is_over => "",
             _ => "; a start with no state file takes it",
         };
         Err(match serde_json::json!(label).as_str() {
+            _ if has_lapsed => "only a record that has lapsed is left; no result".into(),
             Some(label) => format!("only a record marked `{label}` is left; no result{hint}"),
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),

@@ -406,7 +406,7 @@ describe("the block", () => {
             ],
             [
                 20,
-                `${cannot} no longer applies. The later memory is ${id(93)}: "The import is over."`,
+                `${cannot} no longer applies. The later memory is ${id(93)}: (as a caller wrote it) "The import is over."`,
             ],
             [21, `${cannot} replaced by --id=42.`],
             [22, `${cannot} no longer applies. The later memory is --id=42.`],

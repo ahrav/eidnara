@@ -371,11 +371,12 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
     }
 }
 
-/// An absent `applies_to` says that the record applies to the whole workspace. So of the records of each writer, the
-/// product's capture on a route that names nobody and on one that names alice, its memory tool, the seeding mode and a
-/// `write`, one that alice reads with no `applies_to` is read by bob, under version 1 and for a principal that the store
-/// never heard of with the same words, and one that is kept for her names her and is read by nobody else. Rejects a writer
-/// that keeps a record for one principal and leaves her name out, and one that names her on a record of them all.
+/// An absent `applies_to` says that the record applies to the whole workspace, and the scope alone who may read it. The
+/// writers of this build, the product's capture on a route that names nobody and on one that names alice, its memory tool,
+/// the seeding mode and a `write`, set the two together: a record that one of them stores with no `applies_to` is read by
+/// bob, under version 1 and for a principal that the store never heard of with the same words, and one that is kept for
+/// her names her and is read by nobody else. Rejects a writer that keeps a record for one principal and leaves her name
+/// out, and one that names her on a record of them all, each of the three lanterns by its own key.
 #[tokio::test]
 async fn a_record_of_any_writer_that_names_nobody_is_read_by_the_whole_workspace() {
     for principal in [None, Some("alice")] {
@@ -385,14 +386,15 @@ async fn a_record_of_any_writer_that_names_nobody_is_read_by_the_whole_workspace
             .plugin_put(Path::new(ALPHA_ROOT), "a tin lantern")
             .await;
         let writer = Writer::bound(&daemon, "alice", "s-1").await;
-        pair_of(&writer.write("lantern", put("a velvet lantern")).await);
-        for (name, standing) in [
-            ("glass", SeedStanding::Unnamed),
-            ("paper", SeedStanding::Own),
+        let (velvet, _) = pair_of(&writer.write("lantern", put("a velvet lantern")).await);
+        let mut lanterns = BTreeSet::from([(velvet, false)]);
+        for (name, standing, is_own) in [
+            ("glass", SeedStanding::Unnamed, false),
+            ("paper", SeedStanding::Own, true),
         ] {
             let text = format!("a {name} lantern");
             let stated = state(&daemon, "alice", &note(name, &text, "alice"), standing).await;
-            stated.expect("the note is written");
+            lanterns.insert((stated.expect("the note is written").object_id, is_own));
         }
         let hers = Reader::bound(&daemon, "alice", 2).await;
         let others = [("bob", 2), ("alice", 1), ("carol", 2)];
@@ -400,13 +402,14 @@ async fn a_record_of_any_writer_that_names_nobody_is_read_by_the_whole_workspace
         for (name, version) in others {
             readers.push(Reader::bound(&daemon, name, version).await);
         }
-        let mut told = BTreeSet::new();
+        let (mut told, mut told_lanterns) = (BTreeSet::new(), BTreeSet::new());
         for query in ["lantern", "signing", "gateway", "plugin"] {
             let found = decoded(&hers.find(query, 32).await);
             for result in found["results"].as_array().expect("results") {
                 let key = result["key"].as_str().expect("a key");
                 let revision = result["revision"].as_u64().expect("a revision");
                 let read = hers.read(key, revision).await;
+                assert_eq!(read["outcome"], "content", "{read}");
                 let named = read["provenance"].get("applies_to");
                 assert_eq!(result["provenance"].get("applies_to"), named, "{read}");
                 for reader in &readers {
@@ -417,6 +420,9 @@ async fn a_record_of_any_writer_that_names_nobody_is_read_by_the_whole_workspace
                     }
                 }
                 told.insert((query, named.is_some()));
+                if query == "lantern" && read["content"]["summary"] != "a tin lantern" {
+                    told_lanterns.insert((key.to_owned(), named.is_some()));
+                }
             }
         }
         // Capture's records are kept for her where its route names her, and else for them all.
@@ -429,6 +435,7 @@ async fn a_record_of_any_writer_that_names_nobody_is_read_by_the_whole_workspace
             ("signing", of_capture),
         ];
         assert_eq!(told, BTreeSet::from(expected));
+        assert_eq!(told_lanterns, lanterns);
         hers.gateway.close().await;
         for reader in readers {
             reader.gateway.close().await;
