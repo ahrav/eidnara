@@ -1494,7 +1494,8 @@ fn a_program_that_closed_its_input_takes_no_line() {
 /// has no call at a case's end, the second fails at its open with that line, and the third, on a program of its
 /// own, passes and leaves the line to `into_inner`, also where the advice of a varied run asks cases behind it. A form
 /// that ended a program its case left open unread passes all three and comes apart with no failure, and one that keeps
-/// no failure across the advice comes apart with none behind the varied run.
+/// no failure across the advice comes apart with none behind the varied run. One that leaves a program of the advice open
+/// comes apart with that program's failure.
 #[test]
 fn a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_the_take_apart() {
     let surplus = r#""$0" "$@" | { IFS= read -r line; printf '%s\n' "$line" '{"refusal":"malformed_request"}'; exec cat; }"#;
@@ -1506,11 +1507,17 @@ fn a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_
     let mut provider = ThroughProgram::new(scripted, program.clone(), Vec::new(), scratch.clone());
     let report = run(&mut provider, &cases, HOST_REVISION);
     let apart = provider.into_inner().err();
-    let inner = ScriptedProvider::new();
-    let varied = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
-    let mut varied = varied.varied(Variation::ALL);
-    assert!(run(&mut varied, &cases[2..], HOST_REVISION).passed);
-    assert_eq!(varied.into_inner().err(), apart);
+    // Behind three lines only a case of the advice has a line of the second program's that no step asked for.
+    let mut later = program.clone();
+    let two = r#"for at in 1 2; do IFS= read -r line || exit 0; printf '%s\n' "$line"; done; IFS="#;
+    later[2] = surplus.replacen("IFS=", two, 1).into();
+    for (program, apart) in [(program, &apart), (later, &None)] {
+        let inner = ScriptedProvider::new();
+        let varied = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        let mut varied = varied.varied(Variation::ALL);
+        assert!(run(&mut varied, &cases[2..], HOST_REVISION).passed);
+        assert_eq!(&varied.into_inner().err(), apart);
+    }
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let results: Vec<CaseResult> = report.cases.into_iter().map(|case| case.result).collect();
     let [

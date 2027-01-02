@@ -1894,6 +1894,11 @@ fn a_client_of_release_1_passes_every_case_of_version_1_under_every_variation() 
         let asked = advice.into_iter().filter(|(rule, _)| vary.contains(rule));
         let asked: Vec<_> = asked.map(|(_, said)| said).collect();
         assert_eq!(report.advice, asked, "{vary:?}");
+        let again = run(&mut provider, &cases, HOST_REVISION);
+        assert_eq!(
+            report, again,
+            "{vary:?}: the run's variations stand behind the advice"
+        );
     }
 }
 
