@@ -808,24 +808,26 @@ fn a_log_that_reads_wrong_for_the_writer_costs_that_open_alone() {
             }
         }
     };
-    let uncounted = |root: &Path| set_mode(&wal_path(root), 0o400);
-    let lays: [(&str, &dyn Fn(&Path), usize); 3] = [
-        ("whole", &|_| {}, log.len()),
-        ("in a checkpoint", &cut_checkpoint, log.len()),
-        ("uncounted", &uncounted, commits_end),
-    ];
 
     let (mut reads, mut lost) = (0, Vec::new());
-    for (case, lay, end) in lays {
+    for (lay, end) in [
+        ("whole", log.len()),
+        ("in a checkpoint", log.len()),
+        ("uncounted", commits_end),
+    ] {
         for read in std::iter::once(&(0..32)).chain(&frames) {
             if read.end > end {
                 continue;
             }
             reads += 1;
-            let case = format!("{case}, zeros at {read:?}");
+            let case = format!("{lay}, zeros at {read:?}");
             let root = dir.path().join(&case);
             copy_family(&written, &root);
-            lay(&root);
+            match lay {
+                "in a checkpoint" => cut_checkpoint(&root),
+                "uncounted" => set_mode(&wal_path(&root), 0o400),
+                _ => {}
+            }
             let family = [core_path(&root), record_path(&root), wal_path(&root)];
             let bytes = || {
                 family
