@@ -188,7 +188,7 @@ impl KernelStore {
         }
         let mut writer = self.lock_writer()?;
         let tx = begin_fenced_write(&mut writer, self.lease_epoch())?;
-        let deleted = delete_aged(&tx, now)?;
+        let deleted = delete_aged(self, &tx, now)?;
         tx.commit().map_err(map_sqlite)?;
         Ok(deleted)
     }
@@ -247,7 +247,7 @@ impl KernelStore {
         let mut writer = self.lock_writer()?;
         let tx = begin_fenced_write(&mut writer, self.lease_epoch())?;
         let abandoned_runs = abandon_expired(&tx, now)?;
-        let deleted_runs = delete_aged(&tx, now)?;
+        let deleted_runs = delete_aged(self, &tx, now)?;
         tx.commit().map_err(map_sqlite)?;
         // Artifact reclamation acquires the writer itself, so the staging transaction
         // commits and releases the writer before the sweep begins.
@@ -348,7 +348,7 @@ const ABANDON_CANDIDATES_SQL: &str = "UPDATE candidates
          WHERE terminal_state=?2 AND terminal_at=?1
      )";
 
-fn delete_aged(tx: &Transaction<'_>, now: i64) -> Result<usize, KernelError> {
+fn delete_aged(store: &KernelStore, tx: &Transaction<'_>, now: i64) -> Result<usize, KernelError> {
     let cutoff = now.saturating_sub(STAGING_RETENTION_MS);
     let run_ids: Vec<String> = tx
         .prepare(
@@ -363,6 +363,7 @@ fn delete_aged(tx: &Transaction<'_>, now: i64) -> Result<usize, KernelError> {
         })
         .map_err(map_sqlite)?;
     for run_id in &run_ids {
+        store.owe_log_truncation();
         let candidate_ids: Vec<String> = tx
             .prepare_cached("SELECT candidate_id FROM candidates WHERE extraction_run_id=?1")
             .and_then(|mut stmt| stmt.query_map([run_id], |row| row.get(0))?.collect())

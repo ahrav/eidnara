@@ -544,6 +544,7 @@ impl CompositeComponent for ModelExecutionComponent {
             project_root: identity.project_root,
             harness,
             session: identity.session,
+            principal: identity.principal,
         };
         let entries = identity.provider_addresses.into_iter();
         let shown = RouteShown {

@@ -44,6 +44,7 @@ import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
+import { endsInMemory } from "@eidnara/opencode/hooks/context/history-blocks";
 import {
     closeKernelSession,
     disconnectKernelTransports,
@@ -63,7 +64,9 @@ import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
+    ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
+    NO_ANSWER_NOTICE,
     NOT_UP_NOTICE,
     overLimitNotice,
     refusedNotice,
@@ -90,6 +93,7 @@ import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
 import {
     createStartRefusalAnnouncer,
+    newStoreTitle,
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
     START_NOTICE_REMEDY,
@@ -228,9 +232,21 @@ function showCurrentStartNotices(): void {
     if (startNoticeContext) showPendingStartNotices(startNoticeContext);
 }
 
+/**
+ * The process's notice of a new store. Module instances share it across `/reload`: a start can end behind the instance that
+ * made it, and no later start tells of that store. `null` once a UI has taken it.
+ */
+const PI_NEW_STORE = Symbol.for("eidnara.pi.new-store-notice");
+const newStore = ((globalThis as Record<symbol, unknown>)[PI_NEW_STORE] ??= {}) as {
+    notice?: string | null;
+    /** Shows what waits to the session that is open. */
+    show?: () => void;
+};
+
 startRefusals.listen((notice, logged, saysNoDaemon) => {
     log.warn(`[eidnara] ${logged}`);
-    pendingStartNotices.push({ notice, saysNoDaemon });
+    if (newStoreTitle(notice) === undefined) pendingStartNotices.push({ notice, saysNoDaemon });
+    else if (newStore.notice === undefined) newStore.notice = notice;
 });
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -256,12 +272,20 @@ const managedDemandStart = createLazyManagedDemandStart({
         startRefusals.network(notice);
         showCurrentStartNotices();
     },
+    onNewStore: (directory) => {
+        startRefusals.newStore(directory);
+        newStore.show?.();
+    },
 });
 
 /** Notices stay queued until a live UI accepts them. */
 export function showPendingStartNotices(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
     try {
         if (!ctx.hasUI) return;
+        if (newStore.notice) {
+            ctx.ui.notify(newStore.notice, "warning");
+            newStore.notice = null;
+        }
         for (let next = pendingStartNotices[0]; next; next = pendingStartNotices[0]) {
             ctx.ui.notify(next.notice, "warning");
             pendingStartNotices.shift();
@@ -298,6 +322,7 @@ function announceConfigRefusal(
     log.error(`${PREFIX} ${refusal} ${PI_RELOAD_RETRY}`);
     let reported = false;
     pi.on("session_start", (_event, ctx) => {
+        newStore.show = () => showPendingStartNotices(ctx);
         showPendingStartNotices(ctx);
         if (reported) return;
         if (ctx.hasUI) {
@@ -370,6 +395,10 @@ const PI_NAME_WARNINGS_SHOWN = Symbol.for("eidnara.pi.name-warnings-shown");
 
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
+
+/** What a run is told once in a session of a file given beside piped input, while the list names a tool or cannot be read. */
+const PIPED_FILE_KEPT =
+    "`retention.transient_tools` does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read`, leave the file out of the command, and have the agent read it with that tool.";
 
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
@@ -1234,6 +1263,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     if (offNotice !== undefined) log.warn(`${PREFIX} ${offNotice.whole}`);
     pi.on("session_start", (_event, ctx) => {
         startNoticeContext = ctx;
+        newStore.show = showCurrentStartNotices;
         showCurrentStartNotices();
         try {
             if (!ctx.hasUI) return;
@@ -1338,6 +1368,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "name notice not shown:", error);
         }
     });
+    const pipedFileNoticed = new Set<string>();
+    // Pi 1.10.0 puts piped input ahead of the files given with it, and the daemon knows a given file at a message's start
+    // alone. Such a run has no interface, and its standard output carries the answer.
+    pi.on("input", ({ text }, ctx) => {
+        try {
+            const at = typeof text === "string" ? text.indexOf('<file name="/') : -1;
+            const isBeside = at > 0 && text.includes("</file>", at) && !ctx.hasUI;
+            const sessionId = sessionIdFromContext(ctx) ?? "";
+            if (!isBeside || pipedFileNoticed.has(sessionId)) return;
+            const deps = resolveProjectDepsOrRefusal(ctx);
+            if (typeof deps === "string" || !deps.withholdsResults) return;
+            // A pass goes to the daemon in the home directory too while folding or the reduce tool is on; nothing is kept only where none goes.
+            if (!deps.projectIdentity && !isReduceOffered(deps.config)) return;
+            console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
+            pipedFileNoticed.add(sessionId);
+        } catch {
+            // Nothing of what was thrown is logged: it can quote the message.
+            warn("the notice of a file beside piped input was not shown");
+        }
+    });
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");
@@ -1425,9 +1475,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
     const stateNoticed = new Set<string>();
-    // They last as long as the runtime: a session can go on behind a switch that was called off.
+    // A switch leaves them as they are: a session can go on behind one that was called off. The first two let a session go
+    // once it was told of the outage's end.
     const notUpNoticed = new Set<string>();
-    const upAgainNoticed = new Set<string>();
+    const noAnswerNoticed = new Set<string>();
     const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
@@ -1479,6 +1530,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
             let sent: Record<string, unknown> = {};
+            const { signal } = ctx;
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -1497,7 +1549,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
                 model,
-                turn: ctx.signal,
+                turn: signal,
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -1543,7 +1595,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             } else if (outcome && !refused) refusedNotices.delete(sessionId);
             if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
             const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
-            const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
+            // A turn that was stopped while its pass delivered receipts sends nothing.
+            const isSent = outcome?.kind === "applied" && !signal?.aborted;
+            const isBack = isSent && outcome.hasMemoryBlock && notUpNoticed.has(sessionId);
+            const answersAgain = isSent && noAnswerNoticed.has(sessionId);
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
             // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
@@ -1552,32 +1607,37 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 (m) =>
                     m.role === "compactionSummary" &&
                     typeof m.summary === "string" &&
-                    m.summary.includes("\n</project-memory>"),
+                    endsInMemory(m.summary.trimEnd()),
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
-            const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const noAnswer = declined?.noAnswer;
+            const lacksMemory = (noAnswer || declined?.isNotUp) && hasMemory && !hasOldMemory;
             const unresolved = declined?.sessionUnresolved;
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
-            for (const [isDue, noticed, notice] of [
+            // Behind a return that was told, the next outage is told anew.
+            for (const [isDue, noticed, notice, told] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
-                [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
-                [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
+                [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE],
+                [isBack, undefined, UP_AGAIN_NOTICE, notUpNoticed],
+                [lacksMemory && noAnswer, noAnswerNoticed, NO_ANSWER_NOTICE],
+                [answersAgain, undefined, ANSWERS_AGAIN_NOTICE, noAnswerNoticed],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
-                if (!isDue || noticed.has(sessionId)) continue;
+                if (!isDue || noticed?.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
                 // ends so, and this one goes on.
                 try {
                     if (ctx.hasUI) {
                         ctx.ui.notify(notice, "warning");
-                        noticed.add(sessionId);
+                        noticed?.add(sessionId);
+                        told?.delete(sessionId);
                     }
                 } catch (error) {
                     warnFailed(sessionId, "notice not shown:", error);
@@ -3067,6 +3127,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
+        pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
