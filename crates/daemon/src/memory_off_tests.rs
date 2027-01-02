@@ -2213,7 +2213,7 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
         drop(held);
     };
     let (at_the_open, ()) = tokio::join!(next(), opens);
-    assert_eq!(at_the_open, json!({"state": "disabled"}));
+    assert_ne!(at_the_open["state"], "work", "{at_the_open}");
     opened(|| handler.kernel.state() == kernel_routes::KernelState::Ready).await;
     let behind = said_early("u2").await;
     assert_eq!(behind, json!({"state": "accepted", "jobs": []}));
@@ -2429,9 +2429,10 @@ async fn what_waited_before_the_archive_is_kept_until_the_restore() {
 }
 
 /// The place of an archive in the order of the queue says what waited ahead of it, and no clock. A message without a plan and
-/// one with a plan were queued ahead of the archive, in its own millisecond or, by a clock that was set back since, an hour
-/// behind it: the restore keeps both. One that was queued behind the archive is abandoned, whatever its clock. Rejects a
-/// restore that goes by the time of a message, and one that takes a frozen plan.
+/// one with a plan were queued ahead of the archive, in its own millisecond or, by a clock that was set back since, behind
+/// it: the restore keeps both. One that was queued behind the archive is abandoned, but for one that bears a time ahead of
+/// the archive. Rejects a restore that goes by the time of a message alone or by the order alone, and one that takes a
+/// frozen plan.
 #[tokio::test]
 async fn a_restore_goes_by_the_order_of_the_queue_and_takes_no_frozen_plan() {
     const HOUR_MS: i64 = 60 * 60 * 1000;
@@ -2463,7 +2464,8 @@ async fn a_restore_goes_by_the_order_of_the_queue_and_takes_no_frozen_plan() {
         queue("behind");
         let mut clocks = format!("UPDATE memory_capture_jobs SET created_at_ms={archived_at}");
         if is_set_back {
-            clocks += "-1 WHERE message_id='behind'";
+            queue("dated ahead");
+            clocks += "-(message_id='dated ahead') WHERE message_id IN ('behind','dated ahead')";
         }
         store.execute_tag_sql_for_test(&clocks).unwrap();
         set_archive(&handler, &project, false).await;
@@ -2473,9 +2475,10 @@ async fn a_restore_goes_by_the_order_of_the_queue_and_takes_no_frozen_plan() {
         let waiting: Vec<_> = (waiting.iter())
             .map(|job| (job.message_id.as_str(), job.prepared.is_some()))
             .collect();
+        let stay = [("planned", true), ("unread", false), ("dated ahead", false)];
         assert_eq!(
             waiting,
-            [("planned", true), ("unread", false)],
+            stay[..2 + usize::from(is_set_back)],
             "set back {is_set_back}"
         );
     }

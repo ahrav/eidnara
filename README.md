@@ -992,9 +992,9 @@ What a fresh install does:
   the count holds. `/eidnara-memory-mark drop-waiting` drops what waits unread, also one whose reading by a model failed,
   and with `all` those of every project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
-  from reading them for memory, but for one that is at a model already. It says how many messages that a model has read
-  wait for their memories to be saved: these stay, and `/eidnara-memory-mark drop-waiting read`, typed in a session of
-  their project, asks about them and drops them too. So ahead of such a change type both lines. Where Eidnara manages a session's context
+  from reading them for memory, but for one that is at a model already. It says how many messages stay
+  because a model has read them: a memory of these can still be saved. `/eidnara-memory-mark drop-waiting read`, typed in a
+  session of their project, asks about them and drops them too. So ahead of such a change type both lines. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode with Eidnara's
   plugin loaded and your configuration file in order, and on Pi until
   you delete the session and run `/eidnara-forget`, or the store is removed.

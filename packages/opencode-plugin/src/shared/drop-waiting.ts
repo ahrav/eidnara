@@ -239,11 +239,10 @@ export async function dropWaitingMessages(
     // A drop that is silent of these would read as one of all that waits.
     const stay = ({ left }: Waiting): string[] => {
         if (left === 0) return [];
-        const [stays, its, them] =
-            left === 1 ? ["stays", "its memory is", "it"] : ["stay", "their memories are", "them"];
+        const [stays, them] = left === 1 ? ["stays", "it"] : ["stay", "them"];
         const how = all ? "type this line in a session of the project:" : "run:";
         return [
-            `${messages(left)} that a model has read already ${stays}, and ${its} still to be saved. To drop ${them} too, ${how}\n${line} ${READ_WORD}`,
+            `${messages(left)} that a model has read already ${stays}, and a memory of ${them} can still be saved. To drop ${them} too, ${how}\n${line} ${READ_WORD}`,
         ];
     };
     // Who is about to change a key must not take the queue for empty.
@@ -280,14 +279,14 @@ export async function dropWaitingMessages(
         const waiting = await countWaiting();
         if ("kind" in waiting) return waiting;
         if (waiting.count === 0) return nothingWaits(waiting);
-        const [wait, whose, them] =
-            waiting.count === 1 ? ["waits", "memory is", "it"] : ["wait", "memories are", "them"];
+        const [wait, become, them] =
+            waiting.count === 1 ? ["waits", "a memory", "it"] : ["wait", "memories", "them"];
         const which = read
-            ? `a model has read and whose ${whose} still to be saved`
+            ? `a model has read and that can still become ${become}`
             : `${wait} to be read for memory`;
         const meanwhile = read
             ? ""
-            : " One that a model gives back before you answer is dropped as well.";
+            : " One that a model gives back unread before you answer is dropped as well, and one that it has read by then stays.";
         const title = `Drop ${messages(waiting.count)}`;
         const question = [
             `${title} of ${ofWhich} that ${which}?${countsParts(waiting.count)}${meanwhile} ${SAVED_STAYS} ${promise(waiting, input)}`,
