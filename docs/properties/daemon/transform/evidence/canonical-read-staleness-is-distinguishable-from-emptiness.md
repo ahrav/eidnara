@@ -56,7 +56,7 @@ Verified at HEAD.
   (`crates/daemon/src/transform.rs#project_memory_composition`) maps a
   `None` context read to `None`, so a memory-disabled pass records no
   composition.
-- `crates/daemon/src/transform.rs:1748-1755` (`compose_m0_for_context`) and
+- `crates/daemon/src/transform.rs:1751-1758` (`compose_m0_for_context`) and
   the additive path pass `ctx.project_memory_rows()` to the renderer, so a
   withheld read renders no block because it has no rows, not because a
   separate flag suppresses it.

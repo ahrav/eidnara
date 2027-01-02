@@ -579,7 +579,7 @@ operations against the same tip with no intervening commit, each
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
-chain is refused as malformed (`commit.rs:1755-1761`).
+chain is refused as malformed (`commit.rs:1756-1762`).
 Required faults and enabling state: subjects in each disposition; a
 preview with a recorded identity (replays, judges nothing).
 Confidence: high - [evidence](evidence/disposition-preview-writes-nothing-and-reports-the-commit-verdict.md).
@@ -649,7 +649,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`packages/opencode-plugin/src/shared/kernel-client/client.ts#InvokeOptions`, `packages/opencode-plugin/src/shared/kernel-client/client.ts:592-594`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts#InvokeOptions`, `packages/opencode-plugin/src/shared/kernel-client/client.ts:602-604`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -954,7 +954,7 @@ intent `I` on binding `B`: the `commit_log` row at `c` has `actor =
 redact(I.actor)`, `cause = redact(I.cause)`, `producer = I.producer`
 whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
-(`commit.rs:1679-1686`); the request's `session_id` equals the channel's
+(`commit.rs:1680-1687`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
 (`crates/daemon/src/lib.rs#management_binding`). Holds on
 every request, so `always`.
@@ -969,7 +969,7 @@ the binding and the store that it works against (`crates/daemon/src/kernel_route
 `crates/daemon/src/kernel_routes/mod.rs#checked_binding`, `crates/daemon/src/kernel_routes/mod.rs#scope_of`; the
 harness selects there whether a route whose memory is off takes the commit), the envelope keys stripped before
 body parsing (`crates/daemon/src/kernel_routes/mod.rs#ENVELOPE_KEYS`), and every use of the bound
-scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1652`, `:1675`, `:1699`, `:1718-1722`, `:1725`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1653`, `:1676`, `:1700`, `:1719-1723`, `:1726`).
 Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:

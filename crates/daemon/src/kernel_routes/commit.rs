@@ -1,7 +1,6 @@
 //! `kernel.commit`: one idempotent envelope carrying a typed operation list,
 //! checked against the caller's mutation tokens inside the same transaction
-//! that applies it. `kernel.user.mark` is the same envelope for the user's own
-//! marks, which every route takes, also one whose memory is off.
+//! that applies it.
 //!
 //! Writes arriving here are classified server-side from `source_kind`; a
 //! caller may lower the derived class but never raise it, and the resulting
@@ -55,7 +54,8 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
-//! than `cli` whose memory is off answers `admission_policy`; an identity reused with different bytes answers
+//! than `cli` whose memory is off, but to `kernel.user.mark`, the same envelope for the user's own marks alone,
+//! answers `admission_policy`; an identity reused with different bytes answers
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
 //! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
 //! erase, while the newest committed window of the session holds a transient result that no message answers,
@@ -106,8 +106,6 @@ use crate::request_budget::{RequestBudget, SharedBudget};
 use crate::transform_unit::UnitRunner;
 
 const OPERATION: &str = "kernel.commit";
-/// The commit of a mark that the user gives.
-const USERS_MARK: &str = "kernel.user.mark";
 /// Namespace of this route's receipts within a project.
 const RECEIPT_FAMILY: &str = "commit";
 /// Namespace of the receipts of the operator's operations, an erase of a record or of a project and an archive: steps
@@ -1645,7 +1643,6 @@ fn behind_the_commit(error: KernelError) -> KernelError {
 }
 
 impl HandlerCore {
-    /// Answers a `kernel.commit`, or with `is_mark` a `kernel.user.mark`.
     pub(crate) async fn handle_kernel_commit(
         &self,
         channel: RouteHandle,
@@ -1928,7 +1925,10 @@ impl HandlerCore {
     }
 }
 
-/// Whether `kernel.user.mark` takes `operation`: a `mark_stale`, an `explicit_reject` or a `quarantine` that names no
+/// The commit of a mark that the user gives.
+const USERS_MARK: &str = "kernel.user.mark";
+
+/// Whether it takes `operation`: a `mark_stale`, an `explicit_reject` or a `quarantine` that names no
 /// approval. The commit's `source_kind` is not asked: it is the caller's own word.
 fn is_users_mark(operation: &Operation) -> bool {
     use DispositionEvent::{ExplicitReject, MarkStale, Quarantine};
