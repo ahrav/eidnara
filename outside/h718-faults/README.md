@@ -76,3 +76,12 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
 - The memory tool of Pi and of OpenCode and a typed rule were not run.
 - The errors of the `.git` lookup came from a tracer on one path or from a closed directory, not from a failing
   device or mount.
+
+## Added behind the first page
+
+- `gitlook6.ts`, `gitlook7.ts`: the operator's `workspace show`, `erase-record`, `delete-memory`, `archive` and
+  `export` with `--directory` under the same failed lookup, with no tracer.
+- `gitlook8.ts`: the nested checkouts on the shipped payload of `eidnara-2026.12.29`
+  (`evidence/gitlook8-release-payload.txt`).
+- `late-reply.ts`: a sync that holds for longer than a write's deadline, and the lines sent meanwhile.
+- `pathdiff2.ts`: `pathdiff.ts` with the data root's own paths among the lookups (`H718_DATA_ROOT_TOO=1`).

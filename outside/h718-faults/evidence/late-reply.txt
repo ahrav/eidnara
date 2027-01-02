@@ -1,0 +1,10 @@
+  289 ms  seed: {"request_id":"w-seed","outcome":"written","key":"mem_eba0dcbfe4a9531b527ad673603fbc46","revision":1}
+ 1992 ms  w-1, held at the sync: {"request_id":"w-1","outcome":"unavailable"}
+ 2008 ms  a Read of the seeded pair, while w-1 holds: {"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"DECISION","summary":"lrmyejcxjp seed text","rationale":"h718 late reply"},
+ 7010 ms  w-2, another write, while w-1 holds: {"request_id":"w-2","outcome":"unavailable"}
+ 7021 ms  a Find of the mark: {"request_id":"f-1","results":[{"source":"memory","key":"mem_5fd75e6e901d78da17112540627a18db","revision":1,},{"source":"memory","key":"mem_222b2cd6893fc1b880c3db07bb563052","revision":1,},{"source":"memory","key":"mem_eba0dcbfe4a9531b527ad673603fbc46","revision":1,}],"sources":[{"source":"memory","outcome":"complete","freshness
+10037 ms  w-1 again, the hold over: {"request_id":"w-1-again","outcome":"written","key":"mem_222b2cd6893fc1b880c3db07bb563052","revision":1}
+10039 ms  w-2 again: {"request_id":"w-2-again","outcome":"written","key":"mem_5fd75e6e901d78da17112540627a18db","revision":1}
+10044 ms  a Find of the mark at the end: 3 results
+10045 ms  the gateway's log: []
+10051 ms  rows with the mark: ["seed text","first write","second write"]

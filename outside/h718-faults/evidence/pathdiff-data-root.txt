@@ -1,0 +1,16 @@
+seed: {"request_id":"w-1","outcome":"written","key":"mem_29e262dff0434aa6e89d9a78e1b2b00d","revision":1}
+paths looked up under the project and the configuration home: 13
+healthy: bind|write|find of the seeded word|where the record stands = bound|written|1:complete|the checkout's project
+DIFFERS /config/eidnara                                failed calls (gateway+daemon) 0+4    bound|denied|0:complete|no record
+DIFFERS /config/eidnara/eidnara.json                   failed calls (gateway+daemon) 0+3    bound|denied|0:complete|no record
+DIFFERS /config/eidnara/eidnara.jsonc                  failed calls (gateway+daemon) 0+3    bound|denied|0:complete|no record
+DIFFERS /d                                             failed calls (gateway+daemon) 7+0    daemon_unreachable|-|-|no record
+DIFFERS /proj                                          failed calls (gateway+daemon) 1+0    directory_unresolved|-|-|no record
+DIFFERS /proj/.eidnara                                 failed calls (gateway+daemon) 0+4    bound|denied|0:complete|no record
+DIFFERS /proj/.eidnara/eidnara.json                    failed calls (gateway+daemon) 0+3    bound|denied|0:complete|no record
+DIFFERS /proj/.eidnara/eidnara.jsonc                   failed calls (gateway+daemon) 0+3    bound|denied|0:complete|no record
+DIFFERS /proj/.git                                     failed calls (gateway+daemon) 2+1    bound|written|0:complete|the folder's project
+DIFFERS /proj/pkg                                      failed calls (gateway+daemon) 1+0    directory_unresolved|-|-|no record
+DIFFERS /proj/pkg/app                                  failed calls (gateway+daemon) 1+0    directory_unresolved|-|-|no record
+2 of 13 paths: as healthy
+all paths: /config/eidnara /config/eidnara/eidnara.json /config/eidnara/eidnara.jsonc /d /proj /proj/.eidnara /proj/.eidnara/eidnara.json /proj/.eidnara/eidnara.jsonc /proj/.git /proj/pkg /proj/pkg/.git /proj/pkg/app /proj/pkg/app/.git
