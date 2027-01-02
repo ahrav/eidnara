@@ -12,7 +12,6 @@ use crate::decay_render::{
     MarkerForm, PRECEDENCE_SENTENCE, correction_marker, corrections_line, guarded_body,
     live_claims, render_rows,
 };
-use crate::history_open_items::lifts;
 use crate::injection::ArrayView;
 use crate::memory_render::{M1_PLACEHOLDER, assemble_m1, render_new_history_segments};
 use crate::served_text::served;
@@ -267,16 +266,16 @@ pub(crate) fn notes(m1: &str) -> std::borrow::Cow<'_, str> {
 
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence
 /// sentence and one entry per claim on those rows, in `(sequence, idx)` order, each naming its
-/// key's live value among `segments`, or a lift's own words, which no later one takes the place of.
-/// Empty when the rows carry no claims.
+/// key's live value among `segments`, and a lift its own. Empty when the rows carry no claims.
 fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
     let live = live_claims(segments);
     let entries: Vec<String> = segments
         .iter()
         .flat_map(|segment| &segment.claims)
         .map(|claim| {
-            let (_, live) = live[claim.key.as_str()];
-            let current = if lifts(claim) { claim } else { live };
+            let is_lift = crate::history_open_items::lifts(claim);
+            let (_, current) = live[claim.key.as_str()];
+            let current = if is_lift { claim } else { current };
             correction_marker(
                 MarkerForm::Entry,
                 &claim.key,

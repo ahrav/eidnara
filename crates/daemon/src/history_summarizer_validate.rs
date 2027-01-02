@@ -748,9 +748,9 @@ pub fn validate_history_summarizer_output(
                     )
                 })
                 .collect();
-            let claims;
-            let outcome;
-            (claims, unproved, outcome) = check_claim_set(&parsed.claims, &chunk.aliases, &ranges);
+            let (claims, refused, outcome) =
+                check_claim_set(&parsed.claims, &chunk.aliases, &ranges);
+            unproved = refused;
             for (segment, claims) in history_segments.iter_mut().zip(claims) {
                 segment.claims = claims;
             }

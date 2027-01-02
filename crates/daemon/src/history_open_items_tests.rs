@@ -1,6 +1,6 @@
 //! Fold-level tests for open items: a question pending after one fold leaves the rendered history
-//! once a later fold holds the user's answer or passes over it, and a constraint stands until a
-//! later fold stores the claim of its lift.
+//! once a later fold holds the user's answer or passes over it, and a constraint stands, with what
+//! the user said beside it once a later fold stores the claim of its lift.
 //!
 //! The fixtures follow the shape of real sessions in which a compaction summary kept a "waiting
 //! on the user" line after the user had answered: a scope confirmation, a wait on merges the user
@@ -555,7 +555,7 @@ fn constraint_then_other_work(messages: &[IngressMessage]) -> Vec<StoredHistoryS
 }
 
 #[test]
-fn a_constraint_stands_in_every_tier_until_a_later_fold_stores_its_lift_claim() {
+fn a_constraint_stands_in_every_tier_with_the_words_of_a_later_folds_lift_beside_it() {
     let messages = constraint_session();
     let mut stored = constraint_then_other_work(&messages);
     for tier in &rendered_tiers(&stored)[0] {
@@ -619,7 +619,7 @@ fn a_lift_whose_claim_fails_validation_leaves_the_constraint_standing() {
     assert_eq!(rows[0].claims, Vec::new());
 
     let history = rendered_tiers(&stored);
-    assert_eq!(open_lines(&history[0][0]), [CONSTRAINT_LINE]);
+    assert!(!tells_her_lift(&history[0][0]));
     // The line stays, as a lift that no claim confirms.
     assert!(history[2][0].contains(UNCONFIRMED_LINE));
 }
@@ -1050,7 +1050,7 @@ fn a_second_lifted_line_of_a_key_is_not_confirmed_by_the_claim_of_the_first() {
 
 /// Claim validation keeps a lift's anchor only as a whole `Lifted` line of `p1`, with or without
 /// its bullet, on a claim that cites a user message; every other lift claim is dropped and
-/// leaves the constraint standing.
+/// leaves the constraint standing alone.
 #[test]
 fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
     let mut messages = constraint_session();
@@ -1488,7 +1488,7 @@ fn an_answer_and_a_lift_under_other_keys_leave_the_constraint_standing() {
 
     let history = rendered_tiers(&stored);
     for tier in &history[0] {
-        assert_eq!(open_lines(tier), [CONSTRAINT_LINE]);
+        assert!(!tells_her_lift(tier), "{tier}");
     }
     assert!(history[1][0].contains(&decided) && history[1][0].contains(lifted));
 }
@@ -1588,10 +1588,10 @@ fn a_bounded_read_lifts_a_constraint_through_a_row_it_loads_without_text() {
     rewrite(40, &set, 100, "[]");
     rewrite(70, &lifted, 1, "[]");
 
-    // With no lift claim stored, the constraint renders, and the newer row is archived: the
+    // With no lift claim stored, the constraint stands alone, and the newer row is archived: the
     // baseline holds the old row's text and none of the lifting row's.
     let standing = composed_baseline(&store);
-    assert_eq!(open_lines(&standing), [CONSTRAINT_LINE], "{standing}");
+    assert!(standing.contains(&format!("{set}\n\n")), "{standing}");
     assert!(
         !standing.contains("Two pull requests opened."),
         "{standing}"
@@ -2071,10 +2071,10 @@ const SET_TEXTS: &[SetText] = &[
 /// The prose reading's stated limit. In a file Pi wrapped, a tag pair ends early at a closing line
 /// that joins another opening, and a fence behind it that nothing closes runs to the message's
 /// end, so the layout withholds the prompt typed behind the wrapper too. A lift typed there
-/// retires nothing. With no fence in the file it lifts, and so does the same lift typed in the
+/// counts for nothing. With no fence in the file it lifts, and so does the same lift typed in the
 /// message before.
 #[test]
-fn a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing() {
+fn a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_counts_for_nothing() {
     let lift = format!("The baseline is done, so {LIFT}.");
     let session = |third: &str, lines: &str| {
         let file = format!("<file name=\"/work/notes.md\">\n{lines}\n</file>\n{lift}");
@@ -2089,7 +2089,7 @@ fn a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing()
 }
 
 #[test]
-fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing() {
+fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_counts_for_nothing() {
     let lift = format!("The baseline is done, so {LIFT}.");
     let (work, carry_on) = ("Now write up the measurement method.", "Carry on with it.");
     // Every row is read before the assertion, so one run shows each that fails.
@@ -2205,7 +2205,7 @@ fn a_lifted_line_is_served_as_the_users_lift_only_where_it_lifts() {
 /// ahead of the row's text changes none of this. A `typedLine` source capture refuses, or one the
 /// text does not begin with, leaves the row as it reads without it.
 #[test]
-fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does() {
+fn a_lift_typed_with_pis_aug_counts_and_no_text_behind_it_does() {
     let lift = format!("The baseline is done, so {LIFT}.");
     let without = |mut row: Value, members: &[&str]| {
         for member in members {
@@ -2719,7 +2719,8 @@ fn rendered_lines(tiers: &[[String; 3]], status: Status) -> Vec<&str> {
 /// Two folds through a real summarizer model: the first ends on the assistant's question under a
 /// user constraint, the second holds the user's answer and the lift. After the first fold the
 /// history renders the question as waiting and the constraint as standing; after the second the
-/// stored rows hold the decision and the lift's claim, and the history renders both items settled.
+/// stored rows hold the decision and the lift's claim, and the history renders the question settled and
+/// the user's words beside the constraint.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "opt-in live summarizer run; needs EIDNARA_FIDELITY_REAL_CONNECTION_FILE naming a \
             host that admits sends without a credential claim (direct_host_fixture without \
@@ -2789,10 +2790,15 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
         rendered_lines(&history, Status::Waiting),
         Vec::<&str>::new()
     );
-    assert_eq!(
-        rendered_lines(&history, Status::Constraint),
-        Vec::<&str>::new()
-    );
+    for tier in history.iter().flatten() {
+        let sets = tier.lines().filter_map(status_line);
+        for (_, key) in sets.filter(|(status, _)| *status == Status::Constraint) {
+            assert!(
+                tier.contains(&format!("{key} = the user said \"")),
+                "{tier}"
+            );
+        }
+    }
     assert!(
         !rendered_lines(&history, Status::Lifted).is_empty(),
         "{history:#?}"

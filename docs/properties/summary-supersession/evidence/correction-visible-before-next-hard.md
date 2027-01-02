@@ -20,7 +20,7 @@ slot with `render_memory_updates` over those rows.
 `crates/daemon/src/m1_compose.rs::render_memory_updates` computes
 `live_claims` over the loaded rows and emits one `MarkerForm::Entry` per claim
 on them, in row and claim order, each carrying its key's live value and
-ordinal, inside `<memory-updates>` after `PRECEDENCE_SENTENCE`. It returns an
+ordinal, or those of the claim itself where it lifts the key, inside `<memory-updates>` after `PRECEDENCE_SENTENCE`. It returns an
 empty string when the rows carry no claims.
 
 `crates/daemon/src/m1_compose.rs::m1_revision_signal_timed` hashes

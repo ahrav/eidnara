@@ -3434,11 +3434,19 @@ serve versions 1 and 2 already.
   - **A lift of a constraint that the daemon refuses stays in the summary as `Unconfirmed lift (key): …`, and where the
     fullest tier holds that line, no claim of that segment under its key is stored but one that keeps another lift of it
     (#2735).** Stored without its anchor, as before, a refused lift's claim became the key's newest value: a tool's
-    words read as the current value of what the person had typed, and they undid a lift that she had typed. A claim
-    shows who wrote the words that it cites and not which line they mean, so beside a tool's `Lifted` line of the same
-    key her own line can be the one that reads as unconfirmed. Evidence:
+    words read as the current value of what the person had typed, and they undid a lift that she had typed. Beside a
+    tool's `Lifted` line of the same key her own line keeps its form and its claim since #1324. Evidence:
     `crates/daemon/src/history_open_items_tests.rs#the_request_behind_a_refused_lift_tells_of_no_lift` and
     `crates/daemon/src/history_open_items_tests.rs#a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key`.
+  - **A constraint of the user's stays in the history behind a lift, and the row that holds it lists what the user said in
+    the message that the lift cites (#1324).** A lift had taken the constraint out (#1215), and any words of the user's
+    were proof enough for the line of a tool: thanks, the rule said anew, or a sentence cited behind its "do not". No
+    check here can tell a lift from its contrary, so none takes a constraint away. A lift whose cited words share no word
+    with the constraint's key reads as `Unconfirmed lift (key): …` and is not listed, with the words behind it: a lift in
+    other words, or in another script than the key's, reads so too. The price is the constraint's line and some 100 to
+    400 bytes beside it. Evidence:
+    `crates/daemon/src/history_open_items_tests.rs#no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history`
+    and `crates/daemon/src/history_open_items_tests.rs#a_tools_lift_takes_nothing_from_the_users_own`.
   - **Which text in a user's message nobody typed is told to the summarizer by the record of its origin, and never by
     its words (#2737).** Such a text stands in a mark, `[not typed: "…"]`, with its own double quotes and the brackets
     `«` and `»` turned into single quotes, so that it cannot close the mark. One with no record, as a plugin's text in

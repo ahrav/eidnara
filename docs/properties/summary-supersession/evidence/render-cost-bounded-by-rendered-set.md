@@ -71,15 +71,21 @@ anchor bytes they replace. The footer form adds less.
 
 The committed tests do not check these spec clauses directly:
 
-- At most 8 markers or footer entries per rendered segment. This holds by
+- At most 8 markers or footer entries per rendered segment for its own claims.
+  This holds by
   source reading: `check_claim_set` keeps at most 8 claims per segment, and
-  `apply_corrections` emits one marker or entry per correction.
+  `apply_corrections` emits one marker or entry per correction. A row that
+  states a constraint lists one entry more for each lift behind it, up to
+  where a later row sets the constraint again
+  (`crates/daemon/src/history_open_items.rs#lifts_behind`).
 - At most 8 x |R| entries in the m1 block, one entry per claim on its rows.
 - The open-item retirement clause. This holds by source reading of
   `crates/daemon/src/history_open_items.rs`: per call `retirements` reads
-  each row's claims twice, once for its lifts and once for its claimed keys,
-  and its tier lines once, and `retire_lines` reads the tier lines of a row
-  that states a key once more. Beyond those passes,
+  each row's tier lines once, and `retire_lines` reads the tier lines of a row
+  that states a key once more. `lifts_behind` runs once per compose. It reads the
+  claims of all rows, and where one of them is a lift it reads each row's claims
+  and tier lines once more, and a row's `p1` again for each constraint line of its
+  sparser tiers. Beyond those passes,
   `beside_open_lines` runs one `find` per anchored correction in each stored
   tier of its row, stops at the first tier whose occurrence touches an open
   line, and parses the lines each found occurrence touches. A row holds at
@@ -90,7 +96,7 @@ The committed tests do not check these spec clauses directly:
   needs the second read: retirement removes whole lines and the renderer
   trims the ends of the tier, so an anchor inside one line with no outer
   whitespace first occurs in the same line before and after. The `find` calls of
-  `beside_open_lines` are outside `ANCHOR_SEARCHES`. None of the three
+  `beside_open_lines` are outside `ANCHOR_SEARCHES`. None of the four
   functions issues a store statement.
 
 `crates/daemon/src/decay_render.rs::render_rows` runs `corrections_for` once

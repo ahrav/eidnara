@@ -27,7 +27,8 @@ failure to `Rejected`, and otherwise calls
 always returns `Accepted` with counts. Its effect on `history_segments` is
 assigning each segment's `claims` and, behind that, the form of a `Lifted`
 line: a line that no kept claim of its segment lifts by is handed to the store as
-`Unconfirmed lift (key): …` in each tier
+`Unconfirmed lift (key): …` in each tier, and the words of the user's that a
+claim on a line cites stand behind it
 (`crates/daemon/src/history_open_items.rs#unconfirm_lifts`;
 `crates/daemon/src/history_open_items_tests.rs#a_lifted_line_keeps_its_form_on_its_claim_whatever_the_claims_block_holds`
 validates one such line behind a whole claim, no block, an unclosed block,

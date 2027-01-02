@@ -35,8 +35,12 @@ claim on the whole line of another key whose value a line of that `p1` that is n
 `Lifted` line holds too, not within a longer word, is kept and stores no anchor. A
 claim under the key of a `Lifted` line of that `p1` is dropped too unless its
 kept anchor reads as the `Lifted` line of its key, whatever anchor it offers
-or none, so the claim of a refused lift stores no value for its key. Of two
-claims that lift one key, the one that cites the later message stays, and of
+or none, so the claim of a refused lift stores no value for its key. A claim
+that keeps its own key's line stores what the user said around the value
+(`crates/daemon/src/history_summarizer_citations.rs#said`), and one whose value shares
+no word with the key (`crates/daemon/src/history_summarizer_citations.rs#speaks_of`) is
+returned apart, for its line alone, and not stored. Claims that lift one key and cite
+different messages all stay, since nothing tells which message lifts it, and of
 two that cite one message the one on the earlier `Lifted` line. Any other later
 claim for a key removes the earlier one, then each
 segment is truncated to `CLAIMS_PER_SEGMENT`. The position in the vector is
@@ -133,13 +137,17 @@ Tests for the `Lifted` anchor rule:
 `crates/daemon/src/history_open_items_tests.rs::{a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message,
 a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing,
 a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_other_text,
-a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing,
+a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_counts_for_nothing,
 a_part_no_mark_withholds_lifts_the_constraint,
-a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing,
+a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_counts_for_nothing,
 a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline,
 a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
-`crates/daemon/src/history_open_items_tests.rs#a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does`,
+`crates/daemon/src/history_open_items_tests.rs#a_lift_typed_with_pis_aug_counts_and_no_text_behind_it_does`,
 `crates/daemon/src/history_open_items_tests.rs#a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim`,
+`crates/daemon/src/history_open_items_tests.rs#no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history`,
+`crates/daemon/src/history_open_items_tests.rs#a_tools_lift_takes_nothing_from_the_users_own`,
+`crates/daemon/src/history_open_items_tests.rs#a_lift_is_stored_with_the_words_around_it`,
+`crates/daemon/src/history_summarizer_citations.rs#words_speak_of_a_rule_by_a_word_of_its_key`,
 `crates/daemon/src/codec/mod.rs::tests::a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash`,
 `crates/daemon/src/codec/pi.rs#the_typed_line_is_read_on_the_rows_first_text_block`,
 `crates/daemon/src/chunk_text.rs::tests::{the_users_words_are_the_prose_outside_the_layouts_filled_runs,
@@ -198,7 +206,7 @@ bytes but whose unescaped form does not.
   `lib.rs::TransformRequest::ready_snapshot`, ticket #1528.
 - Findings: at `42fe8162` a lift claim that cites the `/eidnara-aug` block, a
   file the harness inlined or wrapped, a command's body, or a row marked as
-  typed by nobody retires the constraint. The snapshot `session.wrapup` folds
+  typed by nobody retired the constraint. The snapshot `session.wrapup` folds
   from drops the native rows and keeps the decoded messages, which it shares,
   so the mark is still on them.
 - Missing evidence: no live run in which a model wrote such a claim (0 of 16).
