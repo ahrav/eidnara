@@ -1835,17 +1835,19 @@ pub(crate) mod tests {
             ("[/é] b]\nten", "[/é] b]\n[output withheld; bytes=3]"),
             ("[/w/a]\n", "[/w/a]\n"),
         ] {
-            let told = json!({ "eidnara-attachment": "unsure" });
-            let part = json!({ "type": "text", "text": text, "metadata": told });
-            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
-            assert_eq!(
-                without_given_files(&row).unwrap()["parts"][0]["text"],
-                shown
-            );
-            let message = decode_opencode(&[row]).messages.remove(0);
-            let block = &message.ck.content()[0];
-            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
-            assert_eq!(cut.as_deref(), Some(shown));
+            for record in [json!(true), json!("unsure")] {
+                let told = json!({ "eidnara-attachment": record });
+                let part = json!({ "type": "text", "text": text, "metadata": told });
+                let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+                assert_eq!(
+                    without_given_files(&row).unwrap()["parts"][0]["text"],
+                    shown
+                );
+                let message = decode_opencode(&[row]).messages.remove(0);
+                let block = &message.ck.content()[0];
+                let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+                assert_eq!(cut.as_deref(), Some(shown));
+            }
         }
     }
 
