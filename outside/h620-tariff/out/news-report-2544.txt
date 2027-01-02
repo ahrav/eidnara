@@ -1,0 +1,9 @@
+docs/portable-contract.md: #2544 (a075ecd200) puts 2 new sentences under "Client rules" or "Evolution".
+
+1. section "Evolution"
+   new: A version is fixed from the release of this contract that first publishes it; until then a build of the default branch or a release of the product may change its words, and release 1 fixed version 1.
+   binds the clients of: 
+
+2. section "Evolution"
+   new: A client ignores such a capability where it does not know the source, as the rule on open answers gives, and sends that source no request.
+   binds the clients of: 

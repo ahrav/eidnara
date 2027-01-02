@@ -5,6 +5,8 @@
 #   R  a matter of the sheet on file: what a client, a host or a caller is to do
 #   S  a matter of the sheet on file: what the provider, an answer or a build does or does not do
 #   A  a matter that the sheet on file does not hold, said in the sheet's own words
+# Three sentences say what an answer or a build does and end in what a client, a caller or a host takes from it
+# (N108, N773, N823); they are read as S, by their first clause.
 # A line is a class and the ids it holds; the words behind the number sign are the reader's note.
 R N024 N025 N026 N027 N028   # 1826 Client rules: an answer is held to its request, and one that does not fit is discarded
 R N029 N030 N031 N032 N033   # 1826 Evolution: an unknown operation word, a value outside its bound
@@ -28,7 +30,8 @@ S N302 N308 N309             # 2013 what a version 1 binding is served: no recor
 S N323                       # 2042 no two records share a key
 S N419 N420 N421 N422 N423 N424 N425 N426 N427 N428 N429 N430 N431 N432 N433   # 2202 no listing; what a Read does not carry
 S N520 N521                  # 2318 the scope is compared byte for byte
-S N640 N641                  # 2544 a version is fixed from its contract release; a capability of an unknown source
+S N640                       # 2544 a version is fixed from its contract release
+R N641                       # 2544 a client ignores a capability of a source that it does not know: the filed rule on open answers, applied
 S N652 N655 N656             # 2585 complete for candidates
 S N661                       # 2496 the answer shown is release 1's
 S N740 N741                  # 2673 what a Read of a saved pair does not say

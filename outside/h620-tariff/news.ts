@@ -113,3 +113,16 @@ if (readingsAt >= 0) {
     console.log(`of the ${own.length}, those that ${name} ${named.length}: ${tally(named)}`);
   }
 }
+
+// `--report <commit>`: what a check on that one change would print beside its changed sentences: each sentence that
+// the change puts under the sections that bind every client, for its author to say which versions' clients it binds.
+const wanted = process.argv.indexOf("--report") >= 0 ? process.argv[process.argv.indexOf("--report") + 1] : undefined;
+if (wanted) {
+  const mine = inSections.filter((unit) => wanted.startsWith(unit.commit) || unit.commit.startsWith(wanted));
+  console.log(`\n${page}: #${mine[0]?.pull ?? "?"} (${wanted}) puts ${mine.length} new sentences under ${binding.map((name) => `"${name}"`).join(" or ")}.`);
+  mine.forEach((unit, at) => {
+    console.log(`\n${at + 1}. section "${unit.section}"`);
+    console.log(`   new: ${unit.text}`);
+    console.log("   binds the clients of: ");
+  });
+}

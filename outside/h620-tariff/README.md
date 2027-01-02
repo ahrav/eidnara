@@ -112,8 +112,10 @@ H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<director
   `bun outside/h620-tariff/news.ts --run <run directory> [--filed TAG] [--tip REV] [--readings FILE]` says of each
   whether it stands under a heading of the sheet on file and in the sheet's own words, and counts three lists that a
   check could print. With release 1 on file: 856 new sentences, 199 under a filed heading in the sheet's own words,
-  56 under "Client rules" or "Evolution". One reader's classes of the 199: 22 say what a client or a host is to do in
-  a matter of the sheet on file, 73 what the provider or a build does there, 104 speak of a new matter.
+  56 under "Client rules" or "Evolution". One reader's classes of the 199: 23 say what a client or a host is to do in
+  a matter of the sheet on file, 72 what the provider or a build does there, 104 speak of a new matter.
+  `news.ts --report <commit>` prints what a check on one change would show of the third list (`out/news-report-*.txt`),
+  and `readings/news-short-list-since-2026-12-29.txt` reads that list with the release of 29 December on file.
 - `release-1-reader/no-boolean.sh`, `unreadable.sh`, `refused.sh`, `other-letters.sh`, `denied.sh`, each with its
   output: eleven of the new sentences that say what a build does, and two filed ones, run on the pinned build of
   release 1 and on a build of the tip, both started by the README's blocks as for `runs.sh`: a `memory.enabled` that

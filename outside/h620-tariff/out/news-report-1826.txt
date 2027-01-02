@@ -1,0 +1,41 @@
+docs/portable-contract.md: #1826 (3219dd2fd9) puts 10 new sentences under "Client rules" or "Evolution".
+
+1. section "Client rules"
+   new: It holds an answer to the request whose id it carries.
+   binds the clients of: 
+
+2. section "Client rules"
+   new: A found answer fits where it holds at most `limit` results, its reports name the request's sources, each once and in the request's order, each result names one of those sources, no two results name one source and key, and no result names a source whose report holds the word `denied` or `unavailable`; an outcome that reads as `unavailable` by its fallback alone forbids no result.
+   binds the clients of: 
+
+3. section "Client rules"
+   new: `content` fits at the revision asked for, and `changed` where it names another key or another revision than the request.
+   binds the clients of: 
+
+4. section "Client rules"
+   new: Every other answer of a Find or a Read that decodes fits.
+   binds the clients of: 
+
+5. section "Client rules"
+   new: An answer that does not fit is undecodable for that request: the client discards it, and the pending request runs on.
+   binds the clients of: 
+
+6. section "Evolution"
+   new: It drops an unknown operation word from the capability's `operations` and keeps the capability, also where no word is left.
+   binds the clients of: 
+
+7. section "Evolution"
+   new: The rules on a member that appears twice and on text hold inside such an entry too.
+   binds the clients of: 
+
+8. section "Evolution"
+   new: A value of the right JSON type outside a size, numeric or name-form bound stated for the field, directly or by reference, is no value of that field and reads as a value of the wrong type would, without changing the fallbacks for unknown words.
+   binds the clients of: 
+
+9. section "Evolution"
+   new: The two strings of a binding's `scope` have the bounds that Bind's request gives them.
+   binds the clients of: 
+
+10. section "Evolution"
+   new: The client rules hold an answer to the bounds that rest on its request.
+   binds the clients of: 

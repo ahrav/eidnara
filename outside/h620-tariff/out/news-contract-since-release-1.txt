@@ -20,10 +20,10 @@ under a filed heading, in the sheet's own words 199: in 40 commits, a commit's m
      2  The principal's limit
      1  Changing this document
 under "Client rules" or "Evolution" 56: in 14 commits, a commit's median 2, the most 11
-one reader's classes of the 199: A 104, R 22, S 73
+one reader's classes of the 199: A 104, R 23, S 72
   A: in 26 commits, a commit's median 4, the most 12; pull requests #1845 #1915 #2011 #2082 #2014 #2013 #2096 #2202 #2123 #2208 #2244 #2245 #2399 #2386 #2376 #2342 #2544 #2585 #2496 #2646 #2673 #2706 #2711 #2723 #2781 #2791
-  R: in 6 commits, a commit's median 2, the most 10; pull requests #1826 #1869 #2042 #2520 #2721 #2734
+  R: in 7 commits, a commit's median 2, the most 10; pull requests #1826 #1869 #2042 #2520 #2544 #2721 #2734
   S: in 19 commits, a commit's median 3, the most 15; pull requests #1753 #1785 #1783 #1782 #1825 #1832 #1845 #1913 #2082 #2013 #2042 #2202 #2318 #2544 #2585 #2496 #2673 #2711 #2734
-of the 56 under "Client rules" or "Evolution", read 25: A 4, R 16, S 5
-of the 199, those that name a client, a host or a caller 52: A 26, R 11, S 15
+of the 56 under "Client rules" or "Evolution", read 25: A 4, R 17, S 4
+of the 199, those that name a client, a host or a caller 52: A 26, R 12, S 14
 of the 199, those that hold a word of leave or of limit (may, only, until, unless, except, alone, no longer) 47: A 18, R 7, S 22

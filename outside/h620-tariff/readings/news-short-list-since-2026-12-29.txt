@@ -1,0 +1,10 @@
+# One reader's reading of the 13 new sentences under "Client rules" or "Evolution" since eidnara-2026.12.29
+# (out/contract-since-2026-12-29/news.tsv), by the classes of news-contract-since-release-1.txt. With this sheet on
+# file, version 2 is a matter of the sheet. The ids are those of that run.
+R N054 N055 N056 N057 N058 N059   # 2520 a task that starts again: the saved pair is read before it is used
+R N122                            # 2544 a client ignores a capability of a source that it does not know
+R N248                            # 2706 which refusal words of a capture answer a client reads as unknown
+R N316                            # 2742 an offer sent again behind a reach states the source of each part
+S N047                            # 2453 under version 2 the gateway answers every line written ahead of the close
+S N121                            # 2544 until a contract release publishes a version, a build or a product release may change its words
+S N221 N222                       # 2673 what a Read of a saved pair does not say
