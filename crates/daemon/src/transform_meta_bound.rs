@@ -457,6 +457,8 @@ fn history_summarizer_bound() -> usize {
         chunk_head => crate::wire::MAX_MID_BYTES * 6 + 2;
         failures => U32;
         overruns => U32;
+        // Four pairs of a limit under 600,000 and a count of three digits at the most.
+        held_short => 4 * (2 + 6 + 1 + 3 + 1) + 2;
         model_chain_digest => digest;
         token_budget => INT;
     }));
@@ -465,6 +467,7 @@ fn history_summarizer_bound() -> usize {
         cause => IDENT;
         content_filter => OMITTED_FALSE;
         over_host_bound => OMITTED_FALSE;
+        harness_limit_ms => U32;
     }));
     let model_failures = object(&inventory!(timeline::ModelFailures {
         model_chain_digest => digest;
@@ -589,6 +592,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
             chunk_head: Some("\u{1}".repeat(crate::wire::MAX_MID_BYTES)),
             failures: u32::MAX,
             overruns: u32::MAX,
+            held_short: Some([Some((599_999, u8::MAX)); 4]),
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
             token_budget: usize::MAX,
         }),
@@ -634,6 +638,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
                 timeline::ModelFailure {
                     content_filter: true,
                     over_host_bound: true,
+                    harness_limit_ms: Some(u32::MAX),
                     ..timeline::ModelFailure::new(
                         &"\"".repeat(timeline::FAILED_MODEL_MAX_BYTES),
                         timeline::ModelFailureCause::ProviderUnsupported,
