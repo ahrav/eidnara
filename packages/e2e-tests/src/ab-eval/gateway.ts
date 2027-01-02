@@ -771,10 +771,10 @@ export class BedrockGateway {
         const anchor = prompted < 0 ? turnStart(messages) : prompted;
         if (anchor < 0) return null;
         // A block of memory can stand in the same message, ahead of the prompt's own text.
-        const prompt = messages[anchor]?.content
-            .map(({ text }) => (typeof text === "string" ? text : ""))
-            .filter((text) => text.includes(turn.user.slice(0, 80)))
-            .at(-1);
+        const holding = (messages[anchor]?.content ?? [])
+            .map(({ text }) => String(text ?? ""))
+            .filter((text) => text.includes(turn.user.slice(0, 80)));
+        const prompt = holding.includes(turn.user) ? turn.user : holding.at(-1);
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
         // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
         // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.

@@ -252,12 +252,18 @@ describe("a request in the form of anthropic-messages", () => {
     });
 
     it("answers a short message of the history from the script, whatever the harness says behind it", async () => {
-        const messages = [
-            { role: "user", content: "ok" },
-            { role: "system", content: "# An invented environment\nA token stands here." },
-        ];
+        const environment = `# An invented environment\n${"A token stands here. ".repeat(400)}`;
+        const behind = [{ role: "system", content: environment }];
         const steps = [{ kind: "text" as const, text: "The script's own." }];
-        const turn: Turn = { ...{ index: 0, kind: "filler", user: "ok", factIds: [], steps } };
+        const turn = { ...{ index: 0, kind: "filler" as const, user: "ok", factIds: [] }, steps };
+        // In a message of its own, and in one with the prompt.
+        const text = (of: string) => ({ type: "text", text: of });
+        const joined = { role: "user", content: [text("ok"), text(environment)] };
+        const { records: own } = await answered({ ...ASKED, messages: [joined] }, saying([]), {
+            turn,
+        });
+        expect(own).toMatchObject([{ caller: "main_scripted" }]);
+        const messages = [{ role: "user", content: "ok" }, ...behind];
         const { events, records } = await answered({ ...ASKED, messages }, saying([]), { turn });
         expect(events[2]?.[1].delta.text).toBe("The script's own.");
         expect(records).toMatchObject([{ caller: "main_scripted" }]);
