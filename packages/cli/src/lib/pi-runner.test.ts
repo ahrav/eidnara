@@ -215,7 +215,7 @@ describe("whether a Pi is a pinned one", () => {
     );
 });
 
-describe.if(process.platform !== "win32")("the fetch", () => {
+describe.if(ownPlatform() !== undefined)("the fetch", () => {
     /** An npm that notes how it was run and ends as `end` says. */
     function npm(end: string): string[] {
         const program = lay("npm.sh", `#!/bin/sh\necho "$@" > ran\nenv > env\n${end}\n`);
@@ -290,13 +290,9 @@ describe.if(process.platform !== "win32")("the fetch", () => {
                 if (value === undefined) delete process.env[name];
                 else process.env[name] = value;
         }
-        for (const [name, content] of [
-            ["package.json", { dependencies: { [NODE_PACKAGE]: PINNED_NODE } }],
-            ["package-lock.json", { packages: { [`node_modules/${NODE_PACKAGE}`]: {} } }],
-        ] as const)
-            expect(JSON.parse(readFileSync(join(directory(), name), "utf8"))).toMatchObject(
-                content,
-            );
+        // What these two files hold for each platform is the matter of the tests of the lock above.
+        for (const [name, content] of Object.entries(npmFiles(NODE_PACKAGE)))
+            expect(readFileSync(join(directory(), name), "utf8")).toBe(JSON.stringify(content));
     });
 
     it("notes the Pi that it fetches for where that one is of a pinned release, and of another one nothing", async () => {

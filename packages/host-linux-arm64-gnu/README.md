@@ -11,14 +11,15 @@ tarball. An operator runs its launcher directly to erase one memory.
   that you build yourself can need a glibc as new as the one of the machine
   that built it, and `libgcc_s.so.1`; `glibc_min` in its manifest is the
   stated floor and no measurement.
-- Real procfs self-fd execution (`/proc/self/fd/<n>`) is required before any
-  native byte runs; below-floor hosts return `unsupported_platform`
+- A daemon starts only with real procfs self-fd execution
+  (`/proc/self/fd/<n>`); below the floor its start returns
+  `unsupported_platform`
 
 ## Payload layout
 
-Every shipped file is listed (relative path, type, size, mode, SHA-256) in
-`payload-manifest.json` (schema `eidnara.payload-manifest/v1`). The daemon
-rejects files the manifest does not list.
+Every file below `payload/` is listed (relative path, type, size, mode,
+SHA-256) in `payload-manifest.json` (schema `eidnara.payload-manifest/v1`).
+The daemon rejects files there that the manifest does not list.
 
 ```text
 payload/
