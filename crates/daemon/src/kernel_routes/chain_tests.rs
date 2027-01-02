@@ -941,7 +941,7 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
         let listed = preview.scopes_that_can_match(binding.scope_term(), &lists)?;
         Ok(listed.is_some())
     });
-    assert_eq!(kept.unwrap().1, false, "the route keeps no list");
+    assert!(!kept.unwrap().1, "the route keeps no list");
     assert!(told(&["never"], (true, true)).1);
     set("zz-further", "NULL");
     assert!(!told(&["never"], (true, true)).1);
