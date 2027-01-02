@@ -472,6 +472,138 @@ fn ring_child_exchange() {
     println!("EIDNARA_SHM_CHILD_DONE");
 }
 
+const STREAM_FRAMES: u64 = 20_000;
+/// Longest wait for one frame of the stream, far above what a busy machine adds to it.
+const STREAM_WAIT: Duration = Duration::from_secs(60);
+
+/// Body of stream frame `sequence`: the sequence in every eight bytes, so one word left from
+/// the block's earlier frame shows. Most bodies are small, which keeps the consumer close
+/// behind the producer; one in 64 takes the 1 MiB class.
+fn stream_body(sequence: u64) -> Vec<u8> {
+    let len = match sequence % 64 {
+        0 => 900_001,
+        1 => 60_003,
+        step => step as usize * 59,
+    };
+    let mut body = sequence.to_le_bytes().repeat(len / 8 + 1);
+    body.truncate(len);
+    body
+}
+
+/// The producer runs at full speed into a few blocks while the child checks every byte and
+/// returns half of the payloads from another thread, so both sides park over and over on
+/// events that race their arming. A lost wake leaves one of them waiting until its deadline.
+#[test]
+fn two_process_stream_delivers_every_frame_whole_and_in_order() {
+    if two_process_skipped() {
+        return;
+    }
+    let to_child = Ring::create(&profile(), 0).unwrap();
+    let mut command = child_command("ring_child_stream");
+    command.stdin(Stdio::piped());
+    let fds = export_attachment(&mut command, "TO_CHILD", to_child.attachment().unwrap());
+    let mut child = ChildGuard(Some(command.spawn().unwrap()));
+    let hold = child.0.as_mut().unwrap().stdin.take().unwrap();
+    drop(fds);
+    for sequence in 0..STREAM_FRAMES {
+        let body = stream_body(sequence);
+        let header = body_header(body.len()).unwrap();
+        let mut reservation = to_child
+            .reserve_until(body.len(), header, Instant::now() + STREAM_WAIT)
+            .unwrap_or_else(|error| panic!("frame {sequence}: {error}"));
+        reservation.write(&body).unwrap();
+        reservation.commit(body.len()).unwrap();
+    }
+    drop(hold);
+    let output = child.into_inner().wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    to_child.probe().unwrap();
+    assert!(
+        to_child
+            .inventory()
+            .classes
+            .iter()
+            .all(|class| class.published == 0),
+        "every block returned"
+    );
+}
+
+#[test]
+#[ignore = "child role for two_process_stream_delivers_every_frame_whole_and_in_order"]
+fn ring_child_stream() {
+    if std::env::var_os("EIDNARA_SHM_TO_CHILD_FD").is_none() {
+        return;
+    }
+    let from_parent = child_attach("TO_CHILD");
+    let (returns, returned) = std::sync::mpsc::channel::<PayloadLease>();
+    let worker = std::thread::spawn(move || returned.iter().for_each(drop));
+    for sequence in 0..STREAM_FRAMES {
+        let lease = receive(&from_parent, Instant::now() + STREAM_WAIT);
+        assert!(
+            lease.to_vec().unwrap() == stream_body(sequence),
+            "frame {sequence} holds other bytes"
+        );
+        if sequence % 2 == 0 {
+            returns.send(lease).unwrap();
+        } else {
+            lease.release().unwrap();
+        }
+    }
+    drop(returns);
+    worker.join().unwrap();
+    // The parent's last signal may still be on its way; the doorbell stays open until the
+    // parent closes this pipe behind it.
+    std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
+}
+
+/// One frame at a time goes to the child and back, so each side parks for the other's frame over
+/// and over, and nothing but its wake ends a park.
+#[test]
+fn two_process_ping_pong_wakes_each_side_for_every_frame() {
+    if two_process_skipped() {
+        return;
+    }
+    let to_child = Ring::create(&profile(), 0).unwrap();
+    let from_child = Ring::create(&profile(), 1).unwrap();
+    let mut command = child_command("ring_child_ping_pong");
+    command.stdin(Stdio::piped());
+    let fds = [
+        export_attachment(&mut command, "TO_CHILD", to_child.attachment().unwrap()),
+        export_attachment(&mut command, "FROM_CHILD", from_child.attachment().unwrap()),
+    ];
+    let mut child = ChildGuard(Some(command.spawn().unwrap()));
+    let hold = child.0.as_mut().unwrap().stdin.take().unwrap();
+    drop(fds);
+    for sequence in 0..STREAM_FRAMES {
+        publish(&to_child, &sequence.to_le_bytes());
+        let lease = receive(&from_child, Instant::now() + STREAM_WAIT);
+        assert_eq!(lease.to_vec().unwrap(), sequence.to_le_bytes());
+        lease.release().unwrap();
+    }
+    drop(hold);
+    let output = child.into_inner().wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+}
+
+#[test]
+#[ignore = "child role for two_process_ping_pong_wakes_each_side_for_every_frame"]
+fn ring_child_ping_pong() {
+    if std::env::var_os("EIDNARA_SHM_TO_CHILD_FD").is_none() {
+        return;
+    }
+    let from_parent = child_attach("TO_CHILD");
+    let to_parent = child_attach("FROM_CHILD");
+    for _ in 0..STREAM_FRAMES {
+        let lease = receive(&from_parent, Instant::now() + STREAM_WAIT);
+        let body = lease.to_vec().unwrap();
+        lease.release().unwrap();
+        publish(&to_parent, &body);
+    }
+    std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
+}
+
 /// One ordinary descriptor: the parent's second reservation parks solely on descriptor
 /// exhaustion and is woken by the child's consumption while the child still holds the payload.
 /// The child consumes only after the parent writes `b"go"` to its stdin.

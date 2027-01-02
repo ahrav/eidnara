@@ -82,6 +82,29 @@ pub(crate) mod reclaim_counters {
     }
 }
 
+/// One step of the other end, run on this thread right before its next doorbell drain: the last
+/// point at which a signal still on its way can slip between a waiter's arm and its last look.
+#[cfg(test)]
+pub(crate) mod before_drain {
+    use std::cell::RefCell;
+
+    type Step = Box<dyn FnOnce()>;
+
+    thread_local! {
+        static STEP: RefCell<Option<Step>> = const { RefCell::new(None) };
+    }
+
+    pub(crate) fn set(step: impl FnOnce() + 'static) {
+        STEP.with(|slot| *slot.borrow_mut() = Some(Box::new(step)));
+    }
+
+    pub(crate) fn run() {
+        if let Some(step) = STEP.with(|slot| slot.borrow_mut().take()) {
+            step();
+        }
+    }
+}
+
 /// Encoded grant length: incarnation, lane, two descriptor depths, seven
 /// class specs, total bytes, and a zero reserved tail.
 pub const GRANT_BYTES: usize = 16 + 4 + 4 + 4 + CLASS_COUNT * (8 + 4) + 8 + 4;
@@ -92,21 +115,50 @@ pub const PEER_TO_HOST_LANE: u32 = 1;
 
 /// Marks a wake epoch parked for one generation and clears the marker on drop, so every exit
 /// from a park loop, including `?` and `continue`, unparks.
-struct ParkGuard<'a>(&'a WakeEpoch);
+///
+/// A waiter arms, looks for its event, drains the doorbell, looks again, and sleeps only if
+/// the guard [`holds`](Self::holds) at that last look. A signaler records its event, bumps the
+/// generation, clears the marker, and sends one token if it found one. No wake is lost: these
+/// accesses are `SeqCst`, so they have one order, and a signal falls into one of three cases
+/// by the place of its bump.
+///
+/// - Before `arm` read the generation: both looks see its event. The waiter may have no use for
+///   the event, such as a frame it already took or a freed descriptor while it needs a block,
+///   and the signal may still clear the marker. If it did so before the last look, the guard no
+///   longer holds. If it does so later, its token follows the drain and ends the sleep.
+/// - Between that read and the last look: the guard no longer holds.
+/// - After the last look: the signal finds the marker and sends, or another signal cleared it.
+///   The marker stood at the last look, so that one's token too follows the drain.
+///
+/// A signaler may stop between any two steps. Stopped between the marker and the token, it
+/// delays the wake until it runs on, or until its process ends and closes the doorbell. The
+/// `Release` store that clears the marker on drop is the waiter's own, ahead of its next arm.
+struct ParkGuard<'a> {
+    wake: &'a WakeEpoch,
+    generation: u64,
+}
 
 impl<'a> ParkGuard<'a> {
     /// Records the current generation and stores a nonzero `parked` bound to it.
-    fn arm(wake: &'a WakeEpoch) -> (u64, Self) {
+    fn arm(wake: &'a WakeEpoch) -> Self {
         let generation = wake.generation.load(Ordering::SeqCst);
         wake.parked
             .store(generation.wrapping_add(1), Ordering::SeqCst);
-        (generation, Self(wake))
+        Self { wake, generation }
+    }
+
+    /// Whether no signal has bumped the generation or cleared the marker since `arm`. The
+    /// generation alone does not tell: a signal that bumped it before `arm` read it can clear
+    /// the marker afterwards, and no later signal would then find this waiter.
+    fn holds(&self) -> bool {
+        self.wake.parked.load(Ordering::SeqCst) == self.generation.wrapping_add(1)
+            && self.wake.generation.load(Ordering::SeqCst) == self.generation
     }
 }
 
 impl Drop for ParkGuard<'_> {
     fn drop(&mut self) {
-        self.0.parked.store(0, Ordering::Release);
+        self.wake.parked.store(0, Ordering::Release);
     }
 }
 
@@ -257,6 +309,8 @@ impl Doorbell {
 
     /// A zero-length read means the peer closed its end, which ends the channel.
     fn drain(&self) -> Result<(), RingError> {
+        #[cfg(test)]
+        before_drain::run();
         let mut buffer = [0u8; DRAIN_BYTES];
         loop {
             self.record(false);
@@ -790,8 +844,9 @@ impl Ring {
 
     /// Prepares to block on the data doorbell. Records the wake generation, re-checks for
     /// data, and drains a stale token, so a publish that raced this call is not missed.
-    /// Returns `true` only when blocking is correct; `false` means data or a generation change
-    /// is already visible and the caller should poll again instead.
+    /// Returns `true` only when blocking is correct; `false` means data is visible or a signal
+    /// ran meanwhile, and the caller should poll again instead. The signal may be that of a
+    /// frame the caller already took, so the poll can find nothing.
     pub fn arm_data_wait(&self) -> Result<bool, RingError> {
         match self.arm_data_wait_guarded()? {
             Some(guard) => {
@@ -811,29 +866,29 @@ impl Ring {
             return Ok(None);
         }
         let wake = self.retained.data_wake().map_err(RingError::from)?;
-        let (generation, guard) = ParkGuard::arm(wake);
-        if !self.armed_wait_holds(wake, generation)? {
+        let guard = ParkGuard::arm(wake);
+        if !self.armed_wait_holds(&guard)? {
             return Ok(None);
         }
         self.data_ready
             .drain()
             .map_err(|error| self.quarantine_with(error))?;
-        if !self.armed_wait_holds(wake, generation)? {
+        if !self.armed_wait_holds(&guard)? {
             return Ok(None);
         }
         Ok(Some(guard))
     }
 
     /// Re-checks, after `parked` is set, that blocking is still correct: no quarantine, no
-    /// data, and no wake generation change. `enter_quarantine` rings the doorbell only for a
-    /// handle it sees parked, so a quarantine that lands between the first check and the
+    /// data, and no signal since the guard armed. `enter_quarantine` rings the doorbell only
+    /// for a handle it sees parked, so a quarantine that lands between the first check and the
     /// `parked` store sends no token; this re-check covers that window.
-    fn armed_wait_holds(&self, wake: &WakeEpoch, generation: u64) -> Result<bool, RingError> {
+    fn armed_wait_holds(&self, guard: &ParkGuard<'_>) -> Result<bool, RingError> {
         if self.is_quarantined() {
             return Err(RingError::Quarantined);
         }
         let available = self.data_available()?;
-        Ok(!available && wake.generation.load(Ordering::SeqCst) == generation)
+        Ok(!available && guard.holds())
     }
 
     /// Clears the parked marker set by `arm_data_wait` and drains the doorbell token. A
@@ -894,7 +949,7 @@ impl Ring {
     }
 
     /// Returns `true` only when blocking on the capacity doorbell is correct. `false` means the
-    /// reservation may now succeed or a wake generation changed; retry `try_reserve_in`
+    /// reservation may now succeed or a signal ran meanwhile; retry `try_reserve_in`
     /// instead of polling. Capacity is re-checked after `parked` is set because a return that
     /// landed before arming bumped the generation while nobody was parked and sent no token.
     pub fn arm_capacity_wait(&self, inventory: Inventory, bound: usize) -> Result<bool, RingError> {
@@ -902,14 +957,14 @@ impl Ring {
             return Err(RingError::Quarantined);
         }
         let wake = self.retained.capacity_wake().map_err(RingError::from)?;
-        let (generation, guard) = ParkGuard::arm(wake);
-        if !self.armed_capacity_wait_holds(wake, generation, inventory, bound)? {
+        let guard = ParkGuard::arm(wake);
+        if !self.armed_capacity_wait_holds(&guard, inventory, bound)? {
             return Ok(false);
         }
         self.capacity_ready
             .drain()
             .map_err(|error| self.quarantine_with(error))?;
-        if !self.armed_capacity_wait_holds(wake, generation, inventory, bound)? {
+        if !self.armed_capacity_wait_holds(&guard, inventory, bound)? {
             return Ok(false);
         }
         std::mem::forget(guard);
@@ -918,8 +973,7 @@ impl Ring {
 
     fn armed_capacity_wait_holds(
         &self,
-        wake: &WakeEpoch,
-        generation: u64,
+        guard: &ParkGuard<'_>,
         inventory: Inventory,
         bound: usize,
     ) -> Result<bool, RingError> {
@@ -927,7 +981,7 @@ impl Ring {
             return Err(RingError::Quarantined);
         }
         let exhausted = self.reservation_exhausted(inventory, bound)?;
-        Ok(exhausted && wake.generation.load(Ordering::SeqCst) == generation)
+        Ok(exhausted && guard.holds())
     }
 
     /// Whether `try_reserve_in(inventory, bound, ..)` would return `Exhausted` right now.
@@ -1125,13 +1179,13 @@ impl Ring {
                 .capacity_wake()
                 .map_err(|error| ProducerError::Ring(error.into()))?;
             // The guard clears `parked` on every exit from this iteration, including `?`.
-            let (generation, _guard) = ParkGuard::arm(wake);
+            let guard = ParkGuard::arm(wake);
             match self.try_reserve_in(inventory, bound, wire_header) {
                 Err(ProducerError::Exhausted) if Instant::now() < deadline => {}
                 Err(ProducerError::Exhausted) => return Err(ProducerError::Deadline),
                 result => return result,
             }
-            if wake.generation.load(Ordering::SeqCst) != generation {
+            if !guard.holds() {
                 continue;
             }
             self.capacity_ready
@@ -1142,7 +1196,7 @@ impl Ring {
                 Err(ProducerError::Exhausted) => return Err(ProducerError::Deadline),
                 result => return result,
             }
-            if wake.generation.load(Ordering::SeqCst) != generation {
+            if !guard.holds() {
                 continue;
             }
             let ready = self
@@ -2064,17 +2118,246 @@ fn copy_descriptor(slot: &DescriptorSlot) -> PoolDescriptor {
     )
 }
 
-/// Accessor tests over an anonymous mapping. Miri cannot map a memfd or open a doorbell that
-/// sends, so this module exercises the layer of `ring.rs` that touches raw shared memory
-/// without constructing a `Ring`: slot copy-out, completion-cell monotonicity, and lifecycle
-/// validation.
+/// Tests over an anonymous mapping, because Miri cannot map a memfd: the layer of `ring.rs`
+/// that touches raw shared memory (slot copy-out, completion-cell monotonicity, lifecycle
+/// validation), both ends of the wake protocol, and the order that publication and return give
+/// the plain accesses on either side. Miri reports two plain accesses that no ordering
+/// separates, and lets a load return any value the memory model allows, so these fail on a
+/// dropped `Acquire` or `Release` that no run on x86-64 and few on aarch64 would show.
 #[cfg(test)]
 mod miri {
+    use std::cell::{Cell, RefCell};
+    use std::marker::PhantomData;
+    use std::os::fd::AsFd;
+    use std::sync::Arc;
     use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
 
-    use crate::backend::retained::validate_lifecycle;
+    use super::tests::publish;
+    use super::{
+        Doorbell, PoolGrant, ProducerError, ProducerLedger, Ring, Wake, WakeEpoch, before_drain,
+        body_header, sys,
+    };
+    use crate::backend::retained::{Retained, validate_lifecycle};
     use crate::descriptor::{DescriptorError, Incarnation, PoolDescriptor};
-    use crate::lease::retained_fixture;
+    use crate::lease::{retained_fixture, retained_pair};
+    use crate::pool::Inventory;
+
+    /// Longest wait for a peer's step, far above what a busy machine adds to one. Miri's clock
+    /// is virtual and jumps to the deadline when every thread is blocked, so a lost wake fails
+    /// at once there.
+    const STEP: Duration = Duration::from_secs(60);
+
+    /// A handle over one end of `retained_pair`, as `Ring::attach` builds it for a fresh pool.
+    fn ring_over(retained: Arc<Retained>) -> Ring {
+        let geometry = *retained.geometry();
+        Ring {
+            data_ready: Doorbell::new(Arc::clone(&retained), Wake::Data, None),
+            capacity_ready: Doorbell::new(Arc::clone(&retained), Wake::Capacity, None),
+            ledger: RefCell::new(ProducerLedger::new(&geometry, true)),
+            grant: PoolGrant {
+                incarnation: retained.incarnation(),
+                lane: retained.lane(),
+                geometry,
+                total_bytes: retained.layout().total as u64,
+            },
+            retained,
+            quarantined: Cell::new(false),
+            reserved_block: Cell::new(None),
+            published_local: Cell::new(0),
+            consumed_local: Cell::new(0),
+            consumed_seen: Cell::new(0),
+            published_seen: Cell::new(0),
+            producer: Cell::new(false),
+            consumer: Cell::new(false),
+            _not_send_or_sync: PhantomData,
+        }
+    }
+
+    /// A signal that stopped after its bump: the event is one the waiter has no use for, and
+    /// the rest of the signal runs between the waiter's arm and its drain, which takes the
+    /// token. `send` rings the doorbell of `wake`.
+    fn stop_a_signal_after_its_bump(
+        signaler: &Arc<Retained>,
+        wake: fn(&Retained) -> &WakeEpoch,
+        send: fn(&Retained),
+    ) {
+        wake(signaler).generation.fetch_add(1, Ordering::SeqCst);
+        let signaler = Arc::clone(signaler);
+        before_drain::set(move || {
+            assert_ne!(
+                wake(&signaler).parked.swap(0, Ordering::SeqCst),
+                0,
+                "the waiter armed on the bumped generation"
+            );
+            send(&signaler);
+        });
+    }
+
+    fn stop_a_capacity_signal(consumer: &Ring) {
+        stop_a_signal_after_its_bump(
+            &consumer.retained,
+            |retained| retained.capacity_wake().unwrap(),
+            |retained| retained.send_capacity_token().unwrap(),
+        );
+    }
+
+    /// An arm that says the caller may sleep leaves a marker, so the next event rings.
+    #[test]
+    fn an_armed_wait_is_rung_after_a_stopped_signal_ran_on_under_its_drain() {
+        let [producer, consumer] = retained_pair().map(ring_over);
+        let rings = |ring: &Ring, doorbell: &Doorbell| {
+            assert!(!ring.is_quarantined());
+            sys::poll_readable(doorbell.local().as_fd(), 0).unwrap()
+        };
+
+        stop_a_signal_after_its_bump(
+            &producer.retained,
+            |retained| retained.data_wake().unwrap(),
+            |retained| {
+                sys::send_token(retained.data_signal().as_fd(), &[1]).unwrap();
+            },
+        );
+        while !consumer.arm_data_wait().unwrap() {}
+        publish(&producer, b"first");
+        assert!(rings(&consumer, &consumer.data_ready), "data");
+
+        // The second frame takes the last ordinary descriptor.
+        publish(&producer, b"second");
+        stop_a_capacity_signal(&consumer);
+        while !producer.arm_capacity_wait(Inventory::Ordinary, 4).unwrap() {}
+        let _lease = consumer.try_receive().unwrap().unwrap();
+        assert!(rings(&producer, &producer.capacity_ready), "capacity");
+    }
+
+    /// The same for the wait inside `reserve_until`: the one block of its class returns once
+    /// the producer sleeps.
+    #[test]
+    fn a_reserve_wait_ends_after_a_stopped_signal_ran_on_under_its_drain() {
+        // Past the 4 KiB class and within the 8 KiB one, which holds one block.
+        const BODY: usize = 4096;
+        let [producer, consumer] = retained_pair().map(ring_over);
+        publish(&producer, &[7; BODY]);
+        let lease = consumer.try_receive().unwrap().unwrap();
+        stop_a_capacity_signal(&consumer);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(100));
+                drop(lease);
+            });
+            producer
+                .reserve_until(BODY, body_header(BODY).unwrap(), Instant::now() + STEP)
+                .expect("the return wakes the producer")
+                .abort();
+        });
+    }
+
+    /// Calls `attempt` until it yields a value. Nothing parks, so no access of a wake epoch
+    /// orders the two threads: only the cursors, the return summary, and the cells do.
+    fn spin<T>(mut attempt: impl FnMut() -> Option<T>) -> T {
+        let deadline = Instant::now() + STEP;
+        loop {
+            if let Some(value) = attempt() {
+                return value;
+            }
+            assert!(Instant::now() < deadline, "the peer's step never showed");
+            std::thread::yield_now();
+        }
+    }
+
+    /// The body is written and read in place with plain accesses, as JavaScript does through
+    /// the addon's views. Its class holds one block, so each write goes to the bytes the
+    /// consumer has just read: Miri reports a race unless the commit orders the write before
+    /// the read and the return orders the read before the next write. With `by_cell` the
+    /// producer takes the block back from its completion cell, ahead of the return summary.
+    fn exchange_in_place(rounds: u64, by_cell: bool) {
+        // Past the 4 KiB class and within the 8 KiB one.
+        const BODY: usize = 4096;
+        let ends = retained_pair();
+        let [producer, consumer] = ends.clone();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let ring = ring_over(producer);
+                for round in 0..rounds {
+                    let mut reservation = spin(|| {
+                        if by_cell {
+                            ring.probe().unwrap();
+                        }
+                        match ring.try_reserve(BODY, body_header(BODY).unwrap()) {
+                            Err(ProducerError::Exhausted) => None,
+                            outcome => Some(outcome.unwrap()),
+                        }
+                    });
+                    let body = reservation.segment(0).unwrap().unwrap().as_mut_ptr();
+                    // SAFETY: the reservation owns the `BODY` bytes at `body` until `commit`.
+                    unsafe { body.cast::<u64>().write_unaligned(round) };
+                    reservation.advance(BODY).unwrap();
+                    reservation.commit(BODY).unwrap();
+                }
+            });
+            scope.spawn(move || {
+                let ring = ring_over(consumer);
+                for round in 0..rounds {
+                    let lease = spin(|| ring.try_receive().unwrap());
+                    let body = lease.body().unwrap().as_mut_ptr();
+                    // SAFETY: the lease holds the `BODY` bytes at `body` until `release`.
+                    let seen = unsafe { body.cast::<u64>().read_unaligned() };
+                    assert_eq!(seen, round);
+                    lease.release().unwrap();
+                }
+            });
+        });
+    }
+
+    #[test]
+    fn commit_and_return_order_the_plain_accesses_to_a_body() {
+        exchange_in_place(if cfg!(miri) { 12 } else { 20_000 }, false);
+    }
+
+    #[test]
+    fn a_block_reclaimed_by_its_cell_alone_is_written_after_its_last_read() {
+        exchange_in_place(if cfg!(miri) { 12 } else { 20_000 }, true);
+    }
+
+    /// Both ends park on their doorbells and the payload returns from a third thread. Each
+    /// frame arrives whole and in order, and a wake lost between a signal and a park would
+    /// leave one side waiting until its deadline.
+    #[test]
+    fn parked_ends_exchange_every_frame_and_lose_no_wake() {
+        let rounds: u64 = if cfg!(miri) { 12 } else { 20_000 };
+        let body = |round: u64| round.to_le_bytes().repeat(5);
+        // Held to the end, so a signal still on its way to an end that is done finds it open.
+        let ends = retained_pair();
+        let [producer, consumer] = ends.clone();
+        let (returns, returned) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let ring = ring_over(producer);
+                for round in 0..rounds {
+                    let body = body(round);
+                    let header = body_header(body.len()).unwrap();
+                    let mut reservation = ring
+                        .reserve_until(body.len(), header, Instant::now() + STEP)
+                        .unwrap();
+                    reservation.write(&body).unwrap();
+                    reservation.commit(body.len()).unwrap();
+                }
+            });
+            scope.spawn(move || {
+                let ring = ring_over(consumer);
+                for round in 0..rounds {
+                    assert!(
+                        ring.wait_for_data(Instant::now() + STEP).unwrap(),
+                        "frame {round} woke nobody"
+                    );
+                    let lease = ring.try_receive().unwrap().unwrap();
+                    assert_eq!(lease.to_vec().unwrap(), body(round));
+                    returns.send(lease).unwrap();
+                }
+            });
+            scope.spawn(move || returned.iter().for_each(drop));
+        });
+    }
 
     #[test]
     fn every_page_accessor_reads_the_initialized_zero_state() {

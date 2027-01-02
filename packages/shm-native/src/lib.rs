@@ -1657,9 +1657,14 @@ pub fn readiness_handled() -> bool {
                 (true, Ok(true)) => {}
                 // A lease advanced while data remains ready, so re-queue the channel.
                 (true, Ok(false)) if progressed => reactor.mark_ready(channel_id),
-                // `Ring::signal_wake` wakes only parked consumers; `poll` arms the channel
-                // once the ring is empty.
-                (true, Ok(false)) => {}
+                // A visible frame that the handler left waits for the next `poll`, which arms
+                // the channel once the ring is empty. With none visible, a signal ended the
+                // arm, and nothing but another dispatch would arm the channel again.
+                (true, Ok(false)) => {
+                    if !matches!(channel.from_host.has_data(), Ok(true)) {
+                        reactor.mark_ready(channel_id);
+                    }
+                }
                 (false, _) | (true, Err(_)) => reactor.unregister(channel_id),
             }
         }

@@ -146,6 +146,9 @@ pub(crate) struct Mapping {
     fd: OwnedFd,
     base: NonNull<u8>,
     len: usize,
+    /// Shared by the two views of an anonymous test mapping; the last one dropped unmaps it.
+    #[cfg(test)]
+    views: Option<Arc<()>>,
 }
 
 /// Live mappings occupy disjoint address ranges, so checking the mapping with the greatest
@@ -196,7 +199,13 @@ impl Mapping {
         let base =
             sys::mmap_shared(fd.as_fd(), len).map_err(|_| MappingError::ObjectSetupFailed)?;
         live_shared_mappings().insert(base.addr().get(), len);
-        Ok(Self { fd, base, len })
+        Ok(Self {
+            fd,
+            base,
+            len,
+            #[cfg(test)]
+            views: None,
+        })
     }
 
     pub(crate) fn create(len: usize) -> Result<Self, MappingError> {
@@ -205,13 +214,20 @@ impl Mapping {
         Self::shared(fd, len)
     }
 
-    /// Anonymous private mapping with a placeholder descriptor, for accessor and lease tests
+    /// Two views of one anonymous private mapping with placeholder descriptors, for tests
     /// that must run under Miri, which cannot map a memfd.
     #[cfg(test)]
-    pub(crate) fn anonymous(len: usize) -> Result<Self, MappingError> {
-        let fd = sys::eventfd().map_err(|_| MappingError::ObjectSetupFailed)?;
+    pub(crate) fn anonymous_pair(len: usize) -> Result<[Self; 2], MappingError> {
+        let placeholder = || sys::eventfd().map_err(|_| MappingError::ObjectSetupFailed);
+        let descriptors = [placeholder()?, placeholder()?];
         let base = sys::mmap_anonymous(len).map_err(|_| MappingError::ObjectSetupFailed)?;
-        Ok(Self { fd, base, len })
+        let views = Arc::new(());
+        Ok(descriptors.map(|fd| Self {
+            fd,
+            base,
+            len,
+            views: Some(Arc::clone(&views)),
+        }))
     }
 
     pub(crate) fn attach(fd: OwnedFd, len: usize) -> Result<Self, MappingError> {
@@ -311,6 +327,12 @@ impl fmt::Debug for Mapping {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
+        #[cfg(test)]
+        if let Some(views) = self.views.take()
+            && Arc::into_inner(views).is_none()
+        {
+            return;
+        }
         // The registry lock is held across `munmap`, so a mapping created on another thread
         // at the released address registers only after this entry is gone.
         let mut live = live_shared_mappings();

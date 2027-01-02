@@ -243,7 +243,10 @@ refused before traffic. Each end is its own open file description, so a peer
 clearing `O_NONBLOCK` cannot make the local end block.
 
 Waiters arm by generation, recheck, drain the coalesced token, recheck, then
-block. Signalers bump the generation, clear `parked`, and send one token only
+block. Each recheck covers the event, the generation, and the waiter's own
+`parked` value: a signal that bumped the generation before the waiter read it
+can clear `parked` afterwards, and no later signal would then ring for it.
+Signalers bump the generation, clear `parked`, and send one token only
 when a waiter was parked. A zero-length read means the peer closed its end and
 quarantines the local handle; `EPIPE` on send likewise. Doorbell EOF proves the
 peer closed its doorbell holders, not that it unmapped the pool.
