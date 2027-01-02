@@ -275,7 +275,8 @@ sessions, and a long session keeps working inside its context window where the h
   as the output of a `!` command in Pi or a file that you gave with a message (`pi @notes.md`, or `@notes.md` in OpenCode). A message that you type in the form that Pi gives a file is read as one there too. Where a `pi -p`, or an `opencode run` of its own,
   began the session, it is told that this prompt, with what was piped into it, is that run's task and no standing rule of
   yours. The prompt of a run that goes on with a session reads as yours there, and so does one that another Pi extension
-  changed. The agent is told that the later statement holds, beside the history and in the tool's answer.
+  changes on its way to the model. The agent is told that the later statement holds, beside the history and in the tool's
+  answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
   you press Escape, until it is answered or its time limit ends. When you quit the harness or it is killed, or you leave

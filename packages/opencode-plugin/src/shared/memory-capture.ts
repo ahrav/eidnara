@@ -1251,7 +1251,9 @@ function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>, besid
     for (const value of parts) {
         const part = sourceTextPart(value);
         if (!part) continue;
-        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark, ...beside };
+        // A part that a client sends again can hold the run's word of its first time.
+        const { [GIVEN_BY]: _, ...kept } = record(part.metadata) ?? {};
+        part.metadata = { ...kept, [TYPED_RECORD]: mark, ...beside };
         marked = true;
     }
     return marked;

@@ -841,21 +841,30 @@ describe("eidnara hook", () => {
 
         it("names the run on the first message of its process alone, and on none where no read shows an empty session or a person can type", async () => {
             useTempDataHome("capture-run-first-");
-            const marks = async ({ hook }: ReturnType<typeof runHook>) => {
-                const parts = [{ type: "text", text: PROMPT, metadata: {} }];
+            const marks = async ({ hook }: ReturnType<typeof runHook>, metadata = {}) => {
+                const parts = [{ type: "text", text: PROMPT, metadata }];
                 await post(hook, parts);
                 return parts[0]?.metadata;
             };
             const first = runHook(RUN);
             expect(await marks(first)).toEqual(LAUNCH);
-            // What a plugin sends within the run, and the message of another instance of the process.
-            expect(await marks(first)).toEqual({ "eidnara-typed": false });
+            // What a plugin sends within the run, here with the launch's own part, and the message of another instance of the process.
+            expect(await marks(first, LAUNCH)).toEqual({ "eidnara-typed": false });
             expect(await marks(runHook(RUN))).toEqual({ "eidnara-typed": false });
-            // A read that fails, and then each spelling of a run in which a person can type.
-            for (const option of ["", "-i", "-ci", "--interactive", "--interactive=true"]) {
+            // A file's path behind its option, a read that fails, one that is no list, and then each spelling of a run in
+            // which a person can type.
+            for (const [option, read, mark] of [
+                ["-f/work/input.txt", [], LAUNCH],
+                ["", null],
+                ["", ""],
+                ["-i", []],
+                ["-ci", []],
+                ["--interactive", []],
+                ["--interactive=true", []],
+            ] as const) {
                 Reflect.deleteProperty(globalThis, Symbol.for("eidnara.first-message-came"));
-                const run = runHook([...RUN.slice(0, 3), option], option ? [] : (null as never));
-                expect(await marks(run)).toEqual({ "eidnara-typed": false });
+                const run = runHook([...RUN.slice(0, 3), option], read as never);
+                expect(await marks(run), option).toEqual(mark ?? { "eidnara-typed": false });
             }
         });
 

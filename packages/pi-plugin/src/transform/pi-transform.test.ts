@@ -3291,10 +3291,9 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
 
     it("names the run that an entry was given to from a record a new adapter reads on the branch, in a typed line's place, and no other word", async () => {
         const manager = SessionManager.inMemory("/project");
-        const words = ["run", "Run", true, undefined];
-        for (const givenBy of words) {
+        const words = [["run"], ["run", "Why does"], ["Run"], [true], [undefined]];
+        for (const [givenBy, text] of words) {
             const entry = manager.appendMessage(user("Why does the export job fail?"));
-            const text = givenBy === "run" ? "Why does" : undefined;
             manager.appendCustomEntry(TYPED_RECORD, { entry, text, at: 7, givenBy });
             manager.appendMessage(assistant("done"));
         }
@@ -3305,7 +3304,7 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
                 type: "message",
                 userTyped: false,
                 typedAt: 7,
-                ...(at === 0 ? { givenBy: "run" as const } : {}),
+                ...(at < 2 ? { givenBy: "run" as const } : {}),
             })),
         );
     });

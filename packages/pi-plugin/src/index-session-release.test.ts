@@ -7605,12 +7605,16 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    const NOTE = { type: "custom_message", id: "note", customType: "other", content: "Hi." };
     it.each([
         ["`pi -p` with two prompts", {}, "run"],
         ["a client of the SDK", { title: "node" }, undefined],
         ["no word of an interface", { hasUI: undefined }, undefined],
         ["an extension's message ahead of the prompt", { source: "extension" }, undefined],
         ["a resumed `pi -p`", { ahead: [userEntry("earlier", "Keep it short.")] }, undefined],
+        ["a session with an extension's message alone", { ahead: [NOTE] }, undefined],
+        // The event is kept all the same: without its record the piped text is offered as the user's.
+        ["a session that cannot be read", { unread: true }, undefined],
         ["a subagent's session beside a terminal", { terminal: true }, undefined],
     ])("records a run for the first message of Pi's own command line in an empty session alone: %s", async (_, launch, givenBy) => {
         const {
@@ -7618,15 +7622,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             source = "interactive",
             ahead = [],
             terminal,
+            unread,
             ...own
         } = launch as {
             title?: string;
             source?: string;
             ahead?: unknown[];
             terminal?: boolean;
+            unread?: boolean;
         };
         const host = process.title;
-        const { call } = captureCalls();
+        const { call, offered } = captureCalls();
         try {
             Reflect.deleteProperty(globalThis, Symbol.for("eidnara.first-message-came"));
             process.title = title;
@@ -7636,16 +7642,25 @@ describe("Pi daemon transport across runtime teardown", () => {
             for (const handler of registrations.allHandlers.get("session_start") ?? [])
                 if (terminal) await handler({ type: "session_start", reason: "startup" }, shown);
             const ctx = { ...shown, hasUI: false, ...own };
+            if (unread)
+                Object.assign(ctx.sessionManager, {
+                    getEntries: () => {
+                        throw new Error("not read");
+                    },
+                });
             for (const [id, from] of Object.entries({ first: source, second: "interactive" })) {
                 const event = { type: "input", text: `Port the ${id}.`, source: from };
                 await handlerOf(registrations, "input")(event, ctx);
                 branch.push(userEntry(id, event.text));
                 await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
             }
             expect(textRecords(branch).map(({ data }) => data)).toEqual([
                 { entry: "first", ...(givenBy && { givenBy }) },
                 { entry: "second" },
             ]);
+            const said = offered.filter(({ role }) => role === "user").map(({ id }) => id);
+            expect(said).toEqual(ahead.includes(NOTE) ? [] : ahead.map(() => "earlier"));
         } finally {
             process.title = host;
             call.mockRestore();

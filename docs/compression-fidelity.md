@@ -307,11 +307,11 @@ message joins the `A` block at both sites, and both sites replace a native
 marker bracket in a presented part with a plain quote, each ASCII control
 character with a space, and the `<` of a `<new_messages>` or `</new_messages>`
 tag, in any ASCII letter case and with white space around its name, with a `[`.
-White space is normalized ahead of these replacements, so a tab or the end of a
-line reaches them in a media file's name or type alone, and they leave it. They
-hold for every part, a message's text as well as a digest. The two bytes of a
-marker bracket become one, and for a control character and a tag's `<` one byte
-takes the place of one.
+White space is normalized ahead of these replacements, and in a media file's name
+or type each character that ends a line is a space, so a tab reaches them there
+alone, and they leave it. They hold for every part, a message's text as well as a
+digest. The two bytes of a marker bracket become one, and for a control character
+and a tag's `<` one byte takes the place of one.
 
 A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line or
 of a file given with a message, where an editor attached it beside a prompt alone, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary

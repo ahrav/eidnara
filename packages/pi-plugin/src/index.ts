@@ -1889,17 +1889,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Whether an input is the message that a `pi -p` was started with. A client of Pi's SDK, where a person can type, has the
      * same `mode` and `hasUI`; Pi's command line alone names its process `pi`. In a session that is under way the message can
-     * be the user's next one, typed at a shell.
+     * be the user's next one, typed at a shell. An extension's `custom_message` is a message of the conversation too.
      */
     const isLaunch = (source: string, ctx: ExtensionContext): boolean =>
         isFirstMessageOfProcess() &&
         ctx.hasUI === false &&
         source === "interactive" &&
         process.title === "pi" &&
-        !ctx.sessionManager.getEntries().some(({ type }) => type === "message");
+        !ctx.sessionManager.getEntries().some(({ type }) => /^(custom_)?message$/.test(type));
     pi.on("input", (event, ctx) => {
         try {
-            const givenBy = isLaunch(event.source, ctx) ? "run" : undefined;
+            // Where the session cannot be read, the run has no name, and the event is kept: without it the prompt reads as typed.
+            let givenBy: PiTyped["givenBy"];
+            try {
+                if (isLaunch(event.source, ctx)) givenBy = "run";
+            } catch {}
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);

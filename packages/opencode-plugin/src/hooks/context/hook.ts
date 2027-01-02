@@ -2250,7 +2250,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const hostWord = openCodeCommandWord(hostArgs) ?? "";
     const untypedRun = hostWord === "run";
     /** Whether a person can type in the run: `run -i` of OpenCode 1.15.0, the oldest release that setup takes, has a prompt of its own. */
-    const hasPrompt = hostArgs.some((arg) => /^(-[^-]*i|--i(nteractive)?(=|$))/.test(arg));
+    const hasPrompt = hostArgs.some((arg) => /^(-\w*i|--i(nteractive)?(=|$))/.test(arg));
     /**
      * Whether a message at the `chat.message` hook is the one that the run was started with. In a session that is under way
      * it can be the user's next one, typed at a shell, so OpenCode has to answer that the session holds no message. It
@@ -2261,7 +2261,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const query = { directory: deps.directory, limit: 1 };
         const read = async () => deps.client.session.messages({ path: { id }, query } as never);
         const answer = await withTimeout(read(), HOST_SDK_READ_TIMEOUT_MS, "").catch(() => null);
-        return normalizeSDKResponse<unknown[] | null>(answer, null)?.length === 0;
+        const messages = normalizeSDKResponse<unknown>(answer, null);
+        return Array.isArray(messages) && messages.length === 0;
     };
     /** Whether this host can run without a terminal: a server of `opencode serve` or `web`, an editor's, the desktop's. */
     const isServer = (): boolean =>
