@@ -175,7 +175,7 @@ export interface RecordRow {
     prompt_digest: string;
     answer: string | null;
     censored: "hard_deadline_ms" | NonNullable<TaskBudget["spent"]>["limit"] | null;
-    /** Whose call would have passed the budget that ended the row. */
+    /** Whose call passed the budget that ended the row, or would have. */
     refused?: ModelCall["owner"];
     elapsed_ms: number;
     model_calls: ModelCall[];
@@ -299,10 +299,6 @@ export type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
-    /** What the open turn may spend. A turn of history has no budget. */
-    budget?: TaskBudget;
-    /** The last task whose budget kept the product from a message. It asks again when it will. */
-    heldBy?: string;
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -321,7 +317,7 @@ function ask(arm: Arm, method: string): Promise<Record<string, unknown>> {
 }
 
 /** How many messages the product's capture has done with, and how many wait. */
-async function captured(arm: Arm) {
+async function captured(arm: Arm): Promise<{ done: number; pending: number }> {
     const status = await ask(arm, "memory.capture.status");
     const counts = [status.completed, status.failed, status.pending];
     if (status.state !== "available" || !counts.every(Number.isSafeInteger)) {
@@ -331,31 +327,11 @@ async function captured(arm: Arm) {
     return { done: completed + failed, pending };
 }
 
-type Queue = Awaited<ReturnType<typeof captured>>;
-
-/**
- * Whether the capture has done with what a turn left: with `awaited` messages, and with all that wait but for those that
- * were `held` ahead of the turn, since a budget refused their reads. Where it read one of them in this turn, the turn's own
- * has to be read beside it, since the queue does not say which one waits.
- */
-export function hasRead(
-    { awaited, held }: { awaited: number; held: number },
-    { done, pending }: Queue,
-    calls: readonly Pick<Heard, "caller" | "status" | "madeFor">[],
-): boolean {
-    const read = calls.filter(
-        ({ caller, status }) => caller === "memory_capture" && status === 200,
-    );
-    const late = read.filter(({ madeFor }) => madeFor).length;
-    const isOwnRead = late === 0 || read.length > late;
-    return done >= awaited && pending <= (isOwnRead ? Math.max(0, held - late) : 0);
-}
-
-/** Whether nothing of the daemon's work is under way and its capture has done with what the turn `left`. */
-async function isIdle(living: LivingArm, left: Parameters<typeof hasRead>[0]): Promise<boolean> {
-    const { arm, calls, budget } = living;
+/** Whether nothing of the daemon's work is under way and its capture has done with `awaited` messages. */
+async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
     const { host } = daemonOf(arm);
-    if (!budget?.spent && !hasRead(left, await captured(arm), calls)) return false;
+    const { done, pending } = await captured(arm);
+    if (pending !== 0 || done < awaited) return false;
     return !(await host.historySummarizerLive()) && !(await host.blockOrderJudgingLive());
 }
 
@@ -364,8 +340,7 @@ async function isIdle(living: LivingArm, left: Parameters<typeof hasRead>[0]): P
  * A run of the daemon can start just behind the capture queue's end, so two looks in a row have to find nothing, with
  * no call recorded between them. Work that starts later still is not waited for, since the daemon tells of no end.
  */
-async function settled(living: LivingArm, left: Parameters<typeof isIdle>[1]): Promise<void> {
-    const { arm, calls } = living;
+async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void> {
     let quiet = 0;
     let heard = calls.length;
     const isOpen = () => arm.main.inFlight + arm.closure.inFlight > 0;
@@ -373,8 +348,7 @@ async function settled(living: LivingArm, left: Parameters<typeof isIdle>[1]): P
         "the end of the work that a turn left",
         async () => {
             if (!hasPlugin(arm.spec)) return isOpen() ? undefined : true;
-            const isDone = await isIdle(living, left);
-            const isQuiet = isDone && !isOpen() && calls.length === heard;
+            const isQuiet = (await isIdle(arm, awaited)) && !isOpen() && calls.length === heard;
             quiet = isQuiet ? quiet + 1 : 0;
             heard = calls.length;
             return quiet >= 2 ? true : undefined;
@@ -406,24 +380,25 @@ async function indexed(arm: Arm): Promise<void> {
     await waitFor("the search index's end", look, SETTLE_MS, () => host.hostLog());
 }
 
-/** Lives one turn, with the wait for what it caused behind it and outside its time. */
-async function live(living: LivingArm, key: string, turn: ArmTurn, deadlineMs: number) {
-    const { arm, calls, budget } = living;
+/** Lives one turn, with the wait for what it caused behind it and outside its time. A turn of history has no `budget`. */
+async function live(
+    { arm, calls }: LivingArm,
+    key: string,
+    turn: ArmTurn,
+    deadlineMs: number,
+    budget?: TaskBudget,
+) {
     const isCaptured = hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
-    const before = isCaptured ? await captured(arm) : { done: 0, pending: 0 };
+    const done = isCaptured ? (await captured(arm)).done : 0;
     calls.length = 0;
-    const { heldBy: by } = living;
-    const held = by ? { by, prompt: turn.user, left: before.pending } : undefined;
-    arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget, held });
+    arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
     const result = await arm.prompt(turn.user, deadlineMs);
     // The driver `command` has ended the process, so nothing reads the answer to a call that is still open.
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = isCaptured && arm.main.mainTurn(key) !== undefined;
-    await settled(living, { awaited: isQueued ? before.done + 1 : 0, held: before.pending });
-    if (budget?.spent) living.heldBy = key;
-    living.budget = undefined;
+    await settled({ arm, calls }, isQueued ? done + 1 : 0);
     return result;
 }
 
@@ -695,8 +670,7 @@ async function taskRow(
         factIds: [],
     };
     const budget = new TaskBudget(inputs.budget);
-    living.budget = budget;
-    const result = await live(living, at.id, turn, time.task_deadline_ms);
+    const result = await live(living, at.id, turn, time.task_deadline_ms, budget);
     const { answer, error, ms, timedOut } = result;
     const { limit, refused } = budget.spent ?? {};
     const budgetEnd = limit && `stopped at ${limit} by a call of the ${refused}: ${error}`;
@@ -713,7 +687,7 @@ async function taskRow(
     const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
-    const modelCalls = calls.filter((call) => call.turn === at.id && !call.madeFor).map(modelCall);
+    const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
     const row: RecordRow = {
         task: task.id,
         prompt_digest: sha256(task.prompt),
@@ -819,20 +793,19 @@ export function productBehind(
 
 /** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
-    living: LivingArm,
+    { arm, calls }: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
     marks: TurnMark[],
 ): Promise<WorkTurn> {
-    const { arm, calls } = living;
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const own = arm.writing(user);
     const turn: ArmTurn = { index, kind: "filler", user, steps: scripted, factIds: [], own };
-    const { answer, error, ...met } = await live(living, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
     marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
@@ -840,7 +813,8 @@ async function workTurn(
     // The script answers an agent alone. A harness whose requests are not known as one's would hear the model instead.
     if (!arm.main.mainTurn(id))
         throw new Error(`history turn ${id} reached no request of the agent`);
-    const { output = "" } = arm.main.mainTurn(id)?.exchanges.at(-1) ?? {};
+    const made = arm.main.mainTurn(id)?.exchanges.filter(({ name }) => name === own[0]?.tool);
+    const { output = "" } = made?.at(-1) ?? {};
     if (own.length > 0 && !output.includes('"outcome":"written"'))
         throw new Error(`history turn ${id} was not written down: ${output.slice(0, 200)}`);
     arm.logTurn({ ...at, user, answer });
