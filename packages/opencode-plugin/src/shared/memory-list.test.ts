@@ -2361,6 +2361,18 @@ describe("a rule marked stale", () => {
             `- ${id(3)}\n  disputed, not in block, no longer applies: ${RULE}\n`,
         );
         expect(page).toContain(legend("To have it back, state the rule again."));
+        // So does the answer to the id of an earlier version, whose row is the newest one's.
+        h.capture(4, "User stated: Keep commits small.", true);
+        h.kernel.seedCorrection(id(4), {
+            object_id: id(5),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Keep each commit small.",
+            disposition: "disputed",
+        });
+        const earlier = `${await h.list(`list ${id(4)}`)}\n`;
+        expect(earlier).toContain(`- ${id(5)}\n  disputed, not in block`);
+        expect(earlier).toContain(legend("To have it back, state the rule again."));
+        h.kernel.objects.delete(id(5));
         // The one that `show` and the question ahead of a mark print.
         expect(await listedMemory(h.client, id(1))).toBe(row);
 

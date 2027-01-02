@@ -690,6 +690,11 @@ async function renderPage(
     ];
     // Under a page that counts whose each memory is, the name stands with the counts.
     const reader = name === undefined ? [] : [`This session reads as "${name}".`];
+    const wayBack =
+        name === undefined
+            ? "To have it back, state the rule again."
+            : "To have it back, state the rule again in a session that is captured: it is then kept under that session's name, or for the project where it has none.";
+    const disputedLegend = `"disputed": the daemon holds it as disputed. ${wayBack}`;
     const [word, ...more] = request.words;
     if (found.length === 0 && word !== undefined && more.length === 0) {
         const room = leftOut && { asOf: read.known_as_of, leftOut: withoutRoom };
@@ -700,6 +705,7 @@ async function renderPage(
                 newest.sentence,
                 withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
+                ...(newest.isDisputed ? [disputedLegend] : []),
                 ...(newest.unread ? [MARKS_UNREAD] : []),
                 ...(newest.isStale ? [] : laterLines([newest.result], name !== undefined)),
                 ...contestLegend([newest.result]),
@@ -797,10 +803,6 @@ async function renderPage(
     const place = paged
         ? `${count}${position}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
-    const wayBack =
-        name === undefined
-            ? "To have it back, state the rule again."
-            : "To have it back, state the rule again in a session that is captured: it is then kept under that session's name, or for the project where it has none.";
     const text = [
         place,
         ...(name === undefined
@@ -849,7 +851,7 @@ async function renderPage(
                   `"stale": ${name === undefined ? "you marked it so" : "it was marked so"}. ${wayBack}`,
               ]
             : []),
-        ...(disputed.size > 0 ? [`"disputed": the daemon holds it as disputed. ${wayBack}`] : []),
+        ...(disputed.size > 0 ? [disputedLegend] : []),
         ...(stale === undefined ? [MARKS_UNREAD] : []),
         ...(keptForSearch.size > 0
             ? [
