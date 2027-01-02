@@ -117,7 +117,8 @@ test.each<[string, object]>([
     ["the directory is a home that is no project", CHAIN],
 ])("OpenCode's compaction stays as it is, and nothing is told of it, where %s", async (name, user) => {
     if (name.includes("home")) __setProjectIdentityTestHooks({ homeDirectory: () => at("work") });
-    const seen = await start(await plugin.freshPluginServer(), user, { plugin: DCP });
-    expect(seen.left).toBeUndefined();
-    expect(seen.told.join()).not.toContain("makes no summary");
+    for (const file of [{}, { plugin: DCP }]) {
+        const { left, told } = await start(await plugin.freshPluginServer(), user, file);
+        expect([left, told.join().includes("makes no summary")]).toEqual([undefined, false]);
+    }
 });

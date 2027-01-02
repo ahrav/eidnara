@@ -126,7 +126,6 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             const status = await talk.command("eidnara-status", "");
             expect(status.includes(NO_SUMMARY)).toBe(isHers);
             expect(status.includes("nobody set OpenCode's compaction.auto")).toBe(!isHers);
-
             const made = await fill(talk);
             expect([made.own, made.eidnaras > 0]).toEqual(isHers ? [1, false] : [0, true]);
             await talk.open();
