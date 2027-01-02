@@ -3482,15 +3482,22 @@ serve versions 1 and 2 already.
     opening adds nothing that an earlier run or another Pi has added. It adds nothing to a file that does not end in the
     last entry that this Pi holds. Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the
     file has added" in `packages/pi-plugin/src/session-totals.test.ts`.
-  - **One Pi at a time looks at a session's file and adds to its totals (#1324).** Each writes a mark of its own, a file
-    named by its process id and start, and then looks for the marks of others, so of two that come at once one at least
-    lets go. A lock in a SQLite file would end with its process by itself, and was rejected: the plugin binds no database
-    of its own. A mark without a readable start counts for 60 seconds while its process id lives. Evidence:
-    `packages/pi-plugin/src/one-at-a-time.test.ts`.
+  - **One Pi at a time looks at a session's file and adds to its totals (#1324).** It holds the kernel's lock on the file
+    (`flock`) from the look to the entry, by a call of the native package that the plugin loads for the daemon's channel.
+    The lock ends with its process, also by a kill, and a process that is stopped keeps it. Marks in Eidnara's directory,
+    a file for each process with its id and start, were built first and dropped: they cannot tell a process of another
+    container, or under another data home, that is stopped from one that is gone. A lock in a SQLite file was not taken:
+    the plugin binds no database of its own. A file system without such locks keeps no other Pi out, and the entry is
+    written all the same, since a token that is counted twice there is rarer than one that is never counted. Evidence:
+    `packages/pi-plugin/src/session-totals.test.ts`, with the built addon.
   - **The counts of a session's summaries stand in the Memory Store, one for each daemon that made one (#1324).** In the
     daemon's memory they were lost at its stop and behind 256 other sessions, ahead of the time when Pi added them. They
     stand in `cache_state` under a key that no session can have, as the switch of capture does, since a table of their
-    own would change the store's baseline and refuse every store there is. One count that grows from daemon to daemon
-    would be smaller, and was rejected: a store that is put back from a copy would hold less than Pi's file, and what is
-    summarized next would stay out until the count had passed the old figure. Evidence:
-    `crates/daemon/src/model_usage.rs#each_daemon_begins_a_count_of_its_own_up_to_64`.
+    own would change the store's baseline and refuse every store there is. Three ways were not taken. One count that grows
+    from daemon to daemon would be smaller, and so would a bound on their number: a store that is put back from a copy
+    would then hold less than Pi's file, and what is summarized next would stay out until the count had passed the old
+    figure. The host could book each report ahead of its acknowledgement and the daemon keep the counts in memory: the
+    host keeps no record that outlives its process, so that is a second store with a deletion of its own, for an instant
+    that the count's write ahead of the summary leaves open only where the daemon is killed in it. And the count does not
+    go into the transaction that publishes the summary: a run whose answer is refused publishes nothing and has its
+    tokens all the same. Evidence: `crates/daemon/src/model_usage.rs#each_daemon_begins_a_count_of_its_own`.

@@ -760,7 +760,7 @@ const STAGING_TEMP_NAME = /^\.staging-(\d+)-(\d+)-\d+$/;
  * Start ticks distinguish a reused PID from its prior process.
  * `comm` may contain spaces and parentheses, so split fields after the last `)`.
  */
-export function processStartTicks(pid: number): bigint | null {
+function processStartTicks(pid: number): bigint | null {
     let stat: string;
     try {
         stat = readFileSync(`/proc/${pid}/stat`, "utf8");

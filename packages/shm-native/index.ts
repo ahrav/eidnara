@@ -118,6 +118,17 @@ export function estimateTokens(text: string): number {
     }
 }
 
+/**
+ * Takes the kernel's exclusive lock on the open file `fd` without a wait. `false`: another opening of the file holds it,
+ * in this process or another. `null`: the file system gives no such lock. Closing `fd` ends it, and so does the end of the
+ * process.
+ */
+export function tryLockFile(fd: number): boolean | null {
+    const lock = requireAddon().tryLockFile;
+    if (typeof lock !== "function") throw new NativeStartupError("capability_unavailable");
+    return lock(fd);
+}
+
 export interface NativeDescriptor {
     profile: string;
     hostToPeerFd: number;
@@ -156,6 +167,7 @@ interface NativeAddon {
     qualifiedTestProfile(): string;
     sourceDigest?(): string;
     estimateTokens?: (text: string) => number;
+    tryLockFile?: (fd: number) => boolean | null;
     createExternalProbe(length: number): Uint8Array;
     detachArrayBuffer(buffer: ArrayBuffer): boolean;
     registerCleanupProbe(path: string): void;

@@ -5,7 +5,7 @@ import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 
 /** The `kind` of the usage entries that hold the daemon's summaries of a session in Pi's own totals. */
 export const SUMMARY_KIND = "eidnara_summary";
-/** What an entry names for the row whose models the daemon does not name. Pi lists no such model, so it costs nothing. */
+/** What an entry names for the row whose models the daemon does not name. Its note says so too, and no price is looked up. */
 const UNNAMED = "eidnara/unnamed-model";
 
 /**
@@ -54,7 +54,8 @@ export function unbookedSummaries(
         const left = COUNTS.map((count) => row[count]);
         if (slash < 1 || Number.isNaN(start.getTime()) || !left.every(isTokenCount)) continue;
         const [provider, model] = [name.slice(0, slash), name.slice(slash + 1)];
-        const note = `session ${sessionId}, counted since ${start.toISOString()}`;
+        const isNamed = row.model !== undefined;
+        const note = `session ${sessionId}, counted since ${start.toISOString()}${isNamed ? "" : ", models not named"}`;
         let entries = 0;
         for (const entry of held) {
             if (!isRecord(entry) || entry.type !== "usage" || entry.kind !== SUMMARY_KIND) continue;
@@ -70,7 +71,7 @@ export function unbookedSummaries(
         const [input, output, cacheRead, cacheWrite] = left.map((count) => Math.max(0, count));
         const totalTokens = input + output + cacheRead + cacheWrite;
         if (totalTokens === 0) continue;
-        const priced = listed(name);
+        const priced = isNamed ? listed(name) : undefined;
         const isOneCall = Number(row.calls) - Number(row.unreported) - entries <= 1;
         const rates =
             isOneCall || !priced

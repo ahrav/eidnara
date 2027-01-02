@@ -2,10 +2,11 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import {
     appendFileSync,
+    closeSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
-    readdirSync,
+    openSync,
     readFileSync,
     rmSync,
     truncateSync,
@@ -19,17 +20,17 @@ import {
     SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
-import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
-import { processStartTicks } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
+import { tryLockFile } from "@eidnara/shm-native";
 import { createTestAgentSession, type TestAgentSession } from "./__tests__/agent-session";
 import { eventually } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
 import * as memoryCapture from "./memory-capture-native";
-import { oneAtATime } from "./one-at-a-time";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 
 const SINCE = Date.UTC(2027, 0, 1, 15, 12, 52, 564);
 const FOLDS = { history_summarizer: { model: "fixture/deterministic" } };
+/** Whether the built addon is there, whose lock the tests of two Pi need: the addon's stand-in locks nothing. */
+const hasLock = process.env.EIDNARA_SHM_NATIVE_CLAIMED_TARGET === "1";
 const keys = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", EIDNARA_PI_SUBAGENT_ENV];
 const saved = keys.map((key) => [key, process.env[key]] as const);
 type Counts = [input: number, output: number, cacheRead: number, cacheWrite: number];
@@ -206,7 +207,8 @@ it.each([
 
 // Rejects a file past 128 MiB that is not read, which the build of 2 January 2027 did: a Pi that had the session open
 // ahead of another's entry then added the row again behind its own next turn. Rejects as well a reader that loses the
-// entry where it stands across the end of a piece of 8 MiB.
+// entry behind a line of 136 MiB, where it stands across the end of a piece of 8 MiB, or where another program has
+// written it again with spaces.
 it("adds nothing that another Pi has added to a file of more than 128 MiB", async () => {
     const written = await open();
     await written.session.prompt("first");
@@ -217,27 +219,24 @@ it("adds nothing that another Pi has added to a file of more than 128 MiB", asyn
     const opened = await open(SessionManager.open(file, join(root, "sessions"), root));
     await eventually(() => added(opened.sessionManager.getEntries()).length > 0);
     await close();
-    // Two lines that no Pi wrote: one that puts the entry across 8 MiB, and behind it one of more than 128 MiB.
     const [ahead = "", entry = ""] = readFileSync(file, "utf8").split(/(?=\{"type":"usage")/);
-    const fill = "x".repeat(8 * 1024 * 1024 - Buffer.byteLength(ahead) - 100);
-    writeFileSync(file, `${ahead}${fill}\n${entry}`);
-    truncateSync(file, 128 * 1024 * 1024 + 1);
-    appendFileSync(file, "\n");
+    writeFileSync(file, ahead);
+    truncateSync(file, 17 * 8 * 1024 * 1024 - 100);
+    appendFileSync(file, `\n${entry.replace('"type":"usage"', '"type" : "usage"')}`);
     const other = await open(second);
     await other.session.prompt("second");
     const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
-    const lines = readFileSync(file).toString("latin1").split("\n");
-    const kept = lines.filter((line) => line.includes("eidnara_summary"));
-    expect([added(second.getEntries()), added(kept.map((line) => JSON.parse(line)))]).toEqual([
-        [],
-        once,
-    ]);
+    const kept = () => {
+        const lines = readFileSync(file).toString("latin1").split("\n");
+        const summaries = lines.filter((line) => line.includes("eidnara_summary"));
+        return added(summaries.map((line) => JSON.parse(line)));
+    };
+    expect([added(second.getEntries()), kept()]).toEqual([[], once]);
     // What the row grows by is still added to such a file.
     daemon.rows = [row("faux/faux-model", 2, [1_600, 80, 200, 30])];
     await other.session.prompt("third");
-    expect(added(second.getEntries())).toEqual([
-        ["eidnara_summary", "faux/faux-model", [600, 30, 0, 0]],
-    ]);
+    const grown = [["eidnara_summary", "faux/faux-model", [600, 30, 0, 0]]];
+    expect([added(second.getEntries()), kept()]).toEqual([grown, [...once, ...grown]]);
 });
 
 /** Starts a Pi of its own on the session's `file`, and gives what it says, a word at a time. */
@@ -264,62 +263,110 @@ function another(file: string, holds: boolean) {
 }
 
 // Each Pi is a process of its own, and the first stands between its look at the file and its entry. Rejects the entry
-// that the second then writes as well, as the build of 2 January 2027 did, and a first that ended there by a kill and
-// keeps every later one from adding.
-it("adds a row once where two Pi processes are at it in the same instant, and behind one that was killed there", async () => {
-    const written = await open();
-    await written.session.prompt("first");
-    const file = written.sessionManager.getSessionFile() as string;
-    await close();
-    const first = another(file, true);
-    expect(await first.said()).toBe("holds");
-    expect(await another(file, false).said()).toBe("quiet");
-    first.child.stdin.write("\n");
-    await first.child.stdin.flush();
-    expect(await first.said()).toBe("added");
-    const entries = () => added(onDisk(written.sessionManager));
-    const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
-    expect(entries()).toEqual(once);
+// that the second then writes as well, as the build of 2 January 2027 did, also where the two have data homes of their
+// own, and a first that ended there by a kill and keeps every later one from adding.
+it.skipIf(!hasLock)(
+    "adds a row once where two Pi processes are at it in the same instant, and behind one that was killed there",
+    async () => {
+        const written = await open();
+        await written.session.prompt("first");
+        const file = written.sessionManager.getSessionFile() as string;
+        await close();
+        const first = another(file, true);
+        expect(await first.said()).toBe("holds");
+        process.env.XDG_DATA_HOME = join(root, "another-data");
+        expect(await another(file, false).said()).toBe("quiet");
+        first.child.stdin.write("\n");
+        await first.child.stdin.flush();
+        expect(await first.said()).toBe("added");
+        const entries = () => added(onDisk(written.sessionManager));
+        const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
+        expect(entries()).toEqual(once);
+        expect(await first.child.exited).toBe(0);
 
-    const lines = readFileSync(file, "utf8").split("\n");
-    writeFileSync(file, lines.filter((line) => !line.includes("eidnara_summary")).join("\n"));
-    const killed = another(file, true);
-    expect(await killed.said()).toBe("holds");
-    killed.child.kill("SIGKILL");
-    await killed.child.exited;
-    expect(entries()).toEqual([]);
-    expect(await another(file, false).said()).toBe("added");
-    expect(entries()).toEqual(once);
-    expect(readdirSync(join(getEidnaraStorageDir(), "adding-pi"))).toEqual([]);
-}, 30_000);
+        const lines = readFileSync(file, "utf8").split("\n");
+        writeFileSync(file, lines.filter((line) => !line.includes("eidnara_summary")).join("\n"));
+        const killed = another(file, true);
+        expect(await killed.said()).toBe("holds");
+        killed.child.kill("SIGKILL");
+        await killed.child.exited;
+        expect(entries()).toEqual([]);
+        expect(await another(file, false).said()).toBe("added");
+        expect(entries()).toEqual(once);
+    },
+    30_000,
+);
+
+/** Holds the lock on `file` as another Pi does, until the call that it gives back. */
+function hold(file: string): () => void {
+    const fd = openSync(file, "r+");
+    expect(tryLockFile(fd)).toBe(true);
+    return () => closeSync(fd);
+}
 
 // Rejects a look that gives up where another Pi is at the file as it comes, and leaves the row to the next turn's end.
-it("adds a row a moment later where another Pi was at the file", async () => {
-    const written = await open();
-    await written.session.prompt("first");
-    const file = written.sessionManager.getSessionFile() as string;
-    await close();
+// Rejects as well a turn that waits for as long as the other Pi is there, and a later turn that no longer adds.
+it.skipIf(!hasLock)(
+    "adds a row a moment later where another Pi was at the file, or at the next turn's end",
+    async () => {
+        const written = await open();
+        await written.session.prompt("first");
+        const file = written.sessionManager.getSessionFile() as string;
+        await close();
+        daemon.rows = [row("faux/faux-model", 1, [1_000, 50, 200, 30])];
+        const [held, asked] = [Promise.withResolvers<void>(), daemon.asked];
+        daemon.held = held.promise;
+        const { session, sessionManager } = await open(
+            SessionManager.open(file, join(root, "sessions"), root),
+        );
+        await eventually(() => daemon.asked === asked + 1);
+        const release = hold(file);
+        held.resolve();
+        await Bun.sleep(1);
+        release();
+        const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
+        await eventually(() => added(sessionManager.getEntries()).length > 0);
+        expect([added(onDisk(sessionManager)), daemon.asked]).toEqual([once, asked + 1]);
+
+        daemon.rows = [row("faux/faux-model", 2, [1_500, 80, 200, 30])];
+        const end = hold(file);
+        await session.prompt("second");
+        end();
+        // Longer than the longest wait between two tries.
+        await Bun.sleep(300);
+        expect(added(sessionManager.getEntries())).toEqual(once);
+        await session.prompt("third");
+        const grown = [...once, ["eidnara_summary", "faux/faux-model", [500, 30, 0, 0]]];
+        expect([added(sessionManager.getEntries()), added(onDisk(sessionManager))]).toEqual([
+            grown,
+            grown,
+        ]);
+    },
+);
+
+// Rejects an entry for a session whose file is not there as the daemon answers, which Pi would make anew with that entry
+// alone, and one in a file that comes back with another Pi's entry while the daemon's answer is under way.
+it("adds nothing where the session's file is gone, and nothing twice where it comes back", async () => {
+    const { session, sessionManager } = await open();
+    await session.prompt("first");
+    const file = sessionManager.getSessionFile() as string;
     daemon.rows = [row("faux/faux-model", 1, [1_000, 50, 200, 30])];
-    const [held, asked] = [Promise.withResolvers<void>(), daemon.asked];
+    const held = Promise.withResolvers<void>();
     daemon.held = held.promise;
-    const reopened = await open(SessionManager.open(file, join(root, "sessions"), root));
+    const asked = daemon.asked;
+    const turn = session.prompt("second");
     await eventually(() => daemon.asked === asked + 1);
-    let mark = "";
-    const marks = join(getEidnaraStorageDir(), "adding-pi");
-    oneAtATime(file, () => {
-        mark = readdirSync(marks)[0] ?? "";
-    });
-    const other = Bun.spawn(["sleep", "60"]);
-    undo.push(() => other.kill());
-    const [of, space] = mark.split("-");
-    writeFileSync(join(marks, `${of}-${space}-${other.pid}-${processStartTicks(other.pid)}`), "");
+    const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+    rmSync(file);
+    const theirs = { input: 1_000, output: 50, cacheRead: 200, cacheWrite: 30 };
+    const note = `session ${sessionManager.getSessionId()}, counted since ${new Date(SINCE).toISOString()}`;
+    const entry = { type: "usage", id: "theirs01", kind: "eidnara_summary", provider: "faux" };
+    lines.splice(-1, 0, JSON.stringify({ ...entry, model: "faux-model", usage: theirs, note }));
+    writeFileSync(file, `${lines.join("\n")}\n`);
     held.resolve();
-    await Bun.sleep(1);
-    other.kill();
+    await turn;
     const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
-    await eventually(() => added(reopened.sessionManager.getEntries()).length > 0);
-    expect(added(onDisk(reopened.sessionManager))).toEqual(once);
-    expect(daemon.asked).toBe(asked + 1);
+    expect([added(sessionManager.getEntries()), added(onDisk(sessionManager))]).toEqual([[], once]);
 });
 
 // Rejects a summary at no price though Pi lists its model, under the provider that Pi's own name for it means.

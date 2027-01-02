@@ -1052,6 +1052,57 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
     }
 }
 
+/// A run whose report comes in when the store has deleted the session, and the daemon has not yet forgotten it, writes no
+/// count behind the deletion. Fails for a daemon that forgets the session's runs without holding them back from before
+/// the store's delete.
+#[tokio::test]
+async fn a_run_that_settles_as_its_session_is_deleted_writes_no_count() {
+    const ID: &str = "session";
+    let producer = Arc::new(ProducerState::default());
+    let opened = handler_with_store_and_kernel(producer, default_test_config()).await;
+    let (handler, store, _dir, project) = opened;
+    let binding = binding_with_harness(project.to_str().unwrap(), "pi", ID);
+    handler.bind_route(test_route(DELETING), binding.clone());
+    let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+    store.commit(ID, None, &core, &meta).unwrap();
+    let root = canonical_root(&project);
+    let row = format!(
+        "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{ID}','{}',1);",
+        root.display()
+    );
+    store.execute_tag_sql_for_test(&row).unwrap();
+    let usage = &handler.model_usage;
+    let summary = || usage.prepare_summary(&store, &binding).unwrap();
+    assert!(summary().observe(None).is_some());
+    let late = Mutex::new(Some(summary()));
+    let settling = Arc::new(Mutex::new(None));
+    let started = Arc::clone(&settling);
+    *handler.source_capture.before_session_sweep.lock().unwrap() = Some(Arc::new(move || {
+        let (late, started) = (late.lock().unwrap().take(), Arc::clone(&started));
+        storage::after_commit_for_test(move |_| {
+            let late = late.expect("one deletion");
+            *started.lock().unwrap() =
+                Some(std::thread::spawn(move || late.observe(None).is_some()));
+            // Time for it to come as far as it can.
+            std::thread::sleep(Duration::from_millis(200));
+        });
+    }));
+    delete_session(&handler, DELETING, ID).await;
+    let settled = settling
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the store deleted it");
+    assert!(!settled.join().unwrap());
+    assert!(usage.status(&store, &binding).is_none());
+    let rows: i64 = store
+        .with_conn_for_test(|conn| {
+            conn.query_row("SELECT COUNT(*) FROM cache_state", [], |row| row.get(0))
+        })
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
 type Beside = Box<dyn FnOnce(&tokio::runtime::Runtime, &Handler) + Send>;
 
 /// `beside` as a hook, which runs it on a thread and a runtime of its own.

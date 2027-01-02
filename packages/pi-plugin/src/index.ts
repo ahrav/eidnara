@@ -8,7 +8,16 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
-import { closeSync, existsSync, fstatSync, openSync, readSync, rmSync, statSync } from "node:fs";
+import {
+    closeSync,
+    constants,
+    existsSync,
+    fstatSync,
+    openSync,
+    readSync,
+    rmSync,
+    statSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
@@ -160,6 +169,7 @@ import {
 } from "@eidnara/opencode/shared/summarizer-off-notice";
 import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
+import { tryLockFile } from "@eidnara/shm-native";
 import { calledModels, listedForSession } from "./called-models";
 import { handlePiCloneSessionStart } from "./clone-inheritance";
 import { callDaemonSession, type DaemonSessionDeps } from "./commands/daemon-session-routes";
@@ -176,7 +186,6 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, listedModels, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import { oneAtATime } from "./one-at-a-time";
 import {
     goneNotice,
     noteGoneTold,
@@ -1765,8 +1774,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**
-     * The entries of a session's file, a fork's parent or the session's own as another Pi can have
-     * written it, which Pi writes one JSON entry a line and which is read
+     * The entries of the file of a fork's parent, which Pi writes one JSON entry a line and which is read
      * and never written, without its header; a line that does not parse is skipped. Throws where the
      * file cannot be read, is past the bound of bytes, gives fewer bytes than its size or, at its end,
      * where it held no session's header. The adapter parses the file itself: Pi's package is an
@@ -2676,7 +2684,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (manager.getLeafId() !== own?.id) return false;
         let fd: number | undefined;
         try {
-            fd = openSync(file, "r");
+            // Without a wait for a writer, where something else than a file has taken the name.
+            fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
             const { size } = fstatSync(fd);
             const span = Buffer.byteLength(JSON.stringify(own)) + 65_536;
             const tail = Buffer.alloc(Math.min(size, span));
@@ -2707,26 +2716,48 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!isWritten || endsInOwnEntry(manager, file)) pi.appendUsage(record);
     }
     /**
-     * The entries of a session's file that can be of a call's usage, whatever the size of the file: it is read in pieces.
-     * A line that does not parse is skipped, as one that another Pi is writing.
+     * Runs `act` with the session's `file` open and under the kernel's lock, and says whether it did. Where another Pi holds
+     * the lock it does not, and the caller comes again. The lock ends with its process, so a Pi that is killed here holds
+     * nobody up, and one that is stopped here keeps it. A file system without such locks keeps no other Pi out. `act` has
+     * to be through when it returns.
      */
-    function* usageEntries(file: string): Generator<{ id?: unknown }> {
-        const fd = openSync(file, "r");
+    function withFileLocked(file: string, act: (fd: number) => void): boolean {
+        const fd = openSync(file, constants.O_RDWR | constants.O_NONBLOCK);
         try {
-            const [piece, decoder] = [Buffer.alloc(8 * 1024 * 1024), new StringDecoder("utf8")];
-            let cut = "";
-            for (let size = readSync(fd, piece); size > 0; size = readSync(fd, piece)) {
-                const lines = (cut + decoder.write(piece.subarray(0, size))).split("\n");
-                cut = lines.pop() ?? "";
-                for (const line of lines) {
-                    if (!line.includes('"type":"usage"')) continue;
-                    try {
-                        yield JSON.parse(line);
-                    } catch {}
-                }
-            }
+            const held = fstatSync(fd);
+            if (!held.isFile()) throw new Error(`no regular file: ${file}`);
+            if (tryLockFile(fd) === false) return false;
+            // The lock is on the file that was opened, and Pi appends by the name.
+            const named = statSync(file);
+            if (named.ino !== held.ino || named.dev !== held.dev) return false;
+            act(fd);
+            return true;
         } finally {
             closeSync(fd);
+        }
+    }
+    /** No line of a usage entry is as long: it holds counts, a cost and the names of a model and a count. */
+    const MAX_USAGE_LINE = 64 * 1024;
+    /**
+     * The entries of a call's usage in the session's file, which `fd` has open at its beginning, whatever the size of the
+     * file: it is read in pieces, and a longer line than such an entry has is passed over. So is one that does not parse,
+     * as one that another Pi is writing.
+     */
+    function* usageEntries(fd: number): Generator<{ id?: unknown; timestamp?: unknown }> {
+        const [piece, decoder] = [Buffer.alloc(8 * 1024 * 1024), new StringDecoder("utf8")];
+        let line = "";
+        for (let size = readSync(fd, piece); size > 0; size = readSync(fd, piece)) {
+            const parts = decoder.write(piece.subarray(0, size)).split("\n");
+            for (const [at, part] of parts.entries()) {
+                // A line that is too long by now stays so, whatever follows.
+                if (line.length <= MAX_USAGE_LINE) line += part;
+                if (at === parts.length - 1) break;
+                try {
+                    if (line.length <= MAX_USAGE_LINE && /"type"\s*:\s*"usage"/.test(line))
+                        yield JSON.parse(line);
+                } catch {}
+                line = "";
+            }
         }
     }
     /**
@@ -2737,17 +2768,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * The session's file on disk is the record beside this Pi's own entries, since another Pi can have the session
      * open. It is read only where the entries in memory lack something. What another Pi has added shows in
      * this one's totals when the session opens again. The daemon's answer waits in the session's lane, as
-     * {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow with no wait between them, and {@link oneAtATime}
-     * keeps every other Pi on the file out of the two. Where another is at them each time, the next look adds.
+     * {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow with no wait between them, and {@link withFileLocked}
+     * keeps every other Pi on the file out of the two. Where another is at them each time, or the file is not there, the
+     * next look adds.
      */
     async function bookSummaries(ctx: ExtensionContext, isOpening = false): Promise<void> {
         const sessionId = readableSessionId(ctx);
         try {
             const manager = ctx.sessionManager;
-            const named = manager.getSessionFile?.();
-            const file = named !== undefined && existsSync(named) ? named : undefined;
+            const file = manager.getSessionFile?.();
             if (typeof pi.appendUsage !== "function" || !sessionId || isEnding) return;
-            if (!foldsIn(ctx) || (isOpening && !file)) return;
+            if (!foldsIn(ctx) || (isOpening && !(file && existsSync(file)))) return;
             const { model_usage: usage } = await callDaemonSession(
                 daemonSessionDeps,
                 // A turn that the user stopped has taken its summaries as well.
@@ -2762,15 +2793,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unbookedSummaries(usage, sessionId, held, (model) =>
                     listedModels(ctx, piModelRefToCanonical(model)).at(0),
                 );
-            const add = (written: Iterable<{ id?: unknown }>) => {
-                // An entry of this Pi whose line the file has lost still stands for what it added.
-                const all = [...written, ...manager.getEntries()].map((one) => [one.id, one]);
-                for (const record of lacking([...new Map(all as [unknown, unknown][]).values()]))
+            const add = (written: Iterable<{ id?: unknown; timestamp?: unknown }>) => {
+                // An entry of this Pi whose line the file has lost still stands for what it added. Two Pi can give one id.
+                const all = [...written, ...manager.getEntries()].map(
+                    (one) => [`${one.id} ${one.timestamp}`, one] as const,
+                );
+                for (const record of lacking([...new Map(all).values()]))
                     bookUsage(manager, record);
             };
             if (!file) return add([]);
             for (let tries = 1; lacking(manager.getEntries()).length > 0; tries += 1) {
-                if (oneAtATime(file, () => add(usageEntries(file))) || tries === 4) return;
+                if (!existsSync(file)) return;
+                if (withFileLocked(file, (fd) => add(usageEntries(fd))) || tries === 4) return;
                 await new Promise((wake) => setTimeout(wake, 50 + Math.random() * 200));
                 if (isEnding) return;
             }

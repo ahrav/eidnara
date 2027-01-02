@@ -545,6 +545,25 @@ pub fn estimate_tokens(text: Unknown<'_>) -> Result<u32> {
     u32::try_from(tokenizer::estimate_tokens(&text)).map_err(|_| error(TOKENIZER_FAILURE))
 }
 
+/// Takes the kernel's exclusive lock on the open file `fd` without a wait. `Some(false)`: another opening of the file holds
+/// it. `None`: the file system gives no such lock. The lock ends as the last descriptor of this opening is closed, and so
+/// with the process.
+#[napi]
+pub fn try_lock_file(fd: i32) -> Result<Option<bool>> {
+    use rustix::{fs::FlockOperation::NonBlockingLockExclusive, io::Errno};
+    if fd < 0 {
+        return Err(error("the lock needs an open file"));
+    }
+    // SAFETY: the caller holds `fd` open over this call, which neither keeps nor closes it.
+    let file = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) };
+    match rustix::fs::flock(file, NonBlockingLockExclusive) {
+        Ok(()) => Ok(Some(true)),
+        Err(Errno::WOULDBLOCK) => Ok(Some(false)),
+        Err(Errno::NOLCK | Errno::NOSYS | Errno::OPNOTSUPP) => Ok(None),
+        Err(_) => Err(error("the file cannot be locked")),
+    }
+}
+
 #[napi]
 pub fn napi_version(env: &Env) -> Result<u32> {
     let mut version = 0u32;

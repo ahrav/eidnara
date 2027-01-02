@@ -11,11 +11,35 @@ pub const MAX_TOKEN_COUNT: u64 = (1 << 53) - 1;
 /// A representable tally. Input excludes cache reads and writes; output includes reasoning.
 /// The tally describes what the harness reported, not what the provider billed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Counts")]
 pub struct TokenUsage {
     input: u64,
     output: u64,
     cache_read: u64,
     cache_write: u64,
+}
+
+/// A stored tally as it is read, which is one by the rules of a report alone.
+#[derive(Deserialize)]
+struct Counts {
+    input: u64,
+    output: u64,
+    cache_read: u64,
+    cache_write: u64,
+}
+
+impl TryFrom<Counts> for TokenUsage {
+    type Error = &'static str;
+
+    fn try_from(counts: Counts) -> Result<Self, Self::Error> {
+        Self::reported(
+            counts.input,
+            counts.output,
+            counts.cache_read,
+            counts.cache_write,
+        )
+        .ok_or("the counts are no tally")
+    }
 }
 
 impl TokenUsage {
@@ -145,6 +169,29 @@ mod tests {
         assert_eq!(TokenUsage::from_pi(&pi), Some(tally));
         assert_eq!(TokenUsage::from_opencode(&opencode), Some(tally));
         assert_eq!(json!(tally), wire);
+    }
+
+    /// A stored tally is read by the rules of a report. One that is none leaves the row around it without counts.
+    #[test]
+    fn a_stored_tally_is_read_by_the_rules_of_a_report() {
+        #[derive(Deserialize)]
+        struct Row {
+            calls: u64,
+            #[serde(flatten)]
+            tokens: Option<TokenUsage>,
+        }
+        let read = |input: u64, output: u64, cache_read: u64| {
+            let tally = json!({"calls": 3, "input": input, "output": output, "cache_read": cache_read, "cache_write": 0});
+            let row: Row = serde_json::from_value(tally.clone()).unwrap();
+            assert_eq!(row.calls, 3);
+            assert_eq!(serde_json::from_value::<TokenUsage>(tally).ok(), row.tokens);
+            row.tokens
+        };
+        assert_eq!(read(0, 7, 4), TokenUsage::reported(0, 7, 4, 0));
+        assert!(read(0, 7, 4).is_some());
+        for (input, output, cache_read) in [(0, 7, 0), (12, 0, 4), (MAX_TOKEN_COUNT, 7, 1)] {
+            assert_eq!(read(input, output, cache_read), None);
+        }
     }
 
     #[test]

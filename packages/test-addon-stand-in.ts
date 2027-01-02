@@ -6,7 +6,7 @@ import { deterministicTestTokenCount } from "./test-token-counter";
 
 /**
  * `@eidnara/shm-native` for the tests of the package at `root` without the built addon. CI runs the files of
- * `native-tests.txt` again with it. A file that makes one of the three calls below and is missing there fails the run at
+ * `native-tests.txt` again with it. A file that makes one of the four calls below and is missing there fails the run at
  * its end, since a caller may catch what a call throws. A child process of a test and another export go unseen.
  */
 export function addonStandIn(native: typeof Native, root: string): typeof Native {
@@ -25,5 +25,7 @@ export function addonStandIn(native: typeof Native, root: string): typeof Native
     const { NativeChannel, probeCapabilities } = native;
     NativeChannel.connectSetup = noted(NativeChannel.connectSetup.bind(NativeChannel));
     const estimateTokens = noted(deterministicTestTokenCount);
-    return { ...native, estimateTokens, probeCapabilities: noted(probeCapabilities) };
+    // No other process holds a file, so a test of two runs with the addon alone.
+    const tryLockFile = noted(() => true);
+    return { ...native, estimateTokens, tryLockFile, probeCapabilities: noted(probeCapabilities) };
 }

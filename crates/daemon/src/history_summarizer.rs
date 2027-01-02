@@ -2917,7 +2917,8 @@ where
             }
             awaited = producer.await_output(&handle.run_id) => awaited,
         };
-        // Ahead of each write that follows the run: a daemon that ends between the two has lost a summary, and no count.
+        // Ahead of each write that follows the run: where the store takes the count, a daemon that ends between the two has
+        // lost a summary, and no count.
         let mut credit = accounting.as_mut().and_then(AttachedCall::settle);
         let output = match awaited {
             Ok(output) => output,
@@ -3077,6 +3078,9 @@ where
         passes_behind = Some(behind);
         let failures_if_refused = (by_a_model && !falls_back)
             .then(|| model_failures.record(awaiting.model_failures.as_ref()));
+        if let Some(scope) = request.usage_scope {
+            scope.write();
+        }
         let publish_result = publish_output_from_awaiting(PublishOutputRequest {
             store: request.store,
             session_id: request.session_id,
