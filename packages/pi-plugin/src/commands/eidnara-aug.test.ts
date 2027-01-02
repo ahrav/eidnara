@@ -141,9 +141,9 @@ describe("registerCtxAugCommand", () => {
             }
             // Each run has a list of its own, and so a callback of its own.
             const [without, withKey] = (
-                runner.run.mock.calls as unknown as [SubagentRunOptions][]
-            ).map(([{ onAnotherModel, ...options }]) => options);
-            expect(without).toMatchObject({ model: "test/model", timeoutMs: 5_000 });
+                runner.run.mock.calls as unknown as [SubagentRunOptions, ...unknown[]][]
+            ).map(([{ onAnotherModel, ...options }, ...rest]) => [options, ...rest]);
+            expect(without).toMatchObject([{ model: "test/model", timeoutMs: 5_000 }]);
             expect(withKey).toEqual(without);
         } finally {
             runner.constructor.mockRestore();

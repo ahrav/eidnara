@@ -840,7 +840,7 @@ export class PiSubagentRunner implements SubagentRunner {
                     settle({
                         ok: false,
                         reason: "non_zero_exit",
-                        error: `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
+                        error: `pi exited (code=${code}, signal=${signal})${sawAgentEnd ? "" : " without emitting agent_end"}. stderr: ${clip(stderr, 500) || "(empty)"}`,
                         durationMs: Date.now() - startTime,
                         meta: {
                             stderr: stderr.length > 0 ? stderr : undefined,
