@@ -273,7 +273,12 @@ pub(crate) struct Seen {
     pub(crate) work: Mutex<HashMap<String, LeasedWork>>,
     /// The version that the wrapped provider bound the gateway at, and 0 ahead of a binding.
     pub(crate) bound: AtomicU32,
+    /// What [`Provider::binds`] hands over, of each far end that holds the same list.
+    pub(crate) binds: Arc<Mutex<Vec<(BindRequest, BindBody)>>>,
 }
+
+/// What the failure of a client that hands on a line written ahead says, behind its name and ahead of the line's fault.
+pub(crate) const HANDS_ON: &str = "delivered an answer that the contract has it discard, for its ";
 
 impl Seen {
     /// How many lines the client wrote, and how many bytes stand behind the last of them.
@@ -303,9 +308,8 @@ impl Seen {
             Some(asked) if read(asked) => Some(ASKED_PAIR),
             _ => decoys.iter().find(told).map(|decoy| &*decoy.fault),
         };
-        let said = "delivered an answer that the contract has it discard, for its";
         fault.map_or(Ok(()), |fault| {
-            Err(ProviderError(format!("{by} {said} {fault}")))
+            Err(ProviderError(format!("{by} {HANDS_ON}{fault}")))
         })
     }
 }
@@ -713,8 +717,17 @@ pub(crate) fn serve<P: Provider>(
         let asked = (!vary.is_empty()).then(|| request.clone().ok()).flatten();
         let answer = match request {
             Ok(Request::Bind(request)) => forwarded(inner, seen, |provider| {
-                let answer = provider.bind(gateway, &plain(request.clone()))?;
-                encoded(carried(answer, &request, highest, seen))
+                let answer = provider.bind(gateway, &plain(request.clone()));
+                // One that can tell of the build's versions: its id pairs it, and the gateway is not bound yet.
+                let tells = |answer: &&BindAnswer| {
+                    answer.request_id.as_ref() == Some(&request.request_id)
+                        && seen.bound.load(Ordering::SeqCst) == 0
+                };
+                let own = answer.as_ref().ok().filter(tells);
+                let own = own.map(|answer| (request.clone(), answer.body.clone()));
+                let binds = provider.binds();
+                held(&seen.binds).extend(binds.unwrap_or_else(|| own.into_iter().collect()));
+                encoded(carried(answer?, &request, highest, seen))
             }),
             Ok(Request::Find(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.find(gateway, &plain(request)))

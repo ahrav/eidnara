@@ -15,7 +15,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureAnswer,
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureAnswer,
     CaptureBody, CaptureOutcome, DEADLINE_MS, EndAnswer, EndRequest, FindAnswer, FindRequest,
     LeasedWork, MAX_LINE_BYTES, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request,
     WriteAnswer, WriteRequest, decode_request,
@@ -268,8 +268,8 @@ pub struct ThroughProgram<P> {
     scratch: PathBuf,
     start_wait: Duration,
     vary: Vec<Variation>,
-    /// What [`Provider::bound_at`] answers.
-    bound: Option<u32>,
+    /// The list that each far end's [`Seen::binds`] holds.
+    binds: Arc<Mutex<Vec<(BindRequest, BindBody)>>>,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -293,7 +293,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
             vary: Vec::new(),
-            bound: None,
+            binds: Arc::default(),
         }
     }
 
@@ -380,7 +380,10 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         if !made.is_ok_and(|status| status.success()) {
             return Err(error("mkfifo made no pair of named pipes"));
         }
-        let seen = Arc::new(Seen::default());
+        let seen = Arc::new(Seen {
+            binds: Arc::clone(&self.binds),
+            ..Seen::default()
+        });
         let inner = Arc::clone(&self.inner);
         let (name, far, vary) = (gateway.to_owned(), Arc::clone(&seen), self.vary.clone());
         let (read_from, write_to) = (pipes.requests(), pipes.answers());
@@ -476,13 +479,9 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let failure =
             (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
         let answer = failure.map_or(read, Err);
-        let seen = (self.running.get(gateway)).map(|running| Arc::clone(&running.seen));
         if answer.is_err() {
             self.running.remove(gateway);
         }
-        // Behind the removal, which waits for the far end: a program can fail ahead of its gateway's answer.
-        let bound = seen.map(|seen| seen.bound.load(Ordering::SeqCst));
-        self.bound = bound.filter(|version| *version > 0);
         answer
     }
 
@@ -620,8 +619,8 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         held(&self.inner).passed_over()
     }
 
-    fn bound_at(&self) -> Option<u32> {
-        self.bound
+    fn binds(&mut self) -> Option<Vec<(BindRequest, BindBody)>> {
+        Some(std::mem::take(&mut *held(&self.binds)))
     }
 
     fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {

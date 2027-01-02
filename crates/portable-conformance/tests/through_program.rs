@@ -488,61 +488,81 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
 }
 
 /// A program that fails at a Bind of version 2 fails its case, also where it has turned an earlier offer of both versions
-/// into version 1, which alone would read as a build that serves no version 2. The first program hands on a line that the
-/// contract has it discard, and the second writes a line of its own while its gateway still binds. Over a provider of
-/// version 1 alone the second case stays not served. Rejects a run that hears of the version only where the program's
-/// answer is taken, and a form that looks for it ahead of its far end's last answer.
+/// into version 1, which alone would read as a build that serves no version 2. One program hands on a line that the
+/// contract has it discard. The others keep the Bind from their gateway, which then binds nothing: one writes a line of
+/// its own, and two a refusal, the second with the versions of a build that serves version 1 alone. A program between the
+/// suite and such a one changes nothing. Over a provider of version 1 alone the second case stays not served. Rejects a run
+/// that takes what a build serves from the offer that the suite sent or from the program's answer, and a far end that
+/// leaves out what the provider behind it tells.
 #[test]
 fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
-    const LOWERS: &str = r#"sed -u 's/"versions":\[1,2\]/"versions":[1]/' | "$@""#;
-    const EARLY: &str = r#"exec 3>&1; sed -u 's/"versions":\[1,2\]/"versions":[1]/' | while IFS= read -r line; do
-        printf '%s\n' "$line"; case $line in *'"versions":[2]'*) sleep 0.1; echo early >&3 ;; esac; done | "$@""#;
-    fn ran(inner: impl Provider + Send + 'static, program: &str) -> Report {
+    const LOWERS: &str = r#"s/"versions":\[1,2\]/"versions":[1]/"#;
+    /// The program in front of `"$@"` that lowers the offer, and answers a Bind of version 2 alone by `answer`, where it
+    /// is given one.
+    fn program(answer: Option<&str>) -> Vec<OsString> {
+        let answers = answer.map_or(String::new(), |answer| {
+            format!(r#"*'"versions":[2]'*) printf '%s\n' "$line" | sed {answer} >&3 ;;"#)
+        });
+        let program = format!(
+            r#"exec 3>&1; sed -u '{LOWERS}' | while IFS= read -r line; do
+            case $line in {answers} *) printf '%s\n' "$line" ;; esac; done | "$@""#
+        );
+        ["sh", "-c", &program, "sh"].map(OsString::from).to_vec()
+    }
+    fn ran(inner: impl Provider + Send + 'static, program: Vec<OsString>, between: bool) -> Report {
         let of = |versions: &[u32]| {
             let [mut case] = <[Case; 1]>::try_from(bind_and_find(1000)).expect("one case");
             case.name = format!("{versions:?}");
-            // The Bind alone, since the slow provider fails each Find.
-            case.steps.truncate(2);
             if let Step::Bind(bind) = &mut case.steps[1] {
-                (bind.versions, bind.gateway) = (versions.to_vec(), HELD.to_owned());
+                bind.versions = versions.to_vec();
             }
             case
         };
+        let cases = [of(&[1, 2]), of(&[2])];
         let scratch = scratch("through-program-failed-bind");
-        let program = ["sh", "-c", program, "sh"].map(OsString::from).to_vec();
         let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
         let mut provider = provider.varied(&[Variation::OutOfBounds]);
-        let report = run(&mut provider, &[of(&[1, 2]), of(&[2])], HOST_REVISION);
-        drop(provider);
+        let report = if between {
+            let env = vec!["env".into()];
+            let mut outer = ThroughProgram::new(provider, env, Vec::new(), scratch.clone());
+            run(&mut outer, &cases, HOST_REVISION)
+        } else {
+            run(&mut provider, &cases, HOST_REVISION)
+        };
         std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
         assert_eq!(report.cases[0].result, CaseResult::Pass);
         report
     }
-    let slow = Duration::from_millis(500);
-    let slow = Failing(
-        ScriptedProvider::both_versions(),
-        slow * 20,
-        Vec::new(),
-        slow,
-        None,
+    let refused =
+        |refusal: &str| format!(r#"-E 's/.*("request_id":"[^"]*").*/{{\1,"refusal":{refusal}}}/'"#);
+    let (malformed, lists) = (
+        refused(r#""malformed_request""#),
+        refused(r#""unsupported_version","versions":[1]"#),
     );
-    for (report, fault) in [
+    for (answer, between, fault) in [
+        (None, false, "handle, of no byte"),
+        (None, true, "handle, of no byte"),
         (
-            ran(ScriptedProvider::both_versions(), LOWERS),
-            "handle, of no byte",
+            Some("'s/.*/early/'"),
+            false,
+            "the program's answer does not decode",
         ),
-        (ran(slow, EARLY), "the program's answer does not decode"),
+        (Some(&*malformed), false, "it is MalformedRequest"),
+        (Some(&*lists), false, "it is UnsupportedVersion"),
     ] {
+        let report = ran(ScriptedProvider::both_versions(), program(answer), between);
         let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
-            panic!("{:?}", report.cases[1]);
+            panic!("{answer:?}: {:?}", report.cases[1]);
         };
         assert!(reason.ends_with(fault), "{reason}");
         assert!(!report.passed);
     }
-    let one = ran(ScriptedProvider::new(), LOWERS);
-    let capability = Lacked::Version { version: 2 };
-    assert_eq!(one.cases[1].result, CaseResult::NotServed { capability });
-    assert!(one.passed);
+    for between in [false, true] {
+        let one = ran(ScriptedProvider::new(), program(None), between);
+        let capability = Lacked::Version { version: 2 };
+        assert_eq!(one.cases[1].result, CaseResult::NotServed { capability });
+        assert!(one.passed);
+    }
 }
 
 /// A client of version 1 that lacks the rule on a source's name alone, `sed` around the filter that puts the name out of

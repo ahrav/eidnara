@@ -1652,7 +1652,9 @@ enum Planted {
     TakesTheLastOfAMemberHeldTwice,
     ReadsALoneSurrogateAsText,
     ReadsAFractionOfZeroAsAnInteger,
-    /// It ends at the number among a list's entries, which release 1 has a client drop, and at more results than the limit.
+    /// It ends at the number among a list's entries, which release 1 has a client drop.
+    EndsAtANumberInAList,
+    /// It ends at that number too, and at more results than the limit.
     EndsAtANumberInAListAndPastALimit,
     /// It ends at a line that no answer's decoding takes, which release 1 has a client discard.
     EndsAtAnUndecodableLine,
@@ -1697,6 +1699,7 @@ impl Planted {
                 line.to_vec()
             }
             (Self::EndsAtALineThatIsNoObject, Err(_)) => Vec::new(),
+            (Self::EndsAtANumberInAList, _) if text.contains(",7,") => Vec::new(),
             (Self::EndsAtANumberInAListAndPastALimit, _)
                 if text.contains(",7,") || text.contains("one more than the limit") =>
             {
@@ -2056,9 +2059,15 @@ fn the_advice_settles_a_failure_by_the_case_without_the_rule() {
     let ended = "the provider failed: Bind through the client: the client's own outcome, no answer";
     let denied = "a source is reported denied exactly where the binding does not allow Find on it";
     let cases = [case(json!([find_victor()]))];
-    for (planted, advice) in [
+    for (planted, passed, advice) in [
+        (
+            Planted::EndsAtANumberInAList,
+            true,
+            vec![format!("OutOfBounds: not settled, {ended}")],
+        ),
         (
             Planted::EndsAtANumberInAListAndPastALimit,
+            true,
             vec![
                 format!("OutOfBounds: not settled, {ended}"),
                 format!("Unfit: {denied}"),
@@ -2066,10 +2075,12 @@ fn the_advice_settles_a_failure_by_the_case_without_the_rule() {
         ),
         (
             Planted::EndsAtAnUndecodableLine,
+            true,
             vec![format!("OutOfBounds: not settled, {denied}")],
         ),
         (
             Planted::MisreadsACapability,
+            false,
             vec![
                 "OutOfBounds: not settled, the case was not served".to_owned(),
                 "Unfit: not settled, the case was not served".to_owned(),
@@ -2077,15 +2088,21 @@ fn the_advice_settles_a_failure_by_the_case_without_the_rule() {
         ),
         (
             Planted::ReadsAFractionAndEndsAtAnEmptyHandle,
+            true,
             vec![format!("OutOfBounds: {ended}")],
         ),
         (
             Planted::ReadsAFractionAndEndsPastALimit,
+            true,
             vec![format!("Unfit: {denied}")],
         ),
     ] {
         let report = planted_run(planted, &vary, None, &cases);
-        assert_eq!(report.advice, advice, "{planted:?}");
+        assert_eq!(
+            (report.passed, report.advice),
+            (passed, advice),
+            "{planted:?}"
+        );
     }
 
     let advises = |rule| {

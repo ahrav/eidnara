@@ -38,7 +38,7 @@ use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
     Statement, StoreState, Stored,
 };
-use crate::through_client::Variation;
+use crate::through_client::{HANDS_ON, Variation};
 
 /// What a build of version 1 alone answers to each request of version 2.
 const MALFORMED: Refusal = Refusal::MalformedRequest;
@@ -111,9 +111,9 @@ pub struct Report {
     /// default.
     pub passed_over: Vec<String>,
     /// Each of [`Variation::OutOfBounds`] and [`Variation::Unfit`] whose rule a client that bound version 1 was seen to lack,
-    /// with what failed. `not settled` stands ahead of it where the client fails without the rule too, unless it fails there
-    /// by a line that it hands on, and where no case without the rule was run. A run under the variation asks it in a case
-    /// beside its own, and it weighs nothing in `passed`.
+    /// with the fault of the line that it handed on, or else with what failed. `not settled` stands ahead of what failed where
+    /// the client fails without the rule too, unless it fails there by a line that it hands on, and where no case without the
+    /// rule was run. A run under the variation asks it in a case beside its own, and it weighs nothing in `passed`.
     pub advice: Vec<String>,
     /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
     /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
@@ -296,8 +296,8 @@ struct Run<'p> {
     /// version, and none where the case lacks a version.
     lacking: BTreeMap<usize, Vec<(u32, Needed)>>,
     /// The versions that a Bind was bound at, of those it offered and also where a later check of its step refused the answer,
-    /// that [`Provider::bound_at`] told of, or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The
-    /// build serves them, whatever another answer told.
+    /// or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it.
+    /// The build serves them, whatever another answer told.
     shown: BTreeSet<u32>,
     /// The versions above the bound one that the same Bind offered beside it, which the build then does not serve.
     passed_by: BTreeSet<u32>,
@@ -504,9 +504,6 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
     }
 }
 
-/// What a failure by a line that the client hands on says ahead of the line's fault.
-const HANDED_ON: &str = "discard, for its ";
-
 impl Run<'_> {
     /// What the run's client fails at where `rule` is asked of it under version 1, in a case over a scripted provider, and
     /// `Some(None)` where it passes. `None` where no client is asked.
@@ -532,11 +529,11 @@ impl Run<'_> {
     fn advice(&self) -> Vec<String> {
         let asks = |(rule, without)| {
             let said = self.lacks(rule)??;
-            if let Some((_, fault)) = said.rsplit_once(HANDED_ON) {
+            if let Some((_, fault)) = said.rsplit_once(HANDS_ON) {
                 return Some(format!("{rule:?}: {fault}"));
             }
             // A line that the client hands on there stands in no case of the rule, so it is no cause of this failure.
-            let settled = |said: Option<String>| said.is_none_or(|said| said.contains(HANDED_ON));
+            let settled = |said: Option<String>| said.is_none_or(|said| said.contains(HANDS_ON));
             let settled = self.lacks(without).is_some_and(settled);
             let other = if settled { "" } else { "not settled, " };
             Some(format!("{rule:?}: {other}{said}"))
@@ -845,11 +842,14 @@ impl Run<'_> {
             extra: bind.extra.clone(),
         };
         let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed);
-        self.shown.extend(self.provider.bound_at());
+        let behind = self.provider.binds();
+        for (sent, body) in behind.iter().flatten() {
+            self.hear(sent, body);
+        }
         let answer = answer?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
-        if !malformed && !state.grants.contains_key(&bind.gateway) {
+        if behind.is_none() && !malformed && !state.grants.contains_key(&bind.gateway) {
             self.hear(&sent.request, &answer.body);
         }
         encodes(&answer.body)?;

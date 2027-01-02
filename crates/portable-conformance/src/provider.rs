@@ -15,9 +15,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use portable_contract::{
-    BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part, ReachAnswer, ReachRequest,
-    ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
+    BindAnswer, BindBody, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer,
+    FindRequest, Label, LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part,
+    ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -103,10 +103,11 @@ pub trait Provider {
         None
     }
 
-    /// The version at which the gateway of the last request was bound behind a client's program, also where that request
-    /// failed by the program: the build serves that version, whatever the program did with the answer. `ThroughProgram`
-    /// tells it, and a provider that wraps one hands it on; each other keeps the default.
-    fn bound_at(&self) -> Option<u32> {
+    /// Each Bind that a gateway behind a client's program has answered since the last call of this, as it reached the
+    /// gateway, with the gateway's own answer. A program can send another offer than the suite's, and can answer or fail
+    /// ahead of its gateway, so from a provider that tells these the suite takes them alone for what the build serves.
+    /// `None`, the default, where no program stands between. A provider that wraps another hands on its.
+    fn binds(&mut self) -> Option<Vec<(BindRequest, BindBody)>> {
         None
     }
 
