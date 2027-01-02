@@ -2015,8 +2015,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
 - Where the user's file or the project's own is a symbolic link whose target is absent, the pinned build takes that
-  file for no file and the binding reaches the memory. A run of the maintainers on 2 January 2027 shows it for each of
-  the two files. The page of the tag `contract-release-1` promised that service.
+  file for no file, and the binding reaches the memory unless another file, or an earlier version of this one that the
+  daemon still holds, turns memory off. A run of the maintainers on 2 January 2027 shows it for each of the two files.
+  The README of the tag `contract-release-1` promised that service.
 
 ## What the default branch's build serves
 
