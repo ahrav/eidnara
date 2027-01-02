@@ -271,8 +271,8 @@ async fn the_schema_of_each_form_is_the_contracts() {
 /// call beside them, with none of that, is written. A member that the tool does not take is told also that a `put` of the
 /// tool records nothing for one user alone, and no other refused call is. Rejects a mode in which the caller's `handle`,
 /// `request_id` or `write_id` wins or is dropped, one that hands a `refer` on, which the tool does not define, one that
-/// tells a call of two forms that a value is out of its range, and one that says of one user's writes at no refusal or at
-/// each.
+/// tells a call of two forms that a value is out of its range, one that says of one user's writes at no refusal or at
+/// each, and one that logs the text of a call that it refuses.
 #[tokio::test]
 async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_nothing() {
     let daemon = Daemon::start().await;
@@ -320,7 +320,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (instead(r#","rationale":"""#, ""), "missing_member", or_else("missing")),
         (instead(r#""FACT""#, r#"" ""#), "out_of_range", "The argument `put` or a member of it is out of its range.".to_owned()),
         (instead(&form, r#","correct":{"key":"zebrine","revision":"1","content":{}}"#), "wrong_type", "The argument `correct` or a member of it is of the wrong type.".to_owned()),
-        (instead(r#""zebrine","rationale":"""#, &format!(r#""{}""#, "z".repeat(70_000))), "missing_member", or_else("missing")),
+        (instead(r#""zebrine","rationale":"""#, &format!(r#""{}""#, "zebrine".repeat(10_000))), "missing_member", or_else("missing")),
         (with(r#""refer":1,"candidates":1,"candidates":2"#), "not_served", unknown),
         (instead(r#""a-lamp""#, "7"), "wrong_type", "The argument `write_id` is of the wrong type.".to_owned()),
     ];
@@ -351,6 +351,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
     );
     pair_of(&written);
     let log = server.finish().2;
+    assert!(!log.contains("zebrine"), "a call's text stands in {log}");
     let faults: Vec<Value> = notes(&log)
         .iter()
         .filter(|note| note["outcome"] == "malformed_request")
