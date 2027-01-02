@@ -942,7 +942,7 @@ claim lane for that project until a reseed, which
 Open questions:
 
 - Does the facade retry `claim.mirror.apply` on a lost response, and with
-  byte-identical bytes? `daemon/src/lib.rs:10362` is the call site; the retry
+  byte-identical bytes? `daemon/src/lib.rs:10371` is the call site; the retry
   policy above it was not traced in this pass.
 
 ### mirror-receipt-conflict-rejects-divergent-replay
@@ -1075,7 +1075,7 @@ that project and plus zero when it does not, and the same for policy generation.
 accepted apply.
 Fault/timing angle: None directly. The property matters because two *other*
 mechanisms depend on it: the reseed row-equality comparison
-(`claim_mirror.rs:794-805`) and the optimistic read fence at `transform.rs:2010`
+(`claim_mirror.rs:794-805`) and the optimistic read fence at `transform.rs:2008`
 (see `mirror-read-fence-relies-on-generation-advance`).
 Required faults and enabling state: A seeded mirror with two projects at known
 generations. Submit receipts that touch one, the other, and neither, and submit
@@ -1114,7 +1114,7 @@ and after differ. Equivalently: no accepted mutation changes any project's
 `acked_effect_id` while leaving that project's generation pair unchanged. `always`
 because it must hold for every mutation for the fence to be sound; there is no
 optional path.
-Fault/timing angle: The window is `transform.rs:1980` to `:2006`, three separate
+Fault/timing angle: The window is `transform.rs:1978` to `:2004`, three separate
 store calls with no shared transaction. A receipt applied concurrently in that window
 must be caught by the `:2008` comparison. `history_summarizer_chunk.rs:605` compares the whole
 `ClaimMirrorState` and so does not depend on this property; `transform.rs` does.
@@ -1127,14 +1127,14 @@ holds in the code as read: `:963-990` forces a generation bump for touched proje
 and `:1064-1096` restamps only touched projects. Confidence is medium because neither
 site documents the dependency and I could not find a design note stating it is
 intended to be permanent.
-Existing check: none. `transform.rs:1980-2013` is the mechanism, not a check of it.
+Existing check: none. `transform.rs:1978-2011` is the mechanism, not a check of it.
 Impact: If a future mutation advanced a checkpoint without a generation bump,
 `transform.rs` would serve claim memory assembled from a mirror that changed
 mid-read, and the mismatch would be invisible. `history_summarizer_chunk.rs` would still catch
 it, so the two paths would disagree.
 Open questions:
 
-- Why do `transform.rs:2010` and `history_summarizer_chunk.rs:605` compare different things?
+- Why do `transform.rs:2008` and `history_summarizer_chunk.rs:605` compare different things?
   If the full-state comparison is correct, transform's is weaker than intended; if
   the vector comparison is correct, history_summarizer's is needlessly strict and will bail
   out more often. (needs human input)
@@ -1882,7 +1882,7 @@ Impact: a nondeterministic or drifting encoding gives one MemoryClassifier comma
 digests, so `begin_memory_classifier_receipt`
 (`crates/memory-store/src/memory_classifier_ledger.rs:318`) reports `DigestConflict` on a
 legitimate retry and `run_memory_classifier_task` returns `memory_classifier_request_conflict`
-(`crates/daemon/src/lib.rs:9682`) instead of replaying the recorded outcome; a
+(`crates/daemon/src/lib.rs:9691`) instead of replaying the recorded outcome; a
 collision gives two different requests one receipt, so a retry replays the wrong
 result. The durable-write redaction scan at `crates/memory-store/src/lib.rs:3206`
 encodes through the same path, so an encoder change alters the bytes the secret
