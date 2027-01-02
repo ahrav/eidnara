@@ -4862,10 +4862,12 @@ describe("an answer with a placeholder in the place of the history", () => {
             }
     });
 
-    // Rejects a build that sends the empty history that the cut leaves, and one that takes the notes, which then stand in
-    // the first place, for a history that lacks its end.
+    // Rejects a build that sends the empty history that the cut leaves, one that takes the notes, which then stand in the
+    // first place, for a history that lacks its end, and one that takes out another message that reads the same: that of a
+    // session of an earlier build, from which nothing was cut, or the harness's own.
     it("sends no empty history behind such a refusal where Eidnara edits no history", async () => {
         const EMPTY = "<session-history></session-history>";
+        const DELTA = "(no new content since last materialization)";
         const RULES = `${EMPTY}\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>`;
         // A first answer has the notes alone, and a later one has them in the wrapper.
         const NOTES = "<new-notes>\nCall Ada.\n</new-notes>";
@@ -4878,6 +4880,7 @@ describe("an answer with a placeholder in the place of the history", () => {
             [native, [NOTES], [NOTES]],
             [native, [LATER], [LATER]],
             [native, [], []],
+            [native, [EMPTY, DELTA], [EMPTY, DELTA]],
             [{}, [RULES, NOTES], [EMPTY, NOTES]],
         ] as [Record<string, unknown>, string[], string[]][]) {
             const reply: Reply = (body) => {

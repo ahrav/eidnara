@@ -4,9 +4,9 @@ use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{DecayRenderHistorySegment, TokenCount, render_decayed_counted};
 use std::cmp::Ordering;
 
-/// Where Eidnara edits the history, `<session-history>` is never omitted so the provider prompt-cache retains a stable
-/// breakpoint. Omitting `<session-history>` would shift subsequent prompt bytes and invalidate the cache.
-/// Where it edits none, an m0 that is this body alone is stored and not served, and so is an m1 that is [`M1_PLACEHOLDER`].
+/// The body of a `<session-history>` without a summary. Where Eidnara edits the history, an m0 that holds no more is served
+/// as it is, since leaving it out would shift subsequent prompt bytes and invalidate the provider's cache. Where it edits
+/// none, such an m0 is stored and not served, and so is an m1 that is [`M1_PLACEHOLDER`].
 pub const M0_EMPTY_BODY: &str = "<session-history></session-history>";
 /// `M1_PLACEHOLDER` keeps the m1 delta block non-empty when it has no new content.
 /// The m1 block remains non-empty to preserve the provider prompt-cache breakpoint.

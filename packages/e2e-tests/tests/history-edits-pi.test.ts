@@ -14,6 +14,7 @@ import {
     outputOf,
     readFile,
     SPENT,
+    servedByTheDaemon,
     WITHOUT_A_SUMMARY,
     WITHOUT_AN_EDIT,
 } from "../src/history-edits";
@@ -91,11 +92,12 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
     it.each(WITHOUT_AN_EDIT)(
         "offers no tool, shows no tag and sends no message of its own that holds nothing where %s",
         async (_, config) => {
-            const { session } = await open(config);
+            const { session, stack } = await open(config);
             await readFile(session, SPENT, "path");
             await readFile(session, KEPT, "path");
             const requests = session.mock.requests();
             expect(requests.length).toBeGreaterThanOrEqual(4);
+            await servedByTheDaemon(() => stack.hostLog(), requests.length);
             expect(requests.map(holdsAnEdit)).toEqual(
                 requests.map(() => ({ tool: false, tag: false })),
             );

@@ -78,6 +78,7 @@ describe.skipIf(!prereqs.ok)("pi smoke", () => {
         expect(req).not.toBeNull();
         expect(JSON.stringify(req!.body)).toContain("hello from pi smoke");
         const messages = (req!.body.messages ?? []) as unknown[];
+        expect(textOf(messages[0])).toContain("<session-history>");
         expect(textOf(messages[0])).toContain("One parser.");
         expect(textOf(messages.at(-1))).toContain("hello from pi smoke");
         for (const tool of REGISTERED_TOOLS) {

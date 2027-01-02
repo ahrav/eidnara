@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { waitFor } from "./harness-primitives";
 import type { CapturedRequest, MockProvider } from "./mock-provider/server";
 import { publishedToolName } from "./scripted-tool-call";
 
@@ -47,6 +48,15 @@ export const EMPTY_ONES = [
 export const emptyOnesIn = (request: CapturedRequest | undefined): string[] =>
     blocksOf(request).flatMap(({ text }) =>
         text !== undefined && EMPTY_ONES.includes(text) ? [text] : [],
+    );
+
+/** Waits until the daemon's `log` has the line of a pass for each of `count` requests: without one nothing was served. */
+export const servedByTheDaemon = (log: () => string, count: number) =>
+    waitFor(
+        `the pass of each of ${count} requests`,
+        () => log().split("eidnara-pass-timing session=").length > count || undefined,
+        30_000,
+        log,
     );
 
 /** Runs one turn in which the model calls `tool` once, and returns the requests of that turn. */

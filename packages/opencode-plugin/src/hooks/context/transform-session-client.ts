@@ -644,25 +644,26 @@ function measureInputLengths(
 /**
  * Takes the project's memory out of `values`, which begin with an applied output. The first message of the daemon's holds
  * a history, with the memory right behind it, so what is left ends with the history. What goes has escaped rows, so no
- * history opens in it and no other memory ends. `false` where the tags that are left say otherwise: a mask has taken the
- * end of the history or a tag of the memory along, or the message is that of a subagent of a session that Eidnara folds,
- * which holds the memory alone. Where Eidnara edits no history, the notes can stand there without a history ahead of them.
+ * history opens in it and no other memory ends. Returns the place of the message that it has cut, -1 where none held the
+ * memory, and `undefined` where the tags that are left say otherwise: a mask has taken the end of the history or a tag of
+ * the memory along, or the message is that of a subagent of a session that Eidnara folds, which holds the memory alone.
+ * Where Eidnara edits no history, the notes can stand there without a history ahead of them.
  */
-function cutMemory(source: TransformPassSource, values: unknown[]): boolean {
+function cutMemory(source: TransformPassSource, values: unknown[]): number | undefined {
     const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
     const at = texts.findIndex((text) => text !== undefined);
     const m0 = texts[at];
-    if (m0 === undefined) return source.textAhead !== undefined;
-    if (isPlaceholder(m0) || /^<(?:session-history-since|new-notes)>\n/.test(m0)) return true;
+    if (m0 === undefined) return source.textAhead && -1;
+    if (isPlaceholder(m0) || /^<(?:session-history-since|new-notes)>\n/.test(m0)) return -1;
     const text = withoutMemoryBlock(m0);
     const isWhole =
         text !== undefined &&
         endsInHistory(text) &&
         !/<session-history>|<\/project-memory>/.test(m0.slice(text.length, -1));
     const cut = isWhole ? source.withTextAhead?.(values[at], text) : undefined;
-    if (cut === undefined) return false;
+    if (cut === undefined) return undefined;
     values[at] = cut;
-    return true;
+    return text === m0 ? -1 : at;
 }
 
 export interface RustPassTimings {
@@ -2284,13 +2285,14 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (isWithoutMemory && !cutMemory(source, served)) return false;
+                const cutAt = isWithoutMemory ? cutMemory(source, served) : -1;
+                if (cutAt === undefined) return false;
                 // Where Eidnara edits no history, what is left of a message that held the memory alone is not sent.
-                if (state.nativeAuthority === true) {
-                    const texts = served.slice(0, MESSAGES_AHEAD).map((v) => source.textAhead?.(v));
-                    const empty = texts.indexOf(EMPTY_HISTORY);
-                    if (empty >= 0) served.splice(empty, 1);
-                }
+                const isEmptied =
+                    state.nativeAuthority === true &&
+                    cutAt >= 0 &&
+                    source.textAhead?.(served[cutAt]) === EMPTY_HISTORY;
+                if (isEmptied) served.splice(cutAt, 1);
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;

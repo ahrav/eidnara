@@ -11,6 +11,7 @@ import {
     outputOf,
     readFile,
     SPENT,
+    servedByTheDaemon,
     WITHOUT_A_SUMMARY,
     WITHOUT_AN_EDIT,
 } from "../src/history-edits";
@@ -54,11 +55,12 @@ describe.skipIf(!rustPrereqs.ok)("history edits in an OpenCode session without a
     it.each(WITHOUT_AN_EDIT)(
         "offers no tool, shows no tag and sends no message of its own that holds nothing where %s",
         async (_, config) => {
-            const { session } = await open(config);
+            const { session, harness } = await open(config);
             await readFile(session, SPENT, "filePath");
             await readFile(session, KEPT, "filePath");
             const requests = session.mock.requests();
             expect(requests.length).toBeGreaterThanOrEqual(4);
+            await servedByTheDaemon(() => harness.host.hostLog(), harness.mainRequests().length);
             expect(requests.map(holdsAnEdit)).toEqual(
                 requests.map(() => ({ tool: false, tag: false })),
             );

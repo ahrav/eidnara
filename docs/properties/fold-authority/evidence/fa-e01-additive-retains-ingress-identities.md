@@ -110,9 +110,8 @@ Ticket #1061; PR #1068 (head `f04c54e4d`, `cargo +1.98 nextest run
   lineage-switched subagent pass; Pi sends `is_subagent: false`.
 - The additive output pushes m0 and m1, then every submitted message
   (`transform.rs:3187-3199`).
-- `a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
-  (`crates/daemon/src/pi_native_serving_tests.rs:652`, until #1324
-  `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer`) serves a window of
+- `a_native_pi_pass_serves_m0_m1_then_every_row_and_starts_no_summarizer`
+  (`crates/daemon/src/pi_native_serving_tests.rs:652`) serves a window of
   every closed Pi role (`:312` `every_closed_role_rows`) with a leading
   `eidnara:compactionSummary:` row and a paired tool call under a native
   binding. It asserts two `eidnara:synthetic:` user rows, then the submitted
@@ -138,12 +137,19 @@ Ticket #1061; PR #1068 (head `f04c54e4d`, `cargo +1.98 nextest run
 
 - `crates/daemon/src/transform.rs#apply_additive_only` pushes m0 and m1 only
   where their served text is not `M0_EMPTY_BODY` or `M1_PLACEHOLDER`. The
-  stored units are as before, and the answer changes on no other passes than it
-  did with both messages in it.
-- The recipe of a pass with nothing to add is
-  `keep(source: input, start: 0, count: n)` alone, and the two
-  `eidnara:synthetic:` rows of the entries above are gone from it.
+  stored units are as before, and in a session that this build began the answer
+  changes on no other passes than it did with both messages in it.
+- The recipe of a pass with nothing to add is one keep, of the input or of the
+  previous output where that is the same, and the two `eidnara:synthetic:` rows
+  of the entries above are gone from it.
+  `crates/daemon/src/pi_native_serving_tests.rs#a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
+  is the test of the entries above in its present form.
+- A session that an earlier build served has no `EMPTY_UNSENT_RULE` on its stored
+  m0. `crates/daemon/src/transform.rs#keeps_empty_messages` lets it go on with
+  both while its window holds reasoning, or goes on behind its end, and the pair
+  stands, since a provider can refuse reasoning behind another prefix.
 - `crates/daemon/src/transform.rs#a_message_of_ours_that_holds_nothing_is_sent_only_where_the_history_is_edited`
-  walks a session of each profile, and a subagent's, through nothing, a
-  memory, a note and a document under both authorities. Under Eidnara's
-  authority both units stand in each answer.
+  walks a primary session of `pi` and of `opencode-aisdk` through nothing, a
+  memory, a note and a document under both authorities, and a subagent's under
+  native authority. Under Eidnara's authority both units stand in each answer to
+  the primary session.

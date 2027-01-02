@@ -5398,6 +5398,30 @@ describe("fail-open after an applied pass", () => {
         expect(bodies[1]?.native_messages).toEqual(own);
     });
 
+    // Rejects a build that takes the first message that reads as an empty history for the one that it has just emptied.
+    it("leaves another plugin's message that reads as an empty history where Eidnara edits no history", async () => {
+        const sessionId = `rust-fail-open-look-alike-${Date.now()}`;
+        const rows = rawRows(1);
+        const { client } = recordingClient((request, index) => {
+            if (index > 0)
+                throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+            return recipeResponse(request, request.native_messages as unknown[], {
+                history_summarizer: { fired: false, no_fire: "native_authority" },
+            });
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: rowMessages(sessionId, rows) });
+        // It has no id, as no message of OpenCode's own.
+        const added = {
+            info: { role: "user", sessionID: sessionId },
+            parts: [{ type: "text", text: "<session-history></session-history>" }],
+        };
+        const own = [...rowMessages(sessionId, rows), added];
+        const output = { messages: [...own] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(output.messages).toEqual(own);
+    });
+
     it.each([
         "",
         "\n\n<project-memory>\nmem_1: a\n</project-memory>",

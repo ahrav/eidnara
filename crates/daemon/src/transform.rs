@@ -99,6 +99,9 @@ const M0_ID: &str = "eidnara_m0";
 /// The reserved id prefix: a non-synthetic item bearing it is a contract violation.
 pub(crate) const RESERVED_ID_PREFIX: &str = "eidnara_";
 const SYNTH_REGION_KIND: &str = "synthesized-region";
+/// The `reset_rule` of a stored m0 in whose session an m0 or an m1 that holds nothing is not sent. Without it an earlier
+/// build sent the two in every request.
+const EMPTY_UNSENT_RULE: &str = "empty-unsent";
 /// The key and kind of the unit an additive HARD freezes beside m0 and m1: what m0's block
 /// served, which no pass renders.
 const M0_INVENTORY_KEY: &str = "m0-inventory";
@@ -3947,6 +3950,25 @@ fn compose_additive_m0(
     }
 }
 
+/// Whether a session of an earlier build goes on with the two messages also where they hold nothing. Reasoning is signed
+/// over what stood ahead of it, and a provider can refuse it behind another beginning. So they stay while the session's
+/// messages hold reasoning, or can hold it behind the window, and neither of the two changes.
+fn keeps_empty_messages(before: &CoreState, after: &CoreState, req: &TransformRequest) -> bool {
+    fn unit<'a>(core: &'a CoreState, key: &str) -> Option<&'a FrozenUnit> {
+        core.frozen_units.iter().find(|unit| unit.key == key)
+    }
+    let was_sent = unit(before, "m0").is_some_and(|m0| m0.reset_rule != EMPTY_UNSENT_RULE);
+    let stands = |key| {
+        let [before, after] = [before, after].map(|core| unit(core, key));
+        before.map(|unit| &unit.frozen_payload) == after.map(|unit| &unit.frozen_payload)
+    };
+    let mut blocks = req.messages.iter().flat_map(|message| message.ck.content());
+    was_sent
+        && stands("m0")
+        && stands("m1")
+        && (req.suffix_follows || blocks.any(is_reasoning_block))
+}
+
 fn apply_additive_only(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -4375,6 +4397,10 @@ fn apply_additive_only(
     timings.compose_m0m1 = elapsed_ms(compose_started_at);
 
     let build_started_at = Instant::now();
+    let keeps_empty = keeps_empty_messages(&loaded.core, &core, req);
+    if !keeps_empty && let Some(m0) = core.frozen_units.iter_mut().find(|unit| unit.key == "m0") {
+        m0.reset_rule = EMPTY_UNSENT_RULE.to_string();
+    }
     let mut composed = swap_in_stored_payloads(&mut core);
     if plan == PassPlan::Defer {
         let project = ctx.note_project_path;
@@ -4392,9 +4418,9 @@ fn apply_additive_only(
         .ok_or(TransformError::UnknownShape("compaction-off m1 missing"))?;
     let mut messages = Vec::with_capacity(req.messages.len() + 2);
     // Eidnara edits no history here, so the conversation goes out as the harness holds it, and one of the two that holds
-    // nothing is not sent. It stays stored, and the answer changes on no other passes than it did with both in it.
+    // nothing is stored and not sent.
     for text in [&m0.frozen_payload, &m1.frozen_payload] {
-        if ![M0_EMPTY_BODY, M1_PLACEHOLDER].contains(&text.as_str()) {
+        if keeps_empty || ![M0_EMPTY_BODY, M1_PLACEHOLDER].contains(&text.as_str()) {
             messages.push(ServedMessage::from_message(
                 WireMessage::synthetic_user_text(text.clone()),
             ));
@@ -18027,6 +18053,99 @@ pub(crate) mod tests {
                     if let Some((own_before, stored_before)) = before.replace((own, stored)) {
                         let (own, stored) = before.as_ref().unwrap();
                         assert_eq!(*own != own_before, *stored != stored_before, "{case}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A session that was sent the two by an earlier build, which left no mark on its m0, goes on with them while its messages
+    /// hold reasoning and the pair stands: a provider can refuse reasoning that was signed behind another beginning.
+    /// Rejects a build that takes them out on the first pass behind an update, one that does so on a pass that builds the
+    /// same pair anew, one that keeps them where nothing was signed or where the pair changes anyway, and one that brings
+    /// them back once they are out.
+    #[test]
+    fn a_session_of_an_earlier_build_keeps_the_empty_two_while_its_reasoning_stands_behind_them() {
+        const HISTORY: &str = "<session-history></session-history>";
+        const DELTA: &str = "(no new content since last materialization)";
+        let thinking = || {
+            let signature = Some("sig".to_string());
+            let text = "signed behind the two".to_string();
+            let content = [
+                wire::BlockKind::Reasoning { text, signature },
+                wire::BlockKind::Text {
+                    text: "Good morning to you.".to_string(),
+                },
+            ];
+            let mut answer = wire_item("assistant", "a1", 2, &[]);
+            *answer.ck.content_mut() = content.map(WireBlock::bare).into();
+            answer
+        };
+        for profile in [SerializerProfile::Pi, SerializerProfile::OpencodeAiSdk] {
+            // Each pass: its configuration, whether the window holds the reasoning or goes on behind its end, and whether the
+            // two are sent. A memory stands in m0 from "memory" on.
+            for walk in [
+                &[
+                    ("cfg", true, false, true),
+                    ("cfg-2", true, false, true),
+                    ("cfg-3", true, false, true),
+                ][..],
+                &[
+                    ("cfg", true, false, true),
+                    ("memory", true, false, false),
+                    ("cfg", true, false, false),
+                ],
+                &[
+                    ("cfg", false, false, false),
+                    ("cfg", true, false, false),
+                    ("cfg-2", true, false, false),
+                ],
+                &[
+                    ("cfg", false, true, true),
+                    ("cfg", false, false, false),
+                    ("cfg", true, false, false),
+                ],
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+                ctx.fold_authority.eidnara_folds = false;
+                let mut send = |config: &str, has_reasoning: bool, suffix_follows: bool| {
+                    let memory = [("mem", "PROJECT_RULES", "Tag each build.")];
+                    let rows = if config == "memory" { &memory[..] } else { &[] };
+                    ctx.project_memory = canonical_read(5, rows);
+                    let mut window = vec![item("u1", 1, "Good morning.")];
+                    if has_reasoning {
+                        window.extend([thinking(), item("u2", 3, "What is next?")]);
+                    }
+                    let mut request = req("older", config, window);
+                    request.serializer_profile = profile.wire_id().to_string();
+                    request.suffix_follows = suffix_follows;
+                    let answer = transform(&store, &request, &ctx).unwrap();
+                    let own = answer.messages().iter().filter(|m| m.meta.synthetic);
+                    own.map(|m| text_of(m).to_owned()).collect::<Vec<_>>()
+                };
+                assert!(send("cfg", false, false).is_empty());
+                let loaded = store.load("older").unwrap();
+                let mut core = loaded.core.clone();
+                for unit in &mut core.frozen_units {
+                    unit.reset_rule.clear();
+                }
+                store
+                    .commit("older", loaded.row_version, &core, &loaded.meta)
+                    .unwrap();
+
+                for (pass, &(config, has_reasoning, suffix_follows, sent)) in
+                    walk.iter().enumerate()
+                {
+                    let case = format!("{profile:?}, {walk:?}, pass {pass}");
+                    let own = send(config, has_reasoning, suffix_follows);
+                    if config == "memory" {
+                        assert_eq!(own.len(), 1, "{case}: {own:?}");
+                        assert!(own[0].contains("Tag each build."), "{case}: {own:?}");
+                    } else {
+                        let both = if sent { &[HISTORY, DELTA][..] } else { &[] };
+                        assert_eq!(own, both, "{case}");
                     }
                 }
             }
