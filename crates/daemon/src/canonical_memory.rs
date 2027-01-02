@@ -3598,6 +3598,40 @@ mod tests {
         );
     }
 
+    /// The order of the lines is a part of the block's revision, also where no line shows it: two reads of the same lines
+    /// whose times stand the other way round are two blocks.
+    #[test]
+    fn the_times_that_order_a_block_move_its_revision() {
+        let filler = || {
+            let text = "Keep the log of each run in a file of its own. ".repeat(20);
+            said("mem_c", &text, None)
+        };
+        let block = |first: i64, second: i64| {
+            let stored = [
+                said("mem_a", "Use tabs.", Some(MORNING + first)),
+                said("mem_b", "Use spaces.", Some(MORNING + second)),
+                filler(),
+            ];
+            let room = block_tokens(&snapshot_of(
+                &stored.clone().map(|(row, mut decision)| {
+                    decision.payload.rationale = String::new();
+                    (row, decision)
+                }),
+                UNBOUNDED,
+            ));
+            let snapshot = snapshot_of(&stored, room as f64);
+            assert!(
+                snapshot.rows().len() == 3 && snapshot.rows().iter().all(|row| row.mark.is_empty())
+            );
+            let text = crate::memory_render::render_delivered_memory_block(snapshot.rows());
+            (text.find("mem_a") < text.find("mem_b"), snapshot.revision())
+        };
+        let (earlier, later) = (block(0, 1), block(1, 0));
+        assert_eq!((earlier.0, later.0), (true, false));
+        assert_ne!(earlier.1, later.1);
+        assert_eq!(earlier, block(0, 1));
+    }
+
     /// If the commit-time read fails, `show_contests` returns
     /// `KernelError::Io` and marks no statement. A
     /// retry marks it when the read succeeds.

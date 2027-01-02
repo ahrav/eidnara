@@ -3101,7 +3101,7 @@ async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
 
 /// The session's own statement that a fold brought in gives when it was said, as that of another session does: the later
 /// one of the two is then known. One whose record holds no such time gives none, and no time of its recording where the
-/// block lists a file either.
+/// block lists a file either. Such a block gives the times also where a line gives way to them.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_in_the_block_gives_when_it_was_said() {
     let s = OwnSession::new().await;
@@ -3120,29 +3120,44 @@ async fn an_own_statement_in_the_block_gives_when_it_was_said() {
         panic!("a withheld read");
     };
     // A statement that stands in the block is read again without the time limit of the look for new ones.
-    let block = canonical_memory::with_own_statements(
-        &s.0.handler.kernel,
-        &s.0.bound.kernel_project,
-        "ses",
-        4_000.0,
-        &common,
-        &canonical_memory::Stood {
-            ids: vec![OwnSession::id(1), OwnSession::id(2)],
-            lines: Vec::new(),
-        },
-        None,
-    );
-    let block = memory_render::render_delivered_memory_block(block.unwrap().rows());
-    assert!(block.contains("docs/release-notes.md"), "{block}");
-    let of = |turn: usize| {
-        let text = format!(": User stated: {}", OwnSession::rule(turn));
-        let mut lines = block.lines().filter_map(|line| line.strip_suffix(&text));
-        lines.next().unwrap().to_owned()
+    let lines = |budget: f64| {
+        let block = canonical_memory::with_own_statements(
+            &s.0.handler.kernel,
+            &s.0.bound.kernel_project,
+            "ses",
+            budget,
+            &common,
+            &canonical_memory::Stood {
+                ids: vec![OwnSession::id(1), OwnSession::id(2)],
+                lines: Vec::new(),
+            },
+            None,
+        );
+        let block = memory_render::render_delivered_memory_block(block.unwrap().rows());
+        let of = |turn: usize| {
+            let text = format!(": User stated: {}", OwnSession::rule(turn));
+            let mut lines = block.lines().filter_map(|line| line.strip_suffix(&text));
+            lines.next().map(str::to_owned)
+        };
+        (block.contains("docs/release-notes.md"), [99, 1, 2].map(of))
     };
     let id = OwnSession::id;
-    assert_eq!(of(2), id(2));
-    assert_eq!(of(99), format!("{} [2026-03-01T09:30Z]", id(99)));
-    assert_eq!(of(1), format!("{} [2026-03-01T09:40Z]", id(1)));
+    let expected = [
+        format!("{} [2026-03-01T09:30Z]", id(99)),
+        format!("{} [2026-03-01T09:40Z]", id(1)),
+        id(2),
+    ]
+    .map(Some);
+    assert_eq!(lines(4_000.0), (true, expected.clone()));
+    let mut gave_way = 0;
+    for budget in (160..400).step_by(4) {
+        let (_, lines) = lines(f64::from(budget));
+        gave_way += usize::from(lines.iter().flatten().count() == 2);
+        for (line, expected) in lines.iter().zip(&expected) {
+            assert!(line.is_none() || line == expected, "{budget}: {line:?}");
+        }
+    }
+    assert!(gave_way > 0);
 }
 
 /// A statement in the block is read as any other from then on: withdrawn, it goes with the next pass and by one more m0.

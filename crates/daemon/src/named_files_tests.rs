@@ -2260,6 +2260,13 @@ async fn a_statement_gives_when_it_was_said_and_beside_a_file_else_when_it_was_r
             ),
         ]
     );
+    // A reviewer is handed the statements without the times, which come and go with the room of a block.
+    let scope = binding.kernel_project.clone();
+    let handle = memory_render::RowHandle::ObjectId;
+    let handed = canonical_memory::delivered_rows(&store, &scope, 4_000.0, handle).unwrap();
+    assert_eq!(handed.len(), 3);
+    assert!(handed.iter().all(|(row, _)| row.mark.is_empty()));
+
     // The session that made a statement is delivered neither it nor its time.
     assert_eq!(
         delivered_facts(&handler, &project, "s2")
