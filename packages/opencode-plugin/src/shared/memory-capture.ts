@@ -136,6 +136,7 @@ export const TYPED_RECORD = "eidnara-typed";
  * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
  */
 export const TYPED_AT = "eidnara-typed-at";
+const RAN = "eidnara-typed-ran";
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
@@ -1231,6 +1232,20 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
 }
 
+/** Records under `eidnara-typed-ran`, beside the typed record of a command's text part, that the command's text ran a shell line: nothing in the part tells the template's words from what the line printed. The record is the SHA-256 of the part's text, so that it counts beside that text alone, in a fork too. A text that ran none keeps no older record, and neither does one in the form of an editor's attachment, which a list can withhold. A look that fails writes none and says nothing, since what was thrown can quote what was given. */
+export function markShellLineRan(output: { parts: Iterable<unknown> }, ran: () => boolean): void {
+    try {
+        for (const value of output.parts) {
+            const part = sourceTextPart(value);
+            const meta = record(part?.metadata) ?? {};
+            if (!part || !(TYPED_RECORD in meta)) continue;
+            const is = !EDITOR_ATTACHMENT.test(part.text) && ran();
+            if (is) meta[RAN] = createHash("sha256").update(part.text).digest("hex");
+            else delete meta[RAN];
+        }
+    } catch {}
+}
+
 /** Whether a part took the mark. */
 function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
     let marked = false;
@@ -1764,6 +1779,8 @@ export async function flushMemoryCapture(
     const call = async (
         method: "memory.capture.next" | "memory.capture.submit",
         extra: Record<string, unknown> = {},
+        // Members that are read where the body is sent, which is behind the opening of the route.
+        atTheSend: PropertyDescriptorMap = {},
     ): Promise<Answered> => {
         // Behind a close the screen is gone, or goes before the answer comes.
         const isUnattended = input.isUnattended?.() === true || signal?.aborted === true;
@@ -1772,13 +1789,16 @@ export async function flushMemoryCapture(
             projectRoot: input.projectRoot,
             method,
             timeoutMs: 30_000,
-            body: {
-                method,
-                session_id: input.sessionId,
-                project_root: input.projectRoot,
-                ...(isUnattended ? { unattended: true } : {}),
-                ...extra,
-            },
+            body: Object.defineProperties(
+                {
+                    method,
+                    session_id: input.sessionId,
+                    project_root: input.projectRoot,
+                    ...(isUnattended ? { unattended: true } : {}),
+                    ...extra,
+                },
+                atTheSend,
+            ),
         });
         const loss = givenUpIn(answer);
         if (loss !== undefined && (isUnattended || !isLossTold(loss))) {
@@ -1804,7 +1824,13 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const answered = await call("memory.capture.next", { model: input.model });
+        // OpenCode can say its providers while the route opens, so the limits are those that stand at the send.
+        const limits = { enumerable: true, get: () => input.requestTimeouts?.() };
+        const answered = await call(
+            "memory.capture.next",
+            { model: input.model },
+            { provider_timeouts_ms: limits },
+        );
         const response = answered.answer;
         tellUnread(answered);
         const state = stateOf(response);
@@ -1897,6 +1923,9 @@ export interface MemoryCaptureScope {
     isOpening?: boolean;
     /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
     isOver?: () => boolean;
+    /** What the harness gives a whole request to each provider, asked as each call for work is sent: a sorting of
+     * memories that such a call starts goes by it. */
+    requestTimeouts?: () => Record<string, number> | undefined;
 }
 
 /** The daemon's answer to one call of a drain. */
