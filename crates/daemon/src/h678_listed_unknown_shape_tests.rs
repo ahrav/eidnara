@@ -165,3 +165,25 @@ async fn h678_no_refusal_of_a_pass_quotes_what_the_row_holds() {
         );
     }
 }
+
+/// The seam of the refusal by name with #2746: a session of OpenCode whose plugin reports no `eidnara_reduce` has its rows
+/// minted all the same. A pass of such a session over a frozen set of a newer build is refused by name and writes no row,
+/// as with the tool and as under the daemon's own profile.
+#[tokio::test(flavor = "current_thread")]
+async fn h678_a_refused_pass_of_opencode_without_the_tool_writes_no_row() {
+    for (profile, has_the_tool) in [
+        ("owned-llmrunner", false),
+        ("opencode-aisdk", true),
+        ("opencode-aisdk", false),
+    ] {
+        for done in [FOREIGN_UNIT, KEYLESS_UNIT, POSITIONAL_UNIT] {
+            let road = Road::default();
+            let (handler, store, _dir, mut body) = on_a_route_that_lists(&road, &[]);
+            body["serializer_profile"] = json!(profile);
+            body["tool_present"] = json!(has_the_tool);
+            damage(&store, "ses", done);
+            println!("{profile}, tool {has_the_tool}, {}", done.2);
+            refuses(&handler, &store, body).await;
+        }
+    }
+}
