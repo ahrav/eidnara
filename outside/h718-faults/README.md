@@ -103,3 +103,7 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
   memory off, the server started anew ahead of each session. With the lookup working the memory tool refuses; with it
   failing the tool answers `applied` and a live row stands under the subdirectory's project
   (`evidence/opencode-session.txt`: 0 pass, 1 fail).
+- `gitlook9.ts`: a correction and a retire of a memory that stands, sent under a Bind made while the lookup fails (no
+  tracer, memory on): the Read, the `correct` and the `retire` each answer `missing`, and the Find `complete` with no
+  result; once the lookup works the memory reads as before and the same `correct` under its `write_id` is `written`
+  (`evidence/tip2-gitlook9-correct-retire.txt`, on the build of `5d200d9327`).

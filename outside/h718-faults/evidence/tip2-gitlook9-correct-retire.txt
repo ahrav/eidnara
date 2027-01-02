@@ -1,0 +1,18 @@
+start: ok:true,"state":"running","reason":"started","reme
+the lookup, the volume open: a directory
+volume-open: bind: bound
+volume-open: put: {"request_id":"w-1","outcome":"written","key":"mem_b8d078dc4e8b56c5851fecbd364f248f","revision":1}
+volume-open: find: {"results":["mem_b8d078dc4e8b56c5851fecbd364f248f@1"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+the lookup, the volume closed: /usr/bin/stat: cannot statx '/c10/proj/.git/': Permission denied
+volume-closed: bind: bound
+volume-closed: read of the memory, revision 1: {"outcome":"missing"}
+volume-closed: correct of the memory: {"request_id":"w-2","outcome":"missing"}
+volume-closed: retire of the memory: {"request_id":"w-3","outcome":"missing"}
+volume-closed: find: {"results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+the lookup, the volume open again: a directory
+volume-open-again: bind: bound
+volume-open-again: read of the memory, revision 1: {"outcome":"content","summary":"g9myel74z6 the deploy runs on fridays","revision":1}
+volume-open-again: find: {"results":["mem_b8d078dc4e8b56c5851fecbd364f248f@1"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+volume-open-again: the same correct, the same write_id: {"request_id":"w-4","outcome":"written","key":"mem_b8d078dc4e8b56c5851fecbd364f248f","revision":2}
+volume-open-again: read of the memory, revision 2: {"outcome":"content","summary":"g9myel74z6 the deploy runs on mondays","revision":2}
+volume-open-again: find: {"results":["mem_b8d078dc4e8b56c5851fecbd364f248f@2"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
