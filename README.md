@@ -535,6 +535,10 @@ To take the memory to another machine:
    `$XDG_DATA_HOME/eidnara` does not exist there yet, make it first, with mode 0700.
 5. Open the harness on the new machine.
 
+The new machine can be ARM64 where the old one is x64: the same release then means its daemon package for ARM64. Where your
+whole home directory moves from x64 to ARM64, its store comes along, but what is installed in it is for the old processor:
+install Node.js, Pi or OpenCode and Eidnara anew there, and do the steps of an [update](#install).
+
 Your sessions in OpenCode and Pi, their sign-in and your configuration are not in that copy. The copy holds the memory
 of every project of the data root, and the stored history and the notes of their sessions. A project's memory can be
 deleted on the new machine, as [Deleting one project's memory](#deleting-one-projects-memory) says; the stored history
@@ -733,7 +737,8 @@ ARM64 `host-linux-arm64-gnu` has to stand there as well, as a sixth.
 
 `--no-audit` is there since npm's audit asks the public registry for names of Eidnara's, where none of them is published.
 It leaves out npm's list of known faults in the packages that come along. To see that list, run `npm audit` in the install
-directory: it changes nothing. Do not run `npm audit fix` there, which can put other packages in the place of these.
+directory: it asks for these names again, and it changes nothing. Do not run `npm audit fix` there, which can put other
+packages in the place of these.
 
 To update Eidnara, Pi or OpenCode, with either harness:
 
