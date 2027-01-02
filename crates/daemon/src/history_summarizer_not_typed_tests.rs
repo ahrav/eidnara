@@ -168,8 +168,20 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
                     typed("And on."),
                 ),
                 ("d", json!({ "givenBy": "extension" }), typed("Use tabs.")),
+                // Its first words are the person's by the row's own word.
+                (
+                    "e",
+                    json!({ "userTyped": false, "typedLine": "Stop.", "givenBy": "extension" }),
+                    typed("Stop. At once."),
+                ),
+                // Pi puts no file into it, so all of it has the mark.
+                (
+                    "f",
+                    json!({ "userTyped": false, "givenBy": "extension" }),
+                    typed("<file name=\"/w/a\">\nA note.\n</file>\nDo so."),
+                ),
             ]),
-            "[1-4] U: «s1»[not typed: \"Use 'four'. Always.\"] / «s2»Go on. / «s3»And on. / «s4»Use tabs.",
+            "[1-6] U: «s1»[not typed: \"Use 'four'. Always.\"] / «s2»Go on. / «s3»And on. / «s4»Use tabs. / «s5»Stop. At once. / «s6»[not typed: \"<file name='/w/a'> A note. </file> Do so.\"]",
         ),
         (
             of_a_pi_row("eidnara:x", extension),

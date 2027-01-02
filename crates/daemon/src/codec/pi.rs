@@ -242,7 +242,10 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
-        let is_sent = mark == Ok(true) && row["givenBy"] == "extension";
+        let is_sent = is_an_extensions(row);
+        if role == PiRole::User && !is_sent {
+            mark_given_files(&mut content);
+        }
         for block in &mut content {
             block.is_added = role.is_synthetic_entry() || is_sent;
         }
@@ -308,9 +311,6 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
     match role {
         PiRole::User | PiRole::Custom => {
             decode_user_message(message, &mut content, &mut block_metas);
-            if role == PiRole::User {
-                mark_given_files(&mut content);
-            }
         }
         PiRole::Assistant => {
             decode_assistant_message(message, ordinal, &mut content, &mut block_metas);
@@ -1167,6 +1167,12 @@ pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize
     place
 }
 
+/// Whether the plugin says that another extension sent the message of `row` in the user's place, all of it. Pi puts no file into
+/// such a message, whatever its text looks like.
+fn is_an_extensions(row: &Value) -> bool {
+    row["userTyped"] == false && row.get("typedLine").is_none() && row["givenBy"] == "extension"
+}
+
 /// Marks what was read of the files that the user gave with a message: its place in the first text, and each picture.
 fn mark_given_files(content: &mut [WireBlock]) {
     let mut texts = content.iter().enumerate();
@@ -1186,6 +1192,9 @@ fn mark_given_files(content: &mut [WireBlock]) {
 /// `row`, a native row of the user's, with the size of what was read of the files given with it in its place, or `None`
 /// where it holds none.
 pub(crate) fn without_given_files(row: &Value) -> Option<Value> {
+    if is_an_extensions(row) {
+        return None;
+    }
     let at = match row["message"]["content"].as_array() {
         Some(items) => {
             let first = items.iter().position(|item| item["type"] == "text")?;
