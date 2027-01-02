@@ -60,23 +60,25 @@ PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/replay-waiting-rule.ts 
 PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/summary.ts rows/sync-eio.jsonl <(cat rows/sync-lie.jsonl rows/sync-first.jsonl)
 ```
 
-`walk.ts`: operations `put`, `correct`, `erase`, `capture`, `start` (a start over a store that holds a rule),
+`walk.ts`: operations `put`, `correct`, `erase`, `offer` and `capture` (a typed rule handed in, and its result),
+`start` (a start over a store that holds a rule),
 `first` (a first start) and `stop` (a clean stop, with a typed rule waiting); modes `eio` and `lie`; `<n>` is the n-th
 sync call of the daemon from the operation's begin, and a fourth word names the end of the path whose n-th sync is
 meant (`walk.ts case stop lie 1 context/store.db`).
 A row holds what the caller was told, what a fresh binding reads and finds under the same daemon (`live`) and under a
 daemon started behind a SIGKILL (`after`), the same request sent again (`again`), and the files that hold each marker
 word. `rwalk.ts`: families `wal`, `db`, `dbe` and `ack` (its head says what each store holds); `<n>` is the n-th read
-that the starting daemon makes of the family's file. `mwalk.ts`: families `msw`, `msd`, `msi` and `art`, the same for
-the memory store's log behind a rule that waits on the capture road.
+that the starting daemon makes of the family's file. `mwalk.ts`: families `msw`, `msd`, `msi`, `msdb`, `lease`
+and `art`, the same for the memory store's files behind a rule that waits on the capture road.
 
 ## The rows
 
 `rows/` holds the seat's own runs of 2 January 2027, one JSON line a case: `sync-eio.jsonl` and
 `sync-lie.jsonl` (108 each: put, correct, capture, erase, start), `sync-first.jsonl` (84), `sync-stop.jsonl` (44),
+`sync-offer.jsonl` (6),
 `read-kernel.jsonl` (1,434:
-`wal`, `db`, `dbe`, `ack`), `read-kernel-second-start.jsonl` (29) and `read-memory-store.jsonl` (874), with the five
-runs of no fault in `record.jsonl`. `replay/` holds the transcripts of the two findings in which the build itself
+`wal`, `db`, `dbe`, `ack`), `read-kernel-second-start.jsonl` (29), `read-memory-store.jsonl` (874) and `read-memory-store-2.jsonl` (326), with
+the runs of no fault in `record.jsonl`. `replay/` holds the transcripts of the two findings in which the build itself
 destroys what it had accepted behind one wrong read inside a start:
 
 - `kernel.sqlite-wal`, read wrong once when the writer reads it, behind the comparison with `acknowledged-commits`:

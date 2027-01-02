@@ -40,7 +40,7 @@ type Ctx = { sc: Scene; g: Gateway; key: string; told: string[]; success: boolea
 async function prepare(sc: Scene): Promise<Ctx> {
   const s = sc.start();
   if (s.status !== 0) throw new Error(`start failed: ${s.out} ${s.err}`);
-  const g = await bound(sc, "A", "ws", op === "capture" || op === "stop" ? OPS : {});
+  const g = await bound(sc, "A", "ws", op === "capture" || op === "stop" || op === "offer" ? OPS : {});
   const ctx: Ctx = { sc, g, key: "", told: [], success: false };
   if (op === "correct" || op === "erase" || op === "start" || op === "stop") {
     let w = await g.write("W1", put(T1));
@@ -90,6 +90,12 @@ async function operate(ctx: Ctx, waitMs: number) {
     let r = await g.capture({ result: { work_id: ctx.workId, output: ctx.output } }, 5000, waitMs);
     ctx.told.push(`capture result -> ${short(r)}`);
     if (r.outcome === "taken") ctx.success = true;
+  } else if (op === "offer") {
+    const form = { offer: { parts: [{ id: "m1", by: "user", text: WAIT }] } };
+    let o = await g.capture(form, 5000, waitMs);
+    ctx.told.push(`offer -> ${short(o)}`);
+    for (let i = 0; i < 4 && o.outcome !== "accepted" && !o.refusal && !o._ended && mode !== "lie"; i++) { await sleep(400); o = await g.capture(form); ctx.told.push(`offer sent again -> ${short(o)}`); }
+    if (o.outcome === "accepted") ctx.success = true;
   } else if (op === "start") {
     await g.close();
     await sc.killAndWait();
@@ -110,7 +116,7 @@ const startWord = (s: { status: number | null; out: string; err: string; timedOu
 async function look(sc: Scene, ctx: Ctx, name: string) {
   const res: any = {};
   let g: Gateway;
-  try { g = await bound(sc, name, "ws", op === "stop" ? { session: "s-1", ...OPS } : { session: `s-${name}`, ...(op === "capture" ? OPS : {}) }); } catch (e) { return { bind: String(e).slice(0, 200), files1: sc.grep(M1), files2: sc.grep(M2) }; }
+  try { g = await bound(sc, name, "ws", op === "stop" || op === "offer" ? { session: "s-1", ...OPS } : { session: `s-${name}`, ...(op === "capture" ? OPS : {}) }); } catch (e) { return { bind: String(e).slice(0, 200), files1: sc.grep(M1), files2: sc.grep(M2) }; }
   const again = async (f: () => Promise<any>) => { let a = await f(); for (let i = 0; i < 12 && (a.outcome === "unavailable" || (a.sources ?? []).some((s: any) => s.outcome === "unavailable")); i++) { await sleep(300); a = await f(); } return a; };
   const f1 = await again(() => g.find(M1)), f2 = await again(() => g.find(M2));
   res.find1 = short(f1); res.n1 = (f1.results ?? []).length; res.keys1 = (f1.results ?? []).map((r: any) => `${String(r.key).slice(0, 12)}@${r.revision}`);
@@ -121,7 +127,7 @@ async function look(sc: Scene, ctx: Ctx, name: string) {
     if (op === "correct") res.read2 = short(await again(() => g.read(key, 2)));
   }
   res.files1 = sc.grep(M1); res.files2 = sc.grep(M2);
-  if (op === "stop") {
+  if ((op === "stop" || op === "offer") && name !== "L") {
     let w: any;
     for (let k = 0; k < 8; k++) { w = await g.capture({ work: {} }); if (w.outcome === "work" || w.outcome === "idle") break; await sleep(300); }
     res.waiting = w?.outcome === "work" ? "work: the waiting rule is given out" : `work -> ${short(w)}`;
@@ -142,6 +148,7 @@ async function once_more(sc: Scene, ctx: Ctx) {
     res.files1 = sc.grep(M1);
     return res;
   }
+  if (op === "offer") return res;
   const g = await bound(sc, "C", "ws", { session: "s-C", ...(op === "capture" ? OPS : {}) });
   if (op === "put" || op === "first" || op === "stop") { let a = await g.write("W1", put(T1)); for (let i = 0; i < 8 && a.outcome === "unavailable"; i++) { await sleep(400); a = await g.write("W1", put(T1)); } res.sent = short(a); }
   if (op === "correct") res.sent = short(await g.write("W2", { correct: { key: ctx.key, revision: 1, content: content(T2) } }));

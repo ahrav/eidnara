@@ -22,7 +22,7 @@ const cls = (r: any) => {
   if (stored) return (l.n3 > 1 || a.n3 > 1) ? "T stored twice" : ". stored once";
   return /accepted/.test(r.again ?? "") && /find\[1\]/.test(r.again ?? "") ? "L THE WAITING RULE IS LOST (stored only once handed in again)" : "L THE WAITING RULE IS LOST";
 };
-for (const fam of [...new Set(rows.map((r) => r.family))]) for (const mode of ["none", "rzero", "reio"]) {
+for (const fam of [...new Set(rows.map((r) => r.family))]) for (const mode of ["none", "rzero", "rold", "reio"]) {
   const rs = rows.filter((r) => r.family === fam && r.mode === mode);
   if (!rs.length) continue;
   const tally: Record<string, number> = {};

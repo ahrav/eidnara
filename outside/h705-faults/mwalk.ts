@@ -5,6 +5,8 @@
 // once (`rzero`) or fails once (`reio`).
 //   msw  eidnara/context/store.db-wal, the store's own log
 //   msd  as msw, and the operator's `workspace delete-memory` has deleted the project's memory, the waiting rule with it
+//   msdb eidnara/context/store.db behind a clean stop (the rule waits in the file; `rold` gives the page of the stop before)
+//   lease the lease files of the two stores
 //   msi  the log of the copy that the start inspects (eidnara/context/.inspect-…/store.db-wal), reads 1 to about 370
 //   art  the artifact file of the control rule under kernel/artifacts/objects
 import { Scene, Gateway, bound, put, short, sleep } from "./lib.ts";
@@ -17,7 +19,7 @@ const M1 = "quillfen", M3 = "harrowgate";
 const T1 = `the ${M1} marker lives in harbor one`;
 const CAP = `Always begin a branch name with the word ${M3}.`;
 const OPS = { operations: ["find", "read", "write", "capture", "infer"] };
-const SUFFIX: Record<string, string> = { msd: "eidnara/context/store.db-wal", msw: "eidnara/context/store.db-wal", msi: "/store.db-wal", art: "68/9f8dd07ff2af4fb09250642cbea946741448e593bdca59cefebab3d47a7a50" };
+const SUFFIX: Record<string, string> = { msdb: "eidnara/context/store.db", lease: ".lease", msd: "eidnara/context/store.db-wal", msw: "eidnara/context/store.db-wal", msi: "/store.db-wal", art: "68/9f8dd07ff2af4fb09250642cbea946741448e593bdca59cefebab3d47a7a50" };
 const model = (prompt: string) => {
   const p = JSON.parse(prompt);
   return JSON.stringify({ version: 1, decisions: p.messages.map((m: any) => ({ message_id: m.id, memories: m.role === "user" ? [{ category: "PROJECT_RULES", content: m.text, quote: m.text, speaker: "user", lifetime: "lasting" }] : [] })) });
@@ -70,7 +72,15 @@ async function main() {
   try {
     const s0 = sc.start();
     if (s0.status !== 0) throw new Error(`start failed: ${s0.out}`);
-    const g = await bound(sc, "A", "ws", { session: "s-1", ...OPS });
+    let g = await bound(sc, "A", "ws", { session: "s-1", ...OPS });
+    if (family === "msdb") {
+      // "Yesterday" for the memory store's file: a clean stop before the rule is handed in.
+      await g.close();
+      sc.stop();
+      sc.yesterday();
+      sc.start();
+      g = await bound(sc, "A2", "ws", { session: "s-1", ...OPS });
+    }
     let w = await g.write("W1", put(T1));
     for (let i = 0; i < 10 && w.outcome !== "written"; i++) { await sleep(300); w = await g.write("W1", put(T1)); }
     if (w.outcome !== "written") throw new Error(`the put was not written: ${JSON.stringify(w)}`);
@@ -87,7 +97,7 @@ async function main() {
       if (e.status !== 0) throw new Error(`delete-memory did not end: ${e.out} ${e.err}`);
       await quiet(sc);
     }
-    await sc.killAndWait();
+    if (family === "msdb") sc.stop(); else await sc.killAndWait();
     sc.forget();
     row.sizes0 = `store.db ${size(`${cdir}/store.db`)} log ${size(`${cdir}/store.db-wal`)}`;
     row.files0 = sc.grep(M3).length;
@@ -96,7 +106,7 @@ async function main() {
     const s = await sc.hostAsync(["start", "--payload-dir", `${sc.root}/payload`], 60000);
     row.start = `exit ${s.status} ${(() => { try { const j = JSON.parse(s.out.trim().split("\n").pop() ?? ""); return `${j.state}/${j.reason}`; } catch { return s.out.trim().slice(0, 100); } })()}`;
     row.statusLive = stat(sc);
-    const fired = sc.syncs().find((l) => l.result === "RZERO" || l.result === "REIO");
+    const fired = sc.syncs().find((l) => l.result === "RZERO" || l.result === "REIO" || l.result === "ROLD");
     row.fired = fired ? `${fired.call} ${fired.path.replace("eidnara/context/", "").replace(/\.inspect-[^/]+/, ".inspect-N")} ${fired.size} bytes ${fired.note}` : null;
     row.sizes1 = `store.db ${size(`${cdir}/store.db`)} log ${size(`${cdir}/store.db-wal`)}`;
     row.live = await take(sc, "L", w.key);
