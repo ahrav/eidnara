@@ -187,7 +187,8 @@ test.each([
         });
         const commands = { pier: { template: shell }, plain: { template: "Say $ARGUMENTS" }, trap };
         const filled = { formed: { template: "Sum up !$1" }, dropped: { template: "Say $2" } };
-        await hooks.config?.({ command: { ...commands, ...filled } });
+        const odd = { " odd": { template: shell } };
+        await hooks.config?.({ command: { ...commands, ...filled, ...odd } });
         const run = async (sessionID: string, command: string, typed = "words") => {
             const output = { parts: [{ type: "text", text: `Sum up ${PRINTED} and ${typed}` }] };
             await hooks["command.execute.before"]?.(
@@ -267,27 +268,33 @@ test.each([
             for (const given of [PRINTED, HELD, "cat ledger", "harbor://"])
                 expect(text).not.toContain(given);
         for (const message of shown) expect(wordsIn(message)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
-        // Beside its typed line, the part of a command whose text ran a shell line says that one ran, whatever the list says:
-        // the daemon shows that text as not typed. The text is filled as OpenCode fills it, so a placeholder can form a line
-        // and can drop one; of a command that the plugin does not know, the typed words alone are looked at. Rejects the
-        // record on a command that ran none, whose part stays as it was to the byte, a look at the template and the typed
-        // words side by side, and a template that cannot be read whose command is marked or fails.
+        // Beside its typed record, the part of a command whose text ran a shell line says that one ran, whatever the list
+        // says: the daemon shows that text as not typed. The text is filled as OpenCode fills it, so a placeholder can form a
+        // line and can drop one; of a command that the plugin does not know, the typed words are looked at as they stand.
+        // OpenCode gives a part its ids once the message is made, and the record is bound to them there. Rejects the record
+        // on a command that ran none, whose part stays as it was to the byte, or on none whose name is no typed line; a look
+        // at the template and the typed words side by side, or at the words as a replacement; a record with no ids or with
+        // another part's; and a template that cannot be read whose command is marked or fails.
         const typedLine = "!`cat ledger`";
         for (const [command, typed, ran] of [
             ["pier", "words", true],
+            [" odd", "words", true],
             ["plain", typedLine, true],
             ["formed", "`cat ledger`", true],
-            ["unknown", typedLine, true],
+            ["unknown", "!`echo $`", true],
             ["plain", "words", false],
             ["dropped", `${typedLine} words`, false],
             ["trap", "words", false],
         ] as const) {
-            const line = { "eidnara-typed": `/${command} ${typed}` };
-            const record = enabled && {
-                metadata: { ...line, ...(ran && { "eidnara-typed-ran": ran }) },
-            };
+            const ids = { id: `prt-${command}`, messageID: "msg-h", sessionID: "ses-h" };
+            const parts = (await run("ses-h", command, typed)).map((part) => ({ ...part, ...ids }));
+            const message = { id: ids.messageID, sessionID: "ses-h", role: "user" };
+            await hooks["chat.message"]?.({ sessionID: "ses-h" }, { message, parts });
+            const line = { "eidnara-typed": command === " odd" ? false : `/${command} ${typed}` };
+            const bound = ran && { "eidnara-typed-ran": { part: ids.id, message: ids.messageID } };
             const text = `Sum up ${PRINTED} and ${typed}`;
-            expect(await run("ses-h", command, typed)).toEqual([{ type: "text", text, ...record }]);
+            const record = enabled && { metadata: { ...line, ...bound } };
+            expect(parts).toEqual([{ type: "text", text, ...ids, ...record }]);
         }
     } finally {
         logs.restore();

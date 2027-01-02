@@ -680,7 +680,7 @@ const server: Plugin = async (ctx) => {
                 // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
                 if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
                 const template = hostConfig?.command?.[input.command]?.template;
-                return SHELL_LINE.test(filledCommand(template ?? "$ARGUMENTS", input.arguments));
+                return SHELL_LINE.test(filledCommand(template ?? "", input.arguments));
             };
             tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
@@ -692,6 +692,7 @@ const server: Plugin = async (ctx) => {
             const isRead = (part: (typeof output.parts)[number]) =>
                 part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
             tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
+            markShellLineRan(output.parts);
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

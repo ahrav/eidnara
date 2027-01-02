@@ -136,6 +136,7 @@ export const TYPED_RECORD = "eidnara-typed";
  * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
  */
 export const TYPED_AT = "eidnara-typed-at";
+const RAN = "eidnara-typed-ran";
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
@@ -1231,11 +1232,14 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
 }
 
-/** Records `true` under `eidnara-typed-ran` beside the typed line on each text part of a command whose text ran a shell line, as `ran` says: nothing in the part tells the template's words from what the line printed. The daemon reads it. A look that fails records nothing and logs nothing, since what was thrown can quote what was given. */
-export function markShellLineRan(parts: Iterable<unknown>, ran: () => boolean): void {
+/** Records under `eidnara-typed-ran`, beside the typed record of a command's text part, that the command's text ran a shell line: nothing in the part tells the template's words from what the line printed. With `ran`, at the command's hook, it writes `true` where `ran` says so. Without, at the message's hook, where OpenCode has given the part its ids, it puts the part's id and its message's in that place: the daemon takes the record on that part alone. A look that fails records nothing and logs nothing, since what was thrown can quote what was given. */
+export function markShellLineRan(parts: Iterable<unknown>, ran?: () => boolean): void {
     try {
-        for (const meta of Array.from(parts, (part) => record(sourceTextPart(part)?.metadata))) {
-            if (typeof meta?.[TYPED_RECORD] === "string" && ran()) meta["eidnara-typed-ran"] = true;
+        for (const value of parts) {
+            const part = sourceTextPart(value);
+            const meta = record(part?.metadata) ?? {};
+            const is = ran ? TYPED_RECORD in meta && ran() : meta[RAN] === true;
+            if (is) meta[RAN] = ran ? true : { part: part?.id, message: part?.messageID };
         }
     } catch {}
 }

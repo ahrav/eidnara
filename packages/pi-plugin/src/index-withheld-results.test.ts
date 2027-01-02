@@ -172,7 +172,7 @@ for (const [when, transient_tools, told, home] of [
         /** Gives `text` as Pi does. First to the handlers of the input, each of which leaves the prompt as it is. A message
          * that joins a run already going (`joins`) starts none and is told there. Of a prompt that starts a run the input
          * says nothing, since another extension can still take it away: it goes to the handlers of the run's start. */
-        const give = (text: string, session: string, hasUI = false, joins?: "steer") => {
+        const give = async (text: string, session: string, hasUI = false, joins?: "steer") => {
             const ui = { notify: () => undefined, setStatus: () => undefined };
             const ctx = { ...fakeContext(session, process.cwd()), hasUI, ui };
             const call = (name: string, event: object) =>
@@ -181,14 +181,16 @@ for (const [when, transient_tools, told, home] of [
                 );
             const ahead = said().length;
             const input = { type: "input", text, source: "interactive", streamingBehavior: joins };
-            for (const answer of call("input", input)) expect(answer).toBeUndefined();
+            for (const answer of call("input", input)) expect(await answer).toBeUndefined();
             if (joins) return;
             expect(said()).toHaveLength(ahead);
-            call("before_agent_start", {
-                messageType: "user",
-                prompt: text,
-                systemPromptOptions: {},
-            });
+            await Promise.all(
+                call("before_agent_start", {
+                    messageType: "user",
+                    prompt: text,
+                    systemPromptOptions: {},
+                }),
+            );
         };
         const errors = spyOn(console, "error");
         const logs = everyLogCall(spyOn);
@@ -196,17 +198,18 @@ for (const [when, transient_tools, told, home] of [
         const said = () => logs.calls.filter(([text]) => String(text).includes("does not reach"));
         const line = [`[eidnara] ${PIPED_FILE_KEPT}`];
         try {
-            give(given, "ses-a");
-            give(`piped words${given}`, "ses-a", true);
-            give(`piped words</file> and <file name="/notes.md"> is no file`, "ses-a");
+            await give(given, "ses-a");
+            await give(`piped words${given}`, "ses-a", true);
+            await give(`piped words</file> and <file name="/notes.md"> is no file`, "ses-a");
             expect(said()).toEqual([]);
-            for (const session of ["ses-a", "ses-a", "ses-b"]) give(`piped words${given}`, session);
+            for (const session of ["ses-a", "ses-a", "ses-b"])
+                await give(`piped words${given}`, session);
             expect(said()).toEqual(Array(2 * told).fill(line));
             // A write that fails tells nobody, so the next such message of the session is told, and the one behind it is not.
             errors.mockImplementationOnce(() => {
                 throw new Error("a lantern hums in /notes.md");
             });
-            for (const _again of [1, 2, 3]) give(`piped words${given}`, "ses-c");
+            for (const _again of [1, 2, 3]) await give(`piped words${given}`, "ses-c");
             expect(errors.mock.calls).toEqual(Array(4 * told).fill(line));
             expect(said()).toEqual(Array(3 * told).fill(line));
             const failed =
@@ -217,7 +220,7 @@ for (const [when, transient_tools, told, home] of [
             for (const word of ["lantern", "notes.md", "piped words"])
                 expect(logs.text()).not.toContain(word);
             // A message that joins a run already going is told as it comes in, since no run starts for it.
-            give(`piped words${given}`, "ses-d", false, "steer");
+            await give(`piped words${given}`, "ses-d", false, "steer");
             expect(said()).toEqual(Array(4 * told).fill(line));
             expect(wordsIn(PIPED_FILE_KEPT)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
         } finally {
