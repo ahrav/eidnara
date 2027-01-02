@@ -1093,6 +1093,7 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     let beside = |name| {
         let mut tools = listed(&[name]);
         tools.add(&TransientTools::every());
+        assert!(tools.matches("abacus"), "every tool beside {name}");
         tools
     };
     assert_eq!(load("{").transient_tools, beside(VAULT));
@@ -1174,6 +1175,7 @@ fn a_list_stands_while_its_file_is_moved_aside() {
     let both = || {
         let mut tools = one();
         tools.add(&every());
+        assert!(tools.matches("abacus"), "every tool beside the list");
         tools
     };
     for (user, json, stands, gone, removed) in [
