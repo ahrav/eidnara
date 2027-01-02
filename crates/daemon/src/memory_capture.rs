@@ -64,6 +64,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
+use crate::repeated_lines::{self, Cuts};
 use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
@@ -2424,6 +2425,8 @@ impl Drop for MemoPin {
 /// The whole text of a message with a fragment to store, shared by its fragments.
 struct PendingText {
     text: String,
+    /// Where it repeats a line of a transient result, in their order.
+    repeated: Vec<Range<usize>>,
     // Dropped with the text, after the store owns its bytes.
     _charge: ByteCharge,
 }
@@ -2433,18 +2436,28 @@ impl PendingText {
     fn of(
         message: &crate::wire::IngressMessage,
         bytes: usize,
+        cuts: Option<&Cuts>,
         reserve: &dyn ResidentReserve,
     ) -> Option<Arc<Self>> {
-        let charge = reserve.try_reserve(Self::retained_bytes(bytes))?;
-        let mut text = String::with_capacity(bytes);
-        for (index, block) in native_texts(message).enumerate() {
-            if index > 0 {
+        let beside = cuts.map_or(0, |cuts| cuts.values().map(|lost| lost.heap_bytes()).sum());
+        let charge = reserve.try_reserve(Self::retained_bytes(bytes).saturating_add(beside))?;
+        let (mut text, mut repeated) = (String::with_capacity(bytes), Vec::new());
+        let mut is_first = true;
+        for (index, block) in message.ck.content().iter().enumerate() {
+            let memory_store::BlockKind::Text { text: said } = block.kind() else {
+                continue;
+            };
+            if !std::mem::take(&mut is_first) {
                 text.push('\n');
             }
-            text.push_str(block);
+            let (behind, lost) = (text.len(), cuts.and_then(|cuts| cuts.get(&index)));
+            let places = lost.into_iter().flat_map(|lost| lost.in_text(0));
+            repeated.extend(places.map(|place| behind + place.start..behind + place.end));
+            text.push_str(said);
         }
         Some(Arc::new(Self {
             text,
+            repeated,
             _charge: charge,
         }))
     }
@@ -2635,6 +2648,13 @@ impl CaptureCheckpoint {
                     accepted.push(fragment.digest);
                     continue;
                 }
+                let (whole, range) = (&fragment.source.text, fragment.range.clone());
+                let repeated = &fragment.source.repeated;
+                let text = repeated_lines::without(repeated, whole, range.clone());
+                if !repeated.is_empty() && repeated_lines::is_bare(&text) {
+                    accepted.push(fragment.digest);
+                    continue;
+                }
                 enqueued += 1;
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
@@ -2643,9 +2663,9 @@ impl CaptureCheckpoint {
                         session_id: &session,
                         message_id: &fragment.id,
                         role: &fragment.role,
-                        text: &fragment.source.text[fragment.range.clone()],
+                        text: &text,
                     },
-                    BesideFragment::of(&fragment.source.text, fragment.range.clone()),
+                    BesideFragment::of(whole, range),
                     fragment.said_at_ms,
                     now_ms(),
                 ) {
@@ -2769,9 +2789,10 @@ impl HandlerCore {
                     unseen.push((id.to_owned(), range, digest, charge));
                     Ok(())
                 });
+                let cuts = request.transient_answers.cuts_of(&message.mid);
                 let source = match streamed {
                     Ok(()) if unseen.is_empty() => continue,
-                    Ok(()) => PendingText::of(message, offset, reserve),
+                    Ok(()) => PendingText::of(message, offset, cuts, reserve),
                     Err(_) => None,
                 };
                 let Some(source) = source else {
@@ -3005,23 +3026,28 @@ impl HandlerCore {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
-            if withholds {
-                offered.retain_mut(|offered| offered.cut_given_files(&tools));
-                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
-            }
+            let shown = {
+                let mut hold = lock_hold(&hold);
+                if withholds {
+                    offered.retain_mut(|offered| offered.cut_given_files(&tools));
+                    offered = hold.sort(channel, &tools, &budget, offered);
+                }
+                hold.shown()
+            };
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
-                match offered.enqueue(&store) {
-                    Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
-                    Ok(CaptureEnqueue::Full) => {
+                match offered.enqueue(&store, &shown) {
+                    Ok(None) => {}
+                    Ok(Some(CaptureEnqueue::Accepted { job_id, .. })) => accepted.push(job_id),
+                    Ok(Some(CaptureEnqueue::Full)) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
-                    Ok(CaptureEnqueue::ProjectMismatch) => {
+                    Ok(Some(CaptureEnqueue::ProjectMismatch)) => {
                         // Each further message goes to the store as well, which keeps a record of what it refuses. What it
                         // says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store);
+                            let _ = further.enqueue(&store, &shown);
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }

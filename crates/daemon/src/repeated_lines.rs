@@ -19,9 +19,11 @@ use crate::wire::{BlockKind, WireBlock, block_digest};
 /// Stands in a kept text in the place of a line of a listed result. It tells neither the line's length nor its source.
 pub(crate) const CUT_LINE: &str = "[line withheld]";
 /// A shorter line can stand in two texts by chance, and is kept.
-const LEAST_BYTES: usize = 16;
+pub(crate) const LEAST_BYTES: usize = 16;
 /// A longer line is looked for by this beginning, and is one where the whole of it stands there.
 const MOST_BYTES: usize = 256;
+/// A longer line is looked for in pieces where a part of a message is offered, since 64 KiB of the message alone stand beside it.
+const MOST_PIECE: usize = 16 * 1024;
 
 /// What a pass has found in each block that it looked at. A block stands here under a hash of its message, its index and its
 /// texts, beside one of the listed results ahead of it, and no word of a line does.
@@ -29,6 +31,9 @@ pub(crate) type Looked = HashMap<u64, (u64, Option<Arc<Lost>>)>;
 
 /// What is cut out of the blocks of one message, by their indexes.
 pub(crate) type Cuts = BTreeMap<usize, Arc<Lost>>;
+
+/// What is cut out of one message, as it stood there. A reader that has the message in another form looks for it again.
+pub(crate) type Words = Arc<[Box<str>]>;
 
 /// Where a text of a block holds a line of a listed result.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -172,7 +177,7 @@ impl Lost {
     }
 
     /// The places in the text `number`, in their order, those that overlap as one.
-    fn in_text(&self, number: usize) -> Vec<Range<usize>> {
+    pub(crate) fn in_text(&self, number: usize) -> Vec<Range<usize>> {
         let mut joined = Vec::<Range<usize>>::new();
         let first = self.places.partition_point(|place| place.text < number);
         let is_here = |place: &&Place| place.text == number && !self.is_part;
@@ -202,6 +207,13 @@ impl Lost {
             number += 1;
         });
         WireBlock::bare(kind)
+    }
+
+    /// Adds what is cut out of the block of `texts` to `words`.
+    pub(crate) fn add_to(&self, words: &mut BTreeSet<Box<str>>, texts: &[&str]) {
+        for (number, text) in texts.iter().enumerate() {
+            add_to(words, text, self.in_text(number));
+        }
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
@@ -238,6 +250,21 @@ fn spans_of(places: &[Place]) -> HashSet<(usize, usize, usize)> {
     spans
         .map(|place| (place.text, place.from, place.bytes))
         .collect()
+}
+
+fn add_to(
+    words: &mut BTreeSet<Box<str>>,
+    text: &str,
+    places: impl IntoIterator<Item = Range<usize>>,
+) {
+    for mut rest in places.into_iter().filter_map(|place| text.get(place)) {
+        while rest.len() >= MOST_PIECE + LEAST_BYTES {
+            let (piece, behind) = rest.split_at(rest.floor_char_boundary(MOST_PIECE));
+            words.insert(piece.into());
+            rest = behind;
+        }
+        words.insert(rest.into());
+    }
 }
 
 fn digest_of(left: &WireBlock) -> String {
@@ -432,6 +459,16 @@ impl<'w> Look<'w> {
         held.all(|place| found.contains(&(place.text, place.from, place.bytes)))
     }
 
+    /// Adds the lines in `text`, which is no text of a block, to `words`.
+    pub(crate) fn add_to(&mut self, words: &mut BTreeSet<Box<str>>, text: &str) {
+        let places = self.search(&[text]).into_iter();
+        add_to(
+            words,
+            text,
+            places.map(|place| place.from..place.from + place.bytes),
+        );
+    }
+
     fn search(&mut self, texts: &[&str]) -> Vec<Place> {
         let (newest, end) = (self.batches.last(), self.ahead.0.len());
         let mut from = newest.map_or(0, |(of, _)| of.end);
@@ -527,7 +564,7 @@ struct Line<'l> {
 }
 
 /// Lines to find in a text.
-struct Lines<'l> {
+pub(crate) struct Lines<'l> {
     sorted: Vec<Line<'l>>,
     /// Where those stand that share their first [`LEAST_BYTES`].
     heads: HashMap<&'l [u8], Range<usize>>,
@@ -615,6 +652,31 @@ impl<'l> Lines<'l> {
         }
     }
 
+    pub(crate) fn of_words(words: impl Iterator<Item = &'l str>) -> Self {
+        Self::of(words.map(|word| (word, 0, 0)))
+    }
+
+    /// The places in `text` where a line stands, in their order, those that meet as one.
+    pub(crate) fn places_in(&self, text: &str) -> Vec<Range<usize>> {
+        let mut places = Vec::<Range<usize>>::new();
+        self.each_in(text, |at, _| {
+            match places.last_mut().filter(|last| at.start <= last.end) {
+                Some(last) => last.end = last.end.max(at.end),
+                None => places.push(at),
+            }
+        });
+        places
+    }
+
+    /// Cuts the lines out of each string of `value`.
+    pub(crate) fn cut_out_of(&self, value: &mut Value) {
+        each_string(value, &mut |text| *text = self.cut(text));
+    }
+
+    pub(crate) fn cut(&self, text: &str) -> String {
+        without(&self.places_in(text), text, 0..text.len())
+    }
+
     /// Gives each place in `text` where a line stands, in their order, with the newest result that holds it and the tools of
     /// all that do. Of lines that begin at one place and are of the same results the longest is given alone.
     fn each_in(&self, text: &str, mut give: impl FnMut(Range<usize>, Of)) {
@@ -674,6 +736,39 @@ impl<'l> Lines<'l> {
     }
 }
 
+/// The part `at` of `text` with [`CUT_LINE`] in the place of each of `places`, or of its part there. A few bytes of a line at an
+/// edge go without it, so that no part grows.
+pub(crate) fn without(places: &[Range<usize>], text: &str, at: Range<usize>) -> String {
+    let (mut kept, mut behind) = (String::new(), at.start);
+    let first = places.partition_point(|place| place.end <= at.start);
+    for place in places[first..]
+        .iter()
+        .take_while(|place| place.start < at.end)
+    {
+        let (from, to) = (place.start.max(at.start), place.end.min(at.end));
+        kept += &text[behind..from];
+        kept += if to - from >= CUT_LINE.len() {
+            CUT_LINE
+        } else {
+            ""
+        };
+        behind = to;
+    }
+    kept + &text[behind..at.end]
+}
+
+/// Whether `text`, one that lost a line, holds nothing but what stands in the place of lines.
+pub(crate) fn is_bare(text: &str) -> bool {
+    text.replace(CUT_LINE, "").trim().is_empty()
+}
+
+pub(crate) fn heap_bytes_of(words: &Words) -> usize {
+    words
+        .iter()
+        .map(|word| size_of_val(word) + word.len())
+        .sum()
+}
+
 /// The heap bytes of `looked`. A map has room for up to twice its entries.
 pub(crate) fn heap_bytes(looked: &Looked) -> usize {
     let lost = looked.values().filter_map(|(_, lost)| lost.as_ref());
@@ -695,7 +790,7 @@ fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
 }
 
 /// [`strings`] to change. Where two members have the same name then, the later one has a number too.
-fn each_string(value: &mut Value, change: &mut dyn FnMut(&mut String)) {
+pub(crate) fn each_string(value: &mut Value, change: &mut dyn FnMut(&mut String)) {
     match value {
         Value::String(text) => change(text),
         Value::Array(items) => items.iter_mut().for_each(|item| each_string(item, change)),

@@ -2359,7 +2359,7 @@ says so.
   the result can be kept as any message is. A later message or a later tool call that repeats the content is kept as any
   text is if it is not itself withheld, with two exceptions. On a build whose
   Section 7.9 of the host wire protocol states it, a line of such a result that the model or a tool repeats in a later
-  message or call is left out of what that section names, within its limits. The result of a to-do call in the transient
+  message or call is not kept, within the limits that the section states. The result of a to-do call in the transient
   answer or of its call of a tool named `question` can repeat what the call was given, and it is withheld with the
   answer. While a
   tool is listed, or the list is invalid or cannot be read, the daemon writes neither the text of a compaction or branch

@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 
 use crate::chunk_text::is_editor_attachment;
 use crate::injection::SYNTHETIC_TIMESTAMP;
+use crate::repeated_lines::{LEAST_BYTES, each_string};
 use crate::tool_vocabulary::TASK_TOOL;
 use crate::transform::RESERVED_ID_PREFIX;
 use crate::transient::{TransientTools, UNNAMED_TOOL};
@@ -163,16 +164,28 @@ fn own_id(value: &Value) -> Option<&str> {
 /// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`,
 /// for the given files that are one and, where there are any tools, for the parts of OpenCode's own summary. So the key of
 /// such a row is another one once the user's list takes up its first tool or lets go of its last, and what stands under the
-/// old key stays there.
+/// old key stays there. Where there are any, a string of 16 bytes or more in a part that is not the
+/// user's counts by its length alone, since it can repeat a line of a result that is withheld.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
             || {
                 let mut kept = tools.without_results(message);
-                if !tools.is_empty() && is_own_summary(message) {
+                if !tools.is_empty() {
                     let kept = kept.get_or_insert_with(|| message.clone());
-                    kept["parts"] = Value::Null;
+                    if is_own_summary(message) {
+                        kept["parts"] = Value::Null;
+                    }
+                    if role_of(message) != "user"
+                        && let Some(parts) = kept.get_mut("parts")
+                    {
+                        each_string(parts, &mut |text| {
+                            if text.len() >= LEAST_BYTES {
+                                *text = text.len().to_string();
+                            }
+                        });
+                    }
                 }
                 let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
                 Cow::Owned(format!("opencode-hash-{hash}"))

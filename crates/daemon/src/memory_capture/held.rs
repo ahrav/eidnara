@@ -16,7 +16,7 @@ use host_runtime::wire::ByteBudget;
 use super::*;
 use crate::codec::pi::given_files_place;
 use crate::harness_sources::QUESTION_ANSWER_ID;
-use crate::repeated_lines;
+use crate::repeated_lines::{self, Lines, Words};
 use crate::tool_vocabulary::QUESTION_TOOL;
 use crate::transient::{FILE_TOOL, TransientTools};
 
@@ -42,11 +42,28 @@ pub(super) struct Offered {
 }
 
 impl Offered {
+    /// Queues the message, but for what the passes have `shown` it to repeat, and nothing where no other word is left.
     pub(super) fn enqueue(
         &self,
         store: &MemoryStore,
-    ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
-        store.enqueue_memory_capture_fragment(
+        shown: &Shown,
+    ) -> Result<Option<CaptureEnqueue>, memory_store::MemoryStoreError> {
+        let (lead, text, tail) = (&self.beside.lead, &self.message.text, &self.beside.tail);
+        // Nothing is cut out of what the person wrote, whatever id it has.
+        let is_hers = self.message.role == CaptureRole::User;
+        let words = keys_of(&self.message.id).filter_map(|key| shown.repeated.get(&key));
+        let words = words.filter(|_| !is_hers).flat_map(|words| words.iter());
+        let words: Vec<&str> = words.map(|word| &**word).collect();
+        let cut = (!words.is_empty()).then(|| {
+            let whole = [&**lead, text, tail].concat();
+            let places = Lines::of_words(words.into_iter()).places_in(&whole);
+            let at = lead.len()..lead.len() + text.len();
+            repeated_lines::without(&places, &whole, at)
+        });
+        if cut.as_deref().is_some_and(repeated_lines::is_bare) {
+            return Ok(None);
+        }
+        let enqueued = store.enqueue_memory_capture_fragment(
             CaptureSource {
                 project: &self.queue.project,
                 harness: &self.queue.harness,
@@ -56,15 +73,13 @@ impl Offered {
                     CaptureRole::User => "user",
                     CaptureRole::Assistant => "assistant",
                 },
-                text: &self.message.text,
+                text: cut.as_ref().unwrap_or(text),
             },
-            BesideFragment {
-                lead: &self.beside.lead,
-                tail: &self.beside.tail,
-            },
+            BesideFragment { lead, tail },
             self.beside.said_at_ms,
             now_ms(),
-        )
+        );
+        enqueued.map(Some)
     }
 
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
@@ -129,6 +144,8 @@ pub(crate) struct Hold {
 pub(crate) struct Shown {
     /// Whether an assistant's or a person's message is a transient answer, by [`key`] of its id.
     is_transient: HashMap<u128, bool>,
+    /// What those of the model's repeat of a transient result, by the same keys.
+    repeated: HashMap<u128, Words>,
     /// What the pass's look for repeated lines found, for the next one.
     pub(crate) looked: Arc<repeated_lines::Looked>,
     /// When the oldest message of the window was made. No later pass shows one from before it.
@@ -141,6 +158,13 @@ fn key(hash: &str) -> u128 {
     u128::from_str_radix(&hash[..32], 16).expect("32 hex digits")
 }
 
+/// The keys of the messages that `id` can name: its own, and that of the message of which it names a part.
+fn keys_of(id: &str) -> impl Iterator<Item = u128> {
+    let whole = id.split_once(':').filter(|_| cite::is_hashed_source_id(id));
+    let own = key(&crate::sha256_hex(id.as_bytes()));
+    std::iter::once(own).chain(whole.map(|(hash, _)| key(hash)))
+}
+
 impl Shown {
     /// Where `budget` has no room, the pass shows nothing, and what is offered waits for a later one.
     pub(crate) fn of(
@@ -150,7 +174,23 @@ impl Shown {
     ) -> Self {
         let answers = &request.transient_answers;
         let entries = request.messages.len() + earlier.is_transient.len().min(MAX_KEPT_CLASSES);
-        let bytes = entries * 2 * std::mem::size_of::<(u128, bool)>()
+        let said = request.messages.iter();
+        let said = said.filter(|message| message.ck.role == "assistant");
+        let said = said.filter_map(|message| {
+            let words = answers.words_of(&message.mid)?;
+            Some((
+                key(&crate::sha256_hex(message.mid.as_bytes())),
+                Arc::clone(words),
+            ))
+        });
+        let mut repeated: HashMap<_, _> = said.collect();
+        for (id, words) in earlier.repeated.iter().take(MAX_KEPT_CLASSES) {
+            repeated.entry(*id).or_insert_with(|| Arc::clone(words));
+        }
+        let words = repeated.values().map(repeated_lines::heap_bytes_of);
+        let bytes = entries * 2 * size_of::<(u128, bool)>()
+            + repeated.len() * 2 * size_of::<(u128, Words)>()
+            + words.sum::<usize>()
             + repeated_lines::heap_bytes(&answers.looked);
         let Some(charge) = budget.try_charge(bytes) else {
             return Self::default();
@@ -171,6 +211,7 @@ impl Shown {
         }
         Self {
             is_transient,
+            repeated,
             looked: Arc::clone(&answers.looked),
             from_ms: made.min(),
             _charge: Some(charge),
@@ -179,10 +220,8 @@ impl Shown {
 
     /// An id can be a message's own or, in the form of one, a part's of the message whose hash it holds. The answer among the two counts.
     fn is_transient(&self, id: &str) -> Option<bool> {
-        let class = |hash: &str| self.is_transient.get(&key(hash)).copied();
-        let own = class(&crate::sha256_hex(id.as_bytes()));
-        let whole = id.split_once(':').filter(|_| cite::is_hashed_source_id(id));
-        own.max(whole.and_then(|(hash, _)| class(hash)))
+        let classes = keys_of(id).filter_map(|key| self.is_transient.get(&key).copied());
+        classes.max()
     }
 }
 
@@ -316,14 +355,14 @@ impl HandlerCore {
             let bindings = self.bindings.lock().expect("bindings mutex");
             for hold in bindings.holds_of(binding) {
                 let mut held = lock_hold(&hold);
-                let shown = shown.clone().unwrap_or_else(|| held.shown());
-                let shown = held.show(&shown);
+                let by = shown.clone().unwrap_or_else(|| held.shown());
+                let shown = held.show(&by);
                 if !is_on {
                     held.fragments
                         .retain(|held| !shown.iter().any(|shown| Arc::ptr_eq(held, shown)));
                 } else if !shown.is_empty() {
                     drop(held);
-                    ready.push((hold, shown));
+                    ready.push((hold, by, shown));
                 }
             }
         }
@@ -335,7 +374,7 @@ impl HandlerCore {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             let projects = ready
                 .iter()
-                .map(|(_, shown)| shown[0].queue.project.clone());
+                .map(|(.., shown)| shown[0].queue.project.clone());
             projects
                 .map(|project| {
                     memo.admit(&project);
@@ -355,10 +394,10 @@ impl HandlerCore {
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
             let ready: Vec<_> = ready
                 .into_iter()
-                .map(|(hold, shown)| (shown[0].queue.consent.word(), hold, shown))
+                .map(|(hold, by, shown)| (shown[0].queue.consent.word(), hold, by, shown))
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            for (word, hold, shown) in ready {
+            for (word, hold, by, shown) in ready {
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } => Some(read_from),
                     CaptureWord::No { .. } => None,
@@ -389,8 +428,8 @@ impl HandlerCore {
                     let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
                     let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
                     let is_done = match is_read && !is_kept_out {
-                        true => match fragment.enqueue(&store) {
-                            Ok(CaptureEnqueue::Full) => return,
+                        true => match fragment.enqueue(&store, &by) {
+                            Ok(Some(CaptureEnqueue::Full)) => return,
                             enqueued => enqueued.is_ok(),
                         },
                         false => true,

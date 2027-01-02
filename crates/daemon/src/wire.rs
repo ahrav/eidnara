@@ -541,6 +541,18 @@ fn project_messages_from_state<'a>(
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
                     unread_list: false,
                 });
+            } else if content.is_empty()
+                && let Some(lost) = ingress
+                    .answers
+                    .cuts_of(&msg.mid)
+                    .and_then(|cuts| cuts.get(&0))
+            {
+                // So is a bare text that lost a line.
+                identities.push(BlockIdentity {
+                    kind_tag: "opaque".to_owned(),
+                    byte_fingerprint: lost.word.clone(),
+                    unread_list: false,
+                });
             }
             let blocks = &builder.blocks[builder.blocks.len() - content.len()..];
             let own = |index: usize| Some(fingerprint_digest(&blocks.get(index)?.content_hash));

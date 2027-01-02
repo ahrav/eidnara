@@ -3063,7 +3063,7 @@ async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_
     assert!(found_behind(user, &[VAULT]).await.contains(kept));
     let of_task = found_behind(task.clone(), &[VAULT]).await;
     assert!(of_task.contains(beside));
-    assert!(!of_task.contains(kept));
+    assert!(!of_task.iter().any(|place| place.ends_with(": it")));
     assert_eq!(found_behind(task, &[VAULT, "task"]).await, BTreeSet::new());
 }
 
@@ -4728,6 +4728,16 @@ fn the_cut_of_a_shell_lines_output_is_for_pis_own_row() {
     };
     assert_eq!(name("amber", &bash), name("amber", &listed(&[])));
     assert_ne!(name("amber", &bash), name("other", &bash));
+    // What a part of the model's says or brought can repeat a line of a listed result. The hash holds its length alone.
+    let long = [
+        "amber lantern folds seven maps",
+        "amber lantern folds eight maps",
+    ];
+    let [one, other] = long.map(|output| name(output, &bash));
+    assert_eq!(one, other);
+    assert_ne!(one, name("amber lantern folds seven maps.", &bash));
+    let [one, other] = long.map(|output| name(output, &listed(&[])));
+    assert_ne!(one, other);
 }
 
 /// A row of OpenCode without an id is named by a hash, which holds nothing of a file that the person gave where the list

@@ -2595,7 +2595,9 @@ repository documents a pass reads for its prompt block, as Kernel source descrip
 supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no transient
 result and no text of a transient answer or of a withheld summary of the harness's own, as described under
 `retention.transient_tools` below; a Pi message with a transient given file, and the text of one that an editor attached,
-it retains with the placeholder in the file's place, as described there. Of an OpenCode message's
+it retains with the placeholder in the file's place, as described there. Of a text of the model or of a tool that repeats
+a line of a transient result it retains the text with `[line withheld]` in the place of the line (below), and not the exact
+bytes. Of an OpenCode message's
 text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`,
 that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has
 a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise:
@@ -3418,30 +3420,35 @@ line alone: words around it stay behind a restart, and so does the rest of the b
 member's value and every other to-do item. Where a text or the reasoning of the model, a string value or the name of a
 member in the arguments of a call, the name of a file that the model sends, or the result of a tool that is not
 transient contains it byte for byte, also within a longer line, and the transient result stands ahead of that block in
-the window, the daemon writes `[line withheld]` in the place of the line in the session's stored history and in what the
-History Summarizer is shown. Where two members of a JSON value would have one name then, the later one has a number
-behind it. Of the block the daemon stores a digest of what is left there, and of each line where it stood: in which
-text, how many bytes stand ahead of it and how many it has, with the block id and the size of the newest result that
-holds it and the names of the tools of all. It stores no digest of the line or of the block as it came. This holds for
-the stored history and the History Summarizer alone. In three places such a line is not kept out yet: a captured source,
-the queue of memory capture and the record of a failed command hold it as it came. The line is kept in a text under the
-role `user` with what is attached to it, in a command that the user ran and its output, and in the result of a tool
-named `question` that is not itself withheld. A repeat in any other form is kept as any text is, such as one in other
-words, in part or broken over two lines, and so is one that first reaches the daemon in a window that no longer holds
-the result. The messages of the window that the daemon answers a pass with hold the line as it came. A block that a pass
-has stored as one that repeats a line does not get the line back at a later pass, whatever the list names then and
-whether or not the window still holds the result: the daemon takes out what stands at the stored places, and the words
-around the line stay. Where the result still stands there as it did, the daemon looks for its lines again instead, so
-what the harness wrote in the place of one is kept. Each place is stored, however many a block has. While a run of the
-History Summarizer is under way the session's state holds a digest of these places in their stead. The daemon tells a
-result by its block id and its size, and a block by what is left of it: one that the harness has replaced by another
-alike in these counts as unchanged. If the harness changed the block after the result had left, or had been cleared or
-changed, nobody can tell where the line stands in the new text. Then the daemon withholds each text of the block that is
-at least as long as the shortest line that was cut from it, also one that came beside it in the same gap. A shorter text
-cannot hold the line and stays. A line that was cut only because the list could not be read comes back at the first pass
-under a readable list that names none of the tools of the results that hold it. What was written of it until then is not
-rewritten. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
-withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call
+the window, the daemon writes, summarizes, publishes and queues `[line withheld]` in the place of the line. Where two
+members of a JSON value would have one name then, the later one has a number behind it. Of the block the daemon stores a
+digest of what is left there, and of each line where it stood: in which text, how many bytes stand ahead of it and how
+many it has, with the block id and the size of the newest result that holds it and the names of the tools of all. It
+stores no digest of the line or of the block as it came. A source and the queue lose what a message of the model lost
+wherever it stands in that message; in a message under the role `user` a source loses it in the result of a tool alone,
+and a message that is offered under that role is queued as it came. Of a long message that is queued in parts each part
+loses its share of a line, a share of fewer than 15 bytes without the mark, and a part that holds nothing but such lines
+is not queued. A part that is offered with less of the text beside it than a plugin sends, 64 KiB on each side, can
+begin with the end of a line, which is a repeat in part. A failed command whose command line holds such a line leaves no
+failed-command fact, and the output of any other loses the line. A bare text that Pi holds as an assistant message loses
+the line too. The line is kept in a text under the role `user` with what is attached to it, in a command that the user
+ran and its output, and in the result of a tool named `question` that is not itself withheld. A repeat in any other form
+is kept as any text is, such as one in other words, in part or broken over two lines, and so is one that first reaches
+the daemon in a window that no longer holds the result. The messages of the window that the daemon answers a pass with
+hold the line as it came. A block that a pass has stored as one that repeats a line does not get the line back at a
+later pass, whatever the list names then and whether or not the window still holds the result: the daemon takes out what
+stands at the stored places, and the words around the line stay. Where the result still stands there as it did, the
+daemon looks for its lines again instead, so what the harness wrote in the place of one is kept. Each place is stored,
+however many a block has. While a run of the History Summarizer is under way the session's state holds a digest of these
+places in their stead. The daemon tells a result by its block id and its size, and a block by what is left of it: one
+that the harness has replaced by another alike in these counts as unchanged. If the harness changed the block after the
+result had left, or had been cleared or changed, nobody can tell where the line stands in the new text. Then the daemon
+withholds each text of the block that is at least as long as the shortest line that was cut from it, also one that came
+beside it in the same gap. A shorter text cannot hold the line and stays. A line that was cut only because the list
+could not be read comes back at the first pass under a readable list that names none of the tools of the results that
+hold it. What was written of it until then is not rewritten. A block that is withheld for such a line, in part or whole,
+makes no answer behind it a transient answer and withholds no other block of its message. A memory or a note that the
+model writes by a later call is stored as the call
 gave it. An answer that first reaches the
 daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later

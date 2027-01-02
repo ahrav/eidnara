@@ -3206,13 +3206,12 @@ serve versions 1 and 2 already.
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
   `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.
 
-### D139. A line of a listed tool's result that comes back word for word is left out of the history and the summary, by a look that each pass takes of its own window
+### D139. A line of a listed tool's result that comes back word for word is kept nowhere, by a look that each pass takes of its own window
 
 - State: in force from the day it lands (#2627).
-- Choice: a line of 16 bytes or more of a result that the user lists is cut out of each later block of the model or of a
-  tool in the stored history and in what the summarizer is shown, and `[line withheld]` stands in its place. The cut is
-  made at each reader that keeps text, and what the harness is served stays whole. A source, the queue of memory capture
-  and the record of a failed command keep the line.
+- Choice: a line of 16 bytes or more of a result that the user lists is cut out of what the daemon keeps of each later
+  block of the model or of a tool, and `[line withheld]` stands in its place. The cut is made at each reader that keeps
+  text, and what the harness is served stays whole.
 - Reason: a gate that knows a result by its tool and an answer by its place kept the line on each of six roads by which an
   agent repeats it. The line cannot be looked for at a later time, since no row may hold it or a digest of it.
   So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
@@ -3231,7 +3230,7 @@ serve versions 1 and 2 already.
 - Tried and not taken: an automaton over all lines (`aho-corasick`), which took longer to build than a map by the first 24
   bytes of each line took to build and to search, and a look at the whole window in each pass. A digest alone, by which a
   new process had to find each line again, kept no word around a line once the result had left.
-- Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_in_no_history_and_no_summary`,
+- Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_kept_nowhere`,
   `crates/daemon/src/transient_repeat_tests.rs#two_repeated_lines_leave_equal_data_homes`,
   `crates/daemon/src/transient_repeat_tests.rs#a_line_stays_out_behind_a_restart_and_a_compaction` and
   `crates/daemon/src/transient_repeat_tests.rs#an_edit_around_a_line_takes_an_unrendered_fold_back`, with Section 7.9 of `docs/host-wire-protocol.md`.

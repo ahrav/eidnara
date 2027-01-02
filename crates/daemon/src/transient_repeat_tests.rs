@@ -6,6 +6,7 @@ use super::transient_tests::{
     opencode_row, opencode_turn, pi_row, pi_turn, settled,
 };
 use super::*;
+use crate::healing::SerializerProfile;
 
 /// These runs have a session of their own: a test of the tree arms a failure for the next pass of `ses`.
 const MINE: &str = "repeat";
@@ -175,14 +176,6 @@ fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value 
     request
 }
 
-/// Whether `place` is of a source, of the queue of memory capture or of the record of a failed command. These keep a line yet, and the
-/// queue stands in the store's file.
-fn is_yet_to_come(place: &str) -> bool {
-    place.contains("kernel/")
-        || place.contains("memory_capture_jobs")
-        || place.contains("/store.db") && !place.contains(':')
-}
-
 /// A daemon over one data home, with a route that lists [`VAULT`].
 struct Stage {
     harness: &'static str,
@@ -324,8 +317,7 @@ impl Stage {
         texts.map(Result::unwrap).collect()
     }
 
-    /// Where each of `lines` is kept: the files and cells below the data home but for what [`is_yet_to_come`], and the requests to
-    /// the summarizer.
+    /// Where each of `lines` is kept: the files and cells below the data home, and the requests to the summarizer.
     fn kept(&self, lines: &[&str]) -> BTreeMap<String, BTreeSet<String>> {
         let needles = lines
             .iter()
@@ -333,9 +325,6 @@ impl Stage {
         let mut kept: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for found in found_below(self.dir.path(), &needles.collect::<Vec<_>>()) {
             let (place, line) = found.rsplit_once(": ").unwrap();
-            if is_yet_to_come(place) {
-                continue;
-            }
             kept.entry(line.to_owned())
                 .or_default()
                 .insert(place.to_owned());
@@ -384,7 +373,7 @@ async fn play(harness: &'static str, turn: &Value) -> Stage {
 /// withholds a block for a line of it loses the lines beside it in a row, a request, a source or the queue, and a cut in the
 /// window serves the model its mark.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_repeat_of_a_listed_result_is_in_no_history_and_no_summary() {
+async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
     let mut wrong = Vec::new();
     for harness in ["pi", "opencode"] {
         let lines: Vec<&str> = ROADS.iter().map(|(_, line)| *line).chain(KEPT).collect();
@@ -418,11 +407,19 @@ async fn a_repeat_of_a_listed_result_is_in_no_history_and_no_summary() {
             "{harness}"
         );
         for line in KEPT {
-            for place in ["tags.source_bytes", "to the summarizer"] {
+            let places = ["tags.source_bytes", "to the summarizer", "kernel/artifacts"];
+            let queue = (line == BESIDE_SAID).then_some("memory_capture_jobs.text");
+            for place in places.into_iter().chain(queue) {
                 let is_one = |found: &String| found.contains(place);
                 assert!(kept[line].iter().any(is_one), "{harness}: {line}: {place}");
             }
         }
+        // In Pi a failed command leaves a record. Of the two here one does: the other repeats a line, and would count as any that does.
+        let kernel = stage.handler.kernel.kernel_store().unwrap();
+        let failures = "SELECT COUNT(*) FROM decisions WHERE decision_kind='TOOL_FAILURE'";
+        let kernel = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let failures: i64 = kernel.query_row(failures, [], |row| row.get(0)).unwrap();
+        assert_eq!(failures, i64::from(harness == "pi"), "{harness}");
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -459,6 +456,63 @@ async fn what_the_person_typed_keeps_the_line() {
         assert_eq!(stage.queued("m3"), [format!("Keep this: {ECHOED}")]);
         assert!(stage.kept(&[MARK]).is_empty(), "{harness}");
     }
+}
+
+/// What is published of a window leaves what she typed into a `question` as it came, also in a message of OpenCode's that
+/// repeats the line itself. Pi can hold an assistant's text bare, and no block of it: one that repeats a line loses that alone, also in
+/// a new process that no longer has the result.
+#[test]
+fn a_source_keeps_her_answer_and_loses_a_bare_text() {
+    let typed = format!("User has answered your questions: \"Which line?\"=\"{READ}\".");
+    let turn = json!([{ "types": "go on" }, { "call": [VAULT, {}, READ] }, { "says": "I did." },
+        { "says": format!("Is it {READ}?"), "call": ["question", {}, typed] }, { "says": "Thank you." }, { "says": READ }]);
+    for harness in ["pi", "opencode"] {
+        let mut rows = rows_of(harness, &turn).0;
+        if harness == "pi" {
+            rows[6]["message"]["content"] = json!("Thank you.");
+            rows[7]["message"]["content"] = json!(format!("{BESIDE_READ}\n{READ}"));
+        }
+        let first = first_walk(harness, &rows);
+        let anew = walked_anew(harness, &rows[rows.len() - 1..], &first).1;
+        let answers = &first.1;
+        let window = rows.iter().cloned().map(Arc::new).collect();
+        let both = [SerializerProfile::Pi, SerializerProfile::OpencodeAiSdk];
+        let profile = both[usize::from(harness != "pi")];
+        let (kept, _) = answers.cut_from(window, profile, &listed(&[VAULT]));
+        let (kept, rows) = (json!(kept), json!(rows));
+        let (says, answer) = match harness {
+            "pi" => ("/4/message/content/0/text", "/5"),
+            _ => ("/3/parts/1/text", "/3/parts/2"),
+        };
+        assert_eq!(kept.pointer(says), Some(&json!(format!("Is it {MARK}?"))));
+        assert_eq!(kept.pointer(answer), rows.pointer(answer), "{harness}");
+        if harness == "pi" {
+            assert_eq!(kept[6], rows[6]);
+        }
+        let last = rows.as_array().unwrap().last().unwrap();
+        let left: Value = serde_json::from_str(&last.to_string().replace(READ, MARK)).unwrap();
+        let window = vec![Arc::new(last.clone())];
+        let (by_a_new_one, _) = anew.cut_from(window, profile, &listed(&[VAULT]));
+        for cut in [kept.as_array().unwrap().last().unwrap(), &by_a_new_one[0]] {
+            assert_eq!(*cut, left, "{harness}");
+        }
+    }
+    // A tool's part can stand in her own message. It loses the line, and her words do not.
+    let mut rows = rows_of("opencode", &turn).0;
+    let time = json!({ "start": AT_MS, "end": AT_MS });
+    let state = json!({ "status": "completed", "input": {}, "output": READ, "title": "", "metadata": {}, "time": time });
+    let parts = json!([{ "type": "text", "text": READ }, { "type": "tool", "callID": "hers", "tool": "read", "state": state }]);
+    rows.push(opencode_row("m9", "user", AT_MS, parts));
+    let window: Vec<_> = rows.into_iter().map(Arc::new).collect();
+    let messages = messages_of("opencode", &window);
+    let (tools, known) = (listed(&[VAULT]), BTreeMap::new());
+    let answers = TransientAnswers::of(&messages, &window, &tools, &known, Default::default());
+    let (kept, _) = answers.cut_from(window, SerializerProfile::OpencodeAiSdk, &listed(&[VAULT]));
+    let hers = &kept.last().unwrap()["parts"];
+    assert_eq!(
+        (&hers[0]["text"], &hers[1]["state"]["output"]),
+        (&json!(READ), &json!(MARK))
+    );
 }
 
 type Known = BTreeMap<String, Vec<memory_store::BlockIdentity>>;
@@ -938,6 +992,38 @@ fn each_block_of_a_message_loses_its_own_lines() {
     assert_eq!(text_of(&window, "m3", last), MARK);
 }
 
+/// A source loses a line in the texts of a part alone. What the part is known by stays, as its tool's name and its call's id,
+/// and the word `question` spares no part but a call of that tool. The error that a source is made of is looked at too, where
+/// the model is shown another text.
+#[test]
+fn a_cut_source_keeps_what_its_parts_are_known_by() {
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, format!("{SAID}\n{FAILED}")] }, { "says": "I did." },
+        { "says": SAID, "call": [SAID, {}, "made"] }, { "call": ["bash", {}, FAILED], "error": true }]);
+    let mut rows = rows_of("opencode", &turn).0;
+    // The listed result's own error is shown to nobody, and its lines count all the same.
+    let listed_one = &mut rows[1]["parts"][1]["state"];
+    listed_one["status"] = json!("error");
+    listed_one["error"] = json!(format!("{SAID}\n{FAILED}"));
+    listed_one["metadata"] = json!({ "interrupted": true, "output": "half" });
+    rows[3]["parts"][1]["tool"] = json!("question");
+    rows[3]["parts"][2]["callID"] = json!(SAID);
+    rows[4]["parts"][1]["state"]["metadata"] = json!({ "interrupted": true, "output": "half" });
+    // A part under the same call that has not ended has no error to be read.
+    let mut running = rows[4]["parts"][1].clone();
+    running["state"] = json!({ "status": "running", "input": {} });
+    rows[4]["parts"].as_array_mut().unwrap().insert(1, running);
+    let (_, answers, _) = first_walk("opencode", &rows);
+    let window = rows.into_iter().map(Arc::new).collect();
+    let (kept, _) = answers.cut_from(window, SerializerProfile::OpencodeAiSdk, &listed(&[VAULT]));
+    let parts = |row: usize, part: usize| &kept[row]["parts"][part];
+    assert_eq!(parts(3, 1)["text"], MARK);
+    assert_eq!(
+        (&parts(3, 2)["tool"], &parts(3, 2)["callID"]),
+        (&json!(SAID), &json!(SAID))
+    );
+    assert_eq!(parts(4, 2)["state"]["error"], MARK);
+}
+
 /// The same window leaves the same rows in the same process and in a new one, and behind the harness's own compaction too,
 /// and no road brings the line back there.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1218,9 +1304,7 @@ async fn keys_that_differ(
         &lacks(&homes[one], &homes[other]) | &lacks(&homes[other], &homes[one])
     };
     let noise = &differing(0, 1) | &differing(2, 3);
-    let mut differ = &differing(1, 2) - &noise;
-    differ.retain(|key| !is_yet_to_come(key));
-    differ
+    &differing(1, 2) - &noise
 }
 
 /// Two sessions whose repeated lines differ in their bytes leave equal data homes: no digest of a line or of the block that held
@@ -1243,12 +1327,182 @@ async fn two_repeated_lines_leave_equal_data_homes() {
             "tags.source_bytes",
             "tags.token_count",
             "block_identities",
+            "memory_capture_jobs.job_id",
             "to the summarizer",
+            "evidence_meta.byte_length",
+            "evidence_meta.artifact_digest",
         ] {
             assert!(
                 kept.iter().any(|key| key.contains(column)),
                 "{harness}: {column}: {kept:#?}"
             );
         }
+    }
+}
+
+/// The queue of memory capture takes what a plugin offers, which holds the line. It is cut where the fragment is offered
+/// behind the pass that shows its message, where it was held for that pass, and where the line runs over the edge between
+/// two fragments of a long message, each of which brings what stands beside it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offered_fragment_loses_the_line() {
+    for harness in ["pi", "opencode"] {
+        let filler = "word ".repeat(3_273);
+        let long = format!("{filler}{SAID}\n{BESIDE_SAID}");
+        let said = format!("It said: {SAID}.");
+        let line = (0..20_000).map(|number| format!("{number} "));
+        let line = line.collect::<String>();
+        let result = format!("{SAID}\n{READ}\n{line}");
+        let endless = line + "\n" + PLAIN;
+        let turn = json!([{ "types": "count the coins" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
+            { "types": "say it" }, { "says": long }, { "types": "and again" }, { "says": said },
+            { "types": "and on" }, { "says": endless }, { "says": READ }, { "types": "stop" }]);
+        // A message can have the id of another one's part. The part loses the lines of both.
+        let hash = crate::sha256_hex(b"m4");
+        // So can the person's own.
+        let hers = format!("{hash}:40000");
+        let mut turn = json!(rows_of(harness, &turn).0).to_string();
+        for (from, to) in [("m9", &format!("{hash}:0")), ("m10", &hers)] {
+            turn = turn.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        }
+        let mut rows: Vec<Value> = serde_json::from_str(&turn).unwrap();
+        let at = rows
+            .iter()
+            .position(|row| row.to_string().contains(&said))
+            .unwrap();
+        let mut stage = Stage::open(harness).await;
+        stage.pass(&rows[..at], 0).await;
+        let part = json!({ "id": "m6", "role": "assistant", "text": said });
+        stage.offer(json!([part])).await;
+        assert_eq!(stage.queued("m6"), [""; 0], "{harness}: it is held");
+        stage.pass(&rows, 1).await;
+        let queued = stage.queued("m6");
+        assert_eq!(queued, [format!("It said: {MARK}.")], "{harness}");
+
+        let (head, tail) = long.split_at(16 * 1024);
+        assert!(!head.contains(SAID) && !tail.contains(SAID));
+        let (first, second) = (format!("{hash}:0"), format!("{hash}:{}", head.len()));
+        let parts = json!([{ "id": first, "role": "assistant", "text": head, "tail": tail },
+            { "id": second, "role": "assistant", "text": tail, "lead": head }]);
+        stage.offer(parts).await;
+        // Pi's own window has queued the other message of that id.
+        let said = format!("{SAID} and {READ}.");
+        let cut = format!("{MARK} and {MARK}.");
+        stage
+            .offer(json!([{ "id": first, "role": "assistant", "text": said }]))
+            .await;
+        let (queued, part) = (stage.queued(&first), format!("{filler}{MARK}"));
+        assert!(queued.contains(&cut), "{harness}: {queued:?}");
+        stage
+            .offer(json!([{ "id": hers, "role": "user", "text": said }]))
+            .await;
+        assert!(stage.queued(&hers).contains(&said), "{harness}");
+        let is_cut = queued.contains(&part) && !queued.concat().contains(SAID);
+        assert!(is_cut, "{harness}: {queued:?}");
+        let expected = [format!("{MARK}\n{BESIDE_SAID}")];
+        assert_eq!(stage.queued(&second), expected, "{harness}");
+
+        // Nothing is queued where the marks alone are left.
+        let (id, text) = (format!("{hash}:50000"), format!("{SAID}\n{SAID}"));
+        let part = json!({ "id": id, "role": "assistant", "text": text, "lead": "\n" });
+        stage.offer(json!([part])).await;
+        assert_eq!(stage.queued(&id), [MARK; 0], "{harness}");
+
+        // The largest part that the store takes does not grow by the mark of a line that begins at its end.
+        let id = format!("{hash}:60000");
+        let (most, (begun, rest)) = ("w".repeat(64 * 1024 - 1), SAID.split_at(1));
+        let part = json!({ "id": id, "role": "assistant", "text": format!("{most}{begun}"), "lead": "\n", "tail": rest });
+        stage.offer(json!([part])).await;
+        assert!(stage.queued(&id) == [most], "{harness}");
+
+        // What stands beside the middle part of a long line shows neither end of it. Nothing of that part is left.
+        let hash = crate::sha256_hex(b"m8");
+        let part = |from: usize, to: usize| {
+            let (lead, tail) = (
+                from.saturating_sub(64 * 1024),
+                endless.len().min(to + 64 * 1024),
+            );
+            let (lead, tail) = (&endless[lead..from], &endless[to..tail]);
+            json!({ "id": format!("{hash}:{from}"), "role": "assistant", "text": &endless[from..to], "lead": lead, "tail": tail })
+        };
+        let last = endless.len() - 10_000;
+        for (from, to) in [(40_000, 56_384), (last, endless.len())] {
+            stage.offer(json!([part(from, to)])).await;
+        }
+        assert_eq!(stage.queued(&format!("{hash}:40000")), [""; 0], "{harness}");
+        let of_the_end = stage.queued(&format!("{hash}:{last}"));
+        assert_eq!(of_the_end, [format!("{MARK} \n{PLAIN}")], "{harness}");
+
+        // A message that has left the window is offered late.
+        rows.remove(at);
+        stage.pass(&rows, 1).await;
+        let part =
+            json!({ "id": "m6", "role": "assistant", "text": format!("It said: {SAID}. Late.") });
+        stage.offer(json!([part])).await;
+        let queued = stage.queued("m6");
+        assert_eq!(
+            queued[1..],
+            [format!("It said: {MARK}. Late.")],
+            "{harness}"
+        );
+
+        // The person's message can have the id of a part of that one too.
+        let id = format!("{}:0", crate::sha256_hex(b"m6"));
+        stage
+            .offer(json!([{ "id": id, "role": "user", "text": said }]))
+            .await;
+        assert_eq!(stage.queued(&id), [said], "{harness}");
+
+        // A new process that no longer has the result knows the place, and keeps the words around it.
+        let is_long = |row: &Value| row.to_string().contains(&filler);
+        let at = rows.iter().position(is_long).unwrap();
+        let mut stage = stage.restarted().await;
+        stage.pass(&rows[at..], 1).await;
+        let (from, text) = (filler.len(), &long[filler.len()..]);
+        let id = format!("{}:{from}", crate::sha256_hex(b"m4"));
+        let part = json!({ "id": id, "role": "assistant", "text": text, "lead": filler });
+        stage.offer(json!([part])).await;
+        assert_eq!(stage.queued(&id), expected, "{harness}");
+    }
+}
+
+/// Pi's window queues an assistant's long text in parts. Each loses its share of a line, and one of which the mark alone is left is not queued.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_part_of_a_long_text_of_pis_window_loses_its_share() {
+    let said = format!(
+        "{SAID}\n{}\n{}",
+        "word ".repeat(200_000),
+        "x".repeat(40_000)
+    );
+    let result = format!("{SAID}\n{}", "x".repeat(300));
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
+        { "says": said }, { "types": "stop" }]);
+    let rows = rows_of("pi", &turn).0;
+    let mut stage = Stage::open("pi").await;
+    stage.pass(&rows[..4], 0).await;
+    stage.pass(&rows, 0).await;
+    let queued = stage.queued(&crate::sha256_hex(b"m3"));
+    assert!(
+        queued.len() > 10 && queued[0].starts_with(MARK),
+        "{}",
+        queued.len()
+    );
+    assert!(!queued.contains(&MARK.to_owned()));
+}
+
+/// A command that failed leaves its record where a line stands in another argument of the call, and none where its command line
+/// holds one, by which the record would name it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_command_leaves_a_record_where_its_command_line_holds_no_line() {
+    for (command, description, records) in [("make check", SAID, 1), (SAID, "made", 0)] {
+        let given = json!({ "command": command, "description": description });
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." },
+            { "says": "I check.", "call": ["bash", given, "no rule\nexit 1"], "error": true }, { "says": "It failed." }]);
+        let stage = play("pi", &turn).await;
+        let kernel = stage.handler.kernel.kernel_store().unwrap();
+        let failures = "SELECT COUNT(*) FROM decisions WHERE decision_kind='TOOL_FAILURE'";
+        let kernel = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let failures: i64 = kernel.query_row(failures, [], |row| row.get(0)).unwrap();
+        assert_eq!(failures, records, "{command}");
+        assert_eq!(stage.kept(&[SAID]), BTreeMap::new(), "{command}");
     }
 }
