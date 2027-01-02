@@ -1015,7 +1015,8 @@ describe("daemon command contract", () => {
                 expect(text.split("\n").filter((line) => line.startsWith("The daemon "))).toEqual([
                     `The daemon ${told}Stop it with \`eidnara daemon stop\`, and start it from a terminal or a harness that does.`,
                 ]);
-                await runDaemonCommand(["restart", "--json"], h.dependencies);
+                expect(await runDaemonCommand(["restart", "--json"], h.dependencies)).toBe(0);
+                expect(h.stderr).toEqual([]);
                 const made = result("restart", { reason: "started" });
                 expect(h.stdout.map((line) => JSON.parse(line))).toEqual([made]);
             }
