@@ -1303,6 +1303,10 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
     }
 }
 
+/** Whether the daemon failed, and the request stands as it was. */
+const isFailure = (cause: RefusalCause | undefined): boolean =>
+    cause === "failed" || cause === "unwritten";
+
 /** The row of refusals behind `last`, with one for `cause`. The harness can send one request more than once. */
 function refusedOnceMore(
     last: TransformSessionState["refused"],
@@ -1313,8 +1317,8 @@ function refusedOnceMore(
     // A message that the session does not hold has no id, and its place can be the same in each request.
     const newest =
         host.idAt(host.length - 1) ?? host.newestHeld?.() ?? `the message at ${host.length - 1}`;
-    const fails = (one?: RefusalCause) => one === "failed" || one === "unwritten";
-    const row = last?.cause === cause || (fails(last?.cause) && fails(cause)) ? last : undefined;
+    const row =
+        last?.cause === cause || (isFailure(last?.cause) && isFailure(cause)) ? last : undefined;
     const more = !row || row.newest !== newest ? 1 : 0;
     const count = (row?.count ?? 0) + more;
     const unwritten = cause === "unwritten" ? (row?.unwritten ?? 0) + more : 0;
@@ -3638,7 +3642,9 @@ export function createTransformSessionClient(
                 deliveries.outcome = {
                     ...deliveries.outcome,
                     refusedFor: state.refused.cause,
-                    refusedWith: refusedWith(state.refused),
+                    ...(isFailure(state.refused.cause)
+                        ? { refusedWith: refusedWith(state.refused) }
+                        : {}),
                 };
             finishPass(false);
         }
