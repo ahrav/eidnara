@@ -334,7 +334,7 @@ pub(crate) fn crowds(
     let rows = lasting_rows(store, project)?;
     let estimate = crate::token_cache::cached_estimate_tokens;
     Ok(rooms.iter().any(|(budget, handle)| {
-        let kept = trim_block_charging(
+        let (kept, _) = trim_block_charging(
             &[],
             &[],
             &rows,

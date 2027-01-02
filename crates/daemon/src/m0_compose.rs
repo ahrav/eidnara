@@ -129,13 +129,12 @@ impl HandleCharge {
         self.id_bytes(memory) > self.ids_left.get()
     }
 
-    /// The tokens admitting `memory` costs with its line break. Under
-    /// [`RowHandle::ObjectId`] a line costs its rendered line. Under
-    /// [`RowHandle::Number`] a line that carries a handle costs its line less
-    /// the number, its line break counted apart, and the tokens of the number
-    /// it is admitted as; in the block a number or a closing tag follows the
-    /// break, so a line that ends in whitespace does not merge that
-    /// whitespace with the break there.
+    /// The tokens admitting `memory` costs with its line break, which is
+    /// counted apart: a handle or a closing tag follows the break in the
+    /// block, so a line that ends in whitespace does not merge that
+    /// whitespace with the break there. Under [`RowHandle::Number`] a line
+    /// that carries a handle costs its line less the number and the tokens of
+    /// the number it is admitted as.
     fn line(&self, memory: &CanonicalMemory, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
         match self.handle {
             RowHandle::Number if line_carries_handle(&memory.category) => {
@@ -143,7 +142,7 @@ impl HandleCharge {
                     + estimate_tokens("\n") as u64
                     + estimate_tokens(&(self.numbered.get() + 1).to_string()) as u64
             }
-            _ => estimate_tokens(&(render_memory_line(memory) + "\n")) as u64,
+            _ => estimate_tokens(&render_memory_line(memory)) as u64 + estimate_tokens("\n") as u64,
         }
     }
 
@@ -288,23 +287,6 @@ fn section_prefix(
     (kept, room - left)
 }
 
-/// [`section_prefix`] of rows that no handle opens.
-pub(crate) fn section_within(
-    rows: &[CanonicalMemory],
-    section: &str,
-    room: f64,
-    estimate_tokens: impl Fn(&str) -> usize + Copy,
-) -> (Vec<CanonicalMemory>, u64) {
-    let charge = HandleCharge::new(RowHandle::ObjectId);
-    section_prefix(
-        rows,
-        section,
-        room.max(0.0) as u64,
-        estimate_tokens,
-        &charge,
-    )
-}
-
 /// The tokens the opening tag of `section`, with its note, and its closing
 /// tag cost, each with its line break.
 fn section_tags_cost(section: &str, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
@@ -370,12 +352,14 @@ pub(crate) fn trim_block_to_budget_with(
         estimate_tokens,
         handle,
     )
+    .0
 }
 
 /// [`trim_block_to_budget_with`], with `unread_docs` paid for first out of
 /// the named-file share. An empty `unread_docs` leaves that share to the
 /// named files. Of the budget `reserved` tokens are spent on other lines
-/// already; the shares are those of the whole budget.
+/// already; the shares are those of the whole budget. Returns the
+/// kept rows and the tokens they left unspent.
 pub(crate) fn trim_block_charging(
     unread_docs: &[CanonicalMemory],
     named_files: &[CanonicalMemory],
@@ -384,7 +368,7 @@ pub(crate) fn trim_block_charging(
     (budget_tokens, reserved): (f64, f64),
     estimate_tokens: impl Fn(&str) -> usize + Copy,
     handle: RowHandle,
-) -> Vec<CanonicalMemory> {
+) -> (Vec<CanonicalMemory>, u64) {
     let charge = HandleCharge::new(handle);
     let budget = budget_tokens.max(1.0);
     let wrapper = estimate_tokens(charge.frame()) as f64;
@@ -424,7 +408,7 @@ pub(crate) fn trim_block_charging(
     );
     kept.extend(lasting);
     let share = (budget * CURRENT_WORK_BUDGET_SHARE).floor() as u64;
-    let (work, _) = section_prefix(
+    let (work, work_cost) = section_prefix(
         current_work,
         CURRENT_WORK_SECTION,
         unspent.min(share),
@@ -432,7 +416,7 @@ pub(crate) fn trim_block_charging(
         &charge,
     );
     kept.extend(work);
-    kept
+    (kept, unspent - work_cost)
 }
 
 /// The id bytes the rows a numbered block serves may hold together, each id
@@ -2676,7 +2660,12 @@ mod charged_text_tests {
         ];
         let charged = RefCell::new(Vec::<String>::new());
         let record = |text: &str| {
-            charged.borrow_mut().push(text.to_owned());
+            // A line break that is charged apart belongs to the line ahead of it.
+            let mut charged = charged.borrow_mut();
+            match charged.last_mut() {
+                Some(line) if text == "\n" => line.push_str(text),
+                _ => charged.push(text.to_owned()),
+            }
             text.len()
         };
 
@@ -3015,12 +3004,17 @@ mod numbered_block_tests {
     }
 
     /// A line that ends in whitespace is charged its line break apart, so a
-    /// numbered block of such lines fits every budget that admits a row
+    /// block of such lines fits every budget that admits a row
     /// under the exact tokenizer, rendered whole with its frame.
     #[test]
-    fn a_numbered_line_that_ends_in_whitespace_fits_its_charge() {
+    fn a_line_that_ends_in_whitespace_fits_its_charge() {
         let estimate = tokenizer::estimate_tokens;
-        for tail in [" ", "  ", "\t", "\r", " \n"] {
+        let tails = [" ", "  ", "\t", "\r", " \n"];
+        let handles = [RowHandle::Number, RowHandle::ObjectId];
+        for (tail, handle) in tails
+            .into_iter()
+            .flat_map(|tail| handles.map(|of| (tail, of)))
+        {
             let lasting = vec![row(
                 1,
                 "PROJECT_RULES",
@@ -3034,20 +3028,20 @@ mod numbered_block_tests {
                     &[],
                     f64::from(budget),
                     estimate,
-                    RowHandle::Number,
+                    handle,
                 );
                 if kept.is_empty() {
                     continue;
                 }
                 admitted = true;
-                let block = render_delivered_memory_block_with(&kept, RowHandle::Number);
+                let block = render_delivered_memory_block_with(&kept, handle);
                 assert!(
                     estimate(&block) <= budget as usize,
-                    "{tail:?} at {budget}: {} tokens",
+                    "{tail:?} {handle:?} at {budget}: {} tokens",
                     estimate(&block)
                 );
             }
-            assert!(admitted, "{tail:?}");
+            assert!(admitted, "{tail:?} {handle:?}");
         }
     }
 
