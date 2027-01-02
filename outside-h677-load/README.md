@@ -30,3 +30,8 @@ acts), `offered.ts` with `offcmp.ts` (the extractor's reference memories), `room
 `ops.ts` (erase, export), `exp.ts` (the export's bound), `wait.ts` (the waiting places), `conn.ts` (sixteen
 connections), `scopes.ts`, `chain.ts`, `bytes.ts`, `edges.ts`, `hold.ts`, `firstfind.ts` with `restart.sh`, and `e1.ts`
 (the first small run of hidden records against the scan bound).
+
+Added later: `scan.ts` and `searchtool.ts` (the search's scan and the text of `eidnara_search` behind 131,072 rows of
+references), `conn2.ts` (a harness route and the list as the seventeenth connection), `hiddenkey.ts` (a key the asker
+may not see against a key never written), `spread.ts` (the same day three times on one state), and `oldseed.ts`,
+`oldasks.ts`, `oldhidden.ts`, `strcmp.ts`, `strcmp2.ts`, `e2refs.ts`, `erase1.ts` of the commit before.
