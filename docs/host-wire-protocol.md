@@ -2926,8 +2926,8 @@ both, or to what the rest of the block leaves unspent where that is more. These 
 left, and the rest of the block is selected against the budget less that charge, which changes nothing of the base that
 the eighth and the quarter of the other elements (below) are taken of. Each id that stays is charged, one without a line
 as `<id>: marked stale`. A line that finds no room is passed over, and its id stays. Where capture wrote the same
-statement again under a new id and the selection can take that row as one of these facts, nothing changed: the old id
-gives no line and goes. A fact that the lookup finds stale or disputed gives no line where the block holds its text
+statement again under a new id and that row has a line as one of these facts, nothing changed: the old id gives no line
+and goes. Where that row finds no room, the old id is told of as replaced by it. A fact that the lookup finds stale or disputed gives no line where the block holds its text
 whole, byte for byte, as another fact. The text is read for that alone, as explicit search serves it and of normal
 sensitivity, and where it is not served, or that read fails, the line is given. A line
 gives the fact's id and what became of it, for a replaced fact with the replacement's id, and quotes no text of a fact.

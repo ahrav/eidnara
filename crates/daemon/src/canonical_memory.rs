@@ -500,6 +500,12 @@ impl CanonicalMemorySnapshot {
         block
     }
 
+    /// Whether the statement `id` of the block's own session has a line.
+    fn has_line_of(&self, id: &Option<String>) -> bool {
+        id.as_ref()
+            .is_some_and(|id| self.inventory.own.contains(id))
+    }
+
     /// Whether a rule of the block has these very `words`, and has each of them as it is rendered.
     fn has_rule(&self, words: Option<&str>) -> bool {
         let is_of_it = |row: &CanonicalMemory| {
@@ -1184,7 +1190,7 @@ pub(crate) fn with_own_statements(
     };
     show_contests(&store, project, &mut own, time.as_ref())?;
     // Each of them in the order of the block, which has room for some.
-    let mut own = injectable_snapshot_with(
+    let own = injectable_snapshot_with(
         own,
         Vec::new(),
         Vec::new(),
@@ -1200,7 +1206,14 @@ pub(crate) fn with_own_statements(
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
         let found = changes_of(of, &gone, &limit).unwrap_or_default();
-        told = told_changes(&gone, found, lines, &own.rows);
+        told = told_changes(&gone, found, lines);
+    }
+    // One that capture wrote again did not change where its new row has a line, and its id goes then. An id that was kept
+    // without a line once stays.
+    for change in &mut told {
+        let has_row = |again: &String| own.rows.iter().any(|row| row.object_id == *again);
+        let had_line = lined.contains(&change.line.object_id);
+        change.is_kept = !had_line || !change.again.as_ref().is_some_and(has_row);
     }
     // The lines are paid for ahead of the session's own statements out of the quarter of both, or out of what the rest of
     // the block leaves unspent where that is more. The charge counts a line for each id that stays, with a line or without
@@ -1208,31 +1221,45 @@ pub(crate) fn with_own_statements(
     let estimate = crate::token_cache::cached_estimate_tokens;
     let quarter = budget * OWN_STATEMENTS_SHARE;
     let share = quarter.max(common.candidates.unspent as f64);
-    let (mut charged, mut charge) = (Vec::new(), 0.0);
-    for change in &mut told {
-        charged.push(change.line.clone());
-        let cost = section_cost(&charged, CHANGED_SINCE_STATED_SECTION, estimate) as f64;
-        if cost <= share {
-            charge = cost;
-        } else {
-            charged.pop();
-            change.is_told = false;
+    let mut block = loop {
+        let (mut charged, mut charge) = (Vec::new(), 0.0);
+        for change in told.iter_mut().filter(|change| change.is_kept) {
+            charged.push(change.line.clone());
+            let cost = section_cost(&charged, CHANGED_SINCE_STATED_SECTION, estimate) as f64;
+            change.has_room = cost <= share;
+            if change.has_room {
+                charge = cost;
+            } else {
+                charged.pop();
+            }
         }
-    }
-    let room = own_statements_budget(budget) - (charge - (share - quarter)).max(0.0);
-    let fit = (room, 0.0);
-    own.rows = trim_block_charging(&[], &[], &own.rows, &[], fit, estimate, own.row_handle).0;
-    let mut block = if charged.is_empty() && own.rows.is_empty() {
-        let mut block = common.clone();
-        // None of them stands in the block, and each that was found found no room.
-        block.candidates = common.candidates.with_own(&own.candidates);
-        block
-    } else {
-        common.with_own_beside(own, (budget, charge))
+        let room = own_statements_budget(budget) - (charge - (share - quarter)).max(0.0);
+        let (fit, handle) = ((room, 0.0), own.row_handle);
+        let mut own = own.clone();
+        own.rows = trim_block_charging(&[], &[], &own.rows, &[], fit, estimate, handle).0;
+        let block = if charged.is_empty() && own.rows.is_empty() {
+            let mut block = common.clone();
+            // None of them stands in the block, and each that was found found no room.
+            block.candidates = common.candidates.with_own(&own.candidates);
+            block
+        } else {
+            common.with_own_beside(own, (budget, charge))
+        };
+        // A new row that finds no room leaves its old id to tell of, which is charged with the others: once more at most
+        // for each of them.
+        let lacks = |change: &&mut Told| !change.is_kept && !block.has_line_of(&change.again);
+        let missed: Vec<_> = told.iter_mut().filter(lacks).collect();
+        if missed.is_empty() {
+            break block;
+        }
+        (missed.into_iter()).for_each(|change| change.is_kept = true);
     };
-    // No line tells of a mark where the block has the very words as a rule that stands.
-    let stands = |change: &Told| block.has_rule(change.words.as_deref());
-    let changes = (told.iter()).filter(|change| change.is_told && !stands(change));
+    told.retain(|change| change.is_kept);
+    // No line tells of a mark where the block has the very words as a rule that stands, nor of a row that stands under a new id.
+    let stands =
+        |change: &Told| block.has_rule(change.words.as_deref()) || block.has_line_of(&change.again);
+    let changes =
+        (told.iter()).filter(|change| change.is_told && change.has_room && !stands(change));
     let changes: Vec<_> = changes.map(|change| change.line.clone()).collect();
     block = block.telling(changes);
     // One that has a row and no line waits for the next fold. At a fold its message is sent again or it finds no room, and
@@ -1275,18 +1302,16 @@ struct Told {
     is_told: bool,
     /// The words of one that carries a mark, where the session's reader is served them.
     words: Option<String>,
+    /// The id under which capture wrote the same statement again.
+    again: Option<String>,
+    is_kept: bool,
+    has_room: bool,
 }
 
 /// What to tell of `ids`, which the store serves no more, by what was `found` of the first of them: in the order of `ids`,
 /// and [`MAX_CHANGES_TOLD`] at most. A line has ids and no text of a statement: what the user took out of the block comes
-/// back in none. One that capture wrote again as a row of `own` did not change, and its id goes. One of which nothing was
-/// found keeps its line of `stood_lines`.
-fn told_changes(
-    ids: &[String],
-    found: Vec<Became>,
-    stood_lines: &[String],
-    own: &[CanonicalMemory],
-) -> Vec<Told> {
+/// back in none. One of which nothing was found keeps its line of `stood_lines`.
+fn told_changes(ids: &[String], found: Vec<Became>, stood_lines: &[String]) -> Vec<Told> {
     let shown_id = |id: &str| contest_id(&served(id)).into_owned();
     let mut told = Vec::new();
     let mut found = found.into_iter();
@@ -1296,13 +1321,8 @@ fn told_changes(
         }
         let shown = shown_id(object_id);
         let taken_out = format!("{TAKEN_OUT}{shown}");
-        let mut words = None;
+        let (mut words, mut again) = (None, None);
         let line = match found.next().unwrap_or(Became::Unknown) {
-            Became::Replaced { by, is_rewritten }
-                if is_rewritten && own.iter().any(|row| row.object_id == by) =>
-            {
-                continue;
-            }
             Became::Absent => None,
             Became::Unknown => {
                 let opening = format!("{shown}: ");
@@ -1317,7 +1337,11 @@ fn told_changes(
                 words = text;
                 Some(format!("{shown}: {word}"))
             }
-            Became::Replaced { by, .. } => Some(format!("{shown}: replaced by {}", shown_id(&by))),
+            Became::Replaced { by, is_rewritten } => {
+                let line = format!("{shown}: replaced by {}", shown_id(&by));
+                again = is_rewritten.then_some(by);
+                Some(line)
+            }
         };
         told.push(Told {
             is_told: line.is_some(),
@@ -1328,6 +1352,9 @@ fn told_changes(
                 content: line.unwrap_or_else(|| format!("{shown}: {MARKED_STALE}")),
             },
             words,
+            again,
+            is_kept: true,
+            has_room: false,
         });
     }
     told
@@ -2568,7 +2595,7 @@ mod tests {
             .unwrap();
         let line = "mem_told: marked stale".to_owned();
         let of = |ids: &[String], found: Vec<Became>, lines: &[String]| {
-            let told = told_changes(ids, found, lines, &[]);
+            let told = told_changes(ids, found, lines);
             let shown = told.iter().filter(|change| change.is_told);
             let shown = shown
                 .map(|change| change.line.content.clone())
