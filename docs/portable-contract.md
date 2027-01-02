@@ -2416,16 +2416,6 @@ says so.
   a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a
   `--directory` each of those commands but `show` refuses an id of that spelling that is not the resolved project's
   own name. A Bind takes such an id as any other, and those commands then reach no unmapped workspace that has one.
-- On builds that support it, an operator deletes what a workspace keeps for one principal with
-  `eidnara-host workspace delete-person`, as [When a person leaves](../README.md#when-a-person-leaves) describes. It
-  is not an operation of this contract and works even where memory is turned off. It does what the delete above does, for
-  the records of scope `principal` that are that principal's, for the references handed in for that principal and for the
-  parts that wait under that principal, whatever their host session: `done` and `pending` mean for these what they mean
-  there, and a `result` under a lease given ahead of it stores no record. It takes no record of scope `workspace`,
-  whoever its `author` is, and nothing of another principal. Two principals are one only where their bytes are equal.
-  Its line says `found`, which is `false` where the call found no waiting part and the store holds no record or
-  reference of that principal in the workspace, live or retired. It stops no writer: a part handed in behind it waits as
-  any other.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request of version 1 creates
   it; a workspace mapped to an existing project has that project's memory. Under version 2 a `put` can be the first write that
@@ -2469,6 +2459,19 @@ says so.
   writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose
   outcome it does not know only under the data root that it sent the write to, and there only while the workspace is not
   archived.
+- On builds that support it, an operator deletes what a workspace keeps for one principal with
+  `eidnara-host workspace delete-person`, as [When a person leaves](../README.md#when-a-person-leaves) describes. It
+  is not an operation of this contract and works even where memory is turned off. It does what the delete of a
+  workspace's memory does, for the records of scope `principal` that are that principal's, whatever they hold, for the
+  references handed in for that principal and for the parts that wait under that principal, whatever their host session:
+  `done` and `pending` mean for these what they mean there. A `result` under a lease given ahead of it stores no record
+  of a part that it dropped; behind a `pending` with `records` a part can be left whose lease still stands, and a repeat
+  takes the part or the record that came of it. It takes no record of scope `workspace`, whoever its `author` is, and
+  nothing of another principal; a record of scope `workspace` that was approved by a statement kept for that principal
+  alone keeps its text and stays, and is read without that approval. Two principals are one only where their bytes are
+  equal. But for a `pending` with `records`, its line says `found`, which is `false` where the call dropped no waiting
+  part and the store holds nothing that was kept for that principal, live or erased; it is no word on what was there
+  before. It stops no writer: a part handed in behind it waits as any other.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

@@ -2321,12 +2321,13 @@ on the day on which a person leaves a workspace, once that person's sessions and
 `--directory` and the project's root, as for [the delete of its memory](#deleting-one-projects-memory). It erases every
 memory that the workspace keeps for that person alone, their list of files and each reference that a host handed in for
 them. It also drops what waits under their name to be read for memory, from a host, Pi and OpenCode alike, and a model's
-answer to it that comes later stores nothing. It takes nothing that is kept for another person or for the whole
-workspace. No command brings it back but an import of a file that holds it.
+answer that comes later to what it dropped stores nothing. It takes nothing that is kept for another person or for the
+whole workspace. No command brings it back but an import of a file that holds it.
 
 1. See how much is there: `eidnara-host workspace show` with the same `--workspace`, `--directory` and `--principal`
    writes nothing and prints, in its member `person`, how many memories are `kept` for that person alone, how many the
-   person wrote that are `written_for_all`, and how many messages are `waiting`.
+   person wrote that are `written_for_all`, and how many messages are `waiting`, where a long message counts as several.
+   References and the list of files are in none of the three, so three zeros do not say that nothing is there.
 2. Close what still works under the name: the person's host sends `end` to each gateway or ends it, and Pi and OpenCode
    are closed. The command stops nobody, and what a program hands in under the name behind it waits again. Open no
    session under the name to drop what waits: an opening can send it to a model first.
@@ -2334,9 +2335,13 @@ workspace. No command brings it back but an import of a file that holds it.
    mean what they mean for a delete. The name is the one that the host gives in Bind or that the person set as
    `principal`, byte for byte: `Alice`, and `alice` with a space behind it, are other people. The line on standard error
    gives the name again in quotes, with the three numbers as they were ahead of the run. `"found":false` says that
-   nothing is or was kept under the name there: where no earlier run took it, look at how the name is written.
+   this run dropped no waiting message and that nothing kept under the name stands in the store, live or erased: where
+   no earlier run took what there was, look at how the name is written. A line with the cause `records` has no `found`.
+   With the cause `search_projection` the line on standard error names the command that rebuilds the search index,
+   which this one does not start.
 4. Three things stay, each with an act of its own. What the person wrote for the whole workspace is the workspace's:
-   `workspace erase-record` takes one such memory by its key. The stored history and prompt text of the person's own
+   `workspace erase-record` takes one such memory by its key. Where such a memory was approved by a statement that was
+   kept for that person alone, it stays and loses that approval. The stored history and prompt text of the person's own
    sessions goes with each session: delete it in OpenCode, or in Pi as
    [that section](#deleting-what-is-stored-of-one-pi-session) says, under the person's name. Whatever else an erase does
    not reach, such as an exported file, a backup or a copy that a host made, stays until you delete it.
