@@ -251,6 +251,7 @@ pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
         .saturating_add(called_tools)
         .saturating_add(places)
+        .saturating_add(block.result_place().map_or(0, size_of_val))
 }
 
 /// Estimates total bytes retained by one wire message.
@@ -348,6 +349,8 @@ mod tests {
         let bare = wire_block_retained_bytes(&bare);
         let headers = 2 * size_of::<String>();
         assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
+        block.given_file = Some(Box::new(0..1));
+        let place = size_of::<std::ops::Range<usize>>();
         // The places of typed answers stand on no byte of the wire either: the list, and two words for each place that
         // it has room for, which is more than it holds.
         let mut held = Vec::with_capacity(8);
@@ -358,7 +361,7 @@ mod tests {
         assert!(room > 2);
         assert_eq!(
             wire_block_retained_bytes(&block),
-            bare + headers + names + places
+            bare + headers + names + place + places
         );
     }
 

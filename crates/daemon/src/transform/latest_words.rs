@@ -5,7 +5,8 @@ use memory_store::MemoryStore;
 use serde_json::json;
 
 use super::tests::{
-    assistant_tool_call, comp, item, m0_bytes, pctx, req, store, switched, tool_result, with_usage,
+    assistant_tool_call, comp, item, listed, m0_bytes, pctx, req, store, switched, tool_result,
+    with_usage,
 };
 use super::*;
 use crate::tool_vocabulary::TODO_TOOL;
@@ -1106,5 +1107,74 @@ fn a_store_without_the_member_carries_nothing() {
         let answer = session.pass(&messages);
         assert_eq!(place_of(&answer, WORDS), None);
         assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
+    }
+}
+
+/// Behind a summary the row of a message is served, which holds the size of a given file where the list took `read`, also
+/// once the list has changed. A rule that asks it for the window's own text, or for the cut one whatever the list is, carries
+/// none. Where the summary ends on the message the window's own is served, so its whole text is counted. Nothing that stands
+/// in the withheld file keeps the message out: not its length, in a model's smaller window either, not a mark that tells
+/// of another writer, and not that it is blank, which in OpenCode leaves a part of white space alone.
+#[test]
+fn words_beside_a_withheld_file_are_carried_with_its_size() {
+    let (small, large) = ("ten pears", &*"plum ".repeat(5_300));
+    let marker = crate::chunk_text::OMO_INTERNAL_INITIATOR_MARKER;
+    let size = |file: &str| Some(format!("[output withheld; bytes={}]", file.len()));
+    let whole = || Some(small.to_owned());
+    for (lists, file, end, holds) in [
+        (["read", "read"], small, 4, size(small)),
+        (["read", "bash"], small, 4, size(small)),
+        (["bash", "bash"], small, 4, whole()),
+        (["bash", "read"], small, 4, whole()),
+        (["read", "read"], large, 2, None),
+        (["bash", "bash"], large, 2, None),
+        (["read", "read"], large, 4, size(large)),
+        (["bash", "bash"], large, 4, None),
+        (["read", "read"], marker, 4, size(marker)),
+        (["read", "read"], marker, 2, Some(marker.to_owned())),
+        (["read", "read"], "\n", 4, size("\n")),
+        (["bash", "bash"], "\n", 4, Some(WORDS.to_owned())),
+    ] {
+        for profile in NATIVE {
+            let row = if profile == SerializerProfile::Pi {
+                let given = format!("<file name=\"/w/a.md\">\n{file}\n</file>\n{WORDS}");
+                pi_text("u3", "user", &given)
+            } else {
+                let line = crate::codec::opencode::READ_OF_A_GIVEN_FILE;
+                let part = |text: &str, is_own: bool| json!({ "type": "text", "text": text, "synthetic": is_own });
+                let parts = [part(WORDS, false), part(line, true), part(file, true)];
+                opencode_row("u3", "user", json!(parts))
+            };
+            let mut messages = window(WORDS);
+            messages[2].ck = decoded(profile, vec![row]).remove(0).ck;
+            let mut session = Session::new(profile);
+            session.limit = 20_000;
+            let serve = |session: &Session, name: &str| {
+                let (mut request, tools) = (session.request(&messages), listed(name));
+                request.transient_tools = tools.clone();
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+                ctx.transient_tools = &tools;
+                transform(&session.store, &request, &ctx).unwrap()
+            };
+            serve(&session, lists[0]);
+            session.summarize(&messages[end]);
+            // The person goes over to a model whose window the large file is over, back, and over again.
+            for limit in [5_000, 20_000, 5_000] {
+                session.limit = limit;
+                let answer = serve(&session, lists[1]);
+                let case = format!("{profile:?} {lists:?} {} {end} {limit}", file.len());
+                let place = holds.as_ref().map(|_| 2);
+                assert_eq!(place_of(&answer, WORDS), place, "{case}");
+                let answer = json_of(answer.messages());
+                for (text, is_in) in [
+                    (holds.as_deref().unwrap_or(""), true),
+                    (small, holds == whole()),
+                    ("plum plum", false),
+                    (marker, end == 2 && file == marker),
+                ] {
+                    assert_eq!(answer.contains(text), is_in, "{case}: {answer}");
+                }
+            }
+        }
     }
 }
