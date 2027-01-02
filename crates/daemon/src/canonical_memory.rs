@@ -2770,6 +2770,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
+            erased: false,
         }
     }
 

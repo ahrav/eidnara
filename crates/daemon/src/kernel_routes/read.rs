@@ -4,8 +4,9 @@
 //! render the decision text without a second route.
 
 use std::borrow::Cow;
-use std::cmp::Ordering;
-use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
+use std::cell::RefCell;
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -535,9 +536,17 @@ struct Page {
     /// Whether the read left rows out before the byte budget of the encoding applied. The encoder reads it for a plain
     /// page alone: a matching page is truncated where it answers a next position.
     truncated: bool,
-    /// On a matching page, where the decisions of its domain stand that its walk listed and the surface served at
-    /// `known_as_of`, and that were erased since, ahead of the test of their text or of its read; none on every other page.
-    overtaken: Vec<VisibleRow>,
+    /// On a matching page, where the decisions of its domain stand that the surface served at `known_as_of` and whose text
+    /// was overwritten since, ahead of the walk's test of it or of the page's read of it; none on every other page.
+    overtaken: BTreeSet<Place>,
+}
+
+/// A row's position, in serving order.
+type Place = (Reverse<i64>, String);
+
+fn place_of(row: &VisibleRow) -> Place {
+    let object = &row.object;
+    (Reverse(object.created_commit_seq), object.object_id.clone())
 }
 
 impl From<ReadResponse> for Page {
@@ -555,7 +564,7 @@ impl From<ReadResponse> for Page {
             tip: response.tip,
             rows,
             truncated: response.truncated,
-            overtaken: Vec::new(),
+            overtaken: BTreeSet::new(),
         }
     }
 }
@@ -708,7 +717,7 @@ fn newest_page(
         tip,
         rows,
         truncated,
-        overtaken: Vec::new(),
+        overtaken: BTreeSet::new(),
     })
 }
 
@@ -1188,8 +1197,20 @@ fn matching_page(
             Some(lists),
         )
     };
+    let page_budget = MAX_READ_ROW_BYTES as u64;
+    // The serving view says which of the overwritten decisions this route was served, so one that is hidden from it is not
+    // counted. A text that is lost behind the walk shows in the read that gives it.
+    let overtaken = RefCell::new(BTreeSet::new());
+    let mut rest = &walk.erased[..];
+    while !rest.is_empty() {
+        let taken = batch_len(rest, COUNTED_PER_STATEMENT, page_budget);
+        let (asked, later) = rest.split_at(taken);
+        rest = later;
+        let served = visible(&ids_of(asked))?.rows;
+        overtaken.borrow_mut().extend(served.iter().map(place_of));
+    }
     let by_id = |ids: &[String], caps: (usize, usize), keeps_first_row: bool| {
-        read_visible_page(
+        let response = read_visible_page(
             store,
             project,
             surface,
@@ -1200,25 +1221,14 @@ fn matching_page(
             keeps_first_row,
             Some(budget),
             Some(lists),
-        )
-    };
-    // At the tip no row that the walk lists is retired, so none was erased ahead of it. An erase behind it can only have
-    // taken a candidate's text from the reads by id; it moved the tip, so a store that stood still asks for nothing. The
-    // serving view says which of the erased ones this route was served, so a decision that is hidden from it is not counted.
-    let overtaken = || {
-        let mut ids = match requested < walk.tip {
-            true => walk.marked.clone(),
-            false => Vec::new(),
+        )?;
+        let is_erased = |row: &&VisibleRow| {
+            let decision = response.decisions.get(&row.object.object_id);
+            decision.is_some_and(|decision| decision.erased)
         };
-        if !listed.is_empty() && store.snapshot_tip_within_budget(budget)? > walk.tip {
-            ids.extend(ids_of(&walk.candidates));
-        }
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let erased = store.erased_decisions(&ids, requested, Some(budget))?;
-        let erased: Vec<String> = erased.into_iter().collect();
-        Ok::<_, KernelError>(visible(&erased)?.rows)
+        let lost = response.rows.iter().filter(is_erased).map(place_of);
+        overtaken.borrow_mut().extend(lost);
+        Ok(response)
     };
     let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
     if let Some((rows, count)) = ranked {
@@ -1227,11 +1237,10 @@ fn matching_page(
             tip: walk.tip,
             rows,
             truncated: walk_end.is_some(),
-            overtaken: overtaken()?,
+            overtaken: overtaken.take(),
         };
         return Ok((page, walk_end, Some(count)));
     }
-    let page_budget = MAX_READ_ROW_BYTES as u64;
     let mut rest = &walk.candidates[..];
     let mut rows: PageRows = Vec::new();
     let mut payload_bytes: u64 = 0;
@@ -1278,7 +1287,7 @@ fn matching_page(
         tip: walk.tip,
         rows,
         truncated: next.is_some(),
-        overtaken: overtaken()?,
+        overtaken: overtaken.take(),
     };
     Ok((page, next, None))
 }
@@ -1922,7 +1931,8 @@ fn encode(
                     body.extend_from_slice(format!(",\"{member}\":{count}").as_bytes());
                 }
             }
-            let is_reached = |row: &&VisibleRow| next.is_none_or(|end| !end.precedes(&row.object));
+            let end = next.map(|end| (Reverse(end.created_commit_seq), end.object_id.to_owned()));
+            let is_reached = |place: &&Place| end.as_ref().is_none_or(|end| *place <= end);
             let overtaken = page.overtaken.iter().filter(is_reached).count();
             if overtaken > 0 {
                 body.extend_from_slice(format!(",\"overtaken\":{overtaken}").as_bytes());
@@ -2045,7 +2055,7 @@ impl HandlerCore {
                 tip: 0,
                 rows: Vec::new(),
                 truncated: false,
-                overtaken: Vec::new(),
+                overtaken: BTreeSet::new(),
             };
             return page_outcome(encode_page(&page, parsed.gated));
         };
@@ -2204,6 +2214,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 3,
             sensitivity: Sensitivity::Normal,
+            erased: false,
         }
     }
 
@@ -2331,7 +2342,7 @@ mod tests {
                 (row("decision", "memory-clean"), Some(stored(&clean))),
             ],
             truncated: false,
-            overtaken: Vec::new(),
+            overtaken: BTreeSet::new(),
         };
         let expected = encoded(&page(content(&masked)), false);
         for old in [stored(&old), content(&old), stored(&old)] {
@@ -2379,7 +2390,7 @@ mod tests {
             tip: 4,
             rows: rows.to_vec(),
             truncated: false,
-            overtaken: Vec::new(),
+            overtaken: BTreeSet::new(),
         };
         for pager in [
             Pager::plain(true),
@@ -3317,7 +3328,7 @@ mod tests {
                 (row("observation", "notes"), None),
             ],
             truncated: true,
-            overtaken: Vec::new(),
+            overtaken: BTreeSet::new(),
         };
         for (gated, truncated) in [(true, true), (false, false)] {
             page.truncated = truncated;
@@ -3373,7 +3384,7 @@ mod tests {
             tip: 7,
             rows,
             truncated: false,
-            overtaken: Vec::new(),
+            overtaken: BTreeSet::new(),
         }
     }
 
@@ -3980,17 +3991,12 @@ mod tests {
                 decision.payload.summary = "s".repeat(bytes);
                 (row, Some(PageDecision::from_row(decision)))
             });
-            let lost = ["0", "aa"].map(|id| {
-                let mut lost = row("decision", "memory");
-                lost.object.object_id = id.to_owned();
-                lost
-            });
             Page {
                 known_as_of: 1,
                 tip: 1,
                 rows: rows.into(),
                 truncated: false,
-                overtaken: lost.into(),
+                overtaken: ["0", "aa"].map(|id| (Reverse(1), id.to_owned())).into(),
             }
         };
         let body = |page: &Page, count| {

@@ -247,9 +247,9 @@ pub struct MatchingDecisions {
     /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
     /// admission hides it on every surface.
     pub candidates: Vec<MatchingCandidate>,
-    /// The object ids of the decisions that the walk counted whose payload is as long as what an operator's rewrite stores,
-    /// whatever the test said of them: one that was erased ahead of the walk is among them ([`KernelStore::erased_decisions`]).
-    pub marked: Vec<String>,
+    /// Each decision the walk counted, whatever the test said of it, whose row is retired by now and holds what an operator's
+    /// rewrite stores: the test had that text, and not the one that stood at the walk's snapshot. None at the tip.
+    pub erased: Vec<MatchingCandidate>,
     /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
     /// oldest; the walk counted every decision it would count of each newer commit it reached.
     pub cut: Option<i64>,
@@ -3823,7 +3823,7 @@ impl KernelStore {
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
-        const TEXT_SQL: &str =
+        let text_sql = format!(
             "SELECT octet_length(dec.decision_kind)+COALESCE(octet_length(dec.scope_id),0)
                 +COALESCE(octet_length(obj.object_id)+octet_length(obj.object_kind)
                     +octet_length(obj.domain_id)+octet_length(obj.source_kind)
@@ -3831,9 +3831,12 @@ impl KernelStore {
                 octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
                 +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
                 +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
-                obj.created_commit_seq
+                obj.created_commit_seq,{}
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
-             WHERE dec.rowid=:rowid";
+             WHERE dec.rowid=:rowid",
+            crate::envelope::erased_sql("dec")?
+        );
+        let marker_len = crate::envelope::marker_len()?;
         let read = |tx: &Transaction<'_>, tip| {
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
@@ -3900,34 +3903,38 @@ impl KernelStore {
             let MatchingWalk { listed, cut, .. } = walk;
             // Both forms close the commits newest first, each in the order of its ids: serving order.
             debug_assert!(listed.is_sorted_by(|newer, older| newer.created >= older.created));
-            let (mut candidates, mut marked) = (Vec::new(), Vec::new());
-            let marker_len = crate::envelope::marker_len()?;
+            let (mut candidates, mut erased) = (Vec::new(), Vec::new());
             for row in listed {
-                if row.payload_bytes == marker_len {
-                    marked.push(row.object_id.clone());
-                }
-                if row.kept {
-                    let (text_bytes, unserved_bytes, registry_commit_seq): (i64, i64, _) = tx
+                // At the tip no row that the walk counts is retired.
+                if row.kept || requested < tip && row.payload_bytes == marker_len {
+                    let stored: (i64, i64, _, bool) = tx
                         .query_row_cached(
-                            TEXT_SQL,
+                            &text_sql,
                             rusqlite::named_params! {":rowid": row.rowid},
-                            |stored| Ok((stored.get(0)?, stored.get(1)?, stored.get(2)?)),
+                            |stored| stored.try_into(),
                         )
                         .map_err(map_sqlite)?;
-                    candidates.push(MatchingCandidate {
+                    let (text_bytes, unserved_bytes, registry_commit_seq, is_erased) = stored;
+                    let candidate = MatchingCandidate {
                         created_commit_seq: row.created,
                         registry_commit_seq,
                         object_id: row.object_id,
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
                         unserved_bytes: unserved_bytes.max(0) as u64,
-                    });
+                    };
+                    if is_erased {
+                        erased.push(candidate.clone());
+                    }
+                    if row.kept {
+                        candidates.push(candidate);
+                    }
                 }
             }
             Ok(MatchingDecisions {
                 tip,
                 candidates,
-                marked,
+                erased,
                 cut,
                 by_scope,
             })
