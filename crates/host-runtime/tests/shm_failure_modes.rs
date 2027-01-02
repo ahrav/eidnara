@@ -393,9 +393,10 @@ async fn one_holder_has_half_of_the_connections() {
     let operators = command(&path).await.expect("the place of a command");
     route_of(&operators, "/one").await.expect("no client's");
     let third = Client::connect(&path).await.expect("a place among all");
-    let asked = tokio::join!(route_of(&third, "/one"), route_of(&third, "/two"));
-    assert_eq!(asked.0.expect_err("the third of two"), HOLDER_FULL);
-    assert_eq!(asked.1.expect_err("behind a refusal"), HOLDER_FULL);
+    for root in ["/one", "/two"] {
+        let refused = route_of(&third, root).await;
+        assert_eq!(refused.expect_err("none of this connection"), HOLDER_FULL);
+    }
     let closed = Instant::now();
     while third.is_live() {
         assert!(closed.elapsed() < BUDGET, "the host keeps the connection");
