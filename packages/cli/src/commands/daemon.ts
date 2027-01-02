@@ -476,8 +476,7 @@ export async function runDaemonCommand(
         if (doctor && redacted.network) {
             lines.push(...networkLines(redacted.network, dependencies.env));
         }
-        const loss =
-            result.ok && !kept ? restartLoss(replaced?.network, dependencies.env) : undefined;
+        const loss = result.effects?.start_committed && restartLoss(replaced, dependencies.env);
         if (loss) lines.push(loss);
         const otherBuild = ["incompatible_daemon", "incompatible_module"];
         const unread = [

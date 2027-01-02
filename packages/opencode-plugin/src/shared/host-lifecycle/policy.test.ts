@@ -1,4 +1,6 @@
 import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import {
     chmodSync,
@@ -17,6 +19,7 @@ import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kern
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { everyLogCall } from "../../testing/every-log-call";
+import { mountNotTold, mountTable, noProgramRuns } from "../../testing/mount-table";
 import { waitFor } from "../../testing/rpc-websocket";
 import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
@@ -688,6 +691,7 @@ describe("native invocation mapping", () => {
         const settings = {
             network: { taken: [], left_out: {} },
             bedrock_endpoint: "https://gw.corp",
+            aws_credentials: { kind: "environment", state: "ready", consecutive_failures: 0 },
         };
         const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
         try {
@@ -3978,5 +3982,206 @@ grep -q '"ok":true' answer.json`,
         caller.abort();
         await expect(left).rejects.toMatchObject({ cause_kind: "aborted" });
         expect(told).toEqual([NOTICE]);
+    });
+});
+
+describe("a data root on which no program may run", () => {
+    const saidOf = (root: string) => noProgramRuns(shellQuote(root));
+    const NOEXEC = (root: string) => mountTable(root, "rw,noexec");
+
+    /** Runs `body` with a data root, and a launcher below it whose file has `mode`. */
+    async function withRoot(
+        mode: number,
+        body: (root: string, launcher: { binary: string; invocationLog: string }) => Promise<void>,
+    ): Promise<void> {
+        const root = fs.realpathSync(tempDir("eidnara-policy-exec-"));
+        try {
+            const launcher = fakeBinary(root);
+            chmodSync(launcher.binary, mode);
+            await body(root, launcher);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    // A file without the right to execute is refused with the errno that a `noexec` mount gives. Rejects an answer for the
+    // daemon's own binary alone, and a notice or a result that sends the user to report a bug.
+    test.each([
+        ["the system refuses to run the launcher's copy", 0o600, undefined],
+        ["the mount table has it as noexec", 0o700, NOEXEC],
+    ] as const)("%s: each command and the notice name the root and what to set", async (_, mode, mounts) => {
+        await withRoot(mode, async (root, { binary, invocationLog }) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                ...(mounts && {
+                    admissionIo: { platform: "linux", readMounts: () => mounts(root) },
+                }),
+            });
+            for (const command of ["start", "stop", "restart", "status", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(result).toMatchObject({
+                    command,
+                    ok: false,
+                    state: "stopped",
+                    reason: "unsupported_filesystem",
+                    remediation: "set_data_directory",
+                    // Nothing was run.
+                    effects:
+                        command === "restart"
+                            ? { stop_committed: false, start_committed: false }
+                            : null,
+                });
+                expect(JSON.stringify(result)).not.toContain(root);
+                expect(policy.obstacle(result)).toBe(saidOf(root));
+            }
+            expect(invocations(invocationLog)).toEqual([]);
+
+            const announcer = createStartRefusalAnnouncer(() => ({}), "opencode");
+            const seen: [string, string][] = [];
+            announcer.listen((notice, logged) => seen.push([notice, logged]));
+            const demand = () =>
+                policy.demandStart({ origin: "managed-default", capability: "local_embeddings" });
+            const { result: refused } = await demand();
+            const { reason, remediation, state } = refused;
+            announcer.refused(reason, remediation, undefined, state, policy.obstacle(refused));
+            const lead =
+                "Eidnara is off in this process: its daemon did not start (unsupported_filesystem). Suggested fix: set data directory.";
+            const doctor = "Run `eidnara doctor --harness opencode` for details.";
+            expect(seen).toEqual([[`${lead} ${saidOf(root)} ${doctor}`, `${lead} ${doctor}`]]);
+
+            // The next demand tries again, and serves once the cause is gone.
+            if (mode === 0o600) {
+                expect(invocations(invocationLog)).toEqual([]);
+                chmodSync(binary, 0o700);
+                expect((await demand()).result.ok).toBe(true);
+                expect(invocations(invocationLog)).toEqual(["start"]);
+            }
+        });
+    });
+
+    // Rejects a text that blames the file system where nothing told of it, and one that has the user move the data root.
+    test.each([
+        [
+            "cannot be read",
+            () => {
+                throw new Error("EACCES");
+            },
+        ],
+        ["holds no mount of the data root", () => "proc /proc proc rw 0 0\n"],
+    ] as const)("a table of mounts that %s has a text of its own", async (_, readMounts) => {
+        await withRoot(0o700, async (root, { binary, invocationLog }) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                admissionIo: { platform: "linux", readMounts },
+            });
+            for (const command of ["start", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(result.reason).toBe("unsupported_filesystem");
+                expect(policy.obstacle(result)).toBe(mountNotTold(shellQuote(root)));
+                expect(JSON.stringify(result)).not.toContain(root);
+            }
+            expect(invocations(invocationLog)).toEqual([]);
+        });
+    });
+
+    /** The start and the doctor of a policy whose launcher `spawn` runs in its place. */
+    async function answersWith(spawn: () => childProcess.ChildProcess): Promise<string[]> {
+        const answers: string[] = [];
+        await withRoot(0o700, async (root, { binary }) => {
+            const spawned = spyOn(childProcess, "spawn").mockImplementation(spawn as never);
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                });
+                for (const command of ["start", "doctor"] as const) {
+                    const { reason, remediation } = await policy[command]();
+                    answers.push(`${reason} ${remediation}`);
+                }
+                expect(spawned).toHaveBeenCalledTimes(2);
+            } finally {
+                spawned.mockRestore();
+            }
+        });
+        return answers;
+    }
+    const coded = (code: string) => Object.assign(new Error(`spawn ${code}`), { code });
+    const thrown = (code: string) => () => {
+        throw coded(code);
+    };
+    const FILE_SYSTEM = "unsupported_filesystem set_data_directory";
+    const OTHER = "internal_error report_bug";
+
+    // Node.js throws EPERM in the call, and tells EACCES by the event. Rejects a code that is kept at one of the two places.
+    test("a refusal that the spawn throws counts as one that it tells by its event", async () => {
+        expect(await answersWith(thrown("EPERM"))).toEqual([FILE_SYSTEM, FILE_SYSTEM]);
+        expect(await answersWith(thrown("EACCES"))).toEqual([FILE_SYSTEM, FILE_SYSTEM]);
+    });
+
+    // Another process can take the copy's right to be run behind the last look at it. Rejects the file system's reason for
+    // such a copy, and the lost copy's for one that kept the right.
+    test.each([
+        ["start", true],
+        ["start", false],
+        ["doctor", true],
+        ["doctor", false],
+    ] as const)("%s: a copy that has just lost the right to be run (%p) keeps its own answer", async (command, isLost) => {
+        await withRoot(0o700, async (root, { binary }) => {
+            const fd = openSync(binary, "r");
+            const spawned = spyOn(childProcess, "spawn").mockImplementation((() => {
+                if (isLost) fs.fchmodSync(fd, 0o400);
+                throw coded("EPERM");
+            }) as never);
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: {
+                        kind: "retained-fd",
+                        fd,
+                        retained: { fd, path: binary, sha256: "", directory: "" },
+                    } as never,
+                });
+                const result = await policy[command]();
+                expect(`${result.reason} ${result.remediation}`).toBe(
+                    isLost ? "native_payload_invalid reinstall_eidnara" : FILE_SYSTEM,
+                );
+                expect(policy.obstacle(result)).toContain(
+                    isLost ? "the disk refused the launcher's copy" : saidOf(root),
+                );
+                expect(policy.hasLaunchTarget).toBe(!isLost);
+                expect(spawned).toHaveBeenCalledTimes(1);
+            } finally {
+                spawned.mockRestore();
+                if (!isLost) fs.closeSync(fd);
+            }
+        });
+    });
+
+    // Rejects each failed spawn read as the file system's, and a signal that a running launcher does not take read as a
+    // launcher that did not run.
+    test("every other failure of that spawn stays an internal error", async () => {
+        await withRoot(0o700, async (root) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: path.join(root, "absent") },
+            });
+            for (const command of ["start", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(`${result.reason} ${result.remediation}`).toBe(OTHER);
+                expect(policy.obstacle(result)).toBeUndefined();
+            }
+        });
+        expect(await answersWith(thrown("ENOEXEC"))).toEqual([OTHER, OTHER]);
+        const ran = () => {
+            const child = new EventEmitter();
+            queueMicrotask(() => {
+                child.emit("spawn");
+                child.emit("error", coded("EPERM"));
+            });
+            return child as childProcess.ChildProcess;
+        };
+        expect(await answersWith(ran)).toEqual([OTHER, OTHER]);
     });
 });

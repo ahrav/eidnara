@@ -119,11 +119,12 @@ export interface CompatibilitySnapshot {
     network?: NetworkReport;
     /** Where the daemon's Bedrock calls through Pi go, where it told that. */
     bedrock_endpoint?: ShownEndpoint;
+    /** Where the daemon's AWS credentials are from, and how they stand, where it told that. */
+    aws_credentials?: AwsCredentialsHealth;
 }
 
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
-    aws_credentials?: AwsCredentialsHealth;
     summarizer_failures?: FailedRuns;
     open_files?: OpenFilesShortage;
     memory_capture?: CaptureQueue;
@@ -543,6 +544,11 @@ export function startObstacle(
             "the path of a socket below it has no room for more. Set XDG_DATA_HOME to a shorter absolute path wherever the harness and " +
             "`eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then."
         );
+    if (reason === "unsupported_filesystem")
+        // The path can be long, and a toast shows the beginning alone. A fault of the root itself is the mount check's.
+        return staging?.directory === dataRoot
+            ? `Eidnara starts no daemon on its data root: the table of mounts did not tell what file system it is on. Where this process cannot read that table, another data root does not help. Data root: ${shellQuote(dataRoot)}.`
+            : `The data root's file system runs no program or is unsupported. Set XDG_DATA_HOME, for the harness and \`eidnara\`, to a directory on a local disk where programs run, by the steps in the README ("Another \`XDG_DATA_HOME\`"); without them memories and OpenCode's sessions stay behind. Data root: ${shellQuote(dataRoot)}.`;
     if (reason === "data_dir_insecure" && refusedAt !== undefined) {
         const { directory, fault } = refusedAt;
         const command = cureOf(refusedAt);
@@ -1127,7 +1133,8 @@ export class HostLifecyclePolicy {
                 fixedStateForReason(admission.reason) ??
                 preNativeState(classifyPreNativeRoots(root));
             const result = localResult(command, false, state, admission.reason);
-            if ("refused" in admission) this.rootFaults.set(result, admission.refused);
+            if ("refused" in admission && admission.refused)
+                this.rootFaults.set(result, admission.refused);
             return { ok: false, result };
         }
         const platform = this.platformGate();
@@ -1546,8 +1553,15 @@ export class HostLifecyclePolicy {
                     return timeoutResult(command, root, effectsKnown);
                 case "unsupported_platform":
                     return localResult(command, false, state, "unsupported_platform");
-                default:
-                    return localResult(command, false, state, "internal_error", effectsKnown);
+                default: {
+                    if (!["EACCES", "EPERM"].includes(error.systemCode ?? ""))
+                        return localResult(command, false, state, "internal_error", effectsKnown);
+                    // Another holder can have taken the copy's right to be run since the look ahead of this launch. Else the
+                    // copy lies below the data root, on a file system that lets no program run.
+                    const lost = this.currentTarget() === null ? this.bootstrapFailure : undefined;
+                    const reason = lost ?? "unsupported_filesystem";
+                    return localResult(command, false, state, reason, effectsKnown);
+                }
             }
         }
         return localResult(command, false, state, "internal_error");
