@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -2571,8 +2572,8 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
                 (member.info as Record<string, unknown>).model = GATED_MODEL;
                 return member;
             });
-        const ahead = (text: string) => ({
-            info: { role: "user" },
+        const ahead = (text: string, id = "eidnara_m0") => ({
+            info: { id, role: "user" },
             parts: [{ type: "text", text }],
         });
         const history = `<session-history>\n${"x".repeat(4_000)}\n</session-history>`;
@@ -2585,7 +2586,10 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
                 profile: "opencode-heuristic",
             }).chargedTokens;
         const grown = gated(8);
-        const cut = [ahead(history), ...grown.slice(5)];
+        // The id of what the cut message shows, as long as each id of the daemon's.
+        const shown = JSON.stringify(["user", [{ text: history, type: "text" }]]);
+        const digest = createHash("sha256").update(shown).digest("hex").slice(0, 24);
+        const cut = [ahead(history, `eidnara_${digest}`), ...grown.slice(5)];
         // Enabling state: the retained form alone is under each limit, and its block puts it over one with what follows.
         expect(charged([whole])).toBeLessThan(charged(cut));
         expect(charged(cut)).toBeLessThan(charged([whole, ...grown.slice(5)]));
@@ -2598,7 +2602,7 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
                     base_revision: body.base_revision,
                     output_revision: "whole-out",
                     boundary: anchor,
-                    operations: [{ op: "insert", values: [whole] }],
+                    operations: [{ op: "insert", values: [structuredClone(whole)] }],
                 };
             },
         });

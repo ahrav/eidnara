@@ -1,6 +1,6 @@
 /** A turn's end beside a daemon that does not serve the session yet, and beside one that does. */
 import { afterEach, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
@@ -13,6 +13,7 @@ import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import * as memoryCapture from "./memory-capture-native";
+import { noteFile } from "./opened-sessions";
 import * as subagentRunner from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import * as piTransform from "./transform/pi-transform";
@@ -274,9 +275,16 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     const goBy = (name: string) => ({ name, file: "", readAtMs: 0 });
     // The session goes by another name than the one that is configured, as where its route stands from before a change.
     let asking = "otto";
+    // Its own route stands under `mira` from the second turn on. Rejects a runtime that keeps the first name it asked
+    // for a session.
+    let noting = "otto";
+    // Pi runs the session's turns in a folder below the root of a checkout. Rejects a turn's end that asks for the session's
+    // name at that folder, where no route stands: the client would say the configured name.
+    const below = join(pi.root, "below");
+    for (const made of [join(pi.root, ".git"), below]) mkdirSync(made);
     const root = resolveProjectRootDirectory(pi.root);
     const person = spyOn(transport, "personOf").mockImplementation((id, where) =>
-        goBy(id === SESSION && where === root ? "mira" : asking),
+        goBy(id === SESSION && where === root ? noting : asking),
     );
     undo.push(() => {
         call.mockRestore();
@@ -285,6 +293,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     });
     const { sessionManager, ui } = pi.ctx;
     const ofPi = { ...sessionManager, getSessionFile: () => file };
+    const turn = { ...pi.ctx, cwd: below, sessionManager: ofPi };
     const forget = async (typed: string) => {
         const input = mock(async (_title: string) => typed);
         const another = { ...sessionManager, getSessionId: () => "another" };
@@ -292,13 +301,17 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         await pi.commandHandlers.get("eidnara-forget")?.("", ctx);
         return input.mock.calls.length;
     };
-    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
-    // Pi writes the file with the first message, and until then there is nothing to note.
-    asking = "mira";
+    await pi.emit("agent_end", {}, turn);
+    // Pi writes the file with the first message, and until then there is nothing to note. Asked under the name that the
+    // turn went by, which a note would be under.
     expect(await forget("yes")).toBe(0);
-    asking = "otto";
     writeFileSync(file, "{}\n");
-    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
+    noting = "mira";
+    await pi.emit("agent_end", {}, turn);
+    // The note holds the place and the name, and nothing else of what the client says of the person.
+    const place = { sessionId: SESSION, projectRoot: root, sessionFile: file, name: "mira" };
+    const noted = { ...place, resolvedFile: realpathSync(file) };
+    expect(JSON.parse(readFileSync(noteFile(noted), "utf8"))).toStrictEqual(noted);
     // Under the name that noted it, which the file alone holds back.
     asking = "mira";
     expect(await forget("yes")).toBe(0);
@@ -515,6 +528,95 @@ it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds
                 .reverse()
                 .map((close) => close()),
         );
+        for (const step of undo.splice(0).reverse()) step();
+    }
+});
+
+// Rejects a later turn that hides the hand-in of a silent one from the prompts behind it.
+it("the_hand_in_of_a_silent_turn_is_overtaken_by_no_prompt_of_another_project_behind_a_later_turn_that_was_answered", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.reject(noAnswer());
+    await eventually(() => checkpoints.length === 2);
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    checkpoints.isServing = false;
+    await type(pi, "two", false);
+    await pi.emit("agent_end");
+    checkpoints.isServing = true;
+    await type(pi, "three");
+    await Bun.sleep(5);
+    expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
+        [outer, ["one"]],
+        [outer, ["one"]],
+    ]);
+});
+
+// Rejects a hold that keeps back a prompt of the same project, which could lose its project by its turn's end.
+it("a_prompt_behind_a_silent_turn_is_offered_ahead_of_its_answer_and_holds_a_switch_for_one_call", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    pi.branch.splice(0);
+    await type(pi, "one");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await passes(pi, [noAnswer()]);
+    pi.branch.push(entry("reply", "assistant", "An answer."));
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 2);
+    await type(pi, "two");
+    await eventually(() => checkpoints.length === 3);
+    expect(checkpoints[2]).toMatchObject({ root: pi.ctx.cwd, ids: ["reply", "two"] });
+    await type(pi, "three");
+    const switched = pi.emit("session_before_switch", { reason: "new" });
+    checkpoints[2]?.end.resolve({ state: "accepted" });
+    await switched;
+    expect(checkpoints).toHaveLength(3);
+});
+
+// Rejects a hand-in that works out the project as the turn ends, for a prompt that was held back as it was typed.
+it("a_prompt_that_waits_behind_an_offer_with_no_answer_goes_to_the_project_that_its_turn_began_in", async () => {
+    for (const isServing of [true, false]) {
+        const pi = await openPi();
+        const checkpoints = heldCheckpoints(isServing);
+        const outer = pi.ctx.cwd;
+        pi.ctx.cwd = join(outer, "nested");
+        mkdirSync(join(outer, ".git"));
+        mkdirSync(pi.ctx.cwd);
+        pi.branch.splice(0);
+        const ask = async (id: string) => {
+            await type(pi, id, !isServing);
+            if (isServing) await passes(pi, [noAnswer()]);
+        };
+        await ask("one");
+        await pi.emit("agent_end");
+        await ask("two");
+        mkdirSync(join(pi.ctx.cwd, ".git"));
+        await pi.emit("agent_end");
+        expect(checkpoints).toHaveLength(1);
+        await ask("three");
+        await pi.emit("agent_end");
+        for (let n = 0; n < 3; n += 1) {
+            await eventually(() => checkpoints.length > n);
+            checkpoints[n]?.end.resolve({ state: "accepted" });
+        }
+        expect([isServing, checkpoints.map(({ root, ids }) => [root, ids])]).toEqual([
+            isServing,
+            [
+                [outer, ["one"]],
+                [outer, ["two"]],
+                [pi.ctx.cwd, ["three"]],
+            ],
+        ]);
+        for (const close of closing.splice(0).reverse()) await close();
         for (const step of undo.splice(0).reverse()) step();
     }
 });

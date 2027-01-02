@@ -386,8 +386,8 @@ under a heading that says that no model has sorted them yet and that they can ho
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
 versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-01 for the
-close of the campaign's cycle 93 on the same day, the newest cycle whose every ticket has landed, with `main` at
-f140f2182 (D24, D135, D136, D138).
+close of the campaign's cycle 116 on the same day, the newest cycle whose every ticket has landed, with `main` at
+6925c2742 (D24, D135, D136, D138, D140).
 
 What stands:
 
@@ -423,13 +423,72 @@ What stands:
   that rule once it has changed, also from another session.
 - A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a membership
   that is revoked, and identical names against each other. The fifth case also revokes while a Find is at work, and the
-  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, and every probe runs there.
+  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, and every probe runs there,
+  5.17 only where a second system user is named for it.
 - A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
 
-What is in work: a `retire` of a host's reference that
-names the order up to which it retires (#2662); the last roads by which two projects or two people of one data root can
-meet, #2582 among them; and the report of the first comparison of record, with a support matrix behind it, before which
-no further feature is turned on by default. The first run of that comparison took place on 2026-12-31, in Pi 1.10.0, and
-its report follows.
+What `main` serves beyond that since f140f2182, at which cycle 93 closed, each with the pull request that brought it:
+
+- The public contract and its gateway:
+  - A `retire` of a host's reference names `order`, the host's count of its hand-ins up to which it retires. Without
+    it the `retire` is refused with `malformed_request`, and one that is sent again or lands late takes out no newer
+    hand-in (#2721).
+  - A part of an `offer` may name its `source`. Where that source has another class than `durable`, the `offer` is
+    refused with the new word `unsupported_use`, and no part of it is taken in (#2706).
+  - The contract's document says what this build does with a host's `capture`, that a store restored from a backup is
+    outside both versions, and that no answer names the store (#2711, #2734).
+  - Where the daemon under a data root is of another build, the gateway's line says to close every harness of that
+    build first (#2696).
+- Memory in Pi and OpenCode:
+  - An OpenCode session in a folder below a checkout's root has the checkout's memory, as a Pi session there has. A
+    folder for which Eidnara already holds something goes on by its own key (#2497).
+  - A session that is deleted in OpenCode while the plugin is loaded and switched off is deleted from the store once
+    OpenCode runs with Eidnara on again over the same data (#2727).
+  - With a screen and no named daemon, the first Pi that opens behind a session's deletion says so and reads nothing
+    that waits until a message comes behind the notice (#2715). `/eidnara-forget` shows a person with a name no
+    deleted session that another name alone noted (#2741).
+  - Where a `principal` that a person wrote is not in force, or stands as a token that nothing replaced, Pi says so at
+    a session's start, and the plugins' lists of warnings and `eidnara doctor` say so for both harnesses (#2676). They
+    also name an `eidnara.json` that stands unread beside an `eidnara.jsonc` (#2708).
+  - A memory that the agent stores again in the same category and the same words is not stored twice: the answer is
+    `already stored` and names the one that stands. A rejected approach, and a memory whose words hold a value that
+    Eidnara masks, are stored at each call (#2720).
+  - The files that a named person's message named are listed in her later sessions alone (#2732).
+  - In OpenCode, an extraction that met no provider, or that OpenCode records as aborted, counts as none of the nine
+    failures that give a message up (#2726, #2731).
+  - The block that `/eidnara-aug` adds says in its first line that the user did not type it, nothing inside it can end
+    it early, and its researcher is offered `eidnara_search` alone (#2736).
+  - A run of Pi's model child is one request at the provider (#2549). The daemon's two memory reviews wait five and
+    then ten seconds behind a send that the host classed as transient, and send again (#2661). An embedding job whose
+    worker ended while it was queued fails with the retryable code (#2698).
+  - The README's steps for turning Eidnara off, taking it out, updating it and going back, and its words on what a
+    start of the daemon needs of the machine, are set to what the build does (#2696, #2707, #2692).
+- Retention:
+  - In Pi, the output of a script that called a listed tool is kept as little as that tool's own result. On a route
+    that lists any tool, so is the output of a script whose record of calls is not complete (#2714).
+  - One command, `bun packages/e2e-tests/scripts/run-retention-scan.ts`, runs sessions of Pi and of OpenCode and ends
+    with 0 only where a listed tool's result stands in no file, file name or SQLite cell that Eidnara wrote (#2709).
+- Workspaces:
+  - `eidnara-host workspace import` under another workspace or project gives each memory a key of the workspace that
+    receives it, the same at every import of that file there. The file's first line names its workspace, and a key
+    that a host kept from before does not name the record there (#2723).
+- Tests:
+  - The comparison's report says which isolation probes looked for what an erase or a delete leaves, and in which
+    places, and gives two numbers of disclosures. A failed isolation target leaves no gate object (#2722).
+  - Two new probes of the first isolation case hold what the contract says an erase does not reach (#2699). Eleven
+    probes are asked again in the deployment that the contract asks of a host. One of these askings, 5.17, runs only
+    where a second system user is named, and a run of record needs one (#2729).
+  - Two stores that differ in hidden records alone have to give the same answers (#2694). The test runs in shard 2 of
+    the Rust tests: a pull request that changes none of those tests' inputs skips the shard, and for the campaign's
+    branches the landing gate runs it on the tree that lands. One command shows a decision recorded in one harness,
+    found and corrected in another behind a restart (#2704).
+  - Tests, their fixtures and the shards of CI alone: #2695, #2697, #2700, #2701, #2703, #2705, #2710, #2712, #2716,
+    #2717, #2718, #2719, #2724, #2725, #2730, #2733 and #2738. #2713 also names the licence of `@eidnara/shm-native`.
+
+What is in work: the last roads by which two projects or two people of one data root can
+meet, #2582 among them; and a support matrix behind the report of the comparison of record, before which no further
+feature is turned on by default. That comparison ran on 2026-12-31 in Pi 1.10.0 and on 2027-01-01 in Pi 1.10.0 and
+OpenCode 1.19.6, and its report is published:
+[`evaluation-2027.01.02`](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02).
 
 What waits: the contract's `select`, `summarize` and `edit`, which it names and of which it defines no request (#2126).

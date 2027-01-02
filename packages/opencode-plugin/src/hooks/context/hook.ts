@@ -104,7 +104,7 @@ import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
-import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
+import { invalidateToolPermissionDenied, reduceAbsent } from "./eidnara-reduce-availability";
 import {
     type ContextUsageEntry,
     createEventHandler,
@@ -329,8 +329,6 @@ const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 /** The notice of a changed name, once in the process. Each directory has an instance of its own there. */
 export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
-const RETURN_NOTICES = [UP_AGAIN_NOTICE, ANSWERS_AGAIN_NOTICE];
-
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
         deps.liveSessionState?.contextUsageBySession ??
@@ -497,6 +495,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
     const compactionOff = !isCompactionEnabled(deps.config);
     const reduceOff = !isReduceOffered(deps.config);
+    const isReduceTakenAway = () => deps.liveSessionState?.isReduceTakenAway?.() === true;
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
         : undefined;
@@ -1549,6 +1548,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const rustToolBackends: RustToolBackends = {
         reduce: async ({ sessionId, drop, commandId }) => {
+            // Eidnara shows no tag while it takes the tool as absent in a session of the user's own, so it queues no number
+            // that comes then. A subagent goes by the rules of its agent, which OpenCode offers the tool by.
+            if (!subagentSessions.has(sessionId) && reduceAbsent(sessionId, isReduceTakenAway())) {
+                throw new Error(`eidnara_reduce drop request has no valid tags: ${drop} not found`);
+            }
             const projectRoot = await projectRootForLiveSession(sessionId);
             return moduleClient.call({
                 sessionId,
@@ -1633,6 +1637,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
         compactionOff: reduceOff,
+        isReduceTakenAway,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -1666,12 +1671,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const noHistory = new BoundedSessionMap<Record<"end" | "prompt", string | undefined>>(
         MAX_LIVE_USAGE_SESSIONS,
     );
-    /** What each session was told last of a request without the project's memory and of one that has it again. */
+    /** What each session was told last of a request without the project's memory, until it was told of one that has it again. */
     const memoryNoticed = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
-    /** The same of a daemon that gave no answer, or was lost behind the request, and of one that answers again. */
+    /** The same of a daemon that gave no answer, or was lost behind the request, until it was told of one that answers again. */
     const answerNoticed = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
     /** Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
-    const ended = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
+    const ended = new BoundedSessionMap<string[]>(MAX_TRACKED_SESSIONS);
     const noticeOnce = (
         noticed: Noticed,
         sessionId: string,
@@ -1817,20 +1822,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         message: string,
         isReturn = false,
     ): void => {
-        if (ownSessionCreatedAt(sessionId) === undefined || subagentSessions.has(sessionId)) return;
+        const isOwn = () =>
+            ownSessionCreatedAt(sessionId) !== undefined && !subagentSessions.has(sessionId);
+        if (!isOwn()) return;
         ended.set(sessionId, [...(ended.peek(sessionId) ?? []), message]);
         const holds = () => {
             const last = noticed.peek(sessionId);
-            const isAway = last !== undefined && !RETURN_NOTICES.includes(last);
-            const isDue = isReturn ? isAway : !isAway;
-            return isDue && ended.peek(sessionId)?.includes(message) === true;
+            const isDue = isReturn ? last !== undefined : last === undefined;
+            return isDue && isOwn() && ended.peek(sessionId)?.includes(message) === true;
         };
         const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
             showHostToast(deps.client, toast);
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
-        void told.then((isTold) => isTold && noticed.set(sessionId, message));
+        void told.then((isTold) => {
+            if (isTold && isReturn) noticed.delete(sessionId);
+            else if (isTold) noticed.set(sessionId, message);
+        });
     };
     /** Says once in a session which memory it has where its folder lies below a checkout's root, as soon as OpenCode has named
      * the folder. It reads nothing ahead of that: a read that fails would choose the session's root. */
@@ -1998,6 +2007,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
             reduceOff,
+            isReduceTakenAway,
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),

@@ -29,7 +29,7 @@ use super::workspaces::{missing, parsed, rows};
 const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
-const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred\n";
+const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 
@@ -1349,9 +1349,11 @@ async fn first_pass(daemon: &FixtureProcess, project: &Path, person: &str) -> St
 
 /// A sentence that a person typed stands in the first block of another session of hers under the first root. Behind the
 /// import her new name's session under the second has no line of it, and a Read and a search there find it, labeled as a
-/// statement that the seeding mode wrote there is.
+/// statement that the seeding mode wrote there is. Work that was ended, in the form that capture keeps its record, is
+/// read `outdated` there.
 ///
-/// Rejects an import that carries the approval of a sentence, and one that stores a memory which no search finds.
+/// Rejects an import that carries the approval of a sentence, one that stores a memory which no search finds, and one
+/// that loses the record of an end.
 #[tokio::test]
 async fn an_imported_record_reads_as_a_seeded_statement_does() {
     let roots = roots();
@@ -1360,31 +1362,39 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
     let daemons = [from, opened(to).await];
     let project = unmapped_root(SUBJECT);
     capture_one_and_leave_one(&daemons[0], &project, "alice", CAPTURED, None).await;
+    let seed = |root: &Path, author: &str, memory: Value| {
+        std::fs::write(root.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
+        let statement = json!({"workspace": SUBJECT, "author": author, "own": true,
+            "write": {"put": {"name": "seeded", "memory": memory}}});
+        let (status, stdout, stderr) =
+            ended(gateway_command(root, &["--seed", &statement.to_string()]));
+        assert_eq!(status, 0, "{stderr}");
+        printed(&stdout)["object_id"].as_str().unwrap().to_owned()
+    };
+    let mut plan = text("User stated: Next, paint the boathouse.");
+    plan["lineage"] = json!("memory_capture");
+    let end = json!({"memory": "mem_1", "session": "s2"});
+    let record = json!({"source": "memory_capture", "lifetime": "current_work", "ended_by": end});
+    plan["rationale"] = json!(record.to_string());
+    let plan = seed(&roots.from, "alice", plan);
     let source = first_pass(&daemons[0], &project, "alice").await;
     assert!(source.contains(CAPTURED), "{source}");
     let file = exported(&roots.from, &NAMED, &roots.file);
     let imported = import_in(&roots.to, &roots.file, &["alice=ada"]);
-    assert_eq!(imported, done([1, 1, 1], 0));
+    assert_eq!(imported, done([2, 2, 2], 0));
     let target = first_pass(&daemons[1], &project, "ada").await;
     assert!(!target.contains(CAPTURED), "{target}");
 
-    std::fs::write(roots.to.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
-    let statement = json!({"workspace": SUBJECT, "author": "ada", "own": true,
-        "write": {"put": {"name": "seeded", "memory": text("The staging lantern is lit.")}}});
-    let (status, stdout, stderr) = ended(gateway_command(
-        &roots.to,
-        &["--seed", &statement.to_string()],
-    ));
-    assert_eq!(status, 0, "{stderr}");
+    let seeded = seed(&roots.to, "ada", text("The staging lantern is lit."));
     let key = revisions(&file)[0]["object_id"]
         .as_str()
         .unwrap()
         .to_owned();
-    let seeded = printed(&stdout)["object_id"].as_str().unwrap().to_owned();
-    let keys = [key.clone(), seeded].map(|key| (key, 1));
-    let [read, seeded] = &parsed(&read_as(&roots.to, &json!({}), "ada", &keys))[..] else {
-        panic!("not two answers");
+    let keys = [key.clone(), seeded, plan].map(|key| (key, 1));
+    let [read, seeded, plan] = &parsed(&read_as(&roots.to, &json!({}), "ada", &keys))[..] else {
+        panic!("not three answers");
     };
+    assert_eq!(plan["provenance"]["label"], "outdated", "{plan}");
     assert!(
         read["content"]["summary"]
             .as_str()

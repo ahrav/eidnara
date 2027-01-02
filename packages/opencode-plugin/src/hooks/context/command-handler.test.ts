@@ -2703,6 +2703,9 @@ describe("createEidnaraCommandHandler", () => {
             expect(session.prompt).not.toHaveBeenCalledWith(
                 expect.objectContaining({ path: { id: "ses-aug" } }),
             );
+            // The researcher's request names no model, so OpenCode runs it on its default and not on the command's.
+            const askedOn = session.prompt.mock.calls.map(([asked]) => Object(asked).body.model);
+            expect(askedOn).toEqual([undefined]);
             expect(session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug" },
                 signal: expect.any(AbortSignal),
@@ -2793,12 +2796,18 @@ describe("createEidnaraCommandHandler", () => {
                 variant: "warning",
             };
             const NOTHING = "No relevant memories found.";
-            for (const [found, toasts] of [
-                [undefined, [PREPARING, FAILED]],
-                [NOTHING, [PREPARING]],
+            for (const [found, toasts, namedProjectRoot] of [
+                [undefined, [PREPARING, FAILED], undefined],
+                [NOTHING, [PREPARING], undefined],
+                // No researcher was asked, since OpenCode named no directory for the session.
+                ["Use Bun for commands", [PREPARING, FAILED], async () => undefined],
             ] as const) {
                 const told: unknown[] = [];
-                const { run, showToast } = researcher(async () => told.push("sent"), found);
+                const { run, showToast } = researcher(
+                    async () => told.push("sent"),
+                    found,
+                    namedProjectRoot,
+                );
                 showToast.mockImplementation((toast: unknown) => {
                     told.push(toast);
                 });
@@ -2807,8 +2816,11 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
-        it("sends the prompt alone when context_researcher returns nothing", async () => {
-            const { run, session } = researcher(async () => undefined);
+        it.each([
+            ["no answer", undefined],
+            ["the words that it found nothing", "No relevant memories found."],
+        ])("sends the prompt alone when context_researcher returns nothing: %s", async (_what, found) => {
+            const { run, session } = researcher(async () => undefined, found);
 
             await expectSentinel(
                 run("eidnara-aug", "ses-aug-empty", "Plain prompt"),
