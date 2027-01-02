@@ -144,6 +144,27 @@ describe("the budget of a task", () => {
         ]);
     });
 
+    it("ends at what a usage shows, at a call behind a limit that was used whole, and at the tool past the count of all answers", () => {
+        const open = (limits: Partial<typeof LIMITS>) => new TaskBudget({ ...LIMITS, ...limits });
+        const took = (budget: TaskBudget, usage: object) =>
+            budget.took({ estimated: 4, arrived: 0 }, { ...usage }, false, "harness");
+        const read = open({ max_tokens_in: 10 });
+        expect(read.takes(4, "harness")).toBe(true);
+        took(read, { inputTokens: 11 });
+        expect(read.spent).toMatchObject({ limit: "max_tokens_in", by: "harness" });
+        const wrote = open({ max_tokens_out: 5 });
+        expect(wrote.takes(4, "harness")).toBe(true);
+        took(wrote, { outputTokens: 5 });
+        expect(wrote.spent).toBeUndefined();
+        expect(wrote.takes(4, "product")).toBe(false);
+        expect(wrote.spent).toMatchObject({ limit: "max_tokens_out", by: "product" });
+        const asked = open({ max_tool_calls: 2 });
+        for (const fits of [true, true, false]) {
+            asked.takes(1, "harness");
+            expect(asked.takesTool("harness")).toBe(fits);
+        }
+    });
+
     it("refuses the answer in one piece that asks for a tool past the limit, with what it took", async () => {
         const content = [{ toolUse: { toolUseId: "t", name: "bash", input: {} } }];
         const asking: Upstream = async () => ({
