@@ -407,7 +407,14 @@ repository.
   2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
-  holds behind a lead as well.
+  holds behind a lead as well. Since the line of a command is offered as it was typed (D34), two texts are also the same
+  where one is such a line, a slash and a word and more behind white space, and the other is what stands behind that
+  word (`is_same_text`); the lines of two commands are two statements. The queue has no place for a name, so it is read
+  by the line's form: OpenCode 1.19.6 and Pi 1.10.0 end a typed name at the first white space. A name that holds white
+  space, which a script alone can run, is not told, and such a line and its words are two statements. The paragraphs of
+  such a line are those of its words: read as a part of the first sentence, the name kept every fifth statement of 372
+  from approval, and seven of ten where it stood on a line of its own. A statement that opens the words is stored with
+  the name ahead of it, and the name alone is stored as nothing.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
   (those of D31 (d)), with case and inner whitespace kept. The delivery-class rule (`native::matches_delivery_class`)
@@ -640,8 +647,10 @@ repository.
   repeats carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. No
   citation waits for a message of that id. Whoever can post to the user's OpenCode server speaks as the user, for a
   command as for a prompt; README says so.
-- Changed by the pull request that adds this line: what is offered is the words typed behind the command's name, with
-  the name only where section 7.9 of the host wire protocol keeps the whole line. The rest of this entry stands.
+- From #2402 to the pull request that adds this line, the words behind the command's name were offered and not the line,
+  so that a rule typed behind a name and the same rule typed alone were one statement. That took the name from every
+  line, and a line of a command that the instance did not know was offered as nothing. The line is offered again, as
+  Pi's is, whether or not the instance knows the command, and the daemon finds the two forms to be one (D25).
 - Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
   not captured, so a rule typed there reached no memory. The hook holds the arguments apart from the command's text
   ahead of the message; OpenCode gives it no message id, also where the caller has named one. OpenCode's

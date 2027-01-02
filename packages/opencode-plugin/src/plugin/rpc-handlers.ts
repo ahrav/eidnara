@@ -83,7 +83,6 @@ import {
     projectCaptureOffText,
     sessionMemoryOff,
     statusOfRoot,
-    unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import {
@@ -1139,9 +1138,6 @@ export function registerRpcHandlers(
         const { dir, owner, named: namedDir } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
-        const unreadLines = unreadCommandLinesText(
-            owner?.liveSessionState.unreadCommandLines.get(sessionId)?.size,
-        );
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
@@ -1152,7 +1148,7 @@ export function registerRpcHandlers(
         const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
-            const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
+            const stillHolds = [unread ?? written, standing, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
@@ -1193,7 +1189,6 @@ export function registerRpcHandlers(
         const memory = [
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
-            unreadLines,
             memoryStatusText(
                 statusOfRoot(inputs.moduleStatus, namedDir === dir),
                 owner?.memoryNotice,

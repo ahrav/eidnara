@@ -151,10 +151,11 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
             talk.diagnostics,
         );
         const { stored, shown } = await heldOf(PLAIN.quote);
+        const kept = shownAs({ ...PLAIN, stated: BEHIND_A_NAME.typed });
         expect(stored.map(({ summary, visibility }) => [summary, visibility])).toEqual([
-            [shownAs(PLAIN), "visible"],
+            [kept, "visible"],
         ]);
-        expect(shown).toEqual([shownAs(PLAIN)]);
+        expect(shown).toEqual([kept]);
 
         const id = String(stored[0]?.id);
         await host.memoryAdmission(id, "explicit_reject");

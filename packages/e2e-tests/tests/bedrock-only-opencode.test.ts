@@ -59,8 +59,7 @@ const active = rustPrereqs.ok && sources.ok;
 
 /** The project's command; OpenCode stores its body as the text of the user's message. */
 const COMMAND_SENTENCE = "Cut release branches from main every Tuesday.";
-const COMMAND_WORDS = "v2";
-const COMMAND_TYPED = `/release ${COMMAND_WORDS}`;
+const COMMAND_TYPED = "/release v2";
 
 const DAEMON_CONFIG = {
     history_summarizer: { module_model: MODEL_REF },
@@ -318,7 +317,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(served(peers.live, "memory_capture")).toBeGreaterThanOrEqual(1);
     }, 180_000);
 
-    it("stores a command's typed line on its text part and offers capture the words behind the name, not the body", async () => {
+    it("stores a command's typed line on its text part and offers capture that line, not the body", async () => {
         await command("release", "v2");
         const messages = (await client.session.messages({ path: { id: sessionId } })).data ?? [];
         const userMessage = (sentence: string) =>
@@ -343,13 +342,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                     return (JSON.parse(body) as { messages: Array<Record<string, unknown>> })
                         .messages;
                 });
-        // The extraction prompt names each source by an alias of its own, so the words are
+        // The extraction prompt names each source by an alias of its own, so the typed line is
         // found by its role and text.
         await waitFor(
-            "the words behind the command's name offered for capture",
+            "the command's typed line offered for capture",
             async () =>
                 offeredSources().find(
-                    (source) => source.role === "user" && source.text === COMMAND_WORDS,
+                    (source) => source.role === "user" && source.text === COMMAND_TYPED,
                 ),
             120_000,
             () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,

@@ -508,8 +508,8 @@ describe("the user's file names another person while OpenCode runs", () => {
         await opened.end();
     });
 
-    // Rejects a notice that passes over the words behind a command, which OpenCode hands to a subagent.
-    test("the notice comes with words typed behind a command that runs in a subagent", async () => {
+    // Rejects a notice that passes over the line of a command that OpenCode hands to a subagent.
+    test("the notice comes with the typed line of a command that runs in a subagent", async () => {
         save({});
         connectTerminal();
         const opened = await open();
@@ -517,7 +517,10 @@ describe("the user's file names another person while OpenCode runs", () => {
         save(ALICE);
         await opened.review("ses_open", "main, and always use tabs");
         await waitFor(() => daemon.kept.length === 2, "the line");
-        expect(daemon.kept.at(-1)).toEqual({ text: "main, and always use tabs", name: undefined });
+        expect(daemon.kept.at(-1)).toEqual({
+            text: "/review main, and always use tabs",
+            name: undefined,
+        });
         expect(toasts).toEqual([goesOn('"alice"', "under no name", "for the project")]);
         await opened.end();
     });

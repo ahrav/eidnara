@@ -2208,9 +2208,6 @@ says so.
   the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
   whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
   [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
-- In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
-  behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
-  captured memory.
 - Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.

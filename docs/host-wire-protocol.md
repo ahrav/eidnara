@@ -1274,37 +1274,20 @@ carries no native rows, and one whose native rows and messages differ in number 
 names the kind of Pi entry; it does not show who composed the text of a `user` entry, and the row's `userTyped` (section
 7.10.3) can say that the plugin does not offer the text as the user's, never that the user typed it, and source capture
 takes no text from the row's `typedLine`, so the user's text reaches memory capture from the Pi plugin alone, which
-offers this process's pairing for the entry (for a typing input event of a session with an interface, the event's text,
-or, where the event's line names a prompt template or a skill that Pi lists, the words behind the name, and nothing
-where there are none, or, for `/eidnara-aug`'s send, the prompt given to the command instead; or nothing), else the
-entry's latest record that holds another text than the stored text (one that holds no text offers nothing), else the
-entry's stored text. The OpenCode plugin offers for a user message whose record names a command that it knows the words
-the user typed behind the command's name, in place of the command's body, and no text of the message's own where no word
-stands behind the name; a message whose record names a command that it does not know offers nothing. A `subtask` part
-itself offers no message text. The OpenCode plugin knows a command that its server's list has named to this instance or
-that this instance has run. Here white space is JavaScript `\s`, including line terminators, counts are in UTF-16 code
-units, and a word is a maximal run of units other than white space. Where either plugin would offer words behind a name,
-including for a subtask command below, it offers the whole line instead if any of the following holds: (1) the name ends
-in `=` or `:`, or ends in a suffix consisting of either mark followed immediately by one or more units of white space
-and then one word, or ends in `Authorization:Bearer` or `Authorization:Basic` in any ASCII case, where U+017F may stand
-for the `s` of `Basic`, with zero or more units of white space on each side of the colon and no ASCII letter, ASCII
-digit or `_` immediately ahead of `Authorization`; (2) the name ends in a word in which a `-` either starts the word or
-immediately follows a unit other
-than an ASCII letter, an ASCII digit or `_`; (3) a word behind the name starts with `-`; (4) the first unit other than
-white space behind the name is `=` or `:`; (5) the words behind the name contain this consecutive sequence: one of `=`,
-`:`, `>`, `|` or `,`, then zero to eight units each of which is white space, a straight ASCII single or double quote, a
-backtick, `=`, `:`, `>` or `|`, then at least eight units in a row other than white space; or (6) the words behind the
-name contain at least 24 units in a row each of which is an ASCII letter, an ASCII digit, `_` or `-`. This leaves the
-name available to the daemon's scan for credentials in case it supplies a label for a value in the words. Where
-`opencode acp` serves an editor, OpenCode joins the text parts of a message that begins with a slash into the command's
-line and writes each run of white space as one space, so an attached file or selection stands in the arguments. The
-plugin's line ends there ahead of the first `[` that opens an absolute path, or a URI with no white space and a
-lower-case scheme of at least two characters, and that is closed within 4,200 characters by a `]` with a space or
-nothing behind it; what the user typed behind an attachment goes with it. Where the editor cut shortens the prompt that
-`/eidnara-aug` sends, the OpenCode plugin records the shortened command line and reads it by the same command rule;
-otherwise it reads the sent prompt as ordinary message text. It offers nothing for a message that `opencode run` posted
-from its own server, and otherwise the text of the message's parts that are neither synthetic nor ignored. Of those it
-leaves out
+offers this process's pairing for the entry (for a typing input event of a session with an interface, the event's text
+or, for `/eidnara-aug`'s send, the prompt given to the command; or nothing), else the entry's latest record that holds
+another text than the stored text (one that holds no text offers nothing), else the entry's stored text. The OpenCode
+plugin offers for a user message the line the user typed for a command, in place of the command's body, whether or not
+it knows the command; the message of a command that OpenCode runs in a child session holds no text. The OpenCode plugin
+knows a command that its server's list has named to this instance or that this instance has run. Where `opencode acp`
+serves an editor, OpenCode joins the text parts of a message that begins with a slash into the command's line and writes
+each run of white space as one space, so an attached file or selection stands in the arguments. The plugin's line ends
+there ahead of the first `[` that opens an absolute path, or a URI with no white space and a lower-case scheme of at
+least two characters, and that is closed within 4,200 characters by a `]` with a space or nothing behind it; what the
+user typed behind an attachment goes with it. The prompt that `/eidnara-aug` sends is offered as `/eidnara-aug <words>`,
+cut in the same way, where it holds such an attachment, and as it stands where it holds none. It offers nothing for a
+message that `opencode run` posted from its own server, and otherwise the text of the message's parts that are neither
+synthetic nor ignored. Of those it leaves out
 a part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, a part that holds the comment
 `<!-- OMO_INTERNAL_INITIATOR -->`, under which a plugin sends a prompt of its own, and the blocks that plugins put into
 a part: a known notice whose marker opens a line, up to the next line that is empty or holds spaces and tabs alone (for
@@ -1320,21 +1303,21 @@ OpenCode does not say who wrote a part, so text that a plugin adds with no such 
 invokes a model, with or without this hint.
 
 An OpenCode command that runs in a subagent is stored as one `subtask` part, which has no place for the typed line.
-Where the user typed arguments and no text part took the command's mark, the OpenCode plugin offers the words typed
-behind the command's name, once, as the command is submitted, as an entry of role `user`. The hook that sees the
-submission is given no message id, so the plugin makes one for each call of the hook, `opencode-command-<UUID>`. That is
-the entry's `id` where the offered text is at most 16 KiB; longer text goes as fragments under the ids that a stored
-message's fragments get. No stored message has either id: a reader that joins a capture row's message id to the
-harness's store finds none, an undo of the message does not name the row, and its decisions cite no message and wait for
-no source publish. For the statement rules below, `opencode-command-<UUID>` counts as the entry's own message id. The
-plugin keeps no copy for a second try: words offered so are an exception to the rule that unacknowledged input stays
-available for retry. The offer can take more than one request, and each answer speaks of its own request alone.
-A request adds none of the command's text where it is not sent, where the daemon answers `disabled`, or where it answers
-`queue_full` or `project_mismatch` with an empty `accepted`; behind a `project_mismatch` a part can be queued all the
-same where the cause of the refusal ends within the request.
-The words are lost where none of their requests added anything. Where no
-answer comes for a request that may have been sent, on `store_failed`, where a refusal names a fragment in `accepted`,
-or where the daemon accepted an earlier request, the daemon can hold all or part of the words.
+Where the user typed arguments, and no text part that another plugin added carries the line as that of a stored message,
+the OpenCode plugin offers the line, `/<name> <arguments>`, once, as the command is submitted, as an entry of role
+`user`. The hook that sees the submission is given no message id, so the plugin makes one for each call of the hook,
+`opencode-command-<UUID>`. That is the entry's `id` where the line is at most 16 KiB; a longer line goes as fragments
+under the ids that a stored message's fragments get. No stored message has either id: a reader that joins a capture
+row's message id to the harness's store finds none, an undo of the message does not name the row, and its decisions cite
+no message and wait for no source publish. For the statement rules below, `opencode-command-<UUID>` counts as the
+entry's own message id. The plugin keeps no copy for a second try: a line offered so is an exception to the rule that
+unacknowledged input stays available for retry. A line above 65,536 bytes takes more than one request, and one above
+32,768 bytes does as well, since a request counts what stands beside each fragment too; each answer speaks of its own
+request alone. A request adds nothing of the line where it is not sent, where the daemon answers `disabled`, or where it
+answers `queue_full` or `project_mismatch` with an empty `accepted`; behind a `project_mismatch` a part can be queued
+all the same where the cause of the refusal ends within the request. The line is lost where none of its requests added
+anything. Where no answer comes for a request that may have been sent, on `store_failed`, where a refusal names a
+fragment in `accepted`, or where the daemon accepted an earlier request, the daemon can hold all or part of the line.
 
 An agent writes the prompts of a subagent's session, and OpenCode stores them
 under the role `user`. So the OpenCode plugin offers the messages of a session only
@@ -1925,6 +1908,13 @@ speaker, whatever a model answers, where no copy of it lies whole in text the
 user wrote (below): outside every code fence, tag block and markup element, and
 before the first line that holds a line break beside its own ending. A Pi row under the reserved `eidnara:` id
 space is an assistant source whatever role it carries.
+Of a message that opens with a slash and a word directly behind it, as the line of a command does, each rule of this
+section on paragraphs, sentences and statements reads what stands behind that word and its white space, as it reads the
+same words sent alone. Where a quotation of such a message of the user opens those words, with or without a part of the
+first word ahead of them, and where the sentence that it is widened to (next) opens them, the memory holds the first
+word and its white space as well, as they were typed, if no empty line stands between the two and the whole fits one
+memory's 2,048 bytes. A quotation of the first word alone is dropped, so a command's name that the user types alone is
+stored as nothing.
 The model's paraphrase is not published. A cut quotation of a user source that
 reaches capture under its own message id, carries `speaker` `user` (below), and lies inside one plain-prose
 paragraph is first widened to the whole sentence of that paragraph that
@@ -2073,7 +2063,7 @@ alone (next) names one, and a frozen memory that names under `duplicate_of` a re
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
 closing end marks, is a duplicate of the served one; a named target that is
-served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied; the final copy lookup at the failure stage of two alone reads the class behind that rule. In each look for a copy at that stage, the final one included, the class that a matching read statement gives the memory by the join rules (above) takes the place of the memory's own, even if the memory names under `duplicate_of` a reference memory served on `auto_inject` that holds another statement; where those rules give it no class, as when no read statement matches or the memory delivers the words itself, its own class stands. Quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below), and the copy named while they are joined is looked for by that class at every stage. A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
+served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. In each comparison of two stored texts that this section makes word for word, the line of a command, a text that opens with a slash and a word directly behind it and holds more behind white space, is also the same text as the words behind that first word, so a rule that the user types behind a command's name and the same rule typed with no name are one statement, and the one that is stored stays as it was typed. The lines of two commands are two texts, whatever stands behind the names, and a text under `Relayed text` or `Assistant reported` is no such line. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied; the final copy lookup at the failure stage of two alone reads the class behind that rule. In each look for a copy at that stage, the final one included, the class that a matching read statement gives the memory by the join rules (above) takes the place of the memory's own, even if the memory names under `duplicate_of` a reference memory served on `auto_inject` that holds another statement; where those rules give it no class, as when no read statement matches or the memory delivers the words itself, its own class stands. Quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below), and the copy named while they are joined is looked for by that class at every stage. A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
 target may be replaced once per batch whichever source claims it. User intent
