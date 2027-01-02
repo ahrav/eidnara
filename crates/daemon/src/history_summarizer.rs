@@ -11920,14 +11920,14 @@ mod tests {
         }
     }
 
-    /// A run whose name came behind the limit's end, by a send that was repeated, can have ended in time. Its answer stands at the host then, and the first look takes it, though the opening of the subscription yields: a summary is stored, and an error that can be about the content ends the chain there and counts for the fourth failure, as it does without a limit.
+    /// A run whose name came behind the limit's end, by a send that was repeated, can have ended in time. Its answer stands at the host then, and the first look takes it, though the opening of the subscription yields: a summary is stored, and an error that can be about the content ends the chain there and counts as it does without a limit: for no failure, and the next part is shorter.
     #[tokio::test(start_paused = true)]
     async fn an_answer_that_stands_at_the_host_is_taken_where_the_runs_name_came_behind_the_limit()
     {
         let ms = Duration::from_millis;
         let chain = ["anthropic/a", "openai/b"];
         let limits = serde_json::json!({"anthropic": 1_000});
-        for (refused, counted) in [(None, None), (Some("anthropic/a"), Some((4, 0)))] {
+        for (refused, counted) in [(None, None), (Some("anthropic/a"), Some((0, 0)))] {
             let mut provider = TimedProvider {
                 resends_after: Some(ms(1_500)),
                 first_send_is_taken: true,
@@ -11940,6 +11940,8 @@ mod tests {
             assert_eq!((stored, elapsed), (refused.is_none(), ms(1_500)));
             assert_eq!(provider.asked, ["anthropic/a"], "no next model is asked");
             assert_eq!(counts(&state), counted);
+            let doubts = state.chunk_retry.as_ref().map(|retry| retry.doubts);
+            assert_eq!(doubts, refused.map(|_| 1));
             assert_eq!(held_short(&state), [None; 4]);
         }
     }
