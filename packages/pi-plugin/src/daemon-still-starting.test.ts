@@ -262,7 +262,7 @@ it("a_daemon_that_is_not_up_and_a_session_that_is_refused_are_told_each_by_its_o
     );
 });
 
-it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
+it("a_request_without_memory_and_its_return_are_each_said_once_in_an_outage", async () => {
     type Answer = "not up" | "store opens" | "no memories" | "served" | "served with a summary";
     const FOLDS = { history_summarizer: { model: "fixture/deterministic" } };
     // Pi has no case of a last output that goes out in the place of a pass: it serves none.
@@ -277,9 +277,10 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
                 ["no memories", []],
                 ["served", [AGAIN]],
                 ["served", []],
-                // A second outage of the session is not told.
+                // A second outage of the session is told anew, and so is its end.
+                ["not up", [WITHOUT]],
                 ["not up", []],
-                ["served", []],
+                ["served", [AGAIN]],
             ],
         ],
         [
@@ -365,6 +366,176 @@ it("a_request_without_memory_is_said_once_and_its_return_once", async () => {
     }
 });
 
+// Rejects one notice for both causes, a notice at every request, one where nothing lacks the project's memory, and a
+// return that waits for the block.
+it("a_daemon_that_gave_no_answer_is_told_once_in_an_outage_as_the_cause_and_once_at_the_first_request_that_it_serves", async () => {
+    const SILENT =
+        "This request went out without the project's memory: Eidnara's daemon gave no answer.";
+    const ANSWERS =
+        "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
+    const REFUSED = refusedNotice(
+        { kind: "declined", servedLastApplied: false, refusedFor: "form" },
+        "pi",
+    ) as string;
+    type Answer = "no answer" | "lost" | "not up" | "refuses" | "no block" | "served" | "a summary";
+    const FOLDS = { history_summarizer: { model: "fixture/deterministic" } };
+    const untold: [Answer, string[]][] = [
+        ["a summary", []],
+        ["no answer", []],
+        ["no answer", [BARE_NOTICE]],
+        ["no block", []],
+    ];
+    const cases: [string, Json, [Answer, string[]][]][] = [
+        [
+            "a session of a project",
+            {},
+            [
+                ["no answer", [SILENT]],
+                ["no answer", []],
+                ["no block", [ANSWERS]],
+                ["served", []],
+                ["no answer", [SILENT]],
+                ["no answer", []],
+                ["served", [ANSWERS]],
+            ],
+        ],
+        [
+            "a session that has a summary",
+            FOLDS,
+            [
+                ["a summary", []],
+                ["no answer", [SILENT]],
+                ["no answer", []],
+                ["no answer", []],
+                ["a summary", [ANSWERS]],
+            ],
+        ],
+        [
+            "a daemon on its way up that then gives no answer",
+            {},
+            [
+                ["not up", [WITHOUT]],
+                ["no answer", [SILENT]],
+                ["no block", [ANSWERS]],
+                ["served", [AGAIN]],
+            ],
+        ],
+        [
+            "a daemon that was lost behind the request",
+            FOLDS,
+            [
+                ["a summary", []],
+                ["lost", [SILENT]],
+                ["no answer", []],
+                ["a summary", [ANSWERS]],
+            ],
+        ],
+        [
+            "a session that is refused as well",
+            {},
+            [
+                ["refuses", []],
+                ["no answer", [SILENT]],
+                ["refuses", [REFUSED]],
+                ["no answer", []],
+                ["served", [ANSWERS]],
+            ],
+        ],
+        ["memory that is off", { ...FOLDS, memory: { enabled: false } }, untold],
+        ["a block that is off", { ...FOLDS, memory: { auto_inject: { enabled: false } } }, untold],
+        ["the user's home", FOLDS, untold],
+        ["a fold of an earlier version", {}, [["no answer", []]]],
+    ];
+    for (const [name, config, requests] of cases) {
+        let answer: Answer = "served";
+        await withDaemon(
+            true,
+            (input) => {
+                if (!input.method.startsWith("transform")) return passes(input);
+                if (answer === "no answer")
+                    return new HostCallError("outcome_unknown", "no answer", "request_deadline");
+                if (answer === "lost") return isLost();
+                if (answer === "not up") return waitsForTheStart();
+                if (input.method === "transform.boundary") return passes(input);
+                if (answer === "refuses")
+                    return new HostCallError("terminal", "refused", "unrecognized_request_shape");
+                const whole = servedBody(input.body as Json);
+                if (answer === "no block")
+                    return { ...whole, operations: whole.operations.slice(1) };
+                const rows = (input.body as Json).native_messages as { id: string }[];
+                const boundary = { mid: rows.at(-1)?.id, sequence: 1 };
+                return answer === "a summary" ? { ...whole, boundary } : whole;
+            },
+            async () => {
+                const isHome = name === "the user's home";
+                __setProjectIdentityTestHooks(isHome ? { homeDirectory: () => root } : {});
+                const { session, sessionManager } = await openSession(config);
+                if (name === "a fold of an earlier version") {
+                    const message = {
+                        role: "user",
+                        content: "an earlier prompt",
+                        timestamp: 1_000,
+                    };
+                    const first = sessionManager.appendMessage(message as never);
+                    const memory = "<project-memory>\nmem-1: Deliver it.\n</project-memory>";
+                    sessionManager.appendCompaction(memory, first, 10);
+                }
+                const kept = [WITHOUT, AGAIN, SILENT, ANSWERS, REFUSED, BARE_NOTICE];
+                for (const [index, [next, told]] of requests.entries()) {
+                    answer = next;
+                    notices.length = 0;
+                    await session.prompt(`prompt ${index}`);
+                    const said = notices.filter((notice) => kept.includes(notice));
+                    expect([name, index, next, said]).toEqual([name, index, next, told]);
+                }
+            },
+        );
+    }
+});
+
+// Rejects a word on a return that is spent on a request which never went out.
+it.each([
+    [
+        "no answer",
+        new HostCallError("outcome_unknown", "no answer", "request_deadline"),
+        "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
+    ],
+    ["a daemon that is not up", waitsForTheStart(), AGAIN],
+])("keeps the word on a return behind %s for a request that goes out, behind one that the user stopped while its notes were told of", async (_what, failure, back) => {
+    let isSilent = true;
+    let hasNote = false;
+    const asked = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const answers = async (input: Call) => {
+        if (input.method === "transform.ack") {
+            asked.resolve();
+            await held.promise;
+            return { ok: true };
+        }
+        if (isSilent && input.method.startsWith("transform")) return failure;
+        if (input.method !== "transform") return passes(input);
+        const note_deliveries = hasNote ? [{ transform_pass_id: "pass-1" }] : [];
+        return { ...servedBody(input.body as Json), note_deliveries };
+    };
+    await withDaemon(back !== AGAIN, answers, async () => {
+        const { session, requests } = await openSession();
+        const told = () => notices.filter((notice) => notice.includes("Eidnara's daemon"));
+        await session.prompt("first");
+        expect([requests.length, told().length]).toEqual([1, 1]);
+        isSilent = false;
+        hasNote = true;
+        const stopped = session.prompt("second");
+        await asked.promise;
+        const stop = session.abort();
+        held.resolve();
+        await Promise.all([stopped.catch(() => undefined), stop]);
+        expect([requests.length, told().length]).toEqual([1, 1]);
+        hasNote = false;
+        await session.prompt("third");
+        expect([requests.length, ...told().slice(1)]).toEqual([2, back]);
+    });
+});
+
 it("tells once of a session that goes on behind a switch that was called off, and the next session of its own requests", async () => {
     let isUp = false;
     const answers = (input: Call) => {
@@ -396,7 +567,12 @@ it("tells once of a session that goes on behind a switch that was called off, an
 });
 
 it("says nothing of a request that has the memory in the fold of an earlier version", async () => {
-    for (const memory of ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>", ""]) {
+    for (const [memory, times] of [
+        ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>", 0],
+        ["\n\n<project-memory>\nmem-1: Deliver it.\n</project-memory>\n", 0],
+        ["", 1],
+        ["\n\nThe block ended in\n</project-memory>\nand mem-1 was its row.", 1],
+    ] as const) {
         await withDaemon(false, waitsForTheStart, async () => {
             const { session, sessionManager, requests } = await openSession();
             const kept = sessionManager.appendMessage({
@@ -409,7 +585,7 @@ it("says nothing of a request that has the memory in the fold of an earlier vers
             await session.prompt("go on");
             expect(JSON.stringify(requests[0]?.messages).includes("mem-1")).toBe(memory !== "");
             const said = notices.filter((notice) => notice === WITHOUT);
-            expect(said).toHaveLength(memory === "" ? 1 : 0);
+            expect([memory, said.length]).toEqual([memory, times]);
         });
     }
 });

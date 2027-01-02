@@ -657,8 +657,8 @@ impl Envelope<'_> {
     /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
     /// change events pass 16 MiB, that stand under a
     /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
-    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
-    /// caller repeats it, a commit each, until it takes none.
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. Of one
+    /// scope's rows it takes the oldest first. A caller repeats it, a commit each, until it takes none.
     /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
     /// leaves memory.
     ///
@@ -881,7 +881,8 @@ impl Envelope<'_> {
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
-               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3
+             ORDER BY d.scope_id,d.rowid LIMIT {limit}"
         );
         let marker = operator_marker()?;
         self.scope_ids(ProjectScopes::All(project))?;
