@@ -2670,7 +2670,7 @@ describe("createEidnaraCommandHandler", () => {
             namedProjectRoot: () => Promise<string | undefined> = async () => "/repo/project",
         ) {
             const answer = {
-                info: { role: "assistant", time: { created: Date.now() } },
+                info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
                 parts: [{ type: "text", text: found }],
             };
             const session = {

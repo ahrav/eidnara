@@ -25,7 +25,7 @@ function createContextResearcherClient(
             messages: mock(async () => ({
                 data: args.messages ?? [
                     {
-                        info: { role: "assistant", time: { created: Date.now() } },
+                        info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
                         parts: [{ type: "text", text: "Relevant memory briefing" }],
                     },
                 ],
@@ -96,7 +96,7 @@ describe("runContextResearcher", () => {
             const client = createContextResearcherClient({
                 messages: [
                     {
-                        info: { role: "assistant", time: { created: Date.now() } },
+                        info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
                         parts: [{ type: "text", text }],
                     },
                 ],
@@ -119,7 +119,7 @@ describe("runContextResearcher", () => {
         const client = createContextResearcherClient({
             messages: [
                 {
-                    info: { role: "assistant", time: { created: Date.now() } },
+                    info: { role: "assistant", time: { created: Date.now() }, finish: "stop" },
                     parts: [
                         {
                             type: "text",
@@ -160,15 +160,17 @@ describe("runContextResearcher", () => {
     const ABORTED = { name: "MessageAbortedError", data: { message: "Aborted" } };
     const boom = { name: "UnknownError", data: { message: "Aborted" } };
     /** The answer behind a list of three models, each of which leaves the next of `answers`, or the last one again. */
-    const behind = async (...answers: { role?: string; error?: unknown; parts: unknown[] }[]) => {
+    type Answer = { role?: string; error?: unknown; finish?: string; parts: unknown[] };
+    const behind = async (...answers: Answer[]) => {
         const messages: unknown[] = [];
         const asked: unknown[] = [];
         const client = createContextResearcherClient({ messages });
         (client.session.prompt as ReturnType<typeof mock>).mockImplementation(async ({ body }) => {
-            const { role, error, parts } = answers[asked.length] ?? answers[answers.length - 1];
+            const { role, error, finish, parts } =
+                answers[asked.length] ?? answers[answers.length - 1];
             const time = { created: asked.length };
             asked.push(body.model?.modelID ?? "primary");
-            messages.push({ info: { role: role ?? "assistant", time, error }, parts });
+            messages.push({ info: { role: role ?? "assistant", time, error, finish }, parts });
         });
         const answer = await runContextResearcher({
             client,
@@ -229,13 +231,32 @@ describe("runContextResearcher", () => {
             });
     });
 
-    // Rejects a cure that reads the error ahead of the text, which would take the answer from the prompt.
-    it("keeps the text that the researcher had written where OpenCode ended its session", async () => {
-        const parts = [{ type: "text", text: "Relevant memory briefing" }];
+    // Rejects each reading that takes an answer for whole by its text, by the lack of an error, by its `finish` alone, or by
+    // a list of bad ones. A provider that sends no reason has `unknown` or `other`, and a stream that broke off has too.
+    it("takes no answer that was cut off for a finding, and asks the next model of the list", async () => {
+        const logged = spyOn(logger, "log").mockImplementation(() => {});
+        const parts = [{ type: "text", text: "Temporary files take the pre" }];
+        const whole = [{ type: "text", text: "Temporary files take the prefix tmp_." }];
+        const unended = ["length", "tool-calls", "content-filter", "unknown", "other", undefined];
+        for (const cut of [
+            ...unended.map((finish) => ({ finish })),
+            { error: boom },
+            { error: boom, finish: "stop" },
+        ]) {
+            expect(await behind({ ...cut, parts }, { finish: "stop", parts: whole })).toEqual({
+                answer: { kind: "found", text: "Temporary files take the prefix tmp_." },
+                asked: ["primary", "second"],
+            });
+        }
         expect(await behind({ error: ABORTED, parts })).toEqual({
-            answer: { kind: "found", text: "Relevant memory briefing" },
+            answer: { kind: "failed" },
             asked: ["primary"],
         });
+        await behind({ finish: "length", parts });
+        expect(logged).toHaveBeenLastCalledWith(
+            "[eidnara] context_researcher failed:",
+            new Error("ContextResearcher's answer was cut off (length)."),
+        );
     });
 
     // Rejects a retry of the prompt with the model that an error names, in each form in which a host can name one.

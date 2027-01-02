@@ -13,6 +13,7 @@ import {
     extractLatestAssistantText,
     latestAssistant,
 } from "../../../shared/assistant-message-extractor";
+import { caughtField } from "../../../shared/guarded-read";
 import { shouldKeepSubagents } from "../../../shared/keep-subagents";
 import { log, sessionLog } from "../../../shared/logger";
 import { resolveFallbackChain } from "../../../shared/resolve-fallbacks";
@@ -46,7 +47,7 @@ export async function runContextResearcher(deps: {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
     let failure: unknown;
-    // Aborted where OpenCode recorded an abort and no text came: the list of models then ends as by a cancel of our own.
+    // Aborted where OpenCode recorded an abort: the list of models then ends as by a cancel of our own.
     const ended = new AbortController();
     const logFailure = (message: string, error: unknown): void => {
         if (deps.sessionId) sessionLog(deps.sessionId, message, error);
@@ -105,13 +106,18 @@ export async function runContextResearcher(deps: {
                     deps.signal,
                 ),
                 validateOutput: (messages) => {
+                    const last = latestAssistant(messages)?.info;
+                    // An abort is no model's fault, so it ends the list.
+                    if (isRecordedAbort(last?.error)) ended.abort();
                     const taskResult = extractLatestAssistantText(messages);
                     const finalText = taskResult ? stripThinkingBlocks(taskResult) : "";
-                    if (finalText.length === 0) {
-                        // An abort is no model's fault, so it ends the list.
-                        if (isRecordedAbort(latestAssistant(messages)?.info?.error)) ended.abort();
+                    if (finalText.length === 0)
                         throw new Error("ContextResearcher returned no assistant output.");
-                    }
+                    // OpenCode says `stop` of an answer that its model ended. Any other one can be a part: it failed, was
+                    // cut off at a limit, or stands ahead of a tool call.
+                    const end = last?.error ? caughtField(last.error, "name") : last?.finish;
+                    if (end !== "stop")
+                        throw new Error(`ContextResearcher's answer was cut off (${String(end)}).`);
                     return finalText;
                 },
             },
