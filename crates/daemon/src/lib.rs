@@ -2183,6 +2183,15 @@ impl From<ModuleHistorySegmentWire> for StoredHistorySegment {
 }
 
 impl TransformRequest {
+    /// Names the pass's session, and each that it descends from, by its key. It stands behind the decode, whose charge
+    /// covers no scan.
+    fn key_sessions(&mut self) {
+        let hops = (self.constituents.iter_mut()).flat_map(|(prior, new, _)| [prior, new]);
+        for id in hops.chain([&mut self.session_id, &mut self.prior_conversation_key]) {
+            *id = session_key(id).into_owned();
+        }
+    }
+
     /// The request's host-resolved threshold overrides the caller's config.
     /// Omitting the field uses the caller's trusted config as the compatibility fallback.
     fn execute_threshold_or(&self, fallback: f64) -> f64 {
@@ -11324,6 +11333,7 @@ impl HandlerCore {
         ticket: &TransformDispatchTicket<'_>,
     ) -> PreparedOutcome {
         let channel = entry.route;
+        parsed.key_sessions();
         let handler_started_at = decode_started_at;
         let decode_started_at_ms =
             now_ms().saturating_sub(decode_started_at.elapsed().as_millis() as i64);

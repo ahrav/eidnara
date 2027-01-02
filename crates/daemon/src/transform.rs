@@ -70,7 +70,7 @@ use memory_store::{
     PassSchedulerObservation, PendingAgentDrop, PendingChannel2Directive, PendingRewriteState,
     ProjectMemoryComposition, ServedBlockFingerprint, StablePassDivergence, TagMintInput, TagRow,
     TailHygieneBaseline, TemporalMarkInput, TemporalMarkRow, TransformCommit,
-    TransformOverlayBatch, UserHintDecisionInput, UserHintRow, session_key,
+    TransformOverlayBatch, UserHintDecisionInput, UserHintRow,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -1393,8 +1393,6 @@ impl<'de> Deserialize<'de> for TransformRequest {
     {
         let wire = TransformRequestWire::deserialize(deserializer)?;
         let messages = wire.messages;
-        let key = |id: String| session_key(&id).into_owned();
-        let hops = wire.constituents.into_iter();
         Ok(Self {
             kind: wire.kind,
             boundary: wire.boundary,
@@ -1402,7 +1400,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
-            session_id: key(wire.session_id),
+            session_id: wire.session_id,
             render_config: wire.render_config,
             system_prompt_hash: wire.system_prompt_hash,
             upgrade_state: wire.upgrade_state,
@@ -1448,10 +1446,10 @@ impl<'de> Deserialize<'de> for TransformRequest {
             history_budget_tokens: wire.history_budget_tokens,
             lineage_switched: wire.lineage_switched,
             descent_edge_id: wire.descent_edge_id,
-            prior_conversation_key: key(wire.prior_conversation_key),
+            prior_conversation_key: wire.prior_conversation_key,
             prior_epoch: wire.prior_epoch,
             new_epoch: wire.new_epoch,
-            constituents: (hops.map(|(prior, new, epoch)| (key(prior), key(new), epoch))).collect(),
+            constituents: wire.constituents,
             compaction_observed: wire.compaction_observed,
         })
     }

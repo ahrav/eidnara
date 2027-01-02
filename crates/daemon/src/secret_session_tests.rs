@@ -96,21 +96,21 @@ fn a_pass_of_a_secret_session_writes_its_id_to_no_cell_and_no_log_line() {
         let status = json!({ "method": "session.status" });
         let status = call_dispatch_request(&handler, of_the_secret(status)).await;
         assert_eq!(status["pass_trace"]["receive_count"], 2, "{status}");
-        for command in [
-            todo_of_ses(),
-            drop_of_ses(),
-            json!({ "method": "session.flush" }),
-            json!({ "method": "session.wrapup", "command_id": "w", "keep": 5 }),
-            json!({ "method": "session.recomp", "command_id": "r" }),
-            json!({ "method": "status" }),
-        ] {
-            let answer = handler
-                .dispatch_value(test_route(7), of_the_secret(command.clone()))
-                .await;
-            assert!(
-                !format!("{answer:?}").contains("SecretDetected"),
-                "{command}: {answer:?}"
-            );
+        let tag = TagMintInput {
+            block_id: "m1#0".to_owned(),
+            kind: "message".to_owned(),
+            token_count: 1,
+            source_bytes: b"source".to_vec(),
+        };
+        let key = session_key(SECRET);
+        store.seed_tags_for_test(&key, &[tag], 1).unwrap();
+        for request in requests_of_the_session() {
+            let named = of_the_secret(request);
+            let answer = match handler.dispatch_value(test_route(7), named.clone()).await {
+                PreparedOutcome::Error { code, message } => format!("{code}: {message}"),
+                answered => tool_body(answered)["ok"].to_string(),
+            };
+            assert_eq!(answer, "true", "{named}");
         }
         assert_eq!(store.cells_holding_for_test(SECRET), []);
 
@@ -143,7 +143,8 @@ fn a_descent_from_a_secret_session_names_each_hop_by_its_key() {
     body["descent_edge_id"] = json!(1);
     body["prior_conversation_key"] = json!(SECRET);
     let hops = |body: &Value| {
-        let parsed: TransformRequest = serde_json::from_value(body.clone()).unwrap();
+        let mut parsed: TransformRequest = serde_json::from_value(body.clone()).unwrap();
+        parsed.key_sessions();
         parsed
             .descent_sources()
             .into_iter()
@@ -171,7 +172,8 @@ fn an_added_opencode_message_names_the_session_as_the_harness_does() {
         let messages = vec![ck("m1", 1, "hello")];
         let mut window = opencode_native_window(&messages);
         window[0]["info"]["sessionID"] = json!(stated);
-        let pass = native_cache_request(session, messages.clone(), window);
+        let mut pass = native_cache_request(session, messages.clone(), window);
+        pass.key_sessions();
         assert_eq!(pass.session_id, session_key(session));
         let served = vec![
             WireMessage::synthetic_user_text("summary"),
