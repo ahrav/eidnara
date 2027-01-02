@@ -178,7 +178,9 @@ impl MatchedBlockMetas<'_> {
 
 impl<'a> MatchedBlockMetas<'a> {
     /// Positional pairing treats equal-length unmatched runs as in-place edits and restores
-    /// their native slots.
+    /// their native slots. A run that lost blocks beside its edited ones counts without the metas
+    /// that none of its blocks can be by kind and id, so an edited text keeps its slot behind a
+    /// removed tool exchange.
     pub(crate) fn pair_in_place_edits(
         &mut self,
         blocks: &[WireBlock],
@@ -201,13 +203,19 @@ impl<'a> MatchedBlockMetas<'a> {
                 None => metas.len(),
             };
             let run_blocks = run_block..block_index;
-            let run_metas = run_meta..anchor_meta;
+            let mut run_metas: Vec<usize> = (run_meta..anchor_meta).collect();
+            if run_blocks.len() < run_metas.len() {
+                run_metas.retain(|meta| {
+                    let mut run = run_blocks.clone();
+                    run.any(|block| matches(&blocks[block], &metas[*meta]))
+                });
+            }
             let in_place = !run_blocks.is_empty()
                 && run_blocks.len() == run_metas.len()
                 && run_blocks
                     .clone()
-                    .zip(run_metas.clone())
-                    .all(|(block, meta)| matches(&blocks[block], &metas[meta]));
+                    .zip(&run_metas)
+                    .all(|(block, meta)| matches(&blocks[block], &metas[*meta]));
             if in_place {
                 for (block, meta) in run_blocks.zip(run_metas) {
                     self.by_block[block] = Some(&metas[meta]);
@@ -1290,6 +1298,22 @@ mod tests {
 
         let deleted_and_edited = [text_block("§1§ b"), text_block("c")];
         assert_eq!(paired(&deleted_and_edited), (vec![None, Some(2)], vec![2]));
+
+        // What was taken out ahead of the edited text is no text, so the text can be one part alone.
+        let of_other_kinds: Vec<BlockMeta> = (metas.iter().cloned())
+            .map(|meta| match meta.block_index {
+                2 => meta,
+                _ => BlockMeta {
+                    kind: "tool_call".into(),
+                    ..meta
+                },
+            })
+            .collect();
+        let edited = [text_block("§1§ c")];
+        let mut matched = match_block_metas(&edited, &of_other_kinds, text, &decoded, None);
+        matched.pair_in_place_edits(&edited, &of_other_kinds, text);
+        assert_eq!(matched.by_block, [Some(&of_other_kinds[2])]);
+        assert_eq!(matched.remove_unretained_native_parts(vec![0, 1, 2]), [2]);
     }
 
     #[test]

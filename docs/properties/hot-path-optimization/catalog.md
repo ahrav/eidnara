@@ -953,12 +953,12 @@ them without creating implementation tickets.
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L355
 [write-callback]: ../../../crates/storage/src/lib.rs#L448
-[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3950
+[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3949
 [hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
-[core-prep]: ../../../crates/memory-store/src/lib.rs#L5569-L5601
-[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L5603-L5635
-[prepare-field]: ../../../crates/memory-store/src/lib.rs#L3892-L3905
+[core-prep]: ../../../crates/memory-store/src/lib.rs#L5568-L5600
+[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L5602-L5634
+[prepare-field]: ../../../crates/memory-store/src/lib.rs#L3891-L3904
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/kernel_routes/read.rs#L159-L248
 [conversion-reference]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/canonical_memory.rs#L184-L212
