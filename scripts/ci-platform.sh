@@ -53,7 +53,7 @@ part_tools() {
 # The programs that the tests start, built ahead of them.
 examples() {
   cargo build "${WORKSPACE[@]}" --example direct_host_fixture --example test_seeder \
-    --example eval_runner --example search_admission_records
+    --example eval_runner --example search_admission_records --example local_embeddings_host
 }
 
 part_package() {
@@ -88,7 +88,7 @@ part_installed() {
 
 part_addon() {
   bun run --cwd packages/shm-native build
-  cargo build -p host-runtime --example local_embeddings_host --locked
+  examples
   export EIDNARA_REAL_HOST_BIN="$examples/local_embeddings_host" EIDNARA_REQUIRE_REAL_HOST=1
   local status=0 script
   for script in test test:capability:bun test:node test:capability:node; do
