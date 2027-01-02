@@ -66,23 +66,3 @@ fn a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored() {
     let text = format!("{value} {}", "x".repeat(MAX_REDACTABLE_BYTES));
     assert!(!redact_durable_text(&text).text.contains(&value));
 }
-
-/// The README holds both passages of the page, the sentence and the limits of the scan, wherever their lines break.
-#[test]
-fn the_readme_gives_the_promise_of_the_page() {
-    let folded = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let readme = folded(include_str!("../../../README.md"));
-    let page = include_str!("../../../docs/promises.md");
-    for begins in [
-        "- Text is redacted for the secrets ",
-        "The scan knows the usual forms ",
-    ] {
-        let mut passages = page.split("\n\n").map(folded);
-        let passage = passages.find(|passage| passage.starts_with(begins));
-        let passage = passage.expect("the page holds the passage");
-        assert!(
-            readme.contains(passage.trim_start_matches("- ")),
-            "{begins}"
-        );
-    }
-}

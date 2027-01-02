@@ -3594,7 +3594,7 @@ serve versions 1 and 2 already.
     "git_tag_matching refuses a poll over a directory of tags that cannot be listed" and "git_commit_after fires when
     fetching history first connects the same tip to its base" in `packages/fs-observer/src/provider.test.ts`.
 
-### D148. One promise of the README has a page and two checks of its own, as advice
+### D148. One promise of the README has a page and three checks of its own, as advice
 
 - State: in force from the day it lands, as advice (`"required": false` in `promises.json`). No job of `ci.yml` runs it:
   `promise-check` is a program outside this repository, and it judges a change by the `promises.json` of its base.
@@ -3611,14 +3611,22 @@ serve versions 1 and 2 already.
     expression brings all of them along.
   - One test holds a text that the scan gives up on. `readme_secret_kinds.rs` passes when such a text is stored as it
     stands. Of the crate's other tests only some in `crates/context-core/tests/redaction_policy.rs` fail.
-  - One test holds both passages of the page to the README, since a promise names one source and this one names the
-    page. The price is that each change of the README asks this check again, for about 30 seconds.
-  - The check `note-in-the-store` writes a note through the Memory Store and reads the store's files back. It is apart
-    from the first, so that a change of the store asks its one test and its one fault alone.
+  - The check `readme` holds both passages of the page to the README, since a promise names one source and this one
+    names the page. It is a check of its own, because 311 of the 708 changes of `main` since 2026-12-20 touch the
+    README, and each would ask every fault of the first check again. Its test stands in
+    `crates/context-core/tests/promise_readme.rs`, reads the two texts, and needs no item of the crate. So its `stale`
+    lists the README and the page, and leaves out the code of the crate and of the scan, the manifests, and the settings
+    of the compiler. A change of these cannot change what the two texts say. It can keep the test from running, which
+    the program never takes for a pass, and `stored-text`, which lists all of them and stands in the same crate, is then
+    asked about that very change.
+  - The check `note-in-the-store` writes a note with a condition into the Memory Store as the daemon's tool
+    `eidnara_note` does, by `with_facade_command` and `insert_project_note`, and reads the store's files back.
+    `MemoryStore::insert_note` is no such road, since tests alone call it. The check is apart from the first, so that a
+    change of the store asks its one test and its one fault alone.
 - What they do not show:
-  - That each place that stores a text calls the redaction first. The second check follows a note alone. A check of
-    every place needs a test and a fault for each of the 24 families of `DURABLE_WRITE_REGISTRY` in
-    `crates/memory-store/src/lib.rs`. The registry names a test for each, but those tests stand in large files that
+  - That each place that stores a text calls the redaction first. The check `note-in-the-store` follows one road of a
+    note alone. A check of every place needs a test and a fault for each of the 24 families of `DURABLE_WRITE_REGISTRY`
+    in `crates/memory-store/src/lib.rs`. The registry names a test for each, but those tests stand in large files that
     change for other reasons, some of them production code, so they need files of their own first. What the daemon
     writes outside of these families needs a list first.
   - That an identifier is redacted. A session id of a secret's shape that the store already holds is copied into the
@@ -3626,8 +3634,8 @@ serve versions 1 and 2 already.
 - Evidence: `crates/context-core/tests/promise_redaction.rs#a_secret_of_a_known_shape_is_stored_as_a_mark`,
   `crates/context-core/tests/promise_redaction.rs#a_key_of_an_unknown_shape_is_stored_as_it_stands`,
   `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored`,
-  `crates/context-core/tests/promise_redaction.rs#the_readme_gives_the_promise_of_the_page` and
+  `crates/context-core/tests/promise_readme.rs#the_readme_gives_the_promise_of_the_page` and
   `crates/memory-store/tests/promise_redaction.rs#a_note_is_redacted_before_it_is_in_the_stores_files`.
-  Laid over 58 changes of `main` and over the base of each, both checks kept all 58: the newest twenty to the scan and
-  its build, the newest twenty to the Memory Store and what it is built on, and the newest twenty to the README. Of the
-  first twenty, 18 were asked without the test on the README, which did not hold both passages yet.
+  Laid over 58 changes of `main` and over the base of each, the three checks kept all 58: the newest twenty to the scan
+  and its build, the newest twenty to the Memory Store and what it is built on, and the newest twenty to the README. Of
+  the first twenty, 18 were asked without the check `readme`, since the README did not hold both passages yet.
