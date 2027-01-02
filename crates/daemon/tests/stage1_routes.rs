@@ -199,26 +199,19 @@ async fn a_pass_whose_store_write_fails_answers_with_the_engines_sentence() {
     store
         .execute_tag_sql_for_test("PRAGMA shrink_memory")
         .unwrap();
+    // Whichever read of the pass meets it first, its words end so.
     for (outcome, answer) in [
-        (
-            pass().await,
-            (
-                "transform_failed",
-                "store: store: storage backend: file is not a database",
-            ),
-        ),
-        (
-            look().await,
-            (
-                "store_load_failed",
-                "store: storage backend: file is not a database",
-            ),
-        ),
+        (pass().await, "transform_failed"),
+        (look().await, "store_load_failed"),
     ] {
         let PreparedOutcome::Error { code, message } = outcome else {
             panic!("the damaged file was served");
         };
-        assert_eq!((code.as_str(), message.as_str()), answer);
+        assert_eq!(code, answer);
+        assert!(
+            message.ends_with("store: storage backend: file is not a database"),
+            "{message}"
+        );
     }
     daemon.shutdown().await;
 }
