@@ -629,21 +629,31 @@ fn is_left_out(value: &str, names: &[&str]) -> bool {
 }
 
 /// The persons that `args` names, each behind a `--principal` of its own, and the value of each of `names` as
-/// [`workspace_values`] gives it. A person who is named twice is meant once.
+/// [`workspace_values`] gives it. A person who is named twice is meant once. In one argument, as `--principal=<name>`, the
+/// name is taken as it stands, also where it is spelled like an option: one that could not be given would be passed over.
 fn named_values<const N: usize>(
     args: &[&str],
     names: [&str; N],
 ) -> Result<(BTreeSet<String>, [Option<String>; N]), String> {
-    let (persons, rest): (Vec<&[&str]>, Vec<_>) =
-        args.chunks(2).partition(|pair| pair[0] == "--principal");
-    let mut principals = BTreeSet::new();
-    for pair in persons {
-        let principal = (pair.get(1)).filter(|value| !is_left_out(value, &names));
+    let (mut principals, mut rest) = (BTreeSet::new(), Vec::new());
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let principal = match arg.strip_prefix("--principal=") {
+            Some(name) => Some(name).filter(|name| !name.is_empty()),
+            None if *arg == "--principal" => {
+                (args.next().copied()).filter(|value| !is_left_out(value, &names))
+            }
+            None => {
+                rest.extend([arg].into_iter().chain(args.next()));
+                continue;
+            }
+        };
         let principal = principal.ok_or("--principal requires a value")?;
         check_principal(principal)?;
-        principals.insert((*principal).to_owned());
+        principals.insert(principal.to_owned());
     }
-    Ok((principals, workspace_values(&rest.concat(), names)?))
+    let rest: Vec<&str> = rest.into_iter().copied().collect();
+    Ok((principals, workspace_values(&rest, names)?))
 }
 
 /// The value of each of `names` in `args`, the arguments of an act of `workspace` behind its word. One of `names` or of

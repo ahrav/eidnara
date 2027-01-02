@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::delete::{Archived, archived, not_opened, open_named, operator_bind};
+use crate::delete::{Archived, archived, close_named, not_opened, open_named, operator_bind};
 use crate::identity::{Identity, shared_scope};
 use crate::route::{self, Failure, Route, Wire};
 use crate::seed::worded;
@@ -66,7 +66,7 @@ impl WorkspaceShow {
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
-        let counted = self.counted(config, &route).await;
+        let counted = self.settled(config, &route).await;
         route.close().await;
         let (memories, kept_for_one_person, archived) = counted?;
         let (operator, at) = archived.unzip();
@@ -82,22 +82,43 @@ impl WorkspaceShow {
     }
 }
 
+/// The two numbers of a workspace and who archived it when.
+type Counted = (u64, u64, Option<Archived>);
+
+/// How often a count that names persons is taken again where the workspace changes under it.
+const COUNTS: usize = 4;
+
 impl WorkspaceShow {
+    /// The first count that the next one repeats, where the read names a person: the numbers come from several answers, and
+    /// those of two times would be of a workspace that never stood so.
+    async fn settled(&self, config: &GatewayConfig, route: &Route) -> Result<Counted, String> {
+        let mut counted = self.counted(config, route).await?;
+        if self.principals.is_empty() {
+            return Ok(counted);
+        }
+        for _ in 0..COUNTS {
+            let again = self.counted(config, route).await?;
+            if again == counted {
+                return Ok(counted);
+            }
+            counted = again;
+        }
+        Err("workspace_changed".to_owned())
+    }
+
     /// The two numbers of `route`, which names nobody, with those of each person's own, and who archived the workspace when.
-    async fn counted(
-        &self,
-        config: &GatewayConfig,
-        route: &Route,
-    ) -> Result<(u64, u64, Option<Archived>), String> {
+    async fn counted(&self, config: &GatewayConfig, route: &Route) -> Result<Counted, String> {
         let read = async |route: &Route| {
             let answer = route.request(&route.body("kernel.project.show")).await;
             held(answer).map_err(|reason| worded(&reason))
         };
         let (mut memories, mut kept, archived) = read(route).await?;
         let bound = (ACT, &*self.workspace, self.directory.as_deref());
-        let names = self.principals.iter().map(String::as_str);
-        for named in open_named(config, route, bound, names).await?.values() {
-            let (_, own, _) = read(named).await?;
+        for name in &self.principals {
+            let named = open_named(config, route, bound, [&**name]).await?;
+            let answer = read(&named[&**name]).await;
+            close_named(config, named).await;
+            let (_, own, _) = answer?;
             memories += own;
             kept += own;
         }
@@ -106,7 +127,7 @@ impl WorkspaceShow {
 }
 
 /// The two numbers of an `available` answer and who archived the workspace when, or why there is no answer.
-pub(crate) fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
+pub(crate) fn held(answer: Result<Value, Failure>) -> Result<Counted, String> {
     let answer = answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| code)?;
     let state = &answer["state"];
     let number = |member: &str| answer[member].as_u64();

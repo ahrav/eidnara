@@ -3,7 +3,7 @@
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
-use kernel::KeptFor;
+use kernel::ProjectScopes;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -37,9 +37,9 @@ impl HandlerCore {
         }
         read_unit(entry.runner, move |budget| {
             let counted = scope.store.preview_within_budget(budget, |preview| {
-                let project = scope.project.scope();
+                let read = scope.project.scopes_read();
                 let count =
-                    preview.count_project_decisions(project, MEMORY_DOMAIN_ID, KeptFor::Reader)?;
+                    preview.count_project_decisions(ProjectScopes::Of(&read), MEMORY_DOMAIN_ID)?;
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
                 Ok((count, archive))
             });

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::find::Met;
 use crate::identity::{Identity, is_listed_name, shared_scope, tagged_digest};
-use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
+use crate::route::{self, Cause, Daemon as _, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
@@ -235,6 +235,15 @@ pub(crate) async fn open_named<'a>(
         .await
         .map_err(|failed| not_opened(&failed))?;
     Ok(binds.into_keys().zip(routes).collect())
+}
+
+/// Closes the routes that [`open_named`] gave. An act that reads for many persons opens one at a time beside its own, so the
+/// daemon's bound of open routes is none for the number of persons.
+pub(crate) async fn close_named(config: &GatewayConfig, named: BTreeMap<&str, Route>) {
+    let daemon = Wire::new(config.connection_file());
+    for route in named.values() {
+        daemon.close_beside(route).await;
+    }
 }
 
 /// Whether `workspace` is a name of the list of projects ([`is_listed_name`]) and not that of the project at `root`.

@@ -18,6 +18,8 @@ use memory_store::canonical_root;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use super::commit::PROJECT_SCOPES_DOMAIN_ID;
+
 /// Source kind stamped on the scope object the route materializes per project.
 const PROJECT_SCOPE_SOURCE_KIND: &str = "kernel_route";
 
@@ -162,6 +164,13 @@ impl ProjectBinding {
             (Dimension::Entity, term),
         ];
         Some(self.spec_of(self.reader_id(), domain_id, terms))
+    }
+
+    /// The scope objects of the rows that the route reads: the workspace's and, where it names a principal, that one's.
+    pub(crate) fn scopes_read(&self) -> Vec<ScopeSpec> {
+        let hers = self.principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID);
+        let shared = self.scope_spec(PROJECT_SCOPES_DOMAIN_ID);
+        std::iter::once(shared).chain(hers).collect()
     }
 
     fn spec_of(

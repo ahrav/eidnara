@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use host_runtime::{ProjectList, StoredProject};
 use kernel::applicability::EvalBudget;
-use kernel::{KeptFor, KernelStore, ProjectScope};
+use kernel::{KernelStore, ProjectScope, ProjectScopes};
 use memory_store::MemoryStore;
 
 use crate::HandlerCore;
@@ -90,7 +90,7 @@ fn read_stores(
         for (digest, mut project) in found.into_iter().take(MAX_LISTED) {
             let scope = ProjectScope::new(&digest)?;
             let count =
-                preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID, KeptFor::Anyone)?;
+                preview.count_project_decisions(ProjectScopes::All(&scope), MEMORY_DOMAIN_ID)?;
             project.memories = count.live;
             project.digest = digest;
             projects.push(project);

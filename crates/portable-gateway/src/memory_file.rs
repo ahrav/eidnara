@@ -1,8 +1,9 @@
 //! The form of a file that holds one workspace's memory: JSON lines in UTF-8, each ended by one line feed, every object
 //! with its members in the order given here. The first line names the form, its version and the term of the workspace that
 //! the file was written from, the last holds the number of revisions and a digest, and one [`Revision`] stands between them
-//! for each revision, in the order of the commits that created them. So the first line of a record holds its key, and a
-//! revision stands behind the one that it replaced.
+//! for each revision: the workspace's own in the order of the commits that created them, and each person's in that order among
+//! them, where two persons' between the same two of the workspace's stand person by person. So the first line of a record
+//! holds its key, and a revision stands behind the one that it replaced.
 
 use std::collections::{HashMap, HashSet};
 
@@ -74,6 +75,12 @@ pub(crate) fn written(workspace: &str, revisions: &[Revision]) -> String {
     }
     let last = last_line(revisions.len(), &file);
     file + &last
+}
+
+/// The bytes of a revision's line with what ends it, which are those of its row in an answer with its comma.
+pub(crate) fn line_bytes(revision: &Revision) -> usize {
+    let line = serde_json::to_string(revision).expect("strings and numbers serialize");
+    line.len() + 1
 }
 
 /// The last line of a file of `lines` revisions whose every line ahead of it stands in `ahead`.

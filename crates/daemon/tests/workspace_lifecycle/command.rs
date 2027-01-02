@@ -1,7 +1,7 @@
 //! The operator's command, `eidnara-host workspace erase-record`, as a process: its line on standard output, its line
 //! on standard error and its status, on the fixture daemon and on a host of the test's own that answers as told.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1068,11 +1068,15 @@ pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
     /// The answers of single methods, each in the place of an `answer` that is no error.
     pub answers: Arc<Mutex<HashMap<&'static str, Value>>>,
+    /// The answers of the coming requests in their order, each ahead of those.
+    pub coming: Arc<Mutex<VecDeque<Value>>>,
     /// Whether a route that names a person is refused.
     pub refuses_persons: Arc<AtomicBool>,
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
     pub unshown: Arc<Mutex<usize>>,
+    /// The routes that stand, and the most that stood at one time.
+    pub standing: Arc<Mutex<[usize; 2]>>,
 }
 
 impl Scripted {
@@ -1080,7 +1084,9 @@ impl Scripted {
         Self {
             answer: Arc::new(Mutex::new(Ok(answer))),
             answers: Arc::default(),
+            coming: Arc::default(),
             unshown: Arc::default(),
+            standing: Arc::default(),
             refuses_persons: Arc::default(),
             requests: Arc::default(),
             routes: Arc::default(),
@@ -1147,6 +1153,9 @@ impl HostHandler for Scripted {
             };
         }
         *self.unshown.lock().unwrap() += 1;
+        let [now, most] = &mut *self.standing.lock().unwrap();
+        *now += 1;
+        *most = (*most).max(*now);
         BindOutcome::Accept
     }
 
@@ -1164,8 +1173,9 @@ impl HostHandler for Scripted {
             json!({"state": {"kind": "available"}}).to_string()
         } else {
             self.requests.lock().unwrap().push(request);
+            let coming = self.coming.lock().unwrap().pop_front().or(of_the_method);
             match &*self.answer.lock().unwrap() {
-                Ok(answer) => of_the_method.as_ref().unwrap_or(answer).to_string(),
+                Ok(answer) => coming.as_ref().unwrap_or(answer).to_string(),
                 Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
             }
         };
@@ -1177,7 +1187,9 @@ impl HostHandler for Scripted {
         }
     }
 
-    async fn route_gone(&self, _: RouteHandle) {}
+    async fn route_gone(&self, _: RouteHandle) {
+        self.standing.lock().unwrap()[0] -= 1;
+    }
 
     async fn health(&self) -> HealthReport {
         HealthReport::ok()

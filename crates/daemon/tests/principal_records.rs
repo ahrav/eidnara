@@ -1249,7 +1249,8 @@ async fn counted_and_exported(reader: &Reader<'_>) -> (u64, u64, Vec<String>, u6
 ///
 /// Rejects the export and the count of every principal's records, which bob and a route that names none are then
 /// answered; one of the workspace's records alone, which tells her own route nothing of hers; an export that counts
-/// another's record in `left_out`; and a check of every scope ahead of the choice of them, which fails bob's reads too.
+/// another's record in `left_out`; a check of every scope ahead of the choice of them, which fails bob's reads too; and a
+/// choice by the terms alone, by which a scope of hers that lost its second term is the workspace's to everybody.
 #[tokio::test]
 async fn a_count_and_an_export_tell_no_other_reader_of_a_record_kept_for_one() {
     let daemon = KernelDaemon::start().await;
@@ -1285,14 +1286,19 @@ async fn a_count_and_an_export_tell_no_other_reader_of_a_record_kept_for_one() {
     assert_eq!(counted_and_exported(&alice).await, (3, 2, hers, 1));
 
     let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
-    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
-                  SELECT scope_id,9,'project','exact','another' FROM scope_term WHERE exact_value=?1";
-    assert_eq!(db.execute(damage, [ALICE]), Ok(1));
-    assert_eq!(counted_and_exported(&none).await, ours);
-    assert_eq!(counted_and_exported(&bob).await, his);
-    for method in ["kernel.project.show", "kernel.project.export"] {
-        let told = alice.call(method, json!({})).await;
-        assert_eq!(told["state"]["kind"], "unavailable", "{told}");
+    for damage in [
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+         SELECT scope_id,9,'project','exact','another' FROM scope_term WHERE exact_value=?1",
+        "DELETE FROM scope_term WHERE ordinal<>0 AND scope_id=
+         (SELECT scope_id FROM scope_term WHERE exact_value=?1)",
+    ] {
+        assert!(db.execute(damage, [ALICE]).unwrap() > 0, "{damage}");
+        assert_eq!(counted_and_exported(&none).await, ours, "{damage}");
+        assert_eq!(counted_and_exported(&bob).await, his, "{damage}");
+        for method in ["kernel.project.show", "kernel.project.export"] {
+            let told = alice.call(method, json!({})).await;
+            assert_eq!(told["state"]["kind"], "unavailable", "{damage}: {told}");
+        }
     }
     daemon.shutdown().await;
 }

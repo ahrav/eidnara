@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use kernel::applicability::EvalBudget;
 use kernel::{
     ACCEPTED_OBJECT_ID_PREFIX, Dimension, Disposition, Envelope, KernelError, ProjectRevision,
-    Sensitivity, Surface, SurfaceVisibility, is_clean_identity,
+    ProjectScopes, Sensitivity, Surface, SurfaceVisibility, is_clean_identity,
 };
 use portable_gateway::{EXPORT_BOUNDS, LeftOut, Revision, RevisionState};
 use serde::Deserialize;
@@ -154,7 +154,8 @@ fn carried(
     project: &ProjectBinding,
     budget: &EvalBudget,
 ) -> Result<Result<(Vec<Revision>, LeftOut), &'static str>, KernelError> {
-    let mut revisions = envelope.project_revisions(project.scope(), MEMORY_DOMAIN_ID)?;
+    let scopes = project.scopes_read();
+    let mut revisions = envelope.project_revisions(ProjectScopes::Of(&scopes), MEMORY_DOMAIN_ID)?;
     // The verifier's attestation of a memory is a copy of its summary and no record.
     revisions.retain(|row| Identity::of_attestation(&row.object.object_id).is_none());
     let mut left_out = LeftOut::default();

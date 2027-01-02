@@ -334,6 +334,22 @@ fn a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text() {
     }
 }
 
+/// The scope `id` with an exact term for each of `terms`, a dimension and its value.
+fn scope_of(id: &str, terms: &[(&str, &str)]) -> kernel::ScopeSpec {
+    let terms = terms
+        .iter()
+        .map(|(dimension, value)| kernel::ScopeTermSpec {
+            dimension: (*dimension).to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some((*value).to_string()),
+            ..Default::default()
+        });
+    kernel::ScopeSpec {
+        terms: terms.collect(),
+        ..branch_scope(id)
+    }
+}
+
 /// A store with one decision for each of `domains` under a project's own scope, all of one commit.
 fn project_store(
     root: &std::path::Path,
@@ -343,15 +359,7 @@ fn project_store(
     let digest = "7".repeat(64);
     let write = store.commit(intent("project", 'a'), |envelope| {
         envelope.insert_domain(domain())?;
-        envelope.insert_scope(kernel::ScopeSpec {
-            terms: vec![kernel::ScopeTermSpec {
-                dimension: "project".to_string(),
-                operator: "exact".to_string(),
-                exact_value: Some(digest.clone()),
-                ..Default::default()
-            }],
-            ..branch_scope("scope-own")
-        })?;
+        envelope.insert_scope(scope_of("scope-own", &[("project", &digest)]))?;
         for (at, domain_id) in domains.iter().enumerate() {
             if domain_id != "domain" {
                 envelope.insert_domain(DomainSpec {
@@ -392,9 +400,17 @@ fn count_of(
     store: &KernelStore,
     project: &kernel::ProjectScope,
 ) -> Result<(i64, i64), KernelError> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    count_under(store, kernel::ProjectScopes::All(project))
+}
+
+/// The live decisions of the domain `domain` under `scopes`, and those of them that one principal keeps.
+fn count_under(
+    store: &KernelStore,
+    scopes: kernel::ProjectScopes<'_>,
+) -> Result<(i64, i64), KernelError> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     let read = store.preview(deadline, |preview| {
-        preview.count_project_decisions(project, "domain", kernel::KeptFor::Reader)
+        preview.count_project_decisions(scopes, "domain")
     });
     read.map(|(_, count)| (count.live, count.kept_for_one_principal))
 }
@@ -443,47 +459,77 @@ fn a_project_batch_refuses_a_scope_that_names_another_project_too() {
     assert_eq!(inspect_i64(directory.path(), kept), 1);
 }
 
-/// A reader is counted the decisions under the project's own scope and under one whose every `entity` term is exactly the
-/// value that the reader resolves. Any other `entity` term beside the project's makes the scope somebody else's, also where
-/// the term is damaged or of another operator, and no such scope fails the reader's count. The count of everybody's fails on
-/// a damaged one.
+/// A reader is counted the decisions under the scopes that the caller names for it, each held to the terms of its writer. A
+/// scope of another principal is not looked at, so no damage of it changes or fails the count of a reader who does not read
+/// it. That reader's own count fails on the damage, whichever it is, as the count of everybody's does where the damaged
+/// scope still holds the project's term.
 ///
-/// Rejects a count that takes a scope for the project's own where its second term is none that it can read, one that matches
-/// a set as the exact value, and a check of a scope that is not the reader's.
+/// Rejects a count that takes a principal's scope that lost its `entity` term for the project's own, one that passes over the
+/// damaged scope of its own reader and answers a smaller number, and a check of a scope that is not the reader's.
 #[test]
-fn a_reader_is_counted_no_decision_under_another_entity_term() {
+fn a_reader_is_counted_the_decisions_of_the_scopes_it_reads_and_told_of_no_other() {
     let directory = tempfile::tempdir().unwrap();
     let (store, project) = project_store(directory.path(), &["domain".to_string()]);
-    let [hers, his] = ["principal:a", "principal:b"].map(|term| project.clone().with_entity(term));
+    let own = |id, term| scope_of(id, &[("project", project.digest()), ("entity", term)]);
+    let hers = own("scope-hers", "principal:a");
+    let write = store.commit(intent("hers", 'b'), |envelope| {
+        envelope.insert_scope(hers.clone())?;
+        envelope.insert_decision(DecisionSpec {
+            scope_id: Some("scope-hers".to_string()),
+            ..decision(1)
+        })?;
+        Ok(String::new())
+    });
+    write.unwrap();
+    let shared = scope_of("scope-own", &[("project", project.digest())]);
+    let none = [shared.clone()];
+    let alice = [shared.clone(), hers];
+    // Bob keeps nothing, so the store does not hold his scope.
+    let bob = [shared, own("scope-his", "principal:b")];
+    let count =
+        |scopes: &[kernel::ScopeSpec]| count_under(&store, kernel::ProjectScopes::Of(scopes));
+    assert_eq!(
+        [&none[..], &alice, &bob].map(count),
+        [Ok((1, 0)), Ok((2, 1)), Ok((1, 0))]
+    );
+    assert_eq!(count_of(&store, &project), Ok((2, 1)));
     let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
-    let everybodys = || {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        let read = store.preview(deadline, |preview| {
-            preview.count_project_decisions(&project, "domain", kernel::KeptFor::Anyone)
-        });
-        read.map(|(_, count)| (count.live, count.kept_for_one_principal))
-    };
-    let counts = || [&project, &hers, &his].map(|reader| count_of(&store, reader).unwrap());
-    assert_eq!(counts(), [(1, 0); 3]);
     let corrupt = Err(KernelError::CorruptCanonicalRow);
-    for (term, hers, all) in [
-        ("'exact','principal:a',NULL", (1, 1), Ok((1, 1))),
+    for (damage, everybodys) in [
         (
-            "'set',NULL,CAST('[\"principal:a\"]' AS BLOB)",
-            (0, 0),
-            Ok((1, 1)),
+            "DELETE FROM scope_term WHERE dimension='entity'",
+            Ok((2, 0)),
         ),
-        ("'exact',NULL,NULL", (0, 0), corrupt),
-        ("'of-a-later-build','principal:a',NULL", (0, 0), corrupt),
+        (
+            "UPDATE scope_term SET operator='of-a-later-build' WHERE dimension='entity'",
+            corrupt,
+        ),
+        (
+            "UPDATE scope_term SET exact_value=NULL WHERE dimension='entity'",
+            corrupt,
+        ),
+        (
+            "UPDATE scope_term SET exact_value='principal:b' WHERE dimension='entity'",
+            Ok((2, 1)),
+        ),
+        (
+            "DELETE FROM scope_term WHERE scope_id='scope-hers'",
+            Ok((1, 0)),
+        ),
     ] {
-        raw.execute_batch(&format!(
-            "DELETE FROM scope_term WHERE ordinal=1;
-             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
-             VALUES('scope-own',1,'entity',{term})"
-        ))
+        raw.execute_batch(damage).unwrap();
+        assert_eq!([&none[..], &bob].map(count), [Ok((1, 0)); 2], "{damage}");
+        assert_eq!(count(&alice), corrupt, "{damage}");
+        assert_eq!(count_of(&store, &project), everybodys, "{damage}");
+        raw.execute_batch(
+            "DELETE FROM scope_term WHERE scope_id='scope-hers';
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT 'scope-hers',0,'project','exact',exact_value FROM scope_term WHERE scope_id='scope-own';
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             VALUES('scope-hers',1,'entity','exact','principal:a')",
+        )
         .unwrap();
-        assert_eq!(counts(), [(0, 0), hers, (0, 0)], "{term}");
-        assert_eq!(everybodys(), all, "{term}");
+        assert_eq!(count(&alice), Ok((2, 1)), "{damage}");
     }
 }
 

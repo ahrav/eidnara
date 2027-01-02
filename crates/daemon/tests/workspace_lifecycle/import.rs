@@ -774,6 +774,9 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         refused("import refused with file_not_read")
     );
     assert_eq!(stored(&roots.to), before);
+    // The whole file has a line ahead of hers that the workspace does not hold, and that one is stored by then.
+    let to_another = import_in(&roots.to, &roots.file, &["alice=eve", "bob=bob"]);
+    assert_eq!(to_another, held(9, 13));
     set(&roots.to, "archive", &NAMED);
     let before = stored(&roots.to);
     assert_eq!(

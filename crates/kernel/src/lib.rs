@@ -119,8 +119,8 @@ pub use eligibility::{
 };
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
-    Envelope, KeptFor, KnownAsOf, LoggedCommit, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow,
-    ObjectState, Preview, ProjectDecisionCount, ProjectRevision, RemediationTarget,
+    Envelope, KnownAsOf, LoggedCommit, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState,
+    Preview, ProjectDecisionCount, ProjectRevision, ProjectScopes, RemediationTarget,
     RepositoryProvenance, Sensitivity, StagingCandidateRow, StagingCandidateSpec,
     SupersessionPredecessor, SupersessionPredecessors, SupersessionRow, TokenCheck, TokenConflict,
 };

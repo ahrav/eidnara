@@ -21,6 +21,7 @@ use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
+use super::command::Scripted;
 use super::delete::{bind_as, put};
 use super::files::{commit, send_as, start};
 use super::import::{because, headed, import_in};
@@ -621,6 +622,97 @@ async fn the_persons_of_one_export_share_the_bound_of_one_file() {
     assert_eq!(export(&["bob"], "his"), his);
     assert_eq!(names(scratch.path()), ["both", "his"]);
     daemon.shutdown();
+}
+
+/// The pages of one export are of one archive and of one state of the workspace's own records, or there is no file: each
+/// person's page holds the archive of the first, and the first is the same once more behind the last.
+///
+/// Rejects an export that asks the archive of the first page alone, whose file holds what alice wrote behind a restore; one
+/// that tells two archives apart by their second; and one that takes the counts of her page less those of the first, which
+/// counts a record of the workspace twice that was hidden at the first page and erased by hers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_export_of_a_workspace_that_changes_under_it_leaves_no_file() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = root_of(&state);
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let host = Scripted::answering(Value::Null);
+    let own = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(own)).await;
+    let archived = |at_ms: u64| json!({"state": "archived", "operator_id": "o", "at_ms": at_ms});
+    let page = |rows: &[&str], [hidden, erased]: [u64; 2], archive: &Value| {
+        let rows = rows.iter().map(|id| {
+            let person = if *id == "hers" { ALICE } else { "" };
+            serde_json::from_str::<Value>(&line(id, 1, "", "live", person)).unwrap()
+        });
+        json!({
+            "state": {"kind": "available"}, "archive": archive, "rows": rows.collect::<Vec<_>>(),
+            "left_out": {
+                "hidden": hidden, "disputed": 0, "stale": 0, "erased": erased, "joined": 0, "daemon_written": 0,
+            },
+        })
+    };
+    let [then, again] = [1_000, 1_001].map(archived);
+    let ours = |left_out, archive| page(&["ours"], left_out, archive);
+    let hers = |left_out, archive| page(&["ours", "hers"], left_out, archive);
+    let args = ["--workspace", SUBJECT, "--principal", "alice"];
+    let run = |name: &str, answers: [Value; 3]| {
+        *host.coming.lock().unwrap() = answers.into();
+        export_of(&root, &args, &scratch.path().join(name))
+    };
+    let whole = run(
+        "whole",
+        [
+            ours([1, 0], &then),
+            hers([2, 0], &then),
+            ours([1, 0], &then),
+        ],
+    );
+    let told: Value = serde_json::from_str(&whole.1).expect(&whole.2);
+    assert_eq!(
+        (&told["records"], &told["left_out"]["hidden"]),
+        (&json!(2), &json!(2))
+    );
+    let changed = refused("the workspace changed while it was read, so run the same command again");
+    let open = json!({"state": "open"});
+    for (name, answers) in [
+        (
+            "restored",
+            [
+                ours([1, 0], &then),
+                hers([1, 0], &open),
+                ours([1, 0], &then),
+            ],
+        ),
+        (
+            "archived-again",
+            [
+                ours([1, 0], &then),
+                hers([1, 0], &again),
+                ours([1, 0], &again),
+            ],
+        ),
+        (
+            "erased",
+            [
+                ours([1, 0], &then),
+                hers([1, 1], &then),
+                ours([0, 1], &then),
+            ],
+        ),
+        (
+            "behind-hers",
+            [
+                ours([1, 0], &then),
+                hers([1, 0], &then),
+                ours([1, 0], &again),
+            ],
+        ),
+    ] {
+        assert_eq!(run(name, answers), changed, "{name}");
+    }
+    assert_eq!(names(scratch.path()), ["whole"]);
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
 }
 
 /// Has the Memory Reviewer propose a revision of `memory` and accepts it, by the acceptance's own writer: no other commit

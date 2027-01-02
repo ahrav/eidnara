@@ -10,10 +10,11 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::delete::{Words, archived, open_for, open_named, refused_with};
+use crate::delete::{Words, archived, close_named, open_for, open_named, refused_with};
 use crate::identity::{new_handle, shared_scope};
-use crate::memory_file::{Revision, RevisionState, written};
+use crate::memory_file::{Revision, RevisionState, line_bytes, written};
 use crate::route::{Failure, Route};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig};
@@ -42,7 +43,7 @@ pub struct WorkspaceExport {
 
 /// How many records an export leaves out, by the reason: the member `left_out` of the daemon's answer and of the
 /// operator's line, with the members in the line's order.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeftOut {
     pub hidden: u64,
@@ -117,44 +118,83 @@ impl WorkspaceExport {
         tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)))
     }
 
-    /// The page of `route`, which names nobody, with the records of each person that the export names among its own. An erase
-    /// passes under an archive, so the pages can be of two states: where they hold the workspace's own records unlike, this
-    /// gives the line of a refusal.
+    /// The page of `route`, which names nobody, with the records of each person that the export names among its own, or the
+    /// bound of a file that they pass together. Each person's page is read on a route of its own, and the workspace may be
+    /// restored meanwhile, and an erase passes under an archive too: so each page is held to the archive of the first, and the
+    /// first is read once more behind the last. Where they differ this gives the line of a refusal.
     async fn page(&self, config: &GatewayConfig, route: &Route) -> Result<Page, String> {
         let read = async |route: &Route| page_of(route).await.map_err(|word| refused(&word));
-        let mut page = read(route).await?;
-        let bound = (WORDS.1, &*self.workspace, self.directory.as_deref());
-        let names = self.principals.iter().map(String::as_str);
-        let named = open_named(config, route, bound, names).await;
-        let mut theirs = Vec::new();
-        for named in named.map_err(|word| refused(&word))?.values() {
-            theirs.push(read(named).await?.held);
-        }
-        page.held = match (page.held, theirs.into_iter().collect::<Result<Vec<_>, _>>()) {
-            (Ok(shared), Ok(theirs)) => Ok(among(shared, theirs).ok_or(
-                "the workspace's memory changed while it was read, so run the same command again; nothing was written",
-            )?),
-            (Err(over), _) | (_, Err(over)) => Err(over),
+        let changed = || {
+            "the workspace changed while it was read, so run the same command again; nothing was written"
+                .to_owned()
         };
-        Ok(page)
+        let page = read(route).await?;
+        let shared = match &page.held {
+            Ok(shared) if page.is_archived => shared,
+            _ => return Ok(page),
+        };
+        let bound = (WORDS.1, &*self.workspace, self.directory.as_deref());
+        let mut persons = Persons::beside(shared);
+        for name in &self.principals {
+            let named = open_named(config, route, bound, [&**name]).await;
+            let named = named.map_err(|word| refused(&word))?;
+            let theirs = read(&named[&**name]).await;
+            close_named(config, named).await;
+            let theirs = theirs?;
+            if theirs.archive != page.archive {
+                return Err(changed());
+            }
+            let held = match theirs.held {
+                Ok(held) => persons.take(shared, held).ok_or_else(changed)?,
+                Err(over) => Err(over),
+            };
+            if let Err(over) = held {
+                let held = Err(over);
+                return Ok(Page { held, ..page });
+            }
+        }
+        if !self.principals.is_empty() && read(route).await? != page {
+            return Err(changed());
+        }
+        let held = page.held.map(|(shared, _)| persons.among(shared));
+        Ok(Page { held, ..page })
     }
 }
 
 /// The records of a page and the count of those that it leaves out.
 type Held = (Vec<Revision>, LeftOut);
 
-/// The workspace's own records `shared` with those of each of `theirs`, a person's page, where that page has them among the
-/// workspace's: two persons' between the same two of the workspace stand in the pages' order. `None` where a page holds other
-/// records of the workspace than `shared`, or leaves out fewer.
-fn among((shared, mut left_out): Held, theirs: Vec<Held>) -> Option<Held> {
-    let alone = left_out.clone().counts().map(|count| *count);
-    // Each row by how many of the workspace's stand ahead of it, a person's ahead of the workspace's own of that number.
-    let mut placed = Vec::new();
-    for (rows, mut their_left_out) in theirs {
+/// The persons' own records of one export, and what it leaves out.
+struct Persons {
+    /// Each row by how many of the workspace's own stand ahead of it on the person's page.
+    own: Vec<(usize, Revision)>,
+    left_out: LeftOut,
+    /// The revisions of the file so far, and their bytes as the daemon counts those of a page.
+    weight: [usize; 2],
+}
+
+impl Persons {
+    fn beside((shared, left_out): &Held) -> Self {
+        Self {
+            own: Vec::new(),
+            left_out: left_out.clone(),
+            weight: [
+                shared.len(),
+                shared.iter().map(line_bytes).sum::<usize>() + 1,
+            ],
+        }
+    }
+
+    /// Takes one person's own records from that person's page, which holds the workspace's `shared` too. The error is the
+    /// bound that the file passes with them. `None` where the page holds other records of the workspace, or leaves out fewer.
+    fn take(&mut self, (shared, alone): &Held, page: Held) -> Option<Result<(), String>> {
+        let (rows, mut left_out) = page;
         let mut ahead = 0;
         for row in rows {
             if row.own.is_some() {
-                placed.push(((ahead, false), row));
+                self.weight[0] += 1;
+                self.weight[1] += line_bytes(&row);
+                self.own.push((ahead, row));
             } else if shared.get(ahead) == Some(&row) {
                 ahead += 1;
             } else {
@@ -164,20 +204,39 @@ fn among((shared, mut left_out): Held, theirs: Vec<Held>) -> Option<Held> {
         if ahead != shared.len() {
             return None;
         }
-        let counts = left_out.counts().into_iter().zip(their_left_out.counts());
-        for ((count, theirs), alone) in counts.zip(alone) {
-            *count += theirs.checked_sub(alone)?;
+        let mut alone = alone.clone();
+        let theirs = left_out.counts().into_iter().zip(alone.counts());
+        for (count, (theirs, alone)) in self.left_out.counts().into_iter().zip(theirs) {
+            *count += theirs.checked_sub(*alone)?;
         }
+        let [rows, mebibytes] = EXPORT_BOUNDS;
+        let bounds = [rows, mebibytes << 20];
+        let passed = (0..2).find(|&at| self.weight[at] > bounds[at]);
+        Some(passed.map_or(Ok(()), |at| Err(most(at))))
     }
-    let shared = shared.into_iter().enumerate();
-    placed.extend(shared.map(|(ahead, row)| ((ahead, true), row)));
-    placed.sort_by_key(|(place, _)| *place);
-    Some((placed.into_iter().map(|(_, row)| row).collect(), left_out))
+
+    /// The workspace's own records with those of the persons, each ahead of the one that stands behind it on the person's page.
+    fn among(mut self, shared: Vec<Revision>) -> Held {
+        self.own.sort_by_key(|(ahead, _)| *ahead);
+        let mut own = self.own.into_iter().peekable();
+        let mut rows = Vec::with_capacity(self.weight[0]);
+        for (at, row) in shared.into_iter().enumerate() {
+            rows.extend(
+                std::iter::from_fn(|| own.next_if(|(ahead, _)| *ahead <= at)).map(|(_, row)| row),
+            );
+            rows.push(row);
+        }
+        rows.extend(own.map(|(_, row)| row));
+        (rows, self.left_out)
+    }
 }
 
 /// What the daemon answers of a route's memory.
+#[derive(PartialEq)]
 pub(crate) struct Page {
     pub is_archived: bool,
+    /// The member `archive` as it stands in the answer, with the time to the millisecond.
+    archive: Value,
     /// The revisions and the count of the records left out, or the bound of a page that they pass.
     pub held: Result<Held, String>,
 }
@@ -207,6 +266,7 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
     };
     Ok(Page {
         is_archived: archive.is_some(),
+        archive: answer["archive"].take(),
         held,
     })
 }
@@ -223,20 +283,11 @@ fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
     if !page.is_archived {
         return Err("archive the workspace first; nothing was written".to_owned());
     }
-    let too_many = |most: String| {
+    let (rows, left_out) = page.held.map_err(|most| {
         format!(
             "the workspace holds more than one export can carry ({most} at most); nothing was written"
         )
-    };
-    let (rows, left_out) = page.held.map_err(too_many)?;
-    let file = written(workspace, &rows);
-    // Each page fits a file, and what several persons' pages hold together need not.
-    if rows.len() > EXPORT_BOUNDS[0] {
-        return Err(too_many(most(0)));
-    }
-    if file.len() as u64 > MOST_BYTES {
-        return Err(too_many(most(1)));
-    }
+    })?;
     let firsts = || rows.iter().filter(|row| row.replaces.is_none());
     let retired = rows
         .iter()
@@ -249,7 +300,7 @@ fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
         left_out,
         state: "written",
     };
-    Ok((file, line))
+    Ok((written(workspace, &rows), line))
 }
 
 /// Puts `file` at `to` once it is whole on the disk, under a name of its own beside it until then, and gives the file
@@ -327,6 +378,17 @@ mod tests {
         (rows, left_out)
     }
 
+    /// The rows of `shared` with those of each of `theirs`, or the bound that they pass; `None` for pages of two states.
+    fn joined(shared: Held, theirs: Vec<Held>) -> Option<Result<Held, String>> {
+        let mut persons = Persons::beside(&shared);
+        for page in theirs {
+            if let Err(over) = persons.take(&shared, page)? {
+                return Some(Err(over));
+            }
+        }
+        Some(Ok(persons.among(shared.0)))
+    }
+
     /// Each person's rows stand where that person's page has them among the workspace's, which stand once, and a count is the
     /// workspace's with what each person's page has beyond it.
     ///
@@ -335,8 +397,8 @@ mod tests {
     fn each_persons_rows_stand_in_their_places_among_the_workspaces() {
         let hers = page(&["a1", "s1", "a2", "s2", "a3"], 3, 1);
         let his = page(&["s1", "b1", "b2", "s2"], 2, 4);
-        let joined = among(page(&["s1", "s2"], 2, 1), vec![hers, his]);
-        let (rows, mut left_out) = joined.expect("pages of one state");
+        let joined = joined(page(&["s1", "s2"], 2, 1), vec![hers, his]);
+        let (rows, mut left_out) = joined.expect("pages of one state").expect("one file");
         let ids: Vec<&str> = rows.iter().map(|row| row.object_id.as_str()).collect();
         assert_eq!(ids, ["a1", "s1", "a2", "b1", "b2", "s2", "a3"]);
         assert_eq!(left_out.counts().map(|count| *count), [3, 0, 4, 0, 0, 0]);
@@ -358,8 +420,29 @@ mod tests {
             page(&["s1", "s2"], 0, 0),
             reworded,
         ] {
-            assert!(among(shared(), vec![theirs]).is_none());
+            assert!(joined(shared(), vec![theirs]).is_none());
         }
-        assert!(among(shared(), vec![shared()]).is_some());
+        assert!(joined(shared(), vec![shared()]).is_some());
+    }
+
+    /// The rows of several persons are held to the bytes of one page of the daemon's: a bracket, and each row with what
+    /// stands behind it.
+    ///
+    /// Rejects the bound of a whole file, which leaves room for the two lines around the revisions.
+    #[test]
+    fn the_rows_of_all_persons_weigh_no_more_than_one_page() {
+        let weighing = |id: &str, bytes: usize| {
+            let (mut rows, left_out) = page(&[id], 0, 0);
+            let bare = serde_json::to_string(&rows[0]).unwrap().len() + 1;
+            rows[0].rationale = "r".repeat(bytes - bare);
+            (rows, left_out)
+        };
+        let half = EXPORT_BOUNDS[1] << 19;
+        let fits = |more: usize| {
+            let pages = vec![weighing("a1", half), weighing("b1", half - 1 + more)];
+            joined(page(&[], 0, 0), pages).expect("one state").err()
+        };
+        assert_eq!(fits(0), None);
+        assert_eq!(fits(1), Some("8 MiB of revisions".to_owned()));
     }
 }

@@ -78,7 +78,7 @@ pub async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, i
 /// Rejects a count through a Find, which returns 32 results at most and no rejected one; a count of every principal's
 /// records on a route that names nobody, which reads 40 and 8 in each run; one that counts the workspace's own once for
 /// each person, and one that counts a person twice who is named twice; a count of every domain, of every
-/// revision or of every workspace; and a line that lists names.
+/// revision or of every workspace; a line that lists names; and a person whose name is an option's and cannot be given.
 #[tokio::test]
 async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     let state = tempfile::tempdir().expect("a state root");
@@ -92,6 +92,7 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     put(&daemon, &project, "shared", written(ids("shared", 32))).await;
     put_for(&daemon, &project, "alice", &ids("hers", 6)).await;
     put_for(&daemon, &project, "boris", &ids("his", 3)).await;
+    put_for(&daemon, &project, "--key", &ids("its", 1)).await;
     let corrected = supersede("shared0", "corrected", 2, &prose("corrected", 12));
     put(&daemon, &project, "correct", vec![corrected]).await;
     let reject = json!({"op": "disposition", "object_id": "shared1", "event": "explicit_reject"});
@@ -129,6 +130,14 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
         );
         assert_eq!(show_in(&root, &args), shown(&line), "{persons:?}");
     }
+    let args = [
+        "--principal=alice",
+        "--workspace",
+        "workspace-a",
+        "--principal=--key",
+    ];
+    let line = "{\"memories\":38,\"kept_for_one_person\":6,\"state\":\"open\"}\n";
+    assert_eq!(show_in(&root, &args), shown(line));
     daemon.shutdown();
 }
 
@@ -554,6 +563,41 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
         let envelope = json!({"method": METHOD, "project_root": project});
         assert_eq!(request, envelope);
     }
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
+}
+
+/// A count that names a person comes from several answers. It is printed once two in a row agree, and where the workspace
+/// changes under each of them the run is refused.
+///
+/// Rejects a sum of two times: one memory of the workspace that was retired before alice kept hers counts as two. Rejects
+/// also a run that holds a route for each person at one time, of which the daemon gives no more than its bound.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn show_sums_the_numbers_of_one_state_alone() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let host = Scripted::answering(Value::Null);
+    let own = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(own)).await;
+    let args = ["--workspace", "workspace-a", "--principal", "alice"];
+    let run = |answers: &[(u64, u64)]| {
+        let answers = answers.iter().map(|&(all, hers)| numbers(all, hers));
+        *host.coming.lock().unwrap() = answers.collect();
+        let printed = show_in(&root, &args);
+        assert_eq!(host.coming.lock().unwrap().len(), 0);
+        printed
+    };
+    let one = "{\"memories\":1,\"kept_for_one_person\":1,\"state\":\"open\"}\n";
+    // The workspace's own answer and then alice's, for each count.
+    let moved = [(1, 0), (1, 1), (0, 0), (1, 1), (0, 0), (1, 1)];
+    assert_eq!(run(&moved), shown(one));
+    let restless: Vec<_> = (0..5).flat_map(|at| [(at, 0), (at, 0)]).collect();
+    assert_eq!(run(&restless), refused("workspace_changed"));
+    *host.coming.lock().unwrap() = [(0, 0); 8].map(|(all, hers)| numbers(all, hers)).into();
+    let persons = ["alice", "bob", "carol"].map(|name| ["--principal", name]);
+    let args = [&args[..2], &persons.concat()].concat();
+    assert_eq!(show_in(&root, &args), shown(NOTHING));
+    assert_eq!(host.standing.lock().unwrap()[1], 2);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

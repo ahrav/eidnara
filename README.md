@@ -2283,7 +2283,9 @@ delete takes, so put no text of a memory there. A workspace for which nothing wa
 so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
 holds: an id under which nothing is stored reads zero there and prints `done` here. It counts a memory that is kept for one
 person only where `--principal <name>` names that person, and it can name several, each behind a `--principal` of its own;
-the delete takes such a memory all the same, whether you named the person or not. A workspace or an operator whose name
+the delete takes such a memory all the same, whether you named the person or not. A name that is spelled like an option is
+given in one argument, as `--principal=--key`. Where memories come and go while it counts for a person, it counts again, and
+ends with `workspace_changed` and no number if that goes on: run it again. A workspace or an operator whose name
 is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
@@ -2322,7 +2324,8 @@ place on a file system that has hard links, which FAT and exFAT have not, and ca
 carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A memory that is kept
 for one person is in the file only where a `--principal` names that person, by the name that the host gives in Bind or
 that the person set as `principal`; of any other the command says nothing, so name each person whose memories go
-along. The file holds each memory that it carries under its key with every revision, the retired ones and the earlier
+along. Where the workspace changes while the command reads it for a person, as by an erase or a restore, it ends with
+nothing written: run it again on the archived workspace. The file holds each memory that it carries under its key with every revision, the retired ones and the earlier
 texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
