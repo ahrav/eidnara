@@ -95,6 +95,23 @@ pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
     marked.into()
 }
 
+/// Whether the root values of a session, [`TransformSnapshot::root_rows`], show that `root` alone has given it its state:
+/// one is the text of it, and each other row or mark is of that text too. The Kernel keeps two projects apart by the bytes of
+/// their names, so a row is compared by its text, and it is not resolved, which could wait on another root's file system. A row
+/// whose spelling is a link by now, as of a directory that moved, reads as another root. A name that is not UTF-8 is stored
+/// with U+FFFD in it, which another name can hold, so such a text shows nothing.
+pub fn is_on_root_alone(root_rows: &[String], root: &Path) -> bool {
+    let root = root.to_string_lossy();
+    !root.contains(char::REPLACEMENT_CHARACTER)
+        && root_rows.iter().any(|row| *row == root)
+        && (root_rows.iter()).all(|row| row.split(MARK).next() == Some(&root))
+}
+
+/// Whether none of `root_rows` is a root's own: there is none, or marks of persons alone are left.
+pub fn names_no_root(root_rows: &[String]) -> bool {
+    root_rows.iter().all(|row| row.contains(MARK))
+}
+
 /// The person's term in `marked`, where it is a [`marked_root`] of whatever root.
 pub fn marked_person(marked: &Path) -> Option<&str> {
     let mut marked = (marked.as_os_str().as_encoded_bytes()).splitn(2, |byte| *byte == MARK as u8);
@@ -5958,6 +5975,15 @@ fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
     })
 }
 
+/// The root values of the session's lineage rows in the order of their text, for a snapshot and for a commit to compare.
+fn session_root_rows(conn: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached(
+        "SELECT project_root FROM transform_session_roots WHERE session_id = ?1 ORDER BY project_root",
+    )?
+    .query_map(params![session_id], |row| row.get(0))?
+    .collect()
+}
+
 /// One session's covered system messages in ordinal order.
 fn load_covered_system_messages(
     conn: &GuardedConn<'_>,
@@ -6817,6 +6843,8 @@ pub struct TransformSnapshot {
     pub user_hints: Vec<UserHintRow>,
     pub channel1_appends: Vec<Channel1AppendRow>,
     pub overlay_frontier: Option<u64>,
+    /// The root values of the session's lineage rows, the marks among them, for [`is_on_root_alone`].
+    pub root_rows: Vec<String>,
     pub timings: TransformSnapshotTimings,
 }
 
@@ -10741,6 +10769,7 @@ impl MemoryStore {
             after_state_read();
             let block_identities = lookup_block_identities(transaction, session_id, identity_mids)?;
             let covered_system_messages = load_covered_system_messages(transaction, session_id)?;
+            let root_rows = session_root_rows(transaction, session_id)?;
 
             let temporal_started_at = Instant::now();
             let temporal_marks = {
@@ -10817,6 +10846,7 @@ impl MemoryStore {
                 user_hints,
                 channel1_appends,
                 overlay_frontier,
+                root_rows,
                 timings: TransformSnapshotTimings {
                     cache_state_ms,
                     temporal_ms,
@@ -12921,6 +12951,7 @@ impl MemoryStore {
                 overlays: TransformOverlayBatch::default(),
             },
             made_by.filter(|_| expected.is_none()),
+            None,
         )
     }
 
@@ -12930,15 +12961,32 @@ impl MemoryStore {
         session_id: &str,
         request: TransformCommit<'_>,
     ) -> Result<u64, MemoryStoreError> {
-        self.commit_transform_by_route(session_id, request, None)
+        self.commit_transform_by_route(session_id, request, None, None)
     }
 
-    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row.
+    /// [`Self::commit_transform`] of a pass that looked its root up and read `root_rows`, [`TransformSnapshot::root_rows`]:
+    /// `root` is stored as it is given, and the commit conflicts where the session has other rows by now. A session that was
+    /// deleted and made anew at another root can have the version that the pass read. One made anew at the same root and
+    /// version is not told apart.
+    pub fn commit_pass(
+        &self,
+        session_id: &str,
+        request: TransformCommit<'_>,
+        root: &str,
+        root_rows: &[String],
+    ) -> Result<u64, MemoryStoreError> {
+        let route = RouteLineage { root, person: None };
+        self.commit_transform_by_route(session_id, request, Some(route), Some(root_rows))
+    }
+
+    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row, or that
+    /// of [`Self::commit_pass`].
     fn commit_transform_by_route(
         &self,
         session_id: &str,
         request: TransformCommit<'_>,
         made_by: Option<RouteLineage<'_>>,
+        root_rows: Option<&[String]>,
     ) -> Result<u64, MemoryStoreError> {
         ensure_durable_text_bound(session_id)?;
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
@@ -12985,7 +13033,7 @@ impl MemoryStore {
         // A symlink whose own spelling is clean can resolve to a detectable target, and
         // scanning the caller's spelling would clear bytes that are never persisted while
         // the bytes that are persisted go unscanned. The root of `made_by` is stored as the
-        // bind resolved it: a link can have taken its place since.
+        // bind, or the run of a pass, resolved it: a link can have taken its place since.
         let canonical_project_root = project_root
             .filter(|root| !root.is_empty())
             .map(|root| canonical_root(root).to_string_lossy().into_owned())
@@ -13165,10 +13213,15 @@ impl MemoryStore {
                 )?
                 .query_row(params![session_id, NO_ROW], |r| r.get(0))?;
 
-            let cas_ok = match expected {
-                None => current == NO_ROW,
-                Some(v) => current == v as i64,
+            let has_read_rows = match root_rows {
+                Some(read) => session_root_rows(tx, session_id)? == read,
+                None => true,
             };
+            let cas_ok = has_read_rows
+                && match expected {
+                    None => current == NO_ROW,
+                    Some(v) => current == v as i64,
+                };
             if !cas_ok {
                 // Empty txn (commits nothing); the caller re-loads and re-steps.
                 return Ok(WriteDisposition::Replay(CommitOutcome::CasConflict(
@@ -26563,6 +26616,35 @@ mod tests {
         }
     }
 
+    /// Names that `Path` or a lossy conversion takes for one are names of two projects, and a mark tells of the root it is on.
+    #[test]
+    fn a_root_alone_is_its_exact_text_in_each_row_and_mark() {
+        let on = |rows: &[&str], root: &std::ffi::OsStr| {
+            let rows: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+            is_on_root_alone(&rows, Path::new(root))
+        };
+        for (rows, is_alone) in [
+            (&["/a"][..], true),
+            (&["/a", "/a\0hers"], true),
+            (&[], false),
+            (&["/a\0hers"], false),
+            (&["/a", "/b"], false),
+            (&["/a", "/b\0"], false),
+            (&["/a/"], false),
+            (&["/./a"], false),
+            (&["/a", "/a/"], false),
+        ] {
+            assert_eq!(on(rows, "/a".as_ref()), is_alone, "{rows:?}");
+        }
+        let lossy = "/a\u{FFFD}";
+        assert!(!on(&[lossy], lossy.as_ref()));
+        #[cfg(unix)]
+        assert!(!on(
+            &[lossy],
+            std::os::unix::ffi::OsStrExt::from_bytes(b"/a\xFF")
+        ));
+    }
+
     #[test]
     fn transform_snapshot_resists_commit_between_state_and_overlay_reads() {
         let dir = tempfile::tempdir().unwrap();
@@ -26581,6 +26663,9 @@ mod tests {
         let core_json = serde_json::to_string(&initial.core).unwrap();
         let meta_json = serde_json::to_string(&initial.meta).unwrap();
 
+        let another = "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                       VALUES ('another', '/elsewhere', 1)";
+        raw.execute(another, []).unwrap();
         let snapshot = store
             .load_transform_snapshot_with_hook("ses", &[], &["m1"], || {
                 let transaction = raw.transaction().unwrap();
@@ -26613,10 +26698,20 @@ mod tests {
                         params!["ses"],
                     )
                     .unwrap();
+                transaction
+                    .execute(
+                        "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                         VALUES (?1, '/made-since', 1)",
+                        params!["ses"],
+                    )
+                    .unwrap();
                 transaction.commit().unwrap();
             })
             .unwrap();
         assert_eq!(snapshot.loaded.row_version, Some(1));
+        assert!(snapshot.root_rows.is_empty());
+        let fresh = store.load_transform_snapshot("ses", &[], &[]).unwrap();
+        assert_eq!(fresh.root_rows, ["/made-since"]);
         assert_eq!(snapshot.overlay_frontier, None);
         assert!(snapshot.block_identities.is_empty());
         assert_eq!(
