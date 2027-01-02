@@ -127,7 +127,8 @@ const FOLDED_RESULT = `${SEGMENTS[0]} as base64`;
 const HELD: Record<Point, readonly string[]> = {
     // The queue holds a text until it is read for memory, and that waits until the search behind the fold is done.
     "behind one turn": [...KEPT.filter((place) => !SEGMENTS.includes(place)), QUEUE, LOG, RESULT],
-    "behind a fold": [...KEPT, QUEUE, LOG, IDENTITY, RESULT, FOLDED_RESULT],
+    // SQLite begins the log anew once the database has all of it, so behind a fold the log can hold later writes alone.
+    "behind a fold": [...KEPT, QUEUE, IDENTITY, RESULT, FOLDED_RESULT],
     // A stop writes the log back and removes it. The reading for memory is done ahead of the stop.
     "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
     "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
