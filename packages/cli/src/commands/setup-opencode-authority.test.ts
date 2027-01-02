@@ -25,6 +25,8 @@ import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/path
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as opencodeAdapter from "../adapters/opencode";
+import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import * as atomicWrite from "../lib/atomic-write";
 import * as paths from "../lib/paths";
 import { log, type PromptIO, type PromptSpinner, type SelectOption } from "../lib/prompts";
@@ -180,11 +182,14 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         parseJsonc(readFileSync(path, "utf-8")) as Record<string, Record<string, unknown>>;
 
     it("a fresh setup by Enter alone names no model, and its last line says so", async () => {
+        const dry = new EnterPrompts();
+        expect(await runSetup(true, { io: dry })).toBe(0);
         const prompts = new EnterPrompts();
         expect(await runSetup(false, { io: prompts })).toBe(0);
         expect(readJson(eidnaraConfig).history_summarizer).toBeUndefined();
+        expect(dry.messages.at(-1)).toBe(prompts.messages.at(-1) as string);
         expect(prompts.messages.at(-1)).toBe(
-            'outro:No summarizer model is named: Eidnara makes no summaries and no memories. To name one, run this again and choose "Choose a summarizer model".',
+            'outro:No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara\'s store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits. To name one, run this again and choose "Choose a summarizer model".',
         );
     });
 
@@ -295,6 +300,27 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain(
             `info:This is OpenCode 99.0.0. The daemon makes its own OpenCode model calls with its copy of OpenCode ${QUALIFIED_OPENCODE_VERSION} from before.`,
         );
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const run = async () => {
+            const prompts = new EnterPrompts();
+            expect(await runSetup(true, { io: prompts })).toBe(0);
+            expect(prompts.messages.join("\n")).not.toContain(DISABLED_LINE);
+            return prompts.messages.flatMap(
+                (line) => line.split(/^info:(?=A store from)/)[1] ?? [],
+            );
+        };
+        await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        process.env.RESEARCH_LEVEL = "connection_file";
+        for (const [key, value, lines] of [
+            ["connection_file", "/srv/x/connection.json", 0],
+            ["{env:RESEARCH_LEVEL}", "/srv/x/connection.json", 0],
+            ["connection_file", " ", 1],
+        ] as const) {
+            writeFileSync(eidnaraConfig, JSON.stringify({ host: { [key]: value } }));
+            expect(await run()).toHaveLength(lines);
+        }
     });
 
     it("accepting the unpinned-release prompt continues setup and writes the plugin entry", async () => {
@@ -606,7 +632,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: keepOff })).toBe(0);
         // The last line of all says what is missing, and the one that ends each run stands ahead of it.
         const missing = (prompts: ScriptedPrompts) => prompts.messages.slice(-2);
-        const none = "Eidnara makes no summaries and no memories.";
+        const none =
+            "Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits.";
         const way = 'run this again and choose "Choose a summarizer model".';
         const written = "message:Written; restart OpenCode to apply the changes.";
         expect(missing(remove)).toEqual([
@@ -981,10 +1008,14 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         for (const [existing, selections, warned] of [
             [{}, ["remove"], true],
             [{}, ["keep"], true],
+            [{ context_researcher: { enabled: false } }, ["remove"], true],
             [{ history_summarizer: { model: MODEL } }, ["remove"], true],
             [{ history_summarizer: { model: MODEL } }, ["keep"], false],
             [{}, ["model", MODEL], false],
             [{ memory: { enabled: false } }, ["remove"], false],
+            [{ memory: { auto_promote: false } }, ["remove"], false],
+            [{ memory: { auto_capture: false } }, ["remove"], false],
+            [{ memory: { auto_capture: "false" } }, ["remove"], false],
             [{ enabled: false }, ["remove"], false],
         ] as const) {
             writeFileSync(eidnaraConfig, JSON.stringify(existing));
@@ -995,7 +1026,14 @@ describe("runSetup derives the fold authority from the proposed document", () =>
                 selections,
                 warned,
             ]);
+            expect(prompts.messages.at(-1)?.includes("until then waits")).toBe(warned);
         }
+        // To the daemon an `enabled` that is written as text is off, and it queues nothing. The loader takes it for on.
+        writeFileSync(eidnaraConfig, '{ "enabled": "false" }');
+        const written = new ScriptedPrompts([false, false], ["remove"]);
+        expect(await runSetup(true, { io: written })).toBe(0);
+        expect(written.messages.at(-1)).toStartWith("outro:No summarizer model is named: ");
+        expect(written.messages.at(-1)).not.toContain("until then waits");
 
         // A setup that a project file stops writes nothing, so the model that is configured stays.
         const configured = JSON.stringify({ history_summarizer: { model: MODEL } });
@@ -1113,9 +1151,12 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: true });
-        expect(prompts.messages).toContain(
+        const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
+        expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
-        );
+            `info:${DISABLED_LINE}`,
+        ]);
+        expect(prompts.messages.filter((line) => line.includes(DISABLED_LINE))).toHaveLength(1);
         expect(prompts.messages).toContain(
             "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`))",
         );

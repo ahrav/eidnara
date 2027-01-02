@@ -5,7 +5,8 @@ use memory_store::MemoryStore;
 use serde_json::json;
 
 use super::tests::{
-    assistant_tool_call, comp, item, m0_bytes, pctx, req, store, switched, tool_result, with_usage,
+    assistant_tool_call, comp, item, listed, m0_bytes, pctx, req, store, switched, tool_result,
+    with_usage,
 };
 use super::*;
 use crate::tool_vocabulary::TODO_TOOL;
@@ -15,7 +16,7 @@ const NATIVE: [SerializerProfile; 2] = [SerializerProfile::OpencodeAiSdk, Serial
 const WORDS: &str = "Sort the pears by weight, caf\u{e9} first.";
 
 /// A session of `profile` over a store of its own, in a window of `limit` tokens. Tag rows stand where it `has_reduce`,
-/// the tool that names them.
+/// the tool that names them, and in a session of OpenCode also without it.
 struct Session {
     dir: tempfile::TempDir,
     store: MemoryStore,
@@ -493,7 +494,10 @@ fn the_words_go_out_as_a_message_of_the_daemons_own() {
             let content = json!([{ "type": "text", "text": WORDS }]);
             assert_eq!(carried["message"]["content"], content);
         } else {
-            let info = json!({ "role": "user", "sessionID": SESSION });
+            let id = carried["info"]["id"].as_str().unwrap();
+            assert!(id.starts_with("eidnara_"), "{id}");
+            let time = json!({ "created": 0 });
+            let info = json!({ "id": id, "role": "user", "sessionID": SESSION, "time": time });
             assert_eq!(carried["info"], info);
             let parts = json!([{ "type": "text", "text": WORDS, "synthetic": true }]);
             assert_eq!(carried["parts"], parts);
@@ -745,7 +749,8 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     for (has_reduce, loses_a_text) in [(true, false), (true, true), (false, false)] {
         let session = Session {
             has_reduce,
-            ..Session::new(SerializerProfile::OpencodeAiSdk)
+            // OpenCode mints the rows without the tool as well, so the row without them is Pi's.
+            ..Session::new(NATIVE[usize::from(!has_reduce)])
         };
         session.pass(&messages);
         if loses_a_text {
@@ -801,6 +806,66 @@ fn a_message_of_two_texts_is_carried_whole_or_not_at_all() {
     assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
 }
 
+/// The rows of the typed message, and the answer of the pass that renders a summary which ends past it with the answer
+/// of the next pass.
+fn behind_a_summary(
+    profile: SerializerProfile,
+    has_reduce: bool,
+    is_subagent: bool,
+) -> (Vec<String>, usize, [TransformResponse; 2]) {
+    let session = Session {
+        has_reduce,
+        ..Session::new(profile)
+    };
+    let mut messages = window(WORDS);
+    messages.extend(step(6));
+    let pass = || {
+        let mut request = session.request(&messages);
+        request.is_subagent = is_subagent;
+        session.serve(&request)
+    };
+    pass();
+    session.summarize(&messages[4]);
+    let answers = [pass(), pass()];
+    let stored = session.store.load_tags_for_session(SESSION).unwrap().len();
+    (session.stored_texts("u3"), stored, answers)
+}
+
+/// OpenCode's own configuration can take the tool from the user's session, and its plugin then reports it absent. The
+/// rows are minted there as with the tool, so the words are carried, and no tag is rendered. Rejects a build that mints
+/// no rows in OpenCode without the tool, one that renders a tag there, and one that mints them for Pi or for a
+/// subagent, whose answers stay as they were.
+#[test]
+fn opencode_carries_the_words_where_its_configuration_took_the_tool() {
+    let opencode = SerializerProfile::OpencodeAiSdk;
+    let (with_the_tool, _, tagged) = behind_a_summary(opencode, true, false);
+    assert!(json_of(tagged[0].messages()).contains('\u{a7}'));
+    let (rows, _, answers) = behind_a_summary(opencode, false, false);
+    assert_eq!(rows, [WORDS]);
+    assert_eq!(
+        rows, with_the_tool,
+        "the store holds what it holds with the tool"
+    );
+    for answer in &answers {
+        assert_eq!(place_of(answer, WORDS), Some(2));
+        assert!(answer.messages()[2].meta.synthetic);
+        assert!(!json_of(answer.messages()).contains('\u{a7}'));
+    }
+    // Pi and a subagent stay as they were, with no rows: Pi's words go under the summary, and a subagent's window is
+    // served as it came, with the message that the harness sent.
+    for (profile, is_subagent) in [(SerializerProfile::Pi, false), (opencode, true)] {
+        let (_, stored, answers) = behind_a_summary(profile, false, is_subagent);
+        assert_eq!(stored, 0, "{profile:?} {is_subagent}");
+        for answer in &answers {
+            let place = place_of(answer, WORDS);
+            assert_eq!(place.is_some(), is_subagent, "{profile:?}");
+            let own = place.map(|place| &answer.messages()[place].meta);
+            let sent = own.and_then(|meta| meta.harness_id.as_deref());
+            assert_eq!(sent, is_subagent.then_some("u3"), "{profile:?}");
+        }
+    }
+}
+
 /// The first text tells that the second one is a secret. Rejects texts that are masked each by itself alone.
 #[test]
 fn a_secret_across_two_texts_is_masked_in_each_answer() {
@@ -829,6 +894,76 @@ fn a_secret_across_two_texts_is_masked_in_each_answer() {
         assert_eq!(texts_of(&answer.messages()[2]), shown);
         session = session.restarted();
     }
+}
+
+/// The rows of an OpenCode session without the tool are new with such a session, and the store scans each text by
+/// itself. So there a message stores no text, and no pass carries it, where its texts as they came tell together of a
+/// secret, with a break between them, or where the scan of one fails. A text that ends in its own secret tells nothing
+/// of the next one: the rows keep both texts, and each pass serves the message as it does with the tool. Rejects a
+/// build that stores the second text as it came, one that looks at the texts behind their masks, one that reads them
+/// on without a break, and one that stores the text beside one whose scan fails.
+#[test]
+fn a_secret_across_two_texts_is_not_stored_without_the_tool() {
+    let in_three_passes = |first: &str, second: &str, words: &str, has_reduce: bool| {
+        let mut messages = window(first);
+        messages[2].ck.content_mut().push(text(second));
+        let mut session = Session::new(SerializerProfile::OpencodeAiSdk);
+        session.has_reduce = has_reduce;
+        session.summarize(&messages[4]);
+        let places = [0; 3].map(|_| place_of(&session.pass(&messages), words));
+        (session.stored_texts("u3"), places)
+    };
+    let texts = |texts: [&str; 2]| texts.map(String::from).to_vec();
+    let nothing = (texts(["", ""]), [None; 3]);
+    let (own, masked) = crate::served_text::tests::older(WORDS);
+    let (ends, masked) = (
+        own.trim_end_matches(" set"),
+        masked.trim_end_matches(" set"),
+    );
+    let told = format!("{WORDS} The session token =");
+    // The second text is a value by the word of the first, also where a part of it is a secret by itself.
+    let inner = format!("\"correct {} horse\"", ends.rsplit(' ').next().unwrap());
+    for value in ["\"a plain part\"", &inner] {
+        assert_eq!(
+            in_three_passes(&told, value, WORDS, false),
+            nothing,
+            "{value}"
+        );
+    }
+    let as_before = (texts([&told, "\"a plain part\""]), [Some(2); 3]);
+    assert_eq!(
+        in_three_passes(&told, "\"a plain part\"", WORDS, true),
+        as_before
+    );
+    // One secret can have another label in the whole than by itself: the store masks the key, and the sentence stays.
+    let key = concat!("AKIA", "Q7RSTUVWXYZ23456");
+    let labelled = in_three_passes(&told, key, WORDS, false);
+    assert_eq!(labelled.0, texts([&told, "<AWS_ACCESS_KEY_ID_REDACTED>"]));
+    assert_eq!(labelled, in_three_passes(&told, key, WORDS, true));
+    // A break behind the passphrase is stored with it, and the pass that takes the texts in carries the message.
+    let behind_a_break = in_three_passes(&format!("{ends}\n"), "And the plums.", "plums", false);
+    assert_eq!(
+        behind_a_break.0,
+        texts([&format!("{masked}\n"), "And the plums."])
+    );
+    assert_eq!(behind_a_break.1[0], Some(2));
+    for behind in ["And the plums.", "\"plumcakes\""] {
+        let words = behind.trim_matches('"');
+        let without = in_three_passes(ends, behind, words, false);
+        assert_eq!(without.0, texts([masked, behind]), "{behind}");
+        // The next text would run on from the secret, so the pass that takes the texts in carries none of them.
+        assert_eq!(without.1[0], None, "{behind}");
+        assert_eq!(
+            without,
+            in_three_passes(ends, behind, words, true),
+            "{behind}"
+        );
+    }
+    let fails = crate::served_text::tests::unscannable();
+    assert_eq!(
+        in_three_passes(&fails, "And the plums.", "plums", false),
+        nothing
+    );
 }
 
 /// Rejects a message that is served whole in the pass that takes its texts in, and without one of them behind it.
@@ -881,13 +1016,10 @@ fn the_words_stand_behind_a_summary_that_a_harness_brought() {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &brought,
-            user_profile: &[],
-            user_profile_present: true,
             workspace: None,
             workspace_present: true,
             last_todo_state: None,
             project_memory_epoch: None,
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -975,5 +1107,74 @@ fn a_store_without_the_member_carries_nothing() {
         let answer = session.pass(&messages);
         assert_eq!(place_of(&answer, WORDS), None);
         assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
+    }
+}
+
+/// Behind a summary the row of a message is served, which holds the size of a given file where the list took `read`, also
+/// once the list has changed. A rule that asks it for the window's own text, or for the cut one whatever the list is, carries
+/// none. Where the summary ends on the message the window's own is served, so its whole text is counted. Nothing that stands
+/// in the withheld file keeps the message out: not its length, in a model's smaller window either, not a mark that tells
+/// of another writer, and not that it is blank, which in OpenCode leaves a part of white space alone.
+#[test]
+fn words_beside_a_withheld_file_are_carried_with_its_size() {
+    let (small, large) = ("ten pears", &*"plum ".repeat(5_300));
+    let marker = crate::chunk_text::OMO_INTERNAL_INITIATOR_MARKER;
+    let size = |file: &str| Some(format!("[output withheld; bytes={}]", file.len()));
+    let whole = || Some(small.to_owned());
+    for (lists, file, end, holds) in [
+        (["read", "read"], small, 4, size(small)),
+        (["read", "bash"], small, 4, size(small)),
+        (["bash", "bash"], small, 4, whole()),
+        (["bash", "read"], small, 4, whole()),
+        (["read", "read"], large, 2, None),
+        (["bash", "bash"], large, 2, None),
+        (["read", "read"], large, 4, size(large)),
+        (["bash", "bash"], large, 4, None),
+        (["read", "read"], marker, 4, size(marker)),
+        (["read", "read"], marker, 2, Some(marker.to_owned())),
+        (["read", "read"], "\n", 4, size("\n")),
+        (["bash", "bash"], "\n", 4, Some(WORDS.to_owned())),
+    ] {
+        for profile in NATIVE {
+            let row = if profile == SerializerProfile::Pi {
+                let given = format!("<file name=\"/w/a.md\">\n{file}\n</file>\n{WORDS}");
+                pi_text("u3", "user", &given)
+            } else {
+                let line = crate::codec::opencode::READ_OF_A_GIVEN_FILE;
+                let part = |text: &str, is_own: bool| json!({ "type": "text", "text": text, "synthetic": is_own });
+                let parts = [part(WORDS, false), part(line, true), part(file, true)];
+                opencode_row("u3", "user", json!(parts))
+            };
+            let mut messages = window(WORDS);
+            messages[2].ck = decoded(profile, vec![row]).remove(0).ck;
+            let mut session = Session::new(profile);
+            session.limit = 20_000;
+            let serve = |session: &Session, name: &str| {
+                let (mut request, tools) = (session.request(&messages), listed(name));
+                request.transient_tools = tools.clone();
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+                ctx.transient_tools = &tools;
+                transform(&session.store, &request, &ctx).unwrap()
+            };
+            serve(&session, lists[0]);
+            session.summarize(&messages[end]);
+            // The person goes over to a model whose window the large file is over, back, and over again.
+            for limit in [5_000, 20_000, 5_000] {
+                session.limit = limit;
+                let answer = serve(&session, lists[1]);
+                let case = format!("{profile:?} {lists:?} {} {end} {limit}", file.len());
+                let place = holds.as_ref().map(|_| 2);
+                assert_eq!(place_of(&answer, WORDS), place, "{case}");
+                let answer = json_of(answer.messages());
+                for (text, is_in) in [
+                    (holds.as_deref().unwrap_or(""), true),
+                    (small, holds == whole()),
+                    ("plum plum", false),
+                    (marker, end == 2 && file == marker),
+                ] {
+                    assert_eq!(answer.contains(text), is_in, "{case}: {answer}");
+                }
+            }
+        }
     }
 }

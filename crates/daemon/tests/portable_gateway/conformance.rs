@@ -14,14 +14,15 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Lacked, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
-    make_directory, run,
+    ProviderError, Quotation, Sent, SentCapture, Statement, StoreState, Stored, extraction,
+    fixtures_dir, load_cases, make_directory, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
-    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
-    Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody,
+    CaptureOutcome, DEADLINE_MS, EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest,
+    LeasedWork, Malformed, MemoryContent, Operation, Part, ReachAnswer, ReachBody, ReachRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody,
+    WriteRequest, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedError, SeedMemory,
@@ -30,6 +31,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::label::disposition;
+use super::process::Halted;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
 use super::version_2::{
@@ -85,7 +87,10 @@ struct Store {
     puts: usize,
     cautions: usize,
     killed: bool,
+    /// The daemon while a store state holds it paused; its drop lets the daemon go.
+    halted: Option<Halted>,
     clock: Clock,
+    offered: Vec<Part>,
 }
 
 /// The clock of a store's gateways: the host's, but during a call whose budget the library ends
@@ -245,9 +250,11 @@ impl Library {
         Ok((&self.runtime, store))
     }
 
-    /// Ends the open store's gateways and its daemon, inside the runtime their clients run on.
+    /// Ends the open store's gateways and its daemon, inside the runtime their clients run on. A daemon that a case left
+    /// paused is let go first, so that no close waits on it.
     fn end_store(&mut self) {
-        if let Some(store) = self.store.take() {
+        if let Some(mut store) = self.store.take() {
+            drop(store.halted.take());
             self.runtime.block_on(async move {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
@@ -312,7 +319,9 @@ impl Store {
             puts: 0,
             cautions: 0,
             killed: false,
+            halted: None,
             clock: Clock::default(),
+            offered: Vec::new(),
         }
     }
 
@@ -551,7 +560,7 @@ impl Provider for Library {
                 let session = "plugin-session";
                 runtime.block_on(async {
                     let client = connected(config.connection_file()).await?;
-                    let route = route_on(&client, &root, "opencode", session).await;
+                    let route = route_on(&client, &root, ["opencode", session], None).await;
                     let marks = vec![disposition(head, event)];
                     let answer =
                         commit_answer(&client, route, &root, session, &sent_as, marks).await;
@@ -590,7 +599,23 @@ impl Provider for Library {
             StoreState::Behind { .. } => Err(ProviderError(
                 "the library serves no derived state".to_owned(),
             )),
+            StoreState::Paused | StoreState::Resumed => {
+                let halted =
+                    matches!(state, StoreState::Paused).then(|| Halted::stopped(self.daemon_pid()));
+                self.parts()?.1.halted = halted;
+                Ok(())
+            }
         }
+    }
+
+    /// Another daemon in the place of the first, which held the leases.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        self.restart();
+        Ok(())
+    }
+
+    fn work_wait(&self) -> Duration {
+        Duration::from_secs(10)
     }
 
     fn bind(
@@ -685,7 +710,9 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let line = request.line();
+        let received = Instant::now();
+        let request = match decode_request(&line) {
             Ok(Request::Write(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -698,12 +725,12 @@ impl Provider for Library {
                 return Ok(WriteAnswer { request_id, body });
             }
         };
-        let (_, store) = self.parts()?;
+        let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        Ok(gateway.write(&request))
+        Ok(runtime.block_on(gateway.write(&request, received)))
     }
 
     fn capture(
@@ -711,7 +738,10 @@ impl Provider for Library {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let offered = request.parts();
+        let line = request.line();
+        let received = Received::now();
+        let request = match decode_request(&line) {
             Ok(Request::Capture(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -724,12 +754,23 @@ impl Provider for Library {
                 return Ok(CaptureAnswer { request_id, body });
             }
         };
-        let (_, store) = self.parts()?;
+        let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        Ok(gateway.capture(&request))
+        let answer = runtime.block_on(gateway.capture(&request, received));
+        // As `BuildProvider` keeps them.
+        use CaptureOutcome::{Accepted, Unavailable};
+        if let CaptureBody::Answered(Accepted | Unavailable) = answer.body {
+            store.offered.extend(offered);
+        }
+        Ok(answer)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        let (_, store) = self.parts()?;
+        extraction(work, &store.offered, answer)
     }
 
     fn find(
@@ -899,8 +940,8 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, `write`
-/// among them, each of which is reported as not served with the word that the case names.
+/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, each of which
+/// is reported as not served with the word that the case names.
 #[test]
 fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
@@ -928,11 +969,9 @@ fn a_restart_of_the_store_starts_another_daemon() {
     assert_ne!(library.daemon_pid(), ended);
 }
 
-/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
-/// the crash for the outage. The daemon ends by another signal than the provider's, and is seen ended ahead of the statement.
-#[test]
-#[should_panic(expected = "the daemon ended by itself")]
-fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+/// States `state` at a daemon that ended by itself, by another signal than the provider's, and is seen ended ahead of the
+/// statement.
+fn states_at_a_daemon_that_ended(state: &StoreState) {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
     let pid = library.daemon_pid();
@@ -947,7 +986,23 @@ fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
         assert!(Instant::now() < deadline, "the daemon runs on");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let _ = library.set_store(&StoreState::Unavailable);
+    let _ = library.set_store(state);
+}
+
+/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
+/// the crash for the outage.
+#[test]
+#[should_panic(expected = "the daemon ended by itself")]
+fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+    states_at_a_daemon_that_ended(&StoreState::Unavailable);
+}
+
+/// Ahead of a pause it fails the statement at once: the wait for the stop reads that the daemon has ended. Rejects a
+/// provider that waits on for a stop that never comes.
+#[test]
+#[should_panic(expected = "the process stands stopped")]
+fn a_daemon_that_ended_ahead_of_a_stated_pause_fails_it() {
+    states_at_a_daemon_that_ended(&StoreState::Paused);
 }
 
 /// Rejects a repeat at a refusal that no repeat clears, at `search_projection` or at an answer with no state, and one that

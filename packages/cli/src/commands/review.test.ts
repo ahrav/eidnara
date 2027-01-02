@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
+    existsSync,
     mkdirSync,
     mkdtempSync,
     realpathSync,
@@ -23,7 +24,7 @@ import {
     type ReviewConnection,
     runReviewCommand,
 } from "./review";
-import { decodeReviewStatus } from "./review-wire";
+import { decodeReviewStatus, STATUS_COUNTERS } from "./review-wire";
 
 const HEX = "a".repeat(64);
 const HEX_B = "b".repeat(64);
@@ -1193,6 +1194,7 @@ describe("the session review in the status", () => {
         for (const config of [
             { history_summarizer: chain },
             { memory_reviewer: { enabled: false, model: "prov/reviewer" } },
+            { principal: "a colleague", history_summarizer: chain },
         ]) {
             const off = personsFile(config);
             expect(ofReview(await statusText(off))).toEqual([
@@ -1244,14 +1246,6 @@ describe("the session review in the status", () => {
                 { ...off, history_summarizer: chain, memory_reviewer: { enabled: true } },
                 "turns the switch on and memory capture off, so no session is sent.",
             ]),
-            [
-                {
-                    principal: "a colleague",
-                    history_summarizer: chain,
-                    memory_reviewer: { enabled: true },
-                },
-                "turns the switch on and names a principal, whose sessions are not reviewed.",
-            ],
             ...[{ enabled: false }, { memory: { enabled: false } }].map(
                 (off): [Record<string, unknown>, string] => [
                     {
@@ -1276,6 +1270,29 @@ describe("the session review in the status", () => {
                 `Session review: off; your file ${file} ${words}`,
             ]);
         }
+    });
+
+    test("a file that names a principal reads not certain, and only behind a model and capture", async () => {
+        const named = { principal: "a colleague", memory_reviewer: { enabled: true } };
+        const file = personsFile({ ...named, history_summarizer: chain });
+        expect(ofReview(await statusText(file))).toEqual([
+            `Session review: not certain; your file ${file} turns the switch on and names a principal: sessions opened under it are not reviewed, and those of a harness that started before may still be.`,
+        ]);
+        for (const none of [{}, { history_summarizer: chain, memory: { auto_capture: false } }]) {
+            const [line] = ofReview(await statusText(personsFile({ ...named, ...none })));
+            expect(line).toStartWith("Session review: off;");
+        }
+    });
+
+    test("a file whose fold authority alone is refused reads not certain", async () => {
+        const file = personsFile({
+            history_summarizer: chain,
+            memory_reviewer: { enabled: true },
+            compaction: { enabled: "yes" },
+        });
+        expect(ofReview(await statusText(file))).toEqual([
+            `Session review: not certain; your file ${file} is refused by the plugins' reader, and the daemon may still review by it: ${file}: compaction.enabled is not a literal boolean`,
+        ]);
     });
 
     test("a working directory whose project's file says no to the review has one line behind the switch's", async () => {
@@ -1335,7 +1352,7 @@ describe("the session review in the status", () => {
             memory_reviewer: { enabled: true, aply: "propose" },
         });
         expect(ofReview(await statusText(file))).toEqual([
-            `Session review: not certain; your file ${file} is refused, so no new session starts by it, and the daemon may still review earlier sessions by it: Unknown Eidnara configuration key "memory_reviewer.aply" in ${file}. Remove or rename the key, or update Eidnara to a version that recognizes it.`,
+            `Session review: not certain; your file ${file} is refused by the plugins' reader, and the daemon may still review by it: Unknown Eidnara configuration key "memory_reviewer.aply" in ${file}. Remove or rename the key, or update Eidnara to a version that recognizes it.`,
         ]);
     });
 
@@ -1352,7 +1369,7 @@ describe("the session review in the status", () => {
             const [line, ...more] = ofReview(await statusText(file));
             expect(more).toEqual([]);
             expect(line, name).toStartWith(
-                `Session review: not certain; your file ${file} is refused, so no new session starts by it, and the daemon may still review earlier sessions by it: ${reasons[index](file)}`,
+                `Session review: not certain; your file ${file} is refused by the plugins' reader, and the daemon may still review by it: ${reasons[index](file)}`,
             );
         }
     });
@@ -1389,6 +1406,39 @@ describe("the session review in the status", () => {
         }
     });
 
+    // The second read of the variable stands for the moment between two looks at the home, as in the loaders' own test.
+    test.each([
+        "comes",
+        "goes away",
+    ])("a link that %s while the home is looked at names no file, at the folded place or the real one", (what) => {
+        const folded = join(personsFile({}), "..", "..");
+        const link = () => symlinkSync(join("real", "deep"), join(folded, "link"));
+        mkdirSync(join(folded, "real", "deep"), { recursive: true });
+        mkdirSync(join(folded, "real", "eidnara"));
+        writeFileSync(join(folded, "real", "eidnara", "eidnara.jsonc"), "{}");
+        if (what === "goes away") link();
+        const given = process.env;
+        let looks = 0;
+        process.env = new Proxy(
+            { ...given, XDG_CONFIG_HOME: `${folded}/link/..` },
+            {
+                get(env, name) {
+                    if (name === "XDG_CONFIG_HOME" && ++looks === 2) {
+                        if (what === "comes") link();
+                        else rmSync(join(folded, "link"));
+                    }
+                    return env[name as string];
+                },
+            },
+        );
+        try {
+            expect(defaultUserConfigFile()).toBeUndefined();
+        } finally {
+            process.env = given;
+        }
+        expect(existsSync(join(folded, "link"))).toBe(what === "comes");
+    });
+
     test("the counts line prints the block's numbers over a ready block and none over another", async () => {
         const counts = { session_passes: 5, session_requests: 21, sessions_given_up: 0 };
         const over = async (block: Record<string, unknown>) => {
@@ -1421,9 +1471,34 @@ describe("the session review in the status", () => {
         expect(await over({ ...ready, ...once })).toEqual([
             "Session review since the daemon started: 1 pass, 1 request sent, 1 session given up (last at 7 ms).",
         ]);
+        for (const name of ["session_passes", "session_requests", "sessions_given_up"]) {
+            expect(await over({ ...ready, ...givenUp, [name]: null }), name).toEqual([
+                "Session review since the daemon started: unavailable.",
+            ]);
+        }
+        expect(await over({ ...ready, ...givenUp, session_given_up_at_ms: -1 })).toEqual([
+            "Session review since the daemon started: 5 passes, 21 requests sent, 2 sessions given up (last at unavailable).",
+        ]);
         for (const state of ["starting", "unavailable"]) {
             expect(await over({ ...ready, ...givenUp, memory_reviewer_state: state })).toEqual([]);
         }
+    });
+
+    test("the whole status of a ready block is its named lines, with no derived figure and no project", async () => {
+        const values = STATUS_COUNTERS.map((name, index) => [name, 100 + index] as const);
+        const block = { memory_reviewer_state: "ready", ...Object.fromEntries(values) };
+        const lines = await statusText(undefined, block);
+        const [passes, requests, givenUp] = values.slice(-3).map(([, value]) => value);
+        expect(lines).toEqual([
+            "Host health: ok",
+            "MemoryReviewer store: ready",
+            "Activation (disclosure admission, not application): unreported",
+            "Session review: off; you have no configuration file.",
+            "Sampled at: unavailable",
+            ...values.map(([name, value]) => `${name}: ${value}`),
+            `Session review since the daemon started: ${passes} passes, ${requests} requests sent, ${givenUp} sessions given up (last at unavailable).`,
+            "The other counters are overlapping populations over the whole data home, not a total, a ratio, or a per-project view.",
+        ]);
     });
 
     test("--json prints the block as decoded and does not look at the person's file", async () => {

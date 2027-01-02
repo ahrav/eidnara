@@ -107,13 +107,14 @@ impl HostHandler for Routes {
 }
 
 /// Answers within the model component's real supervised run; no provider is contacted.
-struct Answers<F> {
-    report: Option<TokenUsage>,
+struct Answers<R, F> {
+    report: R,
     answer: Arc<F>,
 }
 
-impl<F> LlmExecutionBackend for Answers<F>
+impl<R, F> LlmExecutionBackend for Answers<R, F>
 where
+    R: Fn(&BackendRequest) -> Option<TokenUsage> + Send + Sync + 'static,
     F: Fn(&BackendRequest) -> String + Send + Sync + 'static,
 {
     fn execute(
@@ -123,7 +124,7 @@ where
         _: CancellationToken,
     ) -> BackendFuture {
         let answer = Arc::clone(&self.answer);
-        let report = self.report;
+        let report = (self.report)(&request);
         Box::pin(async move {
             assert!(sink.mark_dispatched());
             if let Some(usage) = report {
@@ -163,8 +164,17 @@ impl TestHost {
         wire_report: &Value,
         answer: impl Fn(&BackendRequest) -> String + Send + Sync + 'static,
     ) -> Self {
+        let report = TokenUsage::from_wire(wire_report);
+        Self::reporting(move |_| report, answer).await
+    }
+
+    /// A host whose model reports for each request what `report` gives for it.
+    pub(crate) async fn reporting(
+        report: impl Fn(&BackendRequest) -> Option<TokenUsage> + Send + Sync + 'static,
+        answer: impl Fn(&BackendRequest) -> String + Send + Sync + 'static,
+    ) -> Self {
         let backend = Answers {
-            report: TokenUsage::from_wire(wire_report),
+            report,
             answer: Arc::new(answer),
         };
         Self::start_host(Some(Arc::new(backend))).await
@@ -179,7 +189,7 @@ impl TestHost {
         })
     }
 
-    async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
+    pub(crate) async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
         let root = tempfile::tempdir().unwrap();
         let routes = Arc::new(AtomicUsize::new(0));
         let stated = Arc::default();

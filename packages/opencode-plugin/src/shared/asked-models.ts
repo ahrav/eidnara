@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
-import { loadUserTierConfigDetailed } from "../config";
-import { resolveEidnaraUserConfigPath } from "../config/config-paths";
+import { loadUserTierConfigDetailed, type UserTierLoad } from "../config";
+import { homeFault, resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     emptyChainCause,
     literalChainModel,
@@ -51,20 +51,22 @@ export function askedModels(config: AskedModelsConfig): string[] {
     return written.flatMap((model) => literalChainModel(model) ?? []);
 }
 
+const userPath = () => (homeFault() ? undefined : resolveEidnaraUserConfigPath());
+
 /**
  * The user's configuration file as it stands: another one has another place, time or size. One that cannot be reached is
  * none. The start of a harness asks this ahead of the file itself, whose failure has words of its own.
  */
 export function userFileMark(): string {
     try {
-        const path = resolveEidnaraUserConfigPath();
+        const path = userPath();
         const found = path === undefined ? undefined : statSync(path, { throwIfNoEntry: false });
         if (found) return `${path} ${found.ino} ${found.mtimeMs} ${found.size}`;
     } catch {}
     return "none";
 }
 
-let counted = { mark: "", names: "" };
+let counted: { mark: string; names: string } & Partial<UserTierLoad> = { mark: "", names: "" };
 
 /**
  * What the user's file has the daemon ask, as it stands: each model that it names, and those of the reviewer by their place,
@@ -75,9 +77,22 @@ let counted = { mark: "", names: "" };
 export function namesInUserFile(): string {
     const mark = userFileMark();
     if (mark === counted.mark) return counted.names;
-    const { config } = loadUserTierConfigDetailed(resolveEidnaraUserConfigPath());
-    counted = { mark, names: JSON.stringify([askedModels(config), activeReviewer(config)]) };
-    return counted.names;
+    const { config, principal, isFleeting } = loadUserTierConfigDetailed(userPath());
+    const names = JSON.stringify([askedModels(config), activeReviewer(config)]);
+    // A read that failed gives nothing that stands for as long as the file does.
+    const isRead = !isFleeting || principal !== undefined;
+    counted = { mark: isRead ? mark : "", names, principal, isFleeting };
+    return names;
+}
+
+/**
+ * The `principal` of the user's file, as a `UserTierLoad` gives it: that of the last read, which is made again where the mark of
+ * the file changed, and at each look while it `isFleeting`. No route goes by it.
+ */
+export function principalInUserFile(): string | null | undefined {
+    namesInUserFile();
+    if (counted.isFleeting) counted.principal = loadUserTierConfigDetailed(userPath()).principal;
+    return counted.principal;
 }
 
 /**

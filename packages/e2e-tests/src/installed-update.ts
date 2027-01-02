@@ -384,6 +384,8 @@ export class Store {
         const db = new Database(path, { readonly: true });
         try {
             db.run("PRAGMA busy_timeout = 5000");
+            // The daemon creates the file first and lays all of its tables in one transaction behind that.
+            if (db.query("SELECT 1 FROM sqlite_master LIMIT 1").get() === null) return [];
             return db.query<Row, string[]>(sql).all(...values);
         } finally {
             db.close();
@@ -406,12 +408,27 @@ export class Store {
         ).map(({ text }) => text);
     }
 
-    /** How many of a session's messages were queued for memory, and how many of those nobody has read yet. */
+    /**
+     * How many of a session's messages were queued for memory, and how many of those nobody has read yet. The mark that a
+     * delete of the session leaves there has no message id and is none.
+     */
     queue(sessionId: string): { queued: number; waiting: number } {
         const [row] = this.read<{ queued: number; waiting: number | null }>(
-            "SELECT count(*) AS queued, sum(commit_seq IS NULL AND abandoned_at_ms IS NULL) AS waiting FROM memory_capture_jobs WHERE session_id = ?",
+            "SELECT count(*) AS queued, sum(commit_seq IS NULL AND abandoned_at_ms IS NULL) AS waiting FROM memory_capture_jobs WHERE session_id = ? AND message_id <> ''",
             sessionId,
         );
         return { queued: row?.queued ?? 0, waiting: row?.waiting ?? 0 };
+    }
+
+    /**
+     * How many marks the deletes of a session left in the queue, by the whole shape of one: the session's id and a time, with no
+     * message id, no text, no prepared answer and no commit.
+     */
+    marks(sessionId: string): number {
+        const [row] = this.read<{ marks: number }>(
+            "SELECT count(*) AS marks FROM memory_capture_jobs WHERE session_id = ? AND message_id = '' AND text = '' AND prepared_json IS NULL AND commit_seq IS NULL AND typeof(abandoned_at_ms) = 'integer' AND last_error = 'dropped_by_user'",
+            sessionId,
+        );
+        return row?.marks ?? 0;
     }
 }

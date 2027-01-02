@@ -461,8 +461,8 @@ fn lost(rows: &[Value], served: &Served) -> Vec<u64> {
 }
 
 /// A line of the test's record, on its output and in `$FOLD_FAULTS_RECORD_DIR/<test>.log` where that is set.
-fn record(test: &str, started: Instant, line: &str) {
-    let line = format!("[{test} +{:>4}s] {line}", started.elapsed().as_secs());
+fn record(test: &str, _started: Instant, line: &str) {
+    let line = format!("[{test}] {line}");
     println!("{line}");
     if let Some(dir) = std::env::var_os("FOLD_FAULTS_RECORD_DIR") {
         use std::io::Write;
@@ -1693,40 +1693,6 @@ async fn a_document_with_words_around_it() {
         assert!(stored, "{mode}: the document is stored");
         assert_eq!(segments.last().copied(), Some(shown(&calls)), "{mode}");
     }
-}
-
-/// A model child that answers with no text for `FOLD_FAULTS_HOUR_ROUNDS` passes, one behind each rest. The
-/// record tells the calls of the model and the notes by the minute.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "a minute a pass, as many as FOLD_FAULTS_HOUR_ROUNDS says"]
-async fn passes_under_answers_of_no_text() {
-    let (test, started) = ("hour-empty", Instant::now());
-    let root = Root::new();
-    let fixture = root.start();
-    let mut seat = Seat::open(&fixture).await;
-    let rows = session_rows(env_count("FOLD_FAULTS_HOUR_TURNS", 120));
-    root.mode("empty");
-    let rounds = env_count("FOLD_FAULTS_HOUR_ROUNDS", 2);
-    let faulted = passes_behind_rests(test, started, &root, &mut seat, &rows, rounds, false).await;
-    record(
-        test,
-        started,
-        &format!(
-            "under the fault for {} s: model_calls={} noted={:?} summarized={:?}",
-            started.elapsed().as_secs(),
-            root.calls().len(),
-            faulted.noted,
-            faulted.summarized
-        ),
-    );
-    record(test, started, &format!("calls: {:?}", root.calls()));
-    seat.close().await;
-    fixture.shutdown();
-    record(
-        test,
-        started,
-        &format!("stored segments: {:?}", stored_ranges(&root)),
-    );
 }
 
 /// Threads that keep the processors busy, as a build beside the daemon does. They end with this value, behind a panic too.

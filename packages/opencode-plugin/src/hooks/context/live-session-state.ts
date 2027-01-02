@@ -15,6 +15,17 @@ export interface SessionMetadataReadState {
     isForgotten?: boolean;
 }
 
+/** Stands for a session's root while the daemon has not answered whether its folder is in use. */
+interface UnansweredRoot {
+    /** What the question failed with, which each call of the session fails with as well. */
+    cause: unknown;
+    /** When it failed, by `performance.now()`. */
+    at: number;
+    /** The next resolution asks again, for so many milliseconds. */
+    asksFor?: number;
+}
+export type SessionRoot = string | UnansweredRoot;
+
 export interface LiveSessionState {
     liveModelBySession: LiveModelBySession;
     variantBySession: VariantBySession;
@@ -28,9 +39,11 @@ export interface LiveSessionState {
     deferredMaterializationSessions: Set<string>;
     /** `sessionDirectoryBySession` caches `session.directory` values to avoid later SDK calls. */
     sessionDirectoryBySession: Map<string, string>;
+    /** The root that each daemon call of the session names; see `knownSessionRoot`. */
+    projectRootBySession: Map<string, SessionRoot>;
     /**
-     * The directory that a record of OpenCode's named for the session, from a read or an event. The route root above
-     * can be a fallback that a failed read pinned, and names no instance then.
+     * The directory that a record of OpenCode's named for the session, from a read or an event. `sessionDirectoryBySession`
+     * can hold a fallback that a failed read pinned, and names no instance then.
      */
     namedDirectoryBySession: Map<string, string>;
     /** `retryAfterMs` prevents one hook turn from spending both bounded metadata reads. */
@@ -65,6 +78,11 @@ export interface LiveSessionState {
     unservedAddresses?: () => UnservedAddresses;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: boolean;
+    /**
+     * Whether OpenCode's configuration takes `eidnara_reduce` from every agent of this instance. The `config` hook sets
+     * it, and it judges the configuration at its first call, when every plugin's hook has run.
+     */
+    isReduceTakenAway?: () => boolean;
     /**
      * Whether no summary can come for this instance's sessions: by the daemon's answer to their latest route, or since the
      * process got no daemon behind it.
@@ -180,6 +198,7 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         pendingMaterializationSessions: new Set<string>(),
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
+        projectRootBySession: new Map(),
         namedDirectoryBySession: new Map<string, string>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),

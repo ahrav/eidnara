@@ -24,6 +24,7 @@ import {
     withoutAuthorityBlocks,
 } from "./fold-authority";
 import type { LoadOutcome } from "./load-outcome";
+import { takeNameWarnings } from "./name-not-in-force";
 import {
     constrainProjectMemorySwitches,
     constrainProjectTextCompression,
@@ -124,6 +125,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
+    unreadBeside?: string;
 }
 
 function failedLoad(
@@ -153,8 +156,9 @@ function loadConfigFileDetailed(
 ): LoadedConfigFileDetailed | null {
     let rawText: string;
     let refusals: string[];
+    let unreadBeside: string | undefined;
     try {
-        ({ rawText, rejections: refusals } = readTierFile(configPath, source));
+        ({ rawText, rejections: refusals, unreadBeside } = readTierFile(configPath, source));
     } catch (error) {
         const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
         if (isMissingTier(error, configPath)) return beside;
@@ -166,7 +170,7 @@ function loadConfigFileDetailed(
         );
         return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
     }
-    return loadConfigTextDetailed(configPath, rawText, source, refusals);
+    return loadConfigTextDetailed(configPath, rawText, source, refusals, unreadBeside);
 }
 
 function loadConfigTextDetailed(
@@ -174,6 +178,7 @@ function loadConfigTextDetailed(
     rawText: string,
     source: "user" | "project",
     refusals: readonly string[] = [],
+    unreadBeside?: string,
 ): LoadedConfigFileDetailed {
     const readByTheDaemon = refusals.length === 0 ? rawText : undefined;
     try {
@@ -215,6 +220,7 @@ function loadConfigTextDetailed(
             writtenText: rawText,
             tokensSubstituted: source === "user",
             unread: screen.unread,
+            unreadBeside: screen.unread ? undefined : unreadBeside,
             config,
             warnings: [
                 ...substitutionWarnings,
@@ -251,7 +257,7 @@ function loadConfigTextDetailed(
             readByTheDaemon,
         );
         if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
-        return failed;
+        return { ...failed, writtenText: rawText };
     }
 }
 
@@ -591,20 +597,23 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
 /**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
- * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does.
+ * `directory` itself where it is in use as a project of its own, so a file there that is not the root's still counts for
+ * them then. The first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon
+ * does on such a route. The next names an unread `eidnara.json` beside it.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
     const left = sessionOwnFile(directory, root);
     if (left !== undefined) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there. While the daemon would refuse the file, no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
+        const unreadBeside = loadConfigFileDetailed(left, "project")?.unreadBeside;
         if (loaded.admission.status === "admitted") loaded.admission = admission;
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
         loaded.config.configWarnings = [
             warning,
+            ...(unreadBeside ? [`[config] ${unreadBeside}`] : []),
             ...refused.map((w) => `[config] ${w}`),
             ...(loaded.config.configWarnings ?? []),
         ];
@@ -728,8 +737,12 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
 
+    for (const file of [projectLoaded, userLoaded])
+        if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
+    const person = userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined;
+    takeNameWarnings(allWarnings, person, projectLoaded?.path, userLoaded);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -760,7 +773,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
-        person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
+        person,
         withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
@@ -806,6 +819,13 @@ function parseRefusedTier(
 export interface UserTierLoad {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     admission: ConfigAdmission;
+    /**
+     * The name that the file gives, and `null` where it names nobody. `undefined` where there is no file, where it gives no
+     * object, and where no harness would start with it: for a key that it does not know, or a name that no route takes.
+     */
+    principal?: string | null | undefined;
+    /** Whether the name can become another one while the file stands as it is: it holds a token, or it could not be read. */
+    isFleeting?: boolean;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {
@@ -858,9 +878,12 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
     const optOutTiers = optOutTierOf(loaded);
+    let principal: string | null | undefined;
     try {
         config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
+        if (loaded && !loaded.outcome.startsWith("project-file-"))
+            principal = config.principal ?? null;
     } catch (error) {
         config = parseRefusedTier(loaded?.config ?? {});
         admission = {
@@ -873,5 +896,8 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
-    return { config, admission };
+    const isFleeting =
+        loaded?.outcome === "project-file-io-error" ||
+        /\{(?:env|file):/.test(loaded?.writtenText ?? "");
+    return { config, admission, principal, isFleeting };
 }

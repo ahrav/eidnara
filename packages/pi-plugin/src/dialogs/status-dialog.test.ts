@@ -15,6 +15,7 @@ import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
+    sharedFolderSentence,
     youngCheckoutSentence,
 } from "@eidnara/opencode/testing/checkout-tree";
 import { gitEntryReads } from "@eidnara/opencode/testing/git-entry-reads";
@@ -582,6 +583,15 @@ describe("Pi status dialog", () => {
         );
     });
 
+    it("tells a session with a name what waits under none", async () => {
+        const { ctx, rows } = renderingContext("ses-status-under-no-name", 120);
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const source = daemonSource({ ...DAEMON_STATUS, waiting_under_no_name });
+        await showStatusDialog(fakePi, ctx as never, deps(), source);
+        const text = rows().map((row) => row.replace(/^│ | *│$/g, ""));
+        expect(text.join(" ")).toContain("2 messages from sessions here with no name set (");
+    });
+
     it("says what the calls of Eidnara's daemon took, and nothing where the daemon counts none", async () => {
         const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
         const row = { kind: "summary", calls: 3, refused: 1, ...tokens };
@@ -1031,18 +1041,23 @@ describe("Pi status dialog", () => {
             return rows().map((row) => row.replace(/^│ |\s*│$/g, ""));
         }
 
-        it("the status names the root the count is read under", async () => {
+        it("the status names the root the count is read under, and says in a folder below it that it is shared", async () => {
             for (const cwd of [tree.first, tree.below]) {
                 const reads: string[] = [];
                 const rows = await rowsAt(cwd, 200, undefined, reads);
                 expect(reads).toEqual([tree.first]);
                 const count = rows.findIndex((row) => row.startsWith("Counts: "));
                 expect(rows[count + 1]).toBe(`Memory of ${tree.first}`);
+                const shared = rows.indexOf(sharedFolderSentence(tree.first));
+                expect(shared).toBe(cwd === tree.first ? -1 : count + 2);
                 expect(rows.join("\n")).not.toContain("a project of its own");
             }
             const linked = await rowsAt(tree.belowLinked, 200);
             const root = linked.indexOf(`Memory of ${tree.linked}`);
-            expect(linked[root + 1]).toBe(OWN_PROJECT_SENTENCE);
+            expect(linked.slice(root + 1, root + 3)).toEqual([
+                sharedFolderSentence(tree.linked),
+                OWN_PROJECT_SENTENCE,
+            ]);
         });
 
         it("says under the root when a young checkout was made, by its memories that can enter the block alone", async () => {

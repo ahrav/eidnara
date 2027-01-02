@@ -44,10 +44,8 @@ describe("README network claim", () => {
     });
 });
 
-// The README states what `eidnara_search` reaches as the code does: on OpenCode the tool binds the Git
-// worktree root of the session's directory (`resolveProjectRootDirectory` in
-// `packages/opencode-plugin/src/tools/eidnara-search/execute.ts`), while the block and capture bind the
-// directory OpenCode reports; on Pi every surface binds the Git worktree root of the working directory. The
+// The README states what `eidnara_search` reaches as the code does: on both harnesses it binds the Git worktree root that
+// holds the session's directory. The plugins' tests hold that, and which root the block and capture have. The
 // wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
 // while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
 // mark takes a rule out of the ranked results and the block. Long prose and the unavailable-route
@@ -67,13 +65,9 @@ describe("README search claim", () => {
         expect(search).toContain("The list of named files is not searchable.");
     });
 
-    test("the Search bullet names the project the tool searches on each harness", () => {
+    test("the Search bullet says that the memory tool binds the project of the search", () => {
         const search = bullet(read("README.md"), "Search");
         expect(search).toContain("including the statements and open work a block leaves out.");
-        expect(search).toContain("On Pi the tool searches the session's project, the one its block and capture use.");
-        expect(search).toContain(
-            "On OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory outside a repository, while the block and capture use the directory itself,",
-        );
         expect(search).toContain("which binds the same project as `eidnara_search`.");
     });
 
@@ -92,7 +86,7 @@ describe("README search claim", () => {
 
     test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
         expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
-            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
+            "a second clone, a second worktree (`git worktree add`), a submodule. Within one data root no command brings the statements of another one into the `<project-memory>` block; [an export and an import](#handing-one-workspaces-memory-to-another-data-root) copy them for a search alone. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
         );
     });
 
@@ -156,10 +150,10 @@ describe("README kept-text claim", () => {
     test("says what a correction replaces and keeps, behind the sentences on a stale rule stated again and on where it is named", () => {
         const scope = bullet(read("README.md"), "Scope and lifetime");
         const replaced =
-            "The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing, unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is kept for search and its session is not told. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. ";
+            "The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing, unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is kept for search and its session is not told. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the block of the session in which you stated the stale rule had taken it back, that block can still quote it in the line that says so. ";
         expect(scope).toContain(replaced);
         const [ahead, behind] = scope.split(replaced);
-        expect(ahead).toContain(" --yes`. A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. ");
+        expect(ahead).toContain(" list 5500 -- --all`. A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. ");
         expect(behind).toContain("The text of a replaced rule stays in the store. Where memory reads a statement of yours late");
     });
 

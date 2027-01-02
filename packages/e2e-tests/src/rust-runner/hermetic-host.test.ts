@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HostClient } from "@eidnara/opencode/shared/host-client";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "../compression-fidelity/corpus";
 import { dialDaemon } from "./dial";
 import { noteFixtureRoot, removeFixtureRoot } from "./fixture-root";
@@ -227,6 +228,21 @@ describe("direct host fixture contract", () => {
         expect(existsSync(root)).toBe(false);
         temporaryRoots.splice(temporaryRoots.indexOf(root), 1);
     }, 15_000);
+
+    it("starts the fixture in the directory that its environment names as PWD, and else in the repository's root", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-host-cwd-")));
+        temporaryRoots.push(root);
+        const fixtureBin = join(root, "where.sh");
+        // It says where it runs and ends without a word of readiness, so the start fails behind its end.
+        writeFileSync(fixtureBin, '#!/bin/sh\npwd -P > "$0.at"\n', { mode: 0o700 });
+        const startedIn = async (daemonEnv?: Record<string, string>) => {
+            const options = { dataDir: join(root, "data"), fixtureBin, daemonEnv };
+            await expect(HermeticHostStack.start(options)).rejects.toThrow("before readiness");
+            return readFileSync(`${fixtureBin}.at`, "utf8").trim();
+        };
+        expect(await startedIn({ PWD: root })).toBe(root);
+        expect(await startedIn()).toBe(realpathSync(join(import.meta.dir, "../../../..")));
+    });
 
     it("rejects malformed, unknown, oversized, mismatched, and duplicate responses", async () => {
         const cases: Array<(request: Record<string, unknown>, socket: Socket) => void> = [
@@ -608,6 +624,39 @@ describe("direct host fixture contract", () => {
                     mismatched: 1,
                     exhausted: 1,
                 });
+            } finally {
+                await stack.stop();
+            }
+        },
+        180_000,
+    );
+
+    it.skipIf(!fixturePrereqs.ok)(
+        "has in its log behind a clean stop what came behind the exit, and says what it lost and how the host ended",
+        async () => {
+            const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-late-"));
+            temporaryRoots.push(root);
+            const fixtureBin = join(root, "fixture");
+            const late =
+                "(while kill -0 $$; do sleep 0.1; done 2>/dev/null; echo a late line >&2) &";
+            const fixture = shellQuote(await buildDirectHostFixture());
+            const script = `#!/bin/sh\n${late}\nexec ${fixture} "$@"\n`;
+            writeFileSync(fixtureBin, script, { mode: 0o700 });
+            const dataDir = join(root, "data");
+            const stack = await HermeticHostStack.start({ dataDir, fixtureBin });
+            try {
+                expect(await stack.terminateHost()).toBe(0);
+                const log = join(dataDir, "eidnara", "direct-host.log");
+                expect(readFileSync(log, "utf8")).toEndWith("a late line\n");
+                expect(stack.hasLostOutput()).toBe(false);
+                expect(await stack.terminateHost()).toBeNull();
+                await stack.restartHost();
+                rmSync(log, { force: true });
+                mkdirSync(log);
+                process.kill(stack.hostPid() as number, "SIGKILL");
+                expect(await stack.terminateHost()).toBeNull();
+                expect(stack.hasLostOutput()).toBe(true);
+                rmSync(log, { recursive: true });
             } finally {
                 await stack.stop();
             }
