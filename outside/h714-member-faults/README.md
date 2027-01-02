@@ -95,3 +95,12 @@ past its bound, in two orders of the members; `pairs/faults-tip.jsonl` and `pair
 log of the tip and of the prototype's second commit names for each. Each line names one member, which is at fault:
 the value of another type ahead of the value past its bound, and of two values past their bounds the first by the
 contract's table, whatever the line's own order.
+
+## The fourth commit: a line of any length is read for its member
+
+The prototype's fourth commit takes the bound of 64 KiB off the second read, with the tests that held it: a refused
+line names its member and its entry whatever its length, and the special words of a long line go (`wrong_type` where a
+shorter line reads `out_of_range` or `no_operation`). `runs/prototype-fourth-commit/` is the 932 lines on its build
+(`eidnara-host` sha256 `4ae99d35...3b1a`): it logs each as the first commit with the one-line patch did, and answers
+each as the tip. `cost/cost-any-length.tsv` is what the refusal of a line of 64,557 bytes and of 4,162,6xx bytes costs
+it against the tip. The first three commits stand without the fourth.

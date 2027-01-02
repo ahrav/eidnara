@@ -88,7 +88,7 @@ fn a_refused_line_is_decoded_once_for_its_answer_and_its_log() {
     let (beside, log) = served(&line);
     // The decode stopped right behind the value of another type, which the member `deadline_ms` follows.
     let at = line.find(r#","deadline_ms""#).unwrap();
-    let fault = format!(r#""fault":{{"what":"wrong_type","at":{at}}}"#);
+    let fault = format!(r#""fault":{{"what":"wrong_type","member":"limit","at":{at}}}"#);
     assert!(log.contains(&fault), "{log}");
     assert!(
         (one..one + one / 2).contains(&beside),

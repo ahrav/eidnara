@@ -1434,14 +1434,15 @@ mod tests {
         )]);
     }
 
-    /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a
-    /// short line, and so it does in a request written as a list of its values, where a short line reads
-    /// `no_operation`; a missing, a repeated or a wrongly typed member and a list past its bound name none, and an
-    /// integer past 32 bits, an operation whose value is no object and a bare operation word are of another type.
-    /// Whether a line of another outer form is JSON is still read to its end, as the two lines that differ in their
-    /// last byte alone show. The bound itself is held by the line of 65,536 bytes and the one a byte longer.
+    /// A line over 64 KiB is read a second time for its member as a shorter one is, so each of these lines names what
+    /// the same line names with a short query or no padding: the member that is missing, repeated, of another type
+    /// or out of its range, the list past its bound or with an entry written as a list, and `no_operation` with no
+    /// member for an operation whose value is no object, for a request written as a list of its values and for a bare
+    /// operation word. Whether a line of another outer form is JSON is read to its end, as the two lines that differ
+    /// in their last byte alone show. A gateway that stopped reading for the member at 64 KiB fails at the second
+    /// row, and at the last, which is a byte longer than the line ahead of it.
     #[test]
-    fn the_log_names_the_fault_of_a_line_too_long_to_be_read_twice() {
+    fn the_log_names_the_fault_of_a_line_over_64_kib_as_of_a_shorter_one() {
         let long = "x".repeat(70_000);
         let find = |id: &str, query: &str, body: &str| {
             format!(r#"{{"find":{{"request_id":"{id}","handle":"h","query":"{query}",{body}}}}}"#)
@@ -1458,33 +1459,33 @@ mod tests {
         #[rustfmt::skip]
         let rows = [
             (long_find("n01", r#""sources":["memory"],"limit":5,"deadline_ms":500"#), Some("n01"), "out_of_range", Some("query")),
-            (long_find("n02", r#""sources":["memory"],"limit":5"#), Some("n02"), "missing_member", None),
-            (long_find("n03", r#""sources":["memory"],"limit":5,"limit":5,"deadline_ms":500"#), Some("n03"), "repeated_member", None),
-            (long_find("n04", r#""sources":["memory"],"limit":"5","deadline_ms":500"#), Some("n04"), "wrong_type", None),
-            (long_find("n05", r#""sources":["memory"],"limit":4294967296,"deadline_ms":500"#), Some("n05"), "wrong_type", None),
-            (long_find("n06", &format!(r#""sources":[{sources}],"limit":5,"deadline_ms":500"#)), Some("n06"), "out_of_range", None),
+            (long_find("n02", r#""sources":["memory"],"limit":5"#), Some("n02"), "missing_member", Some("deadline_ms")),
+            (long_find("n03", r#""sources":["memory"],"limit":5,"limit":5,"deadline_ms":500"#), Some("n03"), "repeated_member", Some("limit")),
+            (long_find("n04", r#""sources":["memory"],"limit":"5","deadline_ms":500"#), Some("n04"), "wrong_type", Some("limit")),
+            (long_find("n05", r#""sources":["memory"],"limit":4294967296,"deadline_ms":500"#), Some("n05"), "out_of_range", Some("limit")),
+            (long_find("n06", &format!(r#""sources":[{sources}],"limit":5,"deadline_ms":500"#)), Some("n06"), "out_of_range", Some("sources")),
             (long_find("n07", r#""workspace":"ws""#), Some("n07"), "unknown_member", None),
-            (long_find("n08", r#""sources":["memory"],"limit":1e999,"deadline_ms":500"#), Some("n08"), "wrong_type", None),
-            (long_find("n09", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[],5]]"#), Some("n09"), "wrong_type", None),
-            (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", None),
-            (format!(r#"{{"find":"{long}"}}"#), None, "wrong_type", None),
-            (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
-            // The same list with an empty key: the range is weighed ahead of the form.
-            (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
-            (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", None),
-            (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
+            (long_find("n08", r#""sources":["memory"],"limit":1e999,"deadline_ms":500"#), Some("n08"), "wrong_type", Some("limit")),
+            (long_find("n09", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[],5]]"#), Some("n09"), "wrong_type", Some("candidates")),
+            (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", Some("candidates")),
+            (format!(r#"{{"find":"{long}"}}"#), None, "no_operation", None),
+            (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "no_operation", None),
+            // The same list with an empty key: a request that is written as a list is of another outer form first.
+            (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "no_operation", None),
+            (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "no_operation", None),
+            (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "no_operation", None),
             (format!(r#"{{"erase":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
             (format!(r#"["{long}"}}"#), None, "not_json", None),
             (missing_at(65_536), Some("n"), "missing_member", Some("deadline_ms")),
-            (missing_at(65_537), Some("n"), "missing_member", None),
+            (missing_at(65_537), Some("n"), "missing_member", Some("deadline_ms")),
         ];
         assert_faults(&rows);
     }
 
     /// The log's line of a fault in a list's entry names the entry's place in its list, and the line of a fault that
-    /// the decode finds says how many of the line's bytes the decode had read, also where the line is too long to be
-    /// read twice. Each number is held to what the line's own text shows: the faulty entry is the second of its
+    /// the decode finds says how many of the line's bytes the decode had read, also where the line holds more than 64
+    /// KiB, which names its member too. Each number is held to what the line's own text shows: the faulty entry is the second of its
     /// list, and the decode stops right behind the value of another type. A gateway that left either number off its
     /// log, or named the list's first entry, fails here.
     #[test]
@@ -1510,7 +1511,7 @@ mod tests {
             faults,
             [
                 json!({"what": "wrong_type", "member": "candidates", "entry": 1, "at": behind(short, r#""key":7"#)}),
-                json!({"what": "wrong_type", "at": behind(&long, r#""limit":"5""#)}),
+                json!({"what": "wrong_type", "member": "limit", "at": behind(&long, r#""limit":"5""#)}),
             ]
         );
     }

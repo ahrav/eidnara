@@ -1968,9 +1968,9 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
 }
 
 /// O1.5: a refused call's sentence names the rule that the call broke and the argument at fault, or, where the member at
-/// fault is none that the tool takes, the arguments that it takes. Past 64 KiB the decoder names a member only for a value
-/// out of its range in a call that it read whole. Where it names none, the sentence says that the argument may be one
-/// that the tool does not take, as a `handle` is that the caller gave once. All else of the result is as it is for every
+/// fault is none that the tool takes, the arguments that it takes. A call past 64 KiB is told the sentence of a shorter
+/// call with the same fault, since the decoder reads a line for its member whatever its length. All else of the
+/// result is as it is for every
 /// refused call. No sentence holds a value or a name of the call, each of which holds `zebrine` where the rule leaves
 /// room for it. A mode that keeps one sentence for every refused call fails, as does one that names `handle` or
 /// `candidates`, which the listing does not have, and one that repeats what the caller wrote.
@@ -2012,12 +2012,12 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "A string of the arguments holds an escape that stands for no character."),
         ("memory_find", r#"{"query":"request_id zebrine","sources":["memory"]}"#, "The argument `limit` is missing."),
         ("memory_find", r#"{"query":"zebrine","limit":8}"#, "The argument `sources` is missing."),
-        ("memory_find", &many, "An argument is out of its range, or is one that `memory_find` does not take."),
-        ("memory_find", &long_lack, "An argument is missing, or is one that `memory_find` does not take."),
-        ("memory_find", &long_word, "An argument is of the wrong type, or is one that `memory_find` does not take."),
-        ("memory_find", &long_handle, "An argument is given twice, or is one that `memory_find` does not take."),
+        ("memory_find", &many, "The argument `sources` is out of its range."),
+        ("memory_find", &long_lack, "The argument `limit` is missing."),
+        ("memory_find", &long_word, "The argument `limit` is of the wrong type."),
+        ("memory_find", &long_handle, find_takes),
         ("memory_find", &long_query, "The argument `query` is out of its range."),
-        ("memory_read", &long_key, "An argument is missing, or is one that `memory_read` does not take."),
+        ("memory_read", &long_key, "The argument `revision` is missing."),
     ];
     #[rustfmt::skip]
     let nameless = [

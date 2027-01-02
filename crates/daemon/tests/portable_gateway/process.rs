@@ -1670,7 +1670,7 @@ fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
 
 /// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Nineteen
 /// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
-/// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
+/// operation's name, a candidate, a line that is not UTF-8 and one of more than 64 KiB. The Bind behind them
 /// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
 /// it. The log names each line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A
 /// decoder that named the member a line holds, or quoted its own error, fails.
@@ -1724,7 +1724,7 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
-        (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
+        (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", Some("limit")),
         (with_nul.to_string().into_bytes(), "out_of_range", Some("principal")),
     ];
     assert_eq!(rows.len(), 19);

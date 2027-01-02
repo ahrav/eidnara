@@ -2206,14 +2206,14 @@ fn a_fault_names_the_entry_of_its_list_and_where_the_decode_stopped() {
         fault_of(&unknown),
         json!({"what": "unknown_member", "at": behind(&unknown, r#""verbose""#)})
     );
-    // A line over 64 KiB is not read a second time, so it names no member, and it still says where its decode stopped.
+    // A line over 64 KiB names its member as a shorter one does, and says where its decode stopped.
     let long = find(&format!(
         r#""query":"{}","sources":["memory"],"limit":"5","deadline_ms":500"#,
         "q".repeat(70_000)
     ));
     assert_eq!(
         fault_of(&long),
-        json!({"what": "wrong_type", "at": behind(&long, r#""limit":"5""#)})
+        json!({"what": "wrong_type", "member": "limit", "at": behind(&long, r#""limit":"5""#)})
     );
 }
 

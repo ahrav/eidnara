@@ -3,14 +3,13 @@
 //! of an `offer` take any word of the name form, a candidate's source is one of its Find's sources, the source of an entry of `reach` is any such
 //! word but `memory` and `host_records`, and so is the source of an `end`.
 //!
-//! For a provider's log, a line of 64 KiB or less that holds an object at its root and that the decode has refused,
+//! For a provider's log, a line that holds an object at its root and that the decode has refused,
 //! other than unread or as no JSON, is read once more through the `Reader` of `json.rs`, to find the member at
 //! fault. That read accepts and refuses nothing. It goes no further than the line's first operation, and in it no
 //! further than the first value of a member of that request's table that reaches the place where the decode stopped,
 //! and of a list of that table no further than its first entry that reaches that place;
-//! an object that holds no operation it reads to its end. A longer line is not read for its member, and not every
-//! fault names one. The place where the decode stopped is of the first read, so a fault holds it for a line of any
-//! length.
+//! an object that holds no operation it reads to its end. Not every fault names a member. The place where the decode
+//! stopped is of the first read.
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -797,9 +796,6 @@ const MEMBERS: [&str; 25] = [
     "result",
 ];
 
-/// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
-const REREAD_BYTES: usize = 64 * 1024;
-
 /// The fault of a line that [`decode_request`] refuses, given with or without its line feed; `None` for a line it
 /// decodes. The line is decoded for it; a provider that also wants the refusal takes both from
 /// [`decode_request_or_fault`].
@@ -807,14 +803,9 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// A line with several faults names one. A fault inside an entry of a list of the request's table (`versions`,
 /// `sources`, `operations`, `candidates`) names the list and the entry's place, and no member of the entry; one inside
 /// the form of a `write` or a `capture` names the form, or no member. An integer past
-/// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one, and an entry, only for a value
-/// out of its range in a request that the decode read whole, and for every other fault it says where the decode stopped.
-/// A list past its entry bound ends the decode, so there it is
-/// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
-/// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
-/// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
-/// of its range, names that value's member there, and a `write` or a `capture` written as one that holds no form or more
-/// than one is `out_of_range`.
+/// 64 bits is `wrong_type`. A line is read for its member whatever its length: the second read goes no further than the
+/// place where the decode stopped or, where that place stands in a member's value or in a list's entry, than that
+/// value's or that entry's end.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     checked(line).err().map(|refused| fault_of(line, &refused))
@@ -822,26 +813,23 @@ pub fn request_fault(line: &[u8]) -> Option<Fault> {
 
 /// The fault of `line`, given without its line feed, that [`checked`] refused.
 fn fault_of(line: &[u8], refused: &Refused) -> Fault {
-    let short = line.len() <= REREAD_BYTES;
     match refused {
         Refused::Unread => Fault::UNREAD,
-        Refused::Undecoded(error) => undecoded_fault(line, short, error),
+        Refused::Undecoded(error) => undecoded_fault(line, error),
         // The derived decode also reads a request written as a list of its values.
-        _ if short && matches!(stopped(line, 0), Stop::NoObject) => {
-            Fault::of(Rule::NoOperation, None)
-        }
+        _ if matches!(stopped(line, 0), Stop::NoObject) => Fault::of(Rule::NoOperation, None),
         Refused::OutOfRange(member, entry) => {
             Fault::of(Rule::OutOfRange, Some(member)).in_entry(*entry)
         }
         // On a line read for its member the request is an object, so what is written as a list is an entry of `list`
         // or, of a `write` or a `capture`, its form or what stands in it.
-        Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
+        Refused::Listed(list) => Fault::of(Rule::WrongType, *list),
     }
 }
 
 /// The fault of a line the typed decode refused with `error`: the rule from the class and the first words of the
 /// error, which no text of the line precedes, and the member from the place where the decode stopped.
-fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault {
+fn undecoded_fault(line: &[u8], error: &serde_json::Error) -> Fault {
     // The error's text can quote a value of the line, at several times its length. Its first 64 bytes hold its fixed
     // words and a quoted member of [`MEMBERS`], and the write ends with an error where the text is longer.
     let mut opening = [0; 64];
@@ -857,11 +845,6 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     {
         return Fault::of(Rule::NotJson, None).read_to(at);
     }
-    let past_its_type = if short {
-        Rule::OutOfRange
-    } else {
-        Rule::WrongType
-    };
     let rules = [
         ("unknown variant `", Rule::NoOperation),
         ("unknown field `", Rule::UnknownMember),
@@ -870,7 +853,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         (PAST_ITS_BOUND, Rule::OutOfRange),
         (NOT_ONE_FORM, Rule::OutOfRange),
         (NO_SUCH_WORD, Rule::OutOfRange),
-        ("invalid value: integer `", past_its_type),
+        ("invalid value: integer `", Rule::OutOfRange),
         // Two syntax errors of a line that is JSON: a number no type holds, and an object written as a list of more
         // values than it has members.
         ("number out of range", Rule::WrongType),
@@ -883,9 +866,6 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         None if syntax => Rule::NoOperation,
         None => Rule::WrongType,
     };
-    if !short {
-        return Fault::of(what, None).read_to(at);
-    }
     // The column is a place in `line`, counted in bytes from its start as [`stopped`] counts: [`checked`] refuses a
     // line feed within the line, behind which the decoder would count anew, and the decoder's reader of a slice counts
     // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;

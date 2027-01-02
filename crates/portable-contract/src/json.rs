@@ -2,8 +2,8 @@
 //! string where a number is defined among them, and every value of a member no shape defines are passed over
 //! with their form checked and nothing kept.
 //!
-//! The request decode reads here too, for a provider's log alone: with the [`Reader`] it walks a request line of
-//! 64 KiB or less that holds an object at its root and that it has refused, other than unread or as no JSON, to find
+//! The request decode reads here too, for a provider's log alone: with the [`Reader`] it walks a request line
+//! that holds an object at its root and that it has refused, other than unread or as no JSON, to find
 //! the member at fault. How far the walk goes, the module of the requests says. The reader accepts and refuses no
 //! request line.
 
