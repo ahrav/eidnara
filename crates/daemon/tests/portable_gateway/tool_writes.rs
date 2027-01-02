@@ -436,7 +436,7 @@ fn sentence(word: &str) -> String {
 const OF_A_SPENT_ID: &str = "Where the earlier write was this same one, it took effect then, and nothing is left to send. What it wrote may \
      stand in another project than this server reads, as where the launch's directory has come to belong to another \
      one since: do not say that it is recorded here unless `memory_find` names it. If you meant a second record in this \
-     project, send it under a fresh `write_id`.";
+     project, and know that the text of the first was not erased, send it under a fresh `write_id`.";
 
 /// What the mode says behind the row's sentence of a `put` that was `written`: for whom the record is, which no answer names.
 const OF_A_PUT: &str = "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone.";

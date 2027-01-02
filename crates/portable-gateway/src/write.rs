@@ -1,8 +1,8 @@
 //! A `write` of the contract over the daemon's `kernel.commit`: of `memory`, one operation under an operation key that names the
 //! workspace, the principal and the `write_id`, so the daemon's receipt tells the write sent again for as long as the
-//! store stands. A call of the tool mode leaves a second receipt in that commit, which names the workspace as the launch does
-//! and no root: a call sent again from another project meets it. The gateway keeps nothing of a `write`, and the commit
-//! alone decides whether the head still stands.
+//! store stands. A call of the tool mode leaves two further receipts in that commit and names no root in them, so that one sent
+//! again behind a `git init` or a move meets one. The gateway keeps nothing of a `write`, and the commit alone decides
+//! whether the head still stands.
 //!
 //! A `correct` and a `retire` ask for the receipt ahead of the pair, and once more where the pair is not the head's or its
 //! record is protected:
@@ -36,8 +36,7 @@ const KEY_TAG: &[u8] = b"eidnara.portable.write.v1";
 /// The domain tag of a write's request digest, which stores hold too.
 const REQUEST_TAG: &[u8] = b"eidnara.portable.write.request.v1";
 
-/// The domain tag of the digest of a launch's workspace and a `write_id`, under which a call of the tool mode leaves a second
-/// receipt; stores hold it too.
+/// The domain tag of the two digests under which a call of the tool mode leaves further receipts; stores hold them too.
 const CALL_TAG: &[u8] = b"eidnara.portable.write.call.v1";
 
 /// The audit cause of a write's commit.
@@ -53,9 +52,8 @@ pub(crate) struct Writer<'a, R> {
     pub(crate) source: Source<'a, R>,
     /// The root of that workspace.
     pub(crate) root: &'a str,
-    /// The name that a launch of the tool mode gives the workspace; `None` outside that mode. A call is told again by it
-    /// also where the launch's directory has come to have another root.
-    pub(crate) workspace: Option<&'a str>,
+    /// The workspace and the directory that a launch of the tool mode names. `None` outside that mode.
+    pub(crate) launch: Option<[&'a str; 2]>,
     pub(crate) principal: &'a str,
 }
 
@@ -81,13 +79,19 @@ pub(crate) async fn write<D: Daemon>(
         let key = operation_key(writer.root, writer.principal, &request.write_id);
         (key, request_digest(&request.form))
     };
-    let call = |workspace| tagged_digest(CALL_TAG, &[workspace, &request.write_id]);
+    // A `write_id` is spent for every content in the launch's directory, whatever its root. In another one, where the
+    // checkout can have been moved and another repository can have the name, it is spent for the same write alone.
+    let calls = writer.launch.map(|[workspace, at]| {
+        let here = [workspace, at, &request.write_id];
+        let elsewhere = [workspace, "", &request.write_id, &digest];
+        [&here[..], &elsewhere].map(|parts| tagged_digest(CALL_TAG, parts))
+    });
     let sending = Sending {
         daemon,
         writer,
         budget: &budget,
         key,
-        principal_key: writer.workspace.map(call),
+        principal_keys: calls.into_iter().flatten().collect(),
         digest,
     };
     sending.answer(&request.form).await.unwrap_or(unavailable)
@@ -129,7 +133,7 @@ struct Sending<'a, D: Daemon> {
     writer: &'a Writer<'a, D::Route>,
     budget: &'a Budget<'a>,
     key: String,
-    principal_key: Option<String>,
+    principal_keys: Vec<String>,
     digest: String,
 }
 
@@ -387,7 +391,7 @@ impl<D: Daemon> Sending<'_, D> {
                 actor: self.writer.principal,
                 cause: CAUSE,
             },
-            principal_key: self.principal_key.as_deref(),
+            principal_keys: &self.principal_keys,
             request_digest: &self.digest,
             source_kind,
             operation,

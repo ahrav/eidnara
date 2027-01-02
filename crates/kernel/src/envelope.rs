@@ -98,6 +98,13 @@ pub struct CommitIntent {
     pub cause: String,
 }
 
+/// An intent with no further ones, which [`KernelStore::commit_with_cancellable_wait`] takes beside it.
+impl From<CommitIntent> for (CommitIntent, Vec<CommitIntent>) {
+    fn from(intent: CommitIntent) -> Self {
+        (intent, Vec::new())
+    }
+}
+
 impl CommitIntent {
     /// Producer names under this prefix belong to commits the store makes on its
     /// own behalf. A caller's intent may not use them, so a receipt found under
@@ -1478,11 +1485,14 @@ impl KernelStore {
     ///
     /// With `refuse_remediated`, a key whose commit wrote a decision that a later commit remediated answers `Conflict`
     /// under every digest, ahead of `operation` and of any row of the store, so no answer confirms a guess of the erased text.
+    ///
+    /// Under each further intent the commit leaves a receipt too, and a replay leaves those that its commit lacks. Where one
+    /// stands there for another commit than the first intent replays, the answer is `Conflict`, ahead of `operation`.
     pub fn commit_with_cancellable_wait(
         &self,
         budget: &crate::applicability::EvalBudget,
         stopped: impl Fn() -> bool,
-        intent: CommitIntent,
+        intent: impl Into<(CommitIntent, Vec<CommitIntent>)>,
         refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
@@ -1521,15 +1531,18 @@ impl KernelStore {
     /// `limit` of `None` waits for the writer without a bound.
     fn commit_inner(
         &self,
-        intent: CommitIntent,
+        intent: impl Into<(CommitIntent, Vec<CommitIntent>)>,
         refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
         after_events: impl FnOnce() -> Result<(), KernelError>,
         limit: Option<AcquireLimit>,
         stopped: Option<&dyn Fn() -> bool>,
     ) -> Result<CommitReceipt, KernelError> {
+        let (intent, further) = intent.into();
         intent.refuse_reserved_producer()?;
-        let intent = RedactedIntent::new(intent)?;
+        let mut intent = RedactedIntent::new(intent)?;
+        let further = further.into_iter().map(RedactedIntent::new);
+        intent.further = further.collect::<Result<_, _>>()?;
         let transaction_id = operation_identity(&intent);
         let mut writer = match &limit {
             Some(limit) => self.lock_writer_with_stop(limit, stopped)?,
@@ -2171,6 +2184,7 @@ impl PreparedIntent {
             request_digest,
             actor: self.0.actor.clone(),
             cause: self.0.cause.clone(),
+            further: Vec::new(),
         }))
     }
 }
@@ -2260,7 +2274,19 @@ fn commit_prepared_with_writer(
     // it failed, and a commit there would be one more that is durable and answered as failed.
     store.record_acknowledged_tip(&tx)?;
 
-    if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
+    let stored = stored_receipt(&tx, &intent, refuse_remediated)?;
+    let replayed = stored.as_ref().map(|receipt| receipt.commit_seq);
+    for further in &intent.further {
+        let spent = stored_receipt(&tx, further, false)?.map(|receipt| receipt.commit_seq);
+        if let (None, Some(commit_seq)) = (spent, replayed) {
+            // An envelope numbered as the replayed commit writes the one receipt that it lacks.
+            let mut replayed = Preview::at_tip(store, &tx, commit_seq - 1, store.incarnation());
+            replayed.envelope.insert_receipt(further, "")?;
+        } else if spent != replayed {
+            return Err(KernelError::Conflict);
+        }
+    }
+    if let Some(receipt) = stored {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
@@ -2312,6 +2338,9 @@ fn commit_prepared_with_writer(
         poisoned: None,
         previewed: None,
     };
+    for further in &intent.further {
+        envelope.insert_receipt(further, "")?;
+    }
     let result = operation(&mut envelope)?;
     if let Some(error) = envelope.poisoned {
         return Err(error);
@@ -2583,6 +2612,7 @@ struct RedactedIntent {
     request_digest: String,
     actor: RedactedField,
     cause: RedactedField,
+    further: Vec<RedactedIntent>,
 }
 
 impl RedactedIntent {
@@ -2599,6 +2629,7 @@ impl RedactedIntent {
             request_digest: intent.request_digest,
             actor: redact(&intent.actor)?,
             cause: redact(&intent.cause)?,
+            further: Vec::new(),
         })
     }
 

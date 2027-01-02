@@ -145,13 +145,6 @@ impl ProjectBinding {
         Some(format!("{}:{family}:{operation_key}", self.reader_key()))
     }
 
-    /// The receipt key of a commit's `principal_key`: the route's principal alone keeps it apart, and no project does.
-    /// `None` where the route names no principal or the key is blank.
-    pub(crate) fn principal_key(&self, family: &str, key: &str) -> Option<String> {
-        let term = self.principal_term().filter(|_| !key.trim().is_empty())?;
-        Some(format!("{term}:{family}:{key}"))
-    }
-
     /// The scope object of the workspace's rows, which every route of the project reads.
     pub(crate) fn scope_spec(&self, domain_id: &str) -> ScopeSpec {
         self.spec_of(

@@ -153,7 +153,7 @@ pub(super) fn store(daemon: &Daemon) -> rusqlite::Connection {
 }
 
 /// That store for a change beside the kernel's own writes. A store that does not stand there is made by no open.
-fn store_to_change(daemon: &Daemon) -> rusqlite::Connection {
+pub(super) fn store_to_change(daemon: &Daemon) -> rusqlite::Connection {
     let existing = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
     let store = rusqlite::Connection::open_with_flags(daemon.kernel_file(), existing).unwrap();
     // The triggers of `object_registry` take no change of a source kind.

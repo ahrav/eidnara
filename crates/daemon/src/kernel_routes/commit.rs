@@ -57,8 +57,9 @@
 //! than `cli` whose memory is off, but to a commit of `mark_stale`, `explicit_reject` and `quarantine` alone
 //! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
-//! erased since, because a replay would confirm a guess of that text, and a `principal_key` that another commit
-//! spent; and any commit but the user's own mark and an erase, while the newest committed window of the session holds a transient result that no message answers,
+//! erased since, because a replay would confirm a guess of that text, and one of `principal_keys` that another commit
+//! spent, in a commit alone: a preview takes no such key and answers `invalid_input`; and any commit but the user's
+//! own mark and an erase, while the newest committed window of the session holds a transient result that no message answers,
 //! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
 //! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
 //! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
@@ -120,6 +121,7 @@ const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// its record. The erase of a project takes its rows in further commits, and starts none
 /// behind the deadline.
 const MAX_OPERATIONS: usize = 256;
+const MAX_PRINCIPAL_KEYS: usize = 2;
 /// Each token is one registry lookup inside the same writer transaction.
 const MAX_TOKENS: usize = 1024;
 /// Dependencies are summed across every observation in the request, since
@@ -135,9 +137,9 @@ const CAPTURE_ADMISSION_REASON: &str = "memory_capture";
 #[serde(deny_unknown_fields)]
 struct CommitRequest {
     intent: IntentRequest,
-    /// A second key of the commit, which the route's principal spends in every project of the store.
+    /// Further keys of the commit, which the route's principal spends in every project of the store.
     #[serde(default)]
-    principal_key: Option<String>,
+    principal_keys: Vec<String>,
     #[serde(default)]
     tokens: Vec<TokenRequest>,
     operations: Vec<Operation>,
@@ -546,8 +548,8 @@ pub(crate) fn resolve_classes(
 
 struct CommitPlan {
     intent: CommitIntent,
-    /// The intent under the request's `principal_key`.
-    of_principal: Option<CommitIntent>,
+    /// The intent under each of `principal_keys`, which the route's principal alone keeps apart and no project does.
+    of_principal: Vec<CommitIntent>,
     tokens: Vec<TokenRequest>,
     operations: Vec<Operation>,
     source_kind: String,
@@ -1529,22 +1531,13 @@ fn run(
     let result = store.commit_with_cancellable_wait(
         budget.eval(),
         || budget.is_exhausted(),
-        plan.intent.clone(),
+        (plan.intent.clone(), plan.of_principal.clone()),
         true,
         |envelope| {
             entered = true;
             if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
                 let error = KernelError::AdmissionPolicy;
                 super::archive::refuse_write(envelope, plan.project.digest(), error)?;
-            }
-            // Ahead of the tokens, so that a commit that only asks for its receipt is told of this one too. It stands or
-            // falls with the commit, and its insert is the look-up: a spent key refuses it.
-            if let Some(intent) = &plan.of_principal {
-                let recorded = envelope.record_receipt(intent.clone(), "");
-                if recorded == Err(KernelError::Conflict) {
-                    refused = Some(CommitFailure::OperationKeyReused);
-                }
-                recorded?;
             }
             for token in &plan.tokens {
                 scoped_object_state(envelope, &mut filter, &token.object_id)?;
@@ -1763,15 +1756,17 @@ impl HandlerCore {
                 "{OPERATION} intent.operation_key must not be blank"
             ));
         };
-        let of_principal = match &parsed.principal_key {
-            None => None,
-            Some(key) => match scope.project.principal_key(RECEIPT_FAMILY, key) {
-                Some(operation_key) if !parsed.preview => Some(CommitIntent {
-                    operation_key,
-                    ..intent.clone()
-                }),
-                _ => return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput)),
-            },
+        let of_principal = (parsed.principal_keys.iter()).map(|key| {
+            let term = scope.project.principal_term()?;
+            let is_taken = !parsed.preview && !key.trim().is_empty();
+            is_taken.then(|| CommitIntent {
+                operation_key: format!("{term}:{RECEIPT_FAMILY}:{key}"),
+                ..intent.clone()
+            })
+        });
+        let of_principal: Option<Vec<_>> = of_principal.collect();
+        let Some(of_principal) = of_principal.filter(|it| it.len() <= MAX_PRINCIPAL_KEYS) else {
+            return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
         let deadline = parsed
             .deadline_ms

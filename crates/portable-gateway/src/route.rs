@@ -310,9 +310,9 @@ impl Rows<'_> {
 pub struct Commit<'a> {
     /// Its actor is the principal of the binding.
     pub intent: Intent<'a>,
-    /// The second key of a call of the tool mode, which the binding's principal spends in every project of the store: where
-    /// it is spent and the intent's is not, the daemon refuses the commit with `invalid:operation_key_reused`.
-    pub principal_key: Option<&'a str>,
+    /// The further keys of a call of the tool mode, which the binding's principal spends in every project of the store: where
+    /// one is spent by another commit, the daemon refuses this one with `invalid:operation_key_reused`.
+    pub principal_keys: &'a [String],
     /// Over the members of the request alone, and nothing that was read from the store. Of a reference it is over the
     /// operation key alone.
     pub request_digest: &'a str,
@@ -561,8 +561,8 @@ impl Daemon for Wire {
         let operations = Value::Array(vec![commit.operation]);
         let mut body = body_of(route, intent, digest, kind, operations);
         body["deadline_ms"] = json!(limit.as_millis() as u64);
-        if let Some(key) = commit.principal_key {
-            body["principal_key"] = json!(key);
+        if !commit.principal_keys.is_empty() {
+            body["principal_keys"] = json!(commit.principal_keys);
         }
         if commit.is_look_up {
             body["tokens"] = json!([{"object_id": "", "known_as_of": 0}]);

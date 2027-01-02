@@ -10,6 +10,7 @@ use host_runtime::ClientRoute;
 use serde_json::{Value, json};
 
 use super::captured::{REPORTED, capture};
+use super::support::direct_host::try_request_json;
 use super::write_effects::object_of;
 use super::{ALPHA_ROOT, BETA_ROOT, Daemon, insert_decision, request_json, route_on};
 
@@ -141,21 +142,23 @@ async fn a_captured_record_is_changed_by_a_route_that_names_no_principal_alone()
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
 }
 
-/// A `principal_key` is spent for the route's principal in every project, by the commit that it came with: under it another
+/// Each of `principal_keys` is spent for the route's principal in every project, by the commit that it came with: under it another
 /// commit of any project is refused, and so is a probe, and nothing is written. A commit that is refused spends neither of
-/// its keys, and one that its own receipt answers is answered so. Another principal's key is another, and so is an
-/// operation key. A preview, a blank key and a route that names no principal take none.
+/// its keys. One that its own receipt answers is answered so, and spends the key where that is new; where another commit
+/// spent it, it is refused. Another principal's key is another, and so is an operation key. A preview and a route that names
+/// no principal take none, and no commit takes three, a blank one or a `null`.
 #[tokio::test]
-async fn a_principal_key_is_spent_in_every_project_by_the_commit_that_it_came_with() {
+async fn principal_keys_are_spent_in_every_project_by_the_commit_that_they_came_with() {
     let daemon = Daemon::start().await;
     let send = async |root: &str, principal, [key, principal_key]: [&str; 2], more: Value| {
         let root = Path::new(root);
         let route = route_on(&daemon.client, root, ["cli", SESSION], principal).await;
         let mut request = commit_request(root, SESSION, key, vec![insert(key)], vec![]);
-        request["principal_key"] = json!(principal_key);
+        request["principal_keys"] = json!([principal_key]);
         let more = more.as_object().unwrap().clone();
         request.as_object_mut().unwrap().extend(more);
-        request_json(&daemon.client, route, request).await
+        let answer = try_request_json(&daemon.client, route, request).await;
+        answer.unwrap_or_else(|error| json!(error.code()))
     };
     let (me, none) = (Some("p-1"), json!({}));
     let probe = json!({"tokens": [{"object_id": "", "known_as_of": 0}]});
@@ -174,9 +177,11 @@ async fn a_principal_key_is_spent_in_every_project_by_the_commit_that_it_came_wi
     }
     let mark = json!({"op": "disposition", "object_id": "k-1", "event": "mark_stale"});
     let preview = json!({"operations": [mark], "preview": true});
+    let three = json!({"principal_keys": ["c-3", "c-4", "c-5"]});
     for (principal, principal_key, more) in [
         (me, "c-3", &preview),
         (me, " ", &none),
+        (me, "c-3", &three),
         (None, "c-3", &none),
     ] {
         let answer = send(ALPHA_ROOT, principal, ["k-3", principal_key], more.clone()).await;
@@ -186,9 +191,34 @@ async fn a_principal_key_is_spent_in_every_project_by_the_commit_that_it_came_wi
             "{principal_key:?}"
         );
     }
+    let null = json!({"principal_keys": null});
+    let answer = send(ALPHA_ROOT, me, ["k-3", "c-3"], null).await;
+    assert_eq!(answer, "host.invalid_params");
     assert_eq!(daemon.tip().await, tip);
     for (principal, keys) in [(Some("p-2"), ["k-4", "c-1"]), (me, ["c-1", "k-1"])] {
         let answer = send(BETA_ROOT, principal, keys, none.clone()).await;
         assert_eq!(answer["receipt"]["replayed"], false, "{answer}");
+    }
+    let replayed = |answer: &Value| answer["receipt"]["replayed"].as_bool();
+    let without = commit_request(
+        Path::new(ALPHA_ROOT),
+        SESSION,
+        "k-5",
+        vec![insert("k-5")],
+        vec![],
+    );
+    let route = named_route(&daemon, "cli", SESSION, me).await;
+    let first = request_json(&daemon.client, route, without).await;
+    assert_eq!(replayed(&first), Some(false), "{first}");
+    for (root, keys, expected) in [
+        (ALPHA_ROOT, ["k-5", "c-1"], None),
+        (ALPHA_ROOT, ["k-5", "c-5"], Some(true)),
+        (BETA_ROOT, ["k-6", "c-5"], None),
+        (ALPHA_ROOT, ["k-5", "c-5"], Some(true)),
+    ] {
+        let answer = send(root, me, keys, none.clone()).await;
+        assert_eq!(replayed(&answer), expected, "{keys:?} {answer}");
+        let is_reused = answer == state("invalid", "operation_key_reused");
+        assert_eq!(is_reused, expected.is_none(), "{keys:?} {answer}");
     }
 }

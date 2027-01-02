@@ -173,11 +173,16 @@ impl<'a> Identity<'a> {
 
     /// The root that a mapped directory is mapped to, where the directory's real path lies below it.
     pub(crate) fn root_above(&self, config: &GatewayConfig) -> Option<PathBuf> {
+        let (real, root) = self.real_and_root(config)?;
+        (real != root).then_some(root)
+    }
+
+    /// The real path of a mapped directory and the root that it is mapped to.
+    pub(crate) fn real_and_root(&self, config: &GatewayConfig) -> Option<(PathBuf, PathBuf)> {
         let Statement::Mapped(directory) = self.statement else {
             return None;
         };
-        let (real, root) = real_and_root(directory, config.home())?;
-        (real != root).then_some(root)
+        real_and_root(directory, config.home())
     }
 
     /// The internal session of the workspace, the principal and the host session.
