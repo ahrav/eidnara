@@ -20,10 +20,11 @@ use kernel::{
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use super::delete::{bind_as, put};
 use super::files::{commit, send_as, start};
-use super::import::{because, headed, import_in};
+use super::import::{done, headed, import_in};
 use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
@@ -44,7 +45,7 @@ const SUBJECT_TERM: &str =
     "project:d75c684cf50052de4bc73c4a5ce46d3463deb053f1a95850fc649a89b53da738";
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
-const BOUND: usize = 8192;
+pub const BOUND: usize = 8192;
 const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root\n";
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
@@ -84,7 +85,7 @@ pub fn refused(line: &str) -> Ended {
 }
 
 /// The names in the directory `directory`.
-fn names(directory: &Path) -> Vec<String> {
+pub fn names(directory: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(directory).unwrap();
     let mut names: Vec<String> = entries
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -491,13 +492,36 @@ async fn an_export_that_fails_leaves_no_file() {
     let past = |over: &str| json!({"state": {"kind": "available"}, "over": over, "archive": {"state": "open"}});
     let answer = send_as(&daemon, &project, None, ask(&project)).await;
     assert_eq!(answer, past("rows"));
-    // The import reads its target through the same page.
-    let unread = because("the workspace holds more than one import can read");
-    assert_eq!(import_in(&root, &place("fits"), &[]), unread);
+    // The import reads its target in pages, and each line of the file stands there.
+    let stands = done([BOUND, BOUND, 0], 0);
+    assert_eq!(import_in(&root, &place("fits"), &[]), stands);
     archive(&root);
     let stood = names(scratch.path());
-    let more = "the workspace holds more than one export can carry (8192 revisions at most)";
-    assert_eq!(export_in(&root, &place("more")), refused(more));
+    // The memory of two revisions and those behind it fill the first file, and the last memory stands in the second.
+    let told = |records: usize, revisions: usize, hidden: u8| {
+        let line = format!(
+            "{{\"records\":{records},\"revisions\":{revisions},\"retired\":0,\"kept_for_one_person\":0,\"left_out\":{{\"hidden\":{hidden},\"disputed\":0,\"stale\":0,\"erased\":0,\"joined\":0,\"daemon_written\":0}},\"files\":2,\"state\":\"written\"}}\n"
+        );
+        (0, line, WRITTEN.to_owned())
+    };
+    let more = export_in(&root, &place("more"));
+    assert_eq!(more, told(BOUND, BOUND + 1, 1));
+    let part = |name: &str| std::fs::read(place(name)).unwrap();
+    let digest = |name: &str| format!("{:x}", Sha256::digest(part(name)));
+    let list: Value = serde_json::from_slice(&part("more")).unwrap();
+    let files = json!([digest("more.1"), digest("more.2")]);
+    assert_eq!((&list["count"], &list["files"]), (&json!(2), &files));
+    let lines = |name: &str| revisions(&String::from_utf8(part(name)).unwrap());
+    let (first, second) = (lines("more.1"), lines("more.2"));
+    assert_eq!((first.len(), second.len()), (BOUND, 1));
+    assert_eq!(
+        (&first[BOUND - 1]["replaces"], &second[0]["object_id"]),
+        (&json!("row0"), &json!("row8191"))
+    );
+    // A file at the name of a set's second file ends the export: its first file is taken back and no list is written.
+    std::fs::write(place("taken.2"), "kept").unwrap();
+    assert_eq!(export_in(&root, &place("taken")), exists);
+    assert_eq!(part("taken.2"), b"kept");
 
     let wide = unmapped_root("wide");
     let named = ["--workspace", "wide"];
@@ -513,10 +537,13 @@ async fn an_export_that_fails_leaves_no_file() {
         put(&daemon, &wide, &format!("wide{at}"), vec![insert]).await;
     }
     set(&root, "archive", &named);
-    let stood = [stood, vec!["light".to_owned()]].concat();
-    let heavy = "the workspace holds more than one export can carry (8 MiB of revisions at most)";
-    let weighed = export_of(&root, &named, &place("heavy"));
-    assert_eq!(weighed, refused(heavy));
+    let written = [
+        "light", "more", "more.1", "more.2", "taken.2", "heavy", "heavy.1", "heavy.2",
+    ];
+    let stood = [stood, written.map(str::to_owned).to_vec()].concat();
+    let heavy = export_of(&root, &named, &place("heavy"));
+    assert_eq!(heavy, told(19, 19, 0));
+    assert_eq!((lines("heavy.1").len(), lines("heavy.2").len()), (18, 1));
     let mut past = past("bytes");
     past["archive"] = archived(&root);
     assert_eq!(send_as(&daemon, &wide, None, ask(&wide)).await, past);
@@ -1232,6 +1259,19 @@ async fn an_export_is_read_through_a_route_whose_memory_is_off() {
     assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
     let healed = "DELETE FROM scope_term WHERE exact_value='another'";
     assert_eq!(raw.execute(healed, []), Ok(1));
+    assert_eq!(daemon.call(ask.clone()).await, whole);
+    // A person's scope without its `entity` term keeps its id: its rows are no one's to hand over as the project's.
+    let lost =
+        "DELETE FROM scope_term WHERE dimension='entity' RETURNING scope_id,ordinal,exact_value";
+    let term = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    let (scope, ordinal, own): (String, i64, String) = raw.query_row(lost, [], term).unwrap();
+    assert_eq!(daemon.call(ask.clone()).await, json!({"state": damaged}));
+    let back = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                VALUES(?1,?2,'entity','exact',?3)";
+    assert_eq!(
+        raw.execute(back, rusqlite::params![scope, ordinal, own]),
+        Ok(1)
+    );
     assert_eq!(daemon.call(ask.clone()).await, whole);
     let torn = "UPDATE decisions SET invalidated_commit_seq=NULL WHERE object_id='note'";
     assert_eq!(raw.execute(torn, []), Ok(1));

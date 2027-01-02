@@ -1,7 +1,7 @@
 //! The operator's command, `eidnara-host workspace erase-record`, as a process: its line on standard output, its line
 //! on standard error and its status, on the fixture daemon and on a host of the test's own that answers as told.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1068,6 +1068,10 @@ pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
     /// The answers of single methods, each in the place of an `answer` that is no error.
     pub answers: Arc<Mutex<HashMap<&'static str, Value>>>,
+    /// Answers that are each given once, in their order, to a method that has none of its own above, and how long each
+    /// request waits for its answer.
+    pub queue: Arc<Mutex<VecDeque<Value>>>,
+    pub wait: Arc<Mutex<Duration>>,
     /// Whether a route that names a person is refused.
     pub refuses_persons: Arc<AtomicBool>,
     pub requests: Arc<Mutex<Vec<Value>>>,
@@ -1080,6 +1084,8 @@ impl Scripted {
         Self {
             answer: Arc::new(Mutex::new(Ok(answer))),
             answers: Arc::default(),
+            queue: Arc::default(),
+            wait: Arc::default(),
             unshown: Arc::default(),
             refuses_persons: Arc::default(),
             requests: Arc::default(),
@@ -1154,6 +1160,7 @@ impl HostHandler for Scripted {
         let request: Value = serde_json::from_slice(&ctx.body).unwrap();
         let method = request["method"].as_str().unwrap_or_default();
         let of_the_method = self.answers.lock().unwrap().get(method).cloned();
+        let queued = || self.queue.lock().unwrap().pop_front();
         let follows_an_open = {
             let mut unshown = self.unshown.lock().unwrap();
             let follows = *unshown > 0 && method == "kernel.project.show";
@@ -1164,8 +1171,14 @@ impl HostHandler for Scripted {
             json!({"state": {"kind": "available"}}).to_string()
         } else {
             self.requests.lock().unwrap().push(request);
+            let wait = *self.wait.lock().unwrap();
+            tokio::time::sleep(wait).await;
             match &*self.answer.lock().unwrap() {
-                Ok(answer) => of_the_method.as_ref().unwrap_or(answer).to_string(),
+                Ok(answer) => of_the_method
+                    .or_else(queued)
+                    .as_ref()
+                    .unwrap_or(answer)
+                    .to_string(),
                 Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
             }
         };
