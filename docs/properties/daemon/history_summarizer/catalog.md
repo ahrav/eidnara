@@ -526,6 +526,9 @@ Open questions:
   entry that could be read or another rule withholds the block too, with
   the mark beside it in both places, while the summarizer is shown the result as a
   transient one, and such a run publishes (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`).
+- Update, 2027-01-01 (#2667): nor of a user's text that holds a file given with it, or of its image or `data:` part, where the
+  list takes `read`, by the list alone (`crates/daemon/src/transient_tests.rs#a_given_file_goes_by_the_list_and_not_by_its_stored_word`).
+  In Pi the typed words stand in that one text, so an edit of them is not seen either.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid
