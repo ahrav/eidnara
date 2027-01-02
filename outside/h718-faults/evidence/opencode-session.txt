@@ -1,0 +1,12 @@
+H718 OpenCode, the lookup works: Error: Memory is disabled by configuration (memory.enabled = false in the project's file <root>/work/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is
+H718 OpenCode rows that hold the word: []
+H718 OpenCode, the lookup of <checkout>/.git fails (EACCES): {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_6ae810484e0420b69ec3e70c69c6bbff","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement o
+H718 OpenCode rows that hold the word: ["the subdirectory's project|1"]
+H718 OpenCode, the lookup works again: Error: Memory is disabled by configuration (memory.enabled = false in the project's file <root>/work/.eidnara/eidnara.jsonc). The plugin read this when it was loaded. After a change of the setting, memory is
+H718 OpenCode rows that hold the word: ["the subdirectory's project|1"]
+error: a memory stands though the checkout's file turns memory off
+(fail) the memory tool of OpenCode below a checkout whose .git cannot be looked up > stores nothing while the checkout's own file turns memory off
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [18.40s]
+EXIT=1

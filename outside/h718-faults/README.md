@@ -78,7 +78,7 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
 - The tracer counts calls for each thread and each kind of call, so a sweep names a kind; the union of the sweeps
   covers each call of one write's path on the seven store files, and no call outside those files.
 - Under the kills and the errors, the memory tool of Pi and of OpenCode and a typed rule were not run. For the failed
-  lookup a Pi session was run, with its memory tool and typed rules (the last entry of this page); OpenCode was not.
+  lookup a Pi session and an OpenCode session were run (the last two entries of this page).
 - The errors of the `.git` lookup came from a tracer on one path or from a closed directory, not from a failing
   device or mount.
 
@@ -97,3 +97,8 @@ process of the same user (`kernel.yama.ptrace_scope` 0), `sqlite3`, `jq` and Bun
   fourth holds: a rule typed while the lookup fails is taken in at the next turn, under the checkout's project
   (`evidence/pi-session-all.txt`: 1 pass, 3 fail). It needs `bun run --cwd packages/pi-plugin build` and
   `bun run --cwd packages/shm-native build:native` first.
+- `packages/e2e-tests/tests/h718-git-lookup-opencode.test.ts`: the same in a real OpenCode session (the road of the
+  repository's own `start-directory-opencode.test.ts`): a session in a subdirectory of a checkout whose file turns
+  memory off, the server started anew ahead of each session. With the lookup working the memory tool refuses; with it
+  failing the tool answers `applied` and a live row stands under the subdirectory's project
+  (`evidence/opencode-session.txt`: 0 pass, 1 fail).

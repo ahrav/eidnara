@@ -529,6 +529,14 @@
             ]
         },
         {
+            "path": "tests/h718-git-lookup-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "outside seat h718, on the seat's own branch: an OpenCode session started in a subdirectory of a checkout whose own file turns memory off, while the lookup of the checkout's `.git` fails with EACCES; the memory tool must refuse as it does while the lookup works, and at the default branch it answers applied and a row stands under the subdirectory's project",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/start-directory-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "an OpenCode session in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root, as Pi does and as the memory tools bind it: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",
