@@ -479,6 +479,7 @@ fn history_summarizer_bound() -> usize {
     let _block_identity = inventory!(memory_store::BlockIdentity {
         kind_tag => SELECTED_IDENTITY_BUDGET_BYTES;
         byte_fingerprint => SELECTED_IDENTITY_BUDGET_BYTES;
+        unread_list => OMITTED_FALSE;
     });
     object(&inventory!(memory_store::HistorySummarizerDurableState {
         state => IDENT;
@@ -778,6 +779,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
         transient_behind => ascii(18);
+        has_withheld => boolean;
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -887,6 +889,7 @@ fn near_budget_selection() -> Vec<memory_store::HistorySummarizerSelectedMessage
             block_identities: vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: crate::wire::fingerprint(&format!("message {n} with some text")),
+                ..Default::default()
             }],
         };
         let next = serialized
@@ -1038,6 +1041,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
         transient_behind: Some("01234567@89abcdef+".to_owned()),
+        has_withheld: true,
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,

@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, type Stats } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getHarness, type HarnessId } from "./harness";
 import { MANAGED_SUBTREE, STORAGE_SUBDIRECTORY } from "./host-release-layout";
+import { hasParentPathComponent } from "./path-spelling";
 
 /**
  * The absolute `XDG_DATA_HOME` override, or `null` when the variable is
@@ -61,14 +63,68 @@ function getEidnaraTempDir(harness: HarnessId = getHarness()): string {
 }
 
 /**
- * The default path includes `harness`, preventing default-path collisions.
+ * The data home of the login's own home, which the system's record of the login gives and no `HOME` of a launch: the
+ * entry of the user id in `/etc/passwd`, and where that file holds none, what the runtime says, which under Bun is `HOME`
+ * again. `null` where neither serves: no launch then has the harness's directory for its data home.
+ */
+function loginDataDir(): string | null {
+    let home: string | undefined;
+    try {
+        const uid = String(process.getuid?.());
+        const entries = readFileSync("/etc/passwd", "utf8").split("\n");
+        home = entries.map((entry) => entry.split(":")).find((fields) => fields[2] === uid)?.[5];
+    } catch {
+        // No such file, as on Windows: what the runtime says stands.
+    }
+    try {
+        return path.join(home || os.userInfo().homedir, ".local", "share");
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The data home that a launch names, as its store takes it: `XDG_DATA_HOME`, and with none that is absolute
+ * `EIDNARA_TEST_DATA_DIR`, verbatim unless it is blank, which moves the store outside a test too. `null` with neither.
+ */
+function namedDataHome(): string | null {
+    const testDataDir = process.env.EIDNARA_TEST_DATA_DIR;
+    return configuredDataHome() ?? (testDataDir?.trim() ? testDataDir : null);
+}
+
+/**
+ * Where this launch's log stands. A launch whose data home is the login's own keeps the harness's directory, where the
+ * log stood before a data home had one of its own. Any other data home, named as the store takes it
+ * ({@link namedDataHome}) or taken from another `HOME`, has a daemon and a store of its own, and its lines stand in a
+ * directory for it, so two data homes of one login hold no line of each other. The directory is named by the first 16
+ * hexadecimal digits of the SHA-256 of the path as written, with a last slash and each `.` folded out. A spelling of
+ * a variable that goes up with `..`, from which no data root is taken, has a directory of its own. A link is not
+ * followed: a data home spelled once through a link and once without has two logs, and a link that is turned to another
+ * directory keeps its log. A launch with no data home at all keeps the harness's directory. The variables are read at
+ * each flush, as `EIDNARA_LOG_PATH` is.
+ */
+function getEidnaraLogDir(harness: HarnessId): string {
+    const shared = getEidnaraTempDir(harness);
+    const named = namedDataHome();
+    const dataHome = named ?? homeDataDir();
+    if (dataHome === null) return shared;
+    const spelled =
+        named !== null && hasParentPathComponent(named) ? named : path.resolve(dataHome);
+    const ofLogin = loginDataDir();
+    if (ofLogin !== null && spelled === path.resolve(ofLogin)) return shared;
+    const digest = createHash("sha256").update(spelled).digest("hex");
+    return path.join(shared, `data-home-${digest.slice(0, 16)}`);
+}
+
+/**
+ * The default path includes `harness`, preventing default-path collisions, and the data home that the launch names.
  *
  */
 export function getEidnaraLogPath(harness: HarnessId = getHarness()): string {
     // The path is used verbatim; only an all-whitespace value counts as unset.
     const envPath = process.env.EIDNARA_LOG_PATH;
     if (envPath?.trim()) return envPath;
-    return path.join(getEidnaraTempDir(harness), "eidnara.log");
+    return path.join(getEidnaraLogDir(harness), "eidnara.log");
 }
 
 /** Where the lines go that a log held when it reached its bound. */
@@ -178,16 +234,9 @@ export function getProjectEidnaraHistorySummarizerDir(directory: string): string
  * An absolute `XDG_DATA_HOME` takes precedence over both test overrides.
  */
 export function getEidnaraStorageDir(): string {
-    if (configuredDataHome() === null) {
-        // The path is used verbatim; only an all-whitespace value counts as unset.
-        const testDataDir = process.env.EIDNARA_TEST_DATA_DIR;
-        if (testDataDir?.trim()) {
-            return storageSubtreePath(testDataDir);
-        }
-        if (needsTestBackstop()) {
-            return getTestBackstopStorageDir();
-        }
-    }
+    const named = namedDataHome();
+    if (named !== null) return storageSubtreePath(named);
+    if (needsTestBackstop()) return getTestBackstopStorageDir();
     return storageSubtreePath(getDataDir());
 }
 

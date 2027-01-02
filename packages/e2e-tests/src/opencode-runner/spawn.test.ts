@@ -498,6 +498,7 @@ describe("opencode child lifecycle", () => {
             "OPENCODE_DB",
             "OPENCODE_CONFIG",
             "OPENCODE_CONFIG_CONTENT",
+            "OPENCODE_PERMISSION",
             "EIDNARA_MODULE_ID",
             "EIDNARA_LAUNCH_NONCE",
             "OPENCODE_SERVER_PASSWORD",

@@ -63,6 +63,12 @@ pub(crate) fn shared_scope(root: &Path) -> String {
     format!("project:{digest:x}")
 }
 
+/// Whether `workspace` is spelled as `shared_scope` names a project. `eidnara projects` prints a project whose path
+/// the store does not keep under that name, and an operator's command takes it for no id of a workspace.
+pub fn is_listed_name(workspace: &str) -> bool {
+    crate::memory_file::is_term(workspace, "project:")
+}
+
 /// The term by which the daemon's stores and an export's file name `principal` (`docs/host-wire-protocol.md`, Section 7.2).
 pub(crate) fn principal_term(principal: &str) -> String {
     let digest = tagged_digest(b"eidnara.principal.v1", &[principal]);
