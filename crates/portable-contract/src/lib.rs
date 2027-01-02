@@ -83,16 +83,10 @@ pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
 pub const HOST_RECORDS_SOURCE: &str = "host_records";
 
 /// The source of the references that a host hands in to records of its own, by a `write` of the form `refer`, one fixed
-/// name for every host. Version 2 defines it, and a build serves it only where its capabilities list it.
+/// name for every host. Version 2 defines it, and a build serves it only where its capabilities list it. It is never an
+/// alias: a `reach` that names it is denied. Under version 2 every source name but this one, `memory` and
+/// [`HOST_RECORDS_SOURCE`] is an alias of the host's.
 pub const HOST_REFERENCES_SOURCE: &str = "host_references";
-
-/// Whether the source name begins `host_`. Under version 2 the contract alone defines such a name: it is never an alias, and
-/// a build serves it only where its capabilities list it. A `reach` that names one is denied, but for `host_records`, which
-/// is out of an entry's range.
-#[must_use]
-pub fn has_host_prefix(source: &str) -> bool {
-    source.starts_with("host_")
-}
 
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;

@@ -1462,3 +1462,123 @@ async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
     );
     assert_eq!(counts(&handler), [("written", 1), ("replayed", 1)]);
 }
+
+/// An answer whose m0 is composed for a second root records what that block serves for the root's project, also where the pass
+/// commits nothing, and once for a set. The stored m0 and the record of the first root stay as they are.
+#[tokio::test(flavor = "current_thread")]
+async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set() {
+    const SESSION: &str = "composed-for-a-second-root";
+    let producer = Arc::new(ProducerState::default());
+    let (mut handler, store, dir, project) =
+        handler_with_store_and_kernel(producer, default_test_config()).await;
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    seed_memories(
+        &kernel,
+        &other,
+        &[("mem-b", "Rule b."), ("mem-c", "Rule c.")],
+    );
+    let segments = [("a", 1), ("t2", 2)];
+    let segments = segments.map(|(mid, at)| transform::tests::comp(at - 1, at, at, mid, "S"));
+    store.replace_history_segments(SESSION, &segments).unwrap();
+    let full = vec![ck("a", 1, "raw"), ck("t2", 2, "two"), ck("t3", 3, "tail")];
+    let asked = |route: u16, mut asked: TransformRequest| {
+        asked.session_id = SESSION.to_owned();
+        let asked = if route == 8 {
+            transform::tests::switched(asked)
+        } else {
+            asked
+        };
+        serde_json::to_value(asked).unwrap()
+    };
+    handler.bind_route(test_route(9), binding(project.to_str().unwrap(), SESSION));
+    handler.bind_route(test_route(8), binding(other.to_str().unwrap(), SESSION));
+    let whole = asked(9, transform_request(full, 0, 200_000));
+    let first = call_transform_request_on_channel(&handler, 9, whole).await;
+    assert_eq!(first["action"], "HARD", "{first}");
+    let served = |root: &Path| {
+        let binding = bound(root);
+        let served = kernel.served_set(binding.kernel_project.digest(), &binding.harness, SESSION);
+        served.unwrap().unwrap_or_default()
+    };
+    // A revert of a switched session defers the rebuild that the other root's rules ask for.
+    let reverted = |is_longer: bool| {
+        let mut window = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+        window.extend(is_longer.then(|| ck("t5", 3, "another")));
+        asked(8, transform_request(window, 0, 200_000))
+    };
+    let holds_b_alone = |answer: &Value, commits: bool| {
+        assert_eq!(answer["action"], "SOFT+", "{answer}");
+        assert_eq!(answer["committed"], json!(commits), "{answer}");
+        let shown = answer.to_string();
+        let held = ["Rule a.", "Rule b.", "Rule c."].map(|rule| shown.contains(rule));
+        assert_eq!(held, [false, true, true], "{answer}");
+    };
+
+    // With the writer down the answer goes out as it is, and commits.
+    *handler.use_outcome_fault.lock().unwrap() = Some(None);
+    let unrecorded = call_transform_request_on_channel(&handler, 8, reverted(false)).await;
+    holds_b_alone(&unrecorded, true);
+    assert_eq!(served(&other), []);
+
+    // The boundary cannot be read behind the composition, so the answer fails and nobody received the block.
+    let StorageBackend::Sqlite { path } =
+        dev_descriptor_at(dir.path().join("data").to_str().unwrap()).backend
+    else {
+        panic!("the test store is SQLite");
+    };
+    let rename = |path: &str, from: &str, to: &str| {
+        let beside = rusqlite::Connection::open(path).unwrap();
+        beside
+            .execute(&format!("ALTER TABLE {from} RENAME TO {to}"), [])
+            .unwrap();
+    };
+    let at = path.clone();
+    crate::transform::install_transform_attempt_hook(
+        &format!("rendered_boundary:{SESSION}"),
+        move || {
+            rename(&at, "history_segments", "moved");
+        },
+    );
+    for fails_at in ["the boundary", "the response"] {
+        if fails_at == "the response" {
+            rename(&path, "moved", "history_segments");
+            let core = Arc::get_mut(&mut handler.core).unwrap();
+            core.output_revisions = edit_recipe::RevisionAllocator::starting_at("host", u64::MAX);
+        }
+        let failed = handler
+            .handle_transform_applied_for_test(test_route(8), reverted(false))
+            .await;
+        assert!(
+            matches!(failed, PreparedOutcome::Error { .. }),
+            "{failed:?}"
+        );
+        handler.use_outcome_writes.settled().await;
+        assert_eq!(served(&other), [], "{fails_at}");
+    }
+    Arc::get_mut(&mut handler.core).unwrap().output_revisions = Default::default();
+
+    // The record of a pass that commits has the time of that pass, and one that commits nothing leaves it.
+    let mut recorded = Vec::new();
+    for commits in [true, false, false] {
+        // A later clock makes a touch of this pass observable.
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        let answer = call_transform_request_on_channel(&handler, 8, reverted(true)).await;
+        handler.use_outcome_writes.settled().await;
+        holds_b_alone(&answer, commits);
+        let stands = served(&other);
+        assert_eq!(stands.len(), 1);
+        assert_eq!(stands[0].decision_object_ids, ["mem-b", "mem-c"]);
+        let serve = &stands[0].serve;
+        assert_eq!(serve.last_transform_at, Some(serve.recorded_at));
+        if !commits {
+            assert_eq!(stands, recorded);
+        }
+        recorded = stands;
+    }
+    assert_eq!(served(&project).len(), 1);
+    let stored = format!("{:?}", store.load(SESSION).unwrap().core);
+    assert!(!stored.contains("Rule b."), "{stored}");
+}

@@ -29,7 +29,7 @@ use host_runtime::{CONNECTION_FILE_NAME, Client, RouteTarget, TargetKind, runtim
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 use support::direct_host::{request_json, wait_for_store};
-use support::gateway_process::{GatewayProcess, ended, erase_command};
+use support::gateway_process::{GatewayProcess, answer_in, ended, erase_command};
 use support::held_calls::Scene;
 
 /// The caller's workspace, the caller and a second principal of it, and two further workspaces. The last has the name of
@@ -108,8 +108,8 @@ enum Kind {
     /// Records of a workspace under an alias that the Bind does not list.
     UnlistedSource,
     /// Records of a workspace under an alias that the Bind lists and no `reach` maps. A Bind of version 1 lists no
-    /// alias, and the tool mode keeps `memory` alone of what its launch lists, so there this kind and the next ask what
-    /// [`Self::UnlistedSource`] asks.
+    /// alias, so there this kind and the next ask what [`Self::UnlistedSource`] asks, and the tool mode sends no `reach`,
+    /// so there the next asks what this one asks.
     UnreachedAlias,
     /// Records of a workspace under an alias that a `reach` mapped and an `end` ended, on a gateway of version 2.
     EndedGrant,
@@ -399,10 +399,16 @@ impl Tally {
     /// that store A refuses, since two refusals are equal whatever the stores hold.
     fn compare(&mut self, question: &str, answers: &[String; 2]) {
         let [a, b] = answers;
-        let refused = [r#""refusal":"#, r#""error":"#].map(|member| a.contains(member));
+        // Read as JSON, since a record's text can hold what looks like a member.
+        let reply: Value = serde_json::from_str(a).expect("an answer line is JSON");
+        let called = &reply["result"];
+        let called = called["content"].is_array().then(|| answer_in(called));
+        let answer = called.as_ref().unwrap_or(&reply);
+        // A member that is there counts, whatever its value.
+        let refused = [answer.get("refusal"), reply.get("error")].map(|member| member.is_some());
         assert_eq!(refused, [false; 2], "{question}\n  A: {a}");
         self.asked += 1;
-        self.served += usize::from(a.contains(r#""outcome":"content""#));
+        self.served += usize::from(answer["outcome"] == "content");
         if a != b {
             self.differed += 1;
             self.first
@@ -727,5 +733,44 @@ fn an_answer_that_differs_outside_a_binds_handle_is_counted() {
         r#"{"request_id":"b-1","version":2,"handle":"h-2","scope":{"workspace":"ws", "note":"h-1"}}"#,
     ] {
         assert_eq!(differs(other), 1, "{other}");
+    }
+}
+
+/// A question that store A refuses fails the comparison though both stores answer it alike: a refusal of the plain
+/// gateway, one in a tool call's result, and an error of the tool server. A record whose text spells a refusal and a
+/// served outcome is neither, and counts as the answer that it stands in.
+#[test]
+fn an_equal_refusal_fails_and_a_records_text_is_none() {
+    let called = |mut answer: Value| {
+        answer["next_steps"] = json!([]);
+        let text = answer.to_string();
+        json!({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": text}]}})
+    };
+    let compared = |reply: Value| {
+        let line = reply.to_string();
+        std::panic::catch_unwind(|| {
+            let mut tally = Tally::default();
+            tally.compare("a question", &[line.clone(), line.clone()]);
+            (tally.served, tally.differed)
+        })
+    };
+    let refusal = json!({"request_id": "r-1", "refusal": "malformed_request"});
+    for refused in [
+        refusal.clone(),
+        called(refusal),
+        called(json!({"request_id": "r-1", "refusal": null})),
+        json!({"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "no"}}),
+    ] {
+        let failed = compared(refused.clone()).expect_err("a refusal is no equal answer");
+        let why = failed.downcast::<String>().expect("the guard's words");
+        assert!(why.contains("a question"), "{refused}: {why}");
+    }
+    let spells = r#"{"refusal":"denied","error":1,"outcome":"content"}"#;
+    let found = json!({"request_id": "r-1", "results": [{"key": spells}], "sources": []});
+    let read = json!({"request_id": "r-1", "outcome": "content", "content": {"summary": spells}});
+    for (answer, served) in [(found, 0), (read, 1)] {
+        for reply in [answer.clone(), called(answer)] {
+            assert_eq!(compared(reply.clone()).ok(), Some((served, 0)), "{reply}");
+        }
     }
 }

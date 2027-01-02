@@ -1,5 +1,5 @@
-//! The cases of `host_references` and of a name that begins `host_`: each fails on the scripted provider with one planted
-//! fault, at the step that holds the rule the fault breaks, and Bind's check takes a capability of such a name alone.
+//! The cases of `host_references` and of an alias whose name is like it: each fails on the scripted provider with one
+//! planted fault, at the step that holds the rule the fault breaks, and Bind's check takes no capability of an alias.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -32,17 +32,16 @@ enum By {
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Fault {
-    /// A `reach` that names a source beginning `host_` is answered `reached`, or with this refusal.
-    AnswersAHostName(Option<Refusal>),
-    /// A Find reports a source that such a `reach` named as searched, though the `reach` answered `denied`.
-    SearchesAHostName,
-    /// A Read of an alias that a denied `reach` named beside a `host_` name answers `missing`.
+    /// A `reach` that names the source is answered `reached`, or with this refusal.
+    AnswersTheName(Option<Refusal>),
+    /// An alias that a denied `reach` named beside the source is reported as searched by a Find, or `missing` by a Read.
+    SearchesAnUnmappedAlias,
     TellsAnUnmappedAlias,
     /// A `reach` of a workspace that another gateway has named, its `reach` denied or not, is denied.
     BarsAWorkspace,
-    /// A `reach` is denied where a name holds `host`, or begins so.
-    DeniesHostAnywhere,
-    DeniesHostWithNoUnderscore,
+    /// A `reach` is denied where a name begins `host_`, or begins with the source's name.
+    DeniesAHostName,
+    DeniesALongerName,
     /// A `reach` of Bind's own workspace is refused as malformed ahead of the name that it gives, or one of a workspace that
     /// a statement maps as unresolved.
     ResolvesAheadOfTheName,
@@ -408,9 +407,8 @@ impl Provider for Faulty {
         let is_mapped = |entry: &ReachSource| entry.existing_project;
         let outcome = ReachOutcome::Denied;
         let denied = ReachBody::Answered { outcome };
-        let is_hosts = named().any(|source| source.starts_with("host_"));
         match self.fault {
-            Fault::AnswersAHostName(refusal) if is_hosts => {
+            Fault::AnswersTheName(refusal) if named().any(|source| source == SOURCE) => {
                 let outcome = ReachOutcome::Reached;
                 let reached = ReachBody::Answered { outcome };
                 answer.body = refusal.map_or(reached, |refusal| ReachBody::Refused { refusal });
@@ -424,10 +422,10 @@ impl Provider for Faulty {
                 answer.body = ReachBody::Refused { refusal };
             }
             Fault::BarsAWorkspace if is_barred => answer.body = denied,
-            Fault::DeniesHostAnywhere if named().any(|source| source.contains("host")) => {
+            Fault::DeniesAHostName if named().any(|source| source.starts_with("host_")) => {
                 answer.body = denied;
             }
-            Fault::DeniesHostWithNoUnderscore if named().any(|it| it.starts_with("host")) => {
+            Fault::DeniesALongerName if named().any(|source| source.starts_with(SOURCE)) => {
                 answer.body = denied;
             }
             _ => {}
@@ -870,9 +868,8 @@ impl Provider for Faulty {
                 Fault::SaysStaleWithNoTerm if is_own => searched(Freshness::Stale),
                 Fault::ServesVersion1 if is_own => searched(Freshness::Stale),
                 Fault::FindsADenied(_) if is_own && finds_denied => searched(Freshness::Stale),
-                Fault::SearchesAHostName
-                    if report.source.starts_with("host_")
-                        && self.reached.contains(&report.source) =>
+                Fault::SearchesAnUnmappedAlias
+                    if report.source != SOURCE && self.reached.contains(&report.source) =>
                 {
                     searched(Freshness::Current)
                 }
@@ -951,7 +948,7 @@ impl Provider for Faulty {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
         }
         let source = &sent.request.source;
-        let is_beside = self.reached.contains(source) && !source.starts_with("host_");
+        let is_beside = self.reached.contains(source) && source != SOURCE;
         let denied = ReadBody::Answered(ReadOutcome::Denied);
         if self.fault == Fault::TellsAnUnmappedAlias && is_beside && answer.body == denied {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
@@ -981,15 +978,15 @@ const ROWS: [(Fault, &str, usize); 110] = {
     let beside = "reference-beside-a-memory";
     let delete = "reference-behind-a-delete";
     [
-        (Fault::AnswersAHostName(None), name, 8),
-        (Fault::AnswersAHostName(Some(malformed)), name, 8),
-        (Fault::SearchesAHostName, name, 9),
-        (Fault::TellsAnUnmappedAlias, name, 14),
-        (Fault::ResolvesAheadOfTheName, name, 15),
-        (Fault::ResolvesTheDirectoryFirst, name, 20),
+        (Fault::AnswersTheName(None), name, 8),
+        (Fault::AnswersTheName(Some(malformed)), name, 8),
+        (Fault::SearchesAnUnmappedAlias, name, 10),
+        (Fault::TellsAnUnmappedAlias, name, 11),
+        (Fault::ResolvesAheadOfTheName, name, 12),
+        (Fault::DeniesAHostName, name, 13),
+        (Fault::DeniesALongerName, name, 14),
+        (Fault::ResolvesTheDirectoryFirst, name, 19),
         (Fault::BarsAWorkspace, name, 22),
-        (Fault::DeniesHostAnywhere, name, 16),
-        (Fault::DeniesHostWithNoUnderscore, name, 16),
         (
             Fault::Lists(SOURCE, &[Find, Write], false, None),
             capability,
@@ -1138,10 +1135,11 @@ fn one_result(provider: &mut dyn Provider, case: &Case) -> CaseResult {
     report.cases.remove(0).result
 }
 
-/// Rejects a suite that takes every third capability, one that takes none, and one that takes `host_references` in another
-/// form than the contract's.
+/// A build of version 2 adds no source by name: a capability of any fourth name is one of an alias of the host's. Rejects a
+/// suite that takes one that begins `host_`, one that takes no `host_references`, and one that takes it in another form than
+/// the contract's.
 #[test]
-fn a_capability_of_version_2_is_of_memory_or_of_a_name_that_begins_host() {
+fn a_capability_of_version_2_is_of_a_source_that_the_contract_names() {
     let case = json!({"name": "t", "steps": [{"workspace": {"name": "a"}},
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
             "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}]});
@@ -1150,11 +1148,9 @@ fn a_capability_of_version_2_is_of_memory_or_of_a_name_that_begins_host() {
     let reference = Some(Retention::Reference);
     let durable = Some(Retention::Durable);
     let rows = [
-        (Fault::Lists("host_x", &[Find], false, reference), true),
-        (Fault::Lists("host_x", &[Find, Read], true, None), true),
+        (Fault::Lists("host_team", &[Find], false, reference), false),
+        (Fault::Lists("host_team", &[Find, Read], true, None), false),
         (Fault::Lists("other_x", &[Find], false, None), false),
-        (Fault::Lists("x_host", &[Find], false, None), false),
-        (Fault::Lists("hosts", &[Find], false, None), false),
         (Fault::Lists(SOURCE, &[Write, Find], false, None), true),
         (Fault::Lists(SOURCE, &[Find], false, reference), false),
         (
@@ -1276,13 +1272,14 @@ fn bind_lists_host_references_under_version_2_alone() {
     }
 }
 
-/// Each row changes one member of a case that loads, and the loader refuses it. A capability under a name that begins
-/// `host_` loads, which this crate need not know.
+/// Each row changes one member of a case that loads, and the loader refuses it, and so is a case that needs a capability of
+/// an alias that begins `host_`.
 #[test]
 fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
-    let host_x = json!({"source": "host_x", "operation": "find"});
-    let named = changed(encoded("reference-capability"), "/capability", host_x);
-    assert_eq!(decoded(named).check(), Ok(()));
+    let of_alias = json!({"source": "host_team", "operation": "find"});
+    let named = changed(encoded("reference-capability"), "/capability", of_alias);
+    let refused = decoded(named).check().expect_err("no build lists an alias");
+    assert!(refused.contains("the contract names alone"), "{refused}");
     let (order, own) = ("reference-order", "reference-of-its-principal");
     let read = "reference-read";
     let pair = json!([{"key": "doc-9", "revision": 7}]);
@@ -1535,7 +1532,11 @@ fn a_restart_leaves_the_references_lost_to_the_binding_ahead_of_it() {
         "{result:?}"
     );
     // Another source may give a result there, and the reference none.
-    let case = behind("delta", &[SOURCE, "host_x"], json!({"references": [pair]}));
+    let case = behind(
+        "delta",
+        &[SOURCE, "host_records"],
+        json!({"references": [pair]}),
+    );
     let refused = case.check().expect_err("the store is lost to `g`");
     assert!(refused.contains("handed in"), "{refused}");
 }
@@ -1585,14 +1586,12 @@ fn the_loader_weighs_the_form_ahead_of_the_version_and_no_write_id_of_a_referenc
     assert!(refused.contains("no answer"), "{refused}");
 }
 
-/// Under version 2 a build may list candidates of a name that begins `host_`, and lists none of an alias or of
-/// `host_references`.
+/// Under version 2 a build may list candidates of `host_records`, and lists none of an alias or of `host_references`.
 #[test]
 fn a_find_with_candidates_loads_where_a_build_may_take_them() {
     for (source, loads) in [
-        ("host_x", true),
         ("host_records", true),
-        ("north", false),
+        ("host_team", false),
         (SOURCE, false),
     ] {
         for entries in [

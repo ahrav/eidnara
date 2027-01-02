@@ -92,6 +92,10 @@ export function transformPassFields(args: TransformPassInputs): Record<string, u
         prompt_surface_guidance_override: args.passInputs.prompt_surface_guidance_override,
         effective_execute_threshold: args.passInputs.effective_execute_threshold,
         memory_enabled: args.passInputs.memory_enabled !== false,
+        // Absent where the harness sets no limit, so such a request has the bytes that it had without the member.
+        ...(args.passInputs.provider_timeouts_ms
+            ? { provider_timeouts_ms: args.passInputs.provider_timeouts_ms }
+            : {}),
         auto_search_enabled: args.passInputs.auto_search_enabled === true,
         auto_search_score_threshold: args.passInputs.auto_search_score_threshold,
         auto_search_min_prompt_chars: args.passInputs.auto_search_min_prompt_chars,

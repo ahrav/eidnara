@@ -75,12 +75,20 @@ fn spec(object_id: &str, revision: i64, scope_id: &str) -> DecisionSpec {
     spec
 }
 
-fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> ChainEntry {
+/// The entry of a live head with no caution, `hops` corrections past the first id of its own chain.
+fn resolved(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    hops: usize,
+) -> ChainEntry {
     ChainEntry::Resolved {
         first_id: first_id.to_string(),
         head_id: head_id.to_string(),
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
+        head_hops: hops,
         head_live: true,
         head_hidden: false,
         caution: None,
@@ -294,7 +302,7 @@ fn three_links(fixture: &Fixture) {
 fn each_backward_walk_resolves_at_its_hop_bound_and_stops_one_hop_past_it() {
     let fixture = Fixture::new();
     three_links(&fixture);
-    let entry = resolved("c0", "c3", "c0", 4);
+    let entry = resolved("c0", "c3", "c0", 4, 3);
     assert_eq!(
         fixture.lookup(&["c3", "c2"], 3, PLENTY),
         [entry.clone(), entry]
@@ -318,11 +326,14 @@ fn the_forward_walk_resolves_at_its_hop_bound_and_stops_one_hop_past_it() {
     fixture.correct("c2", "s", 9, scope);
     assert_eq!(
         fixture.lookup(&["c0", "s"], 3, PLENTY),
-        [resolved("c0", "s", "s", 9), resolved("s", "s", "s", 9)]
+        [
+            resolved("c0", "s", "s", 9, 0),
+            resolved("s", "s", "s", 9, 0)
+        ]
     );
     assert_eq!(
         fixture.lookup(&["c0", "s"], 2, PLENTY),
-        [ChainEntry::Unresolved, resolved("s", "s", "s", 9)]
+        [ChainEntry::Unresolved, resolved("s", "s", "s", 9, 0)]
     );
 }
 
@@ -378,8 +389,8 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
         fixture.lookup(&["t2", "u", "u2"], 4, PLENTY),
         [
             ChainEntry::Absent,
-            resolved("u", "u", "u", 2),
-            resolved("u2", "u", "u", 2)
+            resolved("u", "u", "u", 2, 0),
+            resolved("u2", "u", "u", 2, 0)
         ]
     );
     // `u` reads its three predecessors' links and loads each for its scope
@@ -387,7 +398,7 @@ fn the_heads_backward_walk_tests_each_member_it_steps_onto() {
     // leaves `r`, whose walks read no row, `unresolved` too.
     assert_eq!(
         fixture.lookup(&["u", "r"], 4, 6),
-        [resolved("u", "u", "u", 2), resolved("r", "r", "r", 1)]
+        [resolved("u", "u", "u", 2, 0), resolved("r", "r", "r", 1, 0)]
     );
     assert_eq!(
         fixture.lookup(&["u", "r"], 4, 5),
@@ -487,7 +498,7 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
         };
         assert_eq!(
             fixture.lookup(&ids, 4, 7),
-            behind_four_absent(resolved("c0", "c2", "c0", 3)),
+            behind_four_absent(resolved("c0", "c2", "c0", 3, 2)),
             "{damage}"
         );
         assert_eq!(
@@ -498,7 +509,7 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
         let from_z0 = |rows| fixture.lookup(&["z0", "c0"], 4, rows);
         assert_eq!(
             from_z0(7),
-            [ChainEntry::Absent, resolved("c0", "c2", "c0", 3)],
+            [ChainEntry::Absent, resolved("c0", "c2", "c0", 3, 2)],
             "{damage}"
         );
         assert_eq!(
@@ -534,7 +545,7 @@ fn a_key_outside_the_project_is_answered_with_no_read_by_its_id() {
     };
     let read = |id: &str| read_on(&fixture.project_a, id);
     let absent = |reads| (vec![ChainEntry::Absent], reads);
-    let serves = |id: &str| (vec![resolved(id, id, id, 1)], 2);
+    let serves = |id: &str| (vec![resolved(id, id, id, 1, 0)], 2);
     assert_eq!(read("own"), serves("own"));
     assert_eq!(read("aside"), serves("aside"));
     assert_eq!(read("foreign"), absent(0));
@@ -640,7 +651,7 @@ fn the_first_walk_that_stops_decides_the_entry() {
     assert_eq!(fixture.lookup(&["n3"], 2, 1), [ChainEntry::Absent]);
     assert_eq!(
         fixture.lookup(&["v3", "s"], 2, 6),
-        [ChainEntry::Unresolved, resolved("s", "s", "s", 1)]
+        [ChainEntry::Unresolved, resolved("s", "s", "s", 1, 0)]
     );
 }
 
@@ -652,21 +663,27 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
     let fixture = Fixture::new();
     let scope = &fixture.scope_a;
     fixture.insert("t", 2, scope);
-    assert_eq!(fixture.lookup(&["t"], 4, 0), [resolved("t", "t", "t", 2)]);
+    assert_eq!(
+        fixture.lookup(&["t"], 4, 0),
+        [resolved("t", "t", "t", 2, 0)]
+    );
     fixture.insert("g", 1, scope);
     fixture.correct("g", "t", 2, scope);
     assert_eq!(
         fixture.lookup(&["t", "g"], 4, PLENTY),
-        [resolved("t", "t", "t", 2), resolved("g", "t", "t", 2)]
+        [resolved("t", "t", "t", 2, 0), resolved("g", "t", "t", 2, 0)]
     );
-    assert_eq!(fixture.lookup(&["t"], 4, 1), [resolved("t", "t", "t", 2)]);
+    assert_eq!(
+        fixture.lookup(&["t"], 4, 1),
+        [resolved("t", "t", "t", 2, 0)]
+    );
     assert_eq!(fixture.lookup(&["t"], 4, 0), [ChainEntry::Unresolved]);
     // A total spent inside the backward read holds for the rest of the
     // request, also for `s`, whose walks read no row.
     fixture.insert("s", 1, scope);
     assert_eq!(
         fixture.lookup(&["t", "s"], 4, 1),
-        [resolved("t", "t", "t", 2), resolved("s", "s", "s", 1)]
+        [resolved("t", "t", "t", 2, 0), resolved("s", "s", "s", 1, 0)]
     );
     assert_eq!(
         fixture.lookup(&["t", "s"], 4, 0),
@@ -686,7 +703,7 @@ fn a_fold_into_a_survivor_its_own_commit_inserts_takes_the_folded_first_id() {
         envelope.correct_decision("g", spec("t", 2, &fixture.scope_a))?;
         Ok(())
     });
-    let entry = resolved("g", "t", "g", 2);
+    let entry = resolved("g", "t", "g", 2, 1);
     assert_eq!(
         fixture.lookup(&["t", "g"], 4, PLENTY),
         [entry.clone(), entry]
@@ -709,8 +726,8 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
     fixture.insert("s", 1, scope);
     fixture.insert("x0", 1, &fixture.scope_b);
     fixture.correct("x0", "x", 2, &fixture.scope_b);
-    let entry = resolved("c0", "c2", "c0", 3);
-    let single = resolved("s", "s", "s", 1);
+    let entry = resolved("c0", "c2", "c0", 3, 2);
+    let single = resolved("s", "s", "s", 1, 0);
     let ids = ["c0", "x", "never", "x0", "c0", "s"];
     assert_eq!(
         fixture.lookup(&ids, 4, 12),
@@ -748,11 +765,11 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
 }
 
 /// `S_ENTRY.len()` is the exact byte budget for one resolved `s` entry.
-const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true}"#;
+const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_hops":0,"head_live":true}"#;
 
 /// The resolved entry of the id `e"\` plus a control character, as JSON
 /// escapes it: its bytes are the encoded length, not the stored one.
-const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_live":true}"#;
+const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_hops":0,"head_live":true}"#;
 
 /// An entry that exceeds the remaining byte budget and all later project ids
 /// return `unresolved`. An unwritten id before the cutoff returns `absent`,
@@ -770,7 +787,7 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
         rows: PLENTY,
         reply_bytes,
     };
-    let single = resolved("s", "s", "s", 1);
+    let single = resolved("s", "s", "s", 1, 0);
     let ids = ["s", "never", "s", long.as_str(), "s", "x", "gone"];
     assert_eq!(
         fixture.lookup_within(&ids, bounds(2 * S_ENTRY.len())),
@@ -802,7 +819,7 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
     );
     let escaped = "e\"\\\u{1}";
     fixture.insert(escaped, 1, &fixture.scope_a);
-    let entry = resolved(escaped, escaped, escaped, 1);
+    let entry = resolved(escaped, escaped, escaped, 1, 0);
     assert_eq!(
         fixture.lookup_within(&[escaped], bounds(E_ENTRY.len())),
         [entry]
@@ -841,7 +858,7 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
         });
         read.unwrap().1
     };
-    let plain = resolved("s", "s", "s", 1);
+    let plain = resolved("s", "s", "s", 1, 0);
     let mut said = plain.clone();
     if let ChainEntry::Resolved { head_hidden, .. } = &mut said {
         *head_hidden = true;
@@ -1010,7 +1027,7 @@ fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_ro
     ] {
         assert_eq!(
             fixture.lookup(&[id], usize::MAX, rows),
-            [resolved(first_id, &head, "c0", revision)],
+            [resolved(first_id, &head, "c0", revision, LINKS)],
             "{id} at {rows} rows"
         );
         assert_eq!(
@@ -1062,7 +1079,7 @@ fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
     );
     assert_eq!(
         fixture.lookup(&["s", "b"], 10_001, 10_000),
-        [resolved("s", "s", "s", 3), ChainEntry::Unresolved]
+        [resolved("s", "s", "s", 3, 0), ChainEntry::Unresolved]
     );
 }
 
@@ -1167,7 +1184,7 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
     for reader in 0..2 {
         assert_eq!(
             fixture.lookup(&[&head], PLENTY, PLENTY),
-            [resolved(&head, &head, &head, 1)],
+            [resolved(&head, &head, &head, 1, 0)],
             "reader {reader}"
         );
     }
@@ -1260,13 +1277,13 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     };
 
     let revision = corrected_chain(&fixture, "p", 0, 1_024);
-    let entry = resolved("p0", "p1024", "p0", revision);
+    let entry = resolved("p0", "p1024", "p0", revision, 1_024);
     for id in members("p", &[0, 1, 512, 1_016, 1_017, 1_023, 1_024]) {
         assert_eq!(lookup(&id), std::slice::from_ref(&entry), "{id}");
     }
 
     let revision = corrected_chain(&fixture, "m", 2, 1_024);
-    let entry = resolved("m0", "m1024", "m0", revision);
+    let entry = resolved("m0", "m1024", "m0", revision, 1_024);
     for id in members("m", &[0, 1, 512, 1_016, 1_024]) {
         assert_eq!(lookup(&id), std::slice::from_ref(&entry), "{id}");
     }
@@ -1278,12 +1295,16 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     }
 
     let revision = corrected_chain(&fixture, "q", 2, 1_015);
-    let entry = resolved("q0", "q1015", "q0", revision);
+    let entry = resolved("q0", "q1015", "q0", revision, 1_015);
     for id in members("q", &[0, 1, 507, 1_014, 1_015]) {
         assert_eq!(lookup(&id), std::slice::from_ref(&entry), "{id}");
     }
     for id in ["qm0", "qm1"] {
-        assert_eq!(lookup(id), [resolved(id, "q1015", "q0", revision)], "{id}");
+        assert_eq!(
+            lookup(id),
+            [resolved(id, "q1015", "q0", revision, 1_015)],
+            "{id}"
+        );
     }
 
     let joined = corrected_chain(&fixture, "j", 0, 507) + 1;
@@ -1296,11 +1317,19 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     );
     let joined = corrections(&fixture, "k", joined, 507);
     for id in members("j", &[0, 1, 253, 507]) {
-        assert_eq!(lookup(&id), [resolved("j0", "k507", "k0", joined)], "{id}");
+        assert_eq!(
+            lookup(&id),
+            [resolved("j0", "k507", "k0", joined, 507)],
+            "{id}"
+        );
     }
-    assert_eq!(lookup("jx"), [resolved("jx", "k507", "k0", joined)]);
+    assert_eq!(lookup("jx"), [resolved("jx", "k507", "k0", joined, 507)]);
     for id in members("k", &[0, 254, 507]) {
-        assert_eq!(lookup(&id), [resolved("k0", "k507", "k0", joined)], "{id}");
+        assert_eq!(
+            lookup(&id),
+            [resolved("k0", "k507", "k0", joined, 507)],
+            "{id}"
+        );
     }
 
     fixture.insert("qx", 1, &fixture.scope_a);
@@ -1312,7 +1341,7 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
         revision + 1,
     );
     let revision = corrections(&fixture, "r", revision + 1, 1_015);
-    let behind = resolved("z", "z", "z", 1);
+    let behind = resolved("z", "z", "z", 1, 0);
     let spent_at = |id: &str| id.strip_prefix('q').and_then(|k| k.parse().ok()) >= Some(1_007);
     let mut past = members("q", &[0, 1, 507, 1_006, 1_007, 1_014, 1_015]);
     past.extend(["qm0".to_string(), "qm1".to_string()]);
@@ -1334,26 +1363,33 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
         };
         assert_eq!(
             fixture.lookup(&[id.as_str()], usize::MAX, PLENTY),
-            [resolved(first_id, "r1015", "r0", revision)],
+            [resolved(first_id, "r1015", "r0", revision, 1_015)],
             "{id} with the bounds lifted"
         );
     }
     for id in members("r", &[0, 1_014, 1_015]) {
         assert_eq!(
             lookup(&id),
-            [resolved("r0", "r1015", "r0", revision)],
+            [resolved("r0", "r1015", "r0", revision, 1_015)],
             "{id}"
         );
     }
 }
 
 /// `resolved` with a head that is not live.
-fn retired(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> ChainEntry {
+fn retired(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    hops: usize,
+) -> ChainEntry {
     ChainEntry::Resolved {
         first_id: first_id.to_string(),
         head_id: head_id.to_string(),
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
+        head_hops: hops,
         head_live: false,
         head_hidden: false,
         caution: None,
@@ -1383,7 +1419,7 @@ fn a_head_corrected_or_retired_since_its_chain_was_walked_is_found() {
     );
     assert_eq!(
         fixture.lookup(&ids, PLENTY, PLENTY),
-        vec![resolved("c0", "c3", "c0", 4); 3]
+        vec![resolved("c0", "c3", "c0", 4, 3); 3]
     );
     for id in ids {
         assert!(fixture.replays(&[id]) > 0, "{id} is replayed");
@@ -1395,7 +1431,7 @@ fn a_head_corrected_or_retired_since_its_chain_was_walked_is_found() {
     }
     assert_eq!(
         fixture.lookup(&ids, PLENTY, PLENTY),
-        vec![resolved("c0", "c4", "c0", 5); 3]
+        vec![resolved("c0", "c4", "c0", 5, 4); 3]
     );
 
     fixture.write("retire", |envelope| {
@@ -1410,7 +1446,7 @@ fn a_head_corrected_or_retired_since_its_chain_was_walked_is_found() {
     }
     assert_eq!(
         fixture.lookup(&ids, PLENTY, PLENTY),
-        vec![retired("c0", "c4", "c0", 5); 3]
+        vec![retired("c0", "c4", "c0", 5, 4); 3]
     );
 }
 
@@ -1428,7 +1464,7 @@ fn a_new_head_is_replayed_from_the_head_the_memo_knows() {
     fixture.insert("z", 9, &fixture.scope_a);
     assert_eq!(
         fixture.lookup(&["c3"], PLENTY, PLENTY),
-        [resolved("c0", "c3", "c0", 4)]
+        [resolved("c0", "c3", "c0", 4, 3)]
     );
     fixture.correct("c3", "c4", 5, &fixture.scope_a);
     assert_eq!(
@@ -1439,7 +1475,10 @@ fn a_new_head_is_replayed_from_the_head_the_memo_knows() {
     assert_eq!(
         fixture.lookup_on(&fixture.project_a, &["c4", "z"], rows(8)),
         (
-            vec![resolved("c0", "c4", "c0", 5), resolved("z", "z", "z", 9)],
+            vec![
+                resolved("c0", "c4", "c0", 5, 4),
+                resolved("z", "z", "z", 9, 0)
+            ],
             1
         )
     );
@@ -1457,7 +1496,7 @@ fn a_replay_that_walks_on_spends_the_rows_the_walk_spends() {
     fixture.insert("z", 9, &fixture.scope_a);
     assert_eq!(
         fixture.lookup(&["c0"], PLENTY, PLENTY),
-        [resolved("c0", "c3", "c0", 4)]
+        [resolved("c0", "c3", "c0", 4, 3)]
     );
     fixture.correct("c3", "c4", 5, &fixture.scope_a);
     assert_eq!(
@@ -1468,7 +1507,10 @@ fn a_replay_that_walks_on_spends_the_rows_the_walk_spends() {
     assert_eq!(
         fixture.lookup_on(&fixture.project_a, &["c0", "z"], rows(12)),
         (
-            vec![resolved("c0", "c4", "c0", 5), resolved("z", "z", "z", 9)],
+            vec![
+                resolved("c0", "c4", "c0", 5, 4),
+                resolved("z", "z", "z", 9, 0)
+            ],
             2
         )
     );
@@ -1486,7 +1528,10 @@ fn a_fold_into_a_head_after_its_walk_was_learned_is_charged() {
     fixture.correct("s0", "s1", 2, scope);
     fixture.insert("t", 1, scope);
     fixture.insert("z", 9, scope);
-    let entries = vec![resolved("s0", "s1", "s0", 2), resolved("z", "z", "z", 9)];
+    let entries = vec![
+        resolved("s0", "s1", "s0", 2, 1),
+        resolved("z", "z", "z", 9, 0),
+    ];
     let rows = |rows| Bounds { rows, ..LIFTED };
     let ids = ["s1", "z"];
     assert_eq!(
@@ -1517,9 +1562,9 @@ fn a_head_folded_into_another_chain_since_it_was_walked_leads_there() {
     assert_eq!(
         fixture.lookup(&["c0", "c2", "s0"], PLENTY, PLENTY),
         [
-            resolved("c0", "c3", "c0", 4),
-            resolved("c0", "c3", "c0", 4),
-            resolved("s0", "s1", "s0", 6)
+            resolved("c0", "c3", "c0", 4, 3),
+            resolved("c0", "c3", "c0", 4, 3),
+            resolved("s0", "s1", "s0", 6, 1)
         ]
     );
     fixture.correct("c3", "s1", 6, scope);
@@ -1527,10 +1572,10 @@ fn a_head_folded_into_another_chain_since_it_was_walked_leads_there() {
     assert_eq!(
         fixture.lookup(&["c0", "c2", "c3", "s0"], PLENTY, PLENTY),
         [
-            resolved("c0", "s1", "s0", 6),
-            resolved("c0", "s1", "s0", 6),
-            resolved("c0", "s1", "s0", 6),
-            resolved("s0", "s1", "s0", 6)
+            resolved("c0", "s1", "s0", 6, 1),
+            resolved("c0", "s1", "s0", 6, 1),
+            resolved("c0", "s1", "s0", 6, 1),
+            resolved("s0", "s1", "s0", 6, 1)
         ]
     );
 }
@@ -1558,7 +1603,7 @@ fn the_memo_gives_up_its_oldest_learned_facts_at_its_capacity() {
     assert!(fixture.replays(&["x0"]) > 0, "x0 is replayed while held");
     assert_eq!(
         fixture.lookup(&["z0"], PLENTY, PLENTY),
-        [resolved("z0", "z1", "z0", 6)]
+        [resolved("z0", "z1", "z0", 6, 1)]
     );
     assert_eq!(
         [holds("x"), holds("y"), holds("z")],
@@ -1568,9 +1613,9 @@ fn the_memo_gives_up_its_oldest_learned_facts_at_its_capacity() {
     assert_eq!(
         fixture.lookup(&["x0", "y0", "z0"], PLENTY, PLENTY),
         [
-            resolved("x0", "x1", "x0", 2),
-            resolved("y0", "y1", "y0", 4),
-            resolved("z0", "z1", "z0", 6)
+            resolved("x0", "x1", "x0", 2, 1),
+            resolved("y0", "y1", "y0", 4, 1),
+            resolved("z0", "z1", "z0", 6, 1)
         ]
     );
 }
@@ -1622,7 +1667,7 @@ fn a_restore_empties_the_memo() {
     fixture.correct("c3", "c4", 5, &fixture.scope_a);
     assert_eq!(
         fixture.lookup(&["c0", "c3"], PLENTY, PLENTY),
-        vec![resolved("c0", "c4", "c0", 5); 2]
+        vec![resolved("c0", "c4", "c0", 5, 4); 2]
     );
     assert_eq!(fixture.holds(&fixture.project_a, "c0", "c4"), (true, true));
     fixture.store.restore(&backup.destination_path).unwrap();
@@ -1632,7 +1677,7 @@ fn a_restore_empties_the_memo() {
     );
     assert_eq!(
         fixture.lookup_on(&fixture.project_a, &["c0"], LIFTED),
-        (vec![resolved("c0", "c3", "c0", 4)], 0)
+        (vec![resolved("c0", "c3", "c0", 4, 3)], 0)
     );
     assert!(fixture.replays(&["c0"]) > 0);
 }
@@ -1710,7 +1755,7 @@ fn a_request_reads_and_learns_no_fact_under_another_history() {
             .unwrap()
             .1
     };
-    let chained = vec![resolved("c0", "c2", "c0", 3)];
+    let chained = vec![resolved("c0", "c2", "c0", 3, 2)];
     let first = fixture
         .store
         .preview(deadline, |preview| {
@@ -1733,7 +1778,7 @@ fn a_request_reads_and_learns_no_fact_under_another_history() {
         })
         .unwrap()
         .1;
-    assert_eq!(first, (vec![resolved("c0", "c1", "c0", 2)], 0));
+    assert_eq!(first, (vec![resolved("c0", "c1", "c0", 2, 1)], 0));
     let held = second
         .preview(deadline, |preview| {
             let memo = fixture.memo.of(&binding, preview);
@@ -1761,7 +1806,10 @@ fn a_request_reads_and_learns_no_fact_under_another_history() {
         })
         .unwrap()
         .1;
-    assert_eq!(crossed, ((vec![resolved("c0", "c1", "c0", 2)], 0), false));
+    assert_eq!(
+        crossed,
+        ((vec![resolved("c0", "c1", "c0", 2, 1)], 0), false)
+    );
 }
 
 /// What the memo keeps is bounded in bytes as well as in number: a fact
@@ -1791,7 +1839,7 @@ fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
         });
         assert_eq!(
             fixture.lookup(&[&first], PLENTY, PLENTY),
-            [resolved(&first, &head, &first, 2)]
+            [resolved(&first, &head, &first, 2, 1)]
         );
         assert_eq!(
             fixture.holds(&fixture.project_a, &first, &head),
@@ -1822,7 +1870,7 @@ fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
         let head = id(scopes - 1);
         assert_eq!(
             fixture.lookup(&[&id(2)], PLENTY, PLENTY),
-            [resolved(&id(0), &head, &id(0), scopes as i64)]
+            [resolved(&id(0), &head, &id(0), scopes as i64, scopes - 1)]
         );
         assert_eq!(
             fixture.holds(&fixture.project_a, &id(0), &head),
@@ -1832,7 +1880,7 @@ fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
     }
 
     fixture.insert("z", 9, "scope-0");
-    let outside = [ChainEntry::Absent, resolved("z", "z", "z", 9)];
+    let outside = [ChainEntry::Absent, resolved("z", "z", "z", 9, 0)];
     let term = "UPDATE scope_term SET exact_value=?1 WHERE scope_id=?2";
     let other = ProjectBinding::new(&fixture.project_b).digest().to_string();
     for (away, home) in [("scope-2", "scope-1"), ("scope-1", "scope-2")] {
@@ -1891,7 +1939,10 @@ fn a_scope_that_no_longer_names_the_project_ends_a_replay() {
     let ids = ["f0", "d2"];
     assert_eq!(
         fixture.lookup(&ids, PLENTY, PLENTY),
-        [resolved("f0", "g", "g", 3), resolved("d0", "d2", "d0", 3)]
+        [
+            resolved("f0", "g", "g", 3, 0),
+            resolved("d0", "d2", "d0", 3, 2)
+        ]
     );
     assert_eq!(fixture.replays(&ids), 2);
     let moved = fixture
@@ -1920,7 +1971,7 @@ fn a_member_ahead_is_learned_at_its_hops_from_the_first_id() {
     fixture.insert("z", 9, &fixture.scope_a);
     assert_eq!(
         fixture.lookup(&["c1"], PLENTY, PLENTY),
-        [resolved("c0", "c3", "c0", 4)]
+        [resolved("c0", "c3", "c0", 4, 3)]
     );
     assert_eq!(
         fixture.lookup(&["c0", "z"], PLENTY, 8),
@@ -1930,7 +1981,10 @@ fn a_member_ahead_is_learned_at_its_hops_from_the_first_id() {
     assert_eq!(
         fixture.lookup_on(&fixture.project_a, &["c0", "z"], rows(9)),
         (
-            vec![resolved("c0", "c3", "c0", 4), resolved("z", "z", "z", 9)],
+            vec![
+                resolved("c0", "c3", "c0", 4, 3),
+                resolved("z", "z", "z", 9, 0)
+            ],
             2
         )
     );
@@ -1997,7 +2051,10 @@ fn a_replay_scope_tests_the_rows_it_reads() {
     fixture.correct("d1", "d2", 3, scope);
     assert_eq!(
         fixture.lookup(&["c0", "d2"], PLENTY, PLENTY),
-        [resolved("c0", "c1", "c0", 2), resolved("d0", "d2", "d0", 3)]
+        [
+            resolved("c0", "c1", "c0", 2, 1),
+            resolved("d0", "d2", "d0", 3, 2)
+        ]
     );
     assert_eq!(fixture.replays(&["c0", "d2"]), 3);
     let moved = fixture
@@ -2055,7 +2112,7 @@ fn a_reader_of_an_older_snapshot_walks_past_what_a_newer_one_learned() {
     fixture.insert("c0", 1, scope);
     fixture.correct("c0", "c1", 2, scope);
     fixture.insert("s", 3, scope);
-    let before = vec![resolved("c0", "c1", "c0", 2)];
+    let before = vec![resolved("c0", "c1", "c0", 2, 1)];
     assert_eq!(fixture.lookup(&["c0"], PLENTY, PLENTY), before);
     let ids = ["c0".to_string()];
     let binding = ProjectBinding::new(&fixture.project_a);
@@ -2065,7 +2122,7 @@ fn a_reader_of_an_older_snapshot_walks_past_what_a_newer_one_learned() {
             fixture.correct("c1", "s", 3, scope);
             assert_eq!(
                 fixture.lookup(&["c0"], PLENTY, PLENTY),
-                [resolved("c0", "s", "s", 3)]
+                [resolved("c0", "s", "s", 3, 0)]
             );
             assert!(
                 fixture.replays(&["c0"]) > 0,
@@ -2338,7 +2395,7 @@ fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
 
 /// The flagged head's resolved entry as JSON encodes it, its caution included:
 /// `FLAGGED_ENTRY.len()` is the exact byte budget for it.
-const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_live":true,"caution":"disputed"}"#;
+const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_hops":0,"head_live":true,"caution":"disputed"}"#;
 
 /// An id the redactor flags as a secret, which no commit route writes.
 const FLAGGED: &str = "AKIAQ7RSTUVWXYZ23456";
@@ -2385,13 +2442,14 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         head_id: FLAGGED.to_string(),
         head_first_id: FLAGGED.to_string(),
         head_revision: 1,
+        head_hops: 0,
         head_live: true,
         head_hidden: false,
         caution: Some(Caution::Disputed),
     };
     assert_eq!(
         fixture.lookup(&["s", FLAGGED], 4, PLENTY),
-        [resolved("s", "s", "s", 1), disputed.clone()]
+        [resolved("s", "s", "s", 1, 0), disputed.clone()]
     );
     let bounds = |reply_bytes| Bounds {
         max_hops: 4,
@@ -2427,9 +2485,28 @@ fn a_retired_head_whose_id_the_redactor_flags_has_no_caution() {
         head_id: FLAGGED.to_string(),
         head_first_id: FLAGGED.to_string(),
         head_revision: 1,
+        head_hops: 0,
         head_live: false,
         head_hidden: false,
         caution: None,
     };
     assert_eq!(fixture.lookup(&[FLAGGED], 4, PLENTY), [retired]);
+}
+
+/// The count is of links and not of revisions: a record written at revision 5 and corrected at revisions 40 and 41
+/// stands two corrections past its first version, looked up by its first id and by its head.
+#[test]
+fn the_hops_of_a_head_count_its_links_and_not_its_revisions() {
+    let fixture = Fixture::new();
+    fixture.insert("h0", 5, &fixture.scope_a);
+    fixture.correct("h0", "h1", 40, &fixture.scope_a);
+    fixture.correct("h1", "h2", 41, &fixture.scope_a);
+    let entry = resolved("h0", "h2", "h0", 41, 2);
+    for id in ["h0", "h2"] {
+        assert_eq!(
+            fixture.lookup(&[id], 4, PLENTY),
+            std::slice::from_ref(&entry),
+            "{id}"
+        );
+    }
 }

@@ -6115,9 +6115,12 @@ fn approval_validity<'a>(
 }
 // policy-digest:serving-end
 
-/// The most bytes of one list a [`ScopeListSlot`] keeps. A list of [`MOST_KEPT_SCOPES`] scopes whose ids a kernel
-/// route wrote takes about 38 KiB for projects and 76,801 bytes for principals, whose ids are of 147 bytes. The ids of the matching scopes are among the kept ones, so this bounds both lists.
-const MOST_KEPT_LIST_BYTES: usize = 80 * 1024;
+/// The most bytes of one list a [`ScopeListSlot`] keeps: the 65,536 that `docs/host-wire-protocol.md` states for a
+/// route's list in its section on `kernel.chain`. A list of [`MOST_KEPT_SCOPES`] scopes whose ids a kernel route
+/// wrote takes about 38 KiB for projects and 76,801 bytes for principals, whose ids are of 147 bytes, so a slot
+/// keeps the list of at most 436 scopes of principals. The ids of the matching scopes are among the kept ones, so
+/// this bounds both lists.
+const MOST_KEPT_LIST_BYTES: usize = 64 * 1024;
 
 /// The scopes a request under one scope term reads by, listed in one snapshot of one store, with what they are
 /// listed for: a scope's row and its terms are written once, in the commit that creates it, and never changed, so
@@ -6137,7 +6140,7 @@ struct ScopeLists {
 
 /// Where the requests of one route keep the lists of scopes they read by, so that, where the lists fit, they pass
 /// over the store's scope terms once and again only behind a new scope. It starts empty, holds scope ids in memory
-/// alone, at most 512 of them (`MOST_KEPT_SCOPES`) and 80 KiB (`MOST_KEPT_LIST_BYTES`) in each of its two lists,
+/// alone, at most 512 of them (`MOST_KEPT_SCOPES`) and 64 KiB (`MOST_KEPT_LIST_BYTES`) in each of its two lists,
 /// and is gone with its owner.
 #[derive(Debug, Default)]
 pub struct ScopeListSlot(Mutex<Option<Arc<ScopeLists>>>);
@@ -6218,7 +6221,7 @@ impl Preview<'_> {
     /// holds: candidates, since the list keeps a redacted term and one whose operator it does not evaluate, and
     /// reads no term on another dimension. A scope with no term on the dimension is left out. `None` where the
     /// slot keeps no lists for this snapshot: more than 512 scopes can match or hold no term on the dimension, a
-    /// stored set does not evaluate, or their list passes 80 KiB.
+    /// stored set does not evaluate, or their list passes 64 KiB.
     pub fn scopes_that_can_match(
         &self,
         scope: ScopeTermFilter<'_>,
@@ -8639,22 +8642,42 @@ mod tests {
         assert_eq!(listed, [11, 12, 13]);
     }
 
-    /// A slot keeps the lists of as many scopes as its count allows where each id is a principal's, the longest a
-    /// kernel route writes.
-    #[test]
-    fn a_slot_keeps_the_most_scopes_it_may_of_principals_ids() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        fixture_rows(
-            directory.path(),
-            "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<512)
+    /// Lays the scopes `from` to `to` in the store under `directory`, each id the SQL `printf` of `form` over the
+    /// scope's number `n`, beside the ones laid before; answers whether a new slot keeps the store's list.
+    fn slot_keeps(directory: &std::path::Path, form: &str, from: u32, to: u32) -> bool {
+        let store = KernelStore::open(directory).unwrap();
+        let scopes = format!(
+            "WITH RECURSIVE numbered(n) AS (SELECT {from} UNION ALL SELECT n+1 FROM numbered WHERE n<{to})
              INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
-             SELECT printf('project:%064d:principal:%064d',0,n),0,'project','exact','one' FROM numbered",
+             SELECT printf({form}),0,'project','exact','one' FROM numbered"
         );
+        fixture_rows(directory, &scopes);
         let kept = store.read_snapshot(0, |tx, _| {
             ScopeListSlot::default().at(tx, store.incarnation(), PROJECT_ONE)
         });
-        assert!(kept.unwrap().1.is_some());
+        kept.unwrap().1.is_some()
+    }
+
+    /// A slot keeps the lists of as many scopes as its bytes hold where each id is a principal's, the longest a
+    /// kernel route writes: 436 of them, whose list is of 65,401 bytes. One more brings it to 65,551, past the
+    /// 65,536 that the wire document states, and the slot keeps none.
+    #[test]
+    fn a_slot_keeps_the_most_scopes_it_may_of_principals_ids() {
+        let directory = tempfile::tempdir().unwrap();
+        let principals = "'project:%064d:principal:%064d',0,n";
+        assert!(slot_keeps(directory.path(), principals, 1, 436));
+        assert!(!slot_keeps(directory.path(), principals, 437, 437));
+    }
+
+    /// Where the ids are shorter, the count of scopes bounds the list and its bytes do not: a slot keeps the list
+    /// of 512 scopes whose ids are projects', 38,401 bytes, and none of 513. Rejects a slot that keeps no list of
+    /// more scopes than 436, the most of principals' ids.
+    #[test]
+    fn a_slot_keeps_the_most_scopes_it_may_where_their_list_fits() {
+        let directory = tempfile::tempdir().unwrap();
+        let projects = "'project:%064d',n";
+        assert!(slot_keeps(directory.path(), projects, 1, 512));
+        assert!(!slot_keeps(directory.path(), projects, 513, 513));
     }
 
     /// The scopes a read lists are bounded and a listing's failures are told apart. A domain read lists 512
@@ -9824,7 +9847,7 @@ mod tests {
         assert!(held(&slot).is_none());
     }
 
-    /// A slot holds a list of 81,920 bytes and none past them, and nothing of a listing that was stopped, which
+    /// A slot holds a list of 65,536 bytes and none past them, and nothing of a listing that was stopped, which
     /// fails its request. The list is `["scope-one","<id>"]`, 16 bytes beside the further scope's id.
     #[test]
     fn a_slot_holds_no_list_past_its_bytes_and_none_that_was_stopped() {
@@ -9845,7 +9868,7 @@ mod tests {
             assert_eq!(held(slot).is_some(), listed == Ok(true));
             (listed, steps.load(Ordering::Relaxed))
         };
-        let id = "x".repeat(81_905);
+        let id = "x".repeat(65_521);
         let connection = fixture_rows(
             directory.path(),
             &format!(

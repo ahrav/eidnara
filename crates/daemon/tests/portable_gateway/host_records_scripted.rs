@@ -68,9 +68,9 @@ pub(super) fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
 /// that also reaches the memory and on one of `host_records` alone, where a Find that also asks `memory` makes none
 /// either. A gateway that scans for a Find whatever it asks, or that looks a host's key up, meets a script that orders
 /// no call. A binding that leaves the source out, or allows no Find, answers `denied` for it with no result and no call:
-/// a gateway that ranks candidates for every valid handle fails there, and so does one that answers `unavailable` for want
-/// of the member ahead of the binding. Under version 2 a Find without the member reports the source `unavailable`, and one
-/// with an empty list `complete`, each with a term and with none; under version 1 both read `complete`.
+/// a gateway that ranks candidates for every valid handle fails there. Under versions 1 and 2 alike a Find without the
+/// member reads `complete` as one with an empty list does, each with a term and with none: a gateway that reports the
+/// source `unavailable` for want of the member fails.
 #[tokio::test]
 async fn a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_nothing() {
     for (version, sources) in [1, 2].into_iter().flat_map(|version| {
@@ -81,23 +81,18 @@ async fn a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_n
         let request = carrying(&handle, &["host_records"], "alpha", 5, &carried);
         let found = answers(vec![hosted("a")], &[of_host(complete())]);
         assert_eq!(fixture.find(&request).await, found, "{sources:?}");
-        let not_sent = if version == 1 {
-            complete()
-        } else {
-            outcome("unavailable")
-        };
-        for (candidates, query, report) in [
-            (None, "alpha", &not_sent),
-            (None, "", &not_sent),
-            (Some(vec![]), "alpha", &complete()),
-            (Some(vec![]), "", &complete()),
+        for (candidates, query) in [
+            (None, "alpha"),
+            (None, ""),
+            (Some(vec![]), "alpha"),
+            (Some(vec![]), ""),
         ] {
             let bare = FindRequest {
                 candidates,
                 query: query.to_owned(),
                 ..request.clone()
             };
-            let nothing = answers(vec![], &[of_host(report.clone())]);
+            let nothing = answers(vec![], &[of_host(complete())]);
             assert_eq!(fixture.find(&bare).await, nothing, "{version}: {bare:?}");
         }
         let read = ReadRequest {
@@ -557,16 +552,13 @@ async fn a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leav
     assert_eq!(fixture.find(&request).await, answers(vec![], &reports));
 }
 
-/// Under version 2 a Find with an empty list loses its `complete` to a spent budget and to a lost daemon alone, and one
-/// with no member reads `unavailable` in each part. A budget that was
-/// spent ahead of the Find reads `unavailable` for both and `denied` for a source that the binding leaves out, with no
-/// call to the daemon. A daemon lost at the first page takes an empty list's `complete` with it. And a resend with no
-/// member answers as the first send did, where the empty list then reads `complete`. A rule that answers `unavailable`
-/// for a source the binding leaves out, one that passes an empty list over the loss, and one that takes the second send
-/// for the host's word each fail a part.
+/// Under version 2 a Find with no `candidates` member answers as one with an empty list: each loses its `complete` to a
+/// spent budget and to a lost daemon alone. A budget that was spent ahead of the Find reads `unavailable` for both and
+/// `denied` for a source that the binding leaves out, with no call to the daemon. A daemon lost at the first page takes
+/// the `complete` with it, and a memory that was read whole stands beside it. A rule that answers `unavailable` for a
+/// source the binding leaves out, one that passes either over the loss and one that tells the two apart each fail a part.
 #[tokio::test]
-async fn a_spent_budget_a_lost_daemon_and_a_resend_answer_no_member_and_an_empty_list_under_version_2()
- {
+async fn no_member_answers_as_an_empty_list_under_version_2() {
     let bare = |handle: &str, sources: &[&str], candidates| FindRequest {
         candidates,
         ..carrying(handle, sources, "alpha", 5, &[])
@@ -589,19 +581,17 @@ async fn a_spent_budget_a_lost_daemon_and_a_resend_answer_no_member_and_an_empty
     }
 
     let (fixture, handle) = bound_for(2, &both, &["find", "read"]).await;
-    fixture.script(vec![lost(Kind::Read)]);
-    let request = bare(&handle, &both, Some(vec![]));
-    let expected = answers(vec![], &[outcome("unavailable"), unavailable()]);
-    assert_eq!(fixture.find(&request).await, expected);
-
-    let (fixture, handle) = bound_for(2, &both, &["find", "read"]).await;
-    for (candidates, report) in [
-        (None, unavailable()),
-        (None, unavailable()),
-        (Some(vec![]), of_host(complete())),
-    ] {
-        let request = bare(&handle, &both[1..], candidates);
-        let expected = answers(vec![], &[report]);
+    for candidates in [None, Some(vec![])] {
+        fixture.script(scanned(vec![memory(9, "m-9", "alpha")], &["m-9"]));
+        let request = bare(&handle, &both, candidates);
+        let expected = answers(vec![stated("m-9")], &[complete(), of_host(complete())]);
+        assert_eq!(fixture.find(&request).await, expected, "{request:?}");
+    }
+    for candidates in [None, Some(vec![])] {
+        let (fixture, handle) = bound_for(2, &both, &["find", "read"]).await;
+        fixture.script(vec![lost(Kind::Read)]);
+        let request = bare(&handle, &both, candidates);
+        let expected = answers(vec![], &[outcome("unavailable"), unavailable()]);
         assert_eq!(fixture.find(&request).await, expected, "{request:?}");
     }
 }
@@ -610,7 +600,7 @@ async fn a_spent_budget_a_lost_daemon_and_a_resend_answer_no_member_and_an_empty
 /// each stands in the request, and no other member than a Find of `memory` has, with and without a candidate where the
 /// Find asks their source, also where the Find saw the daemon lost. A log of the memory's word alone, or of the first
 /// report's, fails, and so does a line that gains a member made from the candidates. Under version 2 a Find that asks for
-/// `host_records` and carries no `candidates` member is logged with the `unavailable` of that report, also beside a
+/// `host_records` and carries no `candidates` member is logged with the `complete` of that report, also beside a
 /// `memory` that was read whole.
 #[tokio::test]
 async fn the_log_holds_the_least_coverage_of_the_served_sources() {
@@ -646,7 +636,7 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
         .into_iter()
         .flat_map(|carries| rows().map(|row| (1, carries, row)));
     let of_version_2 = [
-        (2, false, (&["host_records"][..], vec![], "unavailable")),
+        (2, false, (&["host_records"][..], vec![], "complete")),
         (2, true, (&["host_records"], vec![], "complete")),
         (
             2,
@@ -654,7 +644,7 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
             (
                 &["host_records", "memory"],
                 scanned(row(), &["m-9"]),
-                "unavailable",
+                "complete",
             ),
         ),
     ];

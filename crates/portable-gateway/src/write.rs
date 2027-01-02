@@ -14,7 +14,8 @@ use std::time::Instant;
 
 use portable_contract::{
     CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, Provenance, PutForm,
-    ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    RELEASE_1_CORRECTIONS_BOUND, ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome,
+    WriteRequest,
 };
 use serde_json::{Value, json};
 
@@ -159,12 +160,24 @@ fn is_of_capture(lineage: &str) -> bool {
     ["memory_capture", "tool_failure"].contains(&lineage) || lineage.starts_with("tool_failure:")
 }
 
-/// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`: no revision
-/// follows its own, the commit does not take its source kind, or it names another to apply to than the commit writes,
-/// which is the binding's `principal` on that principal's own record and nobody on a shared one.
-fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool {
+/// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`, whose head
+/// stands `hops` corrections past its first version: the way has the corrections that release 1 promises to follow, no
+/// revision follows its own, the commit does not take its source kind, or it names another to apply to than the commit
+/// writes, which is the binding's `principal` on that principal's own record and nobody on a shared one.
+///
+/// The count is the lookup's, of the head's own way back to the record's first version in the store, and not the
+/// revision: an import keeps the revision of its file. Past a merge or a fold the head has a first version of its own,
+/// and the count begins there; a key that was merged or folded into the record has a way of its own to the same head,
+/// shorter or longer, which the count does not see. The bound is the count that release 1 promises to follow. The
+/// lookup's walk ends a little later, at 65,536 hops, and a record that is corrected past that is read, found,
+/// corrected and retired by nobody.
+///
+/// The guard is of hops alone. The lookup has a second bound, its total of rows, which a record that very many records
+/// were folded into can pass with one correction; the entry names no count of rows, and such a `correct` is written.
+fn cannot_keep(hops: u64, revision: u64, provenance: &Provenance, principal: &str) -> bool {
     let written = (provenance.scope == Scope::Principal).then_some(principal);
-    revision >= MAX_REVISION
+    hops >= u64::from(RELEASE_1_CORRECTIONS_BOUND)
+        || revision >= MAX_REVISION
         || !COMMITTED_KINDS.contains(&&*provenance.source_kind)
         || provenance.applies_to.as_deref() != written
 }
@@ -286,11 +299,11 @@ impl<D: Daemon> Sending<'_, D> {
         if let Some(earlier) = self.earlier(change).await? {
             return Some(earlier);
         }
-        let (mut outcome, head) = read().await?;
+        let (mut outcome, (head, hops)) = read().await?;
         let mut is_protected = false;
         if let ReadOutcome::Content { provenance, .. } = &outcome {
             let is_unkept = change.content.is_some()
-                && cannot_keep(change.revision, provenance, self.writer.principal);
+                && cannot_keep(hops, change.revision, provenance, self.writer.principal);
             is_protected = is_unkept || is_of_capture(&provenance.lineage);
             if !is_protected {
                 let said = self.commit_change(change, Some((&head, provenance)));

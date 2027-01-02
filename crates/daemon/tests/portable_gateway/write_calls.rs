@@ -952,6 +952,121 @@ async fn a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_a
     }
 }
 
+/// The bound on corrections goes by the count of the daemon's look-up, and not by the revision. The daemon's own entry
+/// counts 0, 1 and 2 behind a `put` and two corrections through the gateway. A record that stands at revision 70,000
+/// with no correction behind it, as an import brings one, takes its `correct`. In the daemon's place at the look-up of
+/// such a record's head, whose revision leaves room for each count, an entry that counts 65,536, 65,001 or 65,000
+/// corrections leaves a `correct` refused with `record_protected`, behind the head's read and the second look-up, and
+/// stores nothing; one that counts 64,999 lets the same `correct` be written; and a `retire` is written behind an entry
+/// that counts 65,000 and behind one that counts 65,001. An entry is no answer of the look-up, and the `correct` is
+/// `unavailable` behind that call, where it names no count, counts none behind a head that is not its own first id,
+/// counts one behind a head that is, or counts more than a walk takes. Rejects a build that refuses only past 65,000
+/// or at 65,000 alone, one that refuses a `retire` at or past the bound, one that takes a missing count for none or a
+/// count that its entry contradicts as it stands, and one that asks the revision, which refuses the first `correct`.
+#[tokio::test]
+async fn a_correct_behind_65000_corrections_is_refused_and_a_retire_is_not() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let fresh = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let mut pair = fresh.clone();
+    for (hops, summary) in [(0, "a velvet quay"), (1, "a velvet pier")] {
+        assert_eq!(chain(&daemon, &fresh.0).await["head_hops"], hops);
+        pair = pair_of(&other.write(summary, correct(&pair, summary)).await);
+    }
+    assert_eq!(chain(&daemon, &fresh.0).await["head_hops"], 2);
+    let mut brought = Vec::new();
+    for key in ["brought", "brought-too"] {
+        let row = insert_decision(key, "a tin kite", json!({"source_revision": 70_000}));
+        daemon.commit(Path::new(ALPHA_ROOT), key, vec![row]).await;
+        let first = (key.to_owned(), 70_000);
+        assert_eq!(chain(&daemon, key).await["head_hops"], 0);
+        let answer = other.write(key, correct(&first, "a tin kite"));
+        assert_eq!(pair_of(&answer.await), next(&first));
+        brought.push(next(&first));
+    }
+    let [second, too] = [&brought[0], &brought[1]];
+    let uncorrected = pair_of(&other.write("uncorrected", put("a silk kite")).await);
+    // A gateway whose look-up of the key's head, the third call of a `correct` and of a `retire`, is answered with the
+    // daemon's own entry but for its count: `hops`, or none. Behind one correction each count from 1 on is one that a
+    // store can hold at the head's revision, 70,001 or 70,002.
+    let scripted_at = async |key: &str, hops: Option<u64>| {
+        let mut entry = chain(&daemon, key).await;
+        let members = entry.as_object_mut().unwrap();
+        match hops {
+            Some(hops) => members.insert("head_hops".to_owned(), json!(hops)),
+            None => members.remove("head_hops"),
+        };
+        let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+        scripted(&daemon, 2, Act::Answer(answer)).await
+    };
+    let tip = daemon.tip().await;
+    let (protected, lost) = (refused("record_protected"), said("unavailable"));
+    let third = named("written", &next(second));
+    for (pair, hops, expected, calls, moved) in [
+        (second, None, lost.clone(), 3, 0),
+        (second, Some(0), lost.clone(), 3, 0),
+        (&uncorrected, Some(1), lost.clone(), 3, 0),
+        (second, Some(65_537), lost, 3, 0),
+        (second, Some(65_536), protected.clone(), 5, 0),
+        (second, Some(65_001), protected.clone(), 5, 0),
+        (second, Some(65_000), protected, 5, 0),
+        (second, Some(64_999), third, 5, 1),
+    ] {
+        let (writer, turns) = scripted_at(&pair.0, hops).await;
+        let id = format!("{} at {hops:?}", pair.0);
+        let answered = (
+            writer.write(&id, correct(pair, "a kite, corrected")).await,
+            turns.calls.load(Ordering::SeqCst),
+        );
+        assert_eq!(answered, (expected, calls), "{id}");
+        assert_eq!(daemon.tip().await, tip + moved, "{id}");
+    }
+    for (pair, hops) in [(next(second), 65_000), (too.clone(), 65_001)] {
+        let (writer, _) = scripted_at(&pair.0, Some(hops)).await;
+        let tip = daemon.tip().await;
+        let id = format!("retire at {hops}");
+        let retired = writer.write(&id, retire(&pair));
+        assert_eq!(retired.await, named("written", &pair), "{hops}");
+        assert_eq!(daemon.tip().await, tip + 1, "{hops}");
+        assert_eq!(other.read(&pair).await, said("missing"), "{hops}");
+    }
+}
+
+/// A caution is a word. In the daemon's place at the look-up of a head that is marked stale, the daemon's own entry
+/// reads `outdated`, behind the head's read. An entry whose caution is an object, which the derived decoder of the
+/// label takes for `inferred`, is no answer of the look-up: the Read is `unavailable` behind that one call. A `null`
+/// reads as an absent member does, and the Read is `unavailable` one call later: the head's read serves a marked row,
+/// and the look-up gave no word for its mark. Rejects a build that takes such an object for the word, which answers
+/// the stale record as `inferred`, and one to which a `null` is no entry.
+#[tokio::test]
+async fn a_caution_that_is_no_word_is_no_label() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let root = Path::new(ALPHA_ROOT);
+    daemon.dispose(root, &first.0, "mark_stale", "stale").await;
+    let entry = chain(&daemon, &first.0).await;
+    assert_eq!(entry["caution"], "outdated", "{entry}");
+    for (caution, label, calls) in [
+        (json!("outdated"), Some("outdated"), 2),
+        (json!({"inferred": null}), None, 1),
+        (Value::Null, None, 2),
+    ] {
+        let mut entry = entry.clone();
+        entry["caution"] = caution;
+        let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+        // The look-up of the head is the first call of a Read.
+        let (writer, turns) = scripted(&daemon, 0, Act::Answer(answer.clone())).await;
+        let read = writer.read(&first).await;
+        let calls_made = turns.calls.load(Ordering::SeqCst);
+        match label {
+            Some(label) => assert_eq!(read["provenance"]["label"], label, "{answer}: {read}"),
+            None => assert_eq!(read, said("unavailable"), "{answer}"),
+        }
+        assert_eq!(calls_made, calls, "{answer}");
+    }
+}
+
 /// The keys that `p-1` may not see, each at its first revision, behind a key never written: a retired record of the
 /// workspace, a rejected, a contradicted and a quarantined one, a record of another workspace and a note that `p-2`
 /// alone reads. Beside them a record of the workspace and a note of `p-1`'s own, which `p-1` reads.

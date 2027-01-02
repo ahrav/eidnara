@@ -5,13 +5,13 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use portable_contract::Request;
-use portable_gateway::SeedStanding;
+use portable_gateway::{RecordErase, SeedStanding};
 use serde_json::{Value, json};
 
 use super::own::{note, state};
 use super::process::started;
 use super::read::supersede;
-use super::support::gateway_process::{GatewayProcess, handle_of};
+use super::support::gateway_process::{GatewayProcess, answer_in, handle_of};
 use super::tools::{
     action, call, compared, find_call, holds_a_handle, notes, outcomes, read_call, refused_for,
     request, result, writing_launch,
@@ -28,18 +28,18 @@ fn arguments(write_id: &str, form: &Value) -> Value {
     arguments
 }
 
-fn write_call(id: u64, write_id: &str, form: &Value) -> String {
+pub(super) fn write_call(id: u64, write_id: &str, form: &Value) -> String {
     call(id, "memory_write", &arguments(write_id, form).to_string())
 }
 
 /// The contract's answer in the result of the call `line`, less its request id. The result holds no handle.
 fn answer(server: &mut GatewayProcess, line: &str) -> Value {
-    let mut result = result(server, line);
+    let result = result(server, line);
     assert!(
         !holds_a_handle(&result.to_string()),
         "a result with a handle"
     );
-    let mut answer = result["structuredContent"].take();
+    let mut answer = answer_in(&result);
     let members = answer.as_object_mut().expect("an answer");
     assert!(
         members
@@ -84,7 +84,7 @@ async fn the_tool_is_offered_only_where_the_launchs_binding_takes_a_write() {
         server.send(write_call(2, write_id, &form).as_bytes());
         let reply = server.answer();
         let answered = if tools == 3 {
-            assert_eq!(reply["result"]["structuredContent"]["outcome"], "written");
+            assert_eq!(answer_in(&reply["result"])["outcome"], "written");
             &["bound", "written"][..]
         } else {
             let error = json!({"code": -32602, "message": "Unknown tool"});
@@ -266,6 +266,39 @@ async fn the_schema_of_each_form_is_the_contracts() {
     assert_eq!(server.finish().0, 0);
 }
 
+/// A `put` whose answer the caller never read, and whose record the operator has erased since, is sent again: the caller is
+/// told `write_id_reused` and to send this same write no more, and the store holds no record of it. The
+/// Find ahead of the erase is the control that it held one. Rejects a mode that says of this answer that a write still
+/// wanted goes under a fresh id, which would store the erased text anew, and one whose repeat stores it.
+#[tokio::test]
+async fn a_write_whose_record_was_erased_is_told_to_send_its_text_no_more() {
+    let daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let form = put("a velvet harbor");
+    let (key, _) = pair_of(&answer(&mut server, &write_call(1, "a-harbor", &form)));
+    let found = |server: &mut GatewayProcess, id: u64| {
+        let found = answer(server, &find_call(id, "velvet"));
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        found["results"].as_array().expect("results").len()
+    };
+    assert_eq!(found(&mut server, 2), 1);
+    let erase = RecordErase {
+        workspace: WORKSPACE.to_owned(),
+        directory: None,
+        key,
+        operator: "an operator".to_owned(),
+        principal: None,
+    };
+    erase.send(&daemon.config()).await.expect("the erase");
+    let tip = daemon.tip().await;
+    let again = result(&mut server, &write_call(3, "a-harbor", &form));
+    assert_eq!(answer_in(&again)["refusal"], "write_id_reused", "{again}");
+    assert_eq!(again["content"][1]["text"], sentence("write_id_reused"));
+    assert_eq!(daemon.tip().await, tip, "the repeat committed nothing");
+    assert_eq!(found(&mut server, 4), 0);
+    assert_eq!(server.finish().0, 0);
+}
+
 /// A caller names no authority and no second binding, gives no member twice, and sends one form of the three: each other call
 /// is `malformed_request`, as an error of the result, with the rule in its sentence and in the log, and commits nothing. The
 /// call beside them, with none of that, is written. A member that the tool does not take is told also that a `put` of the
@@ -327,7 +360,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
     let commits = daemon.tip().await;
     for (arguments, _, broken) in &refused {
         let refused = result(&mut server, &call(1, "memory_write", arguments));
-        let answer = &refused["structuredContent"];
+        let answer = answer_in(&refused);
         assert_eq!(answer["refusal"], "malformed_request", "{arguments}");
         // Two request ids stand on the line where the caller gives one.
         let has_id = answer.get("request_id").is_some();
@@ -361,10 +394,25 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
     assert_eq!(faults, rules);
 }
 
+/// What the mode says behind the contract's row of `record_protected`: the cause, as a rule, and the ways that are open.
+const PROTECTED: &str = "Nothing was written. As a rule such a record rests on the user's own statement or approval, or was \
+    captured from a session, and this tool then neither corrects nor retires it. Tell the user so. Where this server's \
+    launch maps the user's project, two ways are open in a Pi or OpenCode session of it, one that names this launch's \
+    `principal` where the record's `scope` is `principal`: state the new rule as a plain sentence, which normally replaces \
+    the old one while memory capture is on (a session that names a person keeps it for that person alone, and a \
+    rule of the workspace then stands for everybody else), or mark the old one stale. A `put` of the new fact is found by search and \
+    does not take the rule's place.";
+
+/// What it says behind the row of `write_id_reused`: what became of this call, and when a new `write_id` is right.
+const REUSED: &str = "This call wrote nothing. Send it under a fresh `write_id` only where another write holds this one \
+    and no try of this write was written or is open; repeat an open try under its own. Where this same write may hold it, \
+    send it no more: it may have taken effect, and its text may have been erased since.";
+
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence, less what it says of a reference and of an `end` and with what is still owed in the caller's terms, and
-/// of `unavailable` less the new request id, which the mode makes for each call.
-fn sentence(word: &str) -> String {
+/// of `unavailable` less the new request id, which the mode makes for each call. [`PROTECTED`] stands behind the row of
+/// `record_protected`, and [`REUSED`] behind that of `write_id_reused`.
+pub(super) fn sentence(word: &str) -> String {
     let row = action(word);
     let (from, to) = match word {
         "changed" | "missing" => (
@@ -374,6 +422,8 @@ fn sentence(word: &str) -> String {
         "denied" => ("For a `write`: ", " For `host_records`, "),
         "unavailable" => ("For a `write`: ", " For `host_references` a resend "),
         "written" => ("For `memory`, ", " For `host_references`, "),
+        "record_protected" => return format!("{row} {PROTECTED}"),
+        "write_id_reused" => return format!("{row} {REUSED}"),
         _ => return row.to_owned(),
     };
     let start = row.find(from).expect("what the row says of a `write`");
@@ -438,14 +488,15 @@ const OF_A_CHANGE: &str =
     "Where the record's `scope` is `workspace`, the change holds for every user of the workspace.";
 
 /// Each of the eight words of a `write`: the result holds the line that a plain gateway answers to the same `write`, byte
-/// for byte and twice, the word's own sentence, and nothing else but `isError`, which stands for `malformed_request` alone,
+/// for byte, the word's own sentence, and nothing else but `isError`, which stands for `malformed_request` alone,
 /// as [`compared`] has it. The pair of `record_protected` is of a record that stands on the user's own statement, for a
 /// `correct` and a `retire`. Behind the sentence of `written` stands [`OF_A_PUT`] for a `put`, also for one sent again,
 /// and [`OF_A_CHANGE`] for a `correct` and a `retire`; no other word has a sentence more. A `correct` of a record that is
-/// the principal's own is written for that principal alone, and is told [`OF_A_CHANGE`] as each `correct` is. Rejects a
-/// mode that gives a word the sentence of a Read, that of `unavailable` or none, one that tells a `correct` or a `retire`
-/// what a `put` is told or nothing, one that tells a `put` so at its first send alone, and one that says of the tool what
-/// holds of its `put` alone.
+/// the principal's own is written for that principal alone, and is told [`OF_A_CHANGE`] as each `correct` is. The last
+/// call finds the daemon lost: what it says of the server's end stands ahead of its sentence, which still asks for the
+/// same `write_id`. Rejects a mode that gives a word the sentence of a Read, also there, that of `unavailable` or none,
+/// one that tells a `correct` or a `retire` what a `put` is told or nothing, one that tells a `put` so at its first send
+/// alone, and one that says of the tool what holds of its `put` alone.
 #[tokio::test]
 async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sentence() {
     let mut daemon = Daemon::start().await;
@@ -496,6 +547,8 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         ("written", ask("a-note", correct(&hers, "a tin flute"))),
         ("unavailable", ask("a-chair", put("a paper boat"))),
     ];
+    let ends = "This server's daemon is lost, and the server has ended with this answer; the tools answer again once a \
+        daemon runs and the harness has started the server anew, which some harnesses do at the next call.";
     let mut words: Vec<&str> = asks.iter().map(|(word, _)| *word).collect();
     for (id, (word, asked)) in (1..).zip(asks) {
         if word == "unavailable" {
@@ -507,6 +560,8 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         }
         let says = if word == "malformed_request" {
             refused_for("The argument `write_id` is missing.")
+        } else if word == "unavailable" {
+            format!("{ends} {}", sentence(word))
         } else {
             sentence(word)
         };
@@ -521,4 +576,7 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
     words.sort_unstable();
     words.dedup();
     assert_eq!(words.len(), 8, "{words:?}");
+    let status = server.wait_for_exit("the server waited for input behind the loss");
+    assert_eq!(status.code(), Some(1));
+    assert_eq!(server.finish().1, Vec::<String>::new());
 }

@@ -38,8 +38,8 @@ use crate::json_string::push_json_string;
 const DEFAULT_RUNNER_MODULE_ID: &str = "model_execution";
 pub(crate) const HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS: u32 = 32_000;
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const DEFAULT_AWAIT_TIMEOUT: Duration = Duration::from_secs(600);
-const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const DEFAULT_AWAIT_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub const ERROR_CLASS_WIRE_SET: [&str; 4] = [
     ErrorClass::Transient.as_wire_str(),
@@ -174,6 +174,9 @@ pub(crate) const OVER_HOST_BOUND_CODE: &str = "request_over_host_bound";
 
 /// The code of a send refused here because its model is not in `provider/model` form.
 pub(crate) const INVALID_MODEL_CODE: &str = "invalid_model";
+
+/// The code of a wait that ended at the harness's limit, which is the failure's message, in milliseconds.
+const HARNESS_LIMIT: &str = "harness_limit_ms";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistorySummarizerClientFailure {
@@ -350,6 +353,20 @@ impl HistorySummarizerProducerError {
                 None,
             )
         })
+    }
+
+    /// The wait for a run's answer ended at `limit`, which the session's harness sets on a whole request to the provider. It is told as a provider that is busy, so a firing asks its next model.
+    pub(crate) fn harness_limit(limit: Duration) -> Self {
+        let millis = limit.as_millis().to_string();
+        Self::tagged_call(HARNESS_LIMIT, millis, ErrorClass::Transient, None)
+    }
+
+    /// The limit of [`Self::harness_limit`] in milliseconds, where this is such an end.
+    pub(crate) fn harness_limit_ms(&self) -> Option<u32> {
+        match self {
+            Self::Call(failure) if failure.code == HARNESS_LIMIT => failure.message.parse().ok(),
+            _ => None,
+        }
     }
 
     pub fn aborted(message: impl Into<String>) -> Self {

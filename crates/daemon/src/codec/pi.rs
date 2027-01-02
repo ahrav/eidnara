@@ -1448,6 +1448,7 @@ fn clone_without(value: &Value, key: &str) -> Value {
 /// the rewrite replaces whole.
 fn part_for_update(part: &Value, block: &WireBlock) -> Value {
     match block.kind() {
+        BlockKind::Text { .. } if part["type"] == "text" => clone_without(part, "text"),
         // A text that stands for reasoning takes its part's place and none of its words.
         BlockKind::Text { .. } => ["thinking", "thinkingSignature", "redacted"]
             .iter()
@@ -3060,7 +3061,7 @@ mod tests {
             |id: &str| json!({ "type": "toolCall", "id": id, "name": "read", "arguments": {} });
         let raw = vec![json!({ "role": "assistant", "timestamp": 9, "content": [
             { "type": "thinking", "thinking": "an old trace", "thinkingSignature": "signed" }, call("c1"),
-            { "type": "text", "text": "I read on.", "vendorPart": "kept" }, call("c2"),
+            { "type": "text", "text": "I read on.", "thinking": 1, "thinkingSignature": 2, "redacted": false }, call("c2"),
         ] })];
         let decoded = decode(&raw);
         let mut message = decoded.messages[0].ck.clone();
@@ -3070,7 +3071,7 @@ mod tests {
         }
         let texts = [
             json!({ "type": "text", "text": "" }),
-            json!({ "type": "text", "text": "§3§ I read on.", "vendorPart": "kept" }),
+            json!({ "type": "text", "text": "§3§ I read on.", "thinking": 1, "thinkingSignature": 2, "redacted": false }),
         ];
         assert_eq!(
             encode(&[message], &decoded)[0]["content"],

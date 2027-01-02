@@ -139,10 +139,12 @@ const DELIVERIES: FamilyRows = All(
     Digest("delivered_pass_fingerprint"),
     &[DELETE],
 );
+/// One copy for each write of a note, emptied once the note has a later one. The last one of a deleted note never has,
+/// and stays as long as the store.
 const NOTE_FEED: FamilyRows = All(
     "changefeed",
     Words,
-    &[StoreRemoval("append-only: one copy for each note write")],
+    &[Displaced("drop_replaced_note_texts")],
 );
 /// The two ages count from the end of the claim: the first clears the response, the second deletes the row.
 const CLAIMS: FamilyRows = All(
@@ -215,7 +217,8 @@ const SESSION_ROOTS: FamilyRows = All(
 );
 
 /// The answers of the note tool's commands. The delete empties a row and keeps its key, and the clock takes keys that a
-/// delete emptied: an answer that holds words has no age. A bind that finds the key under the project drops the root's.
+/// delete emptied: an answer that holds words has no age. A bind that finds the key under the project drops the root's. The
+/// maintenance pass takes the words of a note from an answer once the note has others.
 const NOTE_ANSWERS: FamilyRows = All(
     "facade_mutation_ledger",
     Words,
@@ -223,6 +226,7 @@ const NOTE_ANSWERS: FamilyRows = All(
         DELETE,
         Clock("prune_transform_session_roots", "RETENTION_MS"),
         Displaced("with_facade_command"),
+        Displaced("drop_replaced_note_texts"),
         Displaced("bind_authority_route"),
     ],
 );
