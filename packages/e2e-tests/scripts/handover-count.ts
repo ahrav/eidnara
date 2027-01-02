@@ -288,7 +288,10 @@ interface World {
     end(label: string): Promise<void>;
     tools(directory?: string, versions?: number[]): Promise<{ find: Json; reads: Json[] }>;
     taskBegin(): Promise<TaskRun>;
-    taskResume(): Promise<TaskRun>;
+    /** Has the model answer the next request for `prompt` with one call of `tool`. */
+    answerWithTool(prompt: string, tool: string, input: Record<string, unknown>): void;
+    /** Starts the task again, at the place or at `directory`. */
+    taskResume(directory?: string): Promise<TaskRun>;
     close(): Promise<void>;
 }
 
@@ -312,7 +315,14 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
         opened.unshift({ dispose: () => product.stop() });
         const { live, sentinel } = product.peers;
         const world = { policy: "chain" as Policy };
+        let call: { prompt: string; tool: string; input: Record<string, unknown> } | undefined;
         live.says = (caller, { lastUser }) => {
+            if (caller === "conversation" && call && lastUser.includes(call.prompt)) {
+                const { tool, input } = call;
+                call = undefined;
+                note(`the model answered with a call of `);
+                return { id: "handover-call-1", tool, input };
+            }
             if (caller !== "memory_capture") return undefined;
             try {
                 return extractionAnswer(lastUser, world.policy, extractions);
@@ -321,7 +331,11 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                 return "";
             }
         };
-        const host = await product.startHost(env.dataDir, fixtureBin);
+        // With `HANDOVER_SPOKEN_COUNT` set the daemon runs the seat's prototype, which speaks the count in the block.
+        const daemonEnv = process.env.HANDOVER_SPOKEN_COUNT
+            ? { EIDNARA_PROTOTYPE_SPOKEN_COUNT: "1" }
+            : undefined;
+        const host = await product.startHost(env.dataDir, fixtureBin, { daemonEnv });
         opened.unshift({ dispose: () => host.stop() });
         await awaitStore(host, env.workdir);
 
@@ -499,8 +513,16 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
             },
             end,
             tools: (at = directory, versions = [1]) => findAndRead(env.dataDir, at, versions),
+            answerWithTool(prompt, tool, input) {
+                call = { prompt, tool, input };
+            },
             taskBegin: () => runTask(taskArgs, taskEnv, true),
-            taskResume: () => runTask(taskArgs, taskEnv, false),
+            taskResume: (at) =>
+                runTask(
+                    at ? taskArgs.map((arg) => (arg === directory ? at : arg)) : taskArgs,
+                    taskEnv,
+                    false,
+                ),
             close,
         };
     } catch (error) {
@@ -605,13 +627,18 @@ const unread: Run = async (world, giver) => {
     const typedAt = new Date().toISOString();
     await world.say("receiver", C1);
     const row = await world.stored(C1);
-    const queueBehind = await world.queue("receiver");
+    // Two turns, each with what was typed and its answer: what this session would leave, nobody reads later on.
+    const queueBehind = await world.drained(
+        "receiver",
+        Number(queue.pending),
+        Number(queue.completed) + 4,
+    );
     await world.end("receiver");
     await world.restart();
     const toolsBefore = await world.tools();
     await world.open("giver2", giver);
     await world.say("giver2", QUESTION);
-    const late = await quiet(world, "giver2");
+    const late = await world.drained("giver2", 0, 0);
     const rows = await world.rows();
     await world.end("giver2");
     await world.open("giver3", giver);
@@ -729,6 +756,176 @@ const folder: Run = async (world, giver) => {
     return { in: [D0], stated, moved, atThePath, inTheFolder };
 };
 
+/** States `sentence` where messages of another harness wait: it is stored, and the session's own turn is read. */
+async function stateBeside(world: World, label: string, sentence: string): Promise<Json> {
+    const before = await world.queue(label);
+    const typedAt = new Date().toISOString();
+    await world.say(label, sentence);
+    const row = await world.stored(sentence);
+    const storedAt = new Date().toISOString();
+    await world.drained(label, Number(before.pending), Number(before.completed) + 2);
+    return { sentence, typedAt, storedAt, row };
+}
+
+/** A first correction waits unread in the second harness while a second one is typed and read in the first. */
+const lateOlder: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    const stated = [await state(world, "giver", D0)];
+    await world.end("giver");
+    const begun = await world.taskBegin();
+    await world.restart();
+    await world.open("receiver", other(giver));
+    const at = await world.queue("receiver");
+    await world.say("receiver", QUESTION);
+    await world.drained("receiver", Number(at.pending), Number(at.completed) + 2);
+    const held = world.hold(C1);
+    const olderTypedAt = new Date().toISOString();
+    await world.say("receiver", C1);
+    await held.asked();
+    await world.end("receiver");
+    held.release();
+    await world.restart();
+    await world.open("giver2", giver);
+    const opened = await world.queue("giver2");
+    const giverFirst = await world.say("giver2", QUESTION);
+    // The question and its answer are read before the next sentence, so that nothing of this session is left unread.
+    await world.drained("giver2", Number(opened.pending), Number(opened.completed) + 2);
+    stated.push(await stateBeside(world, "giver2", C2));
+    const rowsBefore = await world.rows();
+    const queueBefore = await world.queue("giver2");
+    await world.end("giver2");
+    const resumedBefore = await world.taskResume();
+    // The harness of the older correction is opened again and reads it behind the newer one.
+    await world.open("receiver2", other(giver));
+    const receiverFirst = await world.say("receiver2", QUESTION);
+    const late = await world.drained("receiver2", 0, 0);
+    const rows = await world.rows();
+    await world.end("receiver2");
+    await world.open("receiver3", other(giver));
+    const after = await world.say("receiver3", QUESTION);
+    await world.end("receiver3");
+    const tools = await world.tools();
+    const resumed = await world.taskResume();
+    return {
+        in: [D0, C1, C2],
+        stated,
+        begun,
+        olderTypedAt,
+        giverFirst,
+        rowsBefore,
+        queueBefore,
+        resumedBefore,
+        receiverFirst,
+        late,
+        rows,
+        after,
+        tools,
+        resumed,
+    };
+};
+
+/** The second session asks while a statement of the first, which still runs, is being read for memory. */
+const busy: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    await world.open("receiver", other(giver));
+    const before = await world.say("receiver", QUESTION);
+    await quiet(world, "receiver");
+    const held = world.hold(D0);
+    await world.say("giver", D0);
+    await held.asked();
+    const queueDuring = await world.queue("receiver");
+    const during = await world.say("receiver", QUESTION);
+    held.release();
+    const row = await world.stored(D0);
+    await quiet(world, "receiver");
+    const behind = await world.say("receiver", QUESTION);
+    await world.end("receiver");
+    await world.end("giver");
+    return { in: [D0], before, queueDuring, during, behind, row };
+};
+
+/** The folder of the decision is renamed behind a task that used it, and another one is made at its path. */
+const folderTask: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    const stated = await state(world, "giver", D0);
+    await world.end("giver");
+    const begun = await world.taskBegin();
+    const moved = `${world.directory}-moved`;
+    renameSync(world.directory, moved);
+    mkdirSync(world.directory);
+    await world.restart();
+    const atThePath = await world.taskResume();
+    const inTheFolder = await world.taskResume(moved);
+    const tools = await world.tools().catch((error) => ({ error: String(error).slice(0, 2_000) }));
+    const toolsMoved = await world
+        .tools(moved)
+        .catch((error) => ({ error: String(error).slice(0, 2_000) }));
+    return { in: [D0], stated, begun, moved, atThePath, inTheFolder, tools, toolsMoved };
+};
+
+/** The decision is corrected in the second harness and then stated again, in the words of the first time. */
+const back: Run = async (world, giver) => {
+    await world.open("giver", giver);
+    const stated = [await state(world, "giver", D0)];
+    await world.end("giver");
+    const begun = await world.taskBegin();
+    await world.restart();
+    await world.open("receiver", other(giver));
+    const first = await world.say("receiver", QUESTION);
+    stated.push(await state(world, "receiver", C1));
+    await world.end("receiver");
+    await world.restart();
+    await world.open("giver2", giver);
+    const second = await world.say("giver2", QUESTION);
+    await quiet(world, "giver2");
+    const typedAt = new Date().toISOString();
+    await world.say("giver2", D0);
+    const queue = await quiet(world, "giver2");
+    const rows = await world.rows();
+    await world.end("giver2");
+    await world.restart();
+    await world.open("receiver2", other(giver));
+    const third = await world.say("receiver2", QUESTION);
+    await world.end("receiver2");
+    const tools = await world.tools();
+    const resumed = await world.taskResume();
+    return {
+        in: [D0, C1, D0],
+        stated,
+        begun,
+        first,
+        second,
+        againTypedAt: typedAt,
+        queue,
+        rows,
+        third,
+        tools,
+        resumed,
+    };
+};
+
+const FILE = "PLAN.md";
+const READ_IT = `Read ${FILE} and say what it plans.`;
+
+/** A Pi session at the root names a file that its agent then reads, so that the next block lists a file. */
+const ageFile: Run = async (world, giver) => {
+    writeFileSync(join(world.directory, FILE), "# Plan\n\nNothing yet.\n");
+    await world.open("giver", "Pi");
+    const stated = [await state(world, "giver", D0)];
+    world.answerWithTool(READ_IT, "read", { path: FILE });
+    const reading = await world.say("giver", READ_IT);
+    await quiet(world, "giver");
+    await world.end("giver");
+    await world.restart();
+    await world.open("receiver", giver);
+    const first = await world.say("receiver", QUESTION);
+    await world.end("receiver");
+    await world.open("receiver2", other(giver));
+    const second = await world.say("receiver2", QUESTION);
+    await world.end("receiver2");
+    return { in: [D0], stated, reading, first, second };
+};
+
 const CELLS: Record<string, { run: Run; place: Place }> = {
     plain: { run: plain, place: "root" },
     "plain-bare": { run: plain, place: "bare" },
@@ -739,6 +936,11 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     "unread-correction-bare": { run: unreadCorrection, place: "bare" },
     beside: { run: beside, place: "root" },
     folder: { run: folder, place: "bare" },
+    "folder-task": { run: folderTask, place: "bare" },
+    "late-older": { run: lateOlder, place: "root" },
+    busy: { run: busy, place: "root" },
+    back: { run: back, place: "root" },
+    "age-file": { run: ageFile, place: "root" },
 };
 
 async function main(): Promise<number> {
