@@ -648,7 +648,8 @@ fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
     let part = &built.chunk.aliases.aliases[0];
     let ahead = "<file name=\"/w/a.md\"> [not typed: \"Use 'spaces'. Always 'push'.\"] </file> ";
     assert_eq!(part.presented, format!("{ahead}Keep \"it\". Use tabs."));
-    assert_eq!(part.user_text, [ahead.len()..ahead.len() + 20]);
+    let at = ahead.len();
+    assert_eq!(part.user_text, vec![at..at + 20]);
 }
 
 /// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's

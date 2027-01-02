@@ -2525,7 +2525,7 @@ command that you run yourself with `!` counts as `bash`: where the list names `b
 ended, and none of its output. A file that you give with a message counts as `read`: one that you name with `@` in
 OpenCode's prompt or in the text of one of its slash commands or give with `opencode run -f`, one that you give as
 `pi @notes.md`, and a file or selection that you attach from an editor that runs `opencode acp`, where its first line is a path or
-a URI alone in brackets, but for a path that holds `] ` and a URI whose scheme is in capitals. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
+a URI alone in brackets. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, and in Pi a script can call neither

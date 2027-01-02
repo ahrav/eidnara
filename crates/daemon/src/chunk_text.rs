@@ -738,7 +738,8 @@ pub(crate) fn user_text_ranges(
     let mut start = 0;
     for (text, source) in parts {
         let escaped = crate::history_summarizer_chunk::escape_native(text);
-        let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
+        let shown = escaped.as_deref().unwrap_or(text);
+        let end = start + shown.len();
         // Typed whole, the part's text is this block already cleaned and normalized.
         if let Some((native, typed_bytes)) = source
             .as_ref()
@@ -753,11 +754,13 @@ pub(crate) fn user_text_ranges(
             })
         {
             // What was read of a file that Pi puts ahead of the typed words can have a mark in `text`, which `native` lacks. So the
-            // native text is laid along the end of the part.
+            // native text is laid along the end of the part, and a range counts as far as the two are the same from there.
             let plain = normalize_text(&clean_user_text_cow(native));
             let plain = crate::history_summarizer_chunk::escape_native(&plain).unwrap_or(plain);
-            let from = end.saturating_sub(plain.len());
-            ranges.extend(presented_prose(native, typed_bytes, from..end));
+            let pairs = shown.bytes().rev().zip(plain.bytes().rev());
+            let same_from = end - pairs.take_while(|(shown, plain)| shown == plain).count();
+            let prose = presented_prose(native, typed_bytes, end.saturating_sub(plain.len())..end);
+            ranges.extend(prose.into_iter().filter(|range| range.start >= same_from));
         }
         start = end + " / ".len();
     }
