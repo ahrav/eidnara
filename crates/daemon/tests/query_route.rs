@@ -7,8 +7,7 @@ use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use daemon::query_route::{
-    DenseLane, ExactAuthority, LaneStatus, Phase, QueryFailure, QueryOutcome, QueryRouteLimits,
-    Terminal, execute,
+    DenseLane, ExactAuthority, LaneStatus, Phase, QueryFailure, QueryRouteLimits, Terminal, execute,
 };
 use daemon::search_projection::SearchProjection;
 use kernel::{ArtifactDestination, ProjectScope};
@@ -302,7 +301,7 @@ async fn a_stored_identifier_outside_the_contract_makes_the_lane_unavailable() {
         .find(|entry| entry.lane(Lane::Lexical).is_some())
         .map(|entry| entry.occurrence().to_string())
         .unwrap();
-    fixture.corrupt_lexical_copy("lexical", &lexical_id);
+    fixture.corrupt_lexical_copy(&lexical_id);
 
     let outcome = fixture
         .run(&limits(), budget.shared(), QUERY, |_| {})
@@ -778,7 +777,7 @@ async fn claim_validation_reads_only_the_claims_the_answer_can_reach() {
 const HARBOR: &str = "Deploys of the harbor service go through the staging queue.";
 const HARBOR_QUERY: &str = "harbor deploys staging queue";
 
-/// Messages and tool results of earlier sessions hold the query's words, and by its words each is a better match than the memory's two rows. At the production limits the memory's rows keep the bytes that they have with none stored, behind any count: also past the 4,096 matches that one scan keeps, and past the 10,000 behind which a word is ranked no more and the scan keeps the highest rowids. The best of the others fill what is left, and with `k` 60 and weight 1 each score is `1 / (60 + position)`.
+/// Messages and tool results of earlier sessions hold the query's words, and by its words each is a better match than the memory's two rows. At the production limits the memory's rows keep the bytes that they have with none stored, behind any count: also past the 4,096 matches that a request keeps, and past the 10,000 behind which a word is ranked no more and the scan keeps the highest rowids. The best of the others fill what is left, and with `k` 60 and weight 1 each score is `1 / (60 + position)`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn captured_rows_take_no_place_from_a_memory() {
     for class in ["messages", "raw_tool_spans"] {
@@ -818,12 +817,13 @@ async fn captured_rows_take_no_place_from_a_memory() {
             }
             let numbers = captured.len() + 1..=count;
             captured.extend(fixture.non_claim_rows(&memory[0], class, HARBOR_QUERY, numbers));
-            let QueryOutcome { fused, body, .. } = search(&production);
-            assert_eq!(fused.entries().len(), (count + 2).min(128));
+            let outcome = search(&production);
+            assert_eq!(outcome.fused.entries().len(), 33, "{count} {class}");
+            let body = outcome.body;
             assert_eq!(body["degraded"], count + 2 > 128, "{count} {class}");
             let (own, others) = body["entries"].as_array().unwrap().split_at(2);
             assert_eq!(json!(own), alone["entries"], "{count} {class}");
-            let unread = if count > 10_000 { count - 4_096 } else { 0 };
+            let unread = if count > 10_000 { count + 2 - 4_096 } else { 0 };
             let expected: Vec<Value> = (captured[unread..].iter().zip(3..=32))
                 .map(|(id, place)| json!([id, place, 1.0 / f64::from(60 + place), null]))
                 .collect();
@@ -843,24 +843,44 @@ async fn captured_rows_take_no_place_from_a_memory() {
     }
 }
 
-/// The lexical lane reads the other rows behind the memories. Where that read fails the memories keep their places, and the lane says why it is incomplete.
+/// The rows that the daemon's own capture publishes from a session take no place either: behind sixty messages, and behind sixty tool results, the memory's rows keep their bytes, and the projection passes its check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_failed_read_of_the_other_rows_leaves_the_memories_ranked() {
-    let fixture = Fixture::build_with(&[("shipping", "PROJECT_RULES", HARBOR)]).await;
-    let search = || {
-        let (_token, budget) = request_budget(10_000);
-        fixture
-            .run(&limits(), budget.shared(), HARBOR_QUERY, |_| {})
-            .unwrap()
-    };
-    let alone = search();
-    let memory = entry_ids(&alone.body)[0].clone();
-    let messages = fixture.non_claim_rows(&memory, "messages", HARBOR_QUERY, 1..=1);
-    fixture.corrupt_lexical_copy("lexical_others", &messages[0]);
-    let after = search();
-    assert_eq!(after.statuses[1], LaneStatus::incomplete("identity"));
-    assert_eq!(after.body["entries"], alone.body["entries"]);
-    fixture.daemon.shutdown().await;
+async fn rows_that_capture_publishes_take_no_place_from_a_memory() {
+    for tool in [false, true] {
+        let mut fixture = Fixture::build_with(&[("shipping", "PROJECT_RULES", HARBOR)]).await;
+        let search = |fixture: &Fixture| {
+            let limits = QueryRouteLimits::production();
+            let (_token, budget) = request_budget(20_000);
+            let answer = fixture.run(&limits, budget.shared(), HARBOR_QUERY, |_| {});
+            answer.unwrap().body
+        };
+        let alone = search(&fixture);
+        assert_eq!(entry_ids(&alone).len(), 2);
+        fixture.capture_session(60, |n| {
+            let text = format!("{HARBOR_QUERY} {n}");
+            if tool {
+                json!({"info": {"id": format!("t{n}"), "sessionID": "earlier", "role": "assistant", "time": {"created": 100, "completed": 200}},
+                       "parts": [{"type": "tool", "callID": format!("c{n}"), "tool": "bash",
+                                  "state": {"status": "completed", "input": {}, "output": text,
+                                            "time": {"start": 100, "end": 150}}}]})
+            } else {
+                json!({"info": {"id": format!("m{n}"), "sessionID": "earlier", "role": "user", "time": {"created": 100}},
+                       "parts": [{"type": "text", "text": text}]})
+            }
+        });
+        fixture.rebuild_projection();
+        let verified = fixture
+            .projection
+            .read(|conn| retrieval::lexical::verify_rows(conn));
+        verified.unwrap();
+        let crowded = search(&fixture);
+        let (own, others) = crowded["entries"].as_array().unwrap().split_at(2);
+        assert_eq!(json!(own), alone["entries"]);
+        assert_eq!(others.len(), 30);
+        assert!(others.iter().all(|entry| entry["canonical"].is_null()));
+        assert_eq!(crowded["truncated"], true);
+        fixture.daemon.shutdown().await;
+    }
 }
 
 /// Twenty memories have forty rows that hold the query's words, more than the answer's 32. With forty messages that hold them too the whole answer is the same.
@@ -886,14 +906,18 @@ async fn memories_that_fill_the_answer_leave_no_row_to_a_message() {
     fixture.daemon.shutdown().await;
 }
 
-/// A claim of another domain is no memory: the host passes it over. Twenty of them have forty rows that match the query better than the memory's two, which keep their bytes ahead of them.
+/// A claim of another domain is no memory: the host passes it over. Twenty of them have forty rows that match the query better than the memory's two, which keep their bytes ahead of them. Behind a message that marks a bounded answer cut, a corrupt one is not read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn claims_of_another_domain_take_no_place_from_a_memory() {
     let mut fixture = Fixture::build_with(&[("shipping", "PROJECT_RULES", HARBOR)]).await;
-    let limits = QueryRouteLimits::production();
-    let (_token, budget) = request_budget(20_000);
-    let alone = fixture.run(&limits, budget.shared(), HARBOR_QUERY, |_| {});
-    let alone = alone.unwrap().body;
+    let search = |fixture: &Fixture, rows: usize| {
+        let mut limits = QueryRouteLimits::production();
+        limits.result_rows = NonZeroUsize::new(rows).unwrap();
+        let (_token, budget) = request_budget(20_000);
+        let answer = fixture.run(&limits, budget.shared(), HARBOR_QUERY, |_| {});
+        answer.map(|outcome| outcome.body)
+    };
+    let alone = search(&fixture, 32).unwrap();
     assert_eq!(entry_ids(&alone).len(), 2);
     let notes = (0..20).map(|n| {
         let mut note = insert(&format!("note-{n:02}"), "NOTE", HARBOR_QUERY, HARBOR_QUERY);
@@ -903,16 +927,31 @@ async fn claims_of_another_domain_take_no_place_from_a_memory() {
     let created = fixture.daemon.commit("notes", notes.collect()).await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
     fixture.rebuild_projection();
-    let (_token, budget) = request_budget(20_000);
-    let crowded = fixture.run(&limits, budget.shared(), HARBOR_QUERY, |_| {});
-    let crowded = crowded.unwrap().body;
-    let (own, notes) = crowded["entries"].as_array().unwrap().split_at(2);
+    let message = fixture.non_claim_rows(&entry_ids(&alone)[0], "messages", HARBOR_QUERY, 1..=1);
+    let crowded = search(&fixture, 32).unwrap();
+    let (own, others) = crowded["entries"].as_array().unwrap().split_at(2);
     assert_eq!(json!(own), alone["entries"]);
-    assert_eq!(notes.len(), 30);
-    for note in notes {
+    assert_eq!(others.len(), 30);
+    assert_eq!(others[0]["occurrence_id"], message[0]);
+    for note in &others[1..] {
         let id = note["canonical"]["decision_object_id"].as_str();
         assert!(id.unwrap().starts_with("note-"), "{note}");
     }
+
+    let bounded = search(&fixture, 2).unwrap();
+    fixture
+        .projection
+        .write(|conn| {
+            conn.execute(
+                "UPDATE exact_associations SET extraction_version=7 WHERE occurrence_id=?1",
+                [others[1]["occurrence_id"].as_str().unwrap()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(search(&fixture, 2).unwrap(), bounded);
+    let refused = QueryFailure::Unavailable("claim_validation");
+    assert_eq!(search(&fixture, 3).err(), Some(refused));
     fixture.daemon.shutdown().await;
 }
 

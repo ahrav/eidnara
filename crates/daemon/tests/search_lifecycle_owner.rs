@@ -49,7 +49,7 @@ use retrieval::exact::{
     ProofInvalidation, RequestIntent, Resolution, ResolveBounds, ResolveRefusal, ResolveRequest,
     resolve, validate_for_use,
 };
-use retrieval::lexical::{LexicalBounds, RetrievalBounds, Table, analyze_segments, compile, scan};
+use retrieval::lexical::{LexicalBounds, RetrievalBounds, analyze_segments, compile, scan};
 use retrieval::{PersistBounds, ProjectionIdentity};
 use serde_json::Value;
 use support::data_files::holding;
@@ -1671,7 +1671,7 @@ async fn drive_recording(
     limit
 }
 
-/// A store of schema version 8 holds every lexical row in one table. While the admission records name that version, each slice is blocked and no reader is served. Once both are written anew for this version the next slice asks for a rebuild, which reads every row from the Kernel again. Its cause here is the damage alone: the store's certificate is this build's, where that of a version 8 build names version 8 and the cause is `SchemaMismatch`.
+/// A store of schema version 8 holds every lexical row in one table. While either admission record names that version, each slice is blocked and no reader is served. Once both are written anew for this version the next slice asks for a rebuild, which reads every row from the Kernel again. Its cause here is the damage alone: the store's certificate is this build's, where that of a version 8 build names version 8 and the cause is `SchemaMismatch`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_family_of_schema_version_8_is_rebuilt_once_its_records_name_this_version() {
     let root = tempfile::tempdir().unwrap();
@@ -1699,23 +1699,23 @@ async fn a_family_of_schema_version_8_is_rebuilt_once_its_records_name_this_vers
         .collect::<Result<_, _>>()
         .unwrap();
     drop(raw);
-    let mut old = identity(&kernel_incarnation_id(home));
+    let new = identity(&kernel_incarnation_id(home));
+    let mut old = new.clone();
     old.schema_version = 8;
-    write_records(
-        home,
-        &manifest_json(&old, &ProjectionHook::ALL),
-        &campaign_json(&old),
-    );
     drop(corpus);
     let corpus = Corpus::open(home);
     let owner = owner(home, &corpus.kernel);
-    for _ in 0..3 {
-        let outcome = owner.run_slice(&slice_budget());
-        assert!(
-            matches!(&outcome, SliceOutcome::Blocked(reason) if reason.contains("the manifest's identity is not the projection's")),
-            "{outcome:?}"
-        );
-        assert!(owner.pin(&slice_budget()).is_err());
+    for (manifest, refusal) in [(&old, "the manifest's identity"), (&new, "the evidence")] {
+        let manifest = manifest_json(manifest, &ProjectionHook::ALL);
+        write_records(home, &manifest, &campaign_json(&old));
+        for _ in 0..2 {
+            let outcome = owner.run_slice(&slice_budget());
+            assert!(
+                matches!(&outcome, SliceOutcome::Blocked(reason) if reason.contains(refusal)),
+                "{outcome:?}"
+            );
+            assert!(owner.pin(&slice_budget()).is_err());
+        }
     }
 
     records(home);
@@ -2568,7 +2568,6 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
 /// The bounds of a lexical probe over a few rows.
 fn probe_bounds() -> RetrievalBounds {
     RetrievalBounds {
-        table: Table::Others,
         max_probes: NonZeroUsize::new(4).unwrap(),
         scan_rows: NonZeroUsize::new(8).unwrap(),
         max_accepted: NonZeroUsize::new(8).unwrap(),
@@ -2691,7 +2690,6 @@ async fn a_search_consumer_registered_behind_a_prune_catches_up() {
     let reader = owner.pin(&slice_budget()).unwrap();
     let eight = NonZeroUsize::new(8).unwrap();
     let bounds = RetrievalBounds {
-        table: Table::Others,
         max_probes: eight,
         scan_rows: eight,
         max_accepted: eight,
@@ -6867,7 +6865,6 @@ async fn installed_records_register_the_projection_and_a_restart_resumes_it() {
         .unwrap();
         if let Ok(reader) = pinned {
             let bounds = RetrievalBounds {
-                table: Table::Memories,
                 max_probes: NonZeroUsize::new(4).unwrap(),
                 scan_rows: NonZeroUsize::new(8).unwrap(),
                 max_accepted: NonZeroUsize::new(8).unwrap(),

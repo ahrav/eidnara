@@ -7,22 +7,28 @@ use rusqlite::{OptionalExtension, params};
 use storage::GuardedConn;
 
 use super::{Analysis, LexicalBounds, analyze};
-use crate::claims::{IS_MEMORY_SQL, memories};
+use crate::claims::IS_MEMORY_SQL;
 use crate::{ProjectionError, QueryRow};
 
 /// The table that holds an occurrence's lexical row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Table {
+    #[default]
     Memories,
     Others,
 }
 
 impl Table {
-    const ALL: [Self; 2] = [Self::Memories, Self::Others];
+    pub(super) const ALL: [Self; 2] = [Self::Memories, Self::Others];
 
     /// The table that the stored occurrence's class and domain name.
     fn of(conn: &GuardedConn<'_>, occurrence_id: &str) -> Result<Self, ProjectionError> {
-        let memory = memories(conn, &[occurrence_id.to_owned()])?.len() == 1;
+        let sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM occurrences o WHERE o.occurrence_id=?1 AND {})",
+            *IS_MEMORY_SQL
+        );
+        let mut read = conn.prepare_cached(&sql)?;
+        let memory = read.query_row([occurrence_id], |row| row.get(0))?;
         Ok(if memory { Self::Memories } else { Self::Others })
     }
 
@@ -182,7 +188,7 @@ pub(crate) fn present(
         )?)
 }
 
-/// Whether the occurrence's row exists and stores the text `payload` analyzes to.
+/// Whether the occurrence's row exists in its table and stores the text `payload` analyzes to.
 ///
 /// # Errors
 ///
@@ -194,10 +200,11 @@ pub(crate) fn stores(
     max_payload_bytes: NonZeroUsize,
 ) -> Result<bool, ProjectionError> {
     let words = keyed(occurrence_id)?;
+    let table = Table::of(conn, occurrence_id)?;
     let stored: Option<(String, String)> = conn
-        .prepare_cached(&format!(
-            "SELECT original, parts FROM {ROWS} WHERE {WORDS_IN} AND occurrence_id=?5"
-        ))?
+        .prepare_cached(&table.sql(&format!(
+            "SELECT original, parts FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5"
+        )))?
         .query_row(
             params![words[0], words[1], words[2], words[3], occurrence_id],
             |row| Ok((row.get(0)?, row.get(1)?)),

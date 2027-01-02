@@ -46,8 +46,6 @@ use crate::scan::ScanStop;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetrievalBounds {
-    /// The table read: the memories' rows, or every other.
-    pub table: Table,
     /// Probes one request may run; a request compiling to more is refused before any runs.
     pub max_probes: NonZeroUsize,
     /// Distinct lexical matches one request keeps, taken across its probes in comparator order for ranked probes and in descending rowid order for common ones.
@@ -67,6 +65,8 @@ pub struct RetrievalBounds {
 pub struct Contribution {
     pub occurrence_id: String,
     pub class: OccurrenceClass,
+    /// The table that holds the row; the memories' rows are contributed ahead of every other.
+    pub table: Table,
     /// The engine's score for one probe, comparable only with other ranks of this request; a row read for an only-common query is not scored and carries `0.0`.
     pub rank: f64,
     /// Breaks equal-rank ties by selecting the lowest probe ordinal.
@@ -231,6 +231,7 @@ struct Named {
 /// The kept matches in comparator order. A rank group's identifiers are read when admission reaches the group, except the group the scan bound cut, which the scan identifies to decide which of its members the bound keeps.
 #[derive(Debug, Clone, Default)]
 struct Kept {
+    table: Table,
     /// Rank groups not yet identified, in rank order; each group holds the order its scan read.
     pending: VecDeque<Hit>,
     /// Identified hits in comparator order: the pending groups identified so far, then `tail` once `pending` is spent.
@@ -241,6 +242,13 @@ struct Kept {
 }
 
 impl Kept {
+    fn of(table: Table) -> Self {
+        Self {
+            table,
+            ..Self::default()
+        }
+    }
+
     fn len(&self) -> usize {
         self.named.len() + self.pending.len() + self.tail.len()
     }
@@ -249,7 +257,6 @@ impl Kept {
     fn name_through(
         &mut self,
         conn: &GuardedConn<'_>,
-        table: Table,
         end: usize,
         budget: &EvalBudget,
     ) -> Result<u64, ScanStop> {
@@ -266,7 +273,8 @@ impl Kept {
                 .take_while(|hit| hit.rank.total_cmp(&rank) == Ordering::Equal)
                 .count();
             let group: Vec<Hit> = self.pending.drain(..size).collect();
-            steps += identify(conn, table, group, &mut self.text, &mut self.named, budget)?;
+            let (table, text) = (self.table, &mut self.text);
+            steps += identify(conn, table, group, text, &mut self.named, budget)?;
         }
         Ok(steps)
     }
@@ -276,6 +284,7 @@ impl Kept {
 #[derive(Debug, Clone)]
 struct Accepted {
     candidate: OccurrenceCandidate,
+    table: Table,
     rank: f64,
     ordinal: usize,
 }
@@ -323,7 +332,8 @@ const UNRANKED: f64 = 0.0;
 #[derive(Clone)]
 pub struct Scan<'c> {
     conn: &'c GuardedConn<'c>,
-    kept: Kept,
+    /// The memories' matches, then every other row's: no other row ranks ahead of a memory or takes its slot.
+    kept: [Kept; 2],
     retrieval: Retrieval,
     bounds: RetrievalBounds,
 }
@@ -331,7 +341,7 @@ pub struct Scan<'c> {
 impl Scan<'_> {
     /// Distinct lexical matches kept, before any occurrence row is read or kernel verdict given.
     pub fn hits(&self) -> usize {
-        self.kept.len()
+        self.kept.iter().map(Kept::len).sum()
     }
 
     /// The hit occurrences in comparator order, before any kernel verdict; reads the identifiers of every rank group not yet identified.
@@ -340,18 +350,17 @@ impl Scan<'_> {
     ///
     /// Projection errors of the identifier reads; a budget or interrupt that ends them is [`RetrievalRefusal::BudgetExhausted`].
     pub fn hit_ids(&mut self, budget: &EvalBudget) -> Result<Vec<String>, RetrievalRefusal> {
-        let (table, end) = (self.bounds.table, self.kept.len());
-        match self.kept.name_through(self.conn, table, end, budget) {
-            Ok(steps) => self.retrieval.consumed.sql_steps += steps,
-            Err(ScanStop::Budget) => return Err(RetrievalRefusal::BudgetExhausted),
-            Err(ScanStop::Projection(error)) => return Err(error.into()),
+        let mut ids = Vec::with_capacity(self.hits());
+        for kept in &mut self.kept {
+            match kept.name_through(self.conn, kept.len(), budget) {
+                Ok(steps) => self.retrieval.consumed.sql_steps += steps,
+                Err(ScanStop::Budget) => return Err(RetrievalRefusal::BudgetExhausted),
+                Err(ScanStop::Projection(error)) => return Err(error.into()),
+            }
+            let named = kept.named.iter();
+            ids.extend(named.map(|named| kept.text.get(named.id).to_string()));
         }
-        Ok(self
-            .kept
-            .named
-            .iter()
-            .map(|named| self.kept.text.get(named.id).to_string())
-            .collect())
+        Ok(ids)
     }
 }
 
@@ -386,7 +395,7 @@ pub fn retrieve_with_hook_for_test(
     admit_inner(scanned, kernel, authority, budget, hook)
 }
 
-/// Runs every probe against the projection and keeps each occurrence's best hit.
+/// Runs every probe against the projection, over the memories' rows and then over every other, and keeps each occurrence's best hit. The two reads share the scan window and the rank budget, which the memories take first; a probe qualifies by its matches in the table read.
 ///
 /// # Errors
 ///
@@ -426,27 +435,45 @@ pub fn scan<'c>(
         consumed: Consumed::default(),
         reasons: Vec::new(),
     };
-    let mut kept = Kept::default();
+    let mut kept = Table::ALL.map(Kept::of);
+    for kept in &mut kept {
+        match scan_table(conn, probes, bounds, budget, kept, &mut retrieval) {
+            Ok(()) => retrieval.consumed.scanned_rows += kept.len(),
+            Err(ScanStop::Budget) => return exhausted_scan(conn, retrieval, bounds),
+            Err(ScanStop::Projection(error)) => return Err(error.into()),
+        }
+    }
+    Ok(Scan {
+        conn,
+        kept,
+        retrieval,
+        bounds,
+    })
+}
+
+/// [`scan`] of `kept`'s own table, within what the tables ahead of it left of the request's bounds.
+fn scan_table(
+    conn: &GuardedConn<'_>,
+    probes: &[Probe],
+    bounds: RetrievalBounds,
+    budget: &EvalBudget,
+    kept: &mut Kept,
+    retrieval: &mut Retrieval,
+) -> Result<(), ScanStop> {
     // Each distinct probe is counted once, under its first ordinal.
     let mut counted: HashSet<&Probe> = HashSet::new();
     let mut distinct: Vec<(usize, &Probe, usize)> = Vec::new();
     for (ordinal, probe) in probes.iter().enumerate() {
-        if budget.is_exhausted() {
-            return exhausted_scan(conn, retrieval, bounds);
+        budget.check().map_err(|_| ScanStop::Budget)?;
+        if counted.insert(probe) {
+            let qualifying = bounds.qualifying_matches;
+            let (count, steps) = count_probe(conn, kept.table, probe, qualifying, budget)?;
+            retrieval.consumed.counted_rows += count;
+            retrieval.consumed.sql_steps += steps;
+            distinct.push((ordinal, probe, count));
         }
-        if !counted.contains(probe) {
-            match count_probe(conn, probe, bounds, budget) {
-                Ok((count, steps)) => {
-                    retrieval.consumed.counted_rows += count;
-                    retrieval.consumed.sql_steps += steps;
-                    counted.insert(probe);
-                    distinct.push((ordinal, probe, count));
-                }
-                Err(ScanStop::Budget) => return exhausted_scan(conn, retrieval, bounds),
-                Err(ScanStop::Projection(error)) => return Err(error.into()),
-            }
-        }
-        retrieval.consumed.probes += 1;
+        // A probe is done once it has read both tables.
+        retrieval.consumed.probes += usize::from(kept.table == Table::Others);
     }
     // A probe with no match contributes nothing, so it neither qualifies nor counts as common.
     let (mut qualifying, common): (Vec<_>, Vec<_>) = distinct
@@ -455,43 +482,34 @@ pub fn scan<'c>(
         .partition(|&(_, _, count)| count <= bounds.qualifying_matches.get());
     qualifying.sort_by_key(|&(ordinal, _, count)| (count, ordinal));
     if !common.is_empty() {
-        incomplete(&mut retrieval, IncompleteReason::CommonTerms);
+        incomplete(retrieval, IncompleteReason::CommonTerms);
     }
-    let scanned = if qualifying.is_empty() {
+    let window = bounds.scan_rows.get() - retrieval.consumed.scanned_rows;
+    let (truncated, steps) = if window == 0 {
+        (!(qualifying.is_empty() && common.is_empty()), 0)
+    } else if qualifying.is_empty() {
         let common: Vec<(usize, &Probe)> = common
             .into_iter()
             .map(|(ordinal, probe, _)| (ordinal, probe))
             .collect();
-        scan_common(conn, &common, bounds, budget, &mut kept)
+        scan_common(conn, &common, window, budget, kept)?
     } else {
         let mut ranked = Vec::new();
         for (ordinal, probe, count) in qualifying {
             if retrieval.consumed.ranked_matches + count > bounds.rank_budget.get() {
-                incomplete(&mut retrieval, IncompleteReason::RankBudget);
+                incomplete(retrieval, IncompleteReason::RankBudget);
                 break;
             }
             retrieval.consumed.ranked_matches += count;
             ranked.push((ordinal, probe, count));
         }
-        scan_ranked(conn, &ranked, bounds, budget, &mut kept)
+        scan_ranked(conn, &ranked, window, budget, kept)?
     };
-    match scanned {
-        Ok((truncated, steps)) => {
-            retrieval.consumed.sql_steps += steps;
-            if truncated {
-                incomplete(&mut retrieval, IncompleteReason::ScanBound);
-            }
-        }
-        Err(ScanStop::Budget) => return exhausted_scan(conn, retrieval, bounds),
-        Err(ScanStop::Projection(error)) => return Err(error.into()),
+    retrieval.consumed.sql_steps += steps;
+    if truncated {
+        incomplete(retrieval, IncompleteReason::ScanBound);
     }
-    retrieval.consumed.scanned_rows = kept.len();
-    Ok(Scan {
-        conn,
-        kept,
-        retrieval,
-        bounds,
-    })
+    Ok(())
 }
 
 /// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning.
@@ -524,20 +542,24 @@ fn admit_inner(
     if retrieval.completion == Completion::Incomplete(IncompleteReason::BudgetExhausted) {
         return Ok(retrieval);
     }
-    let accepted = match admit_batches(
-        conn,
-        kernel,
-        authority,
-        bounds,
-        budget,
-        &mut kept,
-        &mut retrieval,
-        &mut hook,
-    ) {
-        Ok(accepted) => accepted,
-        Err(AdmitStop::Budget) => return exhausted(retrieval),
-        Err(AdmitStop::Refused(refusal)) => return Err(refusal),
-    };
+    let mut accepted: Vec<Accepted> = Vec::new();
+    for kept in &mut kept {
+        match admit_batches(
+            conn,
+            kernel,
+            authority,
+            bounds,
+            budget,
+            kept,
+            &mut accepted,
+            &mut retrieval,
+            &mut hook,
+        ) {
+            Ok(()) => {}
+            Err(AdmitStop::Budget) => return exhausted(retrieval),
+            Err(AdmitStop::Refused(refusal)) => return Err(refusal),
+        }
+    }
     hook(Window::BeforeRevalidation);
     revalidate(kernel, authority, budget, accepted, &mut retrieval)?;
     if budget.is_exhausted() {
@@ -576,7 +598,7 @@ fn exhausted_scan<'c>(
 ) -> Result<Scan<'c>, RetrievalRefusal> {
     Ok(Scan {
         conn,
-        kept: Kept::default(),
+        kept: Table::ALL.map(Kept::of),
         retrieval: exhausted(retrieval)?,
         bounds,
     })
@@ -617,17 +639,17 @@ fn precedence(reason: IncompleteReason) -> u8 {
     }
 }
 
-/// The probe's match count in rowid order, stopping one row past `qualifying_matches` so an overflow is told apart from exactly the threshold without a full count.
+/// The probe's match count in rowid order, stopping one row past `qualifying` so an overflow is told apart from exactly the threshold without a full count.
 fn count_probe(
     conn: &GuardedConn<'_>,
+    table: Table,
     probe: &Probe,
-    bounds: RetrievalBounds,
+    qualifying: NonZeroUsize,
     budget: &EvalBudget,
 ) -> Result<(usize, u64), ScanStop> {
     budget.check().map_err(|_| ScanStop::Budget)?;
-    let limit =
-        i64::try_from(bounds.qualifying_matches.get().saturating_add(1)).unwrap_or(i64::MAX);
-    let mut statement = conn.prepare_cached(&bounds.table.sql(COUNT_SQL))?;
+    let limit = i64::try_from(qualifying.get().saturating_add(1)).unwrap_or(i64::MAX);
+    let mut statement = conn.prepare_cached(&table.sql(COUNT_SQL))?;
     statement.reset_status(StatementStatus::VmStep);
     let count: i64 = statement.query_row(rusqlite::params![probe, limit], |row| row.get(0))?;
     Ok((
@@ -646,7 +668,7 @@ fn vm_steps(statement: &rusqlite::Statement<'_>) -> u64 {
     )
 }
 
-/// Keeps the request's best `scan_rows` matches across the ranked probes, each given as its ordinal, probe, and counted matches, and returns `true` when more distinct matches exist, with the VM steps the statements ran.
+/// Keeps the request's best `bound` matches across the ranked probes, each given as its ordinal, probe, and counted matches, and returns `true` when more distinct matches exist, with the VM steps the statements ran.
 /// Every match of every probe is scored once, the matches merge in rank order, and an occurrence several probes match keeps its lowest rank, then its lowest probe ordinal.
 /// Identifiers are read for the rank group the bound cuts, so occurrence identifiers decide which equal-rank matches the bound keeps.
 ///
@@ -654,16 +676,15 @@ fn vm_steps(statement: &rusqlite::Statement<'_>) -> u64 {
 fn scan_ranked(
     conn: &GuardedConn<'_>,
     probes: &[(usize, &Probe, usize)],
-    bounds: RetrievalBounds,
+    bound: usize,
     budget: &EvalBudget,
     kept: &mut Kept,
 ) -> Result<(bool, u64), ScanStop> {
-    let (table, bound) = (bounds.table, bounds.scan_rows.get());
     let mut matches: Vec<Hit> = Vec::new();
     let mut steps = 0;
     for &(ordinal, probe, count) in probes {
         let mut rows: Vec<Hit> = Vec::with_capacity(count);
-        steps += ranked_rows(conn, table, probe, ordinal, count, budget, &mut rows)?;
+        steps += ranked_rows(conn, kept.table, probe, ordinal, count, budget, &mut rows)?;
         matches = if matches.is_empty() {
             rows
         } else {
@@ -693,7 +714,8 @@ fn scan_ranked(
     pending.sort_unstable_by(by_rank);
     let start = pending.len();
     kept.pending.extend(pending);
-    steps += identify(conn, table, group, &mut kept.text, &mut kept.tail, budget)?;
+    let (table, text) = (kept.table, &mut kept.text);
+    steps += identify(conn, table, group, text, &mut kept.tail, budget)?;
     kept.tail.truncate(bound - start);
     Ok((true, steps))
 }
@@ -859,17 +881,16 @@ impl Descending<'_> {
     }
 }
 
-/// Keeps the first `scan_rows` distinct rowids of the common probes, each given as its ordinal and probe, in descending rowid order across all of them, and returns `true` when another exists, with the VM steps the statements ran.
+/// Keeps the first `bound` distinct rowids of the common probes, each given as its ordinal and probe, in descending rowid order across all of them, and returns `true` when another exists, with the VM steps the statements ran.
 /// Each probe's rowids are read a page of at most [`COMMON_PAGE_ROWS`] at a time and merged; a rowid several probes match is kept once, under the lowest of their ordinals.
 fn scan_common(
     conn: &GuardedConn<'_>,
     probes: &[(usize, &Probe)],
-    bounds: RetrievalBounds,
+    bound: usize,
     budget: &EvalBudget,
     kept: &mut Kept,
 ) -> Result<(bool, u64), ScanStop> {
-    let bound = bounds.scan_rows.get();
-    let mut pages = conn.prepare_cached(&bounds.table.sql(COMMON_SQL))?;
+    let mut pages = conn.prepare_cached(&kept.table.sql(COMMON_SQL))?;
     pages.reset_status(StatementStatus::VmStep);
     let page_rows = bound.saturating_add(1).min(COMMON_PAGE_ROWS);
     let page = i64::try_from(page_rows).unwrap_or(i64::MAX);
@@ -1018,10 +1039,10 @@ fn admit_batches(
     bounds: RetrievalBounds,
     budget: &EvalBudget,
     kept: &mut Kept,
+    accepted: &mut Vec<Accepted>,
     retrieval: &mut Retrieval,
     hook: &mut impl FnMut(Window),
-) -> Result<Vec<Accepted>, AdmitStop> {
-    let mut accepted: Vec<Accepted> = Vec::new();
+) -> Result<(), AdmitStop> {
     let mut reached: HashSet<String> = HashSet::new();
     let mut next = 0;
     // `previous` holds the previous batch's kept-match count and the accepted count before that batch ran.
@@ -1052,7 +1073,7 @@ fn admit_batches(
             .len()
             .min(next + want.clamp(1, bounds.batch_rows.get()));
         previous = (end - next, accepted.len());
-        retrieval.consumed.sql_steps += kept.name_through(conn, bounds.table, end, budget)?;
+        retrieval.consumed.sql_steps += kept.name_through(conn, end, budget)?;
         let mut batch: Vec<&Named> = Vec::with_capacity(end - next);
         let mut ids: Vec<&str> = Vec::with_capacity(end - next);
         for named in &kept.named[next..end] {
@@ -1102,6 +1123,7 @@ fn admit_batches(
                 }
                 Disposition::Eligible => accepted.push(Accepted {
                     candidate,
+                    table: kept.table,
                     rank: named.hit.rank,
                     ordinal: named.hit.ordinal,
                 }),
@@ -1110,7 +1132,7 @@ fn admit_batches(
         }
         hook(Window::AfterBatch(retrieval.consumed.batches));
     }
-    Ok(accepted)
+    Ok(())
 }
 
 /// Re-judges every accepted occurrence in one batch and keeps only those the kernel still admits, so a canonical change after admission cannot reach the caller.
@@ -1144,6 +1166,7 @@ fn revalidate(
             Disposition::Eligible => retrieval.contributions.push(Contribution {
                 occurrence_id: hit.candidate.occurrence_id,
                 class: hit.candidate.class,
+                table: hit.table,
                 rank: hit.rank,
                 ordinal: hit.ordinal,
                 candidate: hit.candidate.candidate,

@@ -6,6 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use daemon::claim_sources::{ClaimMaterializer, MaterializationEnd};
+use daemon::harness_sources::{
+    Harness, SessionIdentity, SourcePublisher, UnitDisposition, opencode_units, publish_screened,
+};
+use daemon::kernel_route_fixtures::{ensure_domain, ensure_route_scope};
 use daemon::projection_gates::{Admission, EntryPoint, ProjectionHook};
 use daemon::query_route::{
     DenseLane, DenseLimits, ExactAuthority, ExactCertification, Phase, QueryFailure, QueryOutcome,
@@ -362,8 +366,8 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Copies the occurrence behind `occurrence_id` under an identifier outside the contract spelling, with a row of its lexical `table` so the lexical lane hits it.
-    pub fn corrupt_lexical_copy(&self, table: &str, occurrence_id: &str) {
+    /// Copies the occurrence behind `occurrence_id` under an identifier outside the contract spelling, with a lexical row so the lexical lane hits it.
+    pub fn corrupt_lexical_copy(&self, occurrence_id: &str) {
         self.projection
             .write(|conn| {
                 conn.execute(
@@ -377,16 +381,47 @@ impl Fixture {
                     [occurrence_id],
                 )?;
                 conn.execute(
-                    &format!(
-                        "INSERT INTO {table}(rowid,original,parts,occurrence_id)
-                         SELECT 1<<40,original,parts,'not-an-occurrence-identifier'
-                         FROM {table} WHERE occurrence_id=?1"
-                    ),
+                    "INSERT INTO lexical(rowid,original,parts,occurrence_id)
+                     SELECT 1<<40,original,parts,'not-an-occurrence-identifier'
+                     FROM lexical WHERE occurrence_id=?1",
                     [occurrence_id],
                 )?;
                 Ok(())
             })
             .unwrap();
+    }
+
+    /// Publishes `count` OpenCode messages of one session, each as `message` gives it for its number, through the daemon's own capture.
+    pub fn capture_session(&self, count: usize, message: impl Fn(usize) -> Value) {
+        let mut route = None;
+        self.store
+            .commit(intent("capture-scope"), |envelope| {
+                ensure_domain(envelope, "harness-capture")?;
+                route = Some(ensure_route_scope(envelope, self.daemon.project())?);
+                Ok(String::new())
+            })
+            .unwrap();
+        let (project_id, scope) = route.unwrap();
+        let session = SessionIdentity {
+            project_id,
+            harness: Harness::OpenCode,
+            session_id: "earlier".to_owned(),
+        };
+        let publisher = SourcePublisher {
+            kernel: &self.store,
+            domain_id: "harness-capture",
+            scope_id: Some(&scope),
+            egress: ProviderEgress::LocalOnly,
+            sensitivity: kernel::Sensitivity::Normal,
+        };
+        let units: Vec<_> = (0..count)
+            .flat_map(|number| opencode_units(&session, &message(number)).unwrap())
+            .collect();
+        for units in units.chunks(32) {
+            for unit in publish_screened(&publisher, units, NOW, None).unwrap() {
+                assert!(matches!(unit, UnitDisposition::Published(_)), "{unit:?}");
+            }
+        }
     }
 
     /// Stores a row of `class` that holds `text` for each of `numbers`, with the source of the claim `occurrence_id`, so the kernel judges it as it judges that claim. Their lexical rowids are their numbers. Returns their identifiers, which sort in order and ahead of every claim's.

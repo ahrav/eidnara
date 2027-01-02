@@ -1007,6 +1007,10 @@ fn a_memorys_rows_stand_in_a_table_of_their_own() {
     ] {
         shift(id, own, other);
         assert_eq!(verify_rows(&raw), Err(ProjectionError::CorruptRow), "{own}");
+        with_conn(&store, |conn| {
+            let status = batch_status(conn, &collision_batch(&records));
+            assert_eq!(status, Ok(BatchStatus::NotApplied), "{own}");
+        });
         shift(id, other, own);
         assert_eq!(verify_rows(&raw), Ok(()), "{own}");
     }

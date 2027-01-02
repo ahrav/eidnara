@@ -23,8 +23,7 @@ use kernel::{
 use retrieval::batch::{BatchBounds, MutationIdentity, ProjectionBatch, apply_batch};
 use retrieval::lexical::{
     Authority, Completion, IncompleteReason, LexicalBounds, Probe, Retrieval, RetrievalBounds,
-    RetrievalRefusal, Table, Window, admit, analyze, compile, retrieve,
-    retrieve_with_hook_for_test, scan,
+    RetrievalRefusal, Window, admit, analyze, compile, retrieve, retrieve_with_hook_for_test, scan,
 };
 use retrieval::{OccurrenceRecord, Payload, PersistBounds, ProjectionIdentity, install_identity};
 use rusqlite::Connection;
@@ -153,7 +152,6 @@ const RANK_BUDGET: usize = 15_000;
 
 fn bounds() -> RetrievalBounds {
     RetrievalBounds {
-        table: Table::Others,
         max_probes: NonZeroUsize::new(8).unwrap(),
         scan_rows: NonZeroUsize::new(64).unwrap(),
         max_accepted: NonZeroUsize::new(64).unwrap(),
@@ -386,7 +384,7 @@ impl Fixture {
             .map(|(row, identity)| OccurrenceRecord {
                 occurrence: row.occurrence(identity),
                 payload: Payload::Whole(&row.text),
-                domain_id: DOMAIN,
+                domain_id: domain_of(&row.object),
                 sensitivity: Sensitivity::Normal,
                 source_object_id: &row.object,
                 source_evidence_id: "evidence",
@@ -2148,7 +2146,6 @@ fn common_probes_share_one_descending_rowid_window() {
 fn production_bounds() -> RetrievalBounds {
     let n = |value: usize| NonZeroUsize::new(value).unwrap();
     RetrievalBounds {
-        table: Table::Others,
         max_probes: n(16),
         scan_rows: n(4096),
         max_accepted: n(128),
@@ -3269,4 +3266,90 @@ fn a_scan_bound_of_usize_max_keeps_every_match_on_both_paths() {
     );
     assert_eq!(common.consumed.scanned_rows, 4);
     assert_eq!(common.contributions.len(), 4);
+}
+
+/// The objects that are named as memories stand in the memories' domain.
+fn domain_of(object: &str) -> &'static str {
+    if object.starts_with("memory-") {
+        retrieval::claims::MEMORY_DOMAIN_ID
+    } else {
+        DOMAIN
+    }
+}
+
+/// The memories' matches are read, ranked and accepted ahead of every other row's, and the two reads share each of the request's bounds. The other rows keep the order and the ranks that they have with no memory stored.
+#[test]
+fn the_memories_take_a_requests_bounds_ahead_of_every_other_row() {
+    use retrieval::lexical::Table;
+
+    let fixture = Fixture::all_admitted();
+    let run = |bounds: RetrievalBounds| {
+        fixture
+            .retrieve(&probes("parse"), bounds, &EvalBudget::unbounded())
+            .unwrap()
+    };
+    let alone = run(bounds());
+    assert_eq!(alone.contributions.len(), 4);
+    let memories = [
+        Row::claim("memory-a", "parse"),
+        Row::claim("memory-b", "a longer note that says parse once"),
+    ];
+    fixture.admit(&["memory-a", "memory-b"]);
+    fixture.project(&memories);
+    let first: Vec<String> = memories.iter().map(Row::occurrence_id).collect();
+
+    let both = run(bounds());
+    assert_eq!(both.completion, Completion::Complete);
+    assert_eq!(ids_of(&both)[..2], first);
+    assert_eq!(keyed(&both)[2..], keyed(&alone));
+    let tables: Vec<Table> = both.contributions.iter().map(|one| one.table).collect();
+    assert_eq!(tables[..2], [Table::Memories; 2]);
+    assert_eq!(tables[2..], [Table::Others; 4]);
+
+    let n = |value: usize| NonZeroUsize::new(value).unwrap();
+    for (tight, reason, others, ranked) in [
+        (
+            RetrievalBounds {
+                max_accepted: n(2),
+                ..bounds()
+            },
+            IncompleteReason::AcceptedBound,
+            0,
+            6,
+        ),
+        (
+            RetrievalBounds {
+                scan_rows: n(2),
+                ..bounds()
+            },
+            IncompleteReason::ScanBound,
+            0,
+            2,
+        ),
+        (
+            RetrievalBounds {
+                scan_rows: n(3),
+                ..bounds()
+            },
+            IncompleteReason::ScanBound,
+            1,
+            6,
+        ),
+        (
+            RetrievalBounds {
+                rank_budget: n(5),
+                ..bounds()
+            },
+            IncompleteReason::RankBudget,
+            0,
+            2,
+        ),
+    ] {
+        let cut = run(tight);
+        assert_eq!(cut.completion, Completion::Incomplete(reason));
+        assert_eq!(cut.reasons, [reason]);
+        assert_eq!(keyed(&cut)[..2], keyed(&both)[..2], "{reason:?}");
+        assert_eq!(keyed(&cut)[2..], keyed(&alone)[..others], "{reason:?}");
+        assert_eq!(cut.consumed.ranked_matches, ranked, "{reason:?}");
+    }
 }

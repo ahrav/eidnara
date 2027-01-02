@@ -177,10 +177,9 @@ impl QueryRouteLimits {
         }
     }
 
-    /// The lexical lane's retrieval bounds over the memories, drawn from these limits.
+    /// The lexical lane's retrieval bounds, drawn from these limits.
     pub fn lexical_retrieval_bounds(&self) -> RetrievalBounds {
         RetrievalBounds {
-            table: Table::Memories,
             max_probes: self.probes,
             scan_rows: self.lexical_scan_rows,
             max_accepted: self.lexical_accepted,
@@ -364,7 +363,7 @@ pub enum Phase {
 
 pub struct QueryOutcome {
     pub statuses: [LaneStatus; Lane::ORDER.len()],
-    /// The surviving ranking. Claims are validated through the first survivor past `result_rows`, a memory's ahead of any other; one not reached is absent, and every entry that is no claim stands.
+    /// The surviving ranking: of the entries in the order of their places, the memories ahead, those through the first survivor past `result_rows`, every claim in it validated.
     pub fused: Fused,
     pub truncated: bool,
     pub body: Value,
@@ -556,7 +555,12 @@ impl LaneOutput {
     }
 
     fn ranked(lane: Lane, hits: Vec<LaneHit>, status: LaneStatus) -> Self {
-        match LaneRanking::consolidate(lane, OCCURRENCE_ENCODING_VERSION, hits) {
+        let ranking = LaneRanking::consolidate(lane, OCCURRENCE_ENCODING_VERSION, hits);
+        Self::of(ranking, status)
+    }
+
+    fn of(ranking: Result<LaneRanking, IdentityRefusal>, status: LaneStatus) -> Self {
+        match ranking {
             Ok(ranking) => Self {
                 ranking: Some(ranking),
                 status,
@@ -1490,7 +1494,6 @@ fn lexical_read<'c>(
     intent: &Intent,
     query: &str,
     limits: &QueryRouteLimits,
-    bounds: RetrievalBounds,
     budget: &SharedBudget,
 ) -> Result<LaneRead<Scan<'c>>, QueryFailure> {
     let segments = match intent {
@@ -1509,7 +1512,12 @@ fn lexical_read<'c>(
         return Ok(LaneRead::Ended(LaneStatus::Undeclared));
     }
     let probes = compile(&analysis);
-    match scan(conn, &probes, bounds, budget.eval()) {
+    match scan(
+        conn,
+        &probes,
+        limits.lexical_retrieval_bounds(),
+        budget.eval(),
+    ) {
         Ok(scanned) => Ok(LaneRead::Pending(scanned)),
         Err(refusal) => match retrieval_refusal(&refusal) {
             LaneRefusal::Budget => Err(exhaustion(budget).into()),
@@ -1737,6 +1745,7 @@ fn admit_lexical(
         }
     };
     let mut ranked = Vec::with_capacity(retrieval.contributions.len());
+    let mut others = BTreeSet::new();
     for contribution in &retrieval.contributions {
         let Ok(hit) = hit(
             &contribution.occurrence_id,
@@ -1745,9 +1754,14 @@ fn admit_lexical(
             return Ok(LaneOutput::unavailable("identity"));
         };
         terms.insert(hit.occurrence, contribution.occurrence_candidate());
+        if contribution.table == Table::Others {
+            others.insert(hit.occurrence);
+        }
         ranked.push(hit);
     }
-    Ok(LaneOutput::ranked(Lane::Lexical, ranked, status))
+    let (lane, version) = (Lane::Lexical, OCCURRENCE_ENCODING_VERSION);
+    let ranking = LaneRanking::consolidate_behind(lane, version, ranked, &others);
+    Ok(LaneOutput::of(ranking, status))
 }
 
 struct Scanned {
@@ -1855,30 +1869,9 @@ pub fn admit_lanes<'a>(
             }
             before_phase(Phase::Lexical);
             check(budget)?;
-            let mut bounds = limits.lexical_retrieval_bounds();
-            let lexical = lexical_read(conn, &intent, query, limits, bounds, budget)?;
+            let lexical = lexical_read(conn, &intent, query, limits, budget)?;
             let mut lexical_terms = BTreeMap::new();
-            let mut lexical =
-                admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
-            // Every other row follows the memories in the slots they leave, so none moves a memory's position. A failed read of them leaves the memories standing.
-            let open = NonZeroUsize::new(bounds.max_accepted.get() - lexical_terms.len());
-            if let (Some(memories), Some(open)) =
-                (lexical.ranking.take_if(|_| open.is_some()), open)
-            {
-                (bounds.table, bounds.max_accepted) = (Table::Others, open);
-                let others = lexical_read(conn, &intent, query, limits, bounds, budget)?;
-                let others = admit_lexical(kernel, authority, budget, others, &mut lexical_terms)?;
-                lexical.ranking = Some(match others.ranking {
-                    Some(others) => memories.followed_by(others),
-                    None => memories,
-                });
-                if lexical.status == LaneStatus::Complete {
-                    lexical.status = match others.status {
-                        LaneStatus::Unavailable(reason) => LaneStatus::incomplete(reason),
-                        status => status,
-                    };
-                }
-            }
+            let lexical = admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
             before_phase(Phase::Dense);
             check(budget)?;
             let dense = if has_prose(&intent, query, limits) {
@@ -2010,12 +2003,12 @@ pub fn select(
         .iter()
         .map(|entry| entry.occurrence().to_string())
         .collect();
-    let memories = match projection.read_under(budget, |conn| Ok(memories(conn, &ids))) {
-        Ok(Ok(memories)) => memories,
+    let memories = match projection.read_under(budget, |conn| memories(conn, &ids)) {
+        Ok(memories) => memories,
         Err(SearchProjectionError::Store(StoreError::Deadline)) => {
             return Err(exhaustion(budget).into());
         }
-        _ => return Err(QueryFailure::Unavailable("claim_validation")),
+        Err(_) => return Err(QueryFailure::Unavailable("claim_validation")),
     };
     let ranked: Vec<Option<&str>> = by_place(&fused, &memories)
         .map(|entry| {
@@ -2023,7 +2016,7 @@ pub fn select(
             is_claim(candidate.class).then_some(candidate.occurrence_id.as_str())
         })
         .collect();
-    let references = canonical_references(
+    let (references, survivors) = canonical_references(
         projection,
         kernel,
         authority,
@@ -2033,10 +2026,16 @@ pub fn select(
         &ranked,
         &mut before_phase,
     )?;
-    let fused = fused.filter(|entry| {
-        let candidate = &terms[entry.occurrence()];
-        !is_claim(candidate.class) || references.contains_key(&candidate.occurrence_id)
-    });
+    let placed: BTreeSet<OccurrenceId> = by_place(&fused, &memories)
+        .map(|entry| entry.occurrence())
+        .filter(|occurrence| {
+            let candidate = &terms[occurrence];
+            !is_claim(candidate.class) || references.contains_key(&candidate.occurrence_id)
+        })
+        .take(survivors)
+        .copied()
+        .collect();
+    let fused = fused.filter(|entry| placed.contains(entry.occurrence()));
 
     before_phase(Phase::Materialization);
     check(budget)?;
@@ -2199,7 +2198,7 @@ fn by_place<'f>(
     first.into_iter().chain(rest)
 }
 
-/// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id. `ranked` holds, for each fused entry in the order of [`by_place`], the occurrence id when the entry is a claim. Claims are validated in that order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project, or whose claim is a rejected approach that has expired at `now_ms`, is absent. Every batch is judged at that one instant.
+/// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id, with the number of `ranked` entries that survive. `ranked` holds, for each fused entry in the order of [`by_place`], the occurrence id when the entry is a claim. Claims are validated in that order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project, or whose claim is a rejected approach that has expired at `now_ms`, is absent. Every batch is judged at that one instant.
 #[allow(clippy::too_many_arguments)]
 fn canonical_references(
     projection: &SearchProjection,
@@ -2210,7 +2209,7 @@ fn canonical_references(
     now_ms: u64,
     ranked: &[Option<&str>],
     before_phase: &mut impl FnMut(Phase),
-) -> Result<BTreeMap<String, CanonicalReference>, QueryFailure> {
+) -> Result<(BTreeMap<String, CanonicalReference>, usize), QueryFailure> {
     let claims: Vec<String> = ranked.iter().flatten().map(|id| id.to_string()).collect();
     let reach = limits.result_rows.get().saturating_add(1);
     let mut references = BTreeMap::new();
@@ -2253,7 +2252,7 @@ fn canonical_references(
         }
         survivors += 1;
     }
-    Ok(references)
+    Ok((references, survivors))
 }
 
 /// All batches contributing to one answer share the snapshot and incarnation recorded in `judged_at`; a change returns `QueryFailure::Unavailable`.

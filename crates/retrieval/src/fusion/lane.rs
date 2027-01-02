@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::num::NonZeroUsize;
 
@@ -119,6 +119,16 @@ impl LaneRanking {
         encoding_version: u8,
         hits: impl IntoIterator<Item = LaneHit>,
     ) -> Result<Self, IdentityRefusal> {
+        Self::consolidate_behind(lane, encoding_version, hits, &BTreeSet::new())
+    }
+
+    /// [`Self::consolidate`] with the occurrences in `last` behind every other, whatever their scores.
+    pub fn consolidate_behind(
+        lane: Lane,
+        encoding_version: u8,
+        hits: impl IntoIterator<Item = LaneHit>,
+        last: &BTreeSet<OccurrenceId>,
+    ) -> Result<Self, IdentityRefusal> {
         if encoding_version != OCCURRENCE_ENCODING_VERSION {
             return Err(IdentityRefusal::EncodingVersion {
                 lane,
@@ -147,7 +157,8 @@ impl LaneRanking {
         }
         let mut ordered: Vec<(OccurrenceId, RawScore)> = best.into_iter().collect();
         ordered.sort_unstable_by(|(left_id, left), (right_id, right)| {
-            left.better_first(*right)
+            (last.contains(left_id).cmp(&last.contains(right_id)))
+                .then_with(|| left.better_first(*right))
                 .then_with(|| left_id.cmp(right_id))
         });
         let entries = ordered
@@ -176,17 +187,6 @@ impl LaneRanking {
 
     pub fn entries(&self) -> &[LaneEntry] {
         &self.entries
-    }
-
-    /// This ranking with `next`'s entries behind its own; the two rank different occurrences of one lane.
-    pub fn followed_by(mut self, next: Self) -> Self {
-        let held = self.entries.len();
-        self.entries
-            .extend(next.entries.into_iter().map(|entry| LaneEntry {
-                position: entry.position.saturating_add(held),
-                ..entry
-            }));
-        self
     }
 }
 

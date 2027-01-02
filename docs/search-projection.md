@@ -24,10 +24,14 @@ is retired, and a store holding such rows does not roll back below version 8.
 Schema version 9 gives the memories a text index of their own. A store of
 version 8 rebuilds once, by the same rule, but not before both admission records
 are written anew: each carries the projection's identity, schema version
-included, and records written for version 8 are refused as `manifest_identity`.
-Until the new records are in place and the rebuild is done, a `retrieval.query`
-answers `lane_unavailable`, and both plugins then read the stored memories and
-say so. A data home without admission records has no projection and is unchanged.
+included. While either names version 8 the gate refuses it, as `manifest_identity`
+or `evidence_identity`. A `retrieval.query` then answers `lane_unavailable`, and
+both plugins read the stored memories and say so. With both records in place the
+next slice records the rebuild. As in any rebuild, a query that arrives while a
+slice holds the manager waits for it and can end as `deadline`. A replacement that
+a version 8 daemon had selected and not completed when it stopped is not taken up:
+`search disable` and then `search recover` build it anew (Disable and recovery).
+A data home without admission records serves no projection, before and after.
 
 ## Records
 
@@ -392,11 +396,13 @@ not decode, is a damaged row, and the search answers `lane_unavailable`.
 A memory is a claim of the domain `memory`. Its rows keep their places in a
 `retrieval.query` answer whatever else the projection holds, such as the messages
 and tool results that source capture retains. The lexical lane reads the memories'
-own table first, under its whole bounds, and then the other rows for the accepted
-slots the memories leave. The dense lane's exhaustive walk ranks the memories
-alone. The answer's rows and bytes go to the memories first, in ranked order, and
-then to the other rows, and the answer ends at the first row that does not fit. It
-lists both in ranked order.
+own table first. The other rows follow in what the memories leave of the request's
+scan window, rank budget and accepted slots, and a probe qualifies by its matches
+in the table read. The dense lane's exhaustive walk ranks the memories alone; a
+compressed producer, which no production caller installs, ranks every class. The
+answer's rows go to the memories first, in ranked order, and then to the other
+rows. So do the bytes that the lanes' report leaves, and the answer ends at the
+first row that does not fit. It lists both in ranked order.
 
 ## Exact routing on `retrieval.query`
 
