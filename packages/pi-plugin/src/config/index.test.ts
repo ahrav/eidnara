@@ -2613,7 +2613,7 @@ describe("what a file turns off stays off in both loaders", () => {
     // Rejects a warning where a name is in force, one behind another warning, one beside the line whose place it takes, a look at an
     // unread file by its text alone, one that takes a key with no text for unwritten or stops a byte below a tier's bound, the
     // places in another order, and a warning that shows the name in such a file.
-    it("a_name_not_in_force_is_the_first_warning_for_each_place_in_both_loaders", () => {
+    it("a_name_not_in_force_comes_ahead_of_all_but_the_line_on_the_list_for_each_place_in_both_loaders", () => {
         const home = makeTempRoot("eidnara-pi-home-");
         const cwd = makeTempRoot("eidnara-pi-cwd-");
         withHome(home);
@@ -2692,6 +2692,15 @@ describe("what a file turns off stays off in both loaders", () => {
                 expect([loader, path, load(cwd).warnings]).toEqual([loader, path, told]);
                 rmSync(path);
             }
+            // A name that no route takes refuses the file, and the refusal holds the line on the list as that of a key does.
+            writeConfig(user, '{ "principal": "mirel", "memory": {');
+            expect(() => load(cwd)).toThrow(
+                expect.objectContaining({
+                    message: expect.stringContaining('The "principal" in'),
+                    unreadTransientTools: expect.stringContaining("transient_tools cannot be read"),
+                }),
+            );
+            rmSync(user);
             symlinkSync(join(home, ".config"), join(home, "linked"));
             process.env.XDG_CONFIG_HOME = join(home, "linked");
             writeConfig(own, '{ "principal": "mirel" }');

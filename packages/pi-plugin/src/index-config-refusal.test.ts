@@ -168,7 +168,8 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(sessionStart(refused.handlers, UI)).toEqual([]);
     }, 15_000);
 
-    // Rejects a refusal that leaves the line out, and one that says it again in the next session or in a print run.
+    // Rejects a refusal that leaves the line out, one that says it again in the next session, one that a run with no interface
+    // counts as told, and a mark of the refusals' own, by which the line comes again once the other fault is gone.
     it("says beside the refusal that the list of transient tools cannot be read, once in a process", async () => {
         const configPath = writeConfig(userConfigPath(isolateXdgEnv()), {});
         writeFileSync(
@@ -189,6 +190,15 @@ describe("Pi factory with a config file that holds an unknown key", () => {
             expect(sessionStart(refused.handlers, UI)).toEqual([]);
             const again = await refusedFactory();
             expect(sessionStart(again.handlers, UI)).toEqual([[off, "warning"]]);
+            writeFileSync(configPath, '{ "retention": {}, "retention": {} }');
+            const healthy = createCountingPi();
+            await eidnaraPiExtension(healthy.pi as never);
+            const notify = mock((_text: string, _level: string) => undefined);
+            const ctx = { ...fakeContext("ses-once", process.cwd()), hasUI: true, mode: "tui" };
+            const ui = { setStatus: () => undefined, setWidget: () => undefined, notify };
+            for (const handler of healthy.allHandlers.get("session_start") ?? [])
+                await (handler as (...args: unknown[]) => unknown)({}, { ...ctx, ui });
+            expect(notify.mock.calls.filter(([text]) => text.includes("retention"))).toEqual([]);
         } finally {
             __test.resetUnreadListNotice();
         }

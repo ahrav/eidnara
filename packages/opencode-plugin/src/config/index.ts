@@ -616,13 +616,13 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
         const standing = loaded.config.configWarnings ?? [];
         // The line on the user's list of transient tools stays first.
-        const first = loaded.unreadTransientTools === undefined ? 0 : 1;
+        const first = loaded.unreadTransientTools ? standing.splice(0, 1) : [];
         loaded.config.configWarnings = [
-            ...standing.slice(0, first),
+            ...first,
             warning,
             ...(unreadBeside ? [`[config] ${unreadBeside}`] : []),
             ...refused.map((w) => `[config] ${w}`),
-            ...standing.slice(first),
+            ...standing,
         ];
     }
     return loaded;
