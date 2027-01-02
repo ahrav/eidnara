@@ -305,9 +305,11 @@ the same daemon up again. `start`, `restart`, `status` and `doctor` then fail wi
 `incompatible_daemon`, and the text output names both packages and the way out: with
 every harness closed, load all five packages of one release, remove `node_modules`
 and `package-lock.json` in the install directory, run `npm install`, and then
-`eidnara daemon stop`. The JSON object has the remediation `align_versions`. The
-commands compare the wire document that each package was built from, so two builds
-with the same one pass.
+`eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has. The
+JSON object has the remediation `align_versions` beside that reason. A `restart` that
+would lose the daemon's Bedrock address is not made there either, as below, and says
+that alone. The commands find the two builds by the wire document that each package
+was built from, so two builds with the same one are not told apart here.
 
 A build that has not started or stopped a daemon there yet cannot look: its
 `status` and `doctor` say so and name the stop alone, which holds after each update.

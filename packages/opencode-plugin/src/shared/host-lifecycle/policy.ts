@@ -719,8 +719,9 @@ export class HostLifecyclePolicy {
     }
 
     /**
-     * The launcher's answer to a start or restart, refused where the daemon that is up now is of another build than this
-     * one. The launcher held that daemon to itself alone, and names its wire word; one that names none is older than the word.
+     * The launcher's answer that its daemon runs and is well, refused where that daemon is of another build than this one.
+     * The launcher held it to itself alone, and names its wire word; one that names none is older than the word. So one answer
+     * tells of two builds in one install, and no daemon that comes between two looks can.
      */
     private ofThisBuild(result: DaemonResultV1): DaemonResultV1 {
         const verdict = evaluateWire(result.versions.wire ?? undefined);
@@ -728,12 +729,13 @@ export class HostLifecyclePolicy {
         const { reason } = verdict;
         const remediation = remediationForReason(reason);
         const id = COMPATIBILITY_STAGES[0].checkId;
+        const others = result.checks.filter((check) => check.id !== id);
         const refused: DaemonResultV1 = {
             ...result,
             ok: false,
             reason,
             remediation,
-            checks: [...result.checks, { id, status: "fail" as const, reason, remediation }].sort(
+            checks: [...others, { id, status: "fail" as const, reason, remediation }].sort(
                 (left, right) => left.id.localeCompare(right.id),
             ),
             versions: { ...result.versions, proof: null },
@@ -1374,7 +1376,7 @@ export class HostLifecyclePolicy {
                     ? { payloadManifestDigest: this.payloadManifestDigest }
                     : {}),
             });
-            const relabeled = this.relabel(native, "status", command);
+            const relabeled = this.ofThisBuild(this.relabel(native, "status", command));
             // A daemon of another build can still give its report.
             const isAnother = isBuildRefusal(relabeled.reason);
             if (
@@ -1408,8 +1410,7 @@ export class HostLifecyclePolicy {
             } catch {
                 return withoutReport(relabeled);
             }
-            const { result: compatible, verdict } = this.applyCompatibility(relabeled, observed);
-            const isMixed = relabeled.ok && !verdict.ok && isBuildRefusal(verdict.reason);
+            const { result: compatible } = this.applyCompatibility(relabeled, observed);
             const checksById = new Map(
                 compatible.checks.map((check) => [check.id, check] as const),
             );
@@ -1490,7 +1491,7 @@ export class HostLifecyclePolicy {
                     : { memory_capture: observed.memory_capture }),
                 checks,
             };
-            return isMixed ? this.asMixed(answer) : answer;
+            return this.mixedInstalls.has(relabeled) ? this.asMixed(answer) : answer;
         } catch (error) {
             return this.launchFailure(command, preflight.root, error);
         }
@@ -1530,8 +1531,10 @@ export class HostLifecyclePolicy {
             result: {
                 ...result,
                 ok,
-                reason: verdict.ok ? result.reason : verdict.reason,
-                remediation: verdict.ok ? result.remediation : remediationForReason(verdict.reason),
+                // What the launcher refused stands: its daemon is replaced, whatever else of it does not fit.
+                ...(result.ok && !verdict.ok
+                    ? { reason: verdict.reason, remediation: remediationForReason(verdict.reason) }
+                    : {}),
                 ...(snapshot.network === undefined ? {} : { network: snapshot.network }),
                 ...(snapshot.bedrock_endpoint === undefined
                     ? {}

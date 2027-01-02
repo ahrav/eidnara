@@ -487,7 +487,8 @@ export async function runDaemonCommand(
             replaced?.bedrock_endpoint === undefined && "Bedrock address",
             replaced?.network === undefined && "network settings",
         ].filter(Boolean);
-        if (result.ok && otherBuild.includes(replaced?.reason ?? "") && unread.length > 0) {
+        const isReplaced = result.state === "running" && result.effects?.start_committed === true;
+        if (isReplaced && otherBuild.includes(replaced?.reason ?? "") && unread.length > 0) {
             lines.push(
                 `The daemon that ran before was of another Eidnara build and did not tell its ${unread.join(" and ")}. ` +
                     "The daemon has this terminal's now.",

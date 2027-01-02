@@ -33,7 +33,7 @@ export const UNCONFIRMED_DAEMON = `${UNCONFIRMED_CAUSE} ${OTHER_INSTALL_REMEDY}`
 export const mixedInstallAdvice = (daemonPackage: string): string =>
     `The packages of this install are of two Eidnara builds: \`${daemonPackage}\` is of another one than \`@eidnara/cli\`. ` +
     "Close every harness, load all five packages of one release, remove `node_modules` and `package-lock.json` in the install " +
-    "directory, run `npm install`, and then `eidnara daemon stop`.";
+    "directory, run `npm install`, and then `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has.";
 
 /** The remediation beside {@link UNCONFIRMED_DAEMON}, whose text names this command first. */
 export const UNCONFIRMED_REMEDIATION = "run_daemon_restart" as const;

@@ -721,14 +721,14 @@ describe("native invocation mapping", () => {
     const TWO_BUILDS =
         "The packages of this install are of two Eidnara builds: `@eidnara/host-linux-x64-gnu` is of another one than `@eidnara/cli`. " +
         "Close every harness, load all five packages of one release, remove `node_modules` and `package-lock.json` in the install " +
-        "directory, run `npm install`, and then `eidnara daemon stop`.";
+        "directory, run `npm install`, and then `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has.";
 
-    /** A policy whose launcher answers `native`, and whose look at the daemon finds `observed`. */
+    /** A policy whose launcher answers `native`, and whose look at the daemon finds `observed`, or fails at "none". */
     function answeredBy(
         native: object,
-        observed: Partial<ReturnType<typeof compatibleObservation>> & {
-            evaluatedThrough?: "daemon";
-        } = {},
+        observed:
+            | (Partial<ReturnType<typeof compatibleObservation>> & { evaluatedThrough?: "daemon" })
+            | "none" = {},
     ) {
         const root = tempDir("eidnara-policy-two-builds-");
         onTestFinished(() => rmSync(root, { recursive: true, force: true }));
@@ -741,11 +741,14 @@ describe("native invocation mapping", () => {
         return policyFor({
             env: { XDG_DATA_HOME: root },
             launchTarget: { kind: "test-binary", path: binary },
-            readinessProbe: async () => ({
-                ...compatibleObservation(),
-                readiness: { transport: { state: "ready", reason: "healthy" } },
-                ...observed,
-            }),
+            readinessProbe: async () => {
+                if (observed === "none") throw new Error("the daemon is full");
+                return {
+                    ...compatibleObservation(),
+                    readiness: { transport: { state: "ready", reason: "healthy" } },
+                    ...observed,
+                };
+            },
         });
     }
 
@@ -758,9 +761,12 @@ describe("native invocation mapping", () => {
     ] as const)("a %s answered with %s is refused where the daemon is of another wire word than this build", async (command, reason) => {
         for (const wire of [WIRE_DIGEST, "0".repeat(64), null, undefined]) {
             const native = JSON.parse(startResultJson(command));
+            // A launcher of another build can have judged its daemon under the same id.
+            const passed = { status: "pass", reason: "healthy", remediation: null };
             const policy = answeredBy({
                 ...native,
                 reason,
+                checks: [{ id: "compatibility.daemon", ...passed }],
                 versions: { ...native.versions, wire },
             });
             const result = await policy[command]();
@@ -782,11 +788,15 @@ describe("native invocation mapping", () => {
         }
     });
 
-    // Rejects the word for two builds where the launcher too calls the daemon another one's, which an update leaves behind and
-    // a restart ends, or where a module or an epoch alone differs; and the reason's own remediation beside that advice.
+    // One answer of the launcher tells of two builds. Rejects the word for them where a daemon of another build came between
+    // that answer and the look at it, where the launcher too calls the daemon another one's, which an update leaves behind and a
+    // restart ends, or where a module alone differs; a status that calls the two well where the daemon takes no more
+    // connections; and another remediation beside the advice of an upgrade, also where a module of that daemon differs too.
     test("status and doctor say that an install is of two builds where the launcher calls the daemon its own and this build does not", async () => {
         const healthy = JSON.parse(startResultJson("status"));
-        const another = { wireDigest: "0".repeat(64), evaluatedThrough: "daemon" } as const;
+        const wire = "0".repeat(64);
+        const another = { wireDigest: wire, evaluatedThrough: "daemon" } as const;
+        const ofTwo = { ...healthy, versions: { ...healthy.versions, wire } };
         const refused = (reason: string, remediation: string) => ({
             ...healthy,
             ok: false,
@@ -796,7 +806,9 @@ describe("native invocation mapping", () => {
         });
         for (const [native, observed, reason, remediation, advice] of [
             [healthy, {}, "healthy", null, undefined],
-            [healthy, another, "incompatible_daemon", "align_versions", TWO_BUILDS],
+            [ofTwo, another, "incompatible_daemon", "align_versions", TWO_BUILDS],
+            [ofTwo, "none", "incompatible_daemon", "align_versions", TWO_BUILDS],
+            [healthy, another, "incompatible_daemon", "run_daemon_restart", undefined],
             [healthy, { catalog: [] }, "incompatible_module", "align_versions", undefined],
             [
                 refused("incompatible_daemon", "align_versions"),
@@ -808,6 +820,13 @@ describe("native invocation mapping", () => {
             [
                 refused("native_payload_invalid", "reinstall_eidnara"),
                 {},
+                "native_payload_invalid",
+                "run_daemon_restart",
+                undefined,
+            ],
+            [
+                refused("native_payload_invalid", "reinstall_eidnara"),
+                { catalog: [] },
                 "native_payload_invalid",
                 "run_daemon_restart",
                 undefined,
@@ -1293,7 +1312,9 @@ describe("native invocation mapping", () => {
                     expect(result.ok).toBe(false);
                     expect(result.state).toBe("running");
                     expect(result.reason).toBe(reason);
-                    expect(result.remediation).toBe("align_versions");
+                    const isDaemon = reason === "incompatible_daemon";
+                    const word = isDaemon ? "run_daemon_restart" : "align_versions";
+                    expect(result.remediation).toBe(word);
                     expect(result.checks.find((check) => check.id === failedCheck)).toMatchObject({
                         status: "fail",
                         reason,

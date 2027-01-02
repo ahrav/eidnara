@@ -626,7 +626,8 @@ describe("daemon command contract", () => {
         const advice =
             "The packages of this install are of two Eidnara builds: `@eidnara/host-linux-x64-gnu` is of another one than " +
             "`@eidnara/cli`. Close every harness, load all five packages of one release, remove `node_modules` and " +
-            "`package-lock.json` in the install directory, run `npm install`, and then `eidnara daemon stop`.";
+            "`package-lock.json` in the install directory, run `npm install`, and then `eidnara daemon stop` with the HOME and " +
+            "XDG_DATA_HOME that the harness has.";
         const begun = `Eidnara found no store at ${scratch}/data/eidnara/context and begins a new, empty one.`;
         for (const command of ["start", "restart", "status", "doctor"] as const) {
             expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
@@ -639,7 +640,11 @@ describe("daemon command contract", () => {
             expect(lines.shift()).toBe("Remediation: align_versions");
             const rest = lines.join("\n");
             expect(rest).toContain("Check compatibility.daemon: fail (incompatible_daemon)");
-            expect(rest).not.toContain("ran before was of another Eidnara build");
+            // The daemon that a restart ended told nothing of its settings, and the new one has this terminal's.
+            const isReplaced = rest.includes(
+                "did not tell its Bedrock address and network settings",
+            );
+            expect(isReplaced).toBe(command === "restart");
             expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
             expect(JSON.parse(h.stdout.pop() ?? "")).toMatchObject({
                 ok: false,
@@ -1271,7 +1276,7 @@ describe("daemon command contract", () => {
             const h = harness((command) =>
                 result(command, {
                     ...(command === "status" && { ok: reason === "healthy", reason }),
-                    ...(command === "restart" && !made && { ok: false, reason }),
+                    ...(command === "restart" && !made && { ok: false, reason, state: "stopped" }),
                 }),
             );
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(made ? 0 : 1);
