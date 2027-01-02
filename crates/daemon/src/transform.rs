@@ -25705,7 +25705,7 @@ pub(crate) mod tests {
         let hard = run(&s, &req("ses", "cfg1", live3), &spine());
         assert_eq!(hard.action, "HARD");
         assert!(
-            m0_bytes(&hard).contains("the db [corrected @3: db.port = 7000]"),
+            m0_bytes(&hard).contains("the db listens on [corrected @3: db.port = 7000]"),
             "{}",
             m0_bytes(&hard)
         );
