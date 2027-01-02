@@ -858,7 +858,7 @@ async fn the_words_of_a_persons_replaced_rule_are_given_to_that_persons_sessions
     };
     let replaced = |id: &str| json!({"ids": [id], "replaced": true});
     let answer = asks(ALICE, "kernel.chain", replaced(&hers)).await;
-    let before = answer["replaced"][0]["seq"].as_i64().unwrap() - 1;
+    let before = answer["replaced"][0].as_i64().unwrap() - 1;
     let read = json!({"surface": "explicit_search", "gated": false, "object_ids": [hers], "as_of": before});
     for (route, rows) in [(ALICE, 1), (ALICE_LATER, 1), (BOB, 0), (NOBODY, 0)] {
         let page = asks(route, "kernel.read", read.clone()).await;

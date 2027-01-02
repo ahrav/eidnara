@@ -14,7 +14,6 @@ import {
     isCaptureRow,
     type MemorySearchResult,
 } from "../tools/eidnara-search/kernel-memory-search";
-import { shownMoment } from "./capture-queue";
 import { isAvailable, type KernelClient, type ReadRow, unavailable } from "./kernel-client";
 import {
     BLOCK_CATEGORIES,
@@ -38,7 +37,10 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
-/** What the Kernel stores in the place of an erased text (`docs/host-wire-protocol.md`, section 7.16). */
+/** A writer other than the plugins chooses its ids, and the user names one here. */
+const ANY_ID = /^/;
+
+/** What the Kernel stores in the place of an erased text, with no rationale (`docs/host-wire-protocol.md`, section 7.16). */
 const ERASED = "[redacted:operator]";
 
 /** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
@@ -180,15 +182,21 @@ async function earlierLines(
     const { row } = await readMemoryRow(client, objectId, signal, before);
     const text = row?.decision?.payload.summary;
     if (row === undefined || text === undefined) return undefined;
-    const back = ["To have it back, state the rule again."];
-    if (newest?.isStale === false)
+    // Capture writes a statement anew in its own words, as where it records a contest, and no rule is lost then.
+    const isSame = newest?.row.decision?.payload.summary === text;
+    const back = [
+        isSame
+            ? "The newest version has the same words."
+            : "To have it back, state the rule again.",
+    ];
+    if (!isSame && newest?.isStale === false && !newest.unread)
         back.push(
             "To take out the newest version, which replaced it, run:",
             commandLine({ event: "mark_stale", objectId: newest.newestId, confirmed: false }),
         );
-    const named = `${markableId(objectId)}, ${newest ? "the earlier version, " : ""}replaced on ${shownMoment(replaced.atMs)}`;
+    const named = `${markableId(objectId)}, ${newest ? "the earlier version" : "which a correction replaced"}`;
     const said =
-        text === ERASED
+        text === ERASED && row.decision?.payload.rationale === ""
             ? [`${named}. Its text was erased.`]
             : [`${named}: ${quoted(text)}`, ...sourceLines(row), ...back];
     if (newest === undefined) return said;
@@ -208,7 +216,9 @@ export async function renderMemoryShow(
     const connection = client.connectionIdentity();
     const { state, memory: named } = await readListedMemory(client, objectId, signal);
     if (state.kind !== "available") return signal?.aborted ? undefined : unreadList(state);
-    const newest = named ? undefined : await listedNewest(client, objectId, signal);
+    const newest = named
+        ? undefined
+        : await listedNewest(client, objectId, signal, undefined, ANY_ID);
     const earlier = named ? undefined : await earlierLines(client, objectId, newest, signal);
     const memory = named ?? newest;
     const block = memory && (await blockSentence(client, memory, signal, autoInject));
@@ -228,7 +238,7 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              `This answer says no time${earlier ? " of a message" : ""}; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+              "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
           ]
         : (earlier ?? [noMemoryText(projectRoot, markableId(objectId))]);
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };

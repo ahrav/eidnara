@@ -121,7 +121,7 @@ struct ChainRequest {
     /// Whether each resolved entry is to say `head_hidden`; absent, none does.
     #[serde(default)]
     head_hidden: bool,
-    /// Whether the answer is to say, beside the entries, which commit replaced each object and when.
+    /// Whether the answer is to say, beside the entries, which commit replaced each object.
     #[serde(default)]
     replaced: bool,
 }
@@ -809,12 +809,9 @@ fn lookup(
     let route = (store, project, lists);
     let asked = (&*request.ids, request.head_hidden);
     let answer = chains_then(route, asked, memo, budget, |preview, chains| {
-        let replaced = |(id, entry): (&String, &ChainEntry)| {
-            let commit = match entry {
-                ChainEntry::Resolved { .. } => preview.replaced_at(id, CAPTURE_SOURCE_ID)?,
-                ChainEntry::Absent | ChainEntry::Unresolved => None,
-            };
-            Ok(commit.map(|(seq, at_ms)| json!({"seq": seq, "at_ms": at_ms})))
+        let replaced = |(id, entry): (&String, &ChainEntry)| match entry {
+            ChainEntry::Resolved { .. } => preview.replaced_at(id, CAPTURE_SOURCE_ID),
+            ChainEntry::Absent | ChainEntry::Unresolved => Ok(None),
         };
         let mut answer = json!({ "chains": chains });
         if request.replaced {

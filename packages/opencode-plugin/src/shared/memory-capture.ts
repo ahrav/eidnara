@@ -1701,14 +1701,8 @@ const CORRECTIONS = {
 
 /** What `response` tells of corrections, in its `earlier` of those of a session that is closed; empty where it tells of
  * none. It is one notice, since a toast covers the one before it. Each id has a line to itself, to be copied as a word.
- * Below it stands how the memory's words start, or of a replaced one that the answer has none, and what took its place.
- * Where that is too much to read in a toast's time, the words of the rules that stand are left out. */
+ * Below it stands how the memory's words start, or of a replaced one that the answer has none, and what took its place. */
 export function correctionNotice(response: unknown): CorrectionNotice {
-    const whole = correctionsIn(response, true);
-    return wordsIn(whole.notice) > MAX_NOTICE_WORDS ? correctionsIn(response, false) : whole;
-}
-
-function correctionsIn(response: unknown, quotesStanding: boolean): CorrectionNotice {
     const earlier = record(response)?.earlier;
     const answers = [response, earlier].flatMap((answer) =>
         Object.entries(CORRECTIONS).map((row) => [answer, ...row] as const),
@@ -1720,21 +1714,24 @@ function correctionsIn(response: unknown, quotesStanding: boolean): CorrectionNo
         const isGone = member === "replaced";
         const starts = startsIn(answer, `${member}_starts`, memories);
         const places = isGone ? startsIn(answer, "replaced_by_starts", memories) : new Map();
-        const words = (id: string): string[] => {
-            if (!starts.has(id)) return isGone ? ["  (its words cannot be given)"] : [];
-            return isGone || quotesStanding ? [`  "${starts.get(id)}…"`] : [];
-        };
-        const place = (id: string): string[] =>
-            places.has(id) ? [`  In its place: "${places.get(id)}…"`] : [];
+        const words = (id: string): string[] => [
+            ...(starts.has(id) ? [`  "${starts.get(id)}…"`] : []),
+            ...(isGone && !starts.has(id) ? ["  (its words cannot be given)"] : []),
+            ...(places.has(id) ? [`  In its place: "${places.get(id)}…"`] : []),
+        ];
         const said = answer === earlier ? "what was said in an earlier session" : "$&";
         const opening = (memories.length === 1 ? one : several).replace("what you said", said);
         const ids = memories.map(markableId);
-        const lines = memories.flatMap((id, at) => [ids[at], ...words(id), ...place(id)]);
+        const lines = memories.flatMap((id, at) => [ids[at], ...words(id)]);
         const logged = [opening, ...ids].join("\n");
         return [{ notice: [opening, ...lines, ...back].join("\n"), logged, elsewhere }];
     });
+    // What is below an id goes from the end on where the notice has no room. `show` has the words all the same.
+    const lines = told.flatMap(({ notice }) => notice.split("\n"));
+    for (let at = lines.length - 1; at > 0 && wordsIn(lines.join("\n")) > MAX_NOTICE_WORDS; at--)
+        if (lines[at]?.startsWith("  ")) lines.splice(at, 1);
     return {
-        notice: told.map(({ notice }) => notice).join("\n"),
+        notice: lines.join("\n"),
         logged: told.map(({ logged }) => logged).join("\n"),
         elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
     };

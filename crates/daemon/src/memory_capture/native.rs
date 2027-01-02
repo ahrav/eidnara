@@ -159,6 +159,7 @@ impl NativeCaptureState {
                 start: start.filter(|_| erases == self.erases),
                 by: by.filter(|_| erases == self.erases),
                 is_logged: false,
+                is_told_on: false,
             };
             let mut held = self.held.iter_mut();
             if let Some(held) = held.find(|held| held.is_of(&id)) {
@@ -178,7 +179,8 @@ impl NativeCaptureState {
     /// `answer`, which ends a drain of `session`, with the memories the session is
     /// to be told of. They are given once, and once before that to a
     /// caller that `is_unattended`: what its log has is still for the user's terminal. What a correction of a session
-    /// without a route did stands apart, in `earlier`, and waits for a caller that somebody sees.
+    /// without a route did stands apart, in `earlier`, once and for a caller that somebody sees. It waits on for that
+    /// session, since the caller's harness can be of a build that does not know the member.
     ///
     /// `looked` is what [`CaptureWork::look_at_left`] found. A rule left standing goes by the row that it stands under
     /// now, which an unattended caller has not heard of, and one that stands under none is dropped. One that was not
@@ -193,7 +195,8 @@ impl NativeCaptureState {
         let mut told: HashMap<(usize, &str), Vec<String>> = HashMap::new();
         self.held.retain_mut(|held| {
             let part = usize::from(held.session != session);
-            if !held.is_due(key, session, open) || (is_unattended && part == 1) {
+            if !held.is_due(key, session, open) || (part == 1 && (is_unattended || held.is_told_on))
+            {
                 return true;
             }
             if held.is_left_standing() {
@@ -224,9 +227,10 @@ impl NativeCaptureState {
                 if let Some(by) = &held.by {
                     answers[part]["replaced_by_starts"][&held.memory] = json!(by);
                 }
-                held.is_logged = true;
+                held.is_logged |= is_unattended;
             }
-            is_unattended
+            held.is_told_on = part == 1;
+            is_unattended || part == 1
         });
         told.retain(|_, ids| !ids.is_empty());
         for ((part, member), ids) in told {
@@ -361,6 +365,7 @@ impl NativeCaptureState {
             start: Some("Use port 4321".to_owned()),
             by: None,
             is_logged: false,
+            is_told_on: false,
         });
     }
 
@@ -390,7 +395,7 @@ impl NativeCaptureState {
 /// Each memory that was looked at, with the row that it stands under, if any.
 type Standing = HashMap<String, Option<String>>;
 
-/// Who is answered: the queue, the session, whether nobody sees the answer, and the sessions that have a route.
+/// Who is answered: the queue, the session, whether nobody sees the answer, and the sessions of that queue that have a route.
 type Caller<'a> = (&'a LeaseKey, &'a str, bool, &'a HashSet<String>);
 
 /// A memory that `session` is to be told of.
@@ -408,6 +413,8 @@ struct HeldId {
     by: Option<String>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
+    /// Whether another session was told of it, its own being closed.
+    is_told_on: bool,
 }
 
 impl HeldId {
@@ -776,8 +783,9 @@ impl HandlerCore {
         let key = (capture_project(&binding), binding.harness.clone());
         let open: HashSet<String> = {
             let bindings = self.bindings.lock().expect("bindings mutex");
-            let sessions = bindings.participating().map(|(_, bound)| &bound.session);
-            sessions.cloned().collect()
+            let bound = bindings.by_route.values().map(|route| &route.binding);
+            let of_queue = bound.filter(|it| it.harness == key.1 && capture_project(it) == key.0);
+            of_queue.map(|it| it.session.clone()).collect()
         };
         let caller = (&key, session.as_str(), is_unattended, &open);
         // The handler uses the request's `model` only for format validation.
