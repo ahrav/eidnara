@@ -123,7 +123,9 @@ const host = await HermeticHostStack.start({
     credentialSource: AWS_ENV,
     daemonConfig: {
         history_summarizer: chain,
-        ...(group === "review" ? { memory_reviewer: { enabled: true, model: MODEL_REF } } : {}),
+        ...(group === "review"
+            ? { memory_reviewer: { enabled: true, model: MODEL_REF }, source_capture: { enabled: true } }
+            : {}),
     },
 });
 const env = createPiIsolatedEnv();
@@ -141,7 +143,12 @@ const sessions: Session[] = [];
 const tagOf = (mark: string): string => `h701case${mark}x`;
 
 async function open(mark: string): Promise<Session> {
-    const talk = piTalk(peers as unknown as Peers, env, host, {});
+    const talk = piTalk(
+        peers as unknown as Peers,
+        env,
+        host,
+        group === "review" ? { settings: { source_capture: { enabled: true } } } : {},
+    );
     const id = await talk.open();
     const state = await talk
         .client()
@@ -757,6 +764,84 @@ Object.assign(groups, {
         await say(session, "a turn behind the summary");
         await reading(session, "end");
         await bill(session, "end");
+    },
+});
+
+Object.assign(groups, {
+    /** The daemon is stopped and started while a reading of a message for memory is under way in Pi. */
+    async restartread() {
+        const hold = gate();
+        rules.push(liveRule("Rrd", () => ({ kind: "hold", release: hold.release })));
+        const session = await open("Rrd");
+        await say(session, `Please note for this project: ${CAPTURED_FACT}`);
+        const line = await lineOf(
+            "held extraction of Rrd",
+            () => peers.live.lines.find((one) => one.caller === "memory_capture" && one.mark === "Rrd"),
+            90_000,
+        );
+        await reading(session, "held");
+        const at = t();
+        const code = await host.terminateHost();
+        log(`daemon ended with status ${code} in ${t() - at} ms`);
+        await watch(line, at, 5_000, "daemon stopped under a reading");
+        await host.restartHost();
+        log(`daemon started again, pid ${host.hostPid()}`);
+        const let_go = t();
+        hold.open();
+        await watch(line, let_go, 15_000, "reading let go behind the daemon's start");
+        await sleep(3_000);
+        await reading(session, "behind-the-answer");
+        await bill(session, "behind-the-answer");
+        await say(session, "a turn behind the restart");
+        await sleep(3_000);
+        await reading(session, "end");
+        await bill(session, "end");
+    },
+    /** The person leaves the session with a new one in the same Pi while its summary is under way. */
+    async newsession() {
+        const { session, line, hold } = await heldSummary("Nws");
+        const at = t();
+        const answer = await session.talk.client().sendCommand("new_session");
+        log(`new_session answered ${JSON.stringify(answer).slice(0, 200)} in ${t() - at} ms`);
+        await watch(line, at, 200_000, "a new session in the same Pi");
+        hold.open();
+        await sleep(3_000);
+        await reading(session, "after-close");
+    },
+    /** Pi quits while a sorting is under way. */
+    async sortquit() {
+        const stated = Array.from(
+            { length: 120 },
+            (_, n) =>
+                `Always keep rule number ${n} of the h701 list in mind when you edit module ${n} of the billing service, whatever the deadline says.`,
+        );
+        peers.live.captures = stated.map((quote) => ({ category: "PROJECT_RULES", quote }));
+        const hold = gate();
+        rules.push({
+            peer: "closure",
+            match: (one) => one.caller !== "history_summarizer",
+            fault: () => ({ kind: "hold", release: hold.release }),
+            times: 1,
+        });
+        const session = await open("Sqt");
+        for (let part = 0; part < 3; part += 1) {
+            await say(session, stated.slice(part * 40, part * 40 + 40).join(" "));
+            log(`capture Sqt ${part}: ${JSON.stringify(await untilCaptured(session, 60_000))}`);
+        }
+        await say(session, "a turn behind the rules");
+        const line = await lineOf(
+            "a held request of the sorting",
+            () => peers.closure.lines.find((one) => one.caller !== "history_summarizer"),
+            150_000,
+        );
+        log(`held sorting: ${line ? `closure#${line.n} read at ${line.t_in}` : "no request"}`);
+        const at = t();
+        await session.talk.close();
+        log(`pi of Sqt closed in ${t() - at} ms`);
+        await watch(line, at, 200_000, "Pi quit during a sorting");
+        hold.open();
+        await sleep(3_000);
+        await reading(session, "after-close");
     },
 });
 

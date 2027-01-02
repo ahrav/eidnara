@@ -110,6 +110,8 @@ const client = sdk.createOpencodeClient({ baseUrl: opencode.url }) as unknown as
     session: {
         messages(args: unknown): Promise<{ data?: Message[] }>;
         list(args?: unknown): Promise<{ data?: Array<{ id: string; title?: string; parentID?: string }> }>;
+        delete(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
+        abort(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
     };
 };
 type Talk = Awaited<ReturnType<typeof opencodeTalk>>;
@@ -371,6 +373,75 @@ Object.assign(groups, {
             log(`children alive at the end: ${kidPids.map((kid) => `${kid}:${alive(kid)}`).join(" ")}`);
         }
         hold.open();
+    },
+});
+
+Object.assign(groups, {
+    /** The person deletes the session in OpenCode, as its terminal does, while the summary is under way. */
+    async ocdelete() {
+        const { session, line, hold } = await heldSummary("Odl");
+        await reading(session, "held");
+        const at = t();
+        const answer = await client.session
+            .delete({ path: { id: session.id }, query: { directory: env.workdir } })
+            .catch((error) => ({ error: String(error).slice(0, 300) }));
+        log(`OpenCode's session.delete answered ${JSON.stringify(answer).slice(0, 300)} in ${t() - at} ms`);
+        await watch(line, at, 150_000, "the session deleted in OpenCode");
+        hold.open();
+        await sleep(3_000);
+        await reading(session, "after-delete");
+    },
+});
+
+Object.assign(groups, {
+    /** The stop key in OpenCode while a reading of a message for memory is under way. */
+    async ocabort() {
+        const hold = gate();
+        rules.push({
+            peer: "live",
+            match: (line) => line.caller === "memory_capture",
+            fault: () => ({ kind: "hold", release: hold.release }),
+            times: 1,
+        });
+        const session = await open("Oab");
+        await say(session, `Please note for this project: ${CAPTURED_FACT}`);
+        const end = Date.now() + 90_000;
+        let line: MeterLine | undefined;
+        while (Date.now() < end && !line) {
+            line = peers.live.lines.find((one) => one.caller === "memory_capture");
+            await sleep(100);
+        }
+        log(`held reading: ${line ? `live#${line.n} read at ${line.t_in}` : "no request"}`);
+        // A second turn whose answer is kept back too, so that the stop key has a turn to stop.
+        const turn = gate();
+        rules.push({
+            peer: "live",
+            match: (one) => one.caller === "conversation" && one.mark === "Oab",
+            fault: () => ({ kind: "hold", release: turn.release }),
+            times: 1,
+        });
+        void say(session, "a second turn that is stopped").catch((error) => log(`second turn ended: ${String(error).slice(0, 200)}`));
+        const until = Date.now() + 60_000;
+        let asked: MeterLine | undefined;
+        while (Date.now() < until && !asked) {
+            asked = peers.live.lines.find((one) => one.fault === "hold" && one.caller === "conversation");
+            await sleep(100);
+        }
+        const at = t();
+        const aborted = await client.session
+            .abort({ path: { id: session.id }, query: { directory: env.workdir } })
+            .catch((error) => ({ error: String(error).slice(0, 300) }));
+        log(`OpenCode's session.abort answered ${JSON.stringify(aborted).slice(0, 200)} in ${t() - at} ms`);
+        await watch(asked, at, 10_000, "stop key, the turn's own request");
+        await watch(line, at, 20_000, "stop key, the reading for memory");
+        const let_go = t();
+        hold.open();
+        turn.open();
+        await watch(line, let_go, 15_000, "reading let go behind the stop key");
+        log(`capture Oab: ${JSON.stringify(await untilCaptured(session, 60_000))}`);
+        await sleep(3_000);
+        await reading(session, "end");
+        await bill(session, "end");
     },
 });
 
