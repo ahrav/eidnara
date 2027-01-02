@@ -1,7 +1,7 @@
 //! The operator's command `eidnara-host workspace show` and the routed read behind it (`kernel.project.show`,
 //! `docs/host-wire-protocol.md`, Section 7.19): what of a workspace they count, and that they write nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use daemon::dispatch::PreparedOutcome;
@@ -752,12 +752,16 @@ impl Listed {
             assert!(is_said(act, words, &stderr), "{act}: {stderr}");
             assert!(!stderr.contains(of[1]), "{act}: {stderr}");
             assert_eq!(stdout.lines().count(), 1, "{act}: {stdout}");
+            assert!(act == "show" || !stdout.contains(of[1]), "{act}: {stdout}");
+            assert!(serde_json::from_str::<Value>(&stdout).unwrap().is_object());
             if act == "export" {
                 let records = format!("{{\"records\":{held},");
                 assert!(stdout.starts_with(&records), "{stdout}");
                 let rows = revisions(&std::fs::read_to_string(&to).expect("the export's file"));
-                assert_eq!(rows.len() as u64, held);
-                assert!(rows.iter().any(|row| row["object_id"] == key), "{rows:?}");
+                let keys =
+                    BTreeSet::from_iter(rows.iter().map(|row| row["object_id"].as_str().unwrap()));
+                assert_eq!((rows.len() as u64, keys.len() as u64), (held, held));
+                assert!(keys.contains(key), "{keys:?}");
             }
             let count = format!(
                 "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"{state}\""

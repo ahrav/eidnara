@@ -93,7 +93,7 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
 ///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
-///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where the last line on standard
+///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where the last such line on standard
 ///   error says that the act was `refused with daemon_busy` or `daemon_unreachable`, and up to eight times where
 ///   it says that the act's `outcome` is `unknown`.
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
@@ -887,18 +887,20 @@ impl BuildProvider {
             let [answer, said] = [&ran.stdout, &ran.stderr]
                 .map(|said| String::from_utf8_lossy(said).trim().to_owned());
             let now = clock();
-            // The act's own line stands last, since one on the id that was given can stand ahead of it. It can end with the
-            // data root, whose path can hold the words looked for.
-            let line = said.lines().next_back().filter(|_| answer.is_empty());
-            let line = line.and_then(|line| line.split("; data root: ").next());
-            let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
+            // The act's own line can stand behind one on the id that was given and ahead of one of the launcher's. It can
+            // end with the data root, whose path can hold the words looked for.
+            let is_unknown = |line: &&str| line.contains(" outcome unknown (");
+            let lines = said.lines().filter(|_| answer.is_empty());
+            let line = (lines.filter_map(|line| line.split("; data root: ").next()))
+                .rfind(|line| is_unknown(line) || refused_unwritten(line));
+            let unknown = line.as_ref().is_some_and(is_unknown);
             unknown_runs += usize::from(unknown);
             if pending || unknown {
                 answered = now;
             }
             let again = pending
                 || unknown && unknown_runs <= MAX_UNKNOWN_RESENDS
-                || line.is_some_and(refused_unwritten) && now < answered + RESEND_WINDOW;
+                || line.is_some() && !unknown && now < answered + RESEND_WINDOW;
             if !again || now >= deadline {
                 let name = act[0];
                 return Err(error(format!(
@@ -1935,8 +1937,8 @@ mod tests {
     /// window takes the `done`. Each row states the seconds that the clock reads at the start and behind each run, so no
     /// time that passes moves a row: at 60 the window of the act is over, and at 30 that of a refusal alone. An unknown
     /// outcome asks for the same command again there all the same, and a refusal behind it or behind a `pending` has a
-    /// window of its own. Each line of the act stands behind another,
-    /// as it does where the command speaks of its id, which says what would end or go on with the runs were it the act's.
+    /// window of its own. Each line of the act stands behind one on
+    /// the id that it was given and ahead of one of the launcher's own, and of two that the act says the last counts.
     #[test]
     fn a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome() {
         let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
@@ -1948,7 +1950,7 @@ line=$(printf '%s\n' "$ANSWERS" | sed -n "$(wc -l < "$XDG_DATA_HOME/runs")p")
 case "$line" in
   '') echo '{"state":"done"}'; exit 0 ;;
   '{'*) echo "$line" ;;
-  *) echo "an id refused with daemon_busy; its outcome unknown (b)" >&2; echo "$line" >&2 ;;
+  *) echo "a line on the id" >&2; echo "$line" | tr '|' '\n' >&2; echo "the launcher ends" >&2 ;;
 esac
 exit 1
 "#;
@@ -1972,6 +1974,7 @@ exit 1
             (vec![0, 1], format!("{refused} refused with daemon_busy; b")),
             (vec![0, 30], format!("{unknown}; data root: /srv/a")),
             (vec![0, 1], format!("{busy}; data root: /srv/a")),
+            (vec![0, 30], format!("{busy}|{unknown}")),
         ]
         .map(|(seconds, answers)| {
             let data = base.join("data");
@@ -2003,6 +2006,7 @@ exit 1
                 Ok(()),
                 Err(true),
                 Err(true),
+                Ok(()),
                 Ok(()),
                 Ok(())
             ]

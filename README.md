@@ -1007,10 +1007,10 @@ What a fresh install does:
   of another project, with nothing written, and `show` prints the folder's own name as `project`. A row can
   also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart,
   and the id that its host binds, given alone as `--workspace`, reaches it, but for an id that is spelled like an option
-  of the command, which [Erasing one memory](#erasing-one-memory) names. That holds too where a host spelled its id as
+  of these commands other than `--project`, which cannot be given. That holds too where a host spelled its id as
   the list prints a project: alone such an id is the host's, and the command says on standard error that it reaches no
   project by it. Beside a folder no id is read, and where `--workspace` is spelled as the list prints another project
-  than the folder's, the command says so and names the folder's once it has found it. It says either ahead of what it
+  than the folder's, a command that goes on says so and names the folder's. It says either ahead of what it
   does, in a line of its own, and again in the line behind it; `show`, which writes nothing, says it in its one line.
   The digest without `project:` is taken as an id of a host's, and what a command then answers says nothing of the
   listed project. `printf %s '<root>' | sha256sum` prints the digest of a root that you remember, given as its real path
