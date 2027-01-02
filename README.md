@@ -381,8 +381,8 @@ sessions, and a long session keeps working inside its context window where the h
   stored rows of a session that you deleted since are back too. Move the old directory away before you put the copy in its
   place. Where you wrote the copy over it, or rolled back a snapshot of the whole disk or machine, the daemon cannot see
   that the store was put back: with the daemon stopped, run `payload/bin/eidnara-host store-was-put-back` of the installed
-  package `@eidnara/host-linux-x64-gnu` before you start it. Without it a memory's key and revision that a host saved since
-  the copy can come to name another text. For a Pi session run `/eidnara-forget` again, which
+  package `@eidnara/host-linux-x64-gnu` before you start it: it helps what is written from then on. Without it a memory's key and
+  revision that a host saved since the copy can come to name another text. For a Pi session run `/eidnara-forget` again, which
   lists it where the copy holds the note of its file; no command deletes those of an OpenCode session a second time. So
   delete a copy that is older than an erase or a deletion which has to last.
   A copy made while the daemon runs can be damaged although

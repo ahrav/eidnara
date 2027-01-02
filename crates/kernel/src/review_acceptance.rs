@@ -1132,8 +1132,10 @@ fn revise(
         &predecessor.object.domain_id,
         predecessor.object.source_revision,
     );
-    let sent = old.checked_add(1);
-    let Some(source_revision) = sent.and_then(|sent| envelope.behind(domain, old, sent)) else {
+    let next = old
+        .checked_add(1)
+        .map(|sent| envelope.above_floor(domain, sent));
+    let Some(source_revision) = next.filter(|next| envelope.can_follow(domain, old, *next)) else {
         return changed();
     };
     envelope

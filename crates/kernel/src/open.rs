@@ -537,8 +537,7 @@ impl KernelStore {
             let tx = super::retention::begin_fenced_write(&mut writer, lease_epoch)?;
             CommitRecord::open(&root_directory, Self::tip_on(&tx)?)?
         };
-        let (revision_floor, names_its_file) =
-            super::store_file::settle(&root_directory, &db_path, &writer)?;
+        let (revision_floor, names_its_file) = super::store_file::settle(&db_path, &writer)?;
         let open_nonce: i64 = writer
             .query_row("SELECT random()", [], |row| row.get(0))
             .map_err(|_| KernelError::Io)?;

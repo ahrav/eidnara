@@ -29163,7 +29163,11 @@ async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_historie
                 .dispatch_value_for_test(test_route(FIRST), request)
                 .await;
             let again = body(again);
-            assert!(again == gate || again["rows"] == json!([]), "{case}");
+            let is_of_the_restored = match form {
+                "gated" => again == gate,
+                _ => again["rows"] == json!([]),
+            };
+            assert!(is_of_the_restored, "{case}: {again}");
         }
     }
 }

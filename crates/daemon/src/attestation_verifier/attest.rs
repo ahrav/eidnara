@@ -451,7 +451,14 @@ impl WriteSet {
         }
         let subject = &self.attestation.object_id;
         envelope.insert_decision(self.attestation.clone())?;
-        envelope.insert_observation(self.witness.clone())?;
+        // In a store that was put back from a copy it lies above the one that is sent, and a witness is of one revision with
+        // what it admits.
+        let stored = (envelope.object_state(subject)?).ok_or(KernelError::NotFound)?;
+        let revision = stored.object.source_revision;
+        envelope.insert_observation(ObservationSpec {
+            source_revision: revision,
+            ..self.witness.clone()
+        })?;
         let kind = self.input.document_kind();
         let admission = envelope.record_admission(AdmissionRequest {
             candidate_id: None,
@@ -474,7 +481,7 @@ impl WriteSet {
         envelope
             .record_claim_causality(&ClaimCausalityRequest {
                 subject_object_id: subject,
-                subject_revision: self.attestation.source_revision,
+                subject_revision: revision,
                 evidence: CausalEvidence::DerivedReinjection {
                     parents: vec![ParentReference {
                         object_id: model.object_id.clone(),

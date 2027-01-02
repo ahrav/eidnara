@@ -2119,10 +2119,11 @@ impl HandlerCore {
                     })
                 }
             };
+            let floor = store.revision_floor();
             match stands().and(body) {
                 Ok(mut body) => {
                     // A plugin writes the number that it finds stored when the same call comes again, so it asks for the floor.
-                    if let (floor @ 1.., Ok(body)) = (store.revision_floor(), &mut body) {
+                    if let (1.., Ok(body)) = (floor, &mut body) {
                         body.splice(1..1, format!("\"revision_floor\":{floor},").into_bytes());
                     }
                     page_outcome(body)

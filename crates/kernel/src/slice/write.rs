@@ -176,11 +176,11 @@ impl Envelope<'_> {
 
     fn insert_decision_inner(
         &mut self,
-        mut spec: DecisionSpec,
+        spec: DecisionSpec,
         attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        spec.source_revision = self.above_floor(&spec.domain_id, spec.source_revision);
         let mut spec = RedactedDecision::new(spec, attribution)?;
+        spec.source_revision = self.above_floor(&spec.domain_id.text, spec.source_revision);
         spec.sensitivity =
             cited_class(self.tx, &spec.evidence_id, &spec.scope_id, spec.sensitivity)?;
         insert_decision(self.tx, self.commit_seq, &spec)?;
@@ -401,17 +401,16 @@ impl Envelope<'_> {
     pub(crate) fn correct_decision_inner(
         &mut self,
         replaced_object_id: &str,
-        mut replacement: DecisionSpec,
+        replacement: DecisionSpec,
         attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
         let replaced_object_id = identity_field(replaced_object_id)?;
         let old = load_live_typed_object(self.tx, &replaced_object_id.text, "decision")?;
-        let sent = replacement.source_revision;
-        let stored = self.behind(&old.domain_id, old.source_revision, sent);
-        replacement.source_revision = stored.ok_or(KernelError::InvalidInput)?;
         let old_scope = stored_scope(self.tx, "decisions", &old.object_id)?;
         let granted_before = self.subject_grants_authority(Some(&replaced_object_id.text))?;
         let mut replacement = RedactedDecision::new(replacement, attribution)?;
+        replacement.source_revision =
+            self.above_floor(&replacement.domain_id.text, replacement.source_revision);
         // Succession carries the predecessor's classification forward: a
         // correction cannot relabel content below the class it was admitted
         // under, so the replacement is at least as classified as what it
@@ -430,6 +429,11 @@ impl Envelope<'_> {
         // class, or the cited evidence, cannot absorb it: its row is not
         // rewritten, so the fold would publish under the weaker class.
         let survivor = load_live_decision_by_object(self.tx, &replacement.object_id.text)?;
+        let next =
+            (survivor.as_ref()).map_or(replacement.source_revision, |it| it.0.source_revision);
+        if !self.can_follow(&old.domain_id, old.source_revision, next) {
+            return Err(KernelError::InvalidInput);
+        }
         if let Some((survivor, _)) = &survivor {
             if survivor.object_id == old.object_id
                 || survivor.sensitivity.restrictive(replacement.sensitivity) != survivor.sensitivity

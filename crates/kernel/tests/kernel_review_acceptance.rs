@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
-const DOMAIN: &str = "memory";
+const DOMAIN: &str = "domain";
 const SCOPE: &str = "project:a";
 const PROJECT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const OTHER_PROJECT: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -93,20 +93,25 @@ struct Fixture {
     _directory: tempfile::TempDir,
     store: KernelStore,
     now: i64,
+    domain: &'static str,
 }
 
 impl Fixture {
     fn open() -> Self {
+        Self::open_in(DOMAIN)
+    }
+
+    fn open_in(domain: &'static str) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         store
             .commit(intent("seed"), |envelope| {
                 envelope.insert_domain(DomainSpec {
-                    domain_id: DOMAIN.to_string(),
+                    domain_id: domain.to_string(),
                     object_id: "domain-object".to_string(),
                     name: "fixture".to_string(),
                     source_kind: "fixture".to_string(),
-                    source_id: DOMAIN.to_string(),
+                    source_id: domain.to_string(),
                     source_revision: 1,
                     sensitivity: Sensitivity::Normal,
                 })?;
@@ -115,7 +120,7 @@ impl Fixture {
                         scope_id: scope.to_string(),
                         object_id: scope.to_string(),
                         source_id: scope.to_string(),
-                        domain_id: DOMAIN.to_string(),
+                        domain_id: domain.to_string(),
                         source_kind: "kernel_route".to_string(),
                         source_revision: 1,
                         sensitivity: Sensitivity::Normal,
@@ -134,6 +139,7 @@ impl Fixture {
             _directory: directory,
             store,
             now: now_ms(),
+            domain,
         }
     }
 
@@ -153,7 +159,7 @@ impl Fixture {
                 evidence_id: format!("evidence-{key}"),
                 object_id: format!("evidence-object-{key}"),
                 object_kind: "evidence".to_string(),
-                domain_id: DOMAIN.to_string(),
+                domain_id: self.domain.to_string(),
                 source_kind: "conversation".to_string(),
                 source_id: format!("src/{key}"),
                 source_revision: 1,
@@ -181,7 +187,7 @@ impl Fixture {
                 evidence_id: format!("evidence-tighten-{key}"),
                 object_id: format!("evidence-object-tighten-{key}"),
                 object_kind: "evidence".to_string(),
-                domain_id: DOMAIN.to_string(),
+                domain_id: self.domain.to_string(),
                 source_kind: "conversation".to_string(),
                 source_id: format!("src/tighten-{key}"),
                 source_revision: 1,
@@ -205,7 +211,7 @@ impl Fixture {
                 evidence_id: format!("capture-{key}"),
                 object_id: format!("capture-object-{key}"),
                 object_kind: "evidence".to_string(),
-                domain_id: DOMAIN.to_string(),
+                domain_id: self.domain.to_string(),
                 source_kind: "local_file".to_string(),
                 source_id: format!("src/capture-{key}"),
                 source_revision: 1,
@@ -262,7 +268,7 @@ impl Fixture {
                 envelope.insert_decision(DecisionSpec {
                     decision_id: format!("{object}-id"),
                     object_id: object.to_string(),
-                    domain_id: DOMAIN.to_string(),
+                    domain_id: self.domain.to_string(),
                     proposition_id: None,
                     scope_id: Some(SCOPE.to_string()),
                     anchor_id: None,
@@ -288,7 +294,7 @@ impl Fixture {
                             span: None,
                         },
                         source_policy: SourceDescriptorPolicy::Native,
-                        domain_id: DOMAIN,
+                        domain_id: self.domain,
                         scope_id: Some(SCOPE),
                         evidence_id: &evidence,
                         artifact_digest: &digest,
@@ -362,7 +368,7 @@ impl Fixture {
     fn review_binding(&self, owner: ReviewOwner) -> ReviewBinding {
         ReviewBinding {
             project_digest: PROJECT.to_string(),
-            domain_id: DOMAIN.to_string(),
+            domain_id: self.domain.to_string(),
             owner,
             subject_source: SourceDependency {
                 source_kind: "conversation".to_string(),
@@ -1370,7 +1376,7 @@ fn an_approval_is_not_revised_into_model_written_text() {
 /// copy, where that is above the floor.
 #[test]
 fn a_revise_in_a_store_that_was_put_back_settles_at_the_stored_revision() {
-    let mut fixture = Fixture::open();
+    let mut fixture = Fixture::open_in("memory");
     let descriptor =
         fixture.decision_admitted("decision-a", "architecture", admission("decision-a"), 1);
     let root = fixture._directory.path().to_owned();
@@ -1403,13 +1409,12 @@ fn a_revise_in_a_store_that_was_put_back_settles_at_the_stored_revision() {
 /// The last revision that a memory's reader can be given, and the last one of a store.
 #[test]
 fn a_revise_of_a_target_at_the_last_source_revision_refuses_and_writes_nothing() {
-    for last in [(1 << 53) - 1, i64::MAX] {
-        refuses_a_revise_behind(last);
-    }
+    refuses_a_revise_behind("memory", (1 << 53) - 1);
+    refuses_a_revise_behind(DOMAIN, i64::MAX);
 }
 
-fn refuses_a_revise_behind(last: i64) {
-    let fixture = Fixture::open();
+fn refuses_a_revise_behind(domain: &'static str, last: i64) {
+    let fixture = Fixture::open_in(domain);
     let descriptor = fixture.decision_admitted(
         "decision-last",
         "architecture",
@@ -1729,12 +1734,14 @@ fn a_settlement_survives_a_reopen_and_replays_under_a_new_key() {
         _directory: directory,
         store,
         now,
+        domain,
     } = fixture;
     drop(store);
     let fixture = Fixture {
         store: KernelStore::open(directory.path()).unwrap(),
         _directory: directory,
         now,
+        domain,
     };
     let again = fixture.accept("caller-2", &staged).unwrap();
     assert_eq!(
