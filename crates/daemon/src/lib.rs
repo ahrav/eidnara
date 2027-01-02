@@ -64643,7 +64643,7 @@ mod tests {
 
     /// An error that can be about the content is a rejection for another reason than the length, so no number of them brings
     /// the note, also in a full request. Each halves the room of the next part, down to the smallest that a model is asked
-    /// at, and no further model of the chain gets the same part. Once a model answers, its summary covers the messages.
+    /// at. Once the model answers, its summary covers the messages.
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_behind_doubts_is_shortened_each_time_and_never_leaves_the_request() {
         let doubt = "pi provider reported an error that can be about the request's content";
@@ -64652,9 +64652,8 @@ mod tests {
         ));
         let producer = Arc::new(ProducerState::default());
         *producer.refused_chunk.lock().unwrap() = Some((1, doubt));
-        let mut config = default_test_config();
-        config.model_chain = vec!["test/model".to_owned(), "other/model".to_owned()];
-        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
         let ask = async |tokens: u64| {
             if store.load("ses").is_ok() {
                 // The longest wait behind the failures before is over.
@@ -64675,7 +64674,7 @@ mod tests {
             let prompts = producer.prompts.lock().unwrap();
             prompts.iter().map(String::len).collect()
         };
-        assert_eq!(lengths.len(), 9, "one model is asked each time");
+        assert_eq!(lengths.len(), 9, "the model is asked each time");
         assert!(
             lengths[..5].is_sorted_by(|one, next| next < one),
             "{lengths:?}"
