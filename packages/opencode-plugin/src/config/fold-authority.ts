@@ -377,8 +377,6 @@ export type FoldAuthority =
     | { kind: "native"; reason: string; disabled?: true }
     | { kind: "unresolved"; reason: string };
 
-export const EIDNARA_DISABLED = "Eidnara is disabled (`enabled: false`)";
-
 export function foldAuthorityOf(load: {
     config: { enabled?: unknown; compaction?: unknown; history_summarizer?: unknown };
     admission: ConfigAdmission;
@@ -387,7 +385,7 @@ export function foldAuthorityOf(load: {
         return { kind: "unresolved", reason: load.admission.reason };
     }
     if (load.config.enabled === false) {
-        return { kind: "native", reason: EIDNARA_DISABLED, disabled: true };
+        return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)", disabled: true };
     }
     const cause = emptyChainCause(load.config.history_summarizer);
     if (cause === SUMMARIZER_DISABLED) {

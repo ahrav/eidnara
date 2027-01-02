@@ -979,7 +979,7 @@ describe("daemon command contract", () => {
                 undefined,
                 {},
                 "had AWS credentials; this terminal sets none. ",
-                { ok: false, reason: "shutdown_timeout" },
+                { ok: false, reason: "shutdown_timeout", remediation: "inspect_daemon_process" },
                 had("environment"),
             ],
             [

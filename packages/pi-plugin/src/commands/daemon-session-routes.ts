@@ -27,7 +27,7 @@ export interface DaemonSessionDeps {
     unservedAddresses?: () => UnservedAddresses | undefined;
     /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
     isNamedDaemon?: boolean;
-    /** Whether no summary can come for this process's sessions, by the daemon's answer to their latest route or by the user's file. */
+    /** Whether no summary can come for this process's sessions, by the daemon's answer to their latest route. */
     foldsNothing?: () => boolean;
 }
 

@@ -29,7 +29,6 @@ import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-pa
 import {
     type ConfigAdmission,
     compactionOffText,
-    EIDNARA_DISABLED,
     foldAuthorityOf,
     unresolvedConfigurationWarning,
 } from "@eidnara/opencode/config/fold-authority";
@@ -72,6 +71,7 @@ import {
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
     activeReviewer,
+    isDisabledInUserFile,
     namedForDaemon,
     namesInUserFile,
     userFileMark,
@@ -812,17 +812,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         addresses,
     );
     const rustToolBackends = createPiRustToolBackends(moduleClient);
-    const foldAuthority = pluginFoldAuthority(projectDir, loaded, () => {});
-    /** Whether the user's own file turned Eidnara off since the start. Each call reads the file. */
-    const isDisabledSince = () => foldAuthority.readDisk().reason === EIDNARA_DISABLED;
     // Each command routes on its own `ctx.cwd`, so the deps carry no project root.
     const daemonSessionDeps: DaemonSessionDeps = {
         moduleClient,
         compactionOff: compactionOffText(foldAuthorityOf(loaded)),
-        foldAuthority,
+        foldAuthority: pluginFoldAuthority(projectDir, loaded, () => {}),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
-        foldsNothing: () => isUnfolded || isDisabledSince(),
+        foldsNothing: () => isUnfolded,
     };
 
     type ResolvedPiProjectDeps = {
@@ -1188,6 +1185,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             : "eidnara-status entry renderer unavailable; using visible-message fallback",
     );
 
+    const disabledSince = () =>
+        isDisabledInUserFile()
+            ? "Automatic capture is off: it takes nothing from what you say in this session now. Eidnara is disabled (`enabled: false`) in your own file, and a daemon that goes by it makes no new summary."
+            : undefined;
     registerCtxStatusCommand(pi, {
         ...daemonSessionDeps,
         kernelClient,
@@ -1204,15 +1205,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 memoryOff: memoryOffNotice(cfg),
                 storedMemoryOff: storedMemoryOffNotice(cfg),
                 // Nothing said outside of a project is taken, whatever a file says.
-                projectCaptureOff: identity ? projectCaptureOffText(cfg) : undefined,
-                storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
-                standingNotice:
-                    [
-                        isDisabledSince() && `${EIDNARA_DISABLED} in your own file.`,
-                        refusedNotices.get(readableSessionId(ctx) ?? ""),
-                    ]
-                        .filter(Boolean)
-                        .join(" ") || undefined,
+                projectCaptureOff:
+                    disabledSince() ?? (identity ? projectCaptureOffText(cfg) : undefined),
+                storedProjectCaptureOff:
+                    disabledSince() ?? (identity ? projectCaptureOffText(cfg, true) : undefined),
+                standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: [
                     unreadProjectFileNotice(ctx.cwd),

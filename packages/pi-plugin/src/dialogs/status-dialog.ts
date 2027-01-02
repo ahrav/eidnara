@@ -110,7 +110,7 @@ export interface StatusDialogDeps {
     memoryNotice?: string;
     /** The daemon's capture queue as read behind the last answer of `daemon`, and none behind a read that failed. */
     queue?: () => CaptureQueue | undefined;
-    /** Why the session's requests are refused for as long as it stands so, behind the word that the user's file turned Eidnara off. */
+    /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
     /**
      * Names a project settings file in the session's directory that Pi does not read and, on a line of its own behind it,
