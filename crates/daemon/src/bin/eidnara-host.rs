@@ -437,6 +437,9 @@ enum Command {
     Memory(portable_gateway::MemoryOrder),
     /// Counts the memories of a workspace or an existing project through the running daemon.
     ShowWorkspace(portable_gateway::WorkspaceShow),
+    /// Drops what waits of one person in the capture queue of a workspace or an existing project through the running
+    /// daemon.
+    DropWaiting(portable_gateway::WaitingDrop),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
     /// Stores the memories of an exported file in a workspace or an existing project through the running daemon.
@@ -579,6 +582,9 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
             return parse_memory_order(MemoryAct::Delete, "delete-memory", rest);
         }
         ["show", rest @ ..] => return parse_show(rest).map(Command::ShowWorkspace),
+        ["drop-waiting", rest @ ..] => {
+            return parse_drop_waiting(rest).map(Command::DropWaiting);
+        }
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
@@ -671,6 +677,23 @@ fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> 
     Ok(portable_gateway::WorkspaceShow {
         workspace,
         directory,
+    })
+}
+
+/// The arguments of `workspace drop-waiting`.
+fn parse_drop_waiting(args: &[&str]) -> Result<portable_gateway::WaitingDrop, String> {
+    let names = ["--workspace", "--directory", "--principal"];
+    let [workspace, directory, principal] = workspace_values(args, names)?;
+    let workspace = workspace.ok_or("workspace drop-waiting requires --workspace")?;
+    let principal = principal.ok_or("workspace drop-waiting requires --principal")?;
+    check_workspace(&workspace, directory.as_deref())?;
+    if principal.len() > portable_contract::NAME_BYTES.1 {
+        return Err("--principal requires 1 to 256 bytes".to_owned());
+    }
+    Ok(portable_gateway::WaitingDrop {
+        workspace,
+        directory,
+        principal,
     })
 }
 
@@ -1279,6 +1302,29 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     workspace_line(&format!("{line}; nothing was written"));
     status
 }
+
+/// Drops what waits under one person's name and prints how many parts waited and how many the drop took as one JSON
+/// line, with one line on standard error; the status is 0 where it is printed. A refusal, a daemon that was not reached
+/// and a line that could not be printed each have one line on standard error alone and the status 1.
+fn drop_waiting(drop: &portable_gateway::WaitingDrop) -> i32 {
+    let done = (|| {
+        let (_, connection_file) = admitted_paths()?;
+        let runtime = Runtime::for_gateway()?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let dropped = runtime.inner.block_on(drop.send(&config));
+        runtime.inner.shutdown_background();
+        let dropped = dropped.map_err(|word| format!("drop refused with {word}"))?;
+        print_line(&dropped).map_err(|_| "the drop's line was not printed".to_owned())
+    })();
+    let (status, line) = match done {
+        Ok(()) => (0, DROPPED.to_owned()),
+        Err(reason) => (1, reason),
+    };
+    workspace_line(&line);
+    status
+}
+
+const DROPPED: &str = "what waited under that name to become a memory is dropped, as a person's own drop-waiting drops it; the memories that stand, and what waits under another name or under none, are as they were";
 
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
 /// one line on standard error; the status is 0 where both are done. Every other end that it reaches takes its file back,
@@ -4051,6 +4097,7 @@ fn real_main() -> i32 {
         Command::EraseRecord(erase) => erase_record(&erase),
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
+        Command::DropWaiting(drop) => drop_waiting(&drop),
         Command::ExportWorkspace(export) => export_workspace(&export),
         Command::ImportWorkspace(import) => import_workspace(&import),
         Command::BuildProfile => {

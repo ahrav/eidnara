@@ -237,6 +237,7 @@ mod seed;
 mod serve;
 mod show;
 mod tools;
+mod waiting;
 mod write;
 
 use std::fmt;
@@ -276,6 +277,7 @@ pub use seed::{
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use show::{Shown, WorkspaceShow};
 pub use tools::{ToolLaunch, serve_tools};
+pub use waiting::{Dropped, WaitingDrop};
 
 use find::{Clock, Met, Source};
 use identity::Identity;

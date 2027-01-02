@@ -125,5 +125,7 @@ mod cited;
 mod deployed;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
+#[path = "portable_isolation/leaving.rs"]
+mod leaving;
 #[path = "portable_isolation/scan.rs"]
 mod scan;
