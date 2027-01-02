@@ -3274,6 +3274,8 @@ pub struct HandlerCore {
     pasted_text: memory_capture::UserConsent,
     /// Which review the user's file has on, which reads what a drop of waiting messages leaves in the store of sources. The review asks for it as well.
     review_reads: memory_capture::UserConsent<config::ReviewReads>,
+    /// What the user's file lets an agent look up of what tools printed.
+    tool_output_reads: memory_capture::UserConsent<Option<transient::TransientTools>>,
     /// How often `capture_consent` says yes from now on, in a handler built with a fixed configuration.
     #[cfg(test)]
     capture_yeses: Arc<std::sync::atomic::AtomicUsize>,
@@ -4598,6 +4600,10 @@ impl Handler {
                 config_home,
                 ConfigCache::review_reads,
             ),
+            tool_output_reads: memory_capture::UserConsent::of_user_tier(
+                config_home,
+                ConfigCache::tool_output_reads,
+            ),
             #[cfg(test)]
             capture_yeses: Arc::default(),
             #[cfg(test)]
@@ -5331,6 +5337,11 @@ impl Handler {
             review_reads: {
                 let reads = config.review_reads();
                 memory_capture::UserConsent::of(move || reads)
+            },
+            tool_output_reads: {
+                let tools = config.transient_tools.clone();
+                let reads = config.source_capture_by_user.then_some(tools);
+                memory_capture::UserConsent::of(move || reads.clone())
             },
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
@@ -17650,6 +17661,9 @@ impl HandlerCore {
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
                 "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
+                kernel_routes::tool_output::OPERATION => {
+                    self.handle_kernel_tool_output_search(entry, request).await
+                }
                 "kernel.commit" => {
                     self.handle_kernel_commit(channel, request, entry.runner)
                         .await
@@ -22494,6 +22508,8 @@ mod tests {
     mod source_corpus_tests;
     #[path = "source_recovery_tests.rs"]
     mod source_recovery_tests;
+    #[path = "tool_output_search_tests.rs"]
+    mod tool_output_search_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
     #[path = "transient_answer_tests.rs"]
@@ -34176,6 +34192,7 @@ mod tests {
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
+            source_capture_by_user: false,
             contradiction_candidates_enabled: false,
             transient_tools: Default::default(),
             verifier_enabled: false,

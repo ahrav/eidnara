@@ -296,6 +296,8 @@ pub struct DaemonConfig {
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
     /// With `auto_promote` and `memory_auto_capture` it is also the consent to record a failed command of a Pi session from its tool result, as a project memory fact that session deletion leaves in place and that has no retention deadline.
     pub source_capture_enabled: bool,
+    /// Whether the user's own `source_capture.enabled` says so, which a review does not set. The agent looks up what tools printed by this key alone, and by the file as it stands then ([`ConfigCache::tool_output_reads`]).
+    pub source_capture_by_user: bool,
     /// User-only consent to score each settled source publication against the project's live
     /// memory decisions and keep the overlaps as derived candidate rows, and to sweep those rows. An earlier version of the file can give this merged value; the sweep goes by [`ConfigCache::contradiction_candidates_enabled`].
     pub contradiction_candidates_enabled: bool,
@@ -370,6 +372,7 @@ impl Default for DaemonConfig {
             session_keys: SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
+            source_capture_by_user: false,
             contradiction_candidates_enabled: false,
             transient_tools: TransientTools::default(),
             verifier_enabled: false,
@@ -1095,6 +1098,7 @@ impl MergedConfig {
             session_keys: _,
             memory_pasted_text: _,
             source_capture_enabled: _,
+            source_capture_by_user: _,
             contradiction_candidates_enabled: _,
             transient_tools,
             verifier_enabled: _,
@@ -1448,6 +1452,29 @@ impl ConfigCache {
         }
     }
 
+    /// The tools that the user's file lists as transient, where the file as it stands at this call lets an agent look up
+    /// what tools printed, and `None` where it does not: its own `source_capture.enabled` is a literal true, and `enabled`
+    /// and `memory.enabled` are no less. A list that cannot be read lists every tool. No earlier document stands in for a
+    /// file that cannot be read or is refused. A key that Eidnara does not know can be a misspelled no, or a misspelled list.
+    pub(crate) fn tool_output_reads<S: AsRef<std::ffi::OsStr> + ?Sized>(
+        &mut self,
+        xdg_config_home: Option<&S>,
+        home: Option<&S>,
+    ) -> Option<TransientTools> {
+        let effective = self.user_tier(xdg_config_home, home);
+        let tier = self.user.value.as_ref()?;
+        let is_understood = holds_known_keys(tier)
+            && holds_known_keys_in(tier, "source_capture")
+            && holds_known_keys_in(tier, "retention");
+        let reads = effective.admission == ConfigAdmission::Admitted
+            && effective.source_capture_by_user
+            && tier.get("enabled").is_none_or(|enabled| *enabled == true)
+            && effective.memory_enabled
+            && is_understood;
+        let listed = || self.user.transient_tools();
+        reads.then(|| listed().unwrap_or_else(|_| TransientTools::every()))
+    }
+
     /// The daemon-level `contradiction_candidates.enabled`: the user tier's value over the
     /// default, and a yes where the user has the review on; `false` for a tier that the merge cannot
     /// resolve. No project tier is merged: the result is the daemon's own, and a project's no to the
@@ -1686,6 +1713,7 @@ impl ConfigCache {
         if !user_rejections.is_empty() && self.admitted_user.is_none() {
             effective.contradiction_candidates_enabled = false;
             effective.source_capture_enabled = false;
+            effective.source_capture_by_user = false;
             effective.memory_reviewer.enabled = false;
             effective.memory_reviewer.by_user = false;
         }
@@ -2926,6 +2954,7 @@ pub(crate) fn merge_tiers_with_warnings(
             apply_key(&mut cfg, user, "user", *key, &mut warnings);
         }
         cfg.memory_reviewer.by_user = cfg.memory_reviewer.enabled && !turns_summarizer_off(user);
+        cfg.source_capture_by_user = cfg.source_capture_enabled;
     }
 
     if let Some(project) = project {

@@ -24,6 +24,7 @@ mod reference;
 pub mod serving;
 mod show;
 pub(crate) mod state;
+pub(crate) mod tool_output;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -915,7 +916,7 @@ pub(crate) fn stopped_write() -> PreparedOutcome {
     }
 }
 
-/// `kernel.read`, `kernel.chain`, `kernel.project.show` and `kernel.project.export` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
+/// `kernel.read`, `kernel.chain`, `kernel.project.show`, `kernel.project.export` and `kernel.tool_output.search` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
 /// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
 /// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
 /// requires a deadline.

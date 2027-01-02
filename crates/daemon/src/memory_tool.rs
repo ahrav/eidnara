@@ -3,7 +3,7 @@
 //! Search combines history_segment and note hits with deterministic rank, recency,
 //! and identifier ordering, and preserves store errors as [`MemoryToolError`].
 
-use std::{borrow::Cow, cmp::Reverse, ops::Range};
+use std::{borrow::Cow, cmp::Reverse, collections::VecDeque, ops::Range};
 
 use context_core::redaction::{blanked_redaction_tokens, without_redaction_tokens};
 use memory_store::{
@@ -167,9 +167,7 @@ pub async fn search_history_segments_by_words(
         return Ok(Vec::new());
     }
     let question = Question::new(query);
-    let mut holders = vec![0usize; question.words.len()];
-    let mut looked_through = 0usize;
-    let mut hits: Vec<(StoredPlace, Held)> = Vec::new();
+    let mut looked_through: Vec<(StoredPlace, Held)> = Vec::new();
     let (mut before, mut has_more) = (None, true);
     while has_more {
         let rows = store.history_segments_newest_first(session_id, before)?;
@@ -181,27 +179,12 @@ pub async fn search_history_segments_by_words(
             else {
                 continue;
             };
-            looked_through += 1;
-            for word in &held.words {
-                holders[*word] += 1;
-            }
-            if question.is_answered_by(&held) {
-                hits.push((StoredPlace::of(&row), held));
-            }
+            looked_through.push((StoredPlace::of(&row), held));
         }
     }
-    let weights: Vec<f64> = holders
-        .into_iter()
-        .map(|holders| ((looked_through as f64 + 1.0) / (holders as f64 + 1.0)).ln() + 1.0)
-        .collect();
-    let mut ranked: Vec<(f64, StoredPlace, Held)> = hits
-        .into_iter()
-        .map(|(place, held)| (held.weight(&weights), place, held))
-        .collect();
-    // The sort keeps the order of equal ones, newest first.
-    ranked.sort_by(|(one, ..), (other, ..)| other.total_cmp(one));
+    let (weights, ranked) = question.ranked(looked_through);
     let mut found = Vec::new();
-    for (_, place, held) in ranked {
+    for (place, held) in ranked {
         if found.len() == limit {
             break;
         }
@@ -230,7 +213,7 @@ impl StoredPlace {
 }
 
 /// What a search by words looks for.
-struct Question {
+pub(crate) struct Question {
     /// The whole query as [`folded`] gives it, without a mark in it, and so are the words.
     whole: String,
     /// In order, each once.
@@ -246,9 +229,9 @@ enum Whole {
     ByItself,
 }
 
-/// What one summary has of a question.
+/// What one summary, or one output of a tool, has of a question.
 #[derive(PartialEq, Eq)]
-struct Held {
+pub(crate) struct Held {
     whole: Whole,
     /// The places of the words in the question, in order.
     words: Vec<usize>,
@@ -265,7 +248,7 @@ impl Held {
 }
 
 impl Question {
-    fn new(query: &str) -> Self {
+    pub(crate) fn new(query: &str) -> Self {
         let whole = folded(without_redaction_tokens(query).trim());
         Self {
             words: crate::transform::all_lexical_tokens(&whole)
@@ -278,27 +261,111 @@ impl Question {
     /// `None` where the summary has no text of which a piece could be shown.
     fn held_in(&self, shown: &ServedSegment) -> Option<Held> {
         shown.fullest.as_ref()?;
+        Some(self.held_in_texts(shown.texts()))
+    }
+
+    /// What `texts`, masked ones, have of it together.
+    pub(crate) fn held_in_texts<'t>(&self, texts: impl IntoIterator<Item = &'t str>) -> Held {
         let mut is_held = vec![false; self.words.len()];
         let mut whole = Whole::Absent;
-        for text in shown.texts() {
+        for text in texts {
             let text = folded(&blanked_redaction_tokens(text));
             whole = whole.max(
                 self.whole_in(&text)
                     .map_or(Whole::Absent, |(whole, _)| whole),
             );
-            for word in text.split(|ch: char| !ch.is_alphanumeric()) {
-                if let Ok(at) = self
-                    .words
-                    .binary_search_by(|known| known.as_str().cmp(word))
-                {
-                    is_held[at] = true;
-                }
+            for (_, word) in self.words_in(&text) {
+                is_held[word] = true;
             }
         }
-        Some(Held {
+        Held {
             whole,
             words: (0..is_held.len()).filter(|at| is_held[*at]).collect(),
-        })
+        }
+    }
+
+    /// Each place in `text`, a [`folded`] one, where a word of it stands by itself, with the word's place in the question.
+    fn words_in(&self, text: &str) -> impl Iterator<Item = (Range<usize>, usize)> {
+        text.split(|ch: char| !ch.is_alphanumeric())
+            .filter_map(move |word| {
+                let known = |known: &String| known.as_str().cmp(word);
+                let at = self.words.binary_search_by(known).ok()?;
+                let start = word.as_ptr().addr() - text.as_ptr().addr();
+                Some((start..start + word.len(), at))
+            })
+    }
+
+    /// Of `looked_through`, those that answer it, the best first and of equal ones in the order that they came in, behind
+    /// what each word weighs: the more, the fewer of them hold it.
+    pub(crate) fn ranked<P>(&self, looked_through: Vec<(P, Held)>) -> (Vec<f64>, Vec<(P, Held)>) {
+        let mut holders = vec![0usize; self.words.len()];
+        for (_, held) in &looked_through {
+            for word in &held.words {
+                holders[*word] += 1;
+            }
+        }
+        let all = looked_through.len() as f64 + 1.0;
+        let weights: Vec<f64> = holders
+            .into_iter()
+            .map(|holders| (all / (holders as f64 + 1.0)).ln() + 1.0)
+            .collect();
+        let mut ranked = looked_through;
+        ranked.retain(|(_, held)| self.is_answered_by(held));
+        ranked.sort_by(|(_, one), (_, other)| {
+            other.weight(&weights).total_cmp(&one.weight(&weights))
+        });
+        (weights, ranked)
+    }
+
+    /// A piece of `text`, a masked one, of some `bytes` at the most: around the whole query, or else around the run of it
+    /// that holds the most weight. A log can name its component in its first line and its error far below.
+    pub(crate) fn heaviest_piece(&self, text: &str, weights: &[f64], bytes: usize) -> String {
+        let plain = blanked_redaction_tokens(text);
+        let shown = folded(&plain);
+        let run = self.whole_in(&shown).map(|(_, at)| at);
+        let run = run.unwrap_or_else(|| self.heaviest_run(&shown, weights, bytes));
+        let mut at = place_of(&plain, run).unwrap_or(0..0);
+        if at.len() > bytes {
+            at.end = at.start;
+        }
+        let context = (bytes - at.len()) / 2;
+        snippet_around_match(text, at, context)
+    }
+
+    /// The run of at most `bytes` in `text`, a [`folded`] one, whose words weigh the most, each counted once. Of equal
+    /// ones it is the shortest, and then the last, since what a tool says of a failure stands at the end.
+    fn heaviest_run(&self, text: &str, weights: &[f64], bytes: usize) -> Range<usize> {
+        // Whole numbers, so a sum that words join and leave stays exact.
+        let weights: Vec<u64> = weights.iter().map(|weight| (weight * 1e6) as u64).collect();
+        let mut times = vec![0usize; weights.len()];
+        let mut run = VecDeque::new();
+        let mut sum = 0;
+        let (mut most, mut best) = (0, 0..0);
+        for (at, word) in self.words_in(text) {
+            run.push_back((at.start, word));
+            times[word] += 1;
+            if times[word] == 1 {
+                sum += weights[word];
+            }
+            // The first word goes where the run is too long, and where it stands once more behind.
+            while let Some(&(start, first)) = run.front()
+                && (at.end - start > bytes || times[first] > 1)
+            {
+                run.pop_front();
+                times[first] -= 1;
+                if times[first] == 0 {
+                    sum -= weights[first];
+                }
+            }
+            // None is left of a word that is too long by itself.
+            let Some(&(start, _)) = run.front() else {
+                continue;
+            };
+            if sum > most || (sum == most && at.end - start <= best.len()) {
+                (most, best) = (sum, start..at.end);
+            }
+        }
+        best
     }
 
     /// The best place of the whole query in `text`, a [`folded`] one.
@@ -1271,6 +1338,100 @@ mod tests {
         assert!(cut.contains("The PORT of the gateway is 7443."), "{cut}");
         assert!(cut.starts_with('…') && cut.ends_with('…'), "{cut}");
         assert_eq!(hits[0].snippet, start);
+    }
+
+    /// The piece of `text` for `query`, where the words weigh as they do in a store that holds `text` and `others`.
+    fn piece(query: &str, text: &str, others: &[&str], bytes: usize) -> String {
+        let question = Question::new(query);
+        let all = std::iter::once(&text).chain(others);
+        let held = all
+            .map(|text| ((), question.held_in_texts([*text])))
+            .collect();
+        question.heaviest_piece(text, &question.ranked(held).0, bytes)
+    }
+
+    #[test]
+    fn a_piece_of_an_output_holds_the_most_words_and_not_the_rarest_one_alone() {
+        // The component stands in the first line alone and is the rarest word.
+        let lines =
+            |from: usize| (from..from + 90).map(|n| format!("step {n} went through here ok\n"));
+        let head = format!(
+            "ledger suite\n{}",
+            lines(100).chain(lines(200)).collect::<String>()
+        );
+        let end: String = lines(300).collect();
+        let log = format!("{head}the test failed with error code E-48213\n{end}");
+        assert!(
+            head.len() > 5 * 1024 && log.len() > 7 * 1024,
+            "{}",
+            log.len()
+        );
+        let others = ["the error code of a test that failed"; 3];
+        let asked = "error code of the failed ledger test";
+        let shown = piece(asked, &log, &others, 900);
+        assert!(
+            shown.contains("E-48213") && !shown.contains("ledger"),
+            "{shown}"
+        );
+        assert!(shown.len() <= 900 + 2 * "…".len(), "{}", shown.len());
+
+        // The whole query leads, at its first place, and one that is longer than a piece is cut.
+        let twice = format!(
+            "port 8080 is free\n{}port and 8080 and 8080 port",
+            ".".repeat(2_000)
+        );
+        assert!(piece("port 8080", &twice, &[], 60).starts_with("port 8080 is free"));
+        let long = "harbor ".repeat(50);
+        assert!(piece(&long, &long.repeat(2), &[], 60).len() <= 60 + 2 * "…".len());
+        // No word at all, as where the whole query stands in another text, gives the beginning.
+        assert_eq!(piece("harbor", "a quiet day", &[], 8), "a qu…");
+    }
+
+    /// Each run from word to word is weighed by itself here, where the code goes over the text once.
+    #[test]
+    fn the_heaviest_run_is_the_one_that_a_search_of_every_run_finds() {
+        let question = Question::new("alpha bravo carol delta");
+        let weights = [1.0, 1.5, 2.25, 3.0];
+        let known = ["alpha", "bravo", "carol", "delta", "other", "ähnlich"];
+        let mut seed = 7u64;
+        let mut draw = |below: usize| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as usize % below
+        };
+        for _ in 0..500 {
+            let words: Vec<&str> = (0..draw(30)).map(|_| known[draw(known.len())]).collect();
+            let text = words.join(" ");
+            let bytes = 4 + draw(60);
+            let mut places = Vec::new();
+            let mut start = 0;
+            for word in &words {
+                places.push((start, start + word.len(), *word));
+                start += word.len() + 1;
+            }
+            places.retain(|(.., word)| known[..4].contains(word));
+            let mut best = (0.0, Reverse(0), 0);
+            for (first, (start, ..)) in places.iter().enumerate() {
+                for (last, (_, end, _)) in places.iter().enumerate().skip(first) {
+                    let held: std::collections::BTreeSet<&str> = places[first..=last]
+                        .iter()
+                        .map(|(.., word)| *word)
+                        .collect();
+                    let sum = held
+                        .iter()
+                        .map(|word| weights[known.iter().position(|one| one == word).unwrap()])
+                        .sum();
+                    let one = (sum, Reverse(end - start), *end);
+                    if end - start <= bytes && one > best {
+                        best = one;
+                    }
+                }
+            }
+            let (_, Reverse(length), end) = best;
+            let run = question.heaviest_run(&text, &weights, bytes);
+            assert_eq!(run, end - length..end, "{text:?} in {bytes}");
+        }
     }
 
     /// The search hint takes the first 24 words of a prompt in the order of the alphabet.

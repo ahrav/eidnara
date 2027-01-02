@@ -2588,6 +2588,83 @@ fn a_writer_reads_the_live_descriptors_of_some_identity_values() {
         .unwrap();
 }
 
+/// Pages of one row, in the order of the writes and not of the object ids. What is left out is a row of another scope or of none, of another class, and one that was retired.
+#[test]
+fn a_scopes_live_descriptors_of_one_class_are_paged_in_the_order_of_their_writes() {
+    let fixture = Fixture::open();
+    let other = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.insert_scope(kernel::ScopeSpec {
+            scope_id: "project:other".to_string(),
+            object_id: "project:other".to_string(),
+            source_id: "project:other".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "kernel_route".to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+            terms: vec![],
+        })?;
+        Ok(String::new())
+    };
+    fixture.store.commit(intent("other"), other).unwrap();
+    let evidence = fixture.retain("tool", "output");
+    let publish = |call: &'static str, scope_id: Option<&str>| {
+        let mut identity = TOOL.to_vec();
+        identity[4].1 = call;
+        let occurrence = Occurrence {
+            class: "raw_tool_spans",
+            representation: "tool_output",
+            ..message(&identity, "1")
+        };
+        let wanted = SourceDescriptorRequest {
+            scope_id,
+            ..request(occurrence, &evidence, "output")
+        };
+        fixture.publish(call, &wanted).unwrap().0.object_id
+    };
+    let mut wanted: Vec<String> = ["a", "b", "c", "d", "e"]
+        .map(|call| publish(call, Some(SCOPE)))
+        .to_vec();
+    publish("elsewhere", Some("project:other"));
+    publish("nowhere", None);
+    fixture
+        .publish(
+            "message",
+            &request(message(MSG_A, "1"), &evidence, "output"),
+        )
+        .unwrap();
+    assert!(
+        !wanted.is_sorted(),
+        "the ids stand in another order than the writes: {wanted:?}"
+    );
+    let retire = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.retire_observation(&wanted[1])?;
+        Ok(String::new())
+    };
+    fixture.store.commit(intent("retire"), retire).unwrap();
+    wanted.remove(1);
+    for (rows, pages) in [(1, 5), (3, 2), (4, 2), (9, 1)] {
+        let (mut found, mut after, mut read) = (Vec::new(), Some(0), 0);
+        while let Some(behind) = after {
+            let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let (_, (page, next)) = fixture
+                .store
+                .preview(wait, |preview| {
+                    let rows = std::num::NonZeroUsize::new(rows).unwrap();
+                    preview.live_source_descriptors_in_scope(
+                        OccurrenceClass::RawToolSpans,
+                        SCOPE,
+                        behind,
+                        rows,
+                    )
+                })
+                .unwrap();
+            found.extend(page.into_iter().map(|row| row.object_id));
+            (after, read) = (next, read + 1);
+        }
+        assert_eq!((&found, read), (&wanted, pages), "{rows} rows a page");
+    }
+}
+
 /// Every one- and two-character value over JSON's structural and escaped characters, plus longer values built from them, is found by the narrowed read, and only in its own field. Each value has two decoys: one whose `parent_message_id` spells the value's `["tool_call_id", value]` pair, and one whose `session_id` holds the value itself.
 #[test]
 fn a_narrowed_read_finds_every_escaped_value_in_its_own_field() {
