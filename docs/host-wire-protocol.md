@@ -1382,17 +1382,18 @@ The gateway of the portable contract makes the session that it binds of three na
 session: `gw-` and a SHA-256 in lower-case hex. Two hosts can bind three equal names at two projects, and these are two
 conversations. So on an observational route (Section 8.2) whose session has that form, the daemon keeps what one project
 captures under the session's own id, and what a further project captures under a further session of its own, the id followed
-by `~` and the SHA-256 that names the further project. To the rules of this section, the one among them by which lineage on
-another root holds an assistant fragment back, and to `capture` and `waiting_messages` of `session.status` that is another
-session. The route's conversation is the one under the further id where the queue of its project and principal
+by `~` and the SHA-256 that names the further project. That is another session to the rules of this section, the one among
+them by which lineage on another root holds an assistant fragment back, and to `capture` and `waiting_messages` of
+`session.status`. The route's conversation is the one under the further id where the queue of its project and principal
 already holds an identity under that id. It is also that one where the queue holds none under either id while an
 observational route's identity under the session's own stands at another project, or while no identity under it does and the
 session has transform lineage on other projects alone. Otherwise it is the one under the session's own id, also where a
-plugin's route captured under that at another project: nothing tells the two apart then, and the answer is
-`project_mismatch`. A message with the id, the role and the redacted text of one that an observational route of the same
-session and principal queued at another project, under either kind of id, is an exact replay of it: `jobs` names that job, and
-nothing is queued while its identity is retained. A `session.delete` on such a route deletes the route's further session first and then
-the session under its own id, and `deleted_rows` counts both. An error of the second leaves the first deleted.
+plugin's route captured under that at another project: nothing tells the two apart then, and the rule above on a conversation
+captured under a different project holds. A message with the id, the role and the redacted text of one that an observational
+route of the same session and principal queued at another project, under either kind of id, is an exact replay of it: `jobs`
+names that job, and nothing is queued while its identity is retained. A `session.delete` on such a route deletes the route's
+further session first and then the session under its own id, and `deleted_rows` counts both. An error of the second leaves
+the first deleted.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model

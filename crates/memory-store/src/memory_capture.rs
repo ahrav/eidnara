@@ -8193,6 +8193,8 @@ mod tests {
             (&[first], &[], &alices, true),
             (&[(GATEWAYS, &*bobs, "cli")], &[], &alices, false),
             (&[(GATEWAYS, ACME, "none")], &[], GLOBEX, false),
+            (&[first, (GATEWAYS, ACME, "none")], &[], GLOBEX, true),
+            (&[first, (GATEWAYS, GLOBEX, "none")], &[], GLOBEX, true),
         ] {
             let (_dir, store) = session_of(&[], &[]);
             let rows = rows.iter().enumerate().map(|(at, (session, key, harness))| {
@@ -8214,9 +8216,20 @@ mod tests {
             assert_eq!(at("cli", GATEWAYS), expected, "{sql} {key}");
             assert_eq!(at("pi", GATEWAYS), GATEWAYS, "{sql} {key}");
         }
-        let (_dir, store) = session_of(&["/acme"], &[(ACME, true)]);
-        for session in ["session", "gw-0a", &further] {
-            assert_eq!(store.session_at("cli", session, GLOBEX).unwrap(), session);
+        let (_dir, store) = session_of(&[], &[]);
+        for session_id in ["ses_1", "gw-0a", &further] {
+            let (project, harness) = (ACME, OBSERVATIONAL_CAPTURE_HARNESS);
+            let source = CaptureSource {
+                project,
+                harness,
+                session_id,
+                ..source("A fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap());
+            assert_eq!(
+                store.session_at("cli", session_id, GLOBEX).unwrap(),
+                session_id
+            );
         }
     }
 

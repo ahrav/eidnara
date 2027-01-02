@@ -1109,6 +1109,11 @@ async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_pro
                     let (queue, ..) = one.holds(&data_root).await;
                     let is_mark = |row: &String| row.contains("dropped_by_user");
                     assert!(queue.iter().all(is_mark), "{act}: {queue:?}");
+                    let late = one.host.hands_back(&one.lease, &[&one.texts[1]]).await;
+                    assert_eq!(late, "taken", "{act}");
+                    let again = ("f", "user", "one begins anew at the delta");
+                    assert_eq!(one.host.offer(&[again]).await, "accepted", "{act}");
+                    assert_eq!(sources(&one.host.work().await), [again.2], "{act}");
                 }
             }
         }
