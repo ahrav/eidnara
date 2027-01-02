@@ -609,7 +609,8 @@ enum Fate {
 /// where the Finds are counted, one for each list, and gives no answer to one Find too many. What stays is a warning that
 /// expires in the year 5138. Rejects an example that shows an expired memory, which a Read answers, or none that expires;
 /// one that says `complete` of either source behind a third list with a hole; one that takes the gateway's own gap back; and
-/// one that takes fewer than 32 results for each match where the gateway did not search the memory whole.
+/// one that takes fewer than 32 results for each match where the gateway did not search the memory whole; and one that
+/// sends a record again that is hers no more, which stood in no list.
 #[test]
 fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole() {
     use Fate::{Changed, Closed, Expired, Gone, Stays, Taken};
@@ -618,7 +619,7 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
     let hole = "partial second_reading";
     type List = (usize, &'static str, Fate);
     #[rustfmt::skip]
-    let rows: [(&str, &[List], usize, [&str; 2]); 11] = [
+    let rows: [(&str, &[List], usize, [&str; 2]); 12] = [
         ("gone once", &[(32, "complete", Gone), (32, "complete", Stays)], 32, whole),
         ("expired once", &[(32, "complete", Expired), (32, "complete", Stays)], 32, whole),
         ("changed once", &[(32, "complete", Changed), (32, "complete", Stays)], 32, whole),
@@ -629,12 +630,14 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
         ("a gap of the gateway's", &[(32, "partial", Gone); 3], 31, ["partial read_interrupted", hole]),
         ("one left out of 32", &[(31, "partial", Gone), (32, "complete", Stays)], 32, whole),
         ("the memories lost behind the cut", &[(1, "unavailable", Taken); 3], 0, ["unavailable", hole]),
+        ("the memories lost once", &[(1, "unavailable", Taken), (32, "complete", Stays)], 32, whole),
         ("expired from a list that held each match", &[(31, "complete", Expired)], 30, whole),
     ];
     let program = example_of(&PACKAGE, "live_question");
     for (row, lists, shown, words) in rows {
         let service = Service::start(Held::new());
         service.held().closes_at = matches!(lists[0].2, Closed).then_some("record");
+        service.held().change = Some(("records", |held| drop(held.records.remove(CRANE))));
         let mut answers = vec![];
         for &(length, word, fate) in lists {
             let of_records = matches!(fate, Taken | Closed);
@@ -669,7 +672,8 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
         let (code, printed, said) = scripted(&program, &service, serve, true, answers);
         assert_eq!((code, printed.len()), (0, 1), "{row}");
         let finds = said.iter().filter(|line| line.starts_with("{\"find\":"));
-        assert_eq!(finds.count(), lists.len(), "{row}");
+        let with_crane = finds.clone().filter(|line| line.contains(CRANE)).count();
+        assert_eq!([finds.count(), with_crane], [lists.len(), 1], "{row}");
         let results = printed[0]["results"].as_array().expect("results");
         assert_eq!(results.len(), shown, "{row}");
         let told = [0, 1].map(|at| {

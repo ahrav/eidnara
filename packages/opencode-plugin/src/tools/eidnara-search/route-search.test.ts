@@ -761,11 +761,7 @@ describe("eidnara_search through the fused route", () => {
                 expiresAt: 1,
             }),
         });
-        kernel.seedDecision({
-            object_id: id(2),
-            decision_kind: "NAMING",
-            summary: "Still current.",
-        });
+        kernel.seedDecision({ object_id: id(2), decision_kind: "NAMING", summary: "Fact." });
         kernel.routeReply = () => fused([{ object: id(1) }, { object: id(2) }]);
         const execution = await run({ query: "anything", limit: 1 });
         if (execution.status !== "complete") throw new Error(execution.text);

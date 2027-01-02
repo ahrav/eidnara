@@ -1375,10 +1375,10 @@ host's own gives for one person, and reads each result again before it prints it
 time the line is printed, and the line says `complete` also where a result was left out as gone from a list that held
 every match, so a host reads each key again right ahead of its use. Where a record or a memory is gone from a full list
 of 32, or from a shorter one for which the memory was not searched whole, another match can have lost its place, and so
-it can where a memory has expired or a result has changed: the example sends the Find again without what is gone, at most
-twice. Where the last Find's list lost one too, each `complete` of its two sources reads `partial`, with the `gap`
-`second_reading`. The example needs a gateway that takes a host's records: the one in the package of the release
-`eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
+it can where a memory of such a list has expired or a result of it has changed: the example sends the Find again without
+what is gone, at most twice. Where the last such list lost one too, each `complete` of its two sources reads `partial`,
+with the `gap` `second_reading`. The example needs a gateway that takes a host's records: the one in the package of the
+release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
 checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
