@@ -131,8 +131,10 @@ part_crates() {
 part_repeated() {
   local names
   mapfile -t names < <(listed repeated)
+  # nextest 0.9.143 ends with the status of the last of the 200 alone, so the
+  # first that fails has to be the last.
   cargo nextest run --release --profile ci -p shm-transport --all-features --locked \
-    --stress-count 200 --status-level fail -E "$(named "${names[@]}")"
+    --stress-count 200 --fail-fast --status-level fail -E "$(named "${names[@]}")"
 }
 
 part_tests() {

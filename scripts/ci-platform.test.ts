@@ -121,6 +121,13 @@ test("a failed test fails its part", () => {
     expect(run({ cargo: cargo(1, 1, 100) }, "tests").status).toBe(1);
 });
 
+test("one failed run of a repeated test fails its part, though nextest ends with the status of the last run", () => {
+    writeFileSync(join(dir, LIST), "repeated t0\n");
+    const nextest = `case " $* " in *" --stress-count "*" --fail-fast "*) exit 100 ;; esac`;
+    expect(run({ cargo: nextest }, "repeated").status).toBe(1);
+    expect(run({ cargo: "" }, "repeated").status).toBe(0);
+});
+
 test("a test that the list keeps to another platform is left out, and the summary names it with the reason", () => {
     const here = PLATFORMS.find((row) => row.cpu === process.arch)?.target;
     writeFileSync(join(dir, LIST), `test one\nonly ${here} t1 a reason\nonly linux-z80-gnu t2 it is so\n`);
