@@ -340,10 +340,10 @@ struct Walks<'a, 'tx> {
 }
 
 impl Walks<'_, '_> {
-    /// Whether a scope under which a lookup of this reader can find a row does not load: the project's own and each
-    /// listed scope or, where the slot keeps no list, each scope of the store, a page at a time, by the test that a
-    /// row's scope gets. Any failure of the test is such a scope. Where the reader's budget ended the test, the kernel
-    /// fails the request's read behind it, as it fails each read whose budget ended.
+    /// Whether a scope under which a lookup of this reader can find a row does not load: each listed scope, the
+    /// project's own among them, or, where the slot keeps no list, each scope of the store, a page at a time, by the
+    /// test that a row's scope gets. Any failure of the test is such a scope. Where the reader's budget ended the
+    /// test, the kernel fails the request's read behind it, as it fails each read whose budget ended.
     fn scope_unloaded(&mut self) -> bool {
         const PAGE: usize = 256;
         let mut test = || -> Result<(), KernelError> {
@@ -354,7 +354,6 @@ impl Walks<'_, '_> {
                 Some(listed) => listed.ids()?,
                 None => self.envelope.scope_ids_after("", PAGE)?,
             };
-            page.extend(listed.is_some().then(|| self.own_scope.clone()));
             loop {
                 for scope_id in &page {
                     names_bound_project(self.envelope, self.filter, Some(scope_id))?;

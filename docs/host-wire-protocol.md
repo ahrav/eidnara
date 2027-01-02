@@ -4797,8 +4797,8 @@ and only where one of them names no served head: an `absent` entry, a resolved
 entry whose `head_live` is `false`, or one whose head is live and the
 explicit-search surface serves no row of, by the read that `head_hidden` reports
 to a request that asks for that member too. The route then tests each scope
-under which a lookup of its reader can find a row: the project's own scope and
-each scope of the route's list or, while the route keeps no list, every scope
+under which a lookup of its reader can find a row: each scope of the route's
+list, the project's own among them, or, while the route keeps no list, every scope
 of the store, 256 at a time. Each is tested as the scope of a row is, so one
 whose id is that of another principal's scope (Section 7.2), or whose readable
 `exact` project or `entity` value names another project or another principal,
