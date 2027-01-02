@@ -285,11 +285,15 @@ async fn a_write_whose_record_was_erased_is_told_to_send_its_text_no_more() {
     let erase = RecordErase {
         workspace: WORKSPACE.to_owned(),
         directory: None,
+        project: None,
         key,
         operator: "an operator".to_owned(),
         principal: None,
     };
-    erase.send(&daemon.config()).await.expect("the erase");
+    erase
+        .send(&daemon.config(), |_, _| ())
+        .await
+        .expect("the erase");
     let tip = daemon.tip().await;
     let again = result(&mut server, &write_call(3, "a-harbor", &form));
     assert_eq!(answer_in(&again)["refusal"], "write_id_reused", "{again}");
