@@ -29,12 +29,14 @@ test("each line of the list names a test that the repository has", () => {
     const manifest = readFileSync(join(ROOT, "packages/e2e-tests/mode-manifest.json"), "utf8");
     const sources = [...new Glob("crates/*/tests/*.rs").scanSync(ROOT)];
     const sourceOf = (name = "") => sources.find((path) => path.endsWith(`/tests/${name}.rs`));
+    const ring = readFileSync(join(ROOT, "crates/shm-transport/tests/ring.rs"), "utf8");
     const installed = ["crates/daemon/tests/lifecycle_cli.rs", "crates/host-runtime/tests/harness_closure.rs"]
         .map((path) => readFileSync(join(ROOT, path), "utf8"))
         .join("\n");
     const has: Record<string, (name: string) => boolean> = {
         test: (name) => sourceOf(name) !== undefined,
         crate: (name) => existsSync(join(ROOT, "crates", name, "Cargo.toml")),
+        repeated: (name) => ring.includes(`fn ${name}(`),
         installed: (name) => installed.includes(`fn ${name}(`),
         "end-to-end": (name) => manifest.includes(`"${name}"`),
     };

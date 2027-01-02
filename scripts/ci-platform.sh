@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-PARTS=(tools package installed addon end-to-end crates tests)
+PARTS=(tools package installed addon end-to-end crates repeated tests)
 LIST=scripts/ci-platform-tests.txt
 LOCK=release/production-inputs.lock.json
 # One set of packages and features, so that every test shares one daemon library.
@@ -44,6 +44,13 @@ pinned() { jq -er ".harnesses.$1 | \"\\(.package)@\\(.version)\"" "$LOCK"; }
 
 nextest() { cargo nextest run --profile ci "${WORKSPACE[@]}" "$@"; }
 
+# The filter of nextest for the tests of these names.
+named() {
+  local filter
+  printf -v filter 'test(=%s) | ' "$@"
+  echo "${filter% | }"
+}
+
 part_tools() {
   bun install --frozen-lockfile
   npm install -g --prefix "$tools/opencode" "$(pinned opencode)"
@@ -72,10 +79,9 @@ part_installed() {
   export EIDNARA_PI_CLOSURE_INSTALL_ROOT="$tools/pi/lib"
   EIDNARA_PI_CLOSURE_RUNTIME_ROOT=$(dirname "$(command -v node)")
   export EIDNARA_PI_CLOSURE_RUNTIME_ROOT
-  local names filter found
+  local names found
   mapfile -t names < <(listed installed)
-  printf -v filter 'test(=%s) | ' "${names[@]}"
-  local choice=(--test lifecycle_cli --test harness_closure --run-ignored only -E "${filter% | }")
+  local choice=(--test lifecycle_cli --test harness_closure --run-ignored only -E "$(named "${names[@]}")")
   # A name that matches no test takes nothing from a run that passes.
   found=$(cargo nextest list "${WORKSPACE[@]}" "${choice[@]}" --message-format json |
     jq -r '."rust-suites"[].testcases | to_entries[] | select(.value."filter-match".status == "matches") | .key')
@@ -119,6 +125,14 @@ part_crates() {
   local crates=() name
   for name in $(listed crate); do crates+=(-p "$name"); done
   cargo nextest run --profile ci --all-features --locked "${crates[@]}"
+}
+
+# A weakened order of memory shows in some runs alone, and best in a release build.
+part_repeated() {
+  local names
+  mapfile -t names < <(listed repeated)
+  cargo nextest run --release --profile ci -p shm-transport --all-features --locked \
+    --stress-count 200 --status-level fail -E "$(named "${names[@]}")"
 }
 
 part_tests() {

@@ -3,6 +3,7 @@
 #
 # test        a test target of the workspace, by the name that `cargo test --test` takes
 # crate       a whole crate: its unit tests and each of its test targets
+# repeated    a test of `shm-transport` that runs 200 times in a release build
 # end-to-end  a file of `packages/e2e-tests`
 # installed   an ignored test of `lifecycle_cli` or `harness_closure` that takes an
 #             installed OpenCode or Pi
@@ -51,6 +52,9 @@ only linux-x64-gnu a_data_root_whose_daemon_did_not_stop_stays_and_is_named no b
 # The ring between two processes, and the host that serves it.
 crate shm-transport
 crate host-runtime
+# It reads each byte of each frame. With the publication's order weakened it fails
+# on ARM64 in about one run of five, and on x64 in none, whose exchange is whole.
+repeated two_process_stream_delivers_every_frame_whole_and_in_order
 
 # A fold, a rule of an earlier session and a search, in each harness.
 end-to-end tests/standing-rules-opencode.test.ts
