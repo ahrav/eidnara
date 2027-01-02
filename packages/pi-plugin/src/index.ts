@@ -44,6 +44,7 @@ import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
+import { endsInMemory } from "@eidnara/opencode/hooks/context/history-blocks";
 import {
     closeKernelSession,
     disconnectKernelTransports,
@@ -63,7 +64,9 @@ import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
+    ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
+    NO_ANSWER_NOTICE,
     NOT_UP_NOTICE,
     overLimitNotice,
     refusedNotice,
@@ -1472,9 +1475,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
     const stateNoticed = new Set<string>();
-    // They last as long as the runtime: a session can go on behind a switch that was called off.
+    // A switch leaves them as they are: a session can go on behind one that was called off. The first two let a session go
+    // once it was told of the outage's end.
     const notUpNoticed = new Set<string>();
-    const upAgainNoticed = new Set<string>();
+    const noAnswerNoticed = new Set<string>();
     const noWindowNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
@@ -1526,6 +1530,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
             let sent: Record<string, unknown> = {};
+            const { signal } = ctx;
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -1544,7 +1549,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 longestInput: geometry && Math.max(geometry.usableHard, geometry.derivation.window),
                 routed: model !== undefined && isVirtualModel(model),
                 model,
-                turn: ctx.signal,
+                turn: signal,
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -1590,7 +1595,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             } else if (outcome && !refused) refusedNotices.delete(sessionId);
             if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
             const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
-            const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
+            // A turn that was stopped while its pass delivered receipts sends nothing.
+            const isSent = outcome?.kind === "applied" && !signal?.aborted;
+            const isBack = isSent && outcome.hasMemoryBlock && notUpNoticed.has(sessionId);
+            const answersAgain = isSent && noAnswerNoticed.has(sessionId);
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
             // A fold that an earlier version wrote has the memory of its day in it, and goes out with Pi's own messages. A
@@ -1599,32 +1607,37 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 (m) =>
                     m.role === "compactionSummary" &&
                     typeof m.summary === "string" &&
-                    m.summary.includes("\n</project-memory>"),
+                    endsInMemory(m.summary.trimEnd()),
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
-            const lacksMemory = declined?.isNotUp && hasMemory && !hasOldMemory;
+            const noAnswer = declined?.noAnswer;
+            const lacksMemory = (noAnswer || declined?.isNotUp) && hasMemory && !hasOldMemory;
             const unresolved = declined?.sessionUnresolved;
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
-            for (const [isDue, noticed, notice] of [
+            // Behind a return that was told, the next outage is told anew.
+            for (const [isDue, noticed, notice, told] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
-                [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
-                [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
+                [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE],
+                [isBack, undefined, UP_AGAIN_NOTICE, notUpNoticed],
+                [lacksMemory && noAnswer, noAnswerNoticed, NO_ANSWER_NOTICE],
+                [answersAgain, undefined, ANSWERS_AGAIN_NOTICE, noAnswerNoticed],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
                 [noWindow, noWindowNoticed, noWindow ?? ""],
                 [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
-                if (!isDue || noticed.has(sessionId)) continue;
+                if (!isDue || noticed?.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that
                 // ends so, and this one goes on.
                 try {
                     if (ctx.hasUI) {
                         ctx.ui.notify(notice, "warning");
-                        noticed.add(sessionId);
+                        noticed?.add(sessionId);
+                        told?.delete(sessionId);
                     }
                 } catch (error) {
                     warnFailed(sessionId, "notice not shown:", error);
