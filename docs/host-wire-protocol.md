@@ -3391,7 +3391,8 @@ line is that of an attachment, is itself read as a given file.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. That holds as well where the file is no JSON object, and where its `retention` block or
-the list in it is invalid or stands more than once. The daemon writes neither the content nor a digest of a transient result, does not
+the list in it is invalid or stands more than once. The doctor reports a block or list that stands more than once where
+the harness accepts the file, and where at most three other warnings stand ahead of that one. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. Where a list cannot be read, a digest that an earlier pass has stored of an unchanged result or answer stays stored, unless a part of the list that could be read, or another rule, withholds it as well. While Eidnara
 holds the session's fold authority, it stores that the result stood in the session, its place and its kind, and can
 store its token count; in a session that the harness folds it stores at most its place and its kind.
