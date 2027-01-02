@@ -47056,7 +47056,7 @@ mod tests {
 
         // Only the durable cache state remains: no in-process root and no live route.
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::None)]);
-        let store = Arc::new(MemoryStore::open(&descriptor).unwrap());
+        let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
         let handler = Handler::with_producer_factory_config_resolver(
             Arc::new(TestProducerFactory {
                 state: Arc::new(ProducerState::default()),
@@ -47192,7 +47192,7 @@ mod tests {
         }
 
         let resolver = FakeSessionResolver::with(&[("ses", FakeResolve::None)]);
-        let store = Arc::new(MemoryStore::open(&descriptor).unwrap());
+        let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
         let handler = Handler::with_producer_factory_config_resolver(
             Arc::new(TestProducerFactory {
                 state: Arc::new(ProducerState::default()),
