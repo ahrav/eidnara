@@ -21,7 +21,7 @@ mod support;
 use daemon::kernel_route_fixtures::route_identity;
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, commit_request};
 
 const CHILD: &str = "EIDNARA_TEST_CAPTURE_JOINT_FAULTS_CHILD";
 const MODEL: &str = "test/model";
@@ -624,15 +624,20 @@ async fn a_correction_behind_cut_answers(
         assert_eq!(work["state"], "work", "{work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
         assert_eq!(prompt["messages"][0]["text"], CORRECTION, "{prompt}");
+        // The category that the first answer gives the correction is the one that it is stored under.
+        let category = match (link, steps.len()) {
+            ("replaces under another category", 0) => "CONFIG_VALUES",
+            _ => "PROJECT_RULES",
+        };
         let link = if steps.is_empty() { "replaces" } else { link };
         let links = |_: &str, existing: &Value| {
             // The prompt names a shown statement by a short id, and the model can know the stored one from elsewhere.
             let target = existing.as_array().unwrap().first();
             let target = target.map_or(&first, |row| &row["id"]);
             match link {
-                "contests" => json!({"contests": [target]}),
+                "contests" => json!({"contests": [target], "category": category}),
                 "nothing" => json!({}),
-                link => json!({ link: target }),
+                _ => json!({"replaces": target, "category": category}),
             }
         };
         let settled = answer(&daemon, &work, answer_with(&work, links)).await;
@@ -664,7 +669,8 @@ async fn a_correction_behind_cut_answers(
 /// correction takes its place. Behind two the request shows the model no stored statement, and the one that the answer
 /// names all the same is not ended by it: the two stand beside each other. One further request then shows the model the
 /// correction and that statement. Its answer ends the statement where it names it as replaced, has the statement shown
-/// with its contest where it names it as contested, and leaves the two where it names nothing. The correction keeps its
+/// with its contest where it names it as contested or where the correction is stored under another category, and leaves
+/// the two where it names nothing. The correction keeps its
 /// row, and no request follows. A daemon that shows the third request a stored statement, or that keeps a target of its
 /// answer, ends the statement there; one that asks no further request gives the next session both with no word.
 #[tokio::test]
@@ -678,6 +684,12 @@ async fn a_correction_behind_two_cut_answers_gets_its_links_by_a_further_request
         (1, "replaces", vec![(1, ended)], false),
         (2, "replaces", vec![(0, beside), (1, ended)], false),
         (2, "contests", vec![(0, beside), (1, beside)], true),
+        (
+            2,
+            "replaces under another category",
+            vec![(0, beside), (1, beside)],
+            true,
+        ),
         (2, "nothing", vec![(0, beside), (1, beside)], false),
     ] {
         let (steps, contest) = a_correction_behind_cut_answers(cut, link).await;
@@ -729,10 +741,8 @@ async fn a_correction_beside(
 
 /// The further request of a statement that was read behind two failures is made once, whatever becomes of it, and the
 /// two statements stand as they are stored. It is not made for a statement that no stored one shares a content word
-/// with, nor on an observational route, whose work is made from its queued sources alone, nor behind a deletion of the
-/// session that typed the statement, nor behind a start of the daemon. The control is
-/// another session of the project, which makes the request where nothing was deleted. A daemon that asks again costs a
-/// call at each poll for as long as the model is at fault.
+/// with, nor on an observational route, whose work is made from its queued sources alone, nor behind a start of the
+/// daemon. A daemon that asks again costs a call at each poll for as long as the model is at fault.
 #[tokio::test]
 async fn the_links_of_a_statement_are_asked_for_at_most_once() {
     if ran_in_a_child("the_links_of_a_statement_are_asked_for_at_most_once") {
@@ -745,46 +755,94 @@ async fn the_links_of_a_statement_are_asked_for_at_most_once() {
         daemon.shutdown().await;
     }
 
-    for end in ["model_failed", "cancelled", "no answer", "words"] {
-        let (daemon, _) = a_correction_beside(FIRST, "pi").await;
-        let work = next(&daemon).await;
-        assert_eq!(work["state"], "work", "{end}: {work}");
-        match end {
-            "no answer" => {}
-            "words" => {
-                answer(&daemon, &work, "It replaces the first.".to_owned()).await;
-            }
-            word => {
-                report(&daemon, &work, word).await;
+    for end in [
+        "model_failed",
+        "cancelled",
+        "words",
+        "a route that goes",
+        "a start",
+    ] {
+        let (mut daemon, _) = a_correction_beside(FIRST, "pi").await;
+        if end == "a start" {
+            daemon = start(Some(daemon.shutdown_keeping_data().await)).await;
+        } else {
+            let other = bind(&daemon, "pi", "other-session", 9).await;
+            let work = next_on(&daemon, (other, "other-session")).await;
+            assert_eq!(work["state"], "work", "{end}: {work}");
+            match end {
+                // The lease of a route that is gone is free for the next claim.
+                "a route that goes" => daemon.handler().route_gone(other).await,
+                "words" => {
+                    let words = "It replaces the first.".to_owned();
+                    answer_on(&daemon, (other, "other-session"), &work, words).await;
+                }
+                word => {
+                    report_on(&daemon, (other, "other-session"), &work, word).await;
+                }
             }
         }
-        // A lease lasts as long as the process's own clock says, so a start of the daemon ends one that nobody reports.
-        let daemon = match end {
-            "no answer" => start(Some(daemon.shutdown_keeping_data().await)).await,
-            _ => daemon,
-        };
         for wait in [0, PAST_THE_PAUSE_MS] {
             kernel::test_clock::step(wait);
-            assert_eq!(next(&daemon).await["state"], "ready", "{end}, then {wait}");
+            let work = next(&daemon).await;
+            assert_eq!(work["state"], "ready", "{end}, then {wait}: {work}");
         }
-        let stored = [
-            stored_of(&daemon, FIRST).await,
-            stored_of(&daemon, CORRECTION).await,
-        ];
-        assert_eq!(stored, [1, 1], "{end}");
+        assert_eq!(stored_of(&daemon, FIRST).await, 1, "{end}");
+        assert_eq!(stored_of(&daemon, CORRECTION).await, 1, "{end}");
         daemon.shutdown().await;
     }
+}
 
-    for (is_deleted, expected) in [(false, "work"), (true, "ready")] {
+/// The further request asks what one stored statement replaces, so its answer ends nothing once that statement is out of
+/// use, or its session is deleted. The statement is asked for from another session of the project, which ends the first
+/// statement where nothing came between. A deletion of the session that typed the correction, ahead of the request or
+/// while it is out, and a rejection of the correction while it is out each leave the first statement as it is.
+#[tokio::test]
+async fn the_links_of_a_statement_that_is_out_of_use_end_nothing() {
+    if ran_in_a_child("the_links_of_a_statement_that_is_out_of_use_end_nothing") {
+        return;
+    }
+    for (between, first) in [
+        ("nothing", 0),
+        ("a deletion ahead", 1),
+        ("a deletion", 1),
+        ("a rejection", 1),
+    ] {
         let (daemon, _) = a_correction_beside(FIRST, "pi").await;
-        let other = bind(&daemon, "pi", "other-session", 9).await;
-        if is_deleted {
+        let other = (
+            bind(&daemon, "pi", "other-session", 9).await,
+            "other-session",
+        );
+        let delete = async || {
             let delete = json!({"method": "session.delete", "session_id": SESSION});
             let deleted = daemon.call(delete).await;
             assert_eq!(deleted["ok"], true, "{deleted}");
+        };
+        if between == "a deletion ahead" {
+            delete().await;
+            let work = next_on(&daemon, other).await;
+            assert_eq!(work["state"], "ready", "{work}");
+        } else {
+            let work = next_on(&daemon, other).await;
+            assert_eq!(work["state"], "work", "{between}: {work}");
+            match between {
+                "a deletion" => delete().await,
+                "a rejection" => {
+                    let (correction, _) = record_of(&daemon, CORRECTION).await;
+                    let reject = json!({"op": "disposition", "object_id": correction, "event": "explicit_reject"});
+                    let mut request =
+                        commit_request(daemon.project(), "reject", "reject", vec![reject]);
+                    request["source_kind"] = json!("user");
+                    request["intent"]["actor"] = json!("user:pi");
+                    request["intent"]["cause"] = json!("/eidnara-memory-mark");
+                    let marked = daemon.call(request).await;
+                    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+                }
+                _ => {}
+            }
+            let shown = |_: &str, existing: &Value| json!({"replaces": existing[0]["id"]});
+            answer_on(&daemon, other, &work, answer_with(&work, shown)).await;
         }
-        let work = next_on(&daemon, (other, "other-session")).await;
-        assert_eq!(work["state"], expected, "deleted: {is_deleted}: {work}");
+        assert_eq!(stored_of(&daemon, FIRST).await, first, "{between}");
         daemon.shutdown().await;
     }
 }
