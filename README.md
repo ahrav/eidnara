@@ -2339,7 +2339,10 @@ each memory that it carries under its key with every revision, the retired ones 
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
 kept for one person, or that was written under a person's name, carries a digest of that name, by which someone who
-guesses the name can confirm it. The command leaves out, and counts in its line, each memory that a read hides, that is
+guesses the name can confirm it. The `rationale` of a memory that was captured holds the ids of the session and of the
+message that it was taken from and of the model that read it, and for your own words, where the time was known,
+`said_at_ms`: the harness's time of the message or, for a text that a host handed in, the time at which the host handed
+it in. The command leaves out, and counts in its line, each memory that a read hides, that is
 marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
 was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
 a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. The file is

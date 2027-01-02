@@ -1031,6 +1031,7 @@ A Read does not carry what the next table lists. No member of its answer is for 
 | Whether the user approved the record | An absent `label` means that the record is served without a caution; it does not certify the user's approval. |
 | When the record was written and its place among other records | The revision gives neither a writing time nor a position in the store. |
 | Earlier texts of a corrected record and the records merged into it | A `changed` answer points to the current key and revision; it does not give earlier texts or a list of merged records. |
+| Who wrote an earlier text of a corrected record | Under version 2 `author` names the principal of the revision that was read; the answer names none for an earlier one. |
 | Who set a stale mark and when | The `outdated` label says the store holds the record as stale, not who marked it or when. |
 | The session and message that supplied the words | A Read can quote the words without identifying the capture's session or message in a field of its own. |
 | The cited source and how long it is kept | A Read can quote source words without supplying the cited source itself or its retention period. |
