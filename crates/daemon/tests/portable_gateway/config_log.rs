@@ -207,15 +207,17 @@ fn the_log_names_the_users_file_ahead_of_any_route() {
     }
 }
 
-/// The line on a list that cannot be read stands once for each state of the file: again where the file was written anew
-/// with the same fault, and where it was repaired and broken again. One line for all, and one at each Bind, fail here.
+/// The line on a list that cannot be read stands once for each state of the file: where its fault is another one, where the
+/// file was written anew with the same fault, and where it was repaired and broken again. One line for all, one at each
+/// Bind, and one version's line left out beside another's that comes twice fail here.
 #[tokio::test]
 async fn the_log_holds_one_line_on_an_unread_list_for_each_state_of_the_file() {
     const TWICE: &str = r#"{ "retention": { "transient_tools": ["vault"] }, "retention": {} }"#;
+    const NO_LIST: &str = r#"{ "retention": { "transient_tools": "vault" } }"#;
     let began = clock();
     let daemon = Daemon::start_beside(Some(TWICE)).await;
     let file = user_tier(&daemon, daemon.scratch.path());
-    for (age, content) in (1..).zip([TWICE, TWICE, ON, TWICE]) {
+    for (age, content) in (1..).zip([NO_LIST, NO_LIST, ON, TWICE]) {
         std::fs::write(&file, content).unwrap();
         // Two writes of one text can fall into one tick of the file system's clock.
         let written = std::time::SystemTime::now() - Duration::from_secs(3600 * age);
@@ -226,8 +228,11 @@ async fn the_log_holds_one_line_on_an_unread_list_for_each_state_of_the_file() {
         bind(&daemon, "checkout").await;
     }
     let log = texts(daemon, "an unread list", &began).await;
-    let lines = log
-        .iter()
-        .filter(|text| text.contains("/retention stands more than once"));
-    assert_eq!(lines.count(), 4, "{log:#?}");
+    let (twice, no_list) = ("stands more than once, so", "is not an array, so");
+    let told = log.iter().filter_map(|text| {
+        let is_of = |cause: &&&str| text.contains(**cause);
+        [twice, no_list].iter().find(is_of).copied()
+    });
+    let told: Vec<_> = told.collect();
+    assert_eq!(told, [twice, no_list, no_list, twice], "{log:#?}");
 }
