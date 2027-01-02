@@ -13,7 +13,7 @@
 //! - A copy written over the bytes of the store's own files, and a snapshot of the whole disk that is rolled back, leave the
 //!   file what it was. An operator says so with [`tell_put_back`].
 //! - On a file system that keeps no birth time the inode alone tells, and a store with no record is taken for the one that
-//!   was made there.
+//!   was made there, as is a copy that was made within two seconds of such a store.
 //! - A store that is moved to another file system is a copy, and draws a floor once.
 //! - Where the record cannot be written the store serves all the same, and one that was put back draws another floor at
 //!   each open.
