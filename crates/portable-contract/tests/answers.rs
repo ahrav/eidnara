@@ -179,6 +179,7 @@ fn find_answers_decode_and_encode_back() {
             sources: vec![
                 SourceReport {
                     source: "memory".to_owned(),
+                    reaches_no_memory: false,
                     coverage: Coverage::Partial {
                         gap: Gap::ScanBound,
                         freshness: Freshness::Current,
@@ -186,6 +187,7 @@ fn find_answers_decode_and_encode_back() {
                 },
                 SourceReport {
                     source: "notes".to_owned(),
+                    reaches_no_memory: false,
                     coverage: Coverage::Denied,
                 },
             ],
@@ -200,6 +202,7 @@ fn find_answers_decode_and_encode_back() {
             results: vec![],
             sources: vec![SourceReport {
                 source: "memory".to_owned(),
+                reaches_no_memory: false,
                 coverage: Coverage::Complete {
                     freshness: Freshness::Stale
                 },
@@ -334,6 +337,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                 }],
                 sources: vec![SourceReport {
                     source: "memory".to_owned(),
+                    reaches_no_memory: false,
                     coverage: Coverage::Complete {
                         freshness: Freshness::Current
                     },
@@ -580,6 +584,59 @@ fn a_report_that_leaves_out_its_gap_or_freshness_is_not_delivered() {
             report(&format!(r#"{{"source":"memory","outcome":"{outcome}"}}"#)).map(source_report),
             Some(coverage)
         );
+    }
+}
+
+/// Beside `complete`, `reaches_no_memory` tells a memory that was not searched from a search with no match, which an
+/// answer of release 1 cannot: its report has no such member, and reads so. `false` reads as absent. A value that is no
+/// boolean leaves the line undecodable, since read as absent it would say that the source was searched. Beside another
+/// word the member is not weighed. Each is read through the line's own reader and, for the case files, through the
+/// derived one. Rejects a decoder that passes over the member, one that takes a broken value for `false`, and one that
+/// weighs it beside each word.
+#[test]
+fn a_memory_that_was_not_searched_is_told_from_a_search_with_no_match() {
+    let report = |members: &str| {
+        format!(
+            r#"{{"request_id":"r-1","results":[],"sources":[{{"source":"memory",{members}}}]}}"#
+        )
+    };
+    let searched = r#""outcome":"complete","freshness":"current""#;
+    let told = |answer: FindAnswer| match answer.body {
+        FindBody::Found { sources, .. } => (sources[0].coverage, sources[0].reaches_no_memory),
+        body => panic!("{body:?} is a found answer"),
+    };
+    let complete = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    for (member, unreached) in [("", false), (r#","reaches_no_memory":true"#, true)] {
+        let line = report(&format!("{searched}{member}"));
+        assert_eq!(told(round_trip(&line)), (complete, unreached), "{line}");
+        let derived = serde_json::from_str::<FindAnswer>(&line).expect("the derived reader");
+        assert_eq!(told(derived), (complete, unreached), "{line}");
+    }
+    let stale = report(r#""reaches_no_memory":true,"freshness":"stale","outcome":"complete""#);
+    assert!(told(round_trip(&stale)).1, "{stale}");
+    let absent = report(&format!(r#"{searched},"reaches_no_memory":false"#));
+    assert_eq!(told(decoded(&absent)), (complete, false));
+    for value in ["null", "1", r#""true""#, "[true]", "{}"] {
+        let line = report(&format!(r#"{searched},"reaches_no_memory":{value}"#));
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    let twice = report(&format!(
+        r#"{searched},"reaches_no_memory":true,"reaches_no_memory":true"#
+    ));
+    assert_eq!(decode_answer::<FindAnswer>(twice.as_bytes()), None);
+    for (word, coverage) in [
+        ("denied", Coverage::Denied),
+        ("unavailable", Coverage::Unavailable),
+        ("later", Coverage::Unavailable),
+    ] {
+        for value in ["true", "7"] {
+            let line = report(&format!(
+                r#""outcome":"{word}","reaches_no_memory":{value}"#
+            ));
+            assert_eq!(told(decoded(&line)), (coverage, false), "{line}");
+        }
     }
 }
 
@@ -2128,6 +2185,7 @@ fn every_member_a_provider_encodes_decodes_back() {
             }],
             sources: vec![SourceReport {
                 source: "memory".to_owned(),
+                reaches_no_memory: false,
                 coverage: Coverage::Partial {
                     gap: Gap::ReadInterrupted,
                     freshness: Freshness::Stale,

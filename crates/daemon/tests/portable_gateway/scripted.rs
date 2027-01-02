@@ -26,6 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
+use super::memory_off::off;
 use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
 
 #[path = "host_records_scripted.rs"]
@@ -108,6 +109,7 @@ enum When {
 /// when its limit ends, as the internal client's does, and a call of a step that `lost` holds gets none because its
 /// route or its connection ended, as `lost` says, after the step's time or at the limit. `asks` holds the ids the call
 /// must name.
+#[derive(Clone)]
 struct Step {
     kind: Kind,
     took: Duration,
@@ -1425,31 +1427,132 @@ async fn long_ids_that_begin_alike_are_two_records_of_a_failed_second_pass() {
     assert_eq!(fixture.find(&request).await, expected);
 }
 
+/// What the daemon answers to a read of no object at state 1 where the store stands at `known_as_of`, 1 where memory is on
+/// and 0 where it is off, or a state alone with its `reason`.
+fn look(answer: Result<u64, &str>) -> Step {
+    let body = match answer {
+        Ok(known_as_of) => edited(vec![], |body| body["known_as_of"] = json!(known_as_of)),
+        Err(reason) => Some(json!({"state": {"kind": "unavailable", "reason": reason}})),
+    };
+    Step {
+        kind: Kind::Heads,
+        ..read(0, body)
+    }
+}
+
+/// A query with no term reads no record, so the source's report goes by what the daemon says of the memory alone: it is
+/// `complete` where memory is on, also in a store with no commit. Where memory is off, where the store is not open, so that
+/// an archive is not known, and where the question fails, the report says beside it that the binding reached no memory.
+/// Behind a daemon that is gone a version 1 binding answers `complete` and serves on, as the published case file of an
+/// outage has it, and a version 2 binding answers `unavailable` and is lost. Rejects a build that answers such a query
+/// without a question, as the release of 29 December does, and one that takes a store that is not open for one whose
+/// memory is on.
+#[tokio::test]
+async fn a_query_with_no_term_is_answered_by_what_the_daemon_says_of_the_memory() {
+    let failed = Step {
+        body: None,
+        ..look(Ok(1))
+    };
+    for (told, of_version_1, of_version_2) in [
+        (look(Ok(1)), complete(), complete()),
+        (look(Err("snapshot_diverged")), complete(), complete()),
+        (look(Ok(0)), off("memory"), off("memory")),
+        (look(Err("store_starting")), off("memory"), off("memory")),
+        (look(Err("store_unavailable")), off("memory"), off("memory")),
+        (failed, off("memory"), off("memory")),
+        (look(Ok(2)), off("memory"), off("memory")),
+        (lost(Kind::Heads), complete(), outcome("unavailable")),
+    ] {
+        let is_lost = told.lost.is_some();
+        for (version, report) in [(1, of_version_1), (2, of_version_2)] {
+            let (fixture, handle) = if version == 1 {
+                Fixture::bound(usize::MAX).await
+            } else {
+                bound_at_version_2(usize::MAX).await
+            };
+            fixture.calls();
+            fixture.script(vec![told.clone()]);
+            let found = fixture.find(&find_request(&handle, "?", 5, 1000)).await;
+            assert_eq!(found, answer(vec![], report), "version {version}");
+            let asked = Call::Heads(vec![], Some(1), limit_ms(1000));
+            assert_eq!(fixture.calls(), [asked], "version {version}");
+            assert_eq!(fixture.gateway.lost(), is_lost && version == 2);
+        }
+    }
+}
+
+/// A gateway's first page at 0 is of a memory that is off or of a store with no commit, and the daemon's next word tells
+/// which. Where it says that memory is on by now, a restore or the first commit came between the two, and the search
+/// was cut short. So it was where the word says none of these, where none comes and where the deadline ends the wait
+/// for it. Once a page above 0 was used the store has a commit, and the gateway asks no more. Rejects a build that
+/// takes a page at 0 with no word behind it for a search with no match, as the release of 29 December does, and one
+/// that says of a memory that may be on that the binding reached none.
+#[tokio::test]
+async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
+    let at_0 = || read(0, edited(vec![], |body| body["known_as_of"] = json!(0)));
+    let failed = Step {
+        body: None,
+        ..look(Ok(1))
+    };
+    let late = Step {
+        took: limit_ms(1000),
+        ..look(Ok(0))
+    };
+    for (told, report) in [
+        (look(Err("snapshot_diverged")), complete()),
+        (look(Ok(0)), off("memory")),
+        (look(Ok(1)), partial("read_interrupted")),
+        (look(Err("store_unavailable")), partial("read_interrupted")),
+        (failed, partial("read_interrupted")),
+        (late, partial("deadline")),
+    ] {
+        let (fixture, handle) = Fixture::bound(usize::MAX).await;
+        fixture.calls();
+        fixture.script(vec![at_0(), told]);
+        let request = find_request(&handle, "alpha", 5, 1000);
+        assert_eq!(fixture.find(&request).await, answer(vec![], report));
+        assert_eq!(fixture.calls().len(), 2);
+        fixture.script(vec![read(0, page(vec![], false))]);
+        assert_eq!(fixture.find(&request).await, answer(vec![], complete()));
+        fixture.script(vec![at_0()]);
+        let found = fixture.find(&request).await;
+        assert_eq!(found, answer(vec![], off("memory")));
+        assert_eq!(fixture.calls().len(), 2);
+    }
+}
+
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
 /// terms match no row reads every page and answers zero results with `complete`, with no chain lookup.
 #[tokio::test]
 async fn no_term_reads_no_row_and_no_match_is_complete() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
+    let asked = |limit| Call::Heads(vec![], Some(1), limit);
     for query in ["", "a ! b", "  ...  "] {
+        fixture.script(vec![look(Ok(1))]);
         let found = fixture.find(&find_request(&handle, query, 5, 1000)).await;
         assert_eq!(found, answer(vec![], complete()), "{query:?}");
-        assert_eq!(fixture.calls(), [], "{query:?}");
+        assert_eq!(fixture.calls(), [asked(limit_ms(1000))], "{query:?}");
     }
-    // PC5: the no-term answer is decided when the terms are read, `complete` while one nanosecond of the budget
-    // is left and `unavailable` once it is spent, with no call either way.
+    // PC5: the no-term answer is `complete` while one nanosecond of the budget is left behind the daemon's word on the
+    // memory, and `unavailable` once the budget is spent, with no call then.
     let at = fixture.double.clock.now();
     fixture
         .double
         .clock
         .pass(limit_ms(1000) - Duration::from_nanos(1));
-    for (passes_ns, report) in [(0, complete()), (1, outcome("unavailable"))] {
+    let last = asked(Duration::from_nanos(1));
+    for (passes_ns, report, calls) in [
+        (0, complete(), &[last][..]),
+        (1, outcome("unavailable"), &[]),
+    ] {
         fixture.double.clock.pass(Duration::from_nanos(passes_ns));
         for query in ["", "  ...  "] {
+            fixture.script(calls.iter().map(|_| look(Ok(1))).collect());
             let request = find_request(&handle, query, 5, 1000);
             let found = fixture.find_at(&request, at).await;
             assert_eq!(found, answer(vec![], report.clone()), "{query:?}");
-            assert_eq!(fixture.calls(), [], "{query:?}");
+            assert_eq!(fixture.calls(), calls, "{query:?}");
         }
     }
     fixture.script(vec![
@@ -3569,16 +3672,22 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
             "{case}: no row is named in a call"
         );
     }
-    // A query with no term reads the clock at the receipt, at the check ahead of the terms and at its own check:
-    // at a deadline of 2 ms the first check leaves 1 ms and its own none, so it is `unavailable`, which a search
-    // with no check ahead of the terms, or a branch that answers `complete` on a spent budget, fails; at 3 ms it is
-    // `complete`.
-    for (deadline_ms, report) in [(2, outcome("unavailable")), (3, complete())] {
+    // A query with no term reads the clock at the receipt, at the check ahead of the terms, ahead of the question on the
+    // memory, behind its answer and at the last check. At 2 ms no time is left for the question, and at 4 ms none at the
+    // last check, so the source is `unavailable`, which a branch that answers `complete` on a spent budget fails; at 5 ms
+    // it is `complete`.
+    for (deadline_ms, report) in [
+        (2, outcome("unavailable")),
+        (4, outcome("unavailable")),
+        (5, complete()),
+    ] {
+        let asked = usize::from(deadline_ms > 2);
+        fixture.script((0..asked).map(|_| look(Ok(1))).collect());
         let found = fixture
             .find(&find_request(&handle, "", 2, deadline_ms))
             .await;
         assert_eq!(found, answer(vec![], report), "deadline {deadline_ms} ms");
-        assert_eq!(fixture.calls(), [], "deadline {deadline_ms} ms");
+        assert_eq!(fixture.calls().len(), asked, "deadline {deadline_ms} ms");
     }
 }
 

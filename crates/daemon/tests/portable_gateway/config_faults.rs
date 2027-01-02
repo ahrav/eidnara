@@ -495,9 +495,10 @@ impl Beside {
         assert_served(&unmapped, UNMAPPED);
     }
 
-    /// What a binding to the project that holds no memory answers.
+    /// What a binding to the project that holds no memory answers once its own file turns memory off.
     async fn none(&self, daemon: &Daemon) -> [String; 2] {
         let empty = mapped("b-3", "ws-empty", &self.empty);
+        switch_memory(daemon, &self.empty, &project_tier(daemon, &self.empty), OFF).await;
         let none = served(daemon, &empty, "never-written").await;
         assert_none(&none);
         none
@@ -584,8 +585,8 @@ async fn a_binding_made_once_the_directory_of_an_accepted_file_leads_nowhere_is_
 
 /// The daemon accepted an `eidnara.json` ahead of the removal: it follows the `false` and then the `true` of that file.
 /// Behind the removal the user's file is the `eidnara.jsonc`, for which a version read under the other filename does not
-/// stand in, so a binding answers the bytes of a project that holds no memory. A daemon that lets any accepted version
-/// stand in serves the memory here.
+/// stand in, so a binding answers the bytes of a project whose memory is off and that holds none. A daemon that lets
+/// any accepted version stand in serves the memory here.
 #[tokio::test]
 async fn a_binding_made_once_the_directory_of_an_accepted_json_leads_nowhere_serves_nothing() {
     let beside = Beside::new();

@@ -1245,6 +1245,7 @@ fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_
         beside(r#""unavailable""#),
         beside(r#""unav\u0061ilable""#),
         beside(r#""denied""#),
+        beside(r#""complete","freshness":"current","reaches_no_memory":true"#),
         found_line(&[memory("k-1"), result("notes", "k-2", 1)], &decided),
     ];
     let reads = [
@@ -1297,6 +1298,15 @@ fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
         ),
         (BOTH, found_line(&[], &kept), None),
         (BOTH, found_line(&[result("notes", "k-1", 1)], &kept), None),
+        // A memory that was not searched beside a source that was.
+        (
+            BOTH,
+            found_line(
+                &[result("notes", "k-1", 1)],
+                &both(r#""complete","freshness":"current","reaches_no_memory":true"#),
+            ),
+            None,
+        ),
         (
             BOTH,
             found_line(&same_key, &both(r#""sampled""#)),

@@ -108,15 +108,22 @@ impl Reader {
 }
 
 /// A reader bound ahead of the archive, one bound behind it and one bound behind a restart of the daemon are each
-/// answered the bytes that a reader of a workspace that holds nothing is, and the last is served the records behind the
-/// restore. A reader of another workspace is answered the same bytes meanwhile, and that workspace is written to. Rejects
-/// a state that a Bind alone reads, one that stands in the daemon's memory alone, and one that the data root shares.
+/// answered the bytes that a reader of an archived workspace that holds nothing is, whose Finds say that nothing was
+/// searched, and the last is served the records behind the restore. A reader of another workspace is answered the same
+/// bytes meanwhile, and that workspace is written to. Rejects a state that a Bind alone reads, one that stands in the
+/// daemon's memory alone, one that the data root shares, and a Find that answers as one of an empty workspace.
 #[tokio::test]
 async fn a_binding_made_before_the_archive_is_answered_the_same() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
-    let empty = Reader::bound(&root, "workspace-empty").look();
+    let mut nobody = Reader::bound(&root, "workspace-empty");
+    let searched = nobody.look();
+    archive(&root, "workspace-empty");
+    let empty = nobody.look();
+    drop(nobody);
+    assert_ne!(empty[..2], searched[..2], "the Finds");
+    assert_eq!(empty[2..], searched[2..], "the Reads");
     let mut before = Reader::bound(&root, SUBJECT);
     let served = before.look();
     let mut other = Reader::bound(&root, "workspace-b");
@@ -153,8 +160,8 @@ async fn a_binding_made_before_the_archive_is_answered_the_same() {
 }
 
 /// A binding of another workspace that reaches the archived one by an alias finds and reads nothing under that alias, as
-/// under an alias of a workspace that holds nothing, while its own `memory` and the records that its host sends are
-/// answered as before; behind the restore the alias serves what it did. The same holds for an alias of an existing
+/// under an alias of an archived workspace that holds nothing, while its own `memory` and the records that its host sends
+/// are answered as before; behind the restore the alias serves what it did. The same holds for an alias of an existing
 /// project, archived and restored with `--directory`. Rejects an archive that a `reach` does not meet, one that ends the
 /// binding or its other sources, and one with `--directory` that takes the id's own workspace.
 #[tokio::test]
@@ -218,9 +225,6 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
             requests.into_iter().map(answer).collect::<Vec<_>>()
         })
     };
-    let mut empty = bound("workspace-empty", &bare);
-    let [_, _, no_team, no_desk] = look(&mut empty);
-    drop(empty);
     let mut reader = bound(SUBJECT, &desk);
     let first = look(&mut reader);
     let served = ["theirs-note", "h-1", "ours-note", "desk-note"];
@@ -228,8 +232,8 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
         assert!(answers[0].contains(key), "{answers:?}");
     }
 
-    let on_desk = |name: &str| {
-        let directory = desk.to_str().unwrap();
+    let on_project = |name: &str, project: &Path| {
+        let directory = project.to_str().unwrap();
         let args = [
             "--workspace",
             SUBJECT,
@@ -241,6 +245,16 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
         let (status, _, stderr) = ended(workspace_command(&root, name, &args));
         assert_eq!(status, 0, "{stderr}");
     };
+    let mut empty = bound("workspace-empty", &bare);
+    archive(&root, "workspace-empty");
+    on_project("archive", &bare);
+    let [_, _, no_team, no_desk] = look(&mut empty);
+    drop(empty);
+    for answers in [&no_team, &no_desk] {
+        let found = &parsed(answers)[0];
+        assert_eq!(found["results"], json!([]), "{found}");
+        assert_eq!(found["sources"][0]["reaches_no_memory"], true, "{found}");
+    }
     let [memory, host, team, desk_first] = first.clone();
     archive(&root, SUBJECT);
     let expected = [memory.clone(), host.clone(), no_team, desk_first];
@@ -251,13 +265,13 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
     archive(&root, "desk");
     assert_eq!(look(&mut reader), first, "without --directory");
     restore(&root, "desk");
-    on_desk("archive");
+    on_project("archive", &desk);
     assert_eq!(
         look(&mut reader),
         [memory, host, team, no_desk],
         "the project"
     );
-    on_desk("restore");
+    on_project("restore", &desk);
     assert_eq!(look(&mut reader), first, "behind the project's restore");
     drop(reader);
     daemon.shutdown();

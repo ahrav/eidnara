@@ -1297,18 +1297,21 @@ impl<D: Daemon> Gateway<D> {
         .await;
         let reports = (request.sources.iter()).map(|source| {
             let position = memories.iter().position(|memory| memory.name == source);
-            let coverage = match position {
-                Some(position) => searched.coverages[position],
+            let (coverage, reaches_no_memory) = match position {
+                Some(position) => searched.reports[position],
                 None if asks_host_records && source == HOST_RECORDS_SOURCE => {
-                    searched.of_candidates
+                    (searched.of_candidates, false)
                 }
                 None if references.is_some() && source == HOST_REFERENCES_SOURCE => {
                     searched.of_references
                 }
-                None => Coverage::Denied,
+                None => (Coverage::Denied, false),
             };
-            let source = source.clone();
-            SourceReport { source, coverage }
+            SourceReport {
+                source: source.clone(),
+                coverage,
+                reaches_no_memory,
+            }
         });
         let (results, sources) = (searched.results, reports.collect());
         FindAnswer {

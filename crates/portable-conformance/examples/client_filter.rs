@@ -107,6 +107,7 @@ fn served(client: &mut Client, request: Request) -> bool {
                     note("unavailable");
                     let unavailable = |source| SourceReport {
                         source,
+                        reaches_no_memory: false,
                         coverage: Coverage::Unavailable,
                     };
                     FindAnswer {

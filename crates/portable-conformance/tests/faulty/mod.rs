@@ -155,6 +155,7 @@ impl CaseClient for Faulty {
         {
             let complete = |source: &String| SourceReport {
                 source: source.clone(),
+                reaches_no_memory: false,
                 coverage: Coverage::Complete {
                     freshness: Freshness::Current,
                 },

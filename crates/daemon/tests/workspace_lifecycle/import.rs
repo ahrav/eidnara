@@ -1716,14 +1716,17 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
     assert!(!roots.to.join("eidnara/portable-seeding.marker").exists());
     let mapped = json!({"directory": project, "existing_project": true});
     let keys = ["note", "hers"].map(|key| new_id("mem", &term_of(&project), key));
-    let look = || {
+    let look = |is_on: bool| {
         let asked = ask_as(&roots.to, &mapped, "ada", |handle| {
             let reads = [0, 1].map(|at| read(&format!("r-{at}"), handle, &keys[at], 1));
             [&[find("f-1", handle, "lantern0001")], &reads[..]].concat()
         });
         let answers = parsed(&asked);
-        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
-        assert_eq!(answers[0]["sources"], whole, "{}", answers[0]);
+        let mut report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+        if !is_on {
+            report["reaches_no_memory"] = json!(true);
+        }
+        assert_eq!(answers[0]["sources"], json!([report]), "{}", answers[0]);
         let results = answers[0]["results"].as_array().expect("results").iter();
         let found: Vec<Value> = results
             .map(|result| json!([result["key"], result["revision"]]))
@@ -1731,10 +1734,14 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
         let outcomes = [1, 2].map(|at| answers[at]["outcome"].as_str().unwrap().to_owned());
         (found, outcomes)
     };
-    assert_eq!(look(), (vec![], ["missing", "missing"].map(str::to_owned)));
+    let missing = ["missing", "missing"].map(str::to_owned);
+    assert_eq!(look(false), (vec![], missing));
     memory(true);
     let note = vec![json!([keys[0], 1])];
-    assert_eq!(look(), (note, ["content", "content"].map(str::to_owned)));
+    assert_eq!(
+        look(true),
+        (note, ["content", "content"].map(str::to_owned))
+    );
     for daemon in daemons {
         daemon.shutdown();
     }

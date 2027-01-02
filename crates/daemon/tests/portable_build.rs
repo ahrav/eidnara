@@ -1146,6 +1146,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
         };
         let complete = SourceReport {
             source: "memory".to_owned(),
+            reaches_no_memory: false,
             coverage: Coverage::Complete {
                 freshness: Freshness::Current,
             },
@@ -1234,6 +1235,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         results: Vec::new(),
         sources: vec![SourceReport {
             source: "memory".to_owned(),
+            reaches_no_memory: false,
             coverage: Coverage::Unavailable,
         }],
     };
@@ -1508,7 +1510,11 @@ fn an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order() {
         } else {
             Coverage::Denied
         };
-        let report = |source| SourceReport { source, coverage };
+        let report = |source| SourceReport {
+            source,
+            coverage,
+            reaches_no_memory: false,
+        };
         let found = FindBody::Found {
             results: Vec::new(),
             sources: words(&both).into_iter().map(report).collect(),
@@ -2792,7 +2798,11 @@ fn a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once()
     let source = "memory".to_owned();
     let expected = FindBody::Found {
         results: Vec::new(),
-        sources: vec![SourceReport { source, coverage }],
+        sources: vec![SourceReport {
+            source,
+            coverage,
+            reaches_no_memory: false,
+        }],
     };
     assert_eq!(answer.body, expected);
     assert_eq!(provider.passed_over(), ["more", "sources[0].more"]);

@@ -282,6 +282,7 @@ fn interrupted() -> Vec<SourceReport> {
     let (gap, freshness) = (Gap::ReadInterrupted, Freshness::Current);
     vec![SourceReport {
         source: "memory".to_owned(),
+        reaches_no_memory: false,
         coverage: Coverage::Partial { gap, freshness },
     }]
 }

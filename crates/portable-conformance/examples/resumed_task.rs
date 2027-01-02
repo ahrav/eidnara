@@ -67,6 +67,7 @@
 //! - `the gateway did not start`, `the Bind got no usable answer`, `the Bind was refused; see the gateway's log`;
 //! - `the Find named no result`, `the Find was not served; see the gateway's log`, where its source was not searched, or
 //!   not whole and no result was named;
+//! - `the memory could not be searched`, where the Find's report says that the binding reached no memory, without a cause;
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
 //! - `no usable answer to the Find came; the gateway's log may show one`, and so for the Read, where the client answered
 //!   `unavailable` by itself;
@@ -471,6 +472,9 @@ impl Gateway {
         let Reply::Answer(answer) = reply else {
             return Err("no usable answer to the Find came; the gateway's log may show one".into());
         };
+        if matches!(&answer.body, FindBody::Found { sources, .. } if sources[0].reaches_no_memory) {
+            return Err("the memory could not be searched".into());
+        }
         if let FindBody::Found { results, sources } = answer.body
             && match sources[0].coverage {
                 Coverage::Complete { .. } => true,

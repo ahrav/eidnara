@@ -571,6 +571,7 @@ fn searched(client: &mut Client, handle: &str, [own, alias]: [Coverage; 2]) -> V
     };
     let report = |source: &str, coverage| SourceReport {
         source: source.to_owned(),
+        reaches_no_memory: false,
         coverage,
     };
     let expected = [report("memory", own), report("other_team", alias)];

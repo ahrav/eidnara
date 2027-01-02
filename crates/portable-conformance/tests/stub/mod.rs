@@ -57,6 +57,8 @@ pub enum Fault {
     DropsReports,
     FindsRetired,
     ResultsWhenLost,
+    /// Each report says that the binding reached no memory, also beside a result.
+    ReachesNoMemory,
     /// A Find that searches as before while the store is unavailable and reports itself `current`, as a source of a store
     /// of its own does.
     SearchesWhenLost,
@@ -800,7 +802,11 @@ impl Provider for Stub {
                 _ => Coverage::Denied,
             };
             let source = source.clone();
-            sources.push(SourceReport { source, coverage });
+            sources.push(SourceReport {
+                source,
+                coverage,
+                reaches_no_memory: self.is(Fault::ReachesNoMemory),
+            });
         }
         ranked
             .sort_by_key(|&(matched, row, _)| (std::cmp::Reverse(matched), std::cmp::Reverse(row)));

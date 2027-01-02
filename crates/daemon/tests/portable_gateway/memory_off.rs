@@ -7,10 +7,11 @@
 use std::path::{Path, PathBuf};
 
 use portable_contract::{BindRequest, FindRequest, ReadRequest};
-use portable_gateway::{Daemon as Seam, Gateway};
+use portable_gateway::{Daemon as Seam, Gateway, MemoryAct};
 use serde_json::json;
 
-use super::write_effects::{Writer, named, pair_of, put, retire, said, writing};
+use super::find::find_request;
+use super::write_effects::{Writer, named, order_for, pair_of, put, retire, said, writing};
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
 use crate::support::log_time::text_of;
@@ -55,8 +56,15 @@ pub(super) async fn memory_tool(daemon: &Daemon, root: &Path) -> String {
     answer
 }
 
+/// The report of a Find on a source of which the binding reached no memory: the word that both releases of the contract
+/// state, and beside it that nothing was searched.
+pub(super) fn off(source: &str) -> serde_json::Value {
+    json!({"source": source, "outcome": "complete", "freshness": "current", "reaches_no_memory": true})
+}
+
 /// The bytes a gateway bound as `handle` answers to a Find for a word of the kept memories and to a Read of `key`,
-/// both received at [`start`], where the gateway's clock stands.
+/// both received at [`start`], where the gateway's clock stands. A Find with no term reports the source as the first one
+/// does, so no caller here is told that nothing matched in a memory that is off.
 pub(super) async fn answers<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &str) -> [String; 2] {
     let find = FindRequest {
         request_id: "f".to_owned(),
@@ -75,8 +83,16 @@ pub(super) async fn answers<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &s
         revision: 1,
         deadline_ms: 5_000,
     };
+    let found = super::find(gateway, &find).await;
+    let without_term = FindRequest {
+        query: "?".to_owned(),
+        ..find
+    };
+    let without_term = decoded(&super::find(gateway, &without_term).await);
+    assert_eq!(without_term["results"], json!([]), "{without_term}");
+    assert_eq!(without_term["sources"], decoded(&found)["sources"]);
     [
-        String::from_utf8(super::find(gateway, &find).await).unwrap(),
+        String::from_utf8(found).unwrap(),
         serde_json::to_string(&gateway.read(&read, start()).await).unwrap(),
     ]
 }
@@ -104,12 +120,14 @@ pub(super) fn assert_served([found, content]: &[String; 2], key: &str) {
     assert_eq!(content["outcome"], "content", "{content}");
 }
 
-/// Checks that the answers are those of a project that holds no memory.
+/// Checks that the answers are those of a memory that is off: the Find has no result and says that the binding reached no
+/// memory, where that of a project that holds none says nothing beside its `complete`. The release of 29 December, and the
+/// default branch behind it, answer the second for the first.
 pub(super) fn assert_none([found, content]: &[String; 2]) {
     let (found, content) = (decoded(found.as_bytes()), decoded(content.as_bytes()));
     assert_eq!(
-        (&found["results"], &found["sources"][0]["outcome"]),
-        (&json!([]), &json!("complete")),
+        (&found["results"], &found["sources"]),
+        (&json!([]), &json!([off("memory")])),
         "found with memory off: {found}"
     );
     assert_eq!(
@@ -245,13 +263,14 @@ async fn the_daemons_log_names_the_key_that_turned_a_routes_memory_off() {
 }
 
 /// No answer tells whether a project whose memory is off holds memory: once the user turned memory off, a project
-/// that holds one, an unmapped workspace that holds one and a project that holds none answer the bytes that the last
-/// answered while its memory was on. The daemon's output names none of them: it holds no memory's id, no root of a
-/// binding and not the query, where it holds the lines of the configuration files that the last Binds found malformed.
-/// It names the user's file, and holds no value of one: neither the model nor the guidance file that stand beside the
-/// switch, in the whole file and in the one cut short behind it.
+/// that holds one, an unmapped workspace that holds one and a project that holds none answer the same bytes, and not those
+/// that the last answered while its memory was on, whose Find was a search with no match. The daemon's output names
+/// none of them: it holds no memory's id, no root of a binding and not the query, where it holds the lines of the
+/// configuration files that the last Binds found malformed. It names the user's file, and holds no value of one:
+/// neither the model nor the guidance file that stand beside the switch, in the whole file and in the one cut short
+/// behind it.
 #[tokio::test]
-async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory() {
+async fn with_memory_off_no_answer_tells_whether_a_project_holds_memory() {
     let daemon = Daemon::start().await;
     let [holding, empty] = ["holding", "empty"].map(|name| checkout(&daemon, name));
     daemon.plugin_put(&holding, KEPT).await;
@@ -262,10 +281,13 @@ async fn with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
     let none = mapped("b-3", "ws-empty", &empty);
     assert_served(&served(&daemon, &holding, KEPT).await, KEPT);
     assert_served(&served(&daemon, &unmapped, UNMAPPED).await, UNMAPPED);
-    let of_none = served(&daemon, &none, KEPT).await;
-    assert_none(&of_none);
+    let [of_empty, _] = served(&daemon, &none, KEPT).await;
+    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    assert_eq!(decoded(of_empty.as_bytes())["sources"], complete);
 
     switch_memory(&daemon, &empty, &tier, OFF_BESIDE_A_VALUE).await;
+    let of_none = served(&daemon, &none, KEPT).await;
+    assert_none(&of_none);
     for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
         let answers = served(&daemon, request, key).await;
         assert_eq!(answers, of_none, "{}", request.workspace);
@@ -342,10 +364,79 @@ fn switched(daemon: &Daemon) -> (PathBuf, PathBuf, BindRequest) {
     (directory, tier, request)
 }
 
+/// Checks that a Find of the writer's binding says that nothing was searched.
+async fn assert_finds_off(writer: &Writer) {
+    let request = find_request(&writer.handle, "velvet", 32);
+    let found = decoded(&super::find(&writer.gateway, &request).await);
+    assert_eq!(found["results"], json!([]), "{found}");
+    assert_eq!(found["sources"], json!([off("memory")]), "{found}");
+}
+
+/// O1.3: an operator's archive reaches a binding that stands, of either version and with its first Find behind the archive
+/// or ahead of it. Each then says that nothing was searched, in the same bytes for a workspace that holds the record and
+/// for one that never held any, and behind the restore each finds the record again. Rejects the release of 29 December,
+/// whose answer under the archive is that of a search with no match.
+#[tokio::test]
+async fn an_archived_workspace_says_that_nothing_was_searched_until_its_restore() {
+    let daemon = Daemon::start().await;
+    daemon.plugin_put(Path::new(ALPHA_ROOT), UNMAPPED).await;
+    let mut bindings = Vec::new();
+    for (workspace, version) in [("ws-alpha", 1), ("ws-alpha", 2), ("ws-never", 1)] {
+        for asks_ahead in [true, false] {
+            let mut gateway = daemon.unhurried().with_clock(start);
+            let request = bind_request("b-1", &[version], workspace, "p-1");
+            let handle = handle_of(&gateway.bind(&request).await);
+            if asks_ahead && workspace == "ws-alpha" {
+                assert_served(&answers(&gateway, &handle, UNMAPPED).await, UNMAPPED);
+            }
+            bindings.push((workspace, gateway, handle));
+        }
+    }
+    for workspace in ["ws-alpha", "ws-never"] {
+        order_for(&daemon, workspace, MemoryAct::Archive).await;
+    }
+    let mut told = Vec::new();
+    for (_, gateway, handle) in &bindings {
+        let answers = answers(gateway, handle, UNMAPPED).await;
+        assert_none(&answers);
+        told.push(answers);
+    }
+    assert!(told.iter().all(|answers| *answers == told[0]), "{told:?}");
+    order_for(&daemon, "ws-alpha", MemoryAct::Restore).await;
+    for (workspace, gateway, handle) in &bindings {
+        let answers = answers(gateway, handle, UNMAPPED).await;
+        if *workspace == "ws-alpha" {
+            assert_served(&answers, UNMAPPED);
+        } else {
+            assert_none(&answers);
+        }
+    }
+}
+
+/// A store with no commit answers a Find at the state 0, where a route whose memory is off stands too. The daemon tells
+/// the two apart, and so does the answer: a Find of the store is a whole search with no match while memory is on, on a
+/// binding of either version, and says that nothing was searched while it is off. Rejects a gateway that takes each page
+/// at 0 for a memory that is off, and the release of 29 December, which takes each for a store with no commit.
+#[tokio::test]
+async fn a_store_with_no_commit_is_told_from_a_memory_that_is_off() {
+    let daemon = Daemon::start().await;
+    let tier = user_tier(&daemon, daemon.scratch.path());
+    let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    for version in [1, 2] {
+        let request = bind_request("b-1", &[version], "ws-alpha", "p-1");
+        switch_memory(&daemon, Path::new(ALPHA_ROOT), &tier, ON).await;
+        let [found, _] = served(&daemon, &request, UNMAPPED).await;
+        assert_eq!(decoded(found.as_bytes())["sources"], complete);
+        switch_memory(&daemon, Path::new(ALPHA_ROOT), &tier, OFF).await;
+        assert_none(&served(&daemon, &request, UNMAPPED).await);
+    }
+    assert_eq!(daemon.tip().await, 0, "the store holds a commit");
+}
+
 /// Shared acceptance case 4, the switch: a record that is deleted while memory is off stays absent once it is on again.
 /// The binding made while memory was on keeps its switch, so its `retire` takes effect behind the change to `false`: it
 /// read the pair as content ahead of it, and reads it as `missing` and finds the record beside it alone behind it,
-/// where a binding made since is answered as for a project that holds no memory. Behind the change back to `true` a new
+/// where a binding made since is told that nothing was searched. Behind the change back to `true` a new
 /// binding finds the record beside it alone and reads the retired pair as `missing`. The record beside it is the control
 /// that the new binding is served the project's memory. A daemon that serves, behind the switch, what stood when memory
 /// went off answers the retired record there and fails.
@@ -359,14 +450,14 @@ async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again()
 
     switch_memory(&daemon, &directory, &tier, OFF).await;
     let made_off = Writer::of(daemon.unhurried(), &request).await;
-    let none = Vec::<String>::new();
-    assert_eq!(made_off.found("velvet").await, none);
+    let none = || assert_finds_off(&made_off);
+    none().await;
     assert_eq!(made_on.read(&gone).await["outcome"], "content");
     let retired = made_on.write("retire", retire(&gone)).await;
     assert_eq!(retired, named("written", &gone));
     assert_eq!(made_on.read(&gone).await, said("missing"));
     assert_eq!(made_on.found("velvet").await, [&*kept.0]);
-    assert_eq!(made_off.found("velvet").await, none);
+    none().await;
     assert_eq!(made_off.read(&gone).await, said("missing"));
 
     switch_memory(&daemon, &directory, &tier, ON).await;
@@ -374,7 +465,7 @@ async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again()
     assert_eq!(behind.found("velvet").await, [&*kept.0]);
     assert_eq!(behind.read(&gone).await, said("missing"));
     assert_eq!(behind.read(&kept).await["outcome"], "content");
-    assert_eq!(made_off.found("velvet").await, none);
+    none().await;
     for writer in [made_on, made_off, behind] {
         end(&daemon, writer.gateway).await;
     }

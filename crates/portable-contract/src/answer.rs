@@ -72,7 +72,8 @@ pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
 const _: () = assert!(MAX_LIST_ENTRIES <= u32::BITS as usize);
 
 /// [`decode_answer`], with what the typed answer does not tell: one bit for each report of a found answer, the first
-/// report's lowest, set where its `outcome` spells `denied` or `unavailable`. An outcome that reads as `unavailable`
+/// report's lowest, set where its `outcome` spells `denied` or `unavailable` or it says that the binding reaches no memory
+/// of the source. An outcome that reads as `unavailable`
 /// by its fallback alone sets none. Reports past the 32nd have no bit; no request asks so many sources.
 pub(crate) fn decode_noted<T: Answer>(line: &[u8]) -> Option<(T, u32)> {
     let text = json::text(line)?;
@@ -456,8 +457,16 @@ fn source_report(
     unsearched: &mut u32,
     place: u32,
 ) -> Option<Option<SourceReport>> {
-    let names = ["source", "outcome", "gap", "freshness"];
-    let [source, outcome, gap, freshness] = strings(line, names, [ANY_LENGTH; 4])?;
+    let names = ["source", "outcome", "gap", "freshness", "reaches_no_memory"];
+    let (mut words, mut unreached) = ([None; 4], Some(false));
+    line.object(&names, |line, member| {
+        match words.get_mut(member) {
+            Some(word) => *word = Some(line.string()?),
+            None => unreached = line.raw()?.parse().ok(),
+        }
+        Some(())
+    })?;
+    let [source, outcome, gap, freshness] = words;
     let (Some(source), Some(outcome)) = (source.flatten().filter(is_name), outcome) else {
         return Some(None);
     };
@@ -468,11 +477,15 @@ fn source_report(
     // An outcome that is no string reads as a word this crate does not know.
     let mut spelled = [0; WORD_BYTES.1];
     let word = outcome.map(|outcome| outcome.word(&mut spelled));
-    if let Some("denied" | "unavailable") = word {
+    // Beside another word the member is not weighed.
+    let reaches_no_memory = word == Some("complete") && unreached == Some(true);
+    if reaches_no_memory || matches!(word, Some("denied" | "unavailable")) {
         *unsearched |= place;
     }
     let coverage = match word {
-        Some("complete") => freshness.map(|freshness| Coverage::Complete { freshness }),
+        // A value that is no boolean, read as absent, would say that the source was searched.
+        Some("complete") => (freshness.filter(|_| unreached.is_some()))
+            .map(|freshness| Coverage::Complete { freshness }),
         Some("partial") => gap
             .zip(freshness)
             .map(|(gap, freshness)| Coverage::Partial { gap, freshness }),
@@ -482,6 +495,7 @@ fn source_report(
     Some(coverage.map(|coverage| SourceReport {
         source: source.into_string(),
         coverage,
+        reaches_no_memory,
     }))
 }
 
@@ -1008,6 +1022,11 @@ pub struct SourceReport {
     pub source: String,
     #[serde(flatten, deserialize_with = "outcome_word")]
     pub coverage: Coverage,
+    /// Whether the binding reached no memory of the source, beside `complete` alone: nothing of it was searched, so the
+    /// report does not say that nothing matched. It names no cause, and is the same whether or not the source holds a
+    /// record. On the line it stands as `true` or not at all.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reaches_no_memory: bool,
 }
 
 /// A source's outcome word, carried in `outcome`.
@@ -1615,6 +1634,7 @@ mod tests {
                     sources: vec![SourceReport {
                         source: "memory".to_owned(),
                         coverage,
+                        reaches_no_memory: false,
                     }],
                 },
             };

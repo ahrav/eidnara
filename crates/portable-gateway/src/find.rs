@@ -31,6 +31,7 @@ use portable_contract::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
+use serde_json::{Value, json};
 
 use crate::route::{Best, CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN};
@@ -578,6 +579,16 @@ const COMPLETE: Coverage = Coverage::Complete {
     freshness: Freshness::Current,
 };
 
+/// A source's coverage, and whether its report says beside it that the binding reached no memory of the source.
+pub(crate) type Told = (Coverage, bool);
+
+/// What a source reports of which the binding reached no memory: the configuration at its route's open turned it off or
+/// could not be read whole, or its workspace is archived. Nothing of it was searched. Versions 1 and 2 keep the word of
+/// their releases and say so beside it, with no cause.
+const fn no_memory(freshness: Freshness) -> Told {
+    (Coverage::Complete { freshness }, true)
+}
+
 fn partial(gap: Gap) -> Coverage {
     Coverage::Partial {
         gap,
@@ -723,12 +734,12 @@ struct Referred {
 }
 
 impl Referred {
-    /// No reference, and the report `coverage`.
-    fn none(coverage: Coverage) -> Self {
+    /// No reference, and the `report`.
+    fn none(report: Report) -> Self {
         Self {
             ranked: Vec::new(),
             rows: HashMap::new(),
-            report: Report::Decided(coverage),
+            report,
             snapshot: None,
             withheld: 0,
         }
@@ -738,9 +749,8 @@ impl Referred {
     /// retired, or handed in again, since it was read. The gap is then `read_interrupted`. All are left out where that read
     /// fails, with the same gap, and where the budget has ended behind it, with `deadline`. A gap that was set earlier stays.
     ///
-    /// Where the references were read at 0 and the memory at `memory_at` above it, a read of no object tells whether
-    /// their route still stands at 0, as one does whose memory is off or whose workspace is archived. Else the store's first
-    /// commit or a restore came between the two, and the gap is `read_interrupted`.
+    /// Where the references were read in a store with no commit and the memory at `memory_at` above 0, the store's first
+    /// commit came between the two, and the gap is `read_interrupted`.
     ///
     /// The answer is the state that the read stood at, `None` where there was none.
     async fn hold_to_the_tip<D: Daemon>(
@@ -756,9 +766,13 @@ impl Referred {
             self.rows.get(&result.key).map(String::as_str)
         };
         let ids: Vec<&str> = places.iter().filter_map(id_of).collect();
-        let is_open = matches!(self.report, Report::Open(_));
-        let was_at_zero = is_open && self.snapshot.is_none() && memory_at > 0;
-        if ids.is_empty() && !was_at_zero {
+        if ids.is_empty() {
+            if let Report::Open(gap) = &mut self.report
+                && self.snapshot.is_none()
+                && memory_at > 0
+            {
+                *gap = gap.or(Some(budget.gap()));
+            }
             return Ok(None);
         }
         let (ids, as_of) = (&ids[..], None);
@@ -774,7 +788,7 @@ impl Referred {
         // An id is one row's for good, so one that still shows a reference shows the one that was ranked.
         let standing: HashSet<String> = rows.filter_map(Row::reference).map(|(id, _)| id).collect();
         let cause = budget.gap();
-        let mut is_short = was_at_zero && read_at != Some(0);
+        let mut is_short = false;
         for place in places {
             if id_of(place).is_some_and(|id| cause == Gap::Deadline || !standing.contains(id)) {
                 *place = None;
@@ -787,14 +801,91 @@ impl Referred {
         Ok(read_at)
     }
 
-    fn coverage(&self) -> Coverage {
+    fn told(&self) -> Told {
         let freshness = Freshness::Stale;
         match self.report {
-            Report::Decided(coverage) => coverage,
-            Report::Open(None) => Coverage::Complete { freshness },
-            Report::Open(Some(gap)) => Coverage::Partial { gap, freshness },
+            Report::Open(None) => (Coverage::Complete { freshness }, false),
+            Report::Open(Some(gap)) => (Coverage::Partial { gap, freshness }, false),
+            report => report.told(),
         }
     }
+}
+
+/// The report of `source` for a query with no term, which reads no record: `complete` where its memory is on, while the
+/// budget lasts, and `unavailable` once it is spent. Where the memory is off, and where the store gives no state or the
+/// question failed, so that nothing tells an archive, the binding reached no memory. A daemon that the question finds lost
+/// is the Find's loss on a version 2 binding. On a version 1 binding the answer is `complete` and the gateway serves on, as
+/// release 1's case file of an outage has it.
+async fn without_term<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    query: &Query<'_>,
+) -> Result<Report, Lost> {
+    let (is_version_1, unmarked) = (!query.orders_by_key, Met::default());
+    let met = if is_version_1 { &unmarked } else { budget.met };
+    let is_reached = match standing(daemon, source, &Budget { met, ..*budget }).await {
+        Err(_) if is_version_1 => true,
+        told => matches!(told?, Some(Standing::On | Standing::NoCommit)),
+    };
+    Ok(if budget.left().is_zero() {
+        Report::UNAVAILABLE
+    } else if is_reached {
+        Report::Decided(COMPLETE)
+    } else {
+        Report::NoMemory(Freshness::Current)
+    })
+}
+
+/// What the daemon says of the memory behind a route, to a read of no object at state 1.
+pub(crate) enum Standing {
+    /// It is on, and the store has a commit.
+    On,
+    /// It is on, and the store has no commit, so no state 1.
+    NoCommit,
+    /// It is off: by the configuration that the route was opened with, or by an archive of the workspace, which an operator
+    /// sets and ends at any time.
+    Off,
+    /// The store gives no state, as one that is not open, and the switch is not told.
+    NoStore,
+}
+
+/// Asks the daemon whether memory is on for the route of `source`, with a read that names no object and so reads no
+/// record: a route whose memory is off answers it at state 0. `None` where no time is left or the call failed. Only
+/// the two shapes that the daemon gives are a verdict: a whole page of no row, which names no position to read on from,
+/// and a state alone with its reason.
+pub(crate) async fn standing<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Result<Option<Standing>, Lost> {
+    let told = |page: &Value| {
+        let is_whole =
+            page["rows"] == json!([]) && page["truncated"] == false && page["next"].is_null();
+        let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
+        let reason = page["state"]["reason"].as_str().unwrap_or_default();
+        let is_bare = page.as_object().is_some_and(|it| it.len() == 1) && !reason.is_empty();
+        match (page["state"]["kind"].as_str(), known_as_of) {
+            (Some(AVAILABLE), Some(0)) => Some(Standing::Off),
+            (Some(AVAILABLE), Some(1)) => Some(Standing::On),
+            (Some("unavailable"), _) if is_bare && reason == "snapshot_diverged" => {
+                Some(Standing::NoCommit)
+            }
+            (Some("unavailable"), _) if is_bare => Some(Standing::NoStore),
+            _ => None,
+        }
+    };
+    let left = budget.left();
+    if left.is_zero() {
+        return Ok(None);
+    }
+    let rows = Rows::Objects {
+        ids: &[],
+        as_of: Some(1),
+    };
+    let answer = daemon.read(source.route, rows, left).await;
+    let page = decoded(budget, source.is_own, answer, |page| told(page).is_some())?;
+    Ok(page.as_ref().and_then(told))
 }
 
 /// Reads the references behind `source` whose stored text holds a term of `query`, newest first, and ranks them. The first
@@ -809,9 +900,10 @@ impl Referred {
 /// is asked for these rows too, and where it serves one, a reference can be missing and the report is `read_interrupted`. So
 /// it is for a query whose terms leave that word no room, more than 4,087 bytes of them, which is asked alone.
 ///
-/// A first page that fails is `unavailable`. A later one that does ends the read with `read_interrupted` and the references
-/// of the pages ahead of it, and a budget that ends leaves none. The first page's state stands in `snapshot` also where the
-/// source is lost behind it.
+/// A first page that fails is `unavailable`. One that stands at 0 is of a store with no commit, or no search where the
+/// memory is off, as the daemon says ([`standing`]); where it says neither, the search was cut. A later page that fails
+/// ends the read with `read_interrupted` and the references of the pages ahead of it, and a budget that ends leaves none.
+/// The first page's state stands in `snapshot` also where the source is lost behind it.
 async fn read_references<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -820,9 +912,12 @@ async fn read_references<D: Daemon>(
     scan_bound: usize,
     snapshot: &mut Option<u64>,
 ) -> Result<Referred, Lost> {
-    if budget.left().is_zero() || query.terms().1.is_empty() {
-        let in_time = (!budget.left().is_zero()).then_some(COMPLETE);
-        return Ok(Referred::none(in_time.unwrap_or(Coverage::Unavailable)));
+    if budget.left().is_zero() {
+        return Ok(Referred::none(Report::UNAVAILABLE));
+    }
+    if query.terms().1.is_empty() {
+        let report = without_term(daemon, source, budget, query).await?;
+        return Ok(Referred::none(report));
     }
     let (terms, matcher) = query.terms();
     let marked = format!("{terms} {WITHHELD_TERM}");
@@ -842,15 +937,25 @@ async fn read_references<D: Daemon>(
         let page = page(daemon, source, budget, rows).await?;
         let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
             if cursor.is_none() {
-                return Ok(Referred::none(Coverage::Unavailable));
+                return Ok(Referred::none(Report::UNAVAILABLE));
             }
             break Some(budget.gap());
         };
-        // A page at 0 is of a route whose memory is off, or of a store with no commit.
-        if page.known_as_of > 0 {
-            snapshot.get_or_insert(page.known_as_of);
-            budget.met.has_commit.store(true, Ordering::Relaxed);
+        if page.is_empty_at(0) {
+            let has_commit = budget.met.has_commit.load(Ordering::Relaxed);
+            let told = if has_commit {
+                Some(Standing::Off)
+            } else {
+                standing(daemon, source, budget).await?
+            };
+            return Ok(Referred::none(match told {
+                Some(Standing::NoCommit) => Report::Open(None),
+                Some(Standing::Off) => Report::NoMemory(Freshness::Stale),
+                _ => Report::Open(Some(budget.gap())),
+            }));
         }
+        snapshot.get_or_insert(page.known_as_of);
+        budget.met.has_commit.store(true, Ordering::Relaxed);
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
         let is_asked = |row: &Row| {
@@ -1062,8 +1167,22 @@ enum Scan {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Report {
     Decided(Coverage),
+    /// The binding reached no memory of the source, whose coverage has this freshness beside `complete` ([`no_memory`]).
+    NoMemory(Freshness),
     /// The source has rows in the ranking or the cut; the first cause met so far.
     Open(Option<Gap>),
+}
+
+impl Report {
+    const UNAVAILABLE: Self = Self::Decided(Coverage::Unavailable);
+
+    fn told(self) -> Told {
+        match self {
+            Self::Decided(coverage) => (coverage, false),
+            Self::NoMemory(freshness) => no_memory(freshness),
+            Self::Open(gap) => (coverage(gap, false), false),
+        }
+    }
 }
 
 /// The coverage of a source that was read, whose first cause is `gap`, or the deadline where it is `spent` ahead of any.
@@ -1072,13 +1191,13 @@ fn coverage(gap: Option<Gap>, spent: bool) -> Coverage {
     gap.map_or(COMPLETE, partial)
 }
 
-/// What a Find answers: its results, the coverage of each source of memory it searched, in their order, and the coverage
-/// of the candidates and of the references, `unavailable` where the Find did not search them.
+/// What a Find answers: its results, the report of each source of memory it searched, in their order, the coverage of the
+/// candidates and the report of the references, `unavailable` where the Find did not search them.
 pub(crate) struct Searched {
     pub(crate) results: Vec<FindResult>,
-    pub(crate) coverages: Vec<Coverage>,
+    pub(crate) reports: Vec<Told>,
     pub(crate) of_candidates: Coverage,
-    pub(crate) of_references: Coverage,
+    pub(crate) of_references: Told,
 }
 
 /// Searches `sources`, each a source of memory the binding reaches, for `query`, the candidates that the request carries
@@ -1134,9 +1253,9 @@ pub(crate) async fn search<D: Daemon>(
 ) -> Searched {
     let unavailable = || Searched {
         results: Vec::new(),
-        coverages: vec![Coverage::Unavailable; sources.len()],
+        reports: vec![Report::UNAVAILABLE.told(); sources.len()],
         of_candidates: Coverage::Unavailable,
-        of_references: Coverage::Unavailable,
+        of_references: Report::UNAVAILABLE.told(),
     };
     let deadline_ms = query.request.deadline_ms;
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
@@ -1145,7 +1264,7 @@ pub(crate) async fn search<D: Daemon>(
     let ranked = (query.candidates).and_then(|sent| candidates(query, &budget, sent));
     let of_candidates = (ranked.as_ref()).map_or(Coverage::Unavailable, |_| COMPLETE);
     let mut hosted = ranked.unwrap_or_default();
-    let mut referred = Referred::none(Coverage::Unavailable);
+    let mut referred = Referred::none(Report::UNAVAILABLE);
     if let Some(source) = references {
         let pin = &mut referred.snapshot;
         match read_references(daemon, source, &budget, query, scan_bound, pin).await {
@@ -1291,15 +1410,11 @@ pub(crate) async fn search<D: Daemon>(
             });
         }
     }
-    let coverages = reports.into_iter().map(|report| match report {
-        Report::Decided(coverage) => coverage,
-        Report::Open(gap) => coverage(gap, false),
-    });
     Searched {
-        coverages: coverages.collect(),
+        reports: reports.into_iter().map(Report::told).collect(),
         results: places.into_iter().flatten().collect(),
         of_candidates,
-        of_references: referred.coverage(),
+        of_references: referred.told(),
     }
 }
 
@@ -1326,16 +1441,14 @@ fn ranking(memories: Vec<(usize, Memory)>, candidates: Vec<(usize, FindResult)>)
 /// The sources are scanned one behind another on the one budget, each to its own end ([`scan`]), the first at `snapshot`,
 /// or where there is none at the tip, and every one behind the first that answers a snapshot at that one, whatever then becomes of that source, so the results
 /// are of one state of the store. A source that answered ahead of it stood at 0, as one whose memory is off does and as
-/// every source of a store with no commit does. Where the gateway has read this store above 0 ahead of the Find, that
-/// source's memory is off. Else one read of no object at the snapshot tells whether it still is: it stands at 0 again
-/// where the memory is off. Where it has the state, the store's first commit or a restore came behind the source's first
-/// page, and nothing tells which, so no one state was searched. There, and where that read fails or the deadline ends it,
-/// no source has a row in the ranking: the
-/// ones that had answer `partial`, and so does the source itself where time is left, since it read a
-/// page.
+/// every source of a store with no commit does. Nothing was searched of one whose memory is off, and its report says so
+/// ([`no_memory`]): where the gateway has read this store above 0 ahead of the page, and else where [`standing`] has it.
+/// Where that says that the store still has no commit, the source is `complete`. Else the store's first commit or a restore
+/// came behind the source's first page, or nothing tells, and the source is `partial`, since it read a page. Where another
+/// source was read, no one state was searched then: no source has a row in the ranking, and the ones that had answer
+/// `partial`.
 ///
-/// A query with no term reads no row: each source answers `complete` while the budget lasts and `unavailable` once it is
-/// spent. A source whose turn comes once the budget is spent answers `unavailable` too.
+/// A query with no term reads no row, and each source answers as [`without_term`] gives.
 async fn memories<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
@@ -1348,19 +1461,21 @@ async fn memories<D: Daemon>(
     if sources.is_empty() || budget.left().is_zero() {
         return every(Coverage::Unavailable);
     }
+    let mut reports = Vec::with_capacity(sources.len());
     if query.terms().1.is_empty() {
-        return every(if budget.left().is_zero() {
-            Coverage::Unavailable
-        } else {
-            COMPLETE
-        });
+        for source in sources {
+            reports.push(match without_term(daemon, source, budget, query).await {
+                Ok(report) => report,
+                Err(Lost::Source) => Report::UNAVAILABLE,
+                Err(Lost::Daemon) => return Err(Lost::Daemon),
+            });
+        }
+        return Ok((vec![], reports, 0));
     }
     let had_commit = budget.met.has_commit.load(Ordering::Relaxed);
-    // The sources that answered at 0 ahead of the first that answered a snapshot, where a first commit or a restore can
-    // explain it.
+    // The sources that answered at 0 ahead of the first that answered a snapshot, where the store may have had no commit.
     let mut at_zero = Vec::new();
     let mut memories = Vec::new();
-    let mut reports = Vec::with_capacity(sources.len());
     for (position, source) in sources.iter().enumerate() {
         let was_open = snapshot.is_none();
         let scanned = scan(daemon, source, budget, query, scan_bound, &mut snapshot).await;
@@ -1368,7 +1483,11 @@ async fn memories<D: Daemon>(
             Ok(Scan::Decided(coverage)) => Report::Decided(coverage),
             Ok(Scan::AtZero) => {
                 at_zero.extend((was_open && !had_commit).then_some(position));
-                Report::Decided(coverage(None, budget.left().is_zero()))
+                if budget.left().is_zero() {
+                    Report::Decided(partial(Gap::Deadline))
+                } else {
+                    Report::NoMemory(Freshness::Current)
+                }
             }
             Ok(Scan::Read { kept, gap }) => {
                 let is_late = budget.left().is_zero();
@@ -1384,16 +1503,13 @@ async fn memories<D: Daemon>(
         });
     }
     let read_at = snapshot.unwrap_or(0);
-    let interrupted = partial(Gap::ReadInterrupted);
     let mut is_explained = true;
-    for position in at_zero.into_iter().filter(|_| read_at > 0) {
-        let (ids, as_of) = (&[][..], snapshot);
-        let nothing = Rows::Objects { ids, as_of };
-        reports[position] = match page(daemon, &sources[position], budget, nothing).await {
-            Ok(Some(page)) if page.is_empty_at(0) => continue,
-            Ok(_) if budget.left().is_zero() => reports[position],
-            Ok(_) => Report::Decided(interrupted),
-            Err(Lost::Source) => Report::Decided(Coverage::Unavailable),
+    for position in at_zero {
+        reports[position] = match standing(daemon, &sources[position], budget).await {
+            Ok(Some(Standing::Off)) => continue,
+            Ok(Some(Standing::NoCommit)) if read_at == 0 => Report::Decided(COMPLETE),
+            Ok(_) => Report::Decided(partial(budget.gap())),
+            Err(Lost::Source) => Report::UNAVAILABLE,
             Err(Lost::Daemon) => return Err(Lost::Daemon),
         };
         is_explained = false;

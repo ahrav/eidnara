@@ -24,6 +24,9 @@
 //! from a list of 32 can have held the place of a match behind the cut: the Find is sent again without it, at most
 //! twice, and where one is gone from a full list behind the last Find, the host's word for the records is `partial`.
 //!
+//! A memory of which the binding reached none has `reaches_no_memory` in its report, and a line on standard error says that
+//! the memory could not be searched.
+//!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
@@ -307,13 +310,20 @@ impl<'a> Question<'a> {
             let partial = |_| json!({"source": report.source, "outcome": "partial"});
             serde_json::to_value(report).unwrap_or_else(partial)
         };
+        if reports[0].reaches_no_memory {
+            say("the memory could not be searched");
+        }
         let source = HOST_RECORDS_SOURCE.to_owned();
         let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
             Coverage::Complete { .. } => {
                 let outcome = if all { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }
-            coverage => report(&SourceReport { source, coverage }),
+            coverage => report(&SourceReport {
+                source,
+                coverage,
+                reaches_no_memory: false,
+            }),
         };
         Ok(json!({"results": shown, "sources": [report(&reports[0]), of_service]}).to_string())
     }

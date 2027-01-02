@@ -1222,6 +1222,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             self.routes.unavailable += 1;
             let unavailable = |source: &String| SourceReport {
                 source: source.clone(),
+                reaches_no_memory: false,
                 coverage: Coverage::Unavailable,
             };
             FindAnswer {

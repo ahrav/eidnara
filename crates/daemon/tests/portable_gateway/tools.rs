@@ -15,7 +15,7 @@ use portable_contract::{
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Map, Value, json};
 
-use super::memory_off::{ON, checkout, project_tier, switch_memory};
+use super::memory_off::{ON, checkout, off, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::{ALPHA_ROOT, Daemon, captured, label, served_to_tools};
 use crate::support::gateway_process::{
@@ -1270,6 +1270,11 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
+/// The sentence of a Find whose report says that the binding reached no memory, whatever the cause.
+const NOT_SEARCHED: &str = "The memory could not be searched: this binding reached no memory of the source, and no answer \
+    says why. That is no sign that nothing matched. Another search does not help by itself: tell the person that the \
+    memory could not be searched; this server's README says where to look.";
+
 /// The sentence of a refused call: what was wrong, and the act.
 pub(super) fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
@@ -2081,8 +2086,9 @@ async fn a_call_that_the_launch_withheld_is_denied() {
 }
 
 /// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
-/// off finds nothing, reads `missing` and is `denied` a `write`, also where memory is on ahead of its first call, and a new
-/// server with the same launch serves the memory and writes to it. A mode that opened its route again at a call would follow the switch.
+/// off says at each Find that nothing was searched, and not that nothing matched, reads `missing` and is `denied` a
+/// `write`, also where memory is on ahead of its first call, and a new server with the same launch serves the memory
+/// and writes to it. A mode that opened its route again at a call would follow the switch.
 #[tokio::test]
 async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let daemon = Daemon::start().await;
@@ -2104,10 +2110,10 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     bind["directory"] = json!(project);
     bind["existing_project"] = json!(true);
     let launch = ["--tools", &bind.to_string()];
-    let mut off = started(&daemon, &launch).await;
+    let mut bound_off = started(&daemon, &launch).await;
     // A reply shows the server bound, ahead of the switch.
     let ping = request(0, "ping", json!({})).to_string();
-    assert_eq!(result(&mut off, &ping), json!({}));
+    assert_eq!(result(&mut bound_off, &ping), json!({}));
     switch_memory(&daemon, &project, &tier, ON).await;
     let mut on = Process::start(daemon.fixture.root(), &launch);
     assert_eq!(result(&mut on, &ping), json!({}));
@@ -2122,9 +2128,11 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
         lines.map(|line| result(server, &line))
     };
     let tip = daemon.tip().await;
-    let [found, read, wrote] = answers(&mut off);
+    let [found, read, wrote] = answers(&mut bound_off);
     assert_eq!(daemon.tip().await, tip, "a denied write commits nothing");
-    assert_eq!(found, nothing_found());
+    let report = &found["structuredContent"]["sources"][0];
+    assert_eq!(*report, off("memory"), "{found}");
+    assert_eq!(found["content"][1]["text"], NOT_SEARCHED, "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
     assert_eq!(wrote["structuredContent"]["outcome"], "denied", "{wrote}");
     let [found, read, wrote] = answers(&mut on);
@@ -2133,7 +2141,7 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
-    assert_eq!((off.finish().0, on.finish().0), (0, 0));
+    assert_eq!((bound_off.finish().0, on.finish().0), (0, 0));
 }
 
 /// The keys that a `memory_find` of `query` returns, its source `complete`, from the server that `line` starts in a shell.

@@ -19,7 +19,7 @@ use tokio::sync::Notify;
 
 use super::find::find_request;
 use super::label::disposition;
-use super::memory_off::{OFF, ON, checkout, switch_memory, user_tier};
+use super::memory_off::{OFF, ON, checkout, off, switch_memory, user_tier};
 use super::own::flagged;
 use super::write_effects::{
     WORKSPACE, Writer, commits, named, order, pair_of, put, said, write_request, writing,
@@ -35,6 +35,14 @@ fn binding(host_session: &str) -> BindRequest {
     let further = [SOURCE, "host_records"].map(str::to_owned);
     request.sources.extend(further);
     request
+}
+
+/// The report of the source where the binding reached no memory. Its freshness is what a search would have had, `stale`
+/// where the query has a term.
+fn unsearched(freshness: &str) -> Value {
+    let mut report = off(SOURCE);
+    report["freshness"] = json!(freshness);
+    report
 }
 
 fn refer(key: &str, revision: u64, order: u64, fields: &[&str]) -> Value {
@@ -197,8 +205,9 @@ async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key
 }
 
 /// KTD9, I3: under a binding made while memory is off a `refer` and a `retire` are `denied` ahead of any commit, though the
-/// daemon takes both on such a route, and a Find finds nothing. The reference stands meanwhile: the next binding made
-/// while memory is on names it, and its `retire` is written. Rejects a source that the switch does not reach.
+/// daemon takes both on such a route, and a Find says that nothing was searched. The reference stands meanwhile: the
+/// next binding made while memory is on names it, and its `retire` is written. Rejects a source that the switch does
+/// not reach.
 #[tokio::test]
 async fn a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing() {
     let daemon = Daemon::start().await;
@@ -207,12 +216,15 @@ async fn a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing()
     let on = Host::bound(&daemon, "s-1").await;
     on.hand_in(&["doc-1"], "delta").await;
     switch_memory(&daemon, &directory, &tier, OFF).await;
-    let off = Host::bound(&daemon, "s-2").await;
+    let bound_off = Host::bound(&daemon, "s-2").await;
     let stored = commits(&daemon);
     for form in [refer("doc-2", 1, 1, &["delta"]), retire("doc-1", 1, 1)] {
-        assert_eq!(off.write("a-lamp", form).await, said("denied"));
+        assert_eq!(bound_off.write("a-lamp", form).await, said("denied"));
     }
-    assert_eq!(off.found("delta", 8).await, (vec![], complete()));
+    for (query, freshness) in [("delta", "stale"), ("?", "current")] {
+        let told = (vec![], unsearched(freshness));
+        assert_eq!(bound_off.found(query, 8).await, told, "{query}");
+    }
     assert_eq!(commits(&daemon), stored);
     switch_memory(&daemon, &directory, &tier, ON).await;
     let again = Host::bound(&daemon, "s-3").await;
@@ -379,9 +391,9 @@ async fn a_find_of_memory_and_references_is_byte_equal_beside_the_workspaces_hid
     assert_ne!(asked().await, before);
 }
 
-/// KTD13: a Find of an archived workspace names no reference, and both forms are `denied` there, on a binding made ahead of
-/// the archive. The restore gives the reference back, and the same binding writes again. Rejects a gateway that keeps the
-/// `denied` for the binding's life.
+/// KTD13: a Find of an archived workspace names no reference and says that nothing was searched, and both forms are
+/// `denied` there, on a binding made ahead of the archive. The restore gives the reference back, and the same binding
+/// writes again. Rejects a gateway that keeps the `denied` for the binding's life.
 #[tokio::test]
 async fn an_archived_workspace_names_no_reference_until_its_restore() {
     let daemon = Daemon::start().await;
@@ -389,8 +401,13 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     host.hand_in(&["doc-1"], "delta").await;
     order(&daemon, MemoryAct::Archive).await;
     let stored = commits(&daemon);
-    for query in ["delta", &"x".repeat(4096)] {
-        assert_eq!(host.found(query, 8).await, (vec![], complete()));
+    for (query, freshness) in [
+        ("delta", "stale"),
+        (&"x".repeat(4096), "stale"),
+        ("?", "current"),
+    ] {
+        let told = (vec![], unsearched(freshness));
+        assert_eq!(host.found(query, 8).await, told, "{query}");
     }
     for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1, 2)] {
         assert_eq!(host.write("a-lamp", form).await, said("denied"));

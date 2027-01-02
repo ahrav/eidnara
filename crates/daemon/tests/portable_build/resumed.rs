@@ -418,13 +418,14 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let read_not_served = "the Read was not served; see the gateway's log";
     let gone = "the record that the Find named is gone";
     #[rustfmt::skip]
-    let rows: [(&Path, Vec<String>, &[&str]); 17] = [
+    let rows: [(&Path, Vec<String>, &[&str]); 18] = [
         (&fresh, vec![], &[NO_FIND]),
         (&fresh, vec![refused(2)], &[find]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "unavailable"}))], &[again, NO_FIND]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "partial", "gap": "deadline", "freshness": "current"}))], &[find]),
         (&fresh, vec![found(2, &["k"]).replace("complete", "sampled")], &[again, NO_FIND]),
         (&fresh, vec![found(2, &[])], &["the Find named no result"]),
+        (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "complete", "freshness": "current", "reaches_no_memory": true}))], &["the memory could not be searched"]),
         (&fresh, vec![found(2, &["k"])], &[NO_READ]),
         (&fresh, vec![found(2, &["k"]), read(3, "missing")], &[gone]),
         (&kept, vec![], &[NO_READ]),

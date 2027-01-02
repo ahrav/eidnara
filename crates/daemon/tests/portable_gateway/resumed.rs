@@ -8,6 +8,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use super::label::put;
+use super::memory_off::{OFF, ON, switch_memory, user_tier};
 use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, ended, is_of_the_log, said};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
@@ -46,6 +47,33 @@ async fn the_reference_client_prints_a_stale_record_as_current() {
     assert_eq!(read["outcome"], "content", "{read}");
     assert_eq!(read["content"]["summary"], "release caution, now stale");
     assert_eq!(read["provenance"]["label"], "outdated", "{read}");
+}
+
+/// Over a memory that is off the reference client exits with 1, as over a search with no match, and its one line tells the
+/// two apart. Rejects the client of the release of 29 December, which says of both that the Find named no result.
+#[tokio::test]
+async fn the_reference_client_tells_a_memory_that_was_not_searched_from_no_match() {
+    let daemon = Daemon::start().await;
+    put(&daemon, "ws-alpha", "kept", "release caution").await;
+    let root = Path::new(ALPHA_ROOT);
+    for (config, query, expected) in [
+        (ON, "zulu", "the Find named no result"),
+        (OFF, QUERY, "the memory could not be searched"),
+        (OFF, "?", "the memory could not be searched"),
+    ] {
+        switch_memory(&daemon, root, &user_tier(&daemon, root), config).await;
+        let mut command = Command::new(example("reference_client"));
+        command
+            .args(["ws-alpha", query, env!("CARGO_BIN_EXE_eidnara-host")])
+            .arg("gateway")
+            .env_clear()
+            .env("XDG_DATA_HOME", daemon.fixture.root());
+        daemon.await_live_connections(1).await;
+        let (code, _, mut said) = ended(command);
+        said.retain(|line| !is_of_the_log(line));
+        let expected = vec![format!("reference_client: {expected}")];
+        assert_eq!((code, said), (1, expected), "{query}");
+    }
 }
 
 /// Behind a record that was marked stale and behind one that was rejected, which reads as `missing`, a task that was

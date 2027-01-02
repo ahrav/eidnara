@@ -1359,7 +1359,11 @@ impl Provider for ScriptedProvider {
                 }
             };
             let source = source.clone();
-            sources.push(SourceReport { source, coverage });
+            sources.push(SourceReport {
+                source,
+                coverage,
+                reaches_no_memory: false,
+            });
         }
         // A Find that saw the store lost answers nothing of any source it searched, the candidates among them. One that
         // met a paused store waits out its deadline, and a source that read no page stands as it was decided.

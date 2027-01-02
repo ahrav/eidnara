@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 use super::config_faults::{Beside, assert_both_stored};
 use super::memory_off::{
-    KEPT, OFF, ON, UNMAPPED, checkout, end, project_tier, switch_memory, user_tier,
+    KEPT, OFF, ON, UNMAPPED, checkout, end, off, project_tier, switch_memory, user_tier,
 };
 use super::scripted::{
     Fixture, find_request, json_lines, memory, page, read_request, resolved_entry,
@@ -312,8 +312,12 @@ impl Seam for Workspaces {
             Some(other) => other.to_owned(),
             None => scope_of(&route.root),
         };
-        let (null_name, is_off) = (store.null_name, store.is_off(route));
+        let (null_name, is_off, tip) = (store.null_name, store.is_off(route), store.tip);
         drop(store);
+        if as_of > tip && !is_off {
+            let ahead = json!({"kind": "unavailable", "reason": "snapshot_diverged"});
+            return Ok(self.answered(route, kind, json!({ "state": ahead })));
+        }
         let rows = served.iter().map(|(seq, id, summary)| {
             let mut row = memory(*seq, id, summary);
             if let Some(name) = null_name.filter(|_| id == "own") {
@@ -1143,21 +1147,20 @@ async fn the_sources_of_a_find_share_one_deadline() {
 }
 
 /// An alias whose memory is off when the `reach` maps it answers as Bind's own workspace does whose memory was off at
-/// the Bind, and both keep that until the binding ends. Beside a source whose memory is on, in either order, it hides
-/// none of that one's records. A `reach` behind the change is the control.
+/// the Bind: each Find says that nothing of it was searched, and both keep that until the binding ends. Beside a source
+/// whose memory is on, in either order, it hides none of that one's records. A `reach` behind the change is the control.
 #[tokio::test]
 async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
     let double = Workspaces::default();
     double.write("ws-own", 1, "own", "alpha");
     double.write("w-a", 2, "in-a", "alpha");
-    let off = ["ws-own", "w-a"].map(unmapped_root);
-    double.store().off = off.into();
+    double.store().off = ["ws-own", "w-a"].map(unmapped_root).into();
     let bound = Bound::reached(&double, &[("a", "w-a")]).await;
     double.store().off.clear();
     for (source, key) in [("memory", "own"), ("a", "in-a")] {
         assert_eq!(
             bound.find(&[source], "alpha", 4).await,
-            found(&[], vec![complete(source)])
+            found(&[], vec![off(source)])
         );
         assert_eq!(bound.read(source, key).await, json!({"outcome": "missing"}));
     }
@@ -1167,7 +1170,7 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
     let own = ("memory", "own");
     // The page at 0 ahead of the first snapshot takes one more read to explain, and none once a commit was read.
     for calls in [&["page", "look"][..], &["page"]] {
-        let reports = vec![complete("a"), complete("memory")];
+        let reports = vec![off("a"), complete("memory")];
         let answer = one_off.find(&["a", "memory"], "alpha", 4).await;
         assert_eq!(answer, found(&[own], reports));
         let made = std::mem::take(&mut double.store().calls).into_iter();
@@ -1175,10 +1178,19 @@ async fn an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does() {
         assert_eq!(made.collect::<Vec<_>>(), calls);
     }
     for order in [["memory", "a"], ["a", "memory"]] {
-        let reports = order.map(complete).to_vec();
-        let answer = one_off.find(&order, "alpha", 4).await;
-        assert_eq!(answer, found(&[own], reports.clone()));
+        let told = |source| {
+            if source == "a" {
+                off("a")
+            } else {
+                complete(source)
+            }
+        };
+        for (query, results) in [("alpha", &[own][..]), ("?", &[])] {
+            let answer = one_off.find(&order, query, 4).await;
+            assert_eq!(answer, found(results, order.map(told).to_vec()));
+        }
         let answer = on.find(&order, "alpha", 4).await;
+        let reports = order.map(complete).to_vec();
         assert_eq!(answer, found(&[("a", "in-a"), own], reports));
     }
 }
@@ -1200,7 +1212,7 @@ async fn a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_rec
             (true, 0, Some(failed), both(interrupted)),
             (true, 0, Some(ended), lost()),
             (true, 0, Some(None), lost()),
-            (true, 1000, None, [complete(first), late(second)]),
+            (true, 1000, None, both(late)),
         ];
         for (is_in_both, takes_ms, look, [of_first, of_second]) in cases {
             let double = Workspaces::default();
@@ -1241,7 +1253,8 @@ async fn a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_rec
 }
 
 /// A restore of the first source's workspace lands between two scans of a gateway's first Find. The second source's record
-/// was there throughout, so its report says that the search was cut short. A Find behind the restore is the control.
+/// was there throughout, so its report says that the search was cut short, and so does that of a Find over the restored
+/// workspace alone. A Find behind the restore is the control.
 /// Rejects a gateway that takes the restore for the store's first commit and calls every source `complete`.
 #[tokio::test]
 async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
@@ -1252,6 +1265,11 @@ async fn a_restore_in_the_middle_of_a_cold_find_leaves_a_gap() {
     let mut bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
     bound.candidates = vec![candidate("mine", "alpha")];
     let restore = |store: &mut Store| store.archived.clear();
+    double.store().behind = Some((0, "page", Box::new(restore)));
+    let answer = bound.find(&["a", HOST], "alpha", 4).await;
+    let reports = vec![interrupted("a"), complete(HOST)];
+    assert_eq!(answer, found(&[(HOST, "mine")], reports));
+    double.store().archived = [unmapped_root("w-a")].into();
     double.store().behind = Some((0, "page", Box::new(restore)));
     let answer = bound.find(&["a", "b", HOST], "alpha", 4).await;
     let reports = vec![interrupted("a"), interrupted("b"), complete(HOST)];
@@ -1738,13 +1756,17 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
                 *is_on
             }
         });
+        let report = |source: &str| match expected.iter().any(|(served, _)| *served == source) {
+            true => complete(source),
+            false => off(source),
+        };
         for order in [["memory", "team"], ["team", "memory"]] {
             let mut find = find_over(handle, &order, "plugin", 4);
             find.deadline_ms = 5000;
             let answer = decoded(&super::find(gateway, &find).await);
             assert_eq!(
                 without_id(answer, "f-1"),
-                found(&expected, order.map(complete).to_vec())
+                found(&expected, order.map(report).to_vec())
             );
         }
         let mut read = read_request(handle, "kept", 1, 5000);
@@ -1781,14 +1803,16 @@ async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
 
 /// A `reach` succeeds where the path of the user's configuration directory comes to go up from a directory that is not
 /// there, and where it holds U+FFFD from the start of a second daemon on the same store. No file stands under either.
-/// Each alias, mapped to a project or not, answers then as one of a project that holds no memory. The aliases reached
+/// Each alias, mapped to a project or not, answers then as one whose memory is off. The aliases reached
 /// while the first directory resolved are the control that both memories are there to find.
 #[tokio::test]
-async fn an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory() {
-    let reports = || vec![complete("team"), complete("other")];
-    let kept = found(&[("other", UNMAPPED), ("team", KEPT)], reports());
+async fn an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_whose_memory_is_off()
+{
+    let reports = vec![complete("team"), complete("other")];
+    let kept = found(&[("other", UNMAPPED), ("team", KEPT)], reports);
     let missing = json!({"outcome": "missing"});
-    let none = [found(&[], reports()), missing.clone(), missing];
+    let none = found(&[], vec![off("team"), off("other")]);
+    let none = [none, missing.clone(), missing];
     let beside = Beside::new();
     std::fs::create_dir(beside.at("real")).unwrap();
     let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;

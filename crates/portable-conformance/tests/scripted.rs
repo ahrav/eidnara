@@ -1012,6 +1012,7 @@ fn the_handle_of_a_closed_binding_is_denied_and_the_next_bind_gives_another() {
     let denied = |provider: &mut ScriptedProvider| {
         let report = SourceReport {
             source: "memory".into(),
+            reaches_no_memory: false,
             coverage: Coverage::Denied,
         };
         let none = FindBody::Found {
@@ -1343,7 +1344,14 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
-        (vec![result], vec![SourceReport { source, coverage }])
+        (
+            vec![result],
+            vec![SourceReport {
+                source,
+                coverage,
+                reaches_no_memory: false,
+            }],
+        )
     };
     // The derived result reflects a caution applied after the copy falls behind, and the copy reports current.
     let mut provider = opened();
@@ -1434,7 +1442,14 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
-        (vec![result], vec![SourceReport { source, coverage }])
+        (
+            vec![result],
+            vec![SourceReport {
+                source,
+                coverage,
+                reaches_no_memory: false,
+            }],
+        )
     };
     let refill = |provider: &mut ScriptedProvider| {
         found_on(provider, &handle, DERIVED_SOURCE, "romeo older", 1)
@@ -2777,6 +2792,7 @@ fn reports(of: &[(&str, Coverage)]) -> Vec<SourceReport> {
     (of.iter())
         .map(|&(source, coverage)| SourceReport {
             source: source.into(),
+            reaches_no_memory: false,
             coverage,
         })
         .collect()

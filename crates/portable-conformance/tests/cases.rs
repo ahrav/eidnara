@@ -1142,6 +1142,7 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
         (format!("{all}{}", find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)), "another answer than the Find it is a prefix of"),
         (format!("{all}{}", find("x", 2, r#"{"refused": "malformed_request", "prefix_of": "all"}"#)), "holds no results"),
         (format!("{}{}", find("all", 5, complete), find("x", 2, r#"{"prefix_of": "all", "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]}"#)), CLASH),
+        (format!("{}{}", find("all", 5, complete), find("x", 2, r#"{"prefix_of": "all", "sources": [{"source": "memory", "outcome": "complete", "freshness": "current", "reaches_no_memory": true}]}"#)), CLASH),
         // The prefix equals a Find of limit 1 and so holds one result, where the longer answer's count gives it two.
         (format!("{all}{}{}", find("s", 1, "{}"), find("x", 2, r#"{"equal_to": "s", "prefix_of": "all"}"#)), CLASH),
         // A later call joins the class of the longer Find, or of the prefix, with a count the prefix cannot meet.

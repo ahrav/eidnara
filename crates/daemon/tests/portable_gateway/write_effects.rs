@@ -181,9 +181,14 @@ fn actors(daemon: &Daemon) -> Vec<String> {
 
 /// An operator's `act` on the workspace of these tests, as `eidnara-host workspace` sends it.
 pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
+    order_for(daemon, WORKSPACE, act).await;
+}
+
+/// [`order`] for another `workspace` that no statement maps.
+pub(super) async fn order_for(daemon: &Daemon, workspace: &str, act: MemoryAct) {
     let order = MemoryOrder {
         act,
-        workspace: WORKSPACE.to_owned(),
+        workspace: workspace.to_owned(),
         directory: None,
         operator: "an operator".to_owned(),
     };

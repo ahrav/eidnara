@@ -1406,7 +1406,11 @@ impl Provider for BuildProvider {
             });
             let coverage = reached.then_some(Coverage::Unavailable);
             let (source, coverage) = (source.clone(), coverage.unwrap_or(Coverage::Denied));
-            SourceReport { source, coverage }
+            SourceReport {
+                source,
+                coverage,
+                reaches_no_memory: false,
+            }
         };
         let sources = request.request.sources.iter().map(report).collect();
         self.answered_in_place += 1;

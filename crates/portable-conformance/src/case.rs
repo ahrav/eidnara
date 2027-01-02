@@ -4192,7 +4192,9 @@ pub(crate) fn one_report(prefix: &[SourceReport], longer: &[SourceReport], eithe
     prefix.len() == longer.len()
         && (prefix.iter().zip(longer)).all(|(short, long)| {
             let (one, other) = (&short.coverage, &long.coverage);
-            short.source == long.source && (holds(one, other) || either && holds(other, one))
+            let is_alike =
+                short.source == long.source && short.reaches_no_memory == long.reaches_no_memory;
+            is_alike && (holds(one, other) || either && holds(other, one))
         })
 }
 

@@ -5,7 +5,8 @@
 //! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
 //! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
-//! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
+//! write succeeds. A Find that names no result is said in one line on standard error, and so is one
+//! whose report says that the binding reached no memory, in words of its own. The client exits with 2 for a
 //! usage error and 1 otherwise. When its round trip ends with the gateway still taken as running, the client closes
 //! the gateway's input and waits up to 2 seconds for the gateway's exit, past which it kills the gateway, so that the
 //! gateway's log on standard error can hold each answer's line. That wait is for a clean end. A gateway that binds a
@@ -107,14 +108,16 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     let Reply::Answer(found) = client.find(find) else {
         return false;
     };
-    let (true, FindBody::Found { results, .. }) = (relayed(&found), found.body) else {
+    let (true, FindBody::Found { results, sources }) = (relayed(&found), found.body) else {
         return false;
     };
     let Some(first) = results.into_iter().next() else {
-        let _ = writeln!(
-            std::io::stderr(),
-            "reference_client: the Find named no result"
-        );
+        let said = if sources.iter().any(|report| report.reaches_no_memory) {
+            "the memory could not be searched"
+        } else {
+            "the Find named no result"
+        };
+        let _ = writeln!(std::io::stderr(), "reference_client: {said}");
         return false;
     };
     let mut read = ReadRequest {

@@ -269,7 +269,8 @@ capability lists it.
   Memory that an integration captured under another root is not reached by it. Where the
   configuration that the daemon reads for that project, the user's or the project's own, sets `memory.enabled` to `false` when the binding is made, the
   binding reaches none of the project's memory: Bind binds the project as any other, a Find of `memory` reports
-  `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
+  `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory but for the
+  member `reaches_no_memory` that the Find's report then holds, unless a
   check, the deadline rules or a lost daemon answers first. No answer tells whether the project holds memory; the
   provider reads no record for such a binding, so the time of an answer depends on nothing that the project or the
   store holds, and it may tell that memory is turned off. Here and wherever this document names
@@ -498,7 +499,8 @@ under one source name: a `reach` is refused with `malformed_request` where two e
 What the section on Bind says of memory that is turned off, and of a configuration file that cannot be read whole, holds
 for each alias alone. The configuration of its workspace is read when `reach` maps it and at no later time, and holds
 for the binding's life. An alias that reaches no memory for that reason answers as `memory` does on such a binding: a
-Find reports `complete` with no result, and a Read answers `missing`. The answer `reached` tells nothing of it.
+Find reports `complete` with no result and `reaches_no_memory`, and a Read answers `missing`. The answer `reached` tells
+nothing of it.
 
 Every answer holds `request_id`, when the line yielded one, and either `outcome`, which is `reached` or `denied`, or
 `refusal`.
@@ -673,7 +675,7 @@ did not send, and nothing of the system the host took the candidates from. The s
 reach `host_records`: a binding that reaches no memory, because memory is turned off or because a configuration file
 cannot be read whole, as the section on Bind gives, answers a Find of `host_records` as any other binding does. The
 setting reaches `host_references`: under a binding that reaches no memory a `refer` and a `retire` answer `denied`, and
-a Find of the source finds nothing. A
+a Find of the source finds nothing and reports `reaches_no_memory`. A
 source that takes candidates and has no entry in the list answers no results, and, under version 1, an absent
 `candidates` member is no candidates. Under version 2 a Find that names such a source and carries no `candidates`
 member offers no record to search: the source reports `unavailable`, unless the binding check answers `denied` for it,
@@ -786,6 +788,15 @@ Each source report is an object:
 | `outcome` | string | an outcome word, below | yes |
 | `gap` | string | a gap word, below | with `partial` |
 | `freshness` | string | `current` or `stale` | with `complete` and `partial` |
+| `reaches_no_memory` | boolean | `true` beside `complete` where the binding reached no memory of the source, so that nothing of it was searched; else left out | no |
+
+`reaches_no_memory` tells an empty answer of a memory that was not searched from one of a search with no match. It names
+no cause: it is the same for a memory that is turned off, for a configuration file that cannot be read whole, for an
+archived workspace and, in a Find whose query has no term, for a store that gives the provider no state. It is the same
+whether or not the source holds a record, and no source that takes candidates has it. The pinned build of release 1, and
+each release of the product up to `eidnara-2026.12.29`, sends no such member, so an empty `complete` of theirs can be of
+either. A client reads `false` as absent. A value beside `complete` that is no boolean makes the line undecodable: read as
+absent, it would say that the source was searched.
 
 `gap` and `freshness` are required where the table gives them: a report of this version that lacks one makes the
 line undecodable, and the client discards it. A client that reads an answer of a later build, within this version
@@ -886,7 +897,8 @@ source.
 - **No term.** Which parts of a query count as terms is the provider's, except that no term begins or ends inside a
   run of ASCII letters of the query. In a query that holds ASCII letters and spaces (U+0020) alone, each term is one
   whole run of its letters. For a query in which the provider finds no term, such as the empty query, the provider
-  reads no record, and each searched source reports `complete` and `current` with no results, unless the deadline
+  reads no record, and each searched source reports `complete` and `current` with no results, and `reaches_no_memory`
+  where the binding reached no memory of it, unless the deadline
   rules apply or the provider sees its store lost, as the coverage rule gives. A source that takes candidates, in a
   Find of version 2 that carries no `candidates` member, reports `unavailable` here too, unless the binding check
   answers `denied` for it.
@@ -919,7 +931,8 @@ source.
   at the binding check keeps `denied`. The rule holds where the provider sees the loss: a source that needs no page
   owes no probe of the store to learn of one. A call to the store that is still pending at the deadline, with no sign
   that the store is lost, follows the deadline rule. No match is zero results in the whole answer with `complete`
-  coverage for every requested source.
+  coverage for every requested source and `reaches_no_memory` for none. Beside that member `complete` says nothing of the
+  source's records, since none was searched.
 - **Expiry.** Find leaves out a memory of category `REJECTED_APPROACH` whose summary has expired. The summary is
   read whole. It splits into lines at each line feed, a carriage return before it dropped; a blank line, one that
   is empty after the trim that the labels and values use, is skipped.
@@ -1361,7 +1374,8 @@ the item on a correction gives. Where the build protects a record that a `captur
 
 | Word | Where | What the caller does |
 | --- | --- | --- |
-| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. For a source that takes candidates, `complete` speaks only of the candidates of this Find, not of other records the host owns. For `host_references` it speaks of the references that stand for the binding's principal, and not of the host's records; a Find on a binding that reaches no memory names none of them. Under version 1, if the Find carried no `candidates` member, `complete` means there were no candidates to rank. Under a binding that reaches no memory, as one made while memory is turned off or one whose workspace is archived, a Find of `memory` reports `complete` with no result as well, whatever the store holds, as the sections on Bind and Deployment give; that is said of the source `memory` of that workspace: the candidates of `host_records` are ranked as under any other binding, and an alias that a `reach` mapped to a workspace whose memory is reached is searched. |
+| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. For a source that takes candidates, `complete` speaks only of the candidates of this Find, not of other records the host owns. For `host_references` it speaks of the references that stand for the binding's principal, and not of the host's records; a Find on a binding that reaches no memory names none of them. Under version 1, if the Find carried no `candidates` member, `complete` means there were no candidates to rank. Under a binding that reaches no memory, as one made while memory is turned off or one whose workspace is archived, a Find of `memory` reports `complete` with no result as well, whatever the store holds, as the sections on Bind and Deployment give, and with `reaches_no_memory`, whose row below holds in the place of this one; that is said of the source `memory` of that workspace: the candidates of `host_records` are ranked as under any other binding, and an alias that a `reach` mapped to a workspace whose memory is reached is searched. |
+| `reaches_no_memory` | Find source report, beside `complete` | The memory could not be searched, and the answer does not say why: take it for no sign that nothing matched, and tell the person so. On this binding the same Find is answered so until the cause has ended; where the workspace was archived, a restore ends it on the same binding, and where memory was off or a configuration file could not be read when the binding was made, only a new binding is served. No answer tells that the cause has ended: a host that waits for it learns of it in another way or sends the Find again at times of its own choosing. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A record that lies past the bound is returned by no such resend, as the section on what a build of release 1 serves states; a Read of its key is under no scan bound. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
@@ -1425,8 +1439,8 @@ A client keeps these rules whatever the provider does:
 - It holds an answer to the request whose id it carries. A found answer fits where it holds at most `limit` results,
   its reports name the request's sources, each once and in the request's order, each result names one of those
   sources, no two results name one source and key, and no result names a source whose report holds the word `denied`
-  or `unavailable`; an outcome that reads as `unavailable` by its fallback alone forbids no result. `content` fits at
-  the revision asked for, and `changed` where it names another key or another revision than the request. Every other
+  or `unavailable` or, beside `complete`, `reaches_no_memory`; an outcome that reads as `unavailable` by its fallback
+  alone forbids no result. `content` fits at the revision asked for, and `changed` where it names another key or another revision than the request. Every other
   answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request: the
   client discards it, and the pending request runs on.
 - It reads the gateway's output a line at a time and keeps at most the line bound of one line: it discards an
@@ -2029,6 +2043,10 @@ says so.
   candidates that hold equally many, the one whose key is lower in byte order. Under version 1 the order of the
   request's `sources` and `candidates` plays no part.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
+- The member `reaches_no_memory` of a Find's report, under both versions. To tell it for a query with no term, the build
+  asks the daemon whether memory is on, with a read that names no record, so such a Find takes an exchange with the
+  daemon, within its deadline. Where that finds the daemon gone, the Find reports `complete` and no such member under
+  version 1, as release 1's case file of an outage has it, and `unavailable` under version 2.
 - A Find of `host_references` that searched a term reports `stale`, with `complete` as with `partial`. It counts toward
   the scan bound each reference whose key, revision or fields hold a term, the newest hand-in first, and where it meets
   one past the bound it sets the gap `scan_bound` and vouches for no cut. For this source the two replace what the
@@ -2248,7 +2266,8 @@ says so.
   may still open the store; once it no longer tries, it answers so until it is started again. It tries each of its two
   stores, one after the other, for about 60 seconds from the first attempt at that store, and an attempt that has
   begun by then may still open it. It tries the second store only after the first has opened. Bind still binds such a
-  daemon, and a request that reads no record, such as a Find with no term, does not show the failure. The daemon keeps
+  daemon, and a request that reads no record, such as a Find with no term, does not show the failure, but for
+  `reaches_no_memory` in the report of a build that sends it. The daemon keeps
   two stores: it opens the one that Find and Read are served from only once the other is open. Where the first of them
   to be opened did not open, an operator sees it, once the daemon no longer tries, as the failing check
   `readiness.storage` of the host's `status` command, whose reason is `storage_unavailable`, and as a line of the

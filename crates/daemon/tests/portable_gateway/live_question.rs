@@ -395,6 +395,8 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     let memory = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     let with = |outcome| json!([memory, {"source": "host_records", "outcome": outcome}]);
     let denies: Change = |held| held.readers.clear();
+    let mut off = with("denied");
+    off[0]["reaches_no_memory"] = json!(true);
     #[rustfmt::skip]
     let (searched, partial, content, read) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
@@ -406,12 +408,13 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, Vec<Value>, End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 8] = [
+    let rows: [Row; 9] = [
         ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 1),
         ("no candidates taken and none sent", denies, false, vec![found(&[], json!([memory]))], Ok(found(&[], with("denied"))), 1),
         ("no candidates taken and some to send", |_| {}, false, vec![], Err("the gateway takes no candidates"), 2),
         ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, vec![found(&[ranked("host_records", BUOY)], searched)], Err("the Find was not served; see the gateway's log"), 2),
         ("records that were not searched", |_| {}, true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 2),
+        ("a memory that was not searched", denies, true, vec![found(&[], json!([off[0]]))], Ok(found(&[], off)), 1),
         ("a gap of a later build", denies, true, vec![found(&[], partial)], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
         ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone()], Ok(found(&[read], with("denied"))), 1),
         ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], Err("the Read was not served; see the gateway's log"), 1),
@@ -432,7 +435,11 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
             command.arg(answer.to_string());
         }
         let expected = match expected {
-            Ok(line) => (0, vec![line], vec![]),
+            Ok(line) => {
+                let is_off = line["sources"][0]["reaches_no_memory"] == true;
+                let said = is_off.then(|| "live_question: the memory could not be searched".into());
+                (0, vec![line], said.into_iter().collect())
+            }
             Err(phrase) => (1, vec![], vec![format!("live_question: {phrase}")]),
         };
         assert_eq!(ended(command), expected, "{row}");

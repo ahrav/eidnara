@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::find::find_request;
 use super::label::disposition;
 use super::matching::take_admissions;
-use super::memory_off::{KEPT, OFF, checkout, end, project_tier, switch_memory, user_tier};
+use super::memory_off::{KEPT, OFF, checkout, end, off, project_tier, switch_memory, user_tier};
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped,
     put, read_request, request_json, seeded, start,
@@ -141,10 +141,10 @@ async fn found(daemon: &Daemon, checkout: &Path) -> Value {
 }
 
 /// A binding that reaches no memory, because the user or the project turned it off or because the user's file cannot be
-/// read whole, answers a Find of both sources with the candidates and `complete` for each, and so one of the candidates
-/// alone. The first Bind is the control
-/// that the memory is there to find. A gateway that refuses the source where memory is off, or reports the memory as
-/// missing, fails.
+/// read whole, answers a Find of both sources with the candidates and `complete` for them, and so one of the candidates
+/// alone, and says of the memory that it was not searched. The first Bind is the control
+/// that the memory is there to find. A gateway that refuses the candidates where memory is off, and one that reports the
+/// memory as searched, fail.
 #[tokio::test]
 async fn a_binding_that_reaches_no_memory_still_ranks_the_candidates() {
     for (name, tier, unread) in [
@@ -172,10 +172,8 @@ async fn a_binding_that_reaches_no_memory_still_ranks_the_candidates() {
         } else {
             switch_memory(&daemon, &checkout, &file, OFF).await;
         }
-        assert_eq!(
-            found(&daemon, &checkout).await,
-            answer(vec![hosted("strong")]),
-            "{name}"
-        );
+        let mut expected = answer(vec![hosted("strong")]);
+        expected["sources"][0] = off("memory");
+        assert_eq!(found(&daemon, &checkout).await, expected, "{name}");
     }
 }

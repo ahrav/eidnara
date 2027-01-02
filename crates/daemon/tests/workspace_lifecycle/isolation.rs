@@ -476,9 +476,14 @@ impl Reader {
         served
     }
 
-    /// The first line of `look` that is not the answer of a memory that holds nothing.
-    fn left<'a>(&self, look: &'a [String]) -> Option<&'a String> {
-        let find = json!({"request_id": "", "results": [], "sources": self.whole()});
+    /// The first line of `look` that is not the answer of a memory that holds nothing, or of one that `is_archived`, whose
+    /// Find says that nothing was searched.
+    fn left<'a>(&self, look: &'a [String], is_archived: bool) -> Option<&'a String> {
+        let mut sources = self.whole();
+        if is_archived {
+            sources[0]["reaches_no_memory"] = json!(true);
+        }
+        let find = json!({"request_id": "", "results": [], "sources": sources});
         let read = json!({"request_id": "", "outcome": "missing"});
         let nothing = LIMITS.iter().map(|_| &find).chain(std::iter::repeat(&read));
         let mut answers = look.iter().zip(parsed(look)).zip(nothing);
@@ -495,6 +500,8 @@ impl Reader {
 enum Behind {
     TheFirstLook,
     Nothing,
+    /// The answers of a memory that is off.
+    Archived,
 }
 
 struct Act {
@@ -528,7 +535,7 @@ const ARCHIVE: Act = Act {
         archive(scene.daemons[OURS.root].root(), SUBJECT);
         None
     },
-    subject: Behind::Nothing,
+    subject: Behind::Archived,
 };
 const RESTORE: Act = Act {
     name: "a restore of the subject",
@@ -644,11 +651,13 @@ async fn every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspac
         let opened = (act.run)(&scene);
         for (reader, first) in &mut readers {
             let look = reader.look(&keys);
+            let is_archived = matches!(act.subject, Behind::Archived);
             let line = match act.subject {
-                Behind::Nothing if reader.who.0.memory() == OURS.memory() => {
-                    reader.left(&look).map(|line| format!("still {line}"))
+                Behind::Nothing | Behind::Archived if reader.who.0.memory() == OURS.memory() => {
+                    let left = reader.left(&look, is_archived);
+                    left.map(|line| format!("still {line}"))
                 }
-                Behind::Nothing | Behind::TheFirstLook => {
+                _ => {
                     let mut pairs = first.iter().zip(&look);
                     pairs
                         .find(|(was, is)| was != is)
@@ -666,10 +675,11 @@ async fn every_other_reader_reads_the_same_bytes_behind_each_act_on_one_workspac
     scene.end(readers);
 }
 
-/// Under an archive the subject's three readers, each bound ahead of it, are answered the bytes that a reader of a
-/// workspace which holds nothing is, and the ten others their first; behind a `show` and behind the restore all thirteen
-/// are answered their first. It rejects a build that carries the state in the user's file, which turns memory off for each workspace of the
-/// data root, and one whose answers tell an archived workspace from an empty one.
+/// Under an archive the subject's three readers, each bound ahead of it, are answered the bytes that a reader of an
+/// archived workspace which holds nothing is, and the ten others their first; behind a `show` and behind the restore all
+/// thirteen are answered their first. It rejects a build that carries the state in the user's file, which turns memory off
+/// for each workspace of the data root, one whose answers tell whether an archived workspace holds a record, and one whose
+/// Finds of it are those of an empty workspace, which was searched whole.
 #[tokio::test]
 async fn an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_changes() {
     let scene = Scene::lay().await;
@@ -677,16 +687,19 @@ async fn an_archived_workspace_is_served_as_with_memory_off_and_no_other_reader_
     let mut readers = scene.readers();
     let nobody = Place::new(0, "workspace-empty", By::Id);
     let mut empty = scene.bound((nobody, "liam"));
+    let of_empty = empty.look(&keys);
+    assert_eq!(empty.served(&keys, &of_empty), Served::new());
+    archive(scene.daemons[0].root(), nobody.workspace);
     let nothing = empty.look(&keys);
-    assert_eq!(empty.served(&keys, &nothing), Served::new());
+    assert_eq!(empty.left(&nothing, true), None);
     empty.end();
     for act in [&SHOW, &ARCHIVE, &RESTORE] {
         assert!((act.run)(&scene).is_none(), "{} opens no reader", act.name);
         for (reader, first) in &mut readers {
             let ours = reader.who.0.memory() == OURS.memory();
             let expected = match act.subject {
-                Behind::Nothing if ours => &nothing,
-                Behind::Nothing | Behind::TheFirstLook => &*first,
+                Behind::Archived if ours => &nothing,
+                _ => &*first,
             };
             let who = reader.who;
             assert_eq!(&reader.look(&keys), expected, "{who:?} behind {}", act.name);

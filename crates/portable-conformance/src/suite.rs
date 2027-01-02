@@ -2012,6 +2012,7 @@ fn found(
     let searched = |source: &str| {
         sources.iter().any(|report| {
             report.source == source
+                && !report.reaches_no_memory
                 && matches!(
                     report.coverage,
                     Coverage::Complete { .. } | Coverage::Partial { .. }
