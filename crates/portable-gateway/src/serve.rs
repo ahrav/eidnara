@@ -380,7 +380,7 @@ impl Room {
 
 /// What [`next_line`] read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Line {
+pub(crate) enum Line {
     /// A line within the bound, its bytes in the buffer.
     Within,
     /// A line over the bound, whose bytes were discarded.
@@ -389,7 +389,7 @@ enum Line {
 
 /// `Some(Line::Within)` leaves the line in `line` with its line feed removed, and `None` marks the end of the input
 /// before a new line's first byte.
-fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<Line>> {
+pub(crate) fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<Line>> {
     line.clear();
     line.reserve_exact(MAX_LINE_BYTES);
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);

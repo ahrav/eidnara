@@ -6,13 +6,15 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use host_runtime::CancellationToken;
-use portable_contract::{BindRequest, Request, decode_request};
+use portable_contract::{BindRequest, MAX_LINE_BYTES, Request, decode_request};
 use portable_gateway::{
     Gateway, GatewayConfig, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
 };
@@ -60,8 +62,17 @@ impl Running {
         standing: SeedStanding,
     ) -> Result<Written, SeedError> {
         let bind = bind(workspace, principal, 1, &["memory"], &["find"]);
+        self.seed_by(&bind, statement, standing).await
+    }
+
+    async fn seed_by(
+        &self,
+        bind: &BindRequest,
+        statement: SeedStatement<'_>,
+        standing: SeedStanding,
+    ) -> Result<Written, SeedError> {
         let config = GatewayConfig::new(self.connection_file());
-        seed_as(&config, &bind, &statement, standing).await
+        seed_as(&config, bind, &statement, standing).await
     }
 
     async fn try_put(
@@ -208,11 +219,12 @@ async fn each_way_finds_a_memory_that_the_other_misses_and_one_stands_in_both() 
 }
 
 /// By hand: a key names its memory in the exact way alone, also once the memory was corrected, and the line then holds the
-/// newer revision under that key. The text it had, a memory that was retired, and a rejected approach that has expired are
-/// found by no way, as no Find finds them. A phrase without a word of two letters is found as it is written alone.
+/// newer revision under that key; the id of the correction is no key. The text it had, a memory that was retired, and a rejected approach that has expired are
+/// found by no way, as no Find finds them. A phrase without a word of two letters is found as it is written alone, and no way
+/// calls the references current there.
 ///
-/// Fails on a build that takes the row's own id for the key, that reads rows a Find does not serve, and that asks the exact
-/// way for the words.
+/// Fails on a build that takes the row's own id for the key or answers it as one, that reads rows a Find does not serve, and
+/// that asks the exact way for the words.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stands_in_no_way() {
     let running = Running::start().await;
@@ -228,7 +240,8 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
         memory: SeedMemory::tool("FACT", "The quay is open again"),
         writer: "seeder",
     });
-    assert_ne!(second.await.object_id, first.object_id);
+    let second = second.await;
+    assert_ne!(second.object_id, first.object_id);
     let gone = put("gone", SeedMemory::tool("FACT", "The mole was built anew")).await;
     change(SeedStatement::Retire {
         memory: &gone,
@@ -249,6 +262,7 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
         ),
         ("The mole was built anew", json!([])),
         ("fog lamps", json!([])),
+        (second.object_id.as_str(), json!([])),
         (
             "C++",
             json!([beside(record("memory", &sharp, 1), by_exact)]),
@@ -260,8 +274,7 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
     for (answer, (query, results)) in running.answers("ann", &questions).iter().zip(expected) {
         assert_eq!(answer["results"], results, "{query}");
         for way in ["exact", "lexical"] {
-            let memory = &answer["ways"][way]["sources"][0];
-            assert_eq!(*memory, complete("memory", "current"), "{query}");
+            assert_eq!(answer["ways"][way], whole(), "{query}");
         }
     }
     running.end().await;
@@ -271,7 +284,8 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
 /// would stand first in each way: no record, no place, no count and no word of it changes. The other person's own run
 /// finds that memory in each way, and one that names no person does not.
 ///
-/// Fails on a build whose route names no person or the wrong one, and on one that takes rows off behind the cut.
+/// Fails on a build whose route names no person or the wrong one, on one that takes rows off behind the cut, and on one that
+/// answers nothing where no person is named.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn another_persons_memory_changes_no_byte_of_the_line() {
     let running = Running::start().await;
@@ -293,6 +307,7 @@ async fn another_persons_memory_changes_no_byte_of_the_line() {
     let (status, stdout, stderr) = &ahead.0;
     assert_eq!((*status, stderr.as_str()), (0, ""), "{stdout}");
     assert!(stdout.contains(&shared), "{stdout}");
+    assert_eq!(ahead.1, ahead.0, "nobody reads what everybody does");
     let bobs = running.answers("bob", &asked[..1]);
     let first = json!({"exact": 1, "lexical": 1, "not_in": []});
     let own = record("memory", &own.unwrap().object_id, 1);
@@ -302,11 +317,11 @@ async fn another_persons_memory_changes_no_byte_of_the_line() {
 
 /// The host's own records enter with the question, and each way ranks them beside the memories and beside the references
 /// that stand for the person. A report on them is never `complete`: what they say of the host's system ends with the
-/// candidates, and its age is the caller's word. The references are `stale`, as in each Find. Without candidates no way
-/// speaks of the source.
+/// candidates, and its age is the caller's word. The references are `stale`. Without candidates no way speaks of the source.
+/// One cut is made of all sources: a memory that holds the phrase goes ahead of a candidate that does.
 ///
 /// Fails on a build that calls the candidates the whole of the host's system or current, on one that leaves a way out for
-/// them, and on one that ranks a reference that was taken back.
+/// them, on one that ranks a reference that was taken back, and on one that cuts each source by itself.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_hosts_records_stand_in_each_way_and_are_never_called_complete() {
     let running = Running::start().await;
@@ -347,6 +362,13 @@ async fn a_hosts_records_stand_in_each_way_and_are_never_called_complete() {
         }
         assert_eq!(answers[3]["ways"][way], whole(), "{way}");
     }
+    let memory = running.put("every", "The blue harbor takes ships").await;
+    let both_hold = json!({
+        "query": "blue harbor", "limit": 1, "candidates": [candidate("T-3", "a blue harbor")],
+    });
+    let first = json!({"exact": 1, "lexical": 1, "not_in": []});
+    let first = json!([beside(record("memory", &memory, 1), first)]);
+    assert_eq!(running.answers("ann", &[both_hold])[0]["results"], first);
     running.end().await;
 }
 
@@ -385,31 +407,172 @@ async fn hand_in(running: &Running) {
 /// A line that is no question ends the run with status 1 and one line on standard error, which names its place and nothing
 /// of it. The answers ahead of it stand.
 ///
-/// Fails on a build that answers a question that it did not read whole, or that prints a part of it.
+/// Fails on a build that answers a question that it did not read whole, that takes a `null` or an array for the member that
+/// was meant, that reads a line without an end, or that prints a part of a line.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_line_that_is_no_question_ends_the_run_and_is_not_repeated() {
     let running = Running::start().await;
     let members = "it is no JSON object of a question's members";
     let bounds = "its query, its limit or a candidate is out of a Find's bounds";
+    let blank = "its query is blank";
     let wide = format!(r#"{{"query": "zebrine {}"}}"#, "z".repeat(4_096));
     let of_memory = r#"{"query": "zebrine", "candidates": [{"source": "memory", "key": "k", "revision": 1, "fields": []}]}"#;
+    let by_place =
+        r#"{"query": "zebrine", "candidates": [["host_records", "zebrine", 1, ["zebrine"]]]}"#;
+    let endless = "z".repeat(MAX_LINE_BYTES);
+    let first = json!({"query": "blue"}).to_string();
+    let alone = running.compare_lines(&["--workspace", WORKSPACE], &first);
+    assert!(alone.1.starts_with(r#"{"query":"blue","#), "{alone:?}");
+    assert_eq!((alone.0, alone.2.as_str()), (0, ""));
     for (line, reason) in [
         ("zebrine", members),
         (r#"{"query": "zebrine", "workspace": "zebrine"}"#, members),
         ("", members),
-        (r#"{"query": " "}"#, bounds),
+        (r#"["zebrine", 3, [], 7]"#, members),
+        (r#"{"query": "zebrine", "limit": null}"#, members),
+        (r#"{"query": "zebrine", "candidates": null}"#, members),
+        (by_place, members),
+        (&endless, "its line has 16 MiB or more"),
+        (r#"{"query": " "}"#, blank),
+        (r#"{"query": ""}"#, blank),
         (r#"{"query": "zebrine", "limit": 0}"#, bounds),
         (r#"{"query": "zebrine", "limit": 33}"#, bounds),
         (of_memory, bounds),
         (&wide, bounds),
     ] {
-        let lines = format!("{{\"query\": \"blue\"}}\n{line}\n{{\"query\": \"harbor\"}}\n");
+        let lines = format!("{first}\n{line}\n{{\"query\": \"harbor\"}}\n");
         let (status, stdout, stderr) = running.compare_lines(&["--workspace", WORKSPACE], &lines);
         let said = format!("eidnara-host: search compare: question 2: {reason}\n");
         assert_eq!((status, stderr), (1, said), "{line:.80}");
-        assert_eq!(stdout.lines().count(), 1, "{line:.80}: {stdout}");
+        assert_eq!(stdout, alone.1, "{line:.80}");
     }
     running.end().await;
+}
+
+/// Ten records stand in each way where a question gives no limit. With a directory the run is over the project there, under
+/// any id of a workspace and under the project's own name in the list of projects; beside the name of another project it ends
+/// ahead of the first question.
+///
+/// Fails on a build with another default or none, on one that reads the workspace in the place of the directory, and on one
+/// that answers for another project than the one named.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_directory_names_the_project_and_ten_records_stand_where_no_limit_is_given() {
+    let running = Running::start().await;
+    let folder = running.root.path().join("yard");
+    std::fs::create_dir(&folder).unwrap();
+    let folder = folder.canonicalize().unwrap();
+    let mapped = BindRequest {
+        directory: Some(folder.to_str().unwrap().to_owned()),
+        existing_project: true,
+        ..bind("any", "seeder", 1, &["memory"], &["find"])
+    };
+    let mut keys = Vec::new();
+    for at in 0..11 {
+        let (name, summary) = (format!("crane-{at}"), format!("crane {at} stands"));
+        let statement = SeedStatement::Put {
+            name: &name,
+            memory: SeedMemory::tool("FACT", &summary),
+            writer: "seeder",
+        };
+        let written = running.seed_by(&mapped, statement, SeedStanding::Unnamed);
+        keys.push(written.await.unwrap().object_id);
+    }
+    running.put("elsewhere", "crane 99 stands").await;
+    let digest = |folder: &Path| {
+        let digest = <sha2::Sha256 as sha2::Digest>::digest(folder.as_os_str().as_encoded_bytes());
+        format!("project:{digest:x}")
+    };
+    let asked = json!({"query": "crane"}).to_string();
+    let over = |workspace: &str| {
+        let directory = folder.to_str().unwrap();
+        let args = ["--workspace", workspace, "--directory", directory];
+        running.compare_lines(&args, &asked)
+    };
+    let (status, stdout, stderr) = over("any");
+    assert_eq!((status, stderr.as_str()), (0, ""), "{stdout}");
+    let answer: Value = serde_json::from_str(&stdout).unwrap();
+    let results = answer["results"].as_array().unwrap();
+    let shown: Vec<&str> = (results.iter().filter(|it| it["exact"].is_u64()))
+        .map(|it| it["key"].as_str().unwrap())
+        .collect();
+    let newest: Vec<&str> = keys.iter().rev().take(10).map(|key| &**key).collect();
+    assert_eq!(shown, newest);
+    assert_eq!(over(&digest(&folder)).1, stdout);
+    let (status, stdout, stderr) = over(&digest(running.root.path()));
+    assert_eq!((status, stdout.as_str()), (1, ""));
+    let named = format!("names that folder's project {}", digest(&folder));
+    assert!(stderr.contains(&named), "{stderr}");
+    running.end().await;
+}
+
+/// A store can hold a name that no answer of version 2 carries; the daemon's own route writes none. A Find leaves the
+/// memory out and says so, and so does the exact way.
+///
+/// Fails on a build that shows such a memory, and on one that leaves it out and calls the source whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_memory_that_no_answer_can_carry_is_left_out_and_told() {
+    let running = Running::start().await;
+    let whole_one = running.put("every", "The blue harbor takes ships").await;
+    let past = running.put("past", "The blue harbor at dusk").await;
+    let path = "eidnara/context/kernel/kernel.sqlite";
+    let store = rusqlite::Connection::open(running.root.path().join(path)).unwrap();
+    let payload =
+        json!({"summary": "The blue harbor at dusk", "rationale": "", "author": "n".repeat(257)});
+    let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";
+    assert_eq!(store.execute(set, [payload.to_string(), past]).unwrap(), 1);
+    let answer = &running.answers("ann", &[json!({"query": "blue harbor"})])[0];
+    let found = json!({"exact": 1, "lexical": 1, "not_in": []});
+    let found = beside(record("memory", &whole_one, 1), found);
+    assert_eq!(answer["results"], json!([found]));
+    let mut cut = complete("memory", "current");
+    (cut["outcome"], cut["gap"]) = (json!("partial"), json!("read_interrupted"));
+    for way in ["exact", "lexical"] {
+        assert_eq!(answer["ways"][way]["sources"][0], cut, "{way}");
+    }
+    running.end().await;
+}
+
+/// A memory is corrected again and again while a run asks for it. Each line that calls the memory whole in both ways shows it
+/// once, at one revision, in both.
+///
+/// Fails, as soon as a correction falls between two ways, on a build that reads the store once for each way: the line then
+/// shows the key at two revisions and says of each that the other way lacks it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_memory_that_changes_under_a_run_is_shown_at_one_revision() {
+    let running = Arc::new(Running::start().await);
+    let first = SeedMemory::tool("FACT", "The harbor in state 0");
+    let first = running.try_put(WORKSPACE, "harbor", first).await.unwrap();
+    let (mut at, mut last) = (0, first.clone());
+    let mut revisions = BTreeSet::new();
+    while revisions.len() < 2 {
+        let asked = Arc::clone(&running);
+        let questions = vec![json!({"query": "harbor"}); 60];
+        let run = tokio::task::spawn_blocking(move || asked.answers("ann", &questions));
+        while !run.is_finished() {
+            at += 1;
+            let summary = format!("The harbor in state {at}");
+            let statement = SeedStatement::Correct {
+                predecessor: &last,
+                memory: SeedMemory::tool("FACT", &summary),
+                writer: "seeder",
+            };
+            let seeded = running.seed(WORKSPACE, "seeder", statement, SeedStanding::Unnamed);
+            last = watchdog(seeded).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        for answer in run.await.unwrap() {
+            let ways = ["exact", "lexical"];
+            if ways.map(|way| answer["ways"][way] == whole()) == [true; 2] {
+                let found = answer["results"][0].clone();
+                let revision = found["revision"].as_u64().unwrap();
+                let both = json!({"exact": 1, "lexical": 1, "not_in": []});
+                let expected = record("memory", &first.object_id, revision as u32);
+                assert_eq!(answer["results"], json!([beside(expected, both)]));
+                revisions.insert(revision);
+            }
+        }
+    }
+    Arc::into_inner(running).unwrap().end().await;
 }
 
 /// The command line names the workspace, and a Bind's refusal is told by its word, with status 1.
