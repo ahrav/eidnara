@@ -812,7 +812,7 @@ async fn corrupt_identity_missing_work_or_truncated_bytes_fail_without_selecting
         let _ = fs::remove_file(path.with_extension("sqlite-wal"));
         let _ = fs::remove_file(path.with_extension("sqlite-shm"));
     };
-    let cases: [(&str, &str, SeedRefusal); 20] = [
+    let cases: [(&str, &str, SeedRefusal); 21] = [
         (
             "corrupt identity",
             "UPDATE projection_identity SET embedding_model='other'",
@@ -914,6 +914,11 @@ async fn corrupt_identity_missing_work_or_truncated_bytes_fail_without_selecting
         (
             "misplaced lexical row",
             "UPDATE lexical SET rowid=7 WHERE rowid=(SELECT min(rowid) FROM lexical)",
+            SeedRefusal::LexicalRows,
+        ),
+        (
+            "lexical row outside its project's range",
+            "UPDATE occurrences SET project_digest='0' || substr(project_digest,2)",
             SeedRefusal::LexicalRows,
         ),
         (

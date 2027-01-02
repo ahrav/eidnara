@@ -198,6 +198,7 @@ impl Projection {
                 },
                 payload: Payload::Whole(text),
                 domain_id: DOMAIN,
+                project_digest: None,
                 sensitivity: Sensitivity::Normal,
                 source_object_id: object,
                 source_evidence_id: "evidence",

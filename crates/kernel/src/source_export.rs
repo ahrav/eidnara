@@ -13,11 +13,13 @@ use std::collections::{HashMap, HashSet};
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::Instant;
 
-use rusqlite::TransactionBehavior;
+use rusqlite::{Transaction, TransactionBehavior};
 
 use super::applicability::EvalBudget;
 use super::cas::{ArtifactError, ArtifactErrorKind, is_artifact_digest};
+use super::eligibility::ProjectScope;
 use super::open::AcquireLimit;
+use super::scope::load_scope_terms;
 use super::slice::ObservationPayload;
 use super::source_descriptor::{
     SOURCE_DESCRIPTOR_DETAIL_VERSION, SourceDescriptorDetail, descriptor_object_id,
@@ -88,6 +90,8 @@ pub struct SourceRow {
     pub detail: SourceDescriptorDetail,
     /// The stable domain identifier the descriptor row belongs to.
     pub domain_id: String,
+    /// The digest of the project that the descriptor's scope names by [`ProjectScope::named_by`]; `None` for no scope and for a scope with no one exact project.
+    pub project_digest: Option<String>,
     pub sensitivity: Sensitivity,
     pub created_commit_seq: i64,
     /// The invalidating commit at or before the export window's end, or `None`
@@ -116,6 +120,7 @@ impl std::fmt::Debug for SourceRow {
             .field("revision", &self.revision)
             .field("detail", &self.detail)
             .field("domain_id", &self.domain_id)
+            .field("project_digest", &self.project_digest)
             .field("sensitivity", &self.sensitivity)
             .field("created_commit_seq", &self.created_commit_seq)
             .field("invalidated_commit_seq", &self.invalidated_commit_seq)
@@ -180,6 +185,7 @@ impl From<rusqlite::Error> for SourceExportError {
 /// read from disk yet.
 struct Preflight {
     row: SourceRow,
+    scope_id: Option<String>,
     digest: String,
     byte_length: u64,
     span: Option<Span>,
@@ -344,10 +350,13 @@ impl SourceExport<'_> {
                         domain_id: row.get(11)?,
                         sensitivity: row.get(12)?,
                         superseded_by: row.get(13)?,
+                        scope_id: row.get(14)?,
                     })
                 },
             )?;
-            admit(rows, pin.snapshot, window, bounds, &keyset)?
+            let (mut admitted, next, charge) = admit(rows, pin.snapshot, window, bounds, &keyset)?;
+            name_projects(&tx, &mut admitted)?;
+            (admitted, next, charge)
         };
         // The read transaction is closed; only admitted rows touch the disk.
         #[cfg(feature = "test-support")]
@@ -421,6 +430,7 @@ struct RawRow {
     domain_id: String,
     sensitivity: String,
     superseded_by: Option<String>,
+    scope_id: Option<String>,
     observation_created: i64,
     observation_invalidated: Option<i64>,
 }
@@ -429,7 +439,7 @@ const ROW_SELECT: &str = "o.source_kind,o.object_id,o.source_revision,e.evidence
      e.artifact_digest,e.byte_length,b.observation_payload,
      o.created_commit_seq,o.invalidated_commit_seq,
      b.created_commit_seq,b.invalidated_commit_seq,o.domain_id,b.sensitivity_class,
-     o.superseded_by";
+     o.superseded_by,b.scope_id";
 
 /// The catch-up window as one row source: the descriptors created in
 /// `(start, through]` exactly as the hold pins them, or the descriptors live at
@@ -526,6 +536,23 @@ fn admit(
     Ok((admitted, next, charge))
 }
 
+/// Names each admitted row's project from its scope's stored terms, read once for each scope.
+fn name_projects(tx: &Transaction<'_>, admitted: &mut [Preflight]) -> Result<(), KernelError> {
+    let mut named: HashMap<String, Option<String>> = HashMap::new();
+    for preflight in admitted {
+        let Some(scope_id) = preflight.scope_id.take() else {
+            continue;
+        };
+        if !named.contains_key(&scope_id) {
+            let terms = load_scope_terms(tx, &scope_id)?;
+            let project = terms.as_deref().and_then(ProjectScope::named_by);
+            named.insert(scope_id.clone(), project.map(|it| it.digest().to_string()));
+        }
+        preflight.row.project_digest = named[&scope_id].clone();
+    }
+    Ok(())
+}
+
 fn preflight(
     raw: RawRow,
     snapshot: i64,
@@ -585,12 +612,14 @@ fn preflight(
             revision: raw.revision,
             detail,
             domain_id: raw.domain_id,
+            project_digest: None,
             sensitivity: Sensitivity::from_stored(&raw.sensitivity),
             created_commit_seq: raw.created,
             invalidated_commit_seq: invalidated,
             superseded_by: raw.superseded_by.filter(|_| invalidated.is_some()),
             text: None,
         },
+        scope_id: raw.scope_id,
         digest: raw.digest,
         byte_length,
         exports_text,

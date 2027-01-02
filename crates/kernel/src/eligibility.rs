@@ -83,7 +83,7 @@ impl ProjectScope {
         })
     }
 
-    /// The project that the stored `terms` name: the digest in their one exact `project` term. A principal's `entity` term beside it is not read.
+    /// The project that the stored `terms` name: the digest in their one exact `project` term. A principal's `entity` term beside it is not read. A `set` or `range` of projects names none, so the search index files its rows under no project and no lexical scan finds them.
     pub fn named_by(terms: &[ScopeTermSpec]) -> Option<Self> {
         let scope = CanonicalScope::from_term_specs(terms).ok()?;
         match scope.term(Dimension::Project)? {

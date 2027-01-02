@@ -5,7 +5,7 @@ search projection that the retrieval crate's
 [baseline](../../../crates/retrieval/baseline.sql) creates. Identity or schema
 incompatibility requires a rebuild from the canonical store, not a schema
 migration. A change to this inventory requires a new schema version and a
-rebuild. The schema version is 8.
+rebuild. The schema version is 9.
 
 The [lifecycle contract](spec-traceability.md) requires staging and verifying a
 complete, compatible replacement before selecting it. During replacement,
@@ -70,7 +70,7 @@ Exact selected bytes, stored once per payload identity (CC5). Two occurrences wi
 
 ## `occurrences`
 
-One row per occurrence: the CC4 tuple bytes beside their identifier, the lineage, the payload selected, and the canonical row it came from. Sensitivity and provenance stay separate from identity; the domain is a stable identifier, never a name.
+One row per occurrence: the CC4 tuple bytes beside their identifier, the lineage, the payload selected, and the canonical row it came from. Sensitivity and provenance stay separate from identity; the domain is a stable identifier, never a name. `project_digest` is the digest of the one exact project that the canonical row's scope names, as `ProjectScope::named_by` reads it, and NULL for no scope and for a scope that names no single one; a replay with another value is refused.
 
 | Column | Type | Not null | Primary key | Column constraints |
 | --- | --- | --- | --- | --- |
@@ -90,6 +90,7 @@ One row per occurrence: the CC4 tuple bytes beside their identifier, the lineage
 | `source_artifact_digest` | TEXT | yes | no |  |
 | `created_commit_seq` | INTEGER | yes | no | `CHECK(created_commit_seq>0)` |
 | `persisted_at` | INTEGER | yes | no |  |
+| `project_digest` | TEXT | no | no |  |
 
 Table constraints:
 
@@ -160,10 +161,20 @@ One FTS5 row per live occurrence, holding the analyzer's original atoms in
 an unindexed column. `retrieval::lexical::fts5_table_args()` defines the
 tokenizer, detail mode, and column layout. The
 projection identity's `analysis_identity` records the contract the rows were
-built under. The rowid is one of the four 64-bit words of the occurrence
-identifier with the sign bit cleared (`retrieval::lexical::rowids`): the first
-word no other occurrence holds. A rebuild and incremental application store
-equal rows unless two live occurrences share a word. The row is written in the
+built under. Each project's rows fill one rowid range: the first 32 bits of the
+project's digest over all low 31 bits (`retrieval::lexical::project_rowids`),
+and the lexical lane reads the asker's range alone. Two projects whose digests
+share their first 32 bits share a range. Neither the digest's bits nor an
+identifier's are secret, so both can be chosen: such a project takes places and
+adds to counts, while the Kernel still refuses its rows, and rows that fill all
+four places of another one have its batch refused with `LexicalRowidCollision`.
+The rowid is that range's start plus
+the low 31 bits of one of the four 64-bit words of the occurrence
+identifier (`retrieval::lexical::rowids`): the first
+word whose place no other occurrence holds. A row with no project sits at a word
+with the sign bit set, below every range, and no asker's lane reaches it. A
+rebuild and incremental application store
+equal rows except where occurrences of one range have shared a place. The row is written in the
 same transaction as its occurrence, deleted by `retrieval::tombstone_occurrence`
 in the transaction that records the occurrence's tombstone, and deleted again
 when message cleanup reclaims the occurrence. The shadow tables the FTS5 module
@@ -171,7 +182,7 @@ creates (`lexical_data`, `lexical_idx`, `lexical_content`, `lexical_docsize`,
 `lexical_config`) are engine-owned and outside this inventory. `PRAGMA
 integrity_check` verifies the inverted index; `retrieval::lexical::verify_rows`
 checks that live occurrences and lexical rows correspond one to one and that
-every row sits at one of its occurrence's words. It also compares both indexed
+every row sits at one of its occurrence's places under its project. It also compares both indexed
 columns with the analyzed payload. Reopen, construction verification, and
 closed-seed certification run this check under a consistent snapshot. Batch
 replay and `batch_status` compare the indexed text with their source records;

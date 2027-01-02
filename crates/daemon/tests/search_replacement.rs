@@ -211,13 +211,13 @@ fn rows(path: &Path) -> Rows {
 }
 
 fn assert_lexical_rows_match_live_occurrences(conn: &Connection) {
-    let live: BTreeMap<String, ()> = conn
+    let mut live: BTreeMap<String, Option<String>> = conn
         .prepare(
-            "SELECT occurrence_id FROM occurrences o
+            "SELECT occurrence_id, project_digest FROM occurrences o
              WHERE NOT EXISTS(SELECT 1 FROM occurrence_tombstones t WHERE t.occurrence_id=o.occurrence_id)",
         )
         .unwrap()
-        .query_map([], |row| Ok((row.get(0)?, ())))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .unwrap()
         .map(Result::unwrap)
         .collect();
@@ -234,12 +234,12 @@ fn assert_lexical_rows_match_live_occurrences(conn: &Connection) {
         "one lexical row per live occurrence"
     );
     for (rowid, occurrence_id) in &lexical {
+        let project = live
+            .remove(occurrence_id)
+            .unwrap_or_else(|| panic!("lexical row for {occurrence_id} names a live occurrence"));
         assert!(
-            live.contains_key(occurrence_id),
-            "lexical row for {occurrence_id} names a live occurrence"
-        );
-        assert!(
-            retrieval::lexical::rowids(occurrence_id).is_some_and(|words| words.contains(rowid)),
+            retrieval::lexical::rowids(project.as_deref(), occurrence_id)
+                .is_some_and(|words| words.contains(rowid)),
             "lexical row sits at one of its derived rowids"
         );
     }

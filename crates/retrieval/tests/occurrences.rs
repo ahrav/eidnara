@@ -21,6 +21,9 @@ use storage::{
     GuardedConn, Isolation, SqliteStore, StorageBackend, StorageDescriptor, open_sqlite,
 };
 
+const PROJECT: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+const SAME_RANGE: &str = "1111111122222222222222222222222222222222222222222222222222222222";
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -160,6 +163,7 @@ impl Owned {
             },
             payload: Payload::Whole(&self.payload),
             domain_id: "domain-stable-id",
+            project_digest: Some(PROJECT),
             sensitivity: Sensitivity::Normal,
             source_object_id: &self.source_id,
             source_evidence_id: &self.source_id,
@@ -1432,6 +1436,14 @@ fn replay_with_different_immutable_metadata_is_a_collision_not_a_noop() {
         },
         OccurrenceRecord {
             domain_id: "domain-other",
+            ..record.record(&identity)
+        },
+        OccurrenceRecord {
+            project_digest: None,
+            ..record.record(&identity)
+        },
+        OccurrenceRecord {
+            project_digest: Some(SAME_RANGE),
             ..record.record(&identity)
         },
         OccurrenceRecord {

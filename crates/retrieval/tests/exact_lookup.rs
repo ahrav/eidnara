@@ -287,6 +287,7 @@ fn records<'a>(
             },
             payload: Payload::Whole(&arena.texts[index]),
             domain_id: "domain",
+            project_digest: None,
             sensitivity: Sensitivity::Normal,
             source_object_id: &arena.texts[index],
             source_evidence_id: "evidence",

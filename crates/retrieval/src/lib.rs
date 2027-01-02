@@ -46,7 +46,7 @@ use storage::{CachedStatement, GuardedConn};
 pub const BASELINE: &str = include_str!("../baseline.sql");
 
 /// A schema mismatch requires a rebuild from canonical state.
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
 
 /// Connection opening does not compare projection identities.
 /// A matching identity does not establish completeness or authorize search.
@@ -107,6 +107,8 @@ pub struct OccurrenceRecord<'a> {
     pub occurrence: Occurrence<'a>,
     pub payload: Payload<'a>,
     pub domain_id: &'a str,
+    /// The digest of the project the canonical row's scope names, or `None` for no one project; the lexical row is placed by it.
+    pub project_digest: Option<&'a str>,
     pub sensitivity: Sensitivity,
     pub source_object_id: &'a str,
     pub source_evidence_id: &'a str,
@@ -120,6 +122,7 @@ impl std::fmt::Debug for OccurrenceRecord<'_> {
             .field("occurrence", &self.occurrence)
             .field("payload_bytes", &self.payload.len())
             .field("domain_id", &self.domain_id)
+            .field("project_digest", &self.project_digest)
             .field("sensitivity", &self.sensitivity)
             .field("source_object_id", &self.source_object_id)
             .field("source_evidence_id", &self.source_evidence_id)
@@ -166,6 +169,7 @@ pub struct StoredOccurrence {
     pub payload_id: String,
     pub bytes: Vec<u8>,
     pub domain_id: String,
+    pub project_digest: Option<String>,
     pub sensitivity: Sensitivity,
     pub source_object_id: String,
     pub source_evidence_id: String,
@@ -186,6 +190,7 @@ impl std::fmt::Debug for StoredOccurrence {
             .field("payload_id", &self.payload_id)
             .field("byte_length", &self.bytes.len())
             .field("domain_id", &self.domain_id)
+            .field("project_digest", &self.project_digest)
             .field("sensitivity", &self.sensitivity)
             .field("source_object_id", &self.source_object_id)
             .field("created_commit_seq", &self.created_commit_seq)
@@ -555,6 +560,7 @@ struct OccurrenceContent<'a> {
     tuple: &'a [u8],
     payload_id: &'a str,
     domain_id: &'a str,
+    project_digest: Option<&'a str>,
     sensitivity: &'a str,
     source_object_id: &'a str,
     source_evidence_id: &'a str,
@@ -568,6 +574,7 @@ impl OccurrenceRecord<'_> {
             tuple,
             payload_id,
             domain_id: self.domain_id,
+            project_digest: self.project_digest,
             sensitivity: self.sensitivity.as_str(),
             source_object_id: self.source_object_id,
             source_evidence_id: self.source_evidence_id,
@@ -583,6 +590,7 @@ impl StoredOccurrence {
             tuple: &self.tuple,
             payload_id: &self.payload_id,
             domain_id: &self.domain_id,
+            project_digest: self.project_digest.as_deref(),
             sensitivity: self.sensitivity.as_str(),
             source_object_id: &self.source_object_id,
             source_evidence_id: &self.source_evidence_id,
@@ -605,7 +613,8 @@ impl<'c> Statements<'c> {
         Ok(Self {
             occurrence_lookup: conn.prepare_cached(
                 "SELECT tuple,payload_id,domain_id,sensitivity,source_object_id,
-                        source_evidence_id,source_artifact_digest,created_commit_seq
+                        source_evidence_id,source_artifact_digest,created_commit_seq,
+                        project_digest
                  FROM occurrences WHERE occurrence_id=?1",
             )?,
             payload_lookup: conn.prepare_cached("SELECT bytes FROM payloads WHERE payload_id=?1")?,
@@ -616,8 +625,9 @@ impl<'c> Statements<'c> {
                 "INSERT INTO occurrences(
                      occurrence_id,tuple,lineage_id,class,revision,representation,
                      span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                     source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+                     source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at,
+                     project_digest
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
             )?,
         })
     }
@@ -639,6 +649,7 @@ impl<'c> Statements<'c> {
                     source_evidence_id: row.get_ref(5)?.as_str()?,
                     source_artifact_digest: row.get_ref(6)?.as_str()?,
                     created_commit_seq: row.get(7)?,
+                    project_digest: row.get_ref(8)?.as_str_or_null()?,
                 };
                 Ok(stored == *content)
             })
@@ -707,6 +718,7 @@ impl<'c> Statements<'c> {
             record.source_artifact_digest,
             record.created_commit_seq,
             persisted_at,
+            record.project_digest,
         ])?;
         Ok(())
     }
@@ -959,7 +971,7 @@ macro_rules! stored_occurrence_select {
                 o.domain_id,o.sensitivity,
                 o.source_object_id,o.source_evidence_id,o.source_artifact_digest,
                 o.created_commit_seq,t.invalidated_commit_seq,t.reason,
-                p.byte_length,length(p.bytes)
+                p.byte_length,length(p.bytes),o.project_digest
          FROM occurrences o
          LEFT JOIN payloads p ON p.payload_id=o.payload_id
          LEFT JOIN occurrence_tombstones t ON t.occurrence_id=o.occurrence_id"
@@ -1000,6 +1012,7 @@ fn decode_stored_occurrence(
         payload_id: row.get(8)?,
         bytes: row.get::<_, Option<Vec<u8>>>(9)?.ok_or_else(corrupt)?,
         domain_id: row.get(10)?,
+        project_digest: row.get(20)?,
         sensitivity: parse_sensitivity(&row.get::<_, String>(11)?).ok_or_else(corrupt)?,
         source_object_id: row.get(12)?,
         source_evidence_id: row.get(13)?,

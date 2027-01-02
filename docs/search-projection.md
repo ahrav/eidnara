@@ -15,11 +15,33 @@ exactly `OccurrenceClass::ALL`, and the per-class identity contract is in
 [construction contracts](properties/search-projection/construction-contracts.md).
 `repository_documents` joined the set at schema version 8, keyed by
 `(project_id, repository_id, relative_path)` with representation `text`. A
-projection built at an earlier schema version fails `SchemaMismatch` and
+projection at Current that was built at an earlier schema version fails `SchemaMismatch` and
 rebuilds from the Kernel; it is never migrated. A binary built before schema
 version 8 cannot re-encode a `repository_documents` descriptor and fails its
 export, so the producer of the class activates only after every older binary
 is retired, and a store holding such rows does not roll back below version 8.
+
+Schema version 9 files each row under the one project that its source's scope
+names, so the lexical lane keeps, counts, and bounds the asker's own rows alone;
+another project's rows in the same index take no place from them, unless its
+digest shares the asker's first 32 bits. The `lexical`
+section of the [schema](properties/search-projection/projection-schema.md) gives
+the rule and its limits. An index of
+version 8 is refused by its certificate and built anew from the Kernel, with
+every vector embedded again, and no memory is written, moved, or dropped. The
+operator starts it: the installed admission records name version 8, so the gate
+refuses every hook, the rebuild among them, until
+`eidnara-host install-search-admission` has installed a manifest and an evidence
+record of version 9. The slice loop then records the rebuild with the cause
+`SchemaMismatch`. Until the records are installed the old file stays and
+`retrieval.query` answers `lane_unavailable`; while the new index is built, a
+search that arrives during a build slice waits for it within its own budget and
+answers `deadline` where that ends first, and otherwise `lane_unavailable` until
+the new index is selected. All this holds for a record at Current. A version 8
+family that was selected while its record was still an Intent stays blocked
+under version 9, and so does a disable whose cleanup has not finished, so the
+build of version 8 has to bring either to its end first;
+`eidnara-host search status` reads the record. An unselected one is built again.
 
 ## Records
 
@@ -117,7 +139,7 @@ The effect on a family past the limit:
 
 A build is one slice, and the slice holds the owner's manager for its whole
 work. A reader takes the manager to pin, so a search that arrives during a
-build slice waits for its own deadline and answers `deadline`. Between slices
+build slice waits for it, and answers `deadline` where its own deadline ends first. Between slices
 and until the replacement is selected, a previous family inside the freshness
 limit serves again, and one past the limit stays refused as stale, as the list
 above states. The window is the build's duration, bounded by

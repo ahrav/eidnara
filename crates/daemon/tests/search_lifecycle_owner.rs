@@ -2472,8 +2472,25 @@ async fn daemon_certified(daemon: &KernelDaemon, object: &str) -> (SearchReader,
     daemon.hold_slice(certified).await
 }
 
-/// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`.
+/// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`, asked as each of the two projects these tests author.
 fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -> Vec<String> {
+    let corpus = ProjectScope::new(support::embedding_fixtures::PROJECT).unwrap();
+    [corpus, memory_project()]
+        .iter()
+        .flat_map(|project| objects_of(reader, project, term, bounds))
+        .collect()
+}
+
+fn objects_of(
+    reader: &SearchReader,
+    project: &ProjectScope,
+    term: &str,
+    bounds: RetrievalBounds,
+) -> Vec<String> {
+    let authority = retrieval::lexical::Authority {
+        project,
+        destination: ArtifactDestination::Local,
+    };
     let analysis = analyze_segments(
         &[term],
         LexicalBounds {
@@ -2486,7 +2503,7 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
     reader
         .read(&slice_budget(), |conn| {
             let budget = slice_budget();
-            let mut scanned = scan(conn, &probes, bounds, &budget)
+            let mut scanned = scan(conn, &probes, authority, bounds, &budget)
                 .map_err(|_| retrieval::ProjectionError::CorruptRow)?;
             assert!(scanned.hits() <= bounds.max_accepted.get());
             let mut objects = Vec::new();

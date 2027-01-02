@@ -5,15 +5,16 @@
 
 mod source_fixture;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::num::{NonZeroU64, NonZeroUsize};
 
-use kernel::source_identity::OccurrenceClass;
+use kernel::source_identity::{Occurrence, OccurrenceClass};
 use kernel::{
-    ArtifactDeletionKind, ArtifactErrorKind, ExportWindow, KernelError,
-    MAX_SOURCE_HOLD_LIFETIME_MS, ObservationPayload, PageBound, SourceCursor,
-    SourceDescriptorDetail, SourceExportError, SourceHold, SourceHoldError, SourceHoldInvalidity,
+    ArtifactDeletionKind, ArtifactErrorKind, Dimension, ExportWindow, KernelError,
+    MAX_SOURCE_HOLD_LIFETIME_MS, ObservationPayload, PageBound, ScopeSpec, ScopeTermSpec,
+    Sensitivity, SourceCursor, SourceDescriptorDetail, SourceDescriptorPolicy,
+    SourceDescriptorRequest, SourceExportError, SourceHold, SourceHoldError, SourceHoldInvalidity,
     SourcePage, SourcePageBounds, SourceRow, TOOL_OUTCOME_VERSION, ToolOutcome, ToolStatus,
 };
 use source_fixture::*;
@@ -1958,4 +1959,102 @@ fn catch_up_pages_cover_the_window_through_t_and_bytes_outlive_acknowledgement()
         concatenated(&snapshot_pages),
         expected_snapshot(&fixture, hold.snapshot)
     );
+}
+
+#[test]
+fn a_row_carries_the_digest_of_the_one_exact_project_its_scope_names() {
+    let mut fixture = Fixture::open();
+    let (own, other) = ("a".repeat(64), "b".repeat(64));
+    let term = |dimension: Dimension, value: &str| ScopeTermSpec {
+        dimension: dimension.as_str().to_string(),
+        operator: "exact".to_string(),
+        exact_value: Some(value.to_string()),
+        ..ScopeTermSpec::default()
+    };
+    let scopes = [
+        ("own", vec![term(Dimension::Project, &own)]),
+        (
+            "own-private",
+            vec![
+                term(Dimension::Project, &own),
+                term(Dimension::Entity, "principal:one"),
+            ],
+        ),
+        ("other", vec![term(Dimension::Project, &other)]),
+        (
+            "both",
+            vec![ScopeTermSpec {
+                dimension: Dimension::Project.as_str().to_string(),
+                operator: "set".to_string(),
+                set_values: Some(vec![own.clone(), other.clone()]),
+                ..ScopeTermSpec::default()
+            }],
+        ),
+        ("no-project", vec![term(Dimension::Entity, "principal:one")]),
+        ("no-digest", vec![term(Dimension::Project, "project-one")]),
+    ];
+    let rows = [
+        ("first", Some("own"), Some(&own)),
+        ("second", Some("own"), Some(&own)),
+        ("third", Some("own-private"), Some(&own)),
+        ("fourth", Some("other"), Some(&other)),
+        ("fifth", Some("both"), None),
+        ("sixth", Some("no-project"), None),
+        ("seventh", None, None),
+        ("eighth", Some("no-digest"), None),
+    ];
+    let retained = rows.map(|(key, ..)| fixture.retain(key, key));
+    fixture
+        .store
+        .commit(intent("scoped"), |envelope| {
+            for (scope_id, terms) in &scopes {
+                envelope.insert_scope(ScopeSpec {
+                    scope_id: scope_id.to_string(),
+                    object_id: format!("scope-{scope_id}"),
+                    source_id: format!("scope-{scope_id}"),
+                    domain_id: DOMAIN.to_string(),
+                    source_kind: "fixture".to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                    terms: terms.clone(),
+                })?;
+            }
+            for ((key, scope_id, _), (evidence_id, digest)) in rows.iter().zip(&retained) {
+                envelope
+                    .publish_source_descriptor(&SourceDescriptorRequest {
+                        occurrence: Occurrence {
+                            class: "canonical_claims",
+                            identity: &[("object_id", key)],
+                            revision: "1",
+                            representation: "decision_summary",
+                            span: None,
+                        },
+                        source_policy: SourceDescriptorPolicy::Native,
+                        domain_id: DOMAIN,
+                        scope_id: *scope_id,
+                        evidence_id,
+                        artifact_digest: digest,
+                        buffer: key,
+                        sensitivity: Sensitivity::Normal,
+                        observed_at: 1,
+                        expected_head: None,
+                        outcome: None,
+                    })
+                    .unwrap();
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let hold = fixture
+        .store
+        .capture_source_hold(&fixture.binding(), wide())
+        .unwrap();
+    let pages = walk(&mut fixture, &hold, ExportWindow::Snapshot, roomy());
+    let exported: BTreeMap<&str, Option<&String>> = pages[0]
+        .rows
+        .iter()
+        .map(|row| (row.text.as_deref().unwrap(), row.project_digest.as_ref()))
+        .collect();
+    let expected = rows.map(|(key, _, digest)| (key, digest));
+    assert_eq!(exported, BTreeMap::from(expected));
 }

@@ -369,16 +369,16 @@ impl Fixture {
                 conn.execute(
                     "INSERT INTO occurrences(occurrence_id,tuple,lineage_id,class,revision,representation,
                          span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at)
+                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at,project_digest)
                      SELECT 'not-an-occurrence-identifier',tuple,lineage_id,class,revision,representation,
                          span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at
+                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at,project_digest
                      FROM occurrences WHERE occurrence_id=?1",
                     [occurrence_id],
                 )?;
                 conn.execute(
                     "INSERT INTO lexical(rowid,original,parts,occurrence_id)
-                     SELECT 1<<40,original,parts,'not-an-occurrence-identifier'
+                     SELECT rowid+1,original,parts,'not-an-occurrence-identifier'
                      FROM lexical WHERE occurrence_id=?1",
                     [occurrence_id],
                 )?;
@@ -394,16 +394,16 @@ impl Fixture {
                 conn.execute(
                     "INSERT INTO occurrences(occurrence_id,tuple,lineage_id,class,revision,representation,
                          span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at)
+                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at,project_digest)
                      SELECT ?2,tuple,lineage_id,'messages',revision,representation,
                          span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at
+                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at,project_digest
                      FROM occurrences WHERE occurrence_id=?1",
                     [occurrence_id, copy_id],
                 )?;
                 conn.execute(
                     "INSERT INTO lexical(rowid,original,parts,occurrence_id)
-                     SELECT 1<<41,original,parts,?2
+                     SELECT rowid+1,original,parts,?2
                      FROM lexical WHERE occurrence_id=?1",
                     [occurrence_id, copy_id],
                 )?;

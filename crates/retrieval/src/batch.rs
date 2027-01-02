@@ -176,6 +176,7 @@ pub fn batch_from_rows<'a>(
                 occurrence,
                 payload: Payload::Selected(text),
                 domain_id: &row.domain_id,
+                project_digest: row.project_digest.as_deref(),
                 sensitivity: row.sensitivity,
                 source_object_id: &row.object_id,
                 source_evidence_id: &row.detail.evidence_id,
@@ -228,7 +229,7 @@ pub fn row_identities(rows: &[SourceRow]) -> Vec<Vec<(&str, &str)>> {
 /// Jobs in any state count as applied; tombstoned records require no job.
 /// Status does not identify which transaction produced the durable effects.
 /// A missing or different installed kernel incarnation is an identity error.
-/// Conflicting tuple, payload identity/bytes, domain, sensitivity, source object,
+/// Conflicting tuple, payload identity/bytes, domain, project, sensitivity, source object,
 /// evidence, artifact digest, or creation commit returns a collision error.
 /// A missing or different tombstone returns `NotApplied`; replay can still refuse a conflicting tombstone.
 /// Recovery must supply the original records, including their payload variants and spans.

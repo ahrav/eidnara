@@ -126,7 +126,7 @@ pub struct QueryRouteLimits {
     pub probes: NonZeroUsize,
     pub lexical_scan_rows: NonZeroUsize,
     pub lexical_accepted: NonZeroUsize,
-    /// A lexical probe matching at most this many rows qualifies to be ranked. Production uses 10,000, with a ranked-match budget of 15,000: the owner-approved D26b values under which a request's bm25 pass fits the lexical lane's latency budget at one million occurrences.
+    /// A lexical probe matching at most this many rows qualifies to be ranked. Production uses 10,000, with a ranked-match budget of 15,000: the owner-approved D26b values under which a request's bm25 pass fits the lexical lane's latency budget at one million occurrences of one project.
     pub lexical_qualifying_matches: NonZeroUsize,
     /// The match counts of the lexical probes one request ranks sum to at most this many.
     pub lexical_rank_budget: NonZeroUsize,
@@ -1487,6 +1487,7 @@ fn lexical_read<'c>(
     conn: &'c GuardedConn<'c>,
     intent: &Intent,
     query: &str,
+    authority: Authority<'c>,
     limits: &QueryRouteLimits,
     budget: &SharedBudget,
 ) -> Result<LaneRead<Scan<'c>>, QueryFailure> {
@@ -1509,6 +1510,7 @@ fn lexical_read<'c>(
     match scan(
         conn,
         &probes,
+        authority,
         limits.lexical_retrieval_bounds(),
         budget.eval(),
     ) {
@@ -1697,7 +1699,6 @@ fn admit_resolved(
 
 fn admit_lexical(
     kernel: &KernelStore,
-    authority: Authority<'_>,
     budget: &SharedBudget,
     read: LaneRead<Scan<'_>>,
     terms: &mut BTreeMap<OccurrenceId, OccurrenceCandidate>,
@@ -1711,7 +1712,7 @@ fn admit_lexical(
             });
         }
     };
-    let retrieval = match admit(scanned, kernel, authority, budget.eval()) {
+    let retrieval = match admit(scanned, kernel, budget.eval()) {
         Ok(retrieval) => retrieval,
         Err(refusal) => {
             return match retrieval_refusal(&refusal) {
@@ -1857,9 +1858,9 @@ pub fn admit_lanes<'a>(
             }
             before_phase(Phase::Lexical);
             check(budget)?;
-            let lexical = lexical_read(conn, &intent, query, limits, budget)?;
+            let lexical = lexical_read(conn, &intent, query, authority, limits, budget)?;
             let mut lexical_terms = BTreeMap::new();
-            let lexical = admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
+            let lexical = admit_lexical(kernel, budget, lexical, &mut lexical_terms)?;
             before_phase(Phase::Dense);
             check(budget)?;
             let dense = if has_prose(&intent, query, limits) {

@@ -36,7 +36,9 @@ CREATE TABLE payloads(
 
 -- One row per occurrence: the CC4 tuple bytes beside their identifier, the
 -- lineage they belong to, the payload they select, and the canonical row they
--- came from. Sensitivity and provenance stay separate from identity.
+-- came from. Sensitivity and provenance stay separate from identity. The project
+-- digest names the one project the canonical row's scope names, and is NULL for
+-- a scope that names no single one.
 CREATE TABLE occurrences(
     occurrence_id TEXT PRIMARY KEY,
     tuple BLOB NOT NULL,
@@ -54,6 +56,7 @@ CREATE TABLE occurrences(
     source_artifact_digest TEXT NOT NULL,
     created_commit_seq INTEGER NOT NULL CHECK(created_commit_seq>0),
     persisted_at INTEGER NOT NULL,
+    project_digest TEXT,
     CHECK((span_start IS NULL)=(span_end IS NULL)),
     CHECK(span_start IS NULL OR (span_start>=0 AND span_end>=span_start))
 ) STRICT;
@@ -89,8 +92,10 @@ CREATE INDEX idx_exact_associations_occurrence ON exact_associations(occurrence_
 
 -- One row per live occurrence: the analyzer's original atoms and conservative
 -- parts under the versioned analysis identity. The rowid is derived from the
--- occurrence identifier, so rebuild and incremental application store equal
--- rows. Tombstoning an occurrence deletes its row; the shadow tables this
+-- occurrence's project digest and identifier, so each project's rows fill one
+-- rowid range, and rebuild and incremental application store equal rows except
+-- where occurrences of one range have shared a place.
+-- Tombstoning an occurrence deletes its row; the shadow tables this
 -- virtual table creates are engine-owned and outside the frozen inventory.
 CREATE VIRTUAL TABLE lexical USING fts5(original, parts, occurrence_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''', detail = full);
 

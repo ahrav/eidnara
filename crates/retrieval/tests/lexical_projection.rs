@@ -27,6 +27,7 @@ const KERNEL: &str = "kernel-1";
 const HOLD: &str = "hold-1";
 const GENERATION: &str = "gen-1";
 const DIGEST: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const PROJECT: &str = "8888888888888888888888888888888888888888888888888888888888888888";
 
 fn open(dir: &Path) -> SqliteStore {
     let store = open_sqlite(
@@ -192,6 +193,7 @@ fn records<'a>(
             },
             payload: Payload::Whole(source.text),
             domain_id: "domain",
+            project_digest: Some(PROJECT),
             sensitivity: Sensitivity::Normal,
             source_object_id: source.key,
             source_evidence_id: source.key,
@@ -342,7 +344,7 @@ fn every_retained_class_gets_a_lexical_row_with_the_hand_written_columns() {
             .zip(columns)
             .map(|(id, (original, parts))| {
                 (
-                    rowid(id).unwrap(),
+                    rowid(Some(PROJECT), id).unwrap(),
                     original.to_string(),
                     parts.to_string(),
                     id.clone(),
@@ -497,7 +499,7 @@ fn replay_neither_resurrects_a_tombstoned_row_nor_doubles_terms() {
     );
     assert_eq!(after.0.len(), 1);
     assert_eq!(after.0[0].3, ids[1]);
-    let row = rowid(&ids[1]).unwrap();
+    let row = rowid(Some(PROJECT), &ids[1]).unwrap();
     let instance =
         |term: &str, col: &str, offset: i64| (term.to_string(), row, col.to_string(), offset);
     assert_eq!(
@@ -658,7 +660,7 @@ fn batch_status_reads_lexical_presence_and_reapplying_restores_a_missing_row() {
     let raw = Connection::open(&path).unwrap();
     raw.execute(
         "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, 'drop me', '', ?2)",
-        params![rowid(&ids[1]).unwrap(), ids[1]],
+        params![rowid(Some(PROJECT), &ids[1]).unwrap(), ids[1]],
     )
     .unwrap();
     drop(raw);
@@ -1020,7 +1022,7 @@ fn verify_rows_refuses_a_missing_or_orphaned_row() {
     let raw = Connection::open(&path).unwrap();
     raw.execute(
         "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, 'ghost', '', ?2)",
-        params![rowid(&ghost).unwrap(), ghost],
+        params![rowid(None, &ghost).unwrap(), ghost],
     )
     .unwrap();
     drop(raw);
@@ -1225,21 +1227,37 @@ fn probe_engine_reports_the_linked_engine_and_classifies_a_missing_module() {
 }
 
 #[test]
-fn rowids_are_the_four_masked_words_of_the_identifier() {
+fn rowids_are_the_four_words_of_the_identifier_under_the_projects_bits() {
     let id = "0000000000000000ff00000000000000ffffffffffffffff0123456789abcdef";
     assert_eq!(
-        rowids(id),
-        Some([0, 0x7f00_0000_0000_0000, i64::MAX, 0x0123_4567_89ab_cdef])
+        rowids(Some(&format!("80000002{}", "9".repeat(56))), id),
+        Some([
+            0x4000_0001_0000_0000,
+            0x4000_0001_0000_0000,
+            0x4000_0001_7fff_ffff,
+            0x4000_0001_09ab_cdef,
+        ])
     );
-    assert_eq!(rowid(id), Some(0));
+    assert_eq!(rowids(Some("80000002"), id), None, "a digest's start");
+    assert_eq!(rowids(Some(&format!("+{}", "9".repeat(63))), id), None);
     assert_eq!(
-        rowids("0123456789abcdef"),
+        rowids(None, id),
+        Some([
+            i64::MIN,
+            -0x0100_0000_0000_0000,
+            -1,
+            i64::MIN + 0x0123_4567_89ab_cdef
+        ])
+    );
+    assert_eq!(rowid(None, id), Some(i64::MIN));
+    assert_eq!(
+        rowids(None, "0123456789abcdef"),
         None,
         "sixteen digits are one word"
     );
-    assert_eq!(rowids(&"g".repeat(64)), None);
-    assert_eq!(rowids(&"0".repeat(65)), None);
-    assert_eq!(rowid("abc"), None);
+    assert_eq!(rowids(None, &"g".repeat(64)), None);
+    assert_eq!(rowids(None, &"0".repeat(65)), None);
+    assert_eq!(rowid(None, "abc"), None);
 }
 
 fn squat(dir: &Path, id: &str, slots: &[usize]) {
@@ -1247,7 +1265,7 @@ fn squat(dir: &Path, id: &str, slots: &[usize]) {
     for slot in slots {
         raw.execute(
             "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, 'squatter', '', ?2)",
-            params![rowids(id).unwrap()[*slot], format!("squatter-{slot}")],
+            params![rowids(Some(PROJECT), id).unwrap()[*slot], format!("squatter-{slot}")],
         )
         .unwrap();
     }
@@ -1289,7 +1307,11 @@ fn a_held_rowid_moves_the_row_to_the_next_word_without_refusing_the_batch() {
             .unwrap()
             .map(Result::unwrap)
             .collect();
-        assert_eq!(mine, [rowids(&id).unwrap()[2]], "the first free word");
+        assert_eq!(
+            mine,
+            [rowids(Some(PROJECT), &id).unwrap()[2]],
+            "the first free word"
+        );
         assert_eq!(batch_status(conn, &batch), Ok(BatchStatus::Applied));
         assert_eq!(matches(conn, "collides"), [[id.clone()]]);
     });
@@ -1409,7 +1431,7 @@ fn retiring_collision_holders_frees_replacement_slots_atomically() {
     let borrowed = borrow(&arena);
     let records = records(&sources, &borrowed);
     let id = occurrence_id(&records[0]);
-    let holders: Vec<String> = rowids(&id)
+    let holders: Vec<String> = rowids(Some(PROJECT), &id)
         .unwrap()
         .iter()
         .map(|word| format!("{word:016x}{}", "0".repeat(48)))
@@ -1426,7 +1448,7 @@ fn retiring_collision_holders_frees_replacement_slots_atomically() {
             ).unwrap();
             conn.execute(
                 "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1,'holder','',?2)",
-                params![rowid(holder_id).unwrap(), holder_id],
+                params![rowid(Some(PROJECT), holder_id).unwrap(), holder_id],
             )?;
         }
         assert_eq!(verify_rows(conn), Ok(()));
@@ -1458,7 +1480,12 @@ fn retiring_collision_holders_frees_replacement_slots_atomically() {
     with_conn(&store, |conn| {
         assert_eq!(
             lexical_rows(conn),
-            [(rowid(&id).unwrap(), "replacement".into(), "".into(), id)]
+            [(
+                rowid(Some(PROJECT), &id).unwrap(),
+                "replacement".into(),
+                "".into(),
+                id
+            )]
         );
         assert_eq!(batch_status(conn, &batch), Ok(BatchStatus::Applied));
         assert_eq!(verify_rows(conn), Ok(()));

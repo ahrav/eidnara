@@ -23,10 +23,14 @@ use kernel::{
 use retrieval::batch::{BatchBounds, MutationIdentity, ProjectionBatch, apply_batch};
 use retrieval::lexical::{
     Authority, Completion, IncompleteReason, LexicalBounds, Probe, Retrieval, RetrievalBounds,
-    RetrievalRefusal, Window, admit, analyze, compile, retrieve, retrieve_with_hook_for_test, scan,
+    RetrievalRefusal, Window, admit, analyze, compile, project_rowids, retrieve,
+    retrieve_with_hook_for_test, scan, verify_rows,
 };
-use retrieval::{OccurrenceRecord, Payload, PersistBounds, ProjectionIdentity, install_identity};
-use rusqlite::Connection;
+use retrieval::{
+    OccurrenceRecord, Payload, PersistBounds, ProjectionIdentity, Tombstone, TombstoneReason,
+    install_identity, tombstone_occurrence,
+};
+use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 use storage::{
     GuardedConn, Isolation, SqliteStore, StorageBackend, StorageDescriptor, open_sqlite,
@@ -375,7 +379,12 @@ impl Fixture {
             .unwrap();
     }
 
+    /// Projects `rows` as rows of the asker's project.
     fn project(&self, rows: &[Row]) {
+        self.project_for(Some(PROJECT_A), rows);
+    }
+
+    fn project_for(&self, project_digest: Option<&str>, rows: &[Row]) {
         let through = self.kernel.tip().unwrap();
         let identities: Vec<Vec<(&str, &str)>> = rows.iter().map(Row::identity).collect();
         let records: Vec<OccurrenceRecord<'_>> = rows
@@ -385,6 +394,7 @@ impl Fixture {
                 occurrence: row.occurrence(identity),
                 payload: Payload::Whole(&row.text),
                 domain_id: DOMAIN,
+                project_digest,
                 sensitivity: Sensitivity::Normal,
                 source_object_id: &row.object,
                 source_evidence_id: "evidence",
@@ -451,7 +461,7 @@ impl Fixture {
         self.store
             .with_conn(|conn| {
                 let budget = EvalBudget::unbounded();
-                Ok(scan(conn, probes, bounds, &budget)
+                Ok(scan(conn, probes, self.authority(), bounds, &budget)
                     .unwrap()
                     .hit_ids(&budget)
                     .unwrap())
@@ -658,15 +668,17 @@ fn scan_then_admit_under_one_connection_equals_retrieve_and_carries_the_judged_c
     let admitted = fixture
         .store
         .with_conn(|conn| {
-            let scanned = scan(conn, &request, bounds(), &EvalBudget::unbounded()).unwrap();
+            let scanned = scan(
+                conn,
+                &request,
+                fixture.authority(),
+                bounds(),
+                &EvalBudget::unbounded(),
+            )
+            .unwrap();
             assert_eq!(scanned.hits(), 6);
             // Admission reads each candidate's occurrence row under the connection the scan used.
-            Ok(admit(
-                scanned,
-                &fixture.kernel,
-                fixture.authority(),
-                &EvalBudget::unbounded(),
-            ))
+            Ok(admit(scanned, &fixture.kernel, &EvalBudget::unbounded()))
         })
         .unwrap()
         .unwrap();
@@ -3085,12 +3097,12 @@ fn a_second_lexical_row_for_one_occurrence_yields_one_contribution() {
         .unwrap();
     assert_eq!(ids_of(&before), [delta.as_str()]);
     assert_eq!(before.consumed.scanned_rows, 1);
-    // Rowid 7 lets both lexical rows coexist; the inserted row's better rank makes it supply the contribution.
+    // Rowid 7 of the asker's range lets both lexical rows coexist; the inserted row's better rank makes it supply the contribution.
     fixture
         .raw()
         .execute(
-            "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (7, 'io io io', 'io io io', ?1)",
-            [&delta],
+            "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?2, 'io io io', 'io io io', ?1)",
+            params![delta, own_rowids().start() + 7],
         )
         .unwrap();
     let after = fixture
@@ -3217,14 +3229,9 @@ fn hit_ids_before_admission_charges_the_identifier_reads_to_sql_steps() {
         .store
         .with_conn(|conn| {
             let budget = EvalBudget::unbounded();
-            let mut scanned = scan(conn, &request, bounds(), &budget).unwrap();
+            let mut scanned = scan(conn, &request, fixture.authority(), bounds(), &budget).unwrap();
             assert_eq!(scanned.hit_ids(&budget).unwrap().len(), 6);
-            Ok(admit(
-                scanned,
-                &fixture.kernel,
-                fixture.authority(),
-                &budget,
-            ))
+            Ok(admit(scanned, &fixture.kernel, &budget))
         })
         .unwrap()
         .unwrap();
@@ -3266,4 +3273,174 @@ fn a_scan_bound_of_usize_max_keeps_every_match_on_both_paths() {
     );
     assert_eq!(common.consumed.scanned_rows, 4);
     assert_eq!(common.contributions.len(), 4);
+}
+
+/// The projects whose first thirty-two digest bits come right below and right above [`PROJECT_A`]'s.
+const NEIGHBOURS: [&str; 2] = [
+    "aaaaaaa9ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "aaaaaaab00000000000000000000000000000000000000000000000000000000",
+];
+/// Another project whose digest starts with the same thirty-two bits as [`PROJECT_A`]'s.
+const SAME_RANGE: &str = "aaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+/// [`PROJECT_A`]'s rowids by hand: `0xaaaaaaaa` over thirty-one low bits.
+fn own_rowids() -> std::ops::RangeInclusive<i64> {
+    0x5555_5555_0000_0000..=0x5555_5555_7fff_ffff
+}
+
+/// `own` admitted rows of the asker's project that match `shared`, beside forty better-ranked rows of each project in `others`.
+fn own_among(own: usize, others: &[&str]) -> (Fixture, Vec<String>) {
+    let repeated = |prefix: String, count: usize, text: &str| -> Vec<Row> {
+        (0..count)
+            .map(|n| Row::claim(&format!("{prefix}-{n}"), text))
+            .collect()
+    };
+    let fixture = Fixture::all_admitted();
+    for (n, other) in others.iter().enumerate() {
+        let foreign = repeated(format!("foreign-{n}"), 40, "shared shared shared");
+        fixture.project_for(Some(other), &foreign);
+    }
+    let text = "a longer text that names shared once";
+    let rows = repeated("own".to_string(), own, text);
+    project_admitted(&fixture, &rows);
+    let ids = sorted(rows.iter().map(Row::occurrence_id).collect());
+    (fixture, ids)
+}
+
+/// Bounds that rank a word of at most `qualifying` rows and keep `scan_rows` of them.
+fn tight(qualifying: usize, scan_rows: usize) -> RetrievalBounds {
+    RetrievalBounds {
+        scan_rows: NonZeroUsize::new(scan_rows).unwrap(),
+        qualifying_matches: NonZeroUsize::new(qualifying).unwrap(),
+        rank_budget: NonZeroUsize::new(qualifying).unwrap(),
+        ..bounds()
+    }
+}
+
+fn ask_shared(fixture: &Fixture, bounds: RetrievalBounds) -> Retrieval {
+    fixture
+        .retrieve(&probes("shared"), bounds, &EvalBudget::unbounded())
+        .unwrap()
+}
+
+#[test]
+fn a_word_common_in_other_projects_alone_is_ranked_by_the_askers_own_count() {
+    let (fixture, own) = own_among(2, &NEIGHBOURS);
+    let retrieval = ask_shared(&fixture, tight(10, 8));
+    assert_eq!(retrieval.completion, Completion::Complete);
+    assert_eq!(ids_of(&retrieval), own);
+    let consumed = &retrieval.consumed;
+    assert_eq!((consumed.counted_rows, consumed.ranked_matches), (2, 2));
+    assert_eq!(consumed.excluded, [], "the kernel judged own rows alone");
+}
+
+#[test]
+fn a_word_common_among_own_rows_keeps_own_rows_alone() {
+    let (fixture, own) = own_among(5, &NEIGHBOURS);
+    // The three slots past the last own row take no row of the project below it.
+    let whole = ask_shared(&fixture, tight(3, 8));
+    assert_eq!(ids_of(&whole), own);
+    assert_eq!(whole.reasons, [IncompleteReason::CommonTerms]);
+    assert_eq!(whole.consumed.scanned_rows, 5);
+    let cut = ask_shared(&fixture, tight(3, 4));
+    assert_eq!(
+        cut.reasons,
+        [IncompleteReason::CommonTerms, IncompleteReason::ScanBound]
+    );
+    assert_eq!(cut.contributions.len(), 4);
+    assert!(ids_of(&cut).iter().all(|id| own.contains(id)));
+}
+
+#[test]
+fn own_rows_past_the_scan_bound_are_told_and_exactly_at_it_are_not() {
+    let (fixture, own) = own_among(5, &NEIGHBOURS);
+    for (scan_rows, completion) in [
+        (4, Completion::Incomplete(IncompleteReason::ScanBound)),
+        (5, Completion::Complete),
+    ] {
+        let retrieval = ask_shared(&fixture, tight(10, scan_rows));
+        assert_eq!(retrieval.completion, completion);
+        assert_eq!(ids_of(&retrieval), own[..scan_rows]);
+    }
+}
+
+/// The range is thirty-two bits of a digest: projects that share them are to each other what every project was before the range.
+#[test]
+fn a_project_that_shares_the_first_thirty_two_bits_still_takes_places() {
+    let (mut fixture, _) = own_among(2, &[SAME_RANGE]);
+    let ranked = ask_shared(&fixture, tight(100, 8));
+    assert_eq!(ranked.reasons, [IncompleteReason::ScanBound]);
+    assert_eq!(ids_of(&ranked), Vec::<String>::new());
+    let common = ask_shared(&fixture, tight(10, 8));
+    assert_eq!(common.reasons[0], IncompleteReason::CommonTerms);
+    // The Kernel alone stands between two such projects: asked by the other one, the corpus's four `parse` rows are found and refused.
+    fixture.project = ProjectScope::new(SAME_RANGE).unwrap();
+    let crossed = fixture
+        .retrieve(&probes("parse"), bounds(), &EvalBudget::unbounded())
+        .unwrap();
+    assert_eq!(
+        crossed.consumed.excluded,
+        [(EligibilityVerdict::WrongScope, 4)]
+    );
+}
+
+#[test]
+fn rows_at_the_first_and_last_rowid_of_a_range_are_found_and_a_neighbours_are_not() {
+    assert_eq!(project_rowids(PROJECT_A), Some(own_rowids()));
+    let fixture = Fixture::all_admitted();
+    let edge = |object: &str| Row::claim(object, "edge");
+    for (object, project, rowid) in [
+        ("own-first", PROJECT_A, *own_rowids().start()),
+        ("own-last", PROJECT_A, *own_rowids().end()),
+        ("below", NEIGHBOURS[0], own_rowids().start() - 1),
+        ("above", NEIGHBOURS[1], own_rowids().end() + 1),
+    ] {
+        fixture.project_for(Some(project), &[edge(object)]);
+        let moved = fixture.raw().execute(
+            "UPDATE lexical SET rowid=?2 WHERE occurrence_id=?1",
+            params![edge(object).occurrence_id(), rowid],
+        );
+        assert_eq!(moved, Ok(1), "{object}");
+    }
+    let own = ["own-first", "own-last"].map(|object| edge(object).occurrence_id());
+    let own = sorted(own.to_vec());
+    // The ranked path, then the common one.
+    for bounds in [bounds(), tight(1, 8)] {
+        assert_eq!(sorted(fixture.kept(&probes("edge"), bounds)), own);
+    }
+}
+
+#[test]
+fn a_row_with_no_project_is_stored_verified_and_deleted_and_reaches_no_asker() {
+    let mut fixture = Fixture::all_admitted();
+    let row = Row::claim("unscoped", "homeless");
+    let id = row.occurrence_id();
+    fixture.project_for(None, &[row]);
+    let stored = |fixture: &Fixture| -> Vec<i64> {
+        let raw = fixture.raw();
+        assert_eq!(verify_rows(&raw), Ok(()));
+        raw.prepare("SELECT rowid FROM lexical WHERE lexical MATCH 'homeless'")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    assert!(matches!(stored(&fixture)[..], [rowid] if rowid < 0));
+    // The lowest and the highest range, and the asker's own.
+    for digest in ["0".repeat(64), "f".repeat(64), PROJECT_A.to_string()] {
+        fixture.project = ProjectScope::new(&digest).unwrap();
+        let kept = fixture.kept(&probes("homeless"), bounds());
+        assert_eq!(kept, Vec::<String>::new(), "{digest}");
+    }
+    let retired = Tombstone {
+        invalidated_commit_seq: fixture.kernel.tip().unwrap() + 1,
+        reason: TombstoneReason::Retired,
+    };
+    let deleted = fixture
+        .store
+        .with_conn_fenced(|conn| Ok(tombstone_occurrence(conn, &id, retired, 1).unwrap()))
+        .unwrap();
+    assert_eq!(deleted.lexical_rows_deleted, 1);
+    assert_eq!(stored(&fixture), Vec::<i64>::new());
 }

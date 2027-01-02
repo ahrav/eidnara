@@ -2,6 +2,7 @@
 //! A tombstone deletes its lexical row in the invalidation transaction.
 
 use std::num::NonZeroUsize;
+use std::ops::RangeInclusive;
 
 use rusqlite::{OptionalExtension, params};
 use storage::GuardedConn;
@@ -14,32 +15,58 @@ pub const OCCURRENCE_ID_COLUMN: &str = "occurrence_id";
 /// Candidate rowids per occurrence: one per sixty-four-bit word of its identifier.
 pub const ROWID_WORDS: usize = 4;
 
-/// The rowids the lexical row of a hex occurrence identifier may take: each of its four sixty-four-bit words with the sign bit cleared, in identifier order.
-/// The first unheld word determines the rowid, so placement depends on the identifier and on which other live occurrences share a word with it.
+/// The low bits of a rowid that an identifier word fills; a project's digest fills the bits above them.
+const PLACE_BITS: u32 = 31;
+
+/// Every rowid the lexical rows of the project `project_digest` may take: the digest's first thirty-two bits over all low thirty-one bits. Two projects whose digests share those bits share the range.
 /// `None` for anything but sixty-four hex digits.
 #[must_use]
-pub fn rowids(occurrence_id: &str) -> Option<[i64; ROWID_WORDS]> {
-    if occurrence_id.len() != 16 * ROWID_WORDS
-        || !occurrence_id.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
+pub fn project_rowids(project_digest: &str) -> Option<RangeInclusive<i64>> {
+    let prefix = is_digest(project_digest).then(|| &project_digest[..8])?;
+    let first = i64::from(u32::from_str_radix(prefix, 16).ok()?) << PLACE_BITS;
+    Some(first..=first | ((1 << PLACE_BITS) - 1))
+}
+
+fn is_digest(value: &str) -> bool {
+    value.len() == 16 * ROWID_WORDS && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// The rowids the lexical row of a hex occurrence identifier may take, one for each of its four sixty-four-bit words in identifier order: the word's low bits inside [`project_rowids`], or for a row with no project the word with the sign bit set, below every project's range.
+/// The first unheld one determines the rowid, so placement depends on the project, the identifier, and which other live occurrences hold one of the same rowids.
+/// `None` where either is anything but sixty-four hex digits.
+#[must_use]
+pub fn rowids(project_digest: Option<&str>, occurrence_id: &str) -> Option<[i64; ROWID_WORDS]> {
+    if !is_digest(occurrence_id) {
         return None;
     }
+    let range = match project_digest {
+        Some(digest) => project_rowids(digest)?,
+        None => i64::MIN..=-1,
+    };
     let mut words = [0i64; ROWID_WORDS];
     for (word, digits) in words.iter_mut().zip(occurrence_id.as_bytes().chunks(16)) {
         let bits = u64::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
-        *word = (bits & (i64::MAX as u64)) as i64;
+        // The start of a range holds the bits that every rowid in it shares, and its end holds those and every bit that varies.
+        *word = range.start() | (bits.cast_signed() & range.end());
     }
     Some(words)
 }
 
 /// The first of [`rowids`]: where the row sits when no other occurrence holds that rowid.
 #[must_use]
-pub fn rowid(occurrence_id: &str) -> Option<i64> {
-    rowids(occurrence_id).map(|words| words[0])
+pub fn rowid(project_digest: Option<&str>, occurrence_id: &str) -> Option<i64> {
+    rowids(project_digest, occurrence_id).map(|words| words[0])
 }
 
-fn keyed(occurrence_id: &str) -> Result<[i64; ROWID_WORDS], ProjectionError> {
-    rowids(occurrence_id).ok_or(ProjectionError::CorruptRow)
+/// The rowids of a stored occurrence, under the project its row names. The occurrence's row is written before its lexical row and removed after it.
+fn keyed(
+    conn: &GuardedConn<'_>,
+    occurrence_id: &str,
+) -> Result<[i64; ROWID_WORDS], ProjectionError> {
+    let project_digest: Option<String> = conn
+        .prepare_cached("SELECT project_digest FROM occurrences WHERE occurrence_id=?1")?
+        .query_row([occurrence_id], |row| row.get(0))?;
+    rowids(project_digest.as_deref(), occurrence_id).ok_or(ProjectionError::CorruptRow)
 }
 
 const WORDS_IN: &str = "rowid IN (?1,?2,?3,?4)";
@@ -71,7 +98,7 @@ pub(crate) fn insert(
     payload: &str,
     max_payload_bytes: NonZeroUsize,
 ) -> Result<bool, ProjectionError> {
-    let words = keyed(occurrence_id)?;
+    let words = keyed(conn, occurrence_id)?;
     let analysis = analyzed(payload, max_payload_bytes)?;
     let mut held = conn.prepare_cached(&format!(
         "SELECT rowid, occurrence_id, original, parts FROM lexical WHERE {WORDS_IN}"
@@ -125,7 +152,7 @@ pub(crate) fn delete(
     conn: &GuardedConn<'_>,
     occurrence_id: &str,
 ) -> Result<usize, ProjectionError> {
-    let words = keyed(occurrence_id)?;
+    let words = keyed(conn, occurrence_id)?;
     Ok(conn
         .prepare_cached(&format!(
             "DELETE FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5"
@@ -143,7 +170,7 @@ pub(crate) fn present(
     conn: &GuardedConn<'_>,
     occurrence_id: &str,
 ) -> Result<bool, ProjectionError> {
-    let words = keyed(occurrence_id)?;
+    let words = keyed(conn, occurrence_id)?;
     Ok(conn
         .prepare_cached(&format!(
             "SELECT EXISTS(SELECT 1 FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5)"
@@ -165,7 +192,7 @@ pub(crate) fn stores(
     payload: &str,
     max_payload_bytes: NonZeroUsize,
 ) -> Result<bool, ProjectionError> {
-    let words = keyed(occurrence_id)?;
+    let words = keyed(conn, occurrence_id)?;
     let stored: Option<(String, String)> = conn
         .prepare_cached(&format!(
             "SELECT original, parts FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5"
@@ -185,7 +212,7 @@ pub(crate) fn stores(
     }
 }
 
-/// Every live occurrence has exactly one lexical row, and every lexical row sits at one of its occurrence's rowids and names a live occurrence.
+/// Every live occurrence has exactly one lexical row, and every lexical row sits at one of its occurrence's rowids under its project and names a live occurrence.
 /// Requires a consistent snapshot.
 ///
 /// # Errors
@@ -206,7 +233,8 @@ pub fn verify_rows(conn: &impl QueryRow) -> Result<(), ProjectionError> {
     // Outer joins retain orphaned rows for refusal rather than hiding them from the scan.
     let mut statement = conn.prepare(
         "SELECT l.rowid, l.occurrence_id, l.original, l.parts,
-                CASE WHEN length(p.bytes)<=?1 AND t.occurrence_id IS NULL THEN p.bytes END
+                CASE WHEN length(p.bytes)<=?1 AND t.occurrence_id IS NULL THEN p.bytes END,
+                o.project_digest
          FROM lexical l
          LEFT JOIN occurrences o ON o.occurrence_id=l.occurrence_id
          LEFT JOIN payloads p ON p.payload_id=o.payload_id
@@ -218,7 +246,10 @@ pub fn verify_rows(conn: &impl QueryRow) -> Result<(), ProjectionError> {
     while let Some(row) = rows.next()? {
         let stored: i64 = row.get(0)?;
         let occurrence_id: String = row.get(1)?;
-        if !rowids(&occurrence_id).is_some_and(|words| words.contains(&stored)) {
+        let project_digest: Option<String> = row.get(5)?;
+        if !rowids(project_digest.as_deref(), &occurrence_id)
+            .is_some_and(|words| words.contains(&stored))
+        {
             return Err(ProjectionError::CorruptRow);
         }
         let payload = row
