@@ -7,6 +7,7 @@ import {
     guidanceMarkerCount,
     promptSurfaceHashMaterial,
 } from "../../shared/prompt-surface-runtime";
+import { childSystemTexts } from "./child-session-spawn";
 import {
     resolveEidnaraReduceAvailability,
     subagentReduceAvailability,
@@ -150,9 +151,11 @@ export function createSystemPromptHashHandler(deps: {
         };
 
         const fullPromptForDetection = output.system.join("\n");
+        const own = childSystemTexts.get(sessionId);
         if (
             isInternalOpenCodeAgent(output.system) ||
-            (segmentOpensWith(output.system, [SUBAGENT_SUMMARY_SIGNATURE]) && isKnownSubagent())
+            (segmentOpensWith(output.system, [SUBAGENT_SUMMARY_SIGNATURE]) &&
+                (own !== undefined || isKnownSubagent()))
         ) {
             sessionLog(
                 sessionId,
@@ -161,6 +164,11 @@ export function createSystemPromptHashHandler(deps: {
             return;
         }
 
+        if (own !== undefined) {
+            output.system.splice(0, Number.POSITIVE_INFINITY, own);
+            sessionLog(sessionId, "system prompt: sent an Eidnara child's own text alone");
+            return;
+        }
         if (deps.internalChildSessions?.has(sessionId) || isEidnaraInternalAgent(output.system)) {
             sessionLog(sessionId, "system-prompt-hash skipped (Eidnara internal child)");
             return;

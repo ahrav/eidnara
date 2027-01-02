@@ -8,6 +8,13 @@ import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "../../share
 const CHILD_SESSION_LIFECYCLE_TIMEOUT_MS = 10_000;
 let childSessionLifecycleTimeoutMs = CHILD_SESSION_LIFECYCLE_TIMEOUT_MS;
 
+/**
+ * The whole system text of each child session that waits for its answer, by the session's id. OpenCode puts more around
+ * it, such as the project's instruction files and what MCP servers say of themselves, and the hook of the system prompt
+ * takes that out again: what the child answers counts as the memory's.
+ */
+export const childSystemTexts = new Map<string, string>();
+
 export const __childSessionSpawnTest = {
     setLifecycleTimeoutMs(timeoutMs: number): void {
         childSessionLifecycleTimeoutMs = timeoutMs;

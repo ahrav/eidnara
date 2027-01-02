@@ -3,6 +3,7 @@ import { withContentLanguageDirective } from "../../../agents/language-directive
 import type { ContextResearcherConfig } from "../../../config/schema/eidnara";
 import {
     childSessionMessagesFetcher,
+    childSystemTexts,
     createChildSession,
     deleteChildSession,
     isRecordedAbort,
@@ -72,12 +73,13 @@ export async function runContextResearcher(deps: {
         }
         const childSessionId = agentSessionId;
 
+        const agentPrompt = deps.config.prompt?.trim() || CONTEXT_RESEARCHER_SYSTEM_PROMPT;
         const systemPrompt = withContentLanguageDirective(
-            deps.config.system_prompt?.trim() ||
-                deps.config.prompt?.trim() ||
-                CONTEXT_RESEARCHER_SYSTEM_PROMPT,
+            deps.config.system_prompt?.trim() || agentPrompt,
             deps.language,
         );
+        // As OpenCode joins them: the prompt that the agent is registered with, and the `system` of the request.
+        childSystemTexts.set(childSessionId, `${agentPrompt}\n${systemPrompt}`);
 
         const context_researcherRun = await shared.promptSyncWithValidatedOutputRetry(
             deps.client,
@@ -133,6 +135,7 @@ export async function runContextResearcher(deps: {
         failure = ended.signal.aborted ? new Error("OpenCode aborted its session.") : error;
         return { kind: "failed" };
     } finally {
+        if (agentSessionId) childSystemTexts.delete(agentSessionId);
         if (agentSessionId && !shouldKeepSubagents()) {
             await deleteChildSession(deps.client, agentSessionId).catch((error: unknown) => {
                 logFailure("failed to delete context_researcher child session:", error);

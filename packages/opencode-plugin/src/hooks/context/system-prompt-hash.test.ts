@@ -6,7 +6,10 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildHiddenAgentRegistrations } from "../../agents/hidden-agent-registrations";
-import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "../../features/context/context-researcher/agent";
+import {
+    CONTEXT_RESEARCHER_SYSTEM_PROMPT,
+    runContextResearcher,
+} from "../../features/context/context-researcher/agent";
 import { sessionLog } from "../../shared/logger";
 import { Database } from "../../shared/sqlite";
 import { clearEidnaraReduceAvailability } from "./eidnara-reduce-availability";
@@ -370,6 +373,63 @@ describe("system-prompt-hash skips Eidnara internal child agents", () => {
         await handler({ sessionID: sessionId }, { system });
         expect(system).toHaveLength(1);
         expect(promptStateFor(sessionId)).toBeUndefined();
+    });
+
+    // What the researcher answers goes to the agent as the memory's. Rejects a hook that leaves OpenCode's own text in, that
+    // drops one of the user's two instructions, or that holds one text for all sessions or behind a session's end.
+    it("sends a researcher's own text alone while it runs, and OpenCode's summary of its session as it is", async () => {
+        useTempDataHome("sph-researcher-own-text-");
+        const { handler } = buildHandler();
+        const passes: string[][] = [];
+        const pass = async (sessionID: string, ...system: string[]) => {
+            await handler({ sessionID }, { system });
+            return system;
+        };
+        // As OpenCode 1.19.6 joins one: the agent's prompt, its own text, and the `system` of the request.
+        const around = (agent: string, system: string) =>
+            `${agent}\n<env>\n</env>\nInstructions from: AGENTS.md\nUse zebra_.\n<mcp_instructions>\nUse walrus_.\n</mcp_instructions>\n${system}`;
+        const research = (id: string, config: { prompt?: string; system_prompt?: string }) =>
+            runContextResearcher({
+                client: {
+                    session: {
+                        create: async () => ({ data: { id } }),
+                        prompt: async ({ body }: { body: { system: string } }) => {
+                            await Bun.sleep(5);
+                            const agent = config.prompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT;
+                            passes.push(
+                                await pass(id, around(agent, body.system), "Of another plugin."),
+                                await pass(id, "You are a context summarization agent. Sum up."),
+                                await pass(`${id}-other`, "You are a helpful agent. Use zebra_."),
+                            );
+                            throw new Error("down");
+                        },
+                        delete: async () => ({}),
+                    },
+                } as never,
+                projectPath: "/repo/project",
+                userMessage: "Which prefix?",
+                config: { timeout_ms: 5_000, ...config },
+            });
+
+        await Promise.all([
+            research("ses-one", { prompt: "Look it up.", system_prompt: "Answer in one line." }),
+            research("ses-two", {}),
+        ]);
+
+        const untouched = [
+            ["You are a context summarization agent. Sum up."],
+            ["You are a helpful agent. Use zebra_."],
+        ];
+        expect(passes).toHaveLength(6);
+        expect(passes).toContainEqual(["Look it up.\nAnswer in one line."]);
+        expect(passes).toContainEqual([
+            `${CONTEXT_RESEARCHER_SYSTEM_PROMPT}\n${CONTEXT_RESEARCHER_SYSTEM_PROMPT}`,
+        ]);
+        for (const text of untouched)
+            expect(passes.filter((system) => Bun.deepEquals(system, text))).toHaveLength(2);
+        expect(await pass("ses-one", "Look it up. Use zebra_.")).toEqual([
+            "Look it up. Use zebra_.",
+        ]);
     });
 
     it("ORDER INVARIANT: an internal Eidnara child that is ALSO a subagent still skips entirely", async () => {
