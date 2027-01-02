@@ -703,30 +703,26 @@ fn the_kernel_writes_decisions_in_the_order_of_their_commits() {
     }
 }
 
-/// A row the walk of one or two scopes' rows meets out of the order of the commits sends it through the commit index,
-/// which lists every candidate still: a decision of scope `scope-a` moved back to the third commit from the middle of
-/// the scope's rows, read at the tip and at a snapshot behind its commit, and from the scope's newest row, read at
-/// a snapshot older than the commit it was written in. Of two scopes, the row in the middle is moved and read at the
-/// tip, and then the newest row of the second, `scope-a2`, read at such an older snapshot, where the row stands past
-/// the walk's first row and the check of each scope's newest row alone finds it.
-///
-/// A row that neither check meets is left out, as the walk's doc comment says, and the walk stays by the scopes'
-/// rows: the row in the middle, read at a snapshot older than the commit it was written in, stands past the walk's
-/// first row under newer rows of its scope. The walk lists every other candidate and names no cut. A walk that
-/// finds such a row reads every row of the scope past its first row, on each page behind the first.
+/// A row that stands out of the order of the commits sends the walk of one or two scopes' rows through the commit
+/// index, which lists every candidate still, whether the row was moved behind the open of the store or ahead of it: a
+/// decision of scope `scope-a` moved back to the third commit from the middle of the scope's rows, read at the tip
+/// and at two snapshots behind its commit, and from the scope's newest row, read at a snapshot older than the commit
+/// it was written in. Of two scopes, the row in the middle is moved and read at the tip and at an older snapshot, and
+/// then the newest row of the second, `scope-a2`, read at such an older snapshot, where the row stands past the walk's
+/// first row.
 #[test]
 fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
     let middle = (6, 3, "scope-a");
     let newest = (COMMITS - 1, COMMIT_ROWS - 1, "scope-a");
     let newest_of_the_second = (COMMITS - 1, 0, "scope-a2");
-    for (alphas, (commit, row, scope), at, met) in [
-        (1, middle, None, true),
-        (1, middle, Some(8), true),
-        (1, newest, Some(5), true),
-        (2, middle, None, true),
-        (2, newest_of_the_second, Some(5), true),
-        (1, middle, Some(5), false),
-        (2, middle, Some(5), false),
+    for (alphas, (commit, row, scope), at) in [
+        (1, middle, None),
+        (1, middle, Some(8)),
+        (1, newest, Some(5)),
+        (2, middle, None),
+        (2, newest_of_the_second, Some(5)),
+        (1, middle, Some(5)),
+        (2, middle, Some(5)),
     ] {
         let root = tempfile::tempdir().unwrap();
         let (store, mut written) = store(root.path(), alphas);
@@ -743,12 +739,202 @@ fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
             .unwrap();
         assert_eq!(changed, 1);
         let as_of = at.map_or(store.tip().unwrap(), |at| written[at * COMMIT_ROWS].created);
-        let (found, _) = walk(&store, as_of, None, None, usize::MAX).unwrap();
-        assert_eq!(found.by_scope, !met, "{alphas}: {commit}/{row} at {as_of}");
-        let mut listed = expected(&written, as_of);
-        assert!(listed.contains(&(older, moved_id.clone())));
-        listed.retain(|(_, id)| met || *id != moved_id);
-        assert_eq!((ids(&found), found.cut), (listed, None));
+        let listed = expected(&written, as_of);
+        assert!(listed.contains(&(older, moved_id)));
+        let lists_every_candidate = |store: &KernelStore| {
+            let (found, _) = walk(store, as_of, None, None, usize::MAX).unwrap();
+            assert!(!found.by_scope, "{alphas}: {commit}/{row} at {as_of}");
+            assert_eq!((ids(&found), found.cut), (listed.clone(), None));
+        };
+        lists_every_candidate(&store);
+        drop(store);
+        lists_every_candidate(&KernelStore::open(root.path()).unwrap());
+    }
+}
+
+/// Puts the decision `object_id` out of the order of the commits, in a store that stands in it: over the place of every
+/// other row but the newest of its own scope, where `ahead`, or under the place of every row. Each row's rowid is
+/// first taken ten times, which leaves room between two and their order as it was.
+fn put_out_of_order(root: &std::path::Path, object_id: &str, ahead: bool) {
+    let place = match ahead {
+        true => "(SELECT MAX(d.rowid)-5 FROM decisions d WHERE d.scope_id=decisions.scope_id)",
+        false => "-1",
+    };
+    let connection = connection(root);
+    let spread = "UPDATE decisions SET rowid=-10*rowid; UPDATE decisions SET rowid=-rowid;";
+    connection.execute_batch(spread).unwrap();
+    let put = format!("UPDATE decisions SET rowid={place} WHERE object_id=?1");
+    assert_eq!(connection.execute(&put, [object_id]), Ok(1));
+}
+
+/// The candidates of the walks of `store` at its tip that go on behind each cut, each of at most `most` decisions,
+/// for a test that keeps the payloads that hold `words`, and whether each of the walks went by the scopes' rows.
+fn listed_over_pages(store: &KernelStore, most: usize, words: &str) -> (Vec<String>, bool) {
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let (tip, budget) = (store.tip().unwrap(), EvalBudget::unbounded());
+    let (lists, mut listed, mut by_scope) = (ScopeListSlot::default(), Vec::new(), true);
+    let mut keeps = |_: &str, payload: &[u8]| std::str::from_utf8(payload).unwrap().contains(words);
+    let mut after = None;
+    loop {
+        let position = after.map(|created_commit_seq| ServingPosition {
+            created_commit_seq,
+            object_id: "",
+        });
+        let bounds = WalkBounds {
+            decisions: most,
+            ..UNBOUNDED
+        };
+        let found = store
+            .matching_decisions_within_budget(
+                tip, position, ALPHA, &everyone, None, &lists, bounds, &mut keeps, &budget,
+            )
+            .unwrap();
+        listed.extend(ids(&found).into_iter().map(|(_, id)| id));
+        by_scope &= found.by_scope;
+        match found.cut {
+            Some(cut) => after = Some(cut),
+            None => return (listed, by_scope),
+        }
+    }
+}
+
+/// A store that holds one decision out of the order of the commits, the only one that a search matches, lists it over
+/// pages of any bound, for a reader of one scope and for one of two, whichever of the two it stands under: a decision
+/// of an old commit that stands over the rows of every newer one but the newest of its scope, and one of the newest
+/// commit but one that stands under the rows of every older one. It does so where another program put the row there
+/// while the store is open, also for pages read while the store's writer is out, in a commit that began behind the
+/// other program's write, and behind the next open. A walk by the scopes' rows loses the decision behind a page's
+/// bound, with no cut that tells it: the first stands past the later page's first row, and the later page is the
+/// first to come to the second, whose commit the page before it has passed.
+#[test]
+fn a_store_with_one_row_out_of_order_lists_it_over_pages_of_any_bound() {
+    for (alphas, scope) in [(1, "scope-a"), (2, "scope-a"), (2, "scope-a2")] {
+        for ahead in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let (store, written) = store(root.path(), alphas);
+            let commit = if ahead { 1 } else { COMMITS - 2 };
+            let moved = written[commit * COMMIT_ROWS..]
+                .iter()
+                .find(|row| row.scope == Some(scope))
+                .unwrap();
+            let lists_it = |store: &KernelStore, when: &str| {
+                for most in [1, 4, 8, 9, usize::MAX] {
+                    let (listed, _) = listed_over_pages(store, most, &moved.object_id);
+                    let what = format!("{scope} of {alphas}, ahead: {ahead}, {when}, {most}");
+                    assert_eq!(listed, std::slice::from_ref(&moved.object_id), "{what}");
+                }
+            };
+            put_out_of_order(root.path(), &moved.object_id, ahead);
+            lists_it(&store, "put behind the open");
+            let inside = store.commit(intent("writer-out"), |_| {
+                lists_it(&store, "inside a commit");
+                Ok(String::new())
+            });
+            inside.unwrap();
+            drop(store);
+            lists_it(&KernelStore::open(root.path()).unwrap(), "opened again");
+        }
+    }
+}
+
+/// The rows of a commit of another project that stand out of the order move none of a reader's, whose own stand in it:
+/// the newest commit at or before the snapshot is of `beta` alone, and its rows are put under every other row, or over
+/// every other, where a walk that begins behind them lists none of the reader's rows, or those of newer commits too.
+#[test]
+fn a_commit_of_another_project_out_of_order_leaves_each_candidate_listed() {
+    for alphas in 1..=2 {
+        for (beta, place) in [(COMMITS, "-rowid"), (4, "rowid+1000")] {
+            let root = tempfile::tempdir().unwrap();
+            let (store, written) = store(root.path(), alphas);
+            commit_beta(&store, COMMITS);
+            let of_beta = format!("object_id LIKE 'beta-{beta:02}-%'");
+            let connection = connection(root.path());
+            let created = format!("SELECT MAX(created_commit_seq) FROM decisions WHERE {of_beta}");
+            let as_of: i64 = connection
+                .query_row(&created, [], |row| row.get(0))
+                .unwrap();
+            let put = format!("UPDATE decisions SET rowid={place} WHERE {of_beta}");
+            assert_eq!(connection.execute(&put, []), Ok(3));
+            let (found, _) = walk(&store, as_of, None, None, usize::MAX).unwrap();
+            assert_eq!(ids(&found), expected(&written, as_of), "{alphas}, {beta}");
+        }
+    }
+}
+
+/// Commits one decision of `scope-a` that holds the needle under each of `names`, and adds it to `written`.
+fn commit_more(store: &KernelStore, written: &mut Vec<Row>, names: &[&str]) {
+    for name in names {
+        commit_under(store, name, &["scope-a".to_string()]);
+        written.push(Row {
+            created: store.tip().unwrap(),
+            retired: None,
+            object_id: format!("object-{name}-scope-a"),
+            scope: Some("scope-a"),
+            needle: true,
+        });
+    }
+}
+
+/// A store is walked by the scopes' rows where they stand in the order of their commits: one that the kernel alone
+/// wrote, behind an open and behind what it writes from there on, and one whose rows another program spread over more
+/// rowids in their order, behind that write and behind the next open.
+#[test]
+fn a_store_whose_rows_stand_in_order_is_walked_by_its_scopes_rows() {
+    for alphas in 1..=2 {
+        let root = tempfile::tempdir().unwrap();
+        let (store, mut written) = store(root.path(), alphas);
+        drop(store);
+        let in_order = |store: &KernelStore, written: &[Row]| {
+            let listed = expected(written, i64::MAX).into_iter().map(|(_, id)| id);
+            assert_eq!(
+                listed_over_pages(store, 4, "needle"),
+                (listed.collect(), true)
+            );
+        };
+        let store = KernelStore::open(root.path()).unwrap();
+        in_order(&store, &written);
+        commit_more(&store, &mut written, &["later"]);
+        in_order(&store, &written);
+        let spread = "UPDATE decisions SET rowid=-10*rowid; UPDATE decisions SET rowid=-rowid;";
+        connection(root.path()).execute_batch(spread).unwrap();
+        in_order(&store, &written);
+        drop(store);
+        in_order(&KernelStore::open(root.path()).unwrap(), &written);
+    }
+}
+
+/// A store whose rows stand in the order of their commits as it is opened, and whose next row does not, lists every
+/// candidate over pages of one commit each behind two commits of the kernel: one whose last row has the greatest
+/// rowid, under which the engine gives the next row one at random, and one that holds a row of the commit behind the
+/// next, as no log names it yet. A look that finds such a store in order vouches for rows that are not.
+#[test]
+fn a_store_whose_next_row_stands_out_of_order_lists_it_over_pages() {
+    for alphas in 1..=2 {
+        for greatest_rowid in [true, false] {
+            let root = tempfile::tempdir().unwrap();
+            let (store, mut written) = store(root.path(), alphas);
+            commit_more(&store, &mut written, &["last"]);
+            let ahead = store.tip().unwrap() + 2;
+            drop(store);
+            let change = if greatest_rowid {
+                format!("rowid={}", i64::MAX)
+            } else {
+                written.last_mut().unwrap().created = ahead;
+                format!("created_commit_seq={ahead}")
+            };
+            let connection = connection(root.path());
+            (connection.pragma_update(None, "foreign_keys", "OFF")).unwrap();
+            let change =
+                format!("UPDATE decisions SET {change} WHERE object_id='object-last-scope-a'");
+            assert_eq!(connection.execute(&change, []), Ok(1));
+            drop(connection);
+            let store = KernelStore::open(root.path()).unwrap();
+            commit_more(&store, &mut written, &["one", "two"]);
+            let listed = expected(&written, store.tip().unwrap());
+            let listed: Vec<String> = listed.into_iter().map(|(_, id)| id).collect();
+            assert_eq!(listed.len(), 38);
+            assert_eq!(listed_over_pages(&store, 1, "needle").0, listed, "{change}");
+        }
     }
 }
 
@@ -1080,6 +1266,42 @@ fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_that_the_judge_
     assert_eq!(walk_of(&store, &hers), (true, vec![own, shared]));
 }
 
+/// The order of the rows is looked up anew for a store that a restore installs: a store that holds a row out of the
+/// order of the commits, restored over one that holds none, is walked by the commits and lists that row over pages
+/// of one commit each, and the store that stands in the order, restored over it in turn, is walked by its scopes'
+/// rows again.
+#[test]
+fn a_restored_store_is_walked_by_the_order_of_its_own_rows() {
+    let [root, other_root, copies] = std::array::from_fn(|_| tempfile::tempdir().unwrap());
+    let private = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(copies.path(), private).unwrap();
+    let copy = |store: &KernelStore| {
+        let request = kernel::BackupRequest {
+            destination_directory: copies.path().to_path_buf(),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        };
+        store.backup(request).unwrap().destination_path
+    };
+    drop(store(other_root.path(), 2));
+    let (store, written) = store(root.path(), 2);
+    let in_order = copy(&store);
+    let moved = (written[COMMIT_ROWS..].iter())
+        .find(|row| row.scope == Some("scope-a2"))
+        .unwrap();
+    put_out_of_order(other_root.path(), &moved.object_id, true);
+    let out_of_order = copy(&KernelStore::open(other_root.path()).unwrap());
+
+    let only = vec![moved.object_id.clone()];
+    store.restore(&out_of_order).unwrap();
+    assert_eq!(
+        listed_over_pages(&store, 4, &moved.object_id),
+        (only.clone(), false)
+    );
+    store.restore(&in_order).unwrap();
+    assert_eq!(listed_over_pages(&store, 4, &moved.object_id), (only, true));
+}
+
 /// A store of one shared scope of `alpha` and `principals` principals, `p-0` and on, with one decision under each
 /// scope, and the first principal as a reader.
 fn store_of_principals(root: &std::path::Path, principals: usize) -> (KernelStore, ProjectScope) {
@@ -1377,32 +1599,6 @@ fn under_scope_a(object: &str, summary: &str, rationale: String) -> DecisionSpec
     }
 }
 
-/// Moves the decision of `scope-a` that `store` wrote as row 3 of commit 6 to the commit `created`, out of the order
-/// of the commits.
-fn move_a_row(root: &std::path::Path, written: &mut [Row], created: i64) {
-    let moved = &mut written[6 * COMMIT_ROWS + 3];
-    assert!(moved.scope == Some("scope-a") && moved.needle);
-    moved.created = created;
-    let changed = connection(root)
-        .execute(
-            "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
-            rusqlite::params![created, moved.object_id],
-        )
-        .unwrap();
-    assert_eq!(changed, 1);
-}
-
-/// The count of the payloads a walk handed its test, each of which names its decision and is handed once.
-fn handed_once(handed: &[String]) -> usize {
-    let decisions: std::collections::BTreeSet<&String> = handed.iter().collect();
-    assert_eq!(
-        decisions.len(),
-        handed.len(),
-        "a decision was asked about twice"
-    );
-    handed.len()
-}
-
 /// A walk of one scope's rows reads a short payload with its row and a longer one by its row, when it tests it.
 /// Either way the test is handed each stored payload whole and once: here two of 100 KiB, one with the needle at
 /// its end, with a short one between them in their commit. A wrong walk that tests a payload its listing did not
@@ -1479,13 +1675,13 @@ fn a_walk_of_one_scopes_rows_whose_budget_is_cancelled_tests_no_further_decision
     assert_eq!(handed, 1);
 }
 
-/// A walk of one scope's rows that does not give way hands its test the payloads in serving order: the newer
+/// A walk of one scope's rows hands its test the payloads in serving order: the newer
 /// commit first, and inside a commit the lower object id, whatever order the rows were written in. Three commits
 /// of three decisions, each with a text of its own and written in the order `c`, `a`, `b`, are handed as `a`, `b`,
 /// `c` of the newest commit, then of the one before. A wrong walk that tests a row where its listing meets it hands
 /// them in the order of the rows.
 #[test]
-fn a_walk_that_does_not_give_way_hands_its_test_the_payloads_in_serving_order() {
+fn a_walk_of_one_scopes_rows_hands_its_test_the_payloads_in_serving_order() {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     store
@@ -1526,143 +1722,6 @@ fn a_walk_that_does_not_give_way_hands_its_test_the_payloads_in_serving_order() 
     assert_eq!(handed, named);
     let listed: Vec<String> = ids(&found).into_iter().map(|(_, object)| object).collect();
     assert_eq!(listed, order);
-}
-
-/// A walk of one scope's rows that meets a row out of the order of the commits gives way to a walk by commits,
-/// and the two together ask the test about each decision once: the store of
-/// `a_row_out_of_commit_order_sends_the_walk_through_the_commit_index`, whose first walk has tested the scope's
-/// newer commits by the time it meets the row. A wrong pair whose second walk is not given what the first one
-/// found asks about those decisions twice.
-#[test]
-fn a_walk_that_gives_way_to_the_commit_index_asks_about_each_decision_once() {
-    let root = tempfile::tempdir().unwrap();
-    let (store, mut written) = store(root.path(), 1);
-    let older = written[2 * COMMIT_ROWS].created;
-    move_a_row(root.path(), &mut written, older);
-    let tip = store.tip().unwrap();
-    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
-    assert!(!found.by_scope);
-    assert_eq!(ids(&found), expected(&written, tip));
-    assert_eq!(handed_once(&handed), tested_at(&written, tip));
-}
-
-/// The walk that gives way and the walk by commits behind it keep within the call's bounds together, and a decision
-/// both list counts once. A row of an older commit is moved to the newest commit but one, so the second walk meets a
-/// decision the first one did not test ahead of commits it did. Under a bound of the 20 decisions the first walk
-/// tests, a wrong pair whose second walk starts with a bound of its own tests 21; and no commit holds more than four
-/// decisions the first walk left, so a wrong pair whose second walk counts again what the first one tested ends more
-/// than four short of a bound of 30, and names a commit tested whole in its second cut under one of 20. Walks that go on behind each cut list each candidate once. The bounds start at
-/// 20, since a walk of one scope's rows under a smaller one ends before it meets the moved row. The row is not moved
-/// to the newest commit, which the second walk tests whole whatever is left of the bound.
-#[test]
-fn a_walk_that_gives_way_shares_its_bound_with_the_walk_by_commits_behind_it() {
-    let root = tempfile::tempdir().unwrap();
-    let (store, mut written) = store(root.path(), 1);
-    let tip = store.tip().unwrap();
-    let newer = written[(COMMITS - 2) * COMMIT_ROWS].created;
-    move_a_row(root.path(), &mut written, newer);
-    let mut gave_way = 0;
-    for most in 20..=tested_at(&written, tip) {
-        let mut listed = Vec::new();
-        let mut cuts = Vec::new();
-        let mut after: Option<i64> = None;
-        loop {
-            let (found, handed) =
-                walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
-            let first = after.unwrap_or(written[(COMMITS - 1) * COMMIT_ROWS].created);
-            let tested = handed_once(&handed);
-            assert!(
-                tested <= most,
-                "{tested} tested past the bound {most} behind {after:?}"
-            );
-            gave_way += usize::from(!found.by_scope && found.cut.is_some());
-            listed.extend(ids(&found));
-            match found.cut {
-                Some(cut) => {
-                    assert!(cut < first, "the walk makes no progress ({most})");
-                    assert!(tested + 4 > most, "the walk ended early ({most})");
-                    cuts.push(cut);
-                    after = Some(cut);
-                }
-                None => break,
-            }
-        }
-        assert_eq!(listed, expected(&written, tip), "{most}");
-        if most == 20 {
-            // Commits 11 to 7; then 10, with the moved row, to 6, without it; then 5 to 1.
-            assert_eq!(
-                cuts,
-                [10, 5, 0].map(|commit| written[commit * COMMIT_ROWS].created)
-            );
-        }
-    }
-    assert!(gave_way > 0, "no walk that gave way was cut");
-    // Under a bound in bytes that the last of the first walk's 20 decisions passes, the second walk tests nothing; under
-    // one they meet it goes on through the moved row, which passes it, and the commits the first walk tested, up to the
-    // next commit with a decision left.
-    let (_, handed) = walk(&store, tip, None, None, 20).unwrap();
-    let bytes = handed.iter().map(String::len).sum::<usize>() as u64;
-    for (payload_bytes, tested, cut) in [(bytes - 1, 20, 10), (bytes, 21, 6)] {
-        let bounds = WalkBounds {
-            payload_bytes,
-            ..UNBOUNDED
-        };
-        let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
-        assert!(!found.by_scope);
-        assert_eq!(handed_once(&handed), tested, "{payload_bytes} bytes");
-        assert_eq!(found.cut, Some(written[cut * COMMIT_ROWS].created));
-    }
-}
-
-/// A row out of the order of the commits that stands in the newest commit is tested though the walk that gave way
-/// has spent the call's bound: the walk by commits tests its first commit whole, as every walk does, so the call
-/// passes its bound by that row alone and names an older commit as its cut. A row of commit 6 is moved to commit 11,
-/// the newest: the first walk tests the 20 decisions of commits 11 to 7 and gives way at it. Under a bound of 20
-/// decisions, and under one in bytes that those 20 pass, the second walk tests the moved row, 21 in all, and ends
-/// before commit 6, the next with a decision left; the walks that go on behind each cut list each candidate once. A
-/// wrong walk by commits that holds its first commit to what the first walk left of the bound tests nothing and
-/// names the newest commit as its cut, so the walk behind that cut starts where this one did.
-#[test]
-fn a_row_out_of_order_in_the_newest_commit_is_tested_past_a_spent_bound() {
-    let root = tempfile::tempdir().unwrap();
-    let (store, mut written) = store(root.path(), 1);
-    let tip = store.tip().unwrap();
-    let newest = written[(COMMITS - 1) * COMMIT_ROWS].created;
-    let sixth = written[6 * COMMIT_ROWS].created;
-    move_a_row(root.path(), &mut written, newest);
-    let (_, handed) = walk(&store, tip, None, None, 20).unwrap();
-    let bytes = handed[..20].iter().map(String::len).sum::<usize>() as u64;
-    let by_decisions = WalkBounds {
-        decisions: 20,
-        ..UNBOUNDED
-    };
-    let by_bytes = WalkBounds {
-        payload_bytes: bytes - 1,
-        ..UNBOUNDED
-    };
-    for bounds in [by_decisions, by_bytes] {
-        let mut listed = Vec::new();
-        let mut after: Option<i64> = None;
-        loop {
-            let position = after.map(|cut| (cut, ""));
-            let (found, handed) = walk_within(&store, tip, position, None, bounds).unwrap();
-            let tested = handed_once(&handed);
-            if after.is_none() {
-                assert!(!found.by_scope, "{bounds:?}");
-                assert_eq!(tested, 21, "the first walk's 20 and the moved row");
-                assert_eq!(found.cut, Some(sixth), "{bounds:?}");
-            }
-            listed.extend(ids(&found));
-            match found.cut {
-                Some(cut) => {
-                    assert!(cut < after.unwrap_or(newest), "the walk makes no progress");
-                    after = Some(cut);
-                }
-                None => break,
-            }
-        }
-        assert_eq!(listed, expected(&written, tip), "{bounds:?}");
-    }
 }
 
 /// A walk of one scope's rows holds at most 32 MiB of one commit's payloads, those it read with their rows, and reads

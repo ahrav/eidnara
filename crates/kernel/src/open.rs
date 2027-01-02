@@ -8,7 +8,7 @@ use std::io::{ErrorKind, Read, Sink, sink};
 use std::num::NonZeroU64;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
@@ -237,6 +237,9 @@ pub struct KernelStore {
     /// Whether a truncation of the log is owed: from the open on, since the build before this one can have ended with
     /// one unpaid, and from each [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty.
     truncation_owed: AtomicBool,
+    /// The writer's `data_version` at the look that found the decision rows in the order of their commits
+    /// ([`Self::look_at_row_order`]), or -1, which is none.
+    in_order_at: AtomicI64,
     /// Outbox payload rows selected by this store's `read_complete_commits` calls.
     #[cfg(feature = "test-support")]
     pub(super) materialized_outbox_rows: AtomicUsize,
@@ -600,6 +603,7 @@ impl KernelStore {
             open_nonce,
             restore_generation: AtomicU64::new(0),
             truncation_owed: AtomicBool::new(true),
+            in_order_at: AtomicI64::new(-1),
             #[cfg(feature = "test-support")]
             materialized_outbox_rows: AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
@@ -619,6 +623,8 @@ impl KernelStore {
         // to retry; refusing to open over it would take the whole store offline
         // for one object, so the count is not an open failure.
         store.recover_interrupted_work(seeded_walk)?;
+        (store.look_at_row_order(&*store.lock_writer_as_it_stands()?))
+            .map_err(super::map_sqlite)?;
         Ok(store)
     }
 
@@ -663,6 +669,32 @@ impl KernelStore {
         self.hand_out_writer(self.lock_writer_as_it_stands()?, None, None)
     }
 
+    /// Looks whether the decision rows of the database that `writer` was opened on stand in the order of their
+    /// commits, for [`Self::rows_known_in_order`]. The caller holds the lease, and the one writer under it appends
+    /// each later row with the newest commit, so what a look finds holds until another connection writes.
+    fn look_at_row_order(&self, writer: &Connection) -> rusqlite::Result<()> {
+        self.in_order_at.store(-1, Ordering::SeqCst);
+        // Read ahead of the look, so a write between the two counts as one behind both.
+        let version = data_version(writer)?;
+        if !super::admission::rows_out_of_order(writer)? {
+            self.in_order_at.store(version, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+
+    /// Whether the decision rows of each snapshot taken ahead of this call are known to stand in the order of their
+    /// commits: the look found them so, and no connection but the writer has written since, which the writer's own
+    /// tells. `false` while the writer is out, and this waits for none: behind its commit another connection can
+    /// write before it is back, so no look that it made itself would answer for that write.
+    pub(super) fn rows_known_in_order(&self) -> bool {
+        let writer = match self.writer.try_lock() {
+            Ok(writer) => writer,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return false,
+        };
+        data_version(&writer).is_ok_and(|now| now == self.in_order_at.load(Ordering::SeqCst))
+    }
+
     /// The writer as it stands, for a restore, which installs new connections itself: a replacement here would
     /// refuse the restore over the damaged family it is there to displace.
     pub(super) fn lock_writer_as_it_stands(
@@ -680,8 +712,10 @@ impl KernelStore {
 
     /// For a restore that installed new connections under all their locks: clears every slot's mark, which was
     /// the displaced connection's, and records the installed store file. The slots keep their last replacement's
-    /// time. A file that cannot be read records no file, and every later replacement is refused.
-    pub(super) fn connections_installed(&self) {
+    /// time. A file that cannot be read records no file, and every later replacement is refused. The order of the
+    /// installed rows is looked up on `writer`; where that fails, each page looks for itself.
+    pub(super) fn connections_installed(&self, writer: &Connection) {
+        let _ = self.look_at_row_order(writer);
         for slot in std::iter::once(&self.writer_slot).chain(&self.reader_slots) {
             slot.lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -846,6 +880,8 @@ impl KernelStore {
     ) -> Result<Connection, KernelError> {
         let limit = limit.filter(|limit| limit.has_control() || stopped.is_some());
         let started = Instant::now();
+        // The new connection's `data_version` says nothing of what was written ahead of its open.
+        self.in_order_at.store(-1, Ordering::SeqCst);
         self.assert_held_store_file()?;
         let writer = Connection::open_with_flags(
             &self.db_path,
@@ -2023,6 +2059,11 @@ pub(super) fn open_reader(path: &Path) -> Result<Connection, KernelError> {
         return Err(KernelError::Io);
     }
     Ok(conn)
+}
+
+/// A number that changes on `connection` once another connection has committed a write, and not by its own commits.
+fn data_version(connection: &Connection) -> rusqlite::Result<i64> {
+    connection.query_row_cached("PRAGMA data_version", [], |row| row.get(0))
 }
 
 fn open_read_pool(path: &Path) -> Result<Vec<Mutex<Connection>>, KernelError> {
