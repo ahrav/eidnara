@@ -83,8 +83,9 @@ fn a_note_is_redacted_before_it_is_in_the_stores_files() {
     let said = |key| format!("Sign in with sk-ant-api03-{secret}AA or with {key}. ").repeat(2);
     let (small, condition) = (said(&unknown), said(&other));
     let header = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
-    let inner = "xoxs-0-0-0-0".repeat(5);
-    let dense = format!("{header}{inner}-000KEY----- plain\n");
+    // Distinct digits, since a run of zeros such as `-0-0-0-0` also stands in ordinary labels.
+    let private = "xoxs-7-3-9-1".repeat(5) + "-582";
+    let dense = format!("{header}{private}KEY----- plain\n");
     let dense = dense.repeat((MAX_DURABLE_TEXT_BYTES - small.len()) / dense.len()) + &small;
     for (content, tool_reply) in [(small, true), (dense, false)] {
         let files = files_after(content.trim(), condition.trim(), tool_reply);
@@ -98,6 +99,6 @@ fn a_note_is_redacted_before_it_is_in_the_stores_files() {
         assert!(holds(&unknown), "no file holds the key {unknown}");
         assert!(holds(&other), "no file holds the key {other}");
         assert!(!holds_a_part(&files, secret));
-        assert!(!holds_a_part(&files, &inner));
+        assert!(!holds_a_part(&files, &private));
     }
 }

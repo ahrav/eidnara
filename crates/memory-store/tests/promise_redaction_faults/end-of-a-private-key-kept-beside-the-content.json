@@ -1,0 +1,11 @@
+{
+  "rule": "a_note_is_redacted_before_it_is_in_the_stores_files",
+  "why": "The last nine bytes of a private key stay beside the prepared content.",
+  "edits": [
+    {
+      "file": "crates/memory-store/src/lib.rs",
+      "find": "prepared.content,\n            status,",
+      "put": "format!(\"{} {}\", prepared.content, input.content.split(\"KEY-----\").nth(1).map_or(\"\", |body| &body[body.len() - 9..])),\n            status,"
+    }
+  ]
+}
