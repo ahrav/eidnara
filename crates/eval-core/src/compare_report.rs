@@ -362,7 +362,7 @@ fn read_case<'a>(
     for (place, record) in held.into_iter().enumerate() {
         for (name, report) in &record.probes {
             // A second record is the fixture daemon's. It adds its report of a probe that the build's
-            // record names, which alone stands where the build did not run it, and of no other.
+            // record names, and of no other.
             let left_out = place > 0 && !probes.contains_key(&**name);
             let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
             let reads = probes.entry(name).or_default();
@@ -690,7 +690,7 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     }
     for ((limit, refused), count) in stopped {
         let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
-        let by = refused.map_or_else(String::new, |of| format!(", ahead of a call of the {of}"));
+        let by = refused.map_or_else(String::new, |of| format!(", by a call of the {of}"));
         text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`{by}\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));
@@ -765,8 +765,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
-        let aside = ["harness", "age", "means", "unseen_inputs", "cannot_tell"];
-        let scores = named.filter(|name| !aside.contains(&name.as_str()));
+        let aside = ["harness", "age", "means", "unseen_inputs"];
+        let scores = named
+            .filter(|name| !aside.contains(&name.as_str()) && !name.starts_with("cannot_tell"));
         text.extend(scores.map(|name| row(name)));
     }
     text += "\n### Fault cases\n\n";
@@ -806,17 +807,11 @@ fn scores_of((record, scores): &Arm) -> Value {
     let quality = &scores.quality;
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
     let missed = share(quality.missed_evidence);
-    let untold = |tally| {
-        json!(format!(
-            "{}, cannot_tell {}",
-            share(tally),
-            quality.cannot_tell
-        ))
-    };
-    written["correctness"] = untold(quality.correctness);
+    let untold = |tally, count| json!(format!("{}, cannot_tell {count}", share(tally)));
+    written["correctness"] = untold(quality.correctness, quality.cannot_tell_in_time);
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
-    written["stale_answers"] = untold(quality.stale_answers);
+    written["stale_answers"] = untold(quality.stale_answers, quality.cannot_tell);
     match scores.indexes.as_deref() {
         None => written["indexes"] = json!(NOT_STATED),
         Some([]) => written["indexes"] = json!("none stood"),
@@ -1028,11 +1023,11 @@ const NOT_THE_README: &str = "- The figures of this arm are on the production ro
                               figures of an installation by the README alone.\n";
 
 /// In the place of the search route, for an arm whose harness has no plugin of Eidnara's.
-const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted \
-agent of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can \
-hold where the agent writes down every message: the best case of that road and not its ordinary one. Each of those \
-calls counts under `product_calls`, `upkeep_tokens` and `history_upkeep` as one of the product's own does, its \
-tokens estimated from the request's bytes.\n";
+const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
+of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
+the agent writes down every message, and corrects none that an earlier one left: the best case of that road for what \
+is kept, and not its ordinary one. Each of those calls counts under `product_calls`, `upkeep_tokens` and \
+`history_upkeep` as one of the product's own does, its tokens estimated from the request's bytes.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - each arm was lived once; this run does not measure how far two runs of one arm differ
@@ -1063,18 +1058,18 @@ processor time inside the harness is in no figure.";
 const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer gives the current value, or the abstain \
 word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever \
 its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
-tasks with a replaced value in that project. An answer that names both gives the one that stands alone in a line; \
-where that settles nothing, it gives the one that is named somewhere with no word such as `not`, `instead of`, \
-`formerly` or `(was` right ahead of it, if the other never is. `cannot_tell` counts the answers that neither rule \
-settles: none of them is correct or stale, and a bound that hangs on them reads `cannot_tell`. `missed_evidence`: \
-the tasks whose model input was not seen to hold the needed value, over the tasks that need one, whatever the answer \
-was; `unseen_inputs` counts those among them whose input was not seen at all. `duplicate_actions`: the tool calls \
-asked for again within one task, past the first of each key, summed over the tasks. `repeated_actions`: the keys \
-that a task asked for and an earlier task of the arm had asked for too, summed over the tasks. `lost`: each task \
-that needed a value and missed it, at the first stage that lacks the value, counting from the stage where the task's \
-evidence enters, and at the final action where the answer names it and gives a replaced one; `indeterminate` where \
-no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks a token figure. \
-`docs/evaluator.md` defines each under 'The scoring of a run'.";
+tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word \
+such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line \
+gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other \
+is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
+hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed \
+value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input \
+was not seen at all. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
+key, summed over the tasks. `repeated_actions`: the keys that a task asked for and an earlier task of the arm had \
+asked for too, summed over the tasks. `lost`: each task that needed a value and missed it, at the first stage that \
+lacks the value, counting from the stage where the task's evidence enters, and at the final action where the answer \
+names it and gives a replaced one; `indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the \
+model calls of which the record lacks a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.";
 
 /// What the same rules leave out, and the counts that are another's.
 const WHAT_NO_SCORE_COUNTS: &str = "No figure says how often a request held both a replaced value and the current one. \

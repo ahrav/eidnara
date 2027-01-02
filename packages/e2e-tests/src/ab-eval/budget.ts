@@ -1,7 +1,8 @@
 /**
  * What one task of a comparison may spend, in one count behind both gateways of an arm while the task's row is open: each
  * call that is sent to the model, the harness's own and the product's alike, and each tool call that an answer asks for.
- * What would pass a limit is refused ahead of its send, and everything behind it too.
+ * What would pass a limit is refused ahead of its send, and everything behind it too. A call can also be found to have
+ * passed one by its usage, or by an answer that was cut at what was left.
  */
 import { canonicalJson } from "../canonical-json";
 import type { GivenInputs, ModelCall } from "./compare";
@@ -10,7 +11,7 @@ type Limits = Omit<GivenInputs["budget"], "context_window_tokens">;
 type Owner = ModelCall["owner"];
 
 export class TaskBudget {
-    /** The limit that ended the task, and whose call would have passed it. */
+    /** The limit that ended the task, and whose call passed it or would have. */
     spent?: { limit: keyof Limits; refused: Owner };
     private readonly used = { calls: 0, tools: 0, tokensIn: 0, tokensOut: 0 };
     /** How many answers in a row asked for nothing but tool calls that the task had made. */

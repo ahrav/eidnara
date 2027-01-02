@@ -14,6 +14,14 @@ const LIMITS = {
 /** A request of the agent, and one of the daemon's own, which comes to the closure gateway. */
 const AGENT = { messages: [], toolConfig: { tools: [{ toolSpec: { name: "bash" } }] } };
 const DAEMON = { messages: [{ role: "user", content: [{ text: "<new_messages>" }] }] };
+/** What the user typed in the open task, behind one whose budget held messages back, and a read for memory. */
+const PROMPT = "The open prompt.";
+const capture = (text: string) => ({
+    system: [{ text: "Extract durable project memory." }],
+    messages: [
+        { role: "user", content: [{ text: JSON.stringify({ text, existing_memories: [] }) }] },
+    ],
+});
 const ESTIMATE = estimateTokens(Buffer.byteLength(JSON.stringify(AGENT)));
 
 /** Both gateways of an arm while a task is open under `limits`, and what the model was sent. */
@@ -29,7 +37,8 @@ function opened(limits: Partial<typeof LIMITS>, upstream: Upstream) {
                 return upstream(command, options);
             },
         });
-        made.scope = { key: "0:0", turn: null, probe: null, deadlineAt: Infinity, budget };
+        const held = { by: "0:-1", prompt: PROMPT, left: 2 };
+        made.scope = { key: "0:0", turn: null, probe: null, deadlineAt: Infinity, budget, held };
         return made;
     };
     const gateways = { main: gateway("main"), closure: gateway("closure") };
@@ -71,6 +80,43 @@ describe("the budget of a task", () => {
         expect((await send("main", AGENT)).status).toBe(400);
         expect(budget.spent).toEqual({ limit: "max_model_calls", refused: "product" });
         expect(sent.length).toBe(2);
+    });
+
+    it("charges a task with no message that an earlier one's budget held back, and with its own all the same", async () => {
+        const { budget, sent, send } = opened(
+            { max_model_calls: 1 },
+            using({ inputTokens: 9_000 }),
+        );
+        expect((await send("closure", capture("An earlier prompt."))).status).toBe(200);
+        expect((await send("closure", capture(PROMPT))).status).toBe(200);
+        expect(budget.spent).toBeUndefined();
+        expect((await send("closure", capture(PROMPT))).status).toBe(400);
+        expect(budget.spent).toEqual({ limit: "max_model_calls", refused: "product" });
+        expect((await send("closure", capture("An earlier prompt."))).status).toBe(200);
+        expect(sent.length).toBe(3);
+    });
+
+    it("takes no answer to the daemon for progress of the harness", async () => {
+        const call = { toolUse: { toolUseId: "t", name: "bash", input: { command: "ls" } } };
+        const asking: Upstream = async ({ input }) => ({
+            stopReason: "end_turn",
+            output: { message: { content: "toolConfig" in input ? [call] : [] } },
+            usage: {},
+        });
+        const { budget, send } = opened({ max_no_progress_iterations: 2 }, asking);
+        // The daemon sorts statements in a call that no caller's mark names.
+        const sorting = {
+            messages: [{ role: "user", content: [{ text: "You sort statements." }] }],
+        };
+        for (const [to, body] of [
+            ["main", AGENT],
+            ["main", AGENT],
+            ["closure", sorting],
+            ["main", AGENT],
+        ] as const)
+            await send(to, body);
+        expect((await send("main", AGENT)).status).toBe(400);
+        expect(budget.spent).toEqual({ limit: "max_no_progress_iterations", refused: "harness" });
     });
 
     it("sums what each call read, the cached tokens with it, and refuses the one whose estimate would pass the sum", async () => {

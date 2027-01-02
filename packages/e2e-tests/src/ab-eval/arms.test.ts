@@ -330,6 +330,8 @@ describe("a session's set-up", () => {
     // writes ahead of the next session, or a directory on the way there.
     it.each([
         ["Pi", "home/.pi/agent/settings.json"],
+        ["Pi", "home/.pi/agent/models.json"],
+        ["Pi", "home/.pi/agent/mcp.json"],
         ["Pi", "home/.pi/agent"],
         ["Pi", "home/config/eidnara"],
         ["OpenCode", "sbin"],

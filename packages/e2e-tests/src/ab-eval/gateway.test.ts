@@ -1057,23 +1057,62 @@ describe("what a request offers and what its turn did", () => {
             }
         }
 
-        it("says of a call of the product's the turn whose message it holds, where another is open", () =>
+        it("says of a read for memory whose turn's it is, where a budget held messages back", () =>
             withGateway(
                 async () => ({ output: { message: { content: [] } }, usage: {} }),
                 async (gateway, send, heard) => {
-                    gateway.typing("0:0", 'The "batch" stays at 512.\nOk?');
-                    gateway.typing("0:1", prompt);
-                    const capture = (of: string) => ({
+                    const read = (...messages: string[]) => ({
                         system: text("Extract durable project memory from the new messages."),
                         messages: [
                             {
                                 role: "user",
                                 content: text(
-                                    JSON.stringify({ messages: [of], existing_memories: [] }),
+                                    JSON.stringify({ existing_memories: ["Old."], messages }),
                                 ),
                             },
                         ],
                     });
+                    const lines = 'Set the "port".\nWhich one?';
+                    await send(read("An answer."));
+                    gateway.scope = {
+                        ...(gateway.scope as TurnScope),
+                        held: { by: "0:0", prompt: lines, left: 2 },
+                    };
+                    await send(read("An earlier prompt."));
+                    // An answer of the agent's alone names no prompt, and is one that was held.
+                    await send(read("An answer."));
+                    await send(read(lines, "An answer."));
+                    // Two were held, and both are read.
+                    await send(read("An answer."));
+                    // The agent's own request is for its turn, whatever it holds.
+                    await send({ messages: [ask], toolConfig: bash });
+                    const made = heard.map(({ record: of }) => [of.caller, of.madeFor]);
+                    expect(made).toEqual([
+                        ["memory_capture", undefined],
+                        ["memory_capture", "0:0"],
+                        ["memory_capture", "0:0"],
+                        ["memory_capture", undefined],
+                        ["memory_capture", undefined],
+                        ["main", undefined],
+                    ]);
+                },
+            ));
+
+        it("says of a summary which turn it is of, where that is not the open one", () =>
+            withGateway(
+                async () => ({ output: { message: { content: [] } }, usage: {} }),
+                async (gateway, send, heard) => {
+                    const ends = "Answer with just the value.";
+                    const [port, host] = [
+                        `Set the port to 7.\n${ends}`,
+                        `Set the host to b.\n${ends}`,
+                    ];
+                    for (const [key, of] of Object.entries({
+                        "0:0": port,
+                        "0:2": host,
+                        "0:1": prompt,
+                    }))
+                        gateway.typing(key, of);
                     const summary = (of: string) => ({
                         messages: [
                             {
@@ -1082,27 +1121,28 @@ describe("what a request offers and what its turn did", () => {
                             },
                         ],
                     });
-                    const older = 'The "batch" stays at 512.\nOk?';
-                    await send(capture(older));
-                    await send(summary(`[1] U: ${older}`));
-                    // One that holds the open turn's own message too, or no message at all, is for the open turn.
-                    await send(summary(`[1] U: ${older}\n[2] U: ${prompt}`));
-                    await send(capture("An invented text."));
+                    await send(summary("[1] A: An answer with no message ahead of it."));
+                    // The newest message that a summary holds tells its turn.
+                    await send(summary(`[1] U: ${port}\n[2] A: 7`));
+                    await send(summary("[3] A: The same turn, in a part of its own."));
+                    await send(summary(`[1] U: ${port}\n[4] U: ${host}`));
+                    // One that was shortened is known by its longest line, which here is that of two.
+                    await send(summary(`[4] U: … ${ends}`));
+                    await send(summary(`[4] U: ${host}\n[5] U: ${prompt}`));
                     // The agent's own request holds all of its history, and is for its turn all the same.
                     await send({
-                        messages: [{ role: "user", content: text(older) }, ask],
+                        messages: [{ role: "user", content: text(port) }, ask],
                         toolConfig: bash,
                     });
-                    gateway.scope = null;
-                    await send(capture(prompt));
-                    const made = heard.map(({ record: of }) => [of.caller, of.turn, of.madeFor]);
+                    const made = heard.map(({ record: of }) => [of.caller, of.madeFor]);
                     expect(made).toEqual([
-                        ["memory_capture", "0:1", "0:0"],
-                        ["history_summarizer", "0:1", "0:0"],
-                        ["history_summarizer", "0:1", undefined],
-                        ["memory_capture", "0:1", undefined],
-                        ["main", "0:1", undefined],
-                        ["memory_capture", null, "0:1"],
+                        ["history_summarizer", undefined],
+                        ["history_summarizer", "0:0"],
+                        ["history_summarizer", "0:0"],
+                        ["history_summarizer", "0:2"],
+                        ["history_summarizer", "0:2"],
+                        ["history_summarizer", undefined],
+                        ["main", undefined],
                     ]);
                 },
             ));
