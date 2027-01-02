@@ -201,7 +201,7 @@ impl Mapping {
 
     pub(crate) fn create(len: usize) -> Result<Self, MappingError> {
         let fd = create_linux_memfd(len)?;
-        validate_object(&fd, len)?;
+        validate_object(&fd, len, sys::geteuid())?;
         Self::shared(fd, len)
     }
 
@@ -214,12 +214,17 @@ impl Mapping {
         Ok(Self { fd, base, len })
     }
 
-    pub(crate) fn attach(fd: OwnedFd, len: usize) -> Result<Self, MappingError> {
+    /// Maps the object of the user `owner`.
+    pub(crate) fn attach(
+        fd: OwnedFd,
+        len: usize,
+        owner: libc::uid_t,
+    ) -> Result<Self, MappingError> {
         // Seals first: once `F_SEAL_SHRINK | F_SEAL_GROW` are observed the size read below
         // cannot change, so a peer cannot shrink the object between the size check and the
         // mapping and leave a page whose first touch is `SIGBUS`.
         validate_seals(&fd)?;
-        validate_object(&fd, len)?;
+        validate_object(&fd, len, owner)?;
         Self::shared(fd, len)
     }
 
@@ -321,11 +326,14 @@ impl Drop for Mapping {
     }
 }
 
-fn validate_object(fd: &OwnedFd, expected_len: usize) -> Result<(), MappingError> {
+fn validate_object(
+    fd: &OwnedFd,
+    expected_len: usize,
+    owner: libc::uid_t,
+) -> Result<(), MappingError> {
     let stat = sys::fstat(fd.as_fd()).map_err(|_| MappingError::ObjectValidationFailed)?;
-    let current_uid = sys::geteuid();
     let type_valid = stat.mode & libc::S_IFMT == libc::S_IFREG;
-    if stat.uid != current_uid
+    if stat.uid != owner
         || stat.size < 0
         || stat.size as usize != expected_len
         || !type_valid
@@ -358,7 +366,7 @@ pub(crate) fn seal_object(fd: &OwnedFd) -> Result<(), MappingError> {
 }
 
 pub(crate) fn validate_object_len(fd: &OwnedFd, len: usize) -> Result<(), MappingError> {
-    validate_object(fd, len)
+    validate_object(fd, len, sys::geteuid())
 }
 
 /// Retained backing of one direction, shared by the `Ring` and every owned lease.

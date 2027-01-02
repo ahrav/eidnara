@@ -98,7 +98,8 @@ lane `1`. Both pools must have no traffic in flight (`Ring::is_fresh`).
 Each direction uses one memfd with seals
 `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL`, mode `0600`, and the creating
 user as owner. Before mapping, the attaching peer verifies seals, size, type,
-mode, and owner. Regions appear in this order, with 128-byte control pages:
+mode, and owner: the owner is the user who made the doorbells that came with it,
+as `SO_PEERCRED` names that user at either end. Regions appear in this order, with 128-byte control pages:
 
 | Region | Size | Writers |
 | --- | --- | --- |

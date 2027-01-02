@@ -650,9 +650,11 @@ impl Ring {
         }
         let [mapping_fd, data_ready, capacity_ready] = descriptors;
         let layout = grant.checked_layout()?;
-        let mapping = Mapping::attach(mapping_fd, layout.total).map_err(RingError::from)?;
         let data_local = doorbell_from_fd(data_ready)?;
         let capacity_local = doorbell_from_fd(capacity_ready)?;
+        // The host that made the pool can run as another user. The kernel names that user at the doorbell.
+        let owner = sys::peer_uid(data_local.as_fd()).map_err(|_| RingError::DoorbellFailed)?;
+        let mapping = Mapping::attach(mapping_fd, layout.total, owner).map_err(RingError::from)?;
         let retained = Arc::new(Retained::new(
             mapping,
             layout,

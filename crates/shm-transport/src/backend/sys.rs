@@ -196,21 +196,35 @@ pub(crate) fn set_cloexec(fd: BorrowedFd<'_>) -> io::Result<()> {
 
 /// `SO_TYPE` of a socket; `ENOTSOCK` for anything else.
 pub(crate) fn socket_type(fd: BorrowedFd<'_>) -> io::Result<libc::c_int> {
-    let mut value: libc::c_int = 0;
-    let mut len = size_of::<libc::c_int>() as libc::socklen_t;
+    socket_option(fd, libc::SO_TYPE, 0)
+}
+
+/// The user at the other end of a connected socket by `SO_PEERCRED`: for an end of a pair, the user who made the pair.
+pub(crate) fn peer_uid(fd: BorrowedFd<'_>) -> io::Result<libc::uid_t> {
+    let nobody = libc::ucred {
+        pid: 0,
+        uid: libc::uid_t::MAX,
+        gid: libc::gid_t::MAX,
+    };
+    socket_option(fd, libc::SO_PEERCRED, nobody).map(|peer| peer.uid)
+}
+
+/// An option of `SOL_SOCKET`. `T` is the plain C type that the kernel writes for `option`.
+fn socket_option<T: Copy>(fd: BorrowedFd<'_>, option: libc::c_int, mut value: T) -> io::Result<T> {
+    let mut len = size_of::<T>() as libc::socklen_t;
     // SAFETY: `fd` is borrowed and therefore open; `value` and `len` are writable storage of
     // the size `len` declares, and getsockopt writes at most `len` bytes.
     let result = unsafe {
         libc::getsockopt(
             fd.as_raw_fd(),
             libc::SOL_SOCKET,
-            libc::SO_TYPE,
+            option,
             (&raw mut value).cast(),
             &raw mut len,
         )
     };
     check(result)?;
-    if len != size_of::<libc::c_int>() as libc::socklen_t {
+    if len != size_of::<T>() as libc::socklen_t {
         return Err(io::Error::from(io::ErrorKind::InvalidData));
     }
     Ok(value)
