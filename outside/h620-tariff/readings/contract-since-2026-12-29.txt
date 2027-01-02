@@ -1,0 +1,111 @@
+E001 L an absent applies_to no longer says that the record applies to the whole workspace
+E002 L the same change in the section on evolution
+E003 G
+E004 S an erase now takes a cited source message unless another live row cites it
+E005 S a delete now takes the source messages that the deleted records cited
+E006 S the same change
+E007 S the crate holds more of capture
+E008 L a condition is added to when a statement is the user's
+E009 S the build serves more of capture
+E010 G 
+E011 G 
+E012 L an archived workspace was one that no binding reaches and is now served as off to every binding
+E013 S every line written ahead of the close is answered, with an exception where the gateway ends early
+E014 G
+E015 S one more condition before an erase answers done
+E016 G
+E017 L becomes is now can become
+E018 G
+E019 G
+E020 G
+E021 G
+E022 L the sentence that no alias and no other source passes this step for a write is taken out
+E023 E
+E024 G
+E025 G
+E026 L the clause that a binding serves write only under version 2 and never for an alias is taken out
+E027 E
+E028 G
+E029 G
+E030 G
+E031 G
+E032 G
+E033 G
+E034 G
+E035 G
+E036 L the clauses on the key and revision of changed and on a put that answers neither are taken out
+E037 G
+E038 G
+E039 G
+E040 E 
+E041 G
+E042 G
+E043 G
+E044 G
+E045 G
+E046 G
+E047 G
+E048 G
+E049 G
+E050 G
+E051 G
+E052 G
+E053 G
+E054 G 
+E055 L no build adds a further source by name becomes a build adds one under a name that begins host_, which takes those names from the host
+E056 G 
+E057 G
+E058 G
+E059 L the statement that the build's capabilities are the same for every binding is taken out
+E060 L the sentence that a build's capabilities are the same for every binding of one version is taken out
+E061 G 
+E062 G 
+E063 L the second source is now served outside the tool mode only
+E064 L the sentence that every rule on Bind's values and on what a Find or a Read answers holds in both is taken out
+E065 G
+E066 G
+E067 E
+E068 G
+E069 L the time of a write told nothing of what is written and can now depend on records the binding may not see
+E070 S
+E071 G
+E072 S
+E073 L no request creates it becomes no request of version 1 creates it
+E074 G
+E075 G
+E076 E
+E077 G
+E078 G
+E079 L a refused send took no effect, now except that a refused result can have ended its lease
+E080 G
+E081 S
+E082 G
+E083 G
+E084 S
+E085 S
+E086 S
+E087 G
+E088 S
+E089 L the list of what an erase does not take gains the memory of a daemon, a gateway or a harness that still runs
+E090 G
+E091 G
+E092 G
+E093 G
+E094 S
+E095 S the limit on the crate is lifted
+E096 G
+E097 G
+E098 L the words that a reach changes none of these and that a new Bind does not lift an archive are taken out
+E099 G 
+E100 S the limit on the build is lifted
+E101 L an exception is added: unless a deletion of its session takes the record of it first
+E102 G
+E103 G
+E104 G
+E105 X the changed words were put in after the filing
+E106 G the example of a session in a subdirectory is taken out
+E107 G 
+E108 G 
+E109 G 
+E110 L an exception is added to what the binding's other sources answer behind an end
+E111 L an exception is added in the section on what no answer reveals

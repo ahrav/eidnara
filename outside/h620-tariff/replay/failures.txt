@@ -1,0 +1,57 @@
+== 1483604872
+thread 'each_example_line_of_the_document_decodes' (46442) panicked at crates/portable-contract/tests/answers.rs:1558:5:
+assertion `left == right` failed: the document's example lines
+  left: 10
+ right: 9
+== 2fe2744861
+thread 'each_example_line_of_the_document_decodes' (26403) panicked at crates/portable-contract/tests/answers.rs:959:77:
+called `Result::unwrap()` on an `Err` value: Malformed { request_id: Some("h-2") }
+
+
+== 3c1ce6641e
+thread 'each_example_line_of_the_document_decodes' (23200) panicked at crates/portable-contract/tests/answers.rs:14:58:
+{"reach":{"request_id":"h-1","handle":"5e0b…","sources":[{"source":"team","workspace":"ws-9"},{"source":"shop","workspace":"ws-4","directory":"/srv/shop","existing_project":true}]}} does not decode
+
+
+== 4cb89076b7
+thread 'the_document_states_each_bound_with_the_constants_value' (29364) panicked at crates/portable-contract/tests/bounds.rs:154:9:
+assertion `left == right` failed: rows of `request_id` that state "1 to 128 bytes"
+  left: 6
+ right: 5
+== 6633489a9d
+thread 'the_document_states_each_bound_with_the_constants_value' (32533) panicked at crates/portable-contract/tests/bounds.rs:158:9:
+assertion `left == right` failed: rows of `request_id` that state "1 to 128 bytes"
+  left: 7
+ right: 6
+== 75df4d0ac6
+thread 'the_document_holds_the_sentences_that_state_version_2s_properties' (42750) panicked at crates/portable-contract/tests/bounds.rs:435:5:
+assertion `left == right` failed
+  left: ["On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and `\"retention\":\"transient\"` to the capability for `host_records`."]
+ right: []
+== 8397cba6aa
+thread 'the_documents_refusal_tables_hold_the_crates_words_and_their_retry' (47468) panicked at crates/portable-contract/tests/bounds.rs:571:9:
+assertion `left == right` failed: unsupported_use on the answer to `capture`
+  left: true
+ right: false
+== a075ecd200
+thread 'each_requests_table_lists_its_own_members' (41735) panicked at crates/portable-contract/tests/bounds.rs:276:9:
+assertion `left == right` failed: ["\n### Write's request\n"]
+  left: "request_id handle source write_id deadline_ms put correct retire refer"
+ right: "request_id handle source write_id deadline_ms put correct retire"
+--
+thread 'the_document_states_each_bound_with_the_constants_value' (41738) panicked at crates/portable-contract/tests/bounds.rs:165:9:
+assertion `left == right` failed: rows of `source` that state "an alias; neither `memory` nor `host_records`, and no two entries name one"
+  left: 0
+ right: 1
+
+--
+thread 'the_document_holds_the_sentences_that_state_version_2s_properties' (41737) panicked at crates/portable-contract/tests/bounds.rs:433:5:
+assertion `left == right` failed
+  left: ["In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as `durable`; what this document says that a provider keeps of `host_records` holds whether or not its class is named."]
+ right: []
+
+== ec3d93829f
+thread 'the_documents_refusal_tables_hold_the_crates_words_and_their_retry' (36633) panicked at crates/portable-contract/tests/bounds.rs:554:9:
+assertion `left == right` failed: idle on the answer to `capture`
+  left: true
+ right: false

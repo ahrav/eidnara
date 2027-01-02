@@ -1,0 +1,63 @@
+# The page on file: margin symbols for a changed contract page
+
+Seat h620 of the campaign eid-1 (outside, explore, fields). A prototype and its measurements, on a branch that lands
+nowhere. No build and no model are needed to run it; it reads git.
+
+## The idea
+
+A regulated tariff keeps the sentence and the thing together in this way. One sheet is on file, and it alone is the
+lawful rate. Whoever changes a sheet files a revised sheet, and each changed line carries a symbol in the margin: text
+only, moved, new, changed, discontinued. A text-only change is free. A changed or discontinued line needs a reason on
+file, which a reader of the old sheet can look up.
+
+Here the sheet on file is a page at a release's tag. `tariff.ts` walks the first-parent commits since that tag that
+touch the page. It cuts each version of the page into units (a sentence of a paragraph, of a list item or of a table
+row; a line of a fenced block; a heading), follows each filed unit to its successor, and computes a symbol for every
+commit that takes a filed unit, or a filed unit's successor, away:
+
+| symbol | meaning | how it is computed |
+|---|---|---|
+| M | moved | the commit takes the unit away in one place and puts the same text in another |
+| R | restored | the successor is the unit's text as filed |
+| T | text only | a successor stands in the same hunk and holds the same facts |
+| C- | changed | the successor lacks a backticked word or a number of the unit |
+| C+ | changed | the successor holds every backticked word and number of the unit, and more |
+| C2 | changed | backticked words and numbers are equal; the words of negation and quantity differ |
+| D | discontinued | nothing stands in its place |
+
+The successor of a unit is the unit of the same hunk that takes the most of its words in the longest common
+subsequence of the hunk's words, where the old unit also gives that new unit the most of its words. No cut is tuned.
+A unit that was put in since the tag is a draft: a change to it is counted and gets no symbol.
+
+## Run it
+
+```sh
+bun outside/h620-tariff/tariff.ts --out <directory>                                  # the contract page since contract-release-1
+bun outside/h620-tariff/tariff.ts --filed eidnara-2026.12.29 --out <directory>       # the same page since the release of 29 December
+bun outside/h620-tariff/tariff.ts --page README.md --filed eidnara-2026.12.29 --out <directory>
+bun outside/h620-tariff/table.ts --run <directory> --readings <readings file> --replay outside/h620-tariff/replay/replay.tsv --name <title>
+outside/h620-tariff/replay.sh <repository> <scratch directory> contract-release-1 origin/main
+```
+
+`tariff.ts` writes `commits.tsv` (one row a commit), `events.tsv` and `events.md` (one event a filed unit taken, with
+the words that differ), `ledger.tsv` and `ledger.md` (each filed unit and what stands in its place at the tip).
+`replay.sh` measures the repository's own mechanism on the same commits: the tests of the crate `portable-contract`
+that read the page, as they stood at each commit's parent, run on the commit's page.
+
+## What is here
+
+- `out/contract-since-release-1/`, `out/contract-since-2026-12-29/`, `out/readme-since-2026-12-29/`,
+  `out/wire-since-2026-12-29/`: the four runs at the tip `efa303331b3766eeaffc2bd4f7373114bdf04912`.
+- `readings/`: the seat's reading of every event of the two runs over the contract page, one line an event:
+  L (what the filed unit said of its own case no longer holds as written, against the reader or sideways),
+  S (the same, in the reader's favour), G (the filed case stands and something is added), E (the same meaning),
+  X (the changed words were themselves put in after the filing), R (restored).
+- `out/table-1.md`, `out/table-2.md`: the runs and the readings laid together, with the replay's column.
+- `replay/replay.tsv`, `replay/failures.txt`: the replay's exits and the assertions that failed.
+
+## Limits
+
+One reader made the readings, from the words that differ and, for the cases named in the seat's requests, from the
+whole sentences. The facts of a unit are lexical: a sentence whose meaning changes with no backticked word, number or
+word of negation or quantity changed gets T. A new unit is free, also where it binds a client of a filed version. The
+replay covers one crate's tests; the tests of the gateway and of the daemon that read the page were not run.

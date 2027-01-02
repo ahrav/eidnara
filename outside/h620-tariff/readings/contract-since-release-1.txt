@@ -1,0 +1,100 @@
+E001 L the longest wait of one of the two cases goes from 30 to 62 seconds, in the section on release 1's build
+E002 L five connections become sixteen in the section on release 1's build
+E003 L four gateways become fifteen in the section on release 1's build
+E004 E the measurement's setting is spelled out
+E005 L two free connections for a restart become one
+E006 G the sentence lives on in the same hunk with more said (the status check and the words of the log line); the pairing took another sentence
+E007 L a client now reads versions with no entry or more than 16 as absent
+E008 L a client rule is extended into the member's object
+E009 G host records enter version 1
+E010 G a second source
+E011 G host records
+E012 L once becomes at most once for each try
+E013 S until it is started again is taken out: the daemon tries the open again
+E014 E 
+E015 G 
+E016 G 
+E017 G 
+E018 E 
+E019 G 
+E020 G 
+E021 G 
+E022 G 
+E023 G 
+E024 G 
+E025 E 
+E026 G 
+E027 G 
+E028 G 
+E029 G 
+E030 G 
+E031 G 
+E032 G 
+E033 G 
+E034 G 
+E035 G 
+E036 G 
+E037 G 
+E038 G 
+E039 G 
+E040 G 
+E041 G 
+E042 G 
+E043 G 
+E044 R 
+E045 R 
+E046 R 
+E047 R 
+E048 L a retirement no longer removes the record: it leaves its text in the store
+E049 G 
+E050 G 
+E051 G 
+E052 G 
+E053 G 
+E054 G 
+E055 G 
+E056 G 
+E057 G 
+E058 G 
+E059 G 
+E060 G 
+E061 G 
+E062 G 
+E063 G 
+E064 G 
+E065 G 
+E066 G 
+E067 E 
+E068 G 
+E069 G 
+E070 G the clause that the contract defines no write goes, since version 2 defines one
+E071 G 
+E072 G 
+E073 G 
+E074 G 
+E075 G 
+E076 G 
+E077 G 
+E078 G 
+E079 E 
+E080 G 
+E081 G 
+E082 G 
+E083 G 
+E084 G 
+E085 G 
+E086 G 
+E087 G 
+E088 G 
+E089 G 
+E090 E 
+E091 G 
+E092 G 
+E093 L the statement that the build's capabilities are the same for every binding is taken out
+E094 G 
+E095 G 
+E096 G 
+E097 G the example of a session in a subdirectory is taken out
+E098 G 
+E099 G 
+E100 G 
