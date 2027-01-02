@@ -108,6 +108,8 @@ export interface RustModeModuleClient {
         expectedPerson?: { name: string | undefined };
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
+        /** The boundary look of a request that waits for the daemon. It has its whole time, whatever the daemon's silence. */
+        isWaitedFor?: boolean;
     }): Promise<unknown>;
     /** Where `mayGo` answers `false` in the moment ahead of the send, the call is rejected with nothing sent. */
     deleteSession?(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
@@ -132,6 +134,8 @@ export interface RustModeModuleClient {
     captureQueue?(): Promise<CaptureQueue | undefined>;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
+    /** What a request that left early behind a silent daemon had left of its time, for a quit that hands in what was typed. */
+    readonly unusedMs?: number;
     /** Whether the next call could only wait for the daemon's first start under its data root. */
     awaitsFirstStart?(): boolean;
 }
@@ -2508,6 +2512,7 @@ export function createTransformSessionClient(
                         },
                         signal,
                         timeoutMs: remainingMs,
+                        ...(rerun?.absent ? { isWaitedFor: true } : {}),
                     });
                 } catch (error) {
                     assertCurrentPass(error);

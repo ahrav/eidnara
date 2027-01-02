@@ -3924,6 +3924,7 @@ describe("a request that the daemon does not answer", () => {
         const looks: Reply[] = [];
         const passes: Reply[] = [];
         const times: (number | undefined)[] = [];
+        const waitedFor: (boolean | undefined)[] = [];
         const told: string[] = [];
         let backoffs = 0;
         const { client: transport, calls } = fakeTransport({
@@ -3933,7 +3934,10 @@ describe("a request that the daemon does not answer", () => {
         const client = createTransformSessionClient({
             moduleClient: {
                 call(args) {
-                    if (args.method === "transform.boundary") times.push(args.timeoutMs);
+                    if (args.method === "transform.boundary") {
+                        times.push(args.timeoutMs);
+                        waitedFor.push(args.isWaitedFor);
+                    }
                     return transport.call(args);
                 },
                 endBackoff() {
@@ -3950,6 +3954,7 @@ describe("a request that the daemon does not answer", () => {
             passes,
             told,
             times,
+            waitedFor,
             backoffs: () => backoffs,
             asked: () => calls.map(({ method }) => method),
             turn,
@@ -4465,7 +4470,7 @@ describe("a request that the daemon does not answer", () => {
 
     it("gives the look for the boundary the time of a call while it waits, and a second otherwise", async () => {
         const host = longHost(11);
-        const { send, times, looks, passes } = lone(host);
+        const { send, times, waitedFor, looks, passes } = lone(host);
         looks.push(page, lost, page);
         passes.push(foldReply({ mid: "m8", sequence: 1 }), foldReply(null));
         await send();
@@ -4473,6 +4478,8 @@ describe("a request that the daemon does not answer", () => {
         for (const value of host.values) value.id = `n${value.id}`;
         await send();
         const [, rest = 0, waiting = 0] = times;
+        // The transport cuts a look short while the daemon is silent, but for this one.
+        expect(waitedFor.slice(0, 3)).toEqual([undefined, undefined, true]);
         expect(rest).toBeLessThanOrEqual(1_000);
         expect(waiting).toBeGreaterThan(4_000);
         expect(waiting).toBeLessThanOrEqual(5_000);

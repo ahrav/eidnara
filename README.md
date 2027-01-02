@@ -288,7 +288,9 @@ sessions, and a long session keeps working inside its context window where the h
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
   last: with its summaries, and without the project's rules where the daemon's start is refused, or the memory store
-  of a daemon that the harness starts does not open, for a reason that stays. A request whose text is well over what
+  of a daemon that the harness starts does not open, for a reason that stays. Where the daemon gives no answer at all,
+  the first request waits for it once; the requests behind it wait a moment at most and go out in the same way, until
+  the daemon answers again. A request whose text is well over what
   the model takes waits for the daemon first, in the same way; both waits together take 90 seconds at most. Where the
   daemon does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the

@@ -93,6 +93,7 @@ import {
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
 import { createEidnaraMemoryTools } from "../../tools/eidnara-memory/tools";
 import { createEidnaraNoteTools } from "../../tools/eidnara-note/tools";
@@ -1401,6 +1402,50 @@ describe("eidnara hook", () => {
             expect(offered()).toHaveLength(2);
             const took = "memory capture took a command's line that was on its way at a close";
             expect(aboutLines(logSpy)).toEqual([waits, took, took]);
+        });
+
+        // Rejects a quit that gives up on the daemon sooner than the request and the quit did together before a request
+        // left early, and one that waits past the end of OpenCode's process.
+        it.each([
+            [0, 2_999, true],
+            [0, 3_000, false],
+            [750, 3_749, true],
+            [750, 3_750, false],
+            [4_750, 4_499, true],
+            [4_750, 4_500, false],
+        ])("behind a request that left with %p ms unused, hands in to a daemon that is back after %p ms: %p", async (unusedMs, backMs, isTaken) => {
+            __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+            useTempDataHome("capture-subtask-early-");
+            const logSpy = spyOn(logger, "log");
+            const offer = Promise.withResolvers<unknown>();
+            // The transport rejects a written request once its signal aborts.
+            const { client, calls } = createFakeModuleClient(({ signal }) => {
+                signal?.addEventListener("abort", () =>
+                    offer.reject(new HostCallError("outcome_unknown", "aborted behind the write")),
+                );
+                return offer.promise;
+            });
+            const { hook, run } = subtaskHook({
+                rustModeModuleClient: Object.assign(client, { unusedMs }),
+            });
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            expect(calls.map(({ method }) => method)).toContain("memory.capture");
+            await onStoppedClock({ jest, spyOn }, async (advance) => {
+                const settle = async () => {
+                    for (let turn = 0; turn < 100; turn += 1) await Promise.resolve();
+                };
+                const closing = hook.closeMemoryCapture();
+                await settle();
+                advance(backMs);
+                await settle();
+                offer.resolve({ state: "accepted" });
+                await settle();
+                advance(1);
+                await closing;
+            });
+            const took = "memory capture took a command's line that was on its way at a close";
+            expect(aboutLines(logSpy).includes(took)).toBe(isTaken);
         });
 
         it("shares one wait among the closes of a quit, and names the lines of all at its start", async () => {

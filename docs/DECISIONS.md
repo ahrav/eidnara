@@ -1906,6 +1906,21 @@ repository.
   `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts`, and "over a slow or a lost daemon" in
   `packages/e2e-tests/tests/whole-history.test.ts`.
 
+### D144. A request does not wait again for a daemon that gave no answer
+
+- State: in force with the pull request that adds this entry. It adds to D84.
+- Choice: behind a start check, a dial or a call that got no answer, a session's request waits a quarter of a second at
+  most for the way to the daemon and goes out as one inside the pause does. The attempt goes on behind it, and the
+  daemon's first answer ends the pause.
+- Reason: a daemon that stood still cost each turn that came behind the end of a pause the start check's limit, so every
+  turn at more than 30 seconds apart.
+- Not taken: the attempt alone off the request's path, behind which a request after a call that ran out waits that
+  call's limit again. The wait at every turn.
+- Evidence: the tests "goes out ahead of the end of a held start check, whose connection serves the next one", "does not
+  wait for the lane that a %s without an answer holds" and "is served without the short wait behind %s" under "a request
+  of a session behind a daemon that gave no answer" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`.
+
 ### D85. A history that cannot be read is no answer, unless the conversation is too long to go out whole
 
 - State: in force from 2026-12-26, for OpenCode and Pi while Eidnara folds.

@@ -105,6 +105,10 @@ const DEFAULT_MODULE_ID = "context";
 const CONNECT_BACKOFF_INITIAL_MS = 1_000;
 const CONNECT_BACKOFF_MAX_MS = 30_000;
 const HANDSHAKE_TIMEOUT_MS = 2_000;
+/** How long a prompt, a pass or its boundary look, waits in all while the daemon is silent. */
+const PROMPT_WAIT_MS = 250;
+/** The same where it comes inside the pause: time for a dial or an opening that is about to end. */
+const PAUSED_PROMPT_WAIT_MS = 25;
 /** Of a call that the pause behind a failed start or dial refused. Nothing of it was sent. */
 export const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
 const MODULE_SEND_TIMEOUT_MS = 15_000;
@@ -246,18 +250,21 @@ const bedrockEndpoints = new Map<string, ShownEndpoint>();
 const BEDROCK_QUESTION_MS = 2_000;
 const QUEUE_QUESTION_MS = 500;
 
+type Ask = <T>(question: Promise<T>) => Promise<T>;
+
 /** The metrics of `host.status` over `client`, or `undefined` of a daemon that does not answer in `timeoutMs`. */
 async function hostMetrics(
     client: HostClient,
     timeoutMs: number,
     expectedDaemonId: Uint8Array | undefined,
+    ask: Ask,
 ): Promise<Record<string, unknown> | undefined> {
     try {
-        const { metrics } = await client.hostStatus({
+        const status = client.hostStatus({
             timeoutMs,
             ...(expectedDaemonId ? { expectedDaemonId } : {}),
         });
-        return metrics;
+        return (await ask(status)).metrics;
     } catch {
         return undefined;
     }
@@ -271,12 +278,13 @@ async function bedrockEndpointOf(
     client: HostClient,
     timeoutMs: number,
     expectedDaemonId: Uint8Array | undefined,
+    ask: Ask,
 ): Promise<ShownEndpoint | undefined> {
     const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
     let endpoint = bedrockEndpoints.get(daemon());
     if (endpoint === undefined) {
         // Of one that does not answer, the route that opens next has the words: it meets the same daemon.
-        const metrics = await hostMetrics(client, timeoutMs, expectedDaemonId);
+        const metrics = await hostMetrics(client, timeoutMs, expectedDaemonId, ask);
         endpoint = metrics && bedrockEndpointObservation(metrics);
         if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
     }
@@ -700,6 +708,7 @@ function isOutOfPlace(error: unknown): boolean {
             : error.kind === "not_sent" && code === "ring_full";
     return isLaneFull(error);
 }
+const NO_ANSWER = new HostCallError("outcome_unknown", "no answer in time", "request_deadline");
 /** What the native addon says of a dial that no daemon took up, or that another one answered. It gives no code. */
 const DIAL_FAILED = /^shared-memory (?:setup failed|identity mismatch)/;
 const DAEMON_FULL = /^shared-memory setup failed: the daemon serves as many connections as it can/;
@@ -840,13 +849,16 @@ export function isModuleTransportGenerationChangedResult(
     );
 }
 
+/** A question to the daemon: when it was put, and how many words of the daemon had come by then. */
+type Question = { at: number; words: number };
+
 interface SerialLaneWaiter {
     signal?: AbortSignal;
     deadline: Deadline;
     resolve: (release: () => void) => void;
     reject: (error: unknown) => void;
     onAbort: () => void;
-    timer: ReturnType<typeof setTimeout>;
+    unwatch?: () => void;
     settled: boolean;
 }
 
@@ -959,12 +971,26 @@ export class HostModuleTransport {
     private queuedLaneWaiters = 0;
     private wrapupSessions = new Map<string, number>();
     /** Asks of each call under way whether its session is still open. */
-    private readonly callsUnderWay = new Set<() => boolean>();
+    private readonly callsUnderWay = new Map<() => boolean, string>();
     private ended = false;
     private startsNone = false;
     private nextProbeMs = 0;
     /** What began the time until then. */
     private failure: unknown;
+    /** A question ran out of a caller's time, and the daemon has given no word since. */
+    private isSilent = false;
+    private words = 0;
+    /** The last question on the way to a route: a start check, a dial, the daemon's build or the opening. */
+    private reaching: Question | undefined;
+    /** The prompts' own pause. It shortens their waits and holds back no attempt. */
+    private promptPauseUntil = 0;
+    /** The one prompt that asks over a silent connection. */
+    private asker: Deadline | undefined;
+    /** The most that a prompt which left early had left of its own time, until the daemon is heard. */
+    unusedMs = 0;
+    /** Of each prompt's deadline: when it ends while the daemon is silent, and whether it came outside the pause. */
+    private readonly shortEnds = new WeakMap<Deadline, { at: number; isWhole: boolean }>();
+    private readonly watches = new Set<() => void>();
     // A caller that joins the in-flight dial inherits the dial's demand certification.
     // A caller that joins the in-flight dial does not demand certification again.
     private connectionPromise: Promise<CertifiedConnection> | null = null;
@@ -1078,8 +1104,9 @@ export class HostModuleTransport {
         }
     }
 
-    private cleanupLane(laneKey: string, lane: SerialLane): void {
-        if (!lane.active && lane.waiters.length === 0 && this.sessionLanes.get(laneKey) === lane) {
+    private cleanupLane(laneKey: string, lane = this.sessionLanes.get(laneKey)): void {
+        if (!lane || lane.active || [...this.callsUnderWay.values()].includes(laneKey)) return;
+        if (lane.waiters.length === 0 && this.sessionLanes.get(laneKey) === lane) {
             this.sessionLanes.delete(laneKey);
         }
     }
@@ -1102,7 +1129,7 @@ export class HostModuleTransport {
             this.queuedLaneWaiters = Math.max(0, this.queuedLaneWaiters - 1);
             if (waiter.settled) continue;
             waiter.settled = true;
-            clearTimeout(waiter.timer);
+            waiter.unwatch?.();
             waiter.signal?.removeEventListener("abort", waiter.onAbort);
             if (waiter.signal?.aborted) {
                 waiter.reject(waiter.signal.reason ?? new Error("module transport call aborted"));
@@ -1151,14 +1178,14 @@ export class HostModuleTransport {
             this.queuedLaneWaiters >= SERIAL_LANE_MAX_WAITERS ||
             lane.waiters.length >= SERIAL_LANE_MAX_WAITERS_PER_SESSION
         ) {
-            return Promise.reject(this.queueFullError());
+            return Promise.reject(this.endOf(deadline, this.queueFullError()));
         }
         return new Promise<() => void>((resolve, reject) => {
             const waiter = {} as SerialLaneWaiter;
             const removeAndReject = (error: unknown): void => {
                 if (waiter.settled) return;
                 waiter.settled = true;
-                clearTimeout(waiter.timer);
+                waiter.unwatch?.();
                 signal?.removeEventListener("abort", waiter.onAbort);
                 const index = lane.waiters.indexOf(waiter);
                 if (index >= 0) {
@@ -1175,10 +1202,10 @@ export class HostModuleTransport {
             waiter.settled = false;
             waiter.onAbort = () =>
                 removeAndReject(signal?.reason ?? new Error("module transport call aborted"));
-            waiter.timer = setTimeout(
-                () => removeAndReject(this.laneTimeoutError()),
-                Math.max(0, deadline.remainingMs()),
+            waiter.unwatch = this.watch(deadline, () =>
+                removeAndReject(this.endOf(deadline, this.laneTimeoutError())),
             );
+            if (waiter.settled) return;
             signal?.addEventListener("abort", waiter.onAbort, { once: true });
             lane.waiters.push(waiter);
             this.queuedLaneWaiters += 1;
@@ -1200,6 +1227,8 @@ export class HostModuleTransport {
         expectedPerson?: { name: string | undefined };
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
+        /** The boundary look of a request that waits for the daemon. It has its whole time, whatever the silence. */
+        isWaitedFor?: boolean;
         /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
         mayGo?: () => boolean;
     }): Promise<unknown> {
@@ -1226,6 +1255,8 @@ export class HostModuleTransport {
         // `operationDeadline` is shared by connect, route open, and request.
         // The deadline covers admission, connect, route opening, request, and permitted replay; cleanup uses the facade's separate bounded ticket.
         const deadline = Deadline.start(operationTimeoutMs);
+        const isPrompt = args.method === "transform" || args.method === "transform.boundary";
+        if (isPrompt && !args.isWaitedFor) this.limitPrompt(deadline);
         const tracksWrapup = args.method === "session.wrapup";
         if (tracksWrapup) {
             this.wrapupSessions.set(
@@ -1255,13 +1286,16 @@ export class HostModuleTransport {
             if (sessionClosedSinceStart()) throw this.sessionClosedError(args.sessionId);
         };
         const isOpen = (): boolean => !sessionClosedSinceStart();
-        this.callsUnderWay.add(isOpen);
+        this.callsUnderWay.set(isOpen, laneKey);
         let releaseLane: (() => void) | undefined;
+        /** The attempt of a prompt, which goes on where this one leaves. Until its end a close of the session finds it. */
+        let behind: Promise<unknown> = Promise.resolve();
         try {
             releaseLane = await this.acquireCorrectnessLane(laneKey, args.signal, deadline);
         } catch (error) {
             finishWrapupTracking();
             this.callsUnderWay.delete(isOpen);
+            this.cleanupLane(laneKey);
             throw error;
         }
         // An abort or an expiry behind the write creates a bounded cleanup ticket.
@@ -1286,15 +1320,29 @@ export class HostModuleTransport {
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
                     }
-                    ensuredRoute = await this.ensureRoute(
+                    const isBehind = this.isSilent && this.shortEnds.has(deadline);
+                    if (isBehind && this.client) {
+                        // One prompt at a time asks over a silent connection, and none inside the pause. Others join an opening.
+                        const isTaken = this.isPaused() || (this.asker ?? deadline) !== deadline;
+                        const routeKey = () =>
+                            `${args.sessionId}\0${this.canonicalRoot(args.projectRoot)}`;
+                        if (isTaken && !this.routeOpenings.has(routeKey())) {
+                            this.unusedMs = Math.max(this.unusedMs, deadline.remainingMs());
+                            throw this.connectionBackoffError();
+                        }
+                        this.asker ??= deadline;
+                    }
+                    const opening = this.ensureRoute(
                         args.sessionId,
                         args.projectRoot,
-                        deadline,
-                        args.signal,
+                        isBehind ? Deadline.start(this.requestTimeoutMs) : deadline,
+                        isBehind ? undefined : args.signal,
                         assertSessionOpen,
                         connected,
                         checksAnew,
                     );
+                    behind = opening.catch(() => {});
+                    ensuredRoute = await this.within(untilAborted(opening, args.signal), deadline);
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
                     }
@@ -1329,11 +1377,9 @@ export class HostModuleTransport {
                         !ensuredRoute.projectRoot.includes("\ufffd")
                             ? { ...args.body, project_root: ensuredRoute.projectRoot }
                             : args.body;
-                    const response = await this.requestUntil(
-                        ensuredRoute,
-                        body,
-                        deadline,
-                        args.signal,
+                    const response = await this.ask(
+                        this.requestUntil(ensuredRoute, body, deadline, args.signal),
+                        ensuredRoute.generation,
                     );
                     if (
                         this.client !== ensuredRoute.client ||
@@ -1350,6 +1396,7 @@ export class HostModuleTransport {
                 } catch (error) {
                     if (!requestInvoked && isRecord(error)) routeFailures.add(error);
                     const callerAborted = args.signal?.aborted === true;
+                    if (!requestInvoked && deadline.isExpired()) this.noteSilence(this.reaching);
                     // The caller's own reason comes ahead of the write. Whatever it looks like, it says nothing of the route or the connection.
                     if (callerAborted && error === args.signal?.reason) {
                         assertSessionOpen();
@@ -1357,6 +1404,10 @@ export class HostModuleTransport {
                     }
                     cleanupTicket = cleanupTicketOf(error);
                     const kind = hostCallErrorKind(error);
+                    // It was asked, and the user stopped it ahead of its end.
+                    const isStopped = callerAborted && this.isSilent && this.asker === deadline;
+                    if (isStopped && kind === "outcome_unknown")
+                        this.promptPauseUntil = performance.now() + this.backoffMs;
                     // The retry path evicts the route and retries once when the host proves no dispatch.
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
@@ -1418,8 +1469,12 @@ export class HostModuleTransport {
                 }
             }
         } finally {
+            if (this.asker === deadline) this.asker = undefined;
             finishWrapupTracking();
-            this.callsUnderWay.delete(isOpen);
+            void behind.then(() => {
+                this.callsUnderWay.delete(isOpen);
+                this.cleanupLane(laneKey);
+            });
             if (cleanupTicket) {
                 const release = releaseLane;
                 void cleanupTicket.catch(() => {}).finally(() => release());
@@ -1444,7 +1499,7 @@ export class HostModuleTransport {
         signal: AbortSignal | undefined,
     ): Promise<unknown> {
         const expiry = new AbortController();
-        const cancelTimer = armExpiryTimer(deadline, () => expiry.abort());
+        const cancelTimer = this.watch(deadline, () => expiry.abort());
         const requests = this.requestsOn.get(route) ?? new Set();
         this.requestsOn.set(route, requests);
         try {
@@ -1520,7 +1575,7 @@ export class HostModuleTransport {
             const lane = this.sessionLanes.get(laneKey);
             if (!lane) continue;
             lane.closeEpoch += 1;
-            isCalling ||= lane.active;
+            isCalling = true;
         }
         // Closing the session fences in-flight opens so a late `route.open` success cannot repopulate the cache.
         let closedOpenings = false;
@@ -1540,7 +1595,7 @@ export class HostModuleTransport {
         const wanted =
             this.routes.size > 0 ||
             this.routeOpenings.size > 0 ||
-            [...this.callsUnderWay].some((isOpen) => isOpen());
+            [...this.callsUnderWay.keys()].some((isOpen) => isOpen());
         if (routes.length === 0 && !closedOpenings && isCalling && !wanted) {
             void this.letGo();
         }
@@ -1574,6 +1629,7 @@ export class HostModuleTransport {
         );
         if (connected) Object.assign(connected, connection);
         const { client, expectedDaemonId, generation } = connection;
+        const ask: Ask = (question) => this.ask(question, generation);
         if (asked)
             await this.beforeDeadline(
                 untilAborted(asked, signal),
@@ -1591,6 +1647,7 @@ export class HostModuleTransport {
                       client,
                       deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
                       expectedDaemonId,
+                      ask,
                   ),
                   signal,
               )
@@ -1672,6 +1729,7 @@ export class HostModuleTransport {
             }
             let checked = fence;
             if (expectedDaemonId === undefined) {
+                this.reaching = this.question();
                 checked = { expectedDaemonId: await this.assertOwnBuild(client, budget) };
                 assertWanted();
             }
@@ -1687,7 +1745,7 @@ export class HostModuleTransport {
                 bindVersion = claimVersion(credentialSource, shown);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
-                const trying = client.routeOpen(target, identity, {
+                const question = client.routeOpen(target, identity, {
                     ...checked,
                     sendBy: budget,
                     credentialSource,
@@ -1695,6 +1753,8 @@ export class HostModuleTransport {
                     moved: movedProviders(shown.addresses),
                     addresses: shown.stated,
                 });
+                this.reaching = this.question();
+                const trying = this.ask(question, generation);
                 const last = refused;
                 try {
                     // Behind a refusal nobody waits for the next answer past the budget.
@@ -1745,6 +1805,7 @@ export class HostModuleTransport {
                             client,
                             budget.stageBudgetMs(BEDROCK_QUESTION_MS),
                             checked.expectedDaemonId,
+                            ask,
                         );
                     if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
@@ -1778,7 +1839,7 @@ export class HostModuleTransport {
                 const code = errorCodeOf(error);
                 if (code === "incompatible_daemon" && generation === this.connectionGeneration)
                     this.beginBackoff(error);
-                if (code === DAEMON_GENERATION_CHANGED_CODE || code === "incompatible_daemon")
+                if (isConnectionFailure(error) || code === "incompatible_daemon")
                     void this.letGoAfter(error, connection);
             })
             .finally(() => {
@@ -1985,6 +2046,7 @@ export class HostModuleTransport {
      */
     endBackoff(): void {
         this.nextProbeMs = 0;
+        this.promptPauseUntil = 0;
         this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     }
 
@@ -1995,7 +2057,7 @@ export class HostModuleTransport {
     async captureQueue(): Promise<CaptureQueue | undefined> {
         if (!this.client?.authenticated) return undefined;
         const daemonId = this.connectionCertification?.expectedDaemonId ?? this.metDaemonId;
-        const metrics = await hostMetrics(this.client, QUEUE_QUESTION_MS, daemonId);
+        const metrics = await hostMetrics(this.client, QUEUE_QUESTION_MS, daemonId, this.ask);
         return metrics && memoryCaptureObservation(metrics);
     }
 
@@ -2006,6 +2068,7 @@ export class HostModuleTransport {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
         if (this.startsNone) throw new Error("no daemon is started while the instance closes");
+        const generation = this.connectionGeneration;
         const refusedStart = ({ reason: code, state, checks }: RefusedDemand): Error => {
             const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
             // A start that was cut ahead of any look at a running daemon has this reason too, and its check passes.
@@ -2016,7 +2079,8 @@ export class HostModuleTransport {
             return Object.assign(new Error(said), { code, state, isUnanswered });
         };
         const onLateRefusal = (refused: RefusedDemand): void => {
-            if (performance.now() >= this.nextProbeMs) this.beginBackoff(refusedStart(refused));
+            const isOld = this.client || generation !== this.connectionGeneration;
+            if (!isOld) this.beginBackoff(refusedStart(refused));
         };
         const outcome = await this.demandStart({
             origin: this.connectionOrigin,
@@ -2146,14 +2210,24 @@ export class HostModuleTransport {
             throw this.connectionBackoffError();
         }
         let checkedDaemonId: Uint8Array | undefined;
+        // The first start copies files and can take longer than any caller has. That is no silence.
+        if (held === undefined && !this.awaitsFirstStart()) this.reaching = this.question();
         try {
             checkedDaemonId = held ?? (await this.demandManagedReadiness(deadline, signal));
+            // Beside a connection it can be the word of another daemon.
+            const { client } = this;
+            const isItsOwn =
+                !client || sameDaemonId(client.authenticated?.daemonId, checkedDaemonId);
+            if (checkedDaemonId && !held && isItsOwn) this.heard(generation);
         } catch (error) {
             //
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
             // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
             // is healthy.
-            if (!(error instanceof WaiterDetachedError)) this.beginBackoff(error);
+            // Beside a connection that another call made meanwhile it is old news.
+            // So it is where the transport has let go of a connection since, and a newer attempt says what is now.
+            const isOld = this.client || generation !== this.connectionGeneration;
+            if (!(error instanceof WaiterDetachedError) && !isOld) this.beginBackoff(error);
             throw error;
         }
         this.assertGoesOn(generation, assertSessionOpen);
@@ -2241,7 +2315,10 @@ export class HostModuleTransport {
             try {
                 const options = this.clientOptions(connectionFile);
                 lease = leaseProcessHostClient(options, expectedDaemonId);
-                let candidate = await lease.client;
+                // A client that was there already says nothing of the daemon now. One that another transport dials does.
+                const stood = lease.dialed ? null : await Promise.race([lease.client, null]);
+                this.reaching = stood ? undefined : this.question();
+                let candidate = stood ?? (await lease.client);
                 brought = true;
                 this.assertGoesOn(generation);
                 if (!lease.dialed && !certify(candidate, lease)) {
@@ -2272,6 +2349,7 @@ export class HostModuleTransport {
                 this.routes.clear();
                 this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
                 this.nextProbeMs = 0;
+                if (candidate !== stood) this.heard(generation);
                 this.snapshotExpiries = 0;
                 return this.connectionOver(candidate);
             } catch (error) {
@@ -2311,14 +2389,123 @@ export class HostModuleTransport {
         return closingProcessClients(connectionFile, () => this.clientOptions(connectionFile));
     }
 
+    /** Several calls can share one start, whose failure begins one pause. The last verdict is what it says. */
     private beginBackoff(failure: unknown): void {
+        this.failure = failure;
+        this.reaching = undefined;
+        const later = answersLater(failure);
+        const code = errorCodeOf(failure);
+        // A refusal that is no word of the daemon leaves the silence as it is. Behind the others the next prompt waits for its
+        // attempt: the notice of each tells the user to send the next message.
+        if (later !== "failed" || code === "incompatible_daemon")
+            this.hush(later === "absent" && code !== "not_found");
+        if (performance.now() < this.nextProbeMs) return;
         this.nextProbeMs = performance.now() + this.backoffMs;
         this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
-        this.failure = failure;
+    }
+
+    private isPaused(): boolean {
+        return performance.now() < Math.max(this.nextProbeMs, this.promptPauseUntil);
+    }
+
+    /** The daemon falls silent, or is so no more. Each wait asks for its end again, behind what its work ended with by then. */
+    private hush(isSilent: boolean): void {
+        this.isSilent = isSilent;
+        for (const look of this.watches) setTimeout(look, 0);
+    }
+
+    private question(): Question {
+        return { at: performance.now(), words: this.words };
+    }
+
+    /** A caller's time ran out over `asked`. What began the pause stays what it says. A silence has a
+     * failure in any case, by which the daemon's next word ends it. */
+    private noteSilence(asked: Question | undefined, failure: unknown = NO_ANSWER): void {
+        if (asked?.words !== this.words || performance.now() - asked.at < PROMPT_WAIT_MS) return;
+        if (!this.failure || !this.isPaused()) this.failure = failure;
+        this.hush(true);
+    }
+
+    /** The daemon gave a word, over the connection of `generation`. */
+    private heard(generation: number): void {
+        if (generation !== this.connectionGeneration) return;
+        this.words += 1;
+        this.unusedMs = 0;
+        if (this.failure === undefined) return;
+        this.failure = undefined;
+        this.endBackoff();
+        this.hush(false);
+    }
+
+    /** Follows a question to the daemon. Any answer is a word of it, a refusal and the answer to a cancel among them. */
+    private readonly ask = <T>(
+        answer: Promise<T>,
+        generation = this.connectionGeneration,
+    ): Promise<T> => {
+        const asked = this.question();
+        const hears = (): void => this.heard(generation);
+        answer.then(hears, (error: unknown) => {
+            const kind = hostCallErrorKind(error);
+            if (kind === "terminal") hears();
+            if (kind !== "outcome_unknown" || generation !== this.connectionGeneration) return;
+            if (errorCodeOf(error)?.includes("deadline")) this.noteSilence(asked, error);
+            // The ticket of a connection that is given up settles too, and that one is lost by then.
+            const looks = (): void => void (this.client && !isLost(this.client) && hears());
+            cleanupTicketOf(error)?.then(looks, () => {});
+        });
+        return answer;
+    };
+
+    private limitPrompt(deadline: Deadline): void {
+        const isWhole = !this.isPaused();
+        const waitMs = isWhole ? PROMPT_WAIT_MS : PAUSED_PROMPT_WAIT_MS;
+        this.shortEnds.set(deadline, { at: performance.now() + waitMs, isWhole });
+    }
+
+    /** Runs `onEnd` at the end of `deadline`, or at its short one, which is asked again each time the daemon falls silent or is heard. A whole quarter that ends begins the pause. */
+    private watch(deadline: Deadline, onEnd: () => void): () => void {
+        const short = this.shortEnds.get(deadline);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const look = (): void => {
+            clearTimeout(timer);
+            if (!this.watches.has(look)) return;
+            const now = performance.now();
+            const end = short && this.isSilent ? short.at : Infinity;
+            const leftMs = Math.min(end - now, deadline.remainingMs());
+            if (leftMs > 0) timer = setTimeout(look, leftMs);
+            else {
+                if (end <= now) this.unusedMs = Math.max(this.unusedMs, deadline.remainingMs());
+                if (short?.isWhole && end <= now) this.promptPauseUntil = now + this.backoffMs;
+                this.watches.delete(look);
+                onEnd();
+            }
+        };
+        this.watches.add(look);
+        look();
+        return () => {
+            clearTimeout(timer);
+            this.watches.delete(look);
+        };
+    }
+
+    /** What a call says whose time is over: `own`, or of a silent daemon what a prompt inside the pause says. */
+    private endOf(deadline: Deadline, own: Error = detached("on the way to the daemon")): Error {
+        return this.isSilent && this.shortEnds.has(deadline) ? this.connectionBackoffError() : own;
+    }
+
+    /** Waits for `way`, for a prompt until the end that `watch` finds. The steps of another call end by themselves. */
+    private within<T>(way: Promise<T>, deadline: Deadline): Promise<T> {
+        if (!this.shortEnds.has(deadline)) return way;
+        return new Promise<T>((resolve, reject) => {
+            const unwatch = this.watch(deadline, () => reject(this.endOf(deadline)));
+            void way.then(resolve, reject).finally(unwatch);
+        });
     }
 
     private connectionBackoffError(): Error & { code?: string; behind?: unknown } {
-        const remainingMs = Math.max(0, Math.ceil(this.nextProbeMs - performance.now()));
+        const asks = this.asker && this.shortEnds.get(this.asker);
+        const pausedUntil = Math.max(this.nextProbeMs, this.promptPauseUntil, asks?.at ?? 0);
+        const remainingMs = Math.max(0, Math.ceil(pausedUntil - performance.now()));
         const error = new Error(
             unconfirmedDaemonOf(this.failure) ??
                 `daemon connection backoff active for another ${remainingMs} ms`,
@@ -2334,16 +2521,18 @@ export class HostModuleTransport {
      * to the daemon whose compatibility the check read, by its id.
      */
     private async assertOwnBuild(client: HostClient, budget: Deadline): Promise<Uint8Array> {
+        const generation = this.connectionGeneration;
         const timeoutMs = budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS);
-        if (!client.authenticated) await client.hostStatus({ timeoutMs });
+        if (!client.authenticated) await this.ask(client.hostStatus({ timeoutMs }), generation);
         const expectedDaemonId = client.authenticated?.daemonId;
         if (!expectedDaemonId) {
             throw new ConnectionTurnoverError("the daemon went while it was asked for its build");
         }
-        const status = await client.hostStatus({
+        const own = client.hostStatus({
             timeoutMs: budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS),
             expectedDaemonId,
         });
+        const status = await this.ask(own, generation);
         const verdict = evaluateWire(status.wireDigest);
         if (verdict.ok) return expectedDaemonId;
         if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();
@@ -2482,6 +2671,9 @@ export function createHostModuleClient(
         generation: () => transport.generation,
         captureQueue: () => transport.captureQueue(),
         endBackoff: () => transport.endBackoff(),
+        get unusedMs() {
+            return transport.unusedMs;
+        },
         awaitsFirstStart: () => transport.awaitsFirstStart(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),
