@@ -1448,7 +1448,12 @@ fn clone_without(value: &Value, key: &str) -> Value {
 /// the rewrite replaces whole.
 fn part_for_update(part: &Value, block: &WireBlock) -> Value {
     match block.kind() {
-        BlockKind::Text { .. } => clone_without(part, "text"),
+        // A text that stands for reasoning takes its part's place and none of its words.
+        BlockKind::Text { .. } => ["thinking", "thinkingSignature", "redacted"]
+            .iter()
+            .fold(clone_without(part, "text"), |part, key| {
+                clone_without(&part, key)
+            }),
         BlockKind::ToolCall { .. } => clone_without(part, "arguments"),
         BlockKind::Media(_) | BlockKind::Opaque(_) | BlockKind::ToolResult { .. } => Value::Null,
         BlockKind::Reasoning { .. } | BlockKind::RedactedReasoning { .. } => part.clone(),
@@ -3046,6 +3051,31 @@ mod tests {
 
         let encoded = encode(&[message], &decoded);
         assert_eq!(encoded[0]["content"], json!([raw[0]["content"][1].clone()]));
+    }
+
+    /// The Pi row of `a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place` in the codec of OpenCode.
+    #[test]
+    fn a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place() {
+        let call =
+            |id: &str| json!({ "type": "toolCall", "id": id, "name": "read", "arguments": {} });
+        let raw = vec![json!({ "role": "assistant", "timestamp": 9, "content": [
+            { "type": "thinking", "thinking": "an old trace", "thinkingSignature": "signed" }, call("c1"),
+            { "type": "text", "text": "I read on.", "vendorPart": "kept" }, call("c2"),
+        ] })];
+        let decoded = decode(&raw);
+        let mut message = decoded.messages[0].ck.clone();
+        message.content_mut().remove(1);
+        for (index, text) in [(0, ""), (1, "§3§ I read on.")] {
+            *message.content_mut()[index].kind_mut() = BlockKind::Text { text: text.into() };
+        }
+        let texts = [
+            json!({ "type": "text", "text": "" }),
+            json!({ "type": "text", "text": "§3§ I read on.", "vendorPart": "kept" }),
+        ];
+        assert_eq!(
+            encode(&[message], &decoded)[0]["content"],
+            json!([texts[0], texts[1], call("c2")])
+        );
     }
 
     #[test]

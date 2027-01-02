@@ -4763,13 +4763,14 @@ mod tests {
         );
     }
 
-    /// A ranked page ranks each decision with its own count also where its walk of one scope's rows gives way to the
-    /// commit index, which hands the payloads in another order than the candidates stand in. Three commits of three
-    /// memories are written in the order `a`, `c`, `b`; `1-b` alone holds both terms, and the row `1-c` is moved to the
-    /// oldest commit. The first walk has tested `1-b` by the time it meets that row, and the second tests `1-a`
-    /// behind it. A page that paired the counts with the candidates by their order would hold `1-a`.
+    /// A ranked page counts each decision once, and ranks it with its own count, also where a row stands out of the
+    /// order of the commits, and its walk goes by the commit index. Three commits of three memories are written in the
+    /// order `a`, `c`, `b`; `1-b` alone holds both terms, and the row `1-c` is moved to the oldest commit while the
+    /// store is open. The page counts nine. One whose walk lost the moved row would count eight, and one whose walk
+    /// listed it twice would hold more candidates than its room of nine, and count the nine where it has to answer
+    /// that they are nine at most.
     #[test]
-    fn a_ranked_page_ranks_each_decision_with_its_own_count_where_its_walk_gives_way() {
+    fn a_ranked_page_ranks_each_decision_with_its_own_count_where_a_row_stands_out_of_order() {
         use crate::kernel_route_fixtures::{
             MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
             memory_decision_spec,
