@@ -624,8 +624,9 @@ The packages are at version 0.1.0 and are installed from tarballs built from thi
 npm registry.
 
 Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. The
-page of the release that GitHub marks "Latest" holds the built packages, with `SHA256SUMS`, as that of each release of
-Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and holds no packages.
+page of the release that GitHub marks "Latest" holds the five packages built for Linux on x64, with `SHA256SUMS`, as
+that of each release of Eidnara from `eidnara-2026.12.29` on does, and that of each release behind it holds the daemon's
+package for ARM64 as well; a release named `evaluation-...` is a report and holds no packages.
 
 To install them you need Node.js 24.15 or newer with its `npm`, and no compiler. Node.js 26 from nodejs.org asks for the
 library `libatomic.so.1`, which a small Linux can lack, on x64 and on ARM64. Where `node --version` says that it cannot
@@ -750,7 +751,8 @@ To update Eidnara, Pi or OpenCode, with either harness:
 4. Install the new release. For Eidnara, remove `node_modules` and `package-lock.json` in the install directory before
    `npm install --no-audit`: two builds can have the same version, and while either of the two is there npm can leave you
    the old packages with no error. `sha256sum node_modules/@eidnara/host-linux-*-gnu/payload-manifest.json` tells two builds
-   apart: the line that it prints stands in the release's `SHA256SUMS`, from the release behind `eidnara-2026.12.29` on. If the install breaks off, run `npm install --no-audit` again before you open OpenCode: where Eidnara folds, setup has
+   apart: the line that it prints stands in the release's `SHA256SUMS`, from the release behind `eidnara-2026.12.29` on.
+   If the install breaks off, run `npm install --no-audit` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
    next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
@@ -1618,8 +1620,8 @@ Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
 release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the daemon's package of your
-[platform](#supported-harnesses-and-platform), such as `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
-start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
+[platform](#supported-harnesses-and-platform), such as `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build.
+Check it against the page's `SHA256SUMS`, unpack it, and start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
 `build`. Take the crates and the case files both at the release's tag. The second line that
 `package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
 result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
@@ -2212,8 +2214,8 @@ a memory of a project that a harness works in, and with `--principal <name>` for
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
 No command brings it back but an import of a file that holds it, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
-`@eidnara/host-linux-x64-gnu`, or on ARM64 `@eidnara/host-linux-arm64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
-contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
+`@eidnara/host-linux-x64-gnu`, or on ARM64 `@eidnara/host-linux-arm64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the
+daemon was started with. The contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
 is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
 without the prefix, decoded, as one quoted argument. The list shows no memory that the agent archived with
