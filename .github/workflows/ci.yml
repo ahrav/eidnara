@@ -1426,7 +1426,7 @@ jobs:
           TMPDIR="$projects" EIDNARA_E2E_DOOR="$door" bun test \
             --cwd packages/e2e-tests --timeout 600000 \
             ./tests/key-in-reach.test.ts 2>&1 | tee "$log"
-          test "$(grep -c '^(pass) .* under another user' "$log")" = 24
+          test "$(grep -c '^(pass) .* under another user' "$log")" = 30
           # The pinned Pi folds a long session there once root has laid the
           # login's keys, which are made up, and its addresses.
           own="sudo sh /root/eidnara/package/own-user.sh models $USER"
