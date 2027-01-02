@@ -1722,11 +1722,27 @@ async fn whole_status(handler: &Handler, (channel, session, _): Route, looks: bo
     )
 }
 
+/// What one status says of capture: `capture`, and beside it `capture_refused`.
+type Said = (Option<Value>, Option<Value>);
+
 /// What a status says of capture on `route`: ahead of a look at the user's file, and behind one.
-async fn capture_said(handler: &Handler, route: Route) -> [Value; 2] {
+async fn capture_said(handler: &Handler, route: Route) -> [Said; 2] {
     let poll = whole_status(handler, route, false).await;
     let asked = whole_status(handler, route, true).await;
-    [poll, asked].map(|status| status["capture"].clone())
+    [poll, asked].map(|status| {
+        let member = |name| status.get(name).cloned();
+        (member("capture"), member("capture_refused"))
+    })
+}
+
+/// A session that capture takes: nothing ahead of the look, and the file's yes behind it.
+fn on() -> [Said; 2] {
+    [(None, None), (Some(json!("on")), None)]
+}
+
+/// One that the store refuses. `capture` reads as [`on`], and the refusal stands beside it in both.
+fn refused() -> [Said; 2] {
+    on().map(|(capture, _)| (capture, Some(json!(true))))
 }
 
 /// The capture rows of every session.
@@ -1737,14 +1753,15 @@ fn capture_rows(rig: &Rig) -> i64 {
 }
 
 /// A session whose capture identity is kept for another folder, or under another name or under none, has its messages
-/// refused, and its first status says so, ahead of any of them and by a second handler over the same store. Nothing else in
+/// refused, and its first status says so, ahead of any of them and by a second handler over the same store. It says so
+/// beside `capture`, which goes by the file and the bind alone. Nothing else in
 /// the status tells of the identity or of its cause. What waits under no name is told of the queue, to every session of the
-/// name alike. A no of the bind and one of the user's file stand ahead. The session on
+/// name alike. Beside a no of the bind and one of the user's file no refusal is told. The session on
 /// its own route, and another session under the name, are told as before.
 #[tokio::test]
 async fn a_refused_session_says_so_from_its_first_status() {
     // Fails where a refusal is told behind a refused message alone, or behind a look alone, or of every session of a project,
-    // or where a member of the status tells one cause from another.
+    // where a member of the status tells one cause from another, and where the refusal changes what `capture` says.
     let rig = Rig::new().await;
     let elsewhere = rig._dir.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
@@ -1752,9 +1769,7 @@ async fn a_refused_session_says_so_from_its_first_status() {
     let restarted = Handler::with_producer_factory_and_config(missing, capture_config());
     restarted.install_store_for_test(Arc::clone(&rig.store));
     restarted.kernel.set_expected(false);
-    let refused = [json!("refused"), json!("refused")];
-    let off = [json!("off"), json!("off")];
-    let on = [Value::Null, json!("on")];
+    let off = [(); 2].map(|()| (Some(json!("off")), None));
     for (at, (kept, root, principal)) in [
         (NOBODY, &rig.project, Some("alice")),
         (ALICE, &rig.project, None),
@@ -1777,8 +1792,8 @@ async fn a_refused_session_says_so_from_its_first_status() {
         let mut before = whole_status(&rig.handler, resumed, false).await;
         assert_eq!(rig.offer(kept, "m1", RULE).await["state"], "accepted");
         let mut behind = whole_status(&rig.handler, resumed, false).await;
-        let told = behind.as_object_mut().unwrap().remove("capture");
-        assert_eq!(told, Some(json!("refused")), "{resumed:?}");
+        let told = behind.as_object_mut().unwrap().remove("capture_refused");
+        assert_eq!(told, Some(json!(true)), "{resumed:?}");
         let [_, unnamed] =
             [&mut before, &mut behind].map(|status| status["waiting_under_no_name"].take());
         let mut another = whole_status(&rig.handler, ALICE_LATER, false).await;
@@ -1787,13 +1802,14 @@ async fn a_refused_session_says_so_from_its_first_status() {
         assert_eq!(unnamed, alike, "{resumed:?}");
         assert_eq!(behind, before, "{resumed:?}");
         for handler in [&restarted, &rig.handler] {
-            assert_eq!(capture_said(handler, resumed).await, refused, "{resumed:?}");
+            let said = capture_said(handler, resumed).await;
+            assert_eq!(said, refused(), "{resumed:?}");
         }
         let answer = rig.offer(resumed, "m2", PNPM).await;
         assert_eq!(answer["state"], "project_mismatch", "{resumed:?}: {answer}");
         for told_as_before in [kept, ALICE_LATER] {
             let said = capture_said(&rig.handler, told_as_before).await;
-            assert_eq!(said, on, "{told_as_before:?}");
+            assert_eq!(said, on(), "{told_as_before:?}");
         }
         bind(&rig.handler, false);
         assert_eq!(
@@ -1806,7 +1822,7 @@ async fn a_refused_session_says_so_from_its_first_status() {
     rig.open(resumed);
     rig.handler.capture_yeses.store(0, Ordering::SeqCst);
     // The look finds the no, and each later status goes by it.
-    let found = [json!("refused"), json!("off")];
+    let found = [(None, Some(json!(true))), (Some(json!("off")), None)];
     assert_eq!(capture_said(&rig.handler, resumed).await, found);
     assert_eq!(capture_said(&rig.handler, resumed).await, off);
 }
@@ -1833,7 +1849,7 @@ async fn a_session_of_another_folder_says_that_it_is_refused_once_it_is_given_a_
     let served = serve(&rig.handler, moved.0, moved.1).await;
     assert_eq!(served["status"], "ok", "{served}");
     let said = capture_said(&rig.handler, moved).await;
-    assert_eq!(said, [json!("refused"), json!("refused")]);
+    assert_eq!(said, refused());
 }
 
 /// A session's id can stand in two projects. A row of the one where the session has no transform keeps nothing of the other's
@@ -1848,12 +1864,10 @@ async fn a_session_that_shares_its_id_with_another_projects_is_not_called_refuse
     let other = (41, NOBODY.1, None);
     let binding = binding_at(&elsewhere, other, capture_config());
     rig.handler.bind_route(test_route(other.0), binding);
-    let refused = [json!("refused"), json!("refused")];
-    assert_eq!(capture_said(&rig.handler, other).await, refused);
+    assert_eq!(capture_said(&rig.handler, other).await, refused());
     let served = serve(&rig.handler, other.0, other.1).await;
     assert_eq!(served["status"], "ok", "{served}");
-    let on = [Value::Null, json!("on")];
-    assert_eq!(capture_said(&rig.handler, other).await, on);
+    assert_eq!(capture_said(&rig.handler, other).await, on());
     assert_eq!(rig.offer(other, "m2", PNPM).await["state"], "accepted");
 }
 
@@ -1870,14 +1884,13 @@ async fn a_session_with_no_waiting_message_is_still_refused() {
         .await;
     assert_eq!(rig.status(NOBODY)["pending"], 0);
     assert_eq!(rig.status(NOBODY)["completed"], 1);
-    let refused = [json!("refused"), json!("refused")];
     let resumed =
         [(41, NOBODY.1), (42, NOBODY_LATER.1)].map(|(at, session)| (at, session, Some("alice")));
     for route in resumed {
         rig.open(route);
         assert_eq!(
             capture_said(&rig.handler, route).await,
-            refused,
+            refused(),
             "{route:?}"
         );
         let answer = rig.offer(route, "m2", PNPM).await;
@@ -1889,7 +1902,7 @@ async fn a_session_with_no_waiting_message_is_still_refused() {
     for route in resumed {
         assert_eq!(
             capture_said(&rig.handler, route).await,
-            refused,
+            refused(),
             "{route:?}"
         );
     }
@@ -1898,8 +1911,7 @@ async fn a_session_with_no_waiting_message_is_still_refused() {
     let pruned = rig.store.prune_terminal_memory_captures(now_ms()).unwrap();
     assert_eq!(pruned, 4);
     for route in resumed {
-        let on = [Value::Null, json!("on")];
-        assert_eq!(capture_said(&rig.handler, route).await, on, "{route:?}");
+        assert_eq!(capture_said(&rig.handler, route).await, on(), "{route:?}");
         let answer = rig.offer(route, "m2", PNPM).await;
         assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
     }
@@ -1936,7 +1948,7 @@ async fn a_refused_sessions_message_that_capture_passes_over_is_no_mismatch() {
         assert_eq!(capture_rows(&rig), rows);
         assert_eq!(rig.status(NOBODY)["pending"], 1);
         let status = whole_status(&rig.handler, resumed, false).await;
-        assert_eq!(status["capture"], "refused");
+        assert_eq!(status["capture_refused"], true);
     }
 }
 
@@ -1967,8 +1979,8 @@ async fn a_refused_session_whose_key_or_address_withholds_capture_is_answered_di
         };
         *rig.handler.named_models.lock().unwrap() = [named].into();
         for (session, says) in [
-            (NOBODY.1, [json!("refused"), json!("refused")]),
-            ("not-captured", [Value::Null, Value::Null]),
+            (NOBODY.1, (None, Some(json!(true)))),
+            ("not-captured", (None, None)),
         ] {
             let route = (41, session, Some("alice"));
             let mut identity = kernel_route_fixtures::route_identity(&rig.project, "pi", session);
@@ -1978,7 +1990,7 @@ async fn a_refused_session_whose_key_or_address_withholds_capture_is_answered_di
             rig.handler
                 .bind_session(test_route(route.0), identity, Some(&differs), load);
             let said = capture_said(&rig.handler, route).await;
-            assert_eq!(said, says, "{session}: {differs:?}");
+            assert_eq!(said, [says.clone(), says], "{session}: {differs:?}");
             let answer = rig.offer(route, "m2", PNPM).await;
             assert_eq!(
                 answer,
@@ -1991,33 +2003,39 @@ async fn a_refused_session_whose_key_or_address_withholds_capture_is_answered_di
 }
 
 /// A refused session is called that also where the user's file gave no answer in time. Where the store does not answer
-/// whether it is refused, a status says nothing.
+/// whether it is refused, the status says that nobody could tell. Neither changes the word on capture.
 #[tokio::test]
-async fn a_refusal_stands_ahead_of_a_look_with_no_answer_and_an_unread_one_says_nothing() {
-    // Fails where the store is asked behind the word of the look, or where a question that failed counts as no refusal.
+async fn a_refusal_stands_beside_a_look_with_no_answer_and_one_that_nobody_could_read_is_told_as_that()
+ {
+    // Fails where a refusal is asked for behind a yes alone, where a question that failed counts as no refusal, and where
+    // either takes the place of what the file and the bind say.
     use crate::memory_capture::switch::CaptureWord;
     let rig = Rig::new().await;
     assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
-    let says = async |session: &'static str, looked: CaptureWord| {
+    let says = |session: &'static str, looked: CaptureWord| {
         let route = (41, session, Some("alice"));
         let binding = binding_at(&rig.project, route, capture_config());
-        let said = rig.handler.capture_says(Some(looked), &rig.store, &binding);
-        said.await
+        (
+            HandlerCore::capture_says(Some(looked), &rig.store, &binding),
+            HandlerCore::capture_refused(&rig.store, &binding),
+        )
     };
+    let unanswered = Some("unanswered");
     assert_eq!(
-        says(NOBODY.1, CaptureWord::Unanswered).await,
-        Some("refused")
+        says(NOBODY.1, CaptureWord::Unanswered),
+        (unanswered, Some(json!(true)))
     );
-    let other = says(NOBODY_LATER.1, CaptureWord::Unanswered).await;
-    assert_eq!(other, Some("unanswered"));
+    let other = says(NOBODY_LATER.1, CaptureWord::Unanswered);
+    assert_eq!(other, (unanswered, None));
 
     let yes = rig.handler.capture_consent.word();
-    assert_eq!(says(NOBODY_LATER.1, yes.clone()).await, Some("on"));
+    assert_eq!(says(NOBODY_LATER.1, yes.clone()), (Some("on"), None));
     let lost = "ALTER TABLE memory_capture_jobs RENAME TO lost";
     rig.store.execute_tag_sql_for_test(lost).unwrap();
-    assert_eq!(says(NOBODY_LATER.1, yes).await, None);
-    let no = CaptureWord::No { unread: false };
-    assert_eq!(says(NOBODY_LATER.1, no).await, Some("off"));
+    assert_eq!(says(NOBODY_LATER.1, yes), (Some("on"), Some(Value::Null)));
+    rig.open(NOBODY_LATER);
+    let status = whole_status(&rig.handler, NOBODY_LATER, false).await;
+    assert_eq!(status.get("capture_refused"), Some(&Value::Null));
 }
 
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one

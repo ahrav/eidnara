@@ -357,6 +357,15 @@ function waitingIn(
     return { count, since, others, text };
 }
 
+/** What a `session.status` says of capture here: `capture`, or `"refused"` where `capture_refused` beside it says that the
+ * store refuses the session's messages. Where that says anything else, as `null` of a store that did not answer, nobody can
+ * tell whether capture takes them, so it is no word. */
+export function captureIn(status: unknown): unknown {
+    const { capture, capture_refused: isRefused } = record(status) ?? {};
+    if (capture === "off" || isRefused === undefined) return capture;
+    return isRefused === true ? "refused" : undefined;
+}
+
 /** Whether the `capture` of a `session.status` says that it takes nothing of the session. */
 export function saysCaptureOff(status: unknown): boolean {
     return record(status)?.capture === "off";
@@ -429,7 +438,7 @@ export function captureNoStands(
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, with the same word on summaries behind it, and `notice`
+ * that where {@link captureIn} is `"on"`, `"refused"` or `"unanswered"`, with the same word on summaries behind it, and `notice`
  * does not stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session. What
  * {@link noticeBeside} takes out does not stand either.
  */
@@ -441,7 +450,7 @@ export function memoryStatusText(
     isUnsummarized?: boolean,
     queue?: CaptureQueue,
 ): string | undefined {
-    const capture = record(status)?.capture;
+    const capture = captureIn(status);
     const isSummarized = !isUnsummarized && isStillSummarized(status);
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
     if (offers === false && (capture === "on" || capture === "refused" || capture === "unanswered"))
@@ -487,7 +496,7 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
  * alone there, with when a message of another session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    const isRefused = record(status)?.capture === "refused";
+    const isRefused = captureIn(status) === "refused";
     if (!isRefused || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
@@ -546,13 +555,13 @@ const TAKEN_FOR_ANOTHER =
 
 /** What a status says of capture that is refused for the session, `offers` as in {@link captureStatusText}. */
 export function captureRefusalText(status: unknown, offers: boolean): string | undefined {
-    if (!offers || record(status)?.capture !== "refused") return undefined;
+    if (!offers || captureIn(status) !== "refused") return undefined;
     return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
 }
 
 /**
- * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
- * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
+ * What a status says of capture that is on, that is refused for the session, or of which nobody could tell, by
+ * {@link captureIn}. `offers` is whether this process hands in what is said in the session, which it does not for a
  * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
  * which {@link memoryStatusText} tells. Capture that is on says whom it keeps things for where the session `isUnnamed`: its
  * route names nobody, and no {@link newNameLine} stands beside this, which says so too and can name one by now.
@@ -563,7 +572,7 @@ export function captureStatusText(
     isUnnamed: boolean,
 ): string | undefined {
     if (!offers) return undefined;
-    const capture = record(status)?.capture;
+    const capture = captureIn(status);
     if (capture === "on")
         return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")

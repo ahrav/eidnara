@@ -22,6 +22,7 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { captureAnswer } from "../../testing/capture-answer";
 import { CAPTURE_QUEUE, ONE_RESTS } from "../../testing/capture-queue-block";
 import {
     checkoutTree,
@@ -2352,7 +2353,7 @@ describe("createEidnaraCommandHandler", () => {
                     offersCapture: (sessionId) => sessionId !== "ses-held",
                     isSubagentSession: (sessionId) => sessionId === "ses-child",
                 },
-                { call: async () => ({ result: { capture: "refused" } }) },
+                { call: async () => ({ result: captureAnswer("refused") }) },
             );
             for (const session of ["ses-offers", "ses-held", "ses-child"]) {
                 const listed = await answerOf(run(COMMAND, session, "list"));

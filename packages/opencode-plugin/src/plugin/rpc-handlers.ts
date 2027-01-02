@@ -74,6 +74,7 @@ import {
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
+    captureIn,
     captureNoStands,
     captureStatusText,
     currentExtractionNotice,
@@ -305,6 +306,7 @@ export interface RustSessionStatus {
     waiting_messages?: unknown;
     waiting_under_no_name?: unknown;
     capture?: unknown;
+    capture_refused?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
     summary?: string;
@@ -1146,9 +1148,9 @@ export function registerRpcHandlers(
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
         const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
-        // Where no instance here runs the session, the daemon's "on" or "refused" goes before what this one read as it
-        // started: the daemon says "refused" only of a session whose memory and capture were on at the bind.
-        const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
+        // Where no instance here runs the session, the daemon's "on" or its refusal goes before what this one read as it
+        // started: the daemon tells of a refusal only where the session's memory and capture were on at the bind.
+        const answered = typeof inputs !== "string" && captureIn(inputs.moduleStatus);
         const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {

@@ -1214,10 +1214,11 @@ async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
     }
 }
 
-/// What is said behind the delete of a session is taken, so its status calls capture on in a harness that has it open
-/// still, and off where the user's file says no. Fails for a status that has no word for an id that was deleted.
+/// A status calls capture on for no session that was deleted, also in a harness that has
+/// it open still and also where what is said behind the delete is taken. A no of the user's file is told of it as of any
+/// other. Fails for a status that asks the file alone, and for one that says nothing at all of an id that was deleted.
 #[tokio::test]
-async fn a_status_of_a_deleted_session_says_what_the_users_file_says() {
+async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
     let (handler, _store, _dir, _project) = capturing().await;
     let ask = async |request: Value| {
         tool_body(
@@ -1229,7 +1230,10 @@ async fn a_status_of_a_deleted_session_says_what_the_users_file_says() {
     let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
     assert_eq!(ask(status.clone()).await["capture"], "on");
     ask(json!({"method": "session.delete", "session_id": "ses"})).await;
-    assert_eq!(ask(status.clone()).await["capture"], "on");
+    let later = said("later", Some(now_ms() + 1_000));
+    assert_eq!(offer(&handler, &[later]).await, ("accepted".to_owned(), 1));
+    let told = ask(status.clone()).await;
+    assert_eq!(told.get("capture"), None, "{told}");
     handler.capture_yeses.store(0, SeqCst);
     assert_eq!(ask(status).await["capture"], "off");
 }
@@ -1283,13 +1287,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         (None, None, None),
     ] {
         let mut binding = capture_binding(&project, "pi");
-        let says = handler.capture_says(looked.clone(), &store, &binding).await;
+        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
         assert_eq!(says, with_our_key, "{looked:?}");
         // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
         for (held, says) in [(true, with_another), (false, Some("off"))] {
             binding.config.session_keys.held = held;
-            let said = handler.capture_says(looked.clone(), &store, &binding).await;
+            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
             assert_eq!(said, says, "{looked:?}, held: {held}");
         }
     }

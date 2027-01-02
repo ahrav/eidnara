@@ -12,6 +12,7 @@ import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
+    captureIn,
     captureStatusText,
     memoryOffBeside,
     memoryStatusText,
@@ -149,7 +150,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // look found stands until a later answer says another word, or until another connection takes the place of
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
                     // as it holds.
-                    const { capture } = daemonStatus;
+                    const capture = captureIn(daemonStatus);
                     let found = capture === "on" || capture === "unanswered" ? { capture } : {};
                     const opened = { ...dialogDeps, queue: () => queue };
                     const isShown = await showStatusDialog(pi, ctx, opened, {
@@ -159,7 +160,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             queue = undefined;
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
-                            if (isAnother || answer.capture !== undefined) found = {};
+                            const { capture: later, capture_refused: isRefused } = answer;
+                            if (isAnother || (later ?? isRefused) !== undefined) found = {};
                             queue = await deps.moduleClient.captureQueue?.();
                             return { ...found, ...answer };
                         },

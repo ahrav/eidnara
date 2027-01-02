@@ -7,6 +7,7 @@ import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-trans
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
+import { captureAnswer } from "@eidnara/opencode/testing/capture-answer";
 import { daemonByName } from "@eidnara/opencode/testing/daemon-by-name";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
@@ -230,7 +231,7 @@ describe("the user's file names another person while Pi runs", () => {
         ["the daemon cannot tell", {}, "unanswered"],
     ] as const)("where %s, the status and the notice claim of no statement that it is kept", async (_case, own, capture) => {
         save(own);
-        Object.assign(daemon.status, { capture });
+        Object.assign(daemon.status, captureAnswer(capture));
         const session = await open("ses-open");
         save({ ...own, ...ALICE });
         expect(await session.prompt("Always use tabs.")).toEqual([SAYS]);

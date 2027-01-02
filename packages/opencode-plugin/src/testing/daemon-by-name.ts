@@ -7,7 +7,7 @@ export function daemonByName() {
     const names = new Map<number, string | undefined>();
     const roots: string[] = [];
     const kept: { text: string; name: string | undefined }[] = [];
-    const status: { capture?: string } = { capture: "on" };
+    const status: { capture?: string; capture_refused?: boolean } = { capture: "on" };
     const client = {
         isClosed: false,
         authenticated: { daemonId },
@@ -23,7 +23,7 @@ export function daemonByName() {
             if (body.method === "session.status") return { ...status };
             if (body.method !== "memory.capture") return { state: "ready" };
             if (status.capture === "off") return { state: "disabled" };
-            if (status.capture === "refused") return { state: "project_mismatch" };
+            if (status.capture_refused) return { state: "project_mismatch" };
             const messages = body.messages as { role: string; text: string }[];
             for (const { role, text } of messages)
                 if (role === "user") kept.push({ text, name: names.get(route.channel) });

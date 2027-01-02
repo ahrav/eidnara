@@ -9675,8 +9675,14 @@ impl HandlerCore {
                 response[name] = member;
             }
         }
-        if let Some(says) = self.capture_says(looked, &store, &binding).await {
+        let says = Self::capture_says(looked, &store, &binding);
+        if let Some(says) = says {
             response["capture"] = json!(says);
+        }
+        if says != Some("off")
+            && let Some(is_refused) = Self::capture_refused(&store, &binding)
+        {
+            response["capture_refused"] = is_refused;
         }
         if let Some(usage) = self.model_usage.status(&binding) {
             response["model_usage"] = json!(usage);
@@ -17631,7 +17637,7 @@ impl HandlerCore {
                 "session.status" => {
                     // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
                     let looked = if request.get("looks") == Some(&Value::Bool(true)) {
-                        Some(self.look_for_a_status().await)
+                        self.look_for_a_status(&request).await
                     } else {
                         None
                     };
@@ -31486,10 +31492,15 @@ mod tests {
         let says = async |route: u16| {
             let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
             let status = handler.dispatch_value_for_test(test_route(route), status);
-            tool_body(status.await).get("capture").cloned()
+            let status = tool_body(status.await);
+            ["capture", "capture_refused"].map(|member| status.get(member).cloned())
         };
         for route in [7, 8] {
-            assert_eq!(says(route).await, Some(json!("on")), "route {route}");
+            assert_eq!(
+                says(route).await,
+                [Some(json!("on")), None],
+                "route {route}"
+            );
         }
         let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
         assert_eq!(tool_body(deleted), json!({"ok": true, "deleted_rows": 0}));
@@ -31523,22 +31534,28 @@ mod tests {
             let pending = store.memory_capture_status(&key).unwrap().pending;
             assert_eq!(pending as usize, 2 * stored, "route {route}");
         }
-        // The status says what the user's file says, of the deleted session too, whose later messages are taken. On the
-        // route of the deletion it says `refused` ahead of that: the other project now holds rows of the id, and the
-        // session has no lineage.
-        assert_eq!(says(7).await, Some(json!("refused")));
-        assert_eq!(says(8).await, Some(json!("on")));
+        // The status calls capture on for no session under an id that was deleted, for whichever project. On the route of
+        // the deletion it tells of a refusal: the other project now holds rows of the id, and the session has no lineage.
+        assert_eq!(says(7).await, [None, Some(json!(true))]);
+        assert_eq!(says(8).await, [None, None]);
         handler.capture_yeses.store(0, Ordering::SeqCst);
-        assert_eq!(says(8).await, Some(json!("off")));
+        for route in [7, 8] {
+            assert_eq!(
+                says(route).await,
+                [Some(json!("off")), None],
+                "route {route}"
+            );
+        }
     }
 
-    /// A status that takes no look reads `"refused"` also of a session whose deletion was for the route's project, where
+    /// A status that takes no look tells of the refusal also of a session whose deletion was for the route's project, where
     /// the store keeps the id under another project: what is said there behind the deletion is answered
     /// `project_mismatch`, and what bears no time is passed over. The route of a project that the deletion was not for
-    /// reads `"refused"` of the same id, as it did ahead of the deletion. Fails where the status asks the gate and says
-    /// nothing of such a session, whose hand-in the store refuses.
+    /// reads the same of the id, as it did ahead of the deletion. Fails where the status asks the gate ahead of the store
+    /// and says nothing of such a session, whose hand-in the store refuses.
     #[tokio::test]
-    async fn a_status_without_a_look_reads_refused_also_of_a_session_deleted_for_its_project() {
+    async fn a_status_without_a_look_tells_of_a_refusal_also_of_a_session_deleted_for_its_project()
+    {
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let roots = ["other-project", "third-project"].map(|name| dir.path().join(name));
@@ -31553,17 +31570,19 @@ mod tests {
         let says = async |route: u16| {
             let status = json!({"method": "session.status", "session_id": "ses"});
             let status = handler.dispatch_value_for_test(test_route(route), status);
-            tool_body(status.await).get("capture").cloned()
+            let status = tool_body(status.await);
+            ["capture", "capture_refused"].map(|member| status.get(member).cloned())
         };
+        let refused = [None, Some(json!(true))];
         for route in [7, 8] {
-            assert_eq!(says(route).await, Some(json!("refused")), "route {route}");
+            assert_eq!(says(route).await, refused, "route {route}");
         }
         let delete = json!({"method": "session.delete", "session_id": "ses"});
         let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
         assert_eq!(tool_body(deleted), json!({"ok": true, "deleted_rows": 0}));
 
         for route in [7, 8] {
-            assert_eq!(says(route).await, Some(json!("refused")), "route {route}");
+            assert_eq!(says(route).await, refused, "route {route}");
         }
         let said = |at_ms: Option<i64>| {
             let mut later =

@@ -76,6 +76,7 @@ import {
 } from "../../shared/rpc-notifications";
 import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
+import { captureAnswer } from "../../testing/capture-answer";
 import {
     CAPTURE_OFF_FILES,
     CAPTURE_IS_OFF as OFF,
@@ -2181,7 +2182,7 @@ describe("eidnara hook", () => {
                 claim: () => ({ state: "ready" }),
             };
             const fake = createFakeModuleClient(({ method }) => {
-                if (method === "session.status") return { result: { capture: answer.capture } };
+                if (method === "session.status") return { result: captureAnswer(answer.capture) };
                 return method === "memory.capture" ? answer.take() : answer.claim();
             });
             const client = createClientMock();

@@ -10,6 +10,7 @@ import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/trans
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { captureAnswer } from "@eidnara/opencode/testing/capture-answer";
 import {
     CAPTURE_QUEUE,
     ONE_RESTS,
@@ -1070,8 +1071,10 @@ describe("Pi /eidnara-status", () => {
                 if (said === "no answer") throw new Error("the daemon is gone");
                 if (said === "another connection") generation += 1;
                 const isWord = said !== undefined && said !== "another connection";
-                const capture = isWord ? { capture: said } : {};
-                return { result: { ...DAEMON_STATUS, ...capture } };
+                // A refusal is told with a look and without, and "on" with one alone.
+                const isLater = said === "refused" && body.looks !== true;
+                const word = isLater ? { capture_refused: true } : captureAnswer(said);
+                return { result: { ...DAEMON_STATUS, ...(isWord && word) } };
             });
             registerCtxStatusCommand(pi, {
                 ...statusDeps({ ...module.client, generation: () => generation }),

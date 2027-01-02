@@ -43,6 +43,7 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { captureAnswer } from "../testing/capture-answer";
 import {
     CAPTURE_IS_OFF as CAPTURE_OFF,
     CAPTURE_OFF_FILES,
@@ -903,7 +904,7 @@ describe("registerRpcHandlers", () => {
             if (whose === "a subagent's") live.subagentSessions.add(sessionId);
             const { handlers } = register(
                 { memory, ...chain },
-                { ...DAEMON_STATUS, capture },
+                { ...DAEMON_STATUS, ...captureAnswer(capture) },
                 live,
                 undefined,
                 undefined,
@@ -1214,7 +1215,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "on" | "off" | "refused" } = {},
+            status: { summary?: string; capture?: string; capture_refused?: boolean } = {},
             /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
             memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
@@ -1364,11 +1365,12 @@ describe("registerRpcHandlers", () => {
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
                 // The daemon's "on" for the session ends what an instance that does not run it read, and so does its
-                // "refused", which it says only where memory and capture were on at the bind. No word of it ends nothing.
-                for (const status of [{ capture: "on" }, { capture: "refused" }, {}] as const) {
+                // refusal, which it tells only where memory and capture were on at the bind, also with no look at the
+                // file. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, { capture_refused: true }, {}]) {
                     const now = two(() => at, status, memoryOff);
                     const later = await now.poll(`ses-memory-now-${at?.length}`);
-                    const isSaid = at === otherAt || !("capture" in status);
+                    const isSaid = at === otherAt || Object.keys(status).length === 0;
                     expect(`${later.notice}`.startsWith(`Memory is off (${said})`)).toBe(isSaid);
                     now.end();
                 }

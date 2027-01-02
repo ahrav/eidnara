@@ -56,6 +56,7 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
+import { captureAnswer } from "@eidnara/opencode/testing/capture-answer";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
@@ -307,7 +308,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             async (request) =>
                 request.method === "kernel.read"
                     ? kernel.reply(request)
-                    : { result: { capture: "refused" } },
+                    : { result: captureAnswer("refused") },
         );
         try {
             await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {

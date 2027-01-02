@@ -11,6 +11,7 @@ import {
     createCommandLifetimes,
 } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { captureAnswer } from "@eidnara/opencode/testing/capture-answer";
 import { answerOf } from "@eidnara/opencode/testing/command-answer";
 import {
     ALICE,
@@ -1213,7 +1214,7 @@ describe("Pi /eidnara-memory-mark", () => {
 
     it("tells a refused session with no memory that it is refused only where the plugin hands its messages in", async () => {
         for (const offersCapture of [true, false]) {
-            const h = harness({ status: { capture: "refused" }, offersCapture });
+            const h = harness({ status: captureAnswer("refused"), offersCapture });
             const { text = "" } = await h.run("list");
             expect(text.includes("Capture is refused for this session: ")).toBe(offersCapture);
             expect(text.includes("To store a rule, state it")).toBe(!offersCapture);

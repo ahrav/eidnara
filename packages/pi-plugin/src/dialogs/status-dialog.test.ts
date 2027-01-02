@@ -12,6 +12,7 @@ import {
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { NO_KEY } from "@eidnara/opencode/shared/moved-address";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import { captureAnswer } from "@eidnara/opencode/testing/capture-answer";
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
@@ -637,7 +638,7 @@ describe("Pi status dialog", () => {
                     fakePi,
                     ctx as never,
                     { ...deps(), offersCapture },
-                    daemonSource({ ...DAEMON_STATUS, capture }),
+                    daemonSource({ ...DAEMON_STATUS, ...captureAnswer(capture) }),
                 );
                 const text = rows().join(" ");
                 // A status that failed says nothing of capture either.

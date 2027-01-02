@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
+import { captureAnswer } from "../testing/capture-answer";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import { CAPTURE_QUEUE, severalRest } from "../testing/capture-queue-block";
 import { _resetHarnessForTesting, setHarness } from "./harness";
@@ -13,6 +14,7 @@ import {
     type CaptureMessage,
     captureCameOnNotice,
     captureFragments,
+    captureIn,
     captureStatusText,
     createMemoryCaptureCheckpoint,
     givenUpIn,
@@ -799,7 +801,7 @@ describe("what a status says of memory", () => {
                 memoryStatusText(status, "A notice.") as string,
             );
         for (const capture of ["on", "refused", "unanswered"]) {
-            const status = { ...waits, capture };
+            const status = { ...waits, ...captureAnswer(capture) };
             expect(
                 memoryStatusText(status, "A notice.", undefined, false, undefined, resting),
             ).toBe(memoryStatusText(status, "A notice.", undefined, false) as string);
@@ -1018,15 +1020,28 @@ describe("what a status says of memory", () => {
         expect(captureStatusText({ capture: "on" }, true, false)).toBe(on);
         expect(captureStatusText({ capture: "on" }, true, true)).toBe(on + unnamed);
         for (const isUnnamed of [true, false]) {
-            const of = (capture: unknown, offers = true) =>
-                captureStatusText({ capture }, offers, isUnnamed);
+            const of = (capture: string | undefined, offers = true) =>
+                captureStatusText(captureAnswer(capture), offers, isUnnamed);
             expect(of("unanswered")).toEndWith("gave no answer in time.");
             expect(of("refused")).not.toContain(unnamed);
-            for (const capture of ["off", undefined, true, "a later word"])
+            for (const capture of ["off", undefined, "a later word"])
                 expect(of(capture)).toBeUndefined();
+            expect(captureStatusText({ capture: true }, true, isUnnamed)).toBeUndefined();
             for (const capture of ["on", "unanswered", "refused"])
                 expect(of(capture, false)).toBeUndefined();
         }
+    });
+
+    // Rejects a reader of `capture` alone, which calls capture on of a session whose messages are refused.
+    it("tells of a refusal whatever the file and the bind say, and calls capture on of no session that nobody could ask of", () => {
+        for (const capture of ["on", "unanswered", undefined]) {
+            expect(captureIn({ capture, capture_refused: true })).toBe("refused");
+            const unread = { capture, capture_refused: null };
+            expect(captureIn(unread)).toBeUndefined();
+            expect(captureStatusText(unread, true, false)).toBeUndefined();
+            expect(captureIn({ capture })).toBe(capture);
+        }
+        expect(captureIn({ capture: "off", capture_refused: true })).toBe("off");
     });
 
     describe("in each harness", () => {
@@ -1039,7 +1054,7 @@ describe("what a status says of memory", () => {
             // Fails where a changed name is called another folder, and where a user is offered what the other harness has.
             _resetHarnessForTesting();
             setHarness(harness);
-            expect(captureStatusText({ capture: "refused" }, true, false)).toBe(
+            expect(captureStatusText(captureAnswer("refused"), true, false)).toBe(
                 `Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, ${remedy}.`,
             );
         });
@@ -1054,7 +1069,7 @@ describe("what a status says of memory", () => {
         const waiting = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) };
         for (const waits of [{}, { waiting_messages: waiting, given_up: 2 }]) {
             const on = { ...waits, capture: "on" };
-            const refused = { ...waits, capture: "refused" };
+            const refused = { ...waits, ...captureAnswer("refused") };
             expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
             const said = memoryStatusText(refused, turnedOff) ?? "";
             expect(said).toContain("no memory is taken from new messages");
@@ -1076,10 +1091,12 @@ describe("what a status says of memory", () => {
         const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
         expect(counted).toStartWith("3 messages wait to be read for memory");
         expect(counted).toContain("Eidnara gave up on 2 messages");
-        for (const capture of ["on", "unanswered", "refused"])
-            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+        for (const capture of ["on", "unanswered", "refused"]) {
+            const status = { ...waits, ...captureAnswer(capture) };
+            expect(memoryStatusText(status, "A notice.", undefined, false)).toBe(
                 `${CAPTURE_IS_OFF} ${counted}`,
             );
+        }
         // A daemon that says nothing of capture, or a word that this text does not know, leaves the text as it is.
         for (const capture of [undefined, "a later word"])
             expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
