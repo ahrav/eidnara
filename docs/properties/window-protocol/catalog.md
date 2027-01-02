@@ -1336,8 +1336,8 @@ No new acknowledgment basis is promoted. Otherwise serve raw. Where
 taken-back objects (`docs/host-wire-protocol.md`, Section 7.10.4) holds, behind
 the length that was noted ahead of the pass that applied the output, the entry
 of the answer's project or of each row of the block, or tells nothing, being
-unread, another list than the answer named, shorter, or the list of a block
-whose answer named no project (#1324),
+unread, another list than the answer named, shorter, over 1 MiB longer, or the
+list of a block of which the answer named no project or no rows (#1324),
 the first history message of the reused values goes out as a copy that ends with
 its history, ahead of the
 `<project-memory>` block; where what is left ahead of the block does not end
@@ -1345,9 +1345,10 @@ with the history, where a history opens or another memory ends inside the block,
 or where a text without the block does not end with the history, serve raw. A
 message that is a placeholder as a whole stays, and one that is the block alone,
 as in a subagent of a session that Eidnara folds, is left out. Where the list
-holds the entry of some rows of the block and not of its project, the copy keeps
-the block without those rows, each with the lines behind it that two spaces
-open, and without the tags of an element that keeps no row
+holds an entry that the answer named for some rows of the block, and not the
+project's, the copy keeps the block without those rows, each with the lines
+behind it that two spaces open, and without the tags of an element that keeps
+no row; a block with other rows than the answer named goes whole
 (`packages/opencode-plugin/src/hooks/context/history-blocks.ts#withoutMemoryRows`).
 Only the reused
 values are read for it, and no message that came behind them. The copy is

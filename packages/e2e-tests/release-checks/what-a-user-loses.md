@@ -110,7 +110,7 @@ nobody can tell, it is `provider_address_mismatch`.
 | The daemon is not up yet, or gives no answer | the request goes out without memory, or in OpenCode on the form sent last, and the user is told once for each of the two in an outage, and in OpenCode once more where the memory goes behind that form. What is typed is handed in later |
 | A memory in the block of the form that an OpenCode session sent last was taken back or changed, and the daemon does not serve the session | that form goes out without that memory and with the other rules of its block until the daemon serves again, and the notice of the outage says "less what was taken back or changed since" |
 | The project's memory was archived or deleted, or each rule of that block was taken back, and the daemon does not serve the session | that form goes out with its summaries and without the project's memory until the daemon serves again; the user is told at the second such request in a row where the daemon answers, and by the notice of the outage where it does not |
-| The plugin cannot read the Kernel's list of what was taken back, or the daemon's answer named no project or another list | the same, and the user is told once in the session |
+| The plugin cannot read the Kernel's list of what was taken back, or the daemon's answer named no project, no rows of the block or another list | the same, and the user is told once in the session |
 
 ### By what is installed and set
 
