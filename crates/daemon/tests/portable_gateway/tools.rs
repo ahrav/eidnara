@@ -118,7 +118,8 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 /// its first two tools under one that does not; each bound a description states is the
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
 /// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
-/// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind, two
+/// is not read-only and what becomes of a record that it wrote. One that reads without the mark by which a harness gives
+/// its model a long result whole, a fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind, two
 /// labels' words exchanged in both copies, an `outdated` that names the stale mark alone or a description that does not
 /// say that a result with no label holds over a labeled one fails. The handshake is the same under both launches.
 #[tokio::test]
@@ -169,6 +170,10 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     for tool in listed["tools"].as_array().expect("a list") {
         let described = tool["description"].as_str().expect("a description");
         assert!(described.chars().count() < 2048, "{}", tool["name"]);
+        // The highest bound that the harness takes.
+        let reads = tool["name"] != "memory_write";
+        let mark = reads.then(|| json!({"anthropic/maxResultSizeChars": 500_000}));
+        assert_eq!(tool.get("_meta"), mark.as_ref(), "{}", tool["name"]);
     }
 
     let reads = listed["tools"][1]["description"].as_str();
