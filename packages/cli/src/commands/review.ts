@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { relative } from "node:path";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import {
     eidnaraUserConfigBasePath,
     findTierFile,
     homeFault,
-    resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
     literalChainModel,
     normalizeSummarizerChain,
 } from "@eidnara/opencode/config/fold-authority";
-import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { expandConfigPath, shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { activeReviewer } from "@eidnara/opencode/shared/asked-models";
 import type { HostClient, HostClientOptions } from "@eidnara/opencode/shared/host-client";
@@ -24,9 +24,7 @@ import { evaluateWire } from "@eidnara/opencode/shared/host-lifecycle/compatibil
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { stateKey } from "@eidnara/opencode/shared/kernel-client/state";
 import { memoryAutoCaptureEnabled } from "@eidnara/opencode/shared/memory-capture";
-import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
-import { readConfigurationTier } from "../lib/configuration-tier";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import {
     boundedText,
@@ -319,6 +317,10 @@ function sessionReviewLine(path: string | undefined): string {
         return `Session review: off; ${file} does not turn it on.`;
     }
     const turnsOn = `Session review: off; ${file} turns the switch on and`;
+    // The reader takes such a list for none and says so, and the daemon reviews no project by it.
+    if (config.configWarnings?.some((warning) => warning.includes('"excluded_projects"'))) {
+        return `${turnsOn} its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, so no project is reviewed.`;
+    }
     const reviewer = activeReviewer(config);
     const named = literalChainModel(reviewer?.model);
     const model = named ?? normalizeSummarizerChain(config.history_summarizer)[0];
@@ -345,18 +347,30 @@ function sessionReviewLine(path: string | undefined): string {
     return `Session review: off; ${file} turns on the review of single memories: mode ${reviewer.apply}; review model ${shown(model)}; first-stage model ${firstStage}${classifier}.`;
 }
 
-/** The line of the person's switch, and behind it one where the working directory's project says no by its own file. That one names no project and no path. */
-function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
-    const own = sessionReviewLine(dependencies.userConfigFile());
+/** `path` with each link followed, or as it is where nothing stands there, as the daemon takes a listed directory. */
+function followed(path: string): string {
     try {
-        const root = dependencies.resolveProjectRoot(dependencies.cwd());
-        const file = resolveEidnaraProjectConfigPath(root);
-        const { memory_reviewer: ofProject } = readConfigurationTier(file, "project").written;
-        if (!isRecord(ofProject) || ofProject.enabled !== false) return own;
+        return realpathSync.native(path);
+    } catch {
+        return path;
+    }
+}
+
+/** The line of the person's switch, and behind it one where their file leaves the working directory's project out of the review: a directory that it lists is the root or holds it. That one names no project and no path. */
+function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
+    const path = dependencies.userConfigFile();
+    const own = sessionReviewLine(path);
+    if (path === undefined) return own;
+    try {
+        const { memory_reviewer: reviewer } = loadUserTierConfigDetailed(path).config;
+        const root = followed(dependencies.resolveProjectRoot(dependencies.cwd()));
+        const holds = (listed: string) =>
+            !/^\.\.(?:\/|$)/.test(relative(followed(expandConfigPath(listed)), root));
+        if (!reviewer?.excluded_projects?.some(holds)) return own;
     } catch {
         return own;
     }
-    return `${own}\nThis project: kept out of review by its own file (memory_reviewer.enabled: false).`;
+    return `${own}\nThis project: kept out of review by your own file (memory_reviewer.excluded_projects).`;
 }
 
 function measured(value: number | null, unit = ""): string {

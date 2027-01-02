@@ -7160,7 +7160,8 @@ async fn no_memory_is_reviewed_behind_the_users_no_to_reviews() {
 
 /// A no to memory in the file of a project, or in the one at the root of its checkout, stands for what is stored there
 /// too: it is asked ahead of each review, so it needs no new session, and the review comes once memory is on again. A no to
-/// capture or to promotion speaks of what is said from now on, and the review goes on.
+/// capture or to promotion speaks of what is said from now on, and the review goes on. So it does beside a `false` for the
+/// review itself, which is the user's alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_memory_off() {
     for at_the_checkout in [false, true] {
@@ -7186,7 +7187,6 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
         for off in [
             r#"{ "memory": { "enabled": false } }"#,
             r#"{ "enabled": false }"#,
-            REVIEW_OFF,
         ] {
             write(off);
             let settled = worker.drain(&CancellationToken::new()).await;
@@ -7196,7 +7196,9 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
             let queued = (rig.store).ready_memory_reviewer_jobs(&project, 16, crate::now_ms());
             assert!(queued.unwrap().is_empty(), "{case}, {off}");
         }
-        write(r#"{ "memory": { "auto_capture": false, "auto_promote": false } }"#);
+        write(
+            r#"{ "memory": { "auto_capture": false, "auto_promote": false }, "memory_reviewer": { "enabled": false } }"#,
+        );
         let settled = worker.drain(&CancellationToken::new()).await;
         assert_eq!(settled, 1, "{case}: the review that waited");
         assert_eq!(rig.attempts().len(), 2, "{case}");
@@ -7302,7 +7304,7 @@ async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
     assert_eq!(rig.drain().await, 1, "the review that waited");
 }
 
-/// The same holds for its sessions: a no to the review can stand in the directory that is away, as in a worktree that was removed with its file. The session waits as well.
+/// The same holds for its sessions, as in a worktree that was removed. The session waits as well.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_session_is_reviewed_while_the_directory_of_its_project_is_away() {
     let rig = thursday_stated().await;
@@ -7310,7 +7312,7 @@ async fn no_session_is_reviewed_while_the_directory_of_its_project_is_away() {
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
     let worker = by_the_files(&rig, r#""review": "session""#);
-    write_project_file(&rig.project, REVIEW_OFF);
+    write_project_file(&rig.project, "{}");
     rig.answers(&[NO_CHANGES]);
     let away = rig.project.with_extension("away");
     std::fs::rename(&rig.project, &away).unwrap();
@@ -7321,13 +7323,10 @@ async fn no_session_is_reviewed_while_the_directory_of_its_project_is_away() {
     assert_eq!(detection_attempts(&rig).len(), 1, "an empty mount point");
     std::fs::rename(&away, &rig.project).unwrap();
     worker.drain(&CancellationToken::new()).await;
-    assert_eq!(detection_attempts(&rig).len(), 1, "the no is there again");
-    write_project_file(&rig.project, "{}");
-    worker.drain(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 2, "the session that waited");
 }
 
-/// The path that a session was opened by can lead to another project later. That project's file speaks for its own memories and not for those of the one that the session bound, which said no. For itself that project is asked as any other. A path that turns between the comparison and the load, in either direction, lends no yes either.
+/// The path that a session was opened by can lead to another project later. That project's file speaks for its own memories and not for those of the one that the session bound, which has memory off. For itself that project is asked as any other. A path that turns between the comparison and the load, in either direction, lends no yes either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
     let rig = Rig::open(ReviewApply::Propose).await;
@@ -7336,7 +7335,7 @@ async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
         .await;
     rig.flagged(&[RETIRE_CITING_LATER]);
     let worker = by_the_files(&rig, r#""review": "memory", "apply": "propose""#);
-    write_project_file(&rig.project, REVIEW_OFF);
+    write_project_file(&rig.project, MEMORY_OFF);
     let named = |name: &str| rig.project.with_extension(name);
     let (moved, other, link, next) = (named("moved"), named("other"), named("link"), named("next"));
     std::fs::rename(&rig.project, &moved).unwrap();
@@ -7366,7 +7365,7 @@ async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
             let _ = std::fs::rename(&next, &turned);
             let text = std::fs::read_to_string(root.join(".eidnara/eidnara.jsonc")).unwrap();
             let mut config = switch_config(ReviewApply::Propose);
-            config.memory_reviewer.enabled = text != REVIEW_OFF;
+            config.memory_enabled = text != MEMORY_OFF;
             Arc::new(config)
         });
         let read = asks(&scope(&link, &moved));
@@ -7381,66 +7380,54 @@ async fn no_memory_is_reviewed_by_the_file_of_another_project_at_its_path() {
     assert_eq!(settled, 1, "the review that waited");
 }
 
-/// A save can have the project's file aside when the worker looks. The no holds for that instant, also at the first look of all, ahead of which the worker has read nothing of the project. A file that stays away is a project without one.
+/// A save can have the project's file aside when the worker looks. Its no to memory holds for that instant, also at the first look of all, ahead of which the worker has read nothing of the project. A file that stays away is a project without one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_holds_while_a_save_has_its_file_aside() {
+async fn a_projects_no_to_memory_holds_while_a_save_has_its_file_aside() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-    let rig = thursday_stated().await;
-    let later = "Branches are cut on Tuesdays from now on.";
-    rig.publish_later("later-1", 1_700_000_000_000, later).await;
-    rig.settle_capture().await;
-    rig.answers(&[NO_CHANGES]);
+    let rig = one_memory_due().await;
     let is_saving = Arc::new(AtomicBool::new(false));
     let (root, saves) = (rig.project.clone(), Arc::clone(&is_saving));
-    let worker = by_the_files_with(&rig, r#""review": "session""#, move || {
+    let worker = by_the_files_with(&rig, EACH_MEMORY, move || {
         if saves.swap(false, SeqCst) {
-            write_project_file(&root, REVIEW_OFF);
+            write_project_file(&root, MEMORY_OFF);
         }
     });
     let file = rig.project.join(".eidnara/eidnara.jsonc");
     is_saving.store(true, SeqCst);
     worker.drain(&CancellationToken::new()).await;
     assert!(file.exists(), "it is back behind the first load of all");
-    assert_eq!(detection_attempts(&rig).len(), 1);
+    assert!(rig.attempts().is_empty());
     std::fs::remove_file(&file).unwrap();
     is_saving.store(true, SeqCst);
     worker.drain(&CancellationToken::new()).await;
     assert!(file.exists(), "the save ended behind the first load");
-    assert_eq!(detection_attempts(&rig).len(), 1);
+    assert!(rig.attempts().is_empty());
     std::fs::remove_file(&file).unwrap();
     // A miss that a drain leaves behind was made in that drain, so its age is bound from the beginning of the one before. Half of the bound for each drain alone lets it grow too old where that one stalled.
     let mut the_one_before = Instant::now();
     loop {
         let began = Instant::now();
-        worker.drain(&CancellationToken::new()).await;
-        if detection_attempts(&rig).len() == 2 || the_one_before.elapsed() <= A_MISS_COUNTS {
+        let settled = worker.drain(&CancellationToken::new()).await;
+        if settled == 1 || the_one_before.elapsed() <= A_MISS_COUNTS {
+            assert_eq!(settled, 1, "one drain, the file is gone");
             break;
         }
         the_one_before = began;
     }
-    assert_eq!(
-        detection_attempts(&rig).len(),
-        2,
-        "one drain, the file is gone"
-    );
 }
 
-/// The looks' cache can hold no no of a project that said one: eight others have pushed it out, or a route alone has loaded the file since the last look. A save that has the file aside then lifts nothing. Rejects a second look at a held file alone, and looks that do not ask what the routes hold.
+/// The looks' cache can hold no no to memory of a project that said one: eight others have pushed it out, or a route alone has loaded the file since the last look. A save that has the file aside then lifts nothing. Rejects a second look at a held file alone, and looks that do not ask what the routes hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_that_the_looks_do_not_hold_counts_while_its_file_is_aside() {
     use crate::config::ConfigCache;
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     for only_a_route_has_it in [false, true] {
-        let rig = thursday_stated().await;
-        let later = "Branches are cut on Tuesdays from now on.";
-        rig.publish_later("later-1", 1_700_000_000_000, later).await;
-        rig.settle_capture().await;
-        rig.answers(&[NO_CHANGES]);
+        let rig = one_memory_due().await;
         let is_saving = Arc::new(AtomicBool::new(false));
         let (root, saves) = (rig.project.clone(), Arc::clone(&is_saving));
-        let worker = by_the_files_with(&rig, r#""review": "session""#, move || {
+        let worker = by_the_files_with(&rig, EACH_MEMORY, move || {
             if saves.swap(false, SeqCst) {
-                write_project_file(&root, REVIEW_OFF);
+                write_project_file(&root, MEMORY_OFF);
             }
         });
         let looks = |root: &Path| {
@@ -7455,42 +7442,42 @@ async fn a_projects_no_that_the_looks_do_not_hold_counts_while_its_file_is_aside
         };
         if only_a_route_has_it {
             write_project_file(&rig.project, "{}");
-            assert_eq!(looks(&rig.project), ReviewReads::Sessions);
-            write_project_file(&rig.project, REVIEW_OFF);
+            assert_eq!(looks(&rig.project), ReviewReads::Memories);
+            write_project_file(&rig.project, MEMORY_OFF);
             let read = crate::config::tiers_with_the_users_in(&rig._dir.path().join("home"));
             ConfigCache::effective_for_project(&rig.handler.config, &*read, &rig.project);
         } else {
-            write_project_file(&rig.project, REVIEW_OFF);
+            write_project_file(&rig.project, MEMORY_OFF);
             assert_eq!(looks(&rig.project), ReviewReads::Nothing);
             for other in 0..8 {
                 let other = rig.project.with_extension(other.to_string());
                 write_project_file(&other, "{}");
-                assert_eq!(looks(&other), ReviewReads::Sessions);
+                assert_eq!(looks(&other), ReviewReads::Memories);
             }
         }
         std::fs::remove_file(rig.project.join(".eidnara/eidnara.jsonc")).unwrap();
         is_saving.store(true, SeqCst);
-        worker.drain(&CancellationToken::new()).await;
+        let settled = worker.drain(&CancellationToken::new()).await;
         assert!(
             !is_saving.load(SeqCst),
             "the save ended behind the first load"
         );
         let case = format!("only a route has it: {only_a_route_has_it}");
-        assert_eq!(detection_attempts(&rig).len(), 1, "{case}");
+        assert_eq!((settled, rig.attempts().len()), (0, 0), "{case}");
         write_project_file(&rig.project, "{}");
-        worker.drain(&CancellationToken::new()).await;
-        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+        let settled = worker.drain(&CancellationToken::new()).await;
+        assert_eq!(settled, 1, "{case}");
     }
 }
 
-/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it says no, or cannot be read, and nothing is sent by the held one. A case whose drain lasted longer than a miss counts ([`A_MISS_COUNTS`]) is run again.
+/// A held `eidnara.jsonc` that had memory off stands in for its missing file for an instant and says nothing of the review. The `eidnara.json` beside it cannot be read, and nothing is sent by the held one. A drain that lasted longer than a miss counts ([`A_MISS_COUNTS`]) is run again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_no_beside_a_removed_file_that_had_memory_off_counts_at_once() {
-    let mut cases = vec![REVIEW_OFF, "{"];
+async fn an_unread_file_beside_a_removed_one_that_had_memory_off_counts_at_once() {
+    let mut cases = vec!["{"];
     while let Some(beside) = cases.pop() {
         let rig = Rig::open_with(detection_config()).await;
         let worker = by_the_files(&rig, r#""review": "session""#);
-        write_project_file(&rig.project, r#"{ "memory": { "enabled": false } }"#);
+        write_project_file(&rig.project, MEMORY_OFF);
         worker.pass(&CancellationToken::new()).await;
         rig.state_rules(&[THURSDAY]).await;
         rig.answers(&[NO_CHANGES]);
@@ -9328,10 +9315,10 @@ async fn state_seventy_rules(rig: &Rig) {
     }
 }
 
-/// A session's review asks the project's file ahead of itself and not ahead of each of its requests. A no that comes during the first of two stops neither the second nor what the first one found, and holds from the next review on. A file that breaks in that time counts as a no, though the daemon had read it whole ahead of the review.
+/// A session's review asks what decides for its project ahead of itself and not ahead of each of its requests. A list in the user's file that leaves the project out and comes during the first of two stops neither the second nor what the first one found, and holds from the next review on. A project's file that breaks in that time counts as a no, though the daemon had read it whole ahead of the review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
-    for no in [REVIEW_OFF, "{"] {
+async fn a_session_review_that_is_under_way_goes_on_behind_a_no_to_its_project() {
+    for is_listed in [true, false] {
         let rig = Rig::open_with(detection_config()).await;
         state_seventy_rules(&rig).await;
         let later = "Name the module of part 0 after its owner from now on.";
@@ -9342,8 +9329,14 @@ async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
         let found = change("s1", "replaced", "m1", later, "user", "high");
         write_project_file(&rig.project, "{}");
         rig.answers(&[&found, NO_CHANGES, NO_CHANGES, NO_CHANGES]);
-        let root = rig.project.clone();
-        *rig.state.on_start.lock().unwrap() = Some(Box::new(move || write_project_file(&root, no)));
+        let (home, root) = (home_of(&rig), rig.project.clone());
+        *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
+            if is_listed {
+                leave_out(&home, &[&root]);
+            } else {
+                write_project_file(&root, "{");
+            }
+        }));
         worker.drain(&CancellationToken::new()).await;
         assert_eq!(detection_attempts(&rig).len(), 2);
         let written = searched(&rig, later).await;
@@ -9364,8 +9357,34 @@ async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
 /// How long a first look that missed a file counts, from its beginning to the end of the second one. Behind it the second look is a first one again, so a test whose machine stalled for longer tells nothing.
 const A_MISS_COUNTS: Duration = crate::OPEN_LOAD_BOUND.saturating_add(crate::config::REMOVAL_WAIT);
 
-/// A project's file that says no to the review.
-const REVIEW_OFF: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
+/// A project's file that has memory off.
+const MEMORY_OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+
+/// The further keys of the switch for a review of each memory by itself, which a no to memory stops.
+const EACH_MEMORY: &str = r#""review": "memory", "apply": "propose""#;
+
+/// A rig with one memory that the review of single memories has to settle.
+async fn one_memory_due() -> Rig {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    rig
+}
+
+/// The home of the user's file that [`by_the_files`] writes.
+fn home_of(rig: &Rig) -> PathBuf {
+    rig._dir.path().join("home")
+}
+
+/// Rewrites the user's file under `home`, as [`by_the_files`] wrote it, so that it leaves `roots` out of the review and no other one.
+fn leave_out(home: &Path, roots: &[&Path]) {
+    let file = home.join("eidnara/eidnara.jsonc");
+    let mut own: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    own["memory_reviewer"]["excluded_projects"] = json!(roots);
+    std::fs::write(&file, own.to_string()).unwrap();
+}
 
 fn write_project_file(root: &Path, text: &str) {
     std::fs::create_dir_all(root.join(".eidnara")).unwrap();
@@ -9408,23 +9427,26 @@ async fn two_projects(stated_at_ms: u64) -> (Rig, PathBuf) {
     (rig, second)
 }
 
-/// The user's own file has the review on. Where both projects say no by theirs, a pass sends nothing, a further one commits nothing, and the project that goes on saying no has no row of the review in the Kernel, not even the time from which its sessions count. Where one says no, a pass sends the session of the other alone, whichever of the two it is. Once the no is out, what waited is sent, also what was said behind the no in a session that was open. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
+/// The user's own file has the review on. Where it leaves both projects out, a pass sends nothing, a further one commits nothing, and the project that stays left out has no row of the review in the Kernel, not even the time from which its sessions count. Where it leaves one out, a pass sends the session of the other alone, whichever of the two it is, though the file of that other one has a `false` for the review. Once a project is off the list, what waited is sent, also what was said meanwhile in a session that was open. The rig's capture takes the user's file for one that never changed; in the daemon such a change passes over what was said ahead of it, as [`a_message_said_ahead_of_the_files_change_is_sent_to_no_review`] has it. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
+async fn a_list_in_the_users_file_keeps_its_projects_alone_out_of_a_pass() {
     for no_in_the_second in [false, true] {
         let (rig, second) = two_projects(eleven_minutes_ago()).await;
         let worker = by_the_files(&rig, r#""review": "session""#);
-        let ((out, says_no), (reviewed, other)) = if no_in_the_second {
+        let home = home_of(&rig);
+        let ((out, left_out), (reviewed, other)) = if no_in_the_second {
             ((LINTER, &second), (THURSDAY, &rig.project))
         } else {
             ((THURSDAY, &rig.project), (LINTER, &second))
         };
         rig.answers(&[NO_CHANGES; 8]);
 
-        write_project_file(says_no, REVIEW_OFF);
-        write_project_file(other, REVIEW_OFF);
+        write_project_file(left_out, "{}");
+        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        write_project_file(other, no);
+        leave_out(&home, &[left_out, other]);
         let kernel = rig.handler.kernel.kernel_store().unwrap();
-        let digest = kernel_routes::ProjectBinding::new(says_no)
+        let digest = kernel_routes::ProjectBinding::new(left_out)
             .digest()
             .to_owned();
         let (from, to) = (format!("{digest}#"), format!("{digest}$"));
@@ -9445,37 +9467,36 @@ async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
         assert_eq!(kernel.tip().unwrap(), tip, "{out}");
         assert_eq!(of_the_review().unwrap(), 0, "{out}");
 
-        write_project_file(other, "{}");
+        leave_out(&home, &[left_out]);
         worker.pass(&CancellationToken::new()).await;
         let sent = detection_attempts(&rig);
         assert_eq!(sent.len(), 1, "{out}");
         assert!(sent[0].prompt.contains(reviewed), "{}", sent[0].prompt);
         assert!(!sent[0].prompt.contains(out), "{}", sent[0].prompt);
 
-        let said_behind_the_no = "Branches are cut on Tuesdays from now on.";
+        let said_meanwhile = "Branches are cut on Tuesdays from now on.";
         if !no_in_the_second {
             let at_ms = u64::try_from(crate::now_ms()).unwrap();
-            rig.publish_later("later-1", at_ms, said_behind_the_no)
-                .await;
+            rig.publish_later("later-1", at_ms, said_meanwhile).await;
             rig.settle_capture().await;
         }
         worker.drain(&CancellationToken::new()).await;
         assert_eq!(detection_attempts(&rig).len(), 1, "{out}");
         assert_eq!(of_the_review().unwrap(), 0, "{out}");
 
-        write_project_file(says_no, "{}");
+        leave_out(&home, &[]);
         worker.drain(&CancellationToken::new()).await;
         let sent = detection_attempts(&rig).split_off(1);
         let is_sent = |text: &str| sent.iter().any(|sent| sent.prompt.contains(text));
         assert!(is_sent(out), "{sent:?}");
         assert_ne!(of_the_review().unwrap(), 0, "a review of it commits");
-        assert_eq!(is_sent(said_behind_the_no), !no_in_the_second, "{sent:?}");
+        assert_eq!(is_sent(said_meanwhile), !no_in_the_second, "{sent:?}");
     }
 }
 
-/// The review of single memories, for which each of two projects has one that is due. The one that says no is passed over, whichever it is, and the pass goes on to the other.
+/// The review of single memories, for which each of two projects has one that is due. The one that the user's file leaves out is passed over, whichever it is, and the pass goes on to the other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_leaves_the_memories_of_another_to_the_same_pass() {
+async fn a_project_left_out_leaves_the_memories_of_another_to_the_same_pass() {
     for no_in_the_second in [false, true] {
         let (rig, second) = two_projects(STATED_AT_MS).await;
         for (project, session, text) in [
@@ -9496,12 +9517,15 @@ async fn a_projects_no_leaves_the_memories_of_another_to_the_same_pass() {
             rig.candidate_row_arrives(before, text).await;
         }
         let worker = by_the_files(&rig, r#""review": "memory""#);
-        let (says_no, reviewed, out) = if no_in_the_second {
+        let (left_out, reviewed, out) = if no_in_the_second {
             (&second, THURSDAY, "linter")
         } else {
             (&rig.project, LINTER, "Thursday")
         };
-        write_project_file(says_no, REVIEW_OFF);
+        for project in [&rig.project, &second] {
+            write_project_file(project, "{}");
+        }
+        leave_out(&home_of(&rig), &[left_out]);
         rig.decides(&[KEEP, KEEP]);
         assert_eq!(worker.pass(&CancellationToken::new()).await, 1);
         let sent = rig.attempts();
@@ -9511,17 +9535,19 @@ async fn a_projects_no_leaves_the_memories_of_another_to_the_same_pass() {
     }
 }
 
-/// A pass can last for minutes. A project that says no while it reviews another is left out of the rest of it. Both projects say no here, so the test does not depend on their order.
+/// A pass can last for minutes. A project that the user's file leaves out while it reviews another is left out of the rest of it. Both are left out here, so the test does not depend on their order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_counts_in_the_pass_that_is_under_way() {
+async fn a_project_left_out_during_a_pass_is_passed_over_by_the_rest_of_it() {
     let (rig, second) = two_projects(eleven_minutes_ago()).await;
     let worker = by_the_files(&rig, r#""review": "session""#);
     rig.answers(&[NO_CHANGES, NO_CHANGES]);
+    let home = home_of(&rig);
     let roots = [rig.project.clone(), second];
+    for root in &roots {
+        write_project_file(root, "{}");
+    }
     *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
-        for root in roots {
-            write_project_file(&root, REVIEW_OFF);
-        }
+        leave_out(&home, &roots.each_ref().map(PathBuf::as_path));
     }));
     worker.pass(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 1);
@@ -9556,9 +9582,9 @@ async fn a_root_whose_files_give_no_answer_is_reviewed_by_neither() {
     assert_eq!(rig.drain().await, 1, "the review that waited");
 }
 
-/// The review of single memories asks ahead of each of them. A no that comes while the first of two is with its model leaves the second in the queue, and the pass goes on to the next project. The rig's project stands ahead of the other in the listing's order.
+/// The review of single memories asks ahead of each of them. A list that leaves the project out and comes while the first of two is with its model leaves the second in the queue, and the pass goes on to the next project. The rig's project stands ahead of the other in the listing's order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_counts_ahead_of_each_memory_of_a_pass() {
+async fn a_list_in_the_users_file_counts_ahead_of_each_memory_of_a_pass() {
     const NAMED_FOR_TICKET: &str = "Name every migration after its ticket number.";
     let (rig, second) = two_projects(STATED_AT_MS).await;
     rig.publish_in(&rig.project, "s1", "m1", STATED_AT_MS + 1, NAMED_FOR_TICKET)
@@ -9598,9 +9624,11 @@ async fn a_projects_no_counts_ahead_of_each_memory_of_a_pass() {
     }
     let worker = by_the_files(&rig, r#""review": "memory""#);
     rig.decides(&[KEEP; 3]);
-    let root = rig.project.clone();
-    *rig.state.on_start.lock().unwrap() =
-        Some(Box::new(move || write_project_file(&root, REVIEW_OFF)));
+    for project in [&rig.project, &second] {
+        write_project_file(project, "{}");
+    }
+    let (home, root) = (home_of(&rig), rig.project.clone());
+    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || leave_out(&home, &[&root])));
     assert_eq!(worker.pass(&CancellationToken::new()).await, 2);
     let sent = rig.attempts();
     let of_the_second: Vec<bool> = sent.iter().map(|it| it.prompt.contains(LINTER)).collect();

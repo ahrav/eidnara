@@ -32,10 +32,10 @@ the sources of their time.
 `tier_class()` (`:657-693`) assigns 14 to `UserOnly`, nine to
 `ProjectAllowed`, and two to `ProjectRaiseOnly`. These counts describe the
 source snapshot, not the expected policy used by the check. In the current tree,
-`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 26 of 38 keys
-to `UserOnly`, five to `ProjectAllowed`, and seven to `ProjectRaiseOnly`:
+`tier_class()` (`crates/daemon/src/config.rs#tier_class`) assigns 28 of 39 keys
+to `UserOnly`, five to `ProjectAllowed`, and six to `ProjectRaiseOnly`:
 `execute_threshold_percentage`, `memory.enabled`, `memory.auto_promote`,
-`memory.auto_capture`, `memory_reviewer.enabled`, `terse_text_compression.enabled`, and
+`memory.auto_capture`, `terse_text_compression.enabled`, and
 `terse_text_compression.min_chars`.
 
 `merge_tiers_with_warnings` (`:710-755`) applies the user tier first, then
@@ -50,10 +50,9 @@ from open to closed. In the current tree the predicates for `memory.enabled`,
 `memory.auto_promote` and `memory.auto_capture`
 (`crates/daemon/src/config.rs#tier_class`) require the switch to go from
 true to false, and a rejected value warns with "project tier
-may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The predicates for
-`memory_reviewer.enabled` and `terse_text_compression.enabled` are of that form and have that warning, over a
-default of false. With the review go `source_capture.enabled` and `contradiction_candidates.enabled`
-where the review alone had turned them on. The one for `terse_text_compression.min_chars` requires a
+may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The predicate for
+`terse_text_compression.enabled` is of that form and has that warning, over a
+default of false. The one for `terse_text_compression.min_chars` requires a
 higher value, and a lower one warns with "project tier may only raise it"
 (`crates/daemon/src/config.rs#RAISE_ONLY_REFUSAL`). The loaders hold both keys to
 the same through `constrainProjectTextCompression`
@@ -113,7 +112,7 @@ alias, `memory.user_profile_budget_tokens`, and
 forbids `ProjectAllowed` for a privileged key. It does not enforce the complete
 policy: changing a user-only key to raise-only, or changing an unprivileged
 key's class, needs an independent expected result to detect it. In the current
-tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 26 keys,
+tree `privileged()` (`crates/daemon/src/config.rs#privileged`) names 27 keys,
 including `memory.enabled` and `memory.auto_promote`, so a change of either
 switch to `ProjectAllowed` fails to compile.
 
@@ -145,7 +144,7 @@ the same user config and defaults.
 
 Use the catalog's fixed key lists to construct distinct user and project values,
 including both boolean directions, both threshold directions, and the schedule
-alias, with a distinct project value for each of the 26 user-only keys the
+alias, with a distinct project value for each of the 28 user-only keys the
 catalog Check names. Assert final values and warning keys independently of
 `tier_class`, `privileged`, and `ALL`. Include the user-only guidance-path
 resolution, not only the in-memory merge.
@@ -184,9 +183,9 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   reads. It does not establish permissions or detect a `Value::get` read or a
   runtime-built pointer that bypasses the table.
 - In the current tree, `privileged_keys_are_the_model_budget_and_schedule_levers`
-  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 26 privileged names, including
+  (`crates/daemon/src/config.rs#privileged_keys_are_the_model_budget_and_schedule_levers`) pins 27 privileged names, including
   the three memory switches, and the hostile fixture
-  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 38 registered keys with
+  (`crates/daemon/src/config.rs#hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`) supplies all 39 registered keys with
   a warning count derived from the classes.
 - In the current tree, `project_tier_may_only_turn_memory_and_auto_promote_off`
   (`crates/daemon/src/config.rs#project_tier_may_only_turn_memory_and_auto_promote_off`) asserts four rows for each memory
@@ -207,14 +206,11 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   asserts five project lengths over a user's 900. The loader tests of both
   plugins assert the rule for their own merge.
 - In the current tree,
-  `the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
-  (`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
-  asserts twelve pairs of the two tiers. Ten have no warning: a project's `false` over a user's
-  `true` with neither, one and both consents turned on by the user's file, over a user's `false`
-  and over a user's file that names no switch; a `true` over a `true`; and a value that is no
-  boolean, three of them over a user's `true` and one over a `false`. A project's `true` over a
-  user's `false` and over no user tier reads `false` with the exact warning. The plugins delete
-  the block.
+  `the_review_switch_is_user_tier_only_and_carries_its_model_and_evidence_consents`
+  (`crates/daemon/src/config.rs#the_review_switch_is_user_tier_only_and_carries_its_model_and_evidence_consents`)
+  asserts eight pairs of the two tiers: a project's `false`, `true`, text and number over a user's
+  `true` and over a user's `false`. Each keeps the user's word and the consents that it carries, with
+  the exact warning. The plugins delete the block.
 - In the current tree,
   `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
   of both files through one configuration cache and asserts `memory.enabled`, the

@@ -714,12 +714,12 @@
         "apply": "contest",
         "review": "session"
       },
-      "description": "Model review of stored memories. Set in the user's file. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing.",
+      "description": "User-only model review of stored memories.",
       "type": "object",
       "properties": {
         "enabled": {
           "default": false,
-          "description": "Review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing. A session that names its person is left out.",
+          "description": "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning; excluded_projects beside it keeps a project out. A session that names its person is left out.",
           "type": "boolean"
         },
         "model": {
@@ -755,6 +755,14 @@
             "session",
             "memory"
           ]
+        },
+        "excluded_projects": {
+          "description": "User-only: the directories whose projects no review reads while the others are reviewed, each absolute or from ~/. A project is left out where its root, with links followed, is one of them or lies below one: neither its sessions nor its memories go to a review model, and the review turns neither source_capture nor contradiction_candidates on for it. It holds for open sessions as well. With a value that is no list of such directories no project is reviewed.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:\\/|~(?:\\/|$))"
+          }
         }
       },
       "additionalProperties": false

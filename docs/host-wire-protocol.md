@@ -709,7 +709,7 @@ payload, a reason string, or a project.
 | field | type | rule |
 | --- | --- | --- |
 | `memory_reviewer_state` | `"ready" \| "starting" \| "unavailable"` | required; any other value, a non-string, or a non-object block drops `memory_reviewer` whole |
-| `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass listed a project under the user tier's `memory_reviewer.enabled` without a latched rejection, even if the project turns the review off; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
+| `activation_state` | `"open" \| "unknown" \| "stale" \| "missing" \| "refused" \| "unreadable" \| "malformed" \| "identity_mismatch" \| "unacknowledged" \| "unknown_credential" \| "unavailable" \| "store"` | whether MemoryReviewer disclosure is admitted, as the worker last evaluated it: `open` while the deployment owner's activation record admits it or the worker's latest pass listed a project under the user tier's `memory_reviewer.enabled` without a latched rejection, even if that tier leaves the project out of the review; `unknown` before its first pass; `stale` once that evaluation is older than 300 s; any other value drops the field |
 | `sampled_at_ms` | unsigned integer or `null` | `null` means no sample yet; a `ready` block older than five minutes reports as `unavailable` |
 | `session_given_up_at_ms` | unsigned integer or `null` | when the session review last gave up a session's messages (`sessions_given_up`, below), in Unix milliseconds; `null` where it has given up none since the daemon started; any other value drops the field |
 | `swept_jobs`, `swept_selections` | unsigned integer | jobs and frozen selections the last expiry sweep closed |
@@ -778,21 +778,15 @@ The `context` component MAY also carry a sanitized
 contradiction candidates: derived rows naming a live memory decision a
 published source descriptor overlaps lexically, written and reclaimed only
 while the user-only `contradiction_candidates.enabled` (default false) or
-`memory_reviewer.enabled` is on. The daemon ignores
-`contradiction_candidates.enabled` in the project's own file with a warning;
-for `memory_reviewer.enabled` it warns only when that file gives `true` and the
-user tier does not. A `false` turns the review off for that project and
-gives the routes whose bind takes it no candidates that the review alone turned
-on; a route that was bound ahead of it keeps those it was bound with. A value
-equal to what the user tier gives, which is `false` where that names none, and
-one that is no boolean set nothing and get no warning. Each plugin strips the
-value from the project tier before merging.
-The counters are process-local, start
+`memory_reviewer.enabled` is on;
+the daemon ignores a project-tier value with a warning, and each plugin strips
+it from the project tier before merging. The counters are process-local, start
 at zero when the daemon starts, and stay at zero until the flag is first on;
 turning the flag off pauses the sweep and leaves the held rows and the counts
 reached so far in place.
-The sweep goes by the user tier alone, so a project's `false` neither pauses it
-nor removes the rows that the project holds.
+A project in the user-only `memory_reviewer.excluded_projects` (Section 7.9) gets
+no new candidates that the review alone turned on. The sweep does not ask that
+list, so the rows that the project holds stay.
 Every field is a count, a byte total, or
 milliseconds; no field carries descriptor text, an id, a digest, or a per-row
 score. The block
@@ -2429,8 +2423,8 @@ read it there, send it and change a memory by it. A review asks the user's own f
 request of a session review, ahead of what that writes, and ahead of each memory that it reviews by
 itself.
 So behind a switch turned off in the user's own file, only what is at a model, and the review of the
-one memory that is under way, can still send it. A project's `false`, in its own file or in the one
-at its checkout's root, is asked for ahead of each session review and ahead of each memory that is
+one memory that is under way, can still send it. Whether `memory_reviewer.excluded_projects` in that
+file leaves the project out is asked ahead of each session review and ahead of each memory that is
 reviewed by itself, for open sessions as for new ones; a session review that is under way then still
 sends the rest of its requests, at most four in all, and writes what they find.
 What `memory.capture.next` issued ahead of the drop can
@@ -2552,8 +2546,8 @@ the tier's other filename, `eidnara.json` beside `eidnara.jsonc`, does not stand
 where anything stands at that path, and `eidnara.json` otherwise. Where the daemon refuses a file for another of its
 settings and an object that it admitted earlier stands in for it, a `false` that the refused file holds for one of the
 three still holds.
-While a project's own file gives no JSON object, or the daemon refuses it for another of its settings,
-`memory_reviewer.enabled` starts no new review of that project, also where an object that the daemon admitted earlier
+While a project's own file gives no JSON object, or the daemon refuses it for another of its settings, and while the
+file at the root of the checkout above it gives none, `memory_reviewer.enabled` starts no new review of that project, also where an object that the daemon admitted earlier
 stands in for the file; a review that is under way goes on.
 The daemon also reads as `memory.enabled` set to `false` a value that is `false` or no boolean under
 each of these keys of either tier, also beside a nested literal `true`: the product's switch `enabled` at the top level,
@@ -2573,22 +2567,22 @@ hold, and changes nothing for it, but can turn capture off for one in the user's
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
 warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
 `memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
-tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled`, `memory.auto_capture`
-and `memory_reviewer.enabled` opt-outs and nothing
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
+opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
-route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
-there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
-cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
+route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
 `.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
 project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
 each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.
 `source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier value with a warning, and
 each plugin strips it from the project tier before merging.
-`memory_reviewer.enabled` (default false), which the user tier alone turns on and a project tier can turn off for its
-project, also turns `source_capture.enabled` on, together with `contradiction_candidates.enabled`, because a memory
-review reads the message blocks a memory cites and the source text recorded after it. A project's `false` takes each
-of the two back for the routes whose bind takes it, unless the user tier turns that one on by its own key.
+The user-only `memory_reviewer.enabled` (default false) also turns it on, together with
+`contradiction_candidates.enabled`, because a memory review reads the message blocks a memory
+cites and the source text recorded after it. The user-only `memory_reviewer.excluded_projects` lists directories, each
+absolute or beginning with `~/`. A project whose root, with links followed, is one of these or lies below one has no
+review, in open sessions as in new ones, and for the routes that bind there the review turns on neither of the two. A
+value that is no such list turns the review off for every project, with a warning.
 `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background

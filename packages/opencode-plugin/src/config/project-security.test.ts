@@ -150,18 +150,19 @@ describe("stripUnsafeProjectConfigFields", () => {
     it("strips memory_reviewer from project config whatever it sets", () => {
         const ignored =
             "Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).";
-        const taken =
-            "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).";
+        // Whoever writes a no there is told what does keep the project out.
+        const withTheWay = `${ignored} To keep this project out of review, name its folder in memory_reviewer.excluded_projects in your own file.`;
         const cases: [Record<string, unknown>, string][] = [
             [{ enabled: true }, ignored],
-            [{ enabled: false }, taken],
-            [{ enabled: false, model: "provider/model" }, taken],
+            [{ enabled: false }, withTheWay],
+            [{ enabled: false, model: "provider/model" }, withTheWay],
             [{ enabled: "false" }, ignored],
             [{ enabled: null }, ignored],
             [{ model: "provider/model" }, ignored],
             [{ apply: "apply" }, ignored],
             [{ classifier: "typesafe/jev-latest" }, ignored],
             [{ stage1_model: "provider/small" }, ignored],
+            [{ excluded_projects: ["/"] }, ignored],
         ];
         for (const [reviewer, notice] of cases) {
             const raw: Record<string, unknown> = { protected_tags: 3, memory_reviewer: reviewer };

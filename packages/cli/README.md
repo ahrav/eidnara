@@ -481,7 +481,7 @@ both counts are 0.
 
 `status` asks the daemon for `host.status` only and names no project: the
 MemoryReviewer store state, the activation state, whether your own
-configuration file turns the session review on, whether the file of the working directory's project keeps that project out of review, and every counter the wire
+configuration file turns the session review on, whether that file keeps the working directory's project out of review, and every counter the wire
 document lists. `--json` prints the host's health and the block as the command
 decoded it, with `null` for a counter that is unavailable, and nothing of your
 file.

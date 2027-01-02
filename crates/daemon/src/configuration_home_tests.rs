@@ -26,8 +26,8 @@ const READ: [&str; 10] = [
     "consent.review_reads=Sessions",
     "verifier.enabled=true",
     "listing.review=Some(\"one/a\")",
-    "sweep.candidates=true, behind a project's no true",
-    "listing.memory_by_root=Sessions, behind a project's no Nothing",
+    "sweep.candidates=true, with the project left out true",
+    "listing.memory_by_root=Sessions, with the project left out Nothing",
 ];
 
 /// What each reader answers where no file is read. With memory on in [`USER_FILE`] each one answers otherwise.
@@ -40,8 +40,8 @@ const UNREAD: [&str; 10] = [
     "consent.review_reads=Nothing",
     "verifier.enabled=false",
     "listing.review=None",
-    "sweep.candidates=false, behind a project's no false",
-    "listing.memory_by_root=Nothing, behind a project's no Nothing",
+    "sweep.candidates=false, with the project left out false",
+    "listing.memory_by_root=Nothing, with the project left out Nothing",
 ];
 
 /// A daemon as its own start builds it, with its data directory and its worker.
@@ -120,18 +120,24 @@ async fn print_what_each_reader_reads() {
     let root = scope_of(&project);
     std::fs::write(project.join("a-file"), "").unwrap();
     let reads = memory_by_root(&root);
-    std::fs::create_dir(project.join(".eidnara")).unwrap();
-    let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
-    std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
+    let home = |name| std::env::var_os(name).map(PathBuf::from);
+    let above = home("XDG_CONFIG_HOME").or_else(|| Some(home("HOME")?.join(".config")));
+    let file = above.unwrap().join("eidnara/eidnara.jsonc");
+    // No file stands where the path of a home that is not followed leads.
+    if let Ok(text) = std::fs::read_to_string(&file) {
+        let mut own: serde_json::Value = serde_json::from_str(&text).unwrap();
+        own["memory_reviewer"]["excluded_projects"] = serde_json::json!([project]);
+        std::fs::write(&file, own.to_string()).unwrap();
+    }
     let behind_it = memory_by_root(&root);
     let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses-behind");
     let bound = handler.bind(test_route(8), identity).await;
     assert!(matches!(bound, BindOutcome::Accept));
     println!(
-        "sweep.candidates={sweeps}, behind a project's no {}",
+        "sweep.candidates={sweeps}, with the project left out {}",
         sweep()
     );
-    println!("listing.memory_by_root={reads:?}, behind a project's no {behind_it:?}");
+    println!("listing.memory_by_root={reads:?}, with the project left out {behind_it:?}");
 }
 
 /// Runs the test `name` of this module again as a child, with `variable` naming its configuration home. Gives what the
@@ -183,7 +189,7 @@ async fn every_reader_of_the_daemon_takes_one_home() {
         let (read, log) = child_under(name, variable, &home, scratch.path());
         let mut expected = READ;
         expected[5] = "consent.review_reads=Memories";
-        expected[9] = "listing.memory_by_root=Nothing, behind a project's no Nothing";
+        expected[9] = "listing.memory_by_root=Nothing, with the project left out Nothing";
         assert_eq!(read, expected, "{variable}, with memory off: {log}");
     }
 }

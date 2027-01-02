@@ -230,7 +230,8 @@ export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
 }).optional();
 export type HistorySummarizerConfig = NonNullable<z.infer<typeof HistorySummarizerConfigSchema>>;
 
-function expandConfigPath(value: string): string {
+/** A path of a configuration file, with the home in the place of its `~`. */
+export function expandConfigPath(value: string): string {
     const trimmed = value.trim();
     if (trimmed === "~") return homedir();
     if (trimmed.startsWith("~/")) return `${homedir()}/${trimmed.slice(2)}`;
@@ -392,6 +393,7 @@ export interface EidnaraConfig {
         apply: "propose" | "contest" | "apply";
         classifier?: string;
         review: "session" | "memory";
+        excluded_projects?: string[];
     };
     /**
      * User-only list of repository documents the daemon reads for the prompt block and, when
@@ -721,7 +723,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "Review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing. A session that names its person is left out.",
+                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning; excluded_projects beside it keeps a project out. A session that names its person is left out.",
                     ),
                 model: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
@@ -744,11 +746,23 @@ export const EidnaraConfigSchema = z
                     .describe(
                         "User-only: what the switch reviews. session: once a session has ended (ten minutes after its last message, when a newer session starts, or when a host drains the reviewer at its end) the review model reads the session's user messages beside the statements the project delivers (at most 256 a pass) and names each statement a later message replaced, narrowed, made moot, or, for work in progress, ended. When the daemon's grounding and commit checks pass, a replaced or moot finding the model reads with high confidence as the user's own whole sentences, not ending at the message's cut, takes the old statement from automatic delivery to explicit search with what changed it (a replacement delivers the user's later sentence in its place); on work in progress such a finding, or an ended finding under the same conditions, ends the work; a narrowed finding, and any finding short of those conditions, leaves the statement delivered with its line marked contested. memory: each stored memory is reviewed one by one when later messages may have changed it, as stage 1 and the review model decide. apply propose keeps the memory review. A literal mode only: a value holding an {env:} or {file:} reference is ignored with a warning and the default stands (default: session).",
                     ),
+                excluded_projects: z
+                    .array(
+                        z
+                            .string()
+                            .trim()
+                            .regex(
+                                /^(?:\/|~(?:\/|$))/,
+                                "No project is reviewed until each directory is absolute or begins with ~/.",
+                            ),
+                    )
+                    .optional()
+                    .describe(
+                        "User-only: the directories whose projects no review reads while the others are reviewed, each absolute or from ~/. A project is left out where its root, with links followed, is one of them or lies below one: neither its sessions nor its memories go to a review model, and the review turns neither source_capture nor contradiction_candidates on for it. It holds for open sessions as well. With a value that is no list of such directories no project is reviewed.",
+                    ),
             })
             .default({ enabled: false, apply: "contest", review: "session" })
-            .describe(
-                "Model review of stored memories. Set in the user's file. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing.",
-            ),
+            .describe("User-only model review of stored memories."),
         project_docs: z
             .strictObject({
                 files: z

@@ -520,7 +520,7 @@ describe("doctor OpenCode conflict repair", () => {
             expect(warns.filter((m) => m.includes(ofTheProject))).toHaveLength(1);
             expect(warns.filter((m) => m.includes("memory_reviewer"))).toEqual([
                 expect.stringContaining(
-                    "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).",
+                    "Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent). To keep this project out of review, name its folder in memory_reviewer.excluded_projects in your own file.",
                 ),
             ]);
         } finally {
@@ -2834,7 +2834,7 @@ describe("doctor OpenCode below a checkout's root", () => {
         try {
             expect(await switches(sub)).toEqual([line]);
             expect(warnings[0]).toStartWith(
-                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there.`,
+                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there.`,
             );
             // At the root the file is no session's own, and with no user file beside it the line stands as well.
             expect(await switches(repo)).toEqual([]);

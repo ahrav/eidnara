@@ -1213,18 +1213,19 @@ async fn a_rerun_from_the_retained_bytes_at_one_tip_rebuilds_the_rows_and_the_ke
     );
 }
 
-/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates, its classifier work and its capture of source text, and one that binds behind it has none of them.
+/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the user's leaving the project out keeps its candidates, its classifier work and its capture of source text, and one that binds behind it has none of them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it() {
+async fn a_project_left_out_of_the_review_counts_so_for_the_routes_that_bind_behind_it() {
     let (mut handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::new(ProducerState::default()), default_test_config())
             .await;
     let home = dir.path().join("home");
-    for above in [&home.join("eidnara"), &project.join(".eidnara")] {
-        std::fs::create_dir_all(above).unwrap();
-    }
-    let own = r#"{ "memory_reviewer": { "enabled": true, "model": "test/reviewer", "classifier": "test/classifier" } }"#;
-    std::fs::write(home.join("eidnara/eidnara.jsonc"), own).unwrap();
+    std::fs::create_dir_all(home.join("eidnara")).unwrap();
+    let mut own = json!({ "memory_reviewer": { "enabled": true, "model": "test/reviewer", "classifier": "test/classifier" } });
+    let write = |own: &Value| {
+        std::fs::write(home.join("eidnara/eidnara.jsonc"), own.to_string()).unwrap();
+    };
+    write(&own);
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     core.fixed_config = None;
     core.tier_reader = crate::config::tiers_with_the_users_in(&home);
@@ -1236,8 +1237,8 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
     let (ahead, behind) = (7, 8);
     for channel in [ahead, behind] {
         if channel == behind {
-            let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
-            std::fs::write(project.join(".eidnara/eidnara.jsonc"), no).unwrap();
+            own["memory_reviewer"]["excluded_projects"] = json!([project]);
+            write(&own);
         }
         let identity = kernel_route_fixtures::route_identity(&project, "opencode", SESSION);
         let bound = handler.bind(test_route(channel), identity).await;
@@ -1251,7 +1252,7 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
         route_call_on(&handler, behind, ask).await,
         Ok(json!({ "kind": "terminal", "terminal": "disabled" }))
     );
-    assert!(!transform_on_and_settle(&handler, behind, window(0, "said behind the no")).await);
+    assert!(!transform_on_and_settle(&handler, behind, window(0, "said behind it")).await);
     assert!(live_messages(&kernel).is_empty());
     assert!(transform_on_and_settle(&handler, ahead, window(1, "said ahead of it")).await);
     assert_eq!(live_messages(&kernel).len(), 1);

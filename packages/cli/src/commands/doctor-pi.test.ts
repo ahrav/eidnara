@@ -1066,7 +1066,7 @@ describe("Pi doctor", () => {
             JSON.stringify({ memory_reviewer: { enabled: false } }),
         );
         expect(await run({ model })).toEqual([
-            "warn:WARN [project config] memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).",
+            "warn:WARN [project config] Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent). To keep this project out of review, name its folder in memory_reviewer.excluded_projects in your own file.",
         ]);
     });
 

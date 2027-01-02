@@ -579,16 +579,18 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         );
     }
 
-    // The block holds the user-level review switch and its settings. The daemon reads the file by itself, and takes a
-    // project's `false` of the switch and nothing else of the block.
+    // The block holds the user-level review switch and its settings; the daemon reads them
+    // from the user tier only.
     if ("memory_reviewer" in projectRaw) {
         const reviewer = projectRaw.memory_reviewer;
         delete projectRaw.memory_reviewer;
         if (isPlainObject(reviewer) && Object.keys(reviewer).length > 0) {
-            warnings.push(
+            const way =
                 reviewer.enabled === false
-                    ? "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file)."
-                    : "Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).",
+                    ? " To keep this project out of review, name its folder in memory_reviewer.excluded_projects in your own file."
+                    : "";
+            warnings.push(
+                `Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).${way}`,
             );
         }
     }

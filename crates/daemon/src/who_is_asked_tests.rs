@@ -201,6 +201,9 @@ const TABLE: &[Row] = &[
     row(File::Own(r#"{"memory": {"statement_reading": {"enabled": false}}}"#), BOTH, [Y, Y,  N, N, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"memory": {"statement_reading": {"changes": false}}}"#), BOTH, [Y, Y,  Y, N, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    // Each directory of this list is left out of the review with all that lies below it.
+    row(File::Own(r#"{"memory_reviewer": {"excluded_projects": ["/"]}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    row(File::Own(r#"{"memory_reviewer": {"excluded_projects": ["/no/such/directory"]}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // A review takes both of these with it, so neither no holds beside one.
     row(File::Own(r#"{"source_capture": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
@@ -228,8 +231,9 @@ const TABLE: &[Row] = &[
     row(File::Project("{"), &[Before], [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Project(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
     row(File::Project(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    // The review asks it again each time, so it holds for open sessions too, and so does a file that can hold it.
-    row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    // The review is the user's alone. A file that nobody can read can hold a no to memory, and the review asks it again
+    // each time.
+    row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Project("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
     // Keys that are read from the user's file alone, and models that a repository names for whoever opens it.
     row(File::Project(r#"{"history_summarizer": {"disable": true}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
@@ -241,8 +245,7 @@ const TABLE: &[Row] = &[
     row(File::Checkout("{"), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
     row(File::Checkout(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
     row(File::Checkout(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    // The no to the review is taken from there too, and a file that nobody can read can hold it.
-    row(File::Checkout(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    row(File::Checkout(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Checkout("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
 ];
 
@@ -271,7 +274,8 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | SourceCaptureEnabled
         | ContradictionCandidatesEnabled
         | RetentionTransientTools
-        | MemoryReviewerEnabled => true,
+        | MemoryReviewerEnabled
+        | MemoryReviewerExcludedProjects => true,
         // Which model is asked, and how often or with how much.
         HistorySummarizerModuleModel
         | HistorySummarizerModuleFallbackModels

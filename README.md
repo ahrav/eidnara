@@ -749,7 +749,7 @@ send your model what was said while capture was off. Releases up to `eidnara-202
 that waited meanwhile. Take each summarizer model out of your file before you go back, and drop what waits with
 `/eidnara-memory-mark drop-waiting all`. Such a release reads no `memory.auto_capture` of a project and, in OpenCode, no
 file at a checkout's root for a session that starts below it: set `memory.enabled` to `false` in the file of the
-directory you start in, or in your own. Releases up to `eidnara-2026.12.29` do not take a project's `false` for `memory_reviewer.enabled`: such a release reviews the project again. Turn the review off in your own file first. Where the daemon, shared or named by `host.connection_file`, reads
+directory you start in, or in your own. Releases up to `eidnara-2026.12.29` do not know `memory_reviewer.excluded_projects`: their plugins do not start while it stands in your file, and without it such a release reviews each project again. Turn the review off in your own file, and then take that key out, before you go back. Where the daemon, shared or named by `host.connection_file`, reads
 [another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
 the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
@@ -1935,7 +1935,7 @@ memory block, the capture and the folding. A `false` for `memory.auto_promote` a
 where the folder keeps a memory of its own; where it keeps none it changes nothing, and the root's file decides it. In
 such a folder memory is also off if the file at the root says `false` for
 `memory.enabled` or gives no JSON object; no earlier version stands in for that file there, except for the memory
-tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
+tools. A `false` there for `memory.auto_capture` holds for such a session as well.
 OpenCode's memory tools and its status go by the file at that root, and name no file below it.
 
 A session that is open when you turn memory off can still have the project's memory until it ends. With the `false` in
@@ -2522,7 +2522,8 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | Key | Default | Effect |
 |---|---|---|
 | `memory.enabled` | `true` | cross-session memory as a whole; a project's file may turn it off ([Turning memory off for one project](#turning-memory-off-for-one-project)); with `false` no stored memory goes to the memory reviewer either, and in your own file it takes `eidnara_memory` from the agent's tools; a long session is still summarized by the summarizer model and kept with its history, as under `memory.auto_capture`; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply, except while the workspace is archived |
-| `memory_reviewer.enabled` | `false` | Only your own file can turn this on. It also turns on storage of session text. Once on, a model can by default read your messages from the project's four most recent sessions with stored user messages, after ten quiet minutes or once another session starts after the last message. It can change the project's rules from what you said later without asking. A project's `false` keeps that project out of review. It is a pause: what is said behind it in a session that keeps its text can be reviewed once it is taken out. |
+| `memory_reviewer.enabled` | `false` | Only your own file can turn this on. It also turns on storage of session text. Once on, a model can by default read your messages from the project's four most recent sessions with stored user messages, after ten quiet minutes or once another session starts after the last message. It can change the project's rules from what you said later without asking. A project's file can turn it neither on nor off; `memory_reviewer.excluded_projects` keeps a project out. |
+| `memory_reviewer.excluded_projects` | none | The folders that no review reads while your other projects are reviewed, as `["~/work/one"]`: each path is absolute or begins with `~/`, and counts for every project at it or below it, in open sessions too. Read from your own file alone. A list with anything else in it turns the review off for every project until it is right. Each change of your file counts for the review of sessions as it does for capture: nothing that was typed ahead of the last one is sent. The review of single memories can read what was said before, once the folder is off the list. |
 | `memory.auto_promote` | `true` | whether capture adds to the project's memory; a project's file may turn it off |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; a project's file may turn it off; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` a session has none from the next pass that builds the session's opening anew, and the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
@@ -2621,7 +2622,7 @@ configuration, and in a notice of OpenCode's terminal at its start, which lists 
 daemon keeps that project's memory off unless the value is `true`. The
 pinned build of the contract's release 1 follows `memory.enabled` alone and gives no such line.
 
-A no in the file at the root of a checkout, `false` for `memory.enabled`, `memory.auto_capture` or `memory_reviewer.enabled` in its
+A no in the file at the root of a checkout, `false` for `memory.enabled` or `memory.auto_capture` in its
 `.eidnara/eidnara.jsonc`, holds for a session that starts anywhere below that root as well, whatever the file of its own
 directory says. The next `.git` on the way up ends it: a submodule or a clone inside the checkout goes by its own root.
 A `true` there turns nothing on below that another file turned off.

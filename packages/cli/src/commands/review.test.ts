@@ -1295,7 +1295,9 @@ describe("the session review in the status", () => {
         ]);
     });
 
-    test("a working directory whose project's file says no to the review has one line behind the switch's", async () => {
+    // Rejects a line for what the project's own file says, which the daemon passes over, one by a comparison of texts, and
+    // one for a list of which the daemon takes another reading.
+    test("a working directory whose project the person's file leaves out of the review has one line behind the switch's", async () => {
         const scratch = mkdtempSync(join(realpathSync(tmpdir()), "review-status-"));
         directories.push(scratch);
         const project = join(scratch, "no-names-here");
@@ -1303,47 +1305,48 @@ describe("the session review in the status", () => {
         mkdirSync(join(project, ".git"));
         const below = join(project, "src");
         mkdirSync(below);
-        const tier = join(project, ".eidnara", "eidnara.jsonc");
-        const userConfigFile = personsFile({
-            memory_reviewer: { enabled: true, model: "prov/reviewer" },
-        });
-        const run = async (cwd: string, args = ["status"], own?: string) => {
-            const { deps, recorded } = harness({ cwd, userConfigFile: own ?? userConfigFile });
+        mkdirSync(join(scratch, "..no-names-here"));
+        const link = join(scratch, "link");
+        symlinkSync(scratch, link);
+        const run = async (own: object, cwd = project, args = ["status"]) => {
+            const { deps, recorded } = harness({ cwd, userConfigFile: personsFile(own) });
             deps.resolveProjectRoot = defaultResolveProjectRoot;
             expect(await runReviewCommand(args, deps)).toBe(0);
-            return recorded.stdout.join("\n");
+            // Each file has a name of its own.
+            return recorded.stdout.join("\n").replace(/your file \S+/g, "your file");
         };
-        const without = await run(project);
-        const told = async (text: string) => {
-            writeFileSync(tier, text);
-            return run(project);
-        };
-        const no = '{ "memory_reviewer": { "enabled": false } } // ours';
+        const leaving = (excluded_projects: unknown, enabled = true) => ({
+            memory_reviewer: { enabled, model: "prov/reviewer", excluded_projects },
+        });
+        const LINE =
+            "This project: kept out of review by your own file (memory_reviewer.excluded_projects).";
+        const without = await run(leaving([]));
 
-        const said = (await told(no)).split("\n");
+        const said = (await run(leaving(["/no/such/directory", project]))).split("\n");
         const at = said.findIndex((line) => line.startsWith("Session review"));
-        expect(said.splice(at + 1, 1)).toEqual([
-            "This project: kept out of review by its own file (memory_reviewer.enabled: false).",
-        ]);
+        expect(said.splice(at + 1, 1)).toEqual([LINE]);
         expect(said.join("\n")).toBe(without);
-        expect(await run(below)).toBe(await run(project));
-        expect(await run(join(project, "gone"))).toBe(without);
-        expect(await run(project, ["status"], personsFile({}))).toContain(
-            "does not turn it on.\nThis project: kept out of review by its own file",
+        for (const listed of [scratch, `${project}/`, join(link, "no-names-here"), "/"])
+            expect(await run(leaving([listed]))).toContain(`\n${LINE}\n`);
+        expect(await run(leaving([project]), below)).toContain(`\n${LINE}\n`);
+        expect(await run(leaving([project], false))).toContain(`does not turn it on.\n${LINE}\n`);
+        expect(await run(leaving([project]), project, ["status", "--json"])).not.toContain(
+            "out of review",
         );
-        const json = await run(project, ["status", "--json"]);
 
-        for (const none of [
-            "{}",
-            '{ "memory_reviewer": { "enabled": true } }',
-            '{ "memory_reviewer": { "enabled": "false" } }',
-            '{ "memory_reviewer": { "model": "prov/reviewer" } }',
-            '{ "memory_reviewer": false }',
-            '{ "memory_reviewer": { "enabled": false }',
-            "[]",
-        ])
-            expect(await told(none)).toBe(without);
-        expect(await run(project, ["status", "--json"])).toBe(json);
+        for (const listed of [below, `${project}-too`, join(scratch, "..no-names-here")])
+            expect(await run(leaving([listed]))).toBe(without);
+        expect(await run(leaving([project]), join(project, "gone"))).toBe(without);
+        writeFileSync(
+            join(project, ".eidnara", "eidnara.jsonc"),
+            '{ "memory_reviewer": { "enabled": false } }',
+        );
+        expect(await run(leaving([]))).toBe(without);
+        // The daemon reviews no project by such a list.
+        for (const unread of [project, [7], ["no-names-here"], ["~someone/one"]])
+            expect(await run(leaving(unread))).toContain(
+                "Session review: off; your file turns the switch on and its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, so no project is reviewed.\n",
+            );
     });
 
     test("a refused file reads not certain with the reader's refusal", async () => {
