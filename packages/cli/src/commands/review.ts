@@ -354,20 +354,15 @@ function reviewSwitchText(dependencies: ReviewCommandDependencies): string {
     if (path === undefined) return "Session review: off; you have no configuration file.";
     const loaded = loadUserTierConfigDetailed(path);
     const own = sessionReviewLine(path, loaded);
-    const followed = (at: string) => {
-        try {
-            return realpathSync.native(at);
-        } catch {
-            return undefined;
-        }
-    };
     try {
-        const root = followed(dependencies.resolveProjectRoot(dependencies.cwd()));
+        const root = realpathSync.native(dependencies.resolveProjectRoot(dependencies.cwd()));
         const holds = (listed: string) => {
-            const at = followed(expandConfigPath(listed));
-            return (
-                at !== undefined && root !== undefined && !/^\.\.(?:\/|$)/.test(relative(at, root))
-            );
+            try {
+                const at = realpathSync.native(expandConfigPath(listed));
+                return !/^\.\.(?:\/|$)/.test(relative(at, root));
+            } catch {
+                return false;
+            }
         };
         if (!loaded.config.memory_reviewer?.excluded_projects?.some(holds)) return own;
     } catch {
