@@ -469,8 +469,8 @@ async fn a_scope_set_to_the_sessions_reaches_back_over_the_window() {
 /// composed then. Under the scope of the answer, and where no session met a listed result, the new text is kept, as without
 /// a list. Nor does a route read it whose own path named another project at its bind and leads to this one by now. Rejects a
 /// rule that goes by the session that wrote, one that the process alone knows, one that leaves out every document under the
-/// scope, one that looks at the writing call, since a command writes here that names no document, and one that goes by the
-/// project that the route was bound in.
+/// scope, one that looks at the writing call, since a command writes here that names no document, one that goes by the
+/// project that the route was bound in, and one where a pass notes its wait only as it reads a document.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere() {
     const BEFORE: &str = "boats start from the west quay at noon";
@@ -498,11 +498,6 @@ async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere(
                 stage.pass(&rows[..*window], 0).await;
             }
             std::fs::write(&path, format!("# Ferries\n\n{WRITTEN}\n")).unwrap();
-            stage.pass(&rows, 1).await;
-            *stage.producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule.".to_owned());
-            stage.pass(&rows, 40).await;
-            wait_for_count(&stage.producer.starts, 1).await;
-            stage.pass(&rows, 41).await;
             let links = tempfile::tempdir().unwrap();
             let (elsewhere, link) = (links.path().join("elsewhere"), links.path().join("link"));
             std::fs::create_dir(&elsewhere).unwrap();
@@ -527,6 +522,18 @@ async fn a_project_document_that_changed_behind_a_listed_result_is_kept_nowhere(
                 settled(&stage.handler).await;
                 served.to_string()
             };
+            // The pass that met the result read no document.
+            let served = other(&stage, "at-once", &stage.project).await;
+            assert_eq!(
+                served.contains(WRITTEN),
+                is_kept,
+                "{case}, at once: {served}"
+            );
+            stage.pass(&rows, 1).await;
+            *stage.producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule.".to_owned());
+            stage.pass(&rows, 40).await;
+            wait_for_count(&stage.producer.starts, 1).await;
+            stage.pass(&rows, 41).await;
             let served = other(&stage, "another", &stage.project).await;
             assert_eq!(served.contains(WRITTEN), is_kept, "{case}: {served}");
             std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
