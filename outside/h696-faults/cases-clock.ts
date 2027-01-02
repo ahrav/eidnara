@@ -1079,3 +1079,319 @@ cases["vd2-deleted-waiting-part-31d-behind-no-hour"] = { build: "shim", before: 
 cases["vd3-deleted-waiting-part-29d-behind-hour-played"] = { build: "shim", before: behind(29), run: deleted_then_again("vd3gonewort", { behind: 29 * DAY, hour: "played" }) };
 cases["vd4-deleted-waiting-part-31d-behind-hour-real"] = { build: "shim", before: behind(31), run: deleted_then_again("vd4gonewort", { behind: 31 * DAY, hour: "real" }) };
 cases["vd5-deleted-waiting-part-clock-right-hour-real"] = { build: "shim", run: deleted_then_again("vd5gonewort", { behind: 0, hour: "real" }) };
+
+// VD6: as vd1, the part is one of `assistant`. VD7: as vd1, the delete falls between `work` and `result`.
+cases["vd6-deleted-assistant-part-31d-behind-hour-played"] = { build: "shim", before: behind(31), run: async (at) => {
+    const marker = "vd6gonewort";
+    const one = { id: "m-1", by: "assistant", text: `The team calls the paper kite a ${marker} in this project.` };
+    const host = await evening(at);
+    let offered = null;
+    for (let tries = 0; tries < 30; tries += 1) { offered = await host.offer([one]); if (offered?.outcome === "accepted") break; await sleep(1_000); }
+    const deleted = delete_memory(at);
+    at.setClock(0);
+    await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+    const w1 = await host.work();
+    if (w1?.outcome === "work") await host.result(w1.work_id, scripted(w1));
+    for (const step of [1_200, 1_200, 1_205]) at.setClock(at.offset + step);
+    await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+    const w2 = await host.work();
+    if (w2?.outcome === "work") await host.result(w2.work_id, scripted(w2));
+    const again = await host.offer([one]);
+    const next = await until_work(at, host, 12_000, 3_000);
+    const taken = next.work ? await next.gateway.result(next.work.work_id, relayed(next.work)) : null;
+    await next.gateway.close();
+    const held = await morning(at, marker);
+    return `a part of assistant handed in (clock 31 days behind): ${word(offered)}; delete-memory while it waits: ${deleted}; clock right; an hour played; the same part again: ${word(again)}; work: ${next.work ? `work, holds the deleted words: ${holds(next.work, marker)}` : "idle"}; result: ${word(taken)}; records: ${held}`;
+}};
+cases["vd7-deleted-between-work-and-result-31d-behind-hour-played"] = { build: "shim", before: behind(31), run: async (at) => {
+    const marker = "vd7gonewort";
+    const host = await evening(at);
+    let offered = null;
+    for (let tries = 0; tries < 30; tries += 1) { offered = await host.offer([part(marker)]); if (offered?.outcome === "accepted") break; await sleep(1_000); }
+    const lease = await host.work();
+    const deleted = delete_memory(at);
+    const late = lease?.outcome === "work" ? await host.result(lease.work_id, scripted(lease)) : null;
+    const then = await morning(at, marker, "morning-behind-the-late-result");
+    at.setClock(0);
+    await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+    const w1 = await host.work();
+    if (w1?.outcome === "work") await host.result(w1.work_id, scripted(w1));
+    for (const step of [1_200, 1_200, 1_205]) at.setClock(at.offset + step);
+    await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+    const w2 = await host.work();
+    if (w2?.outcome === "work") await host.result(w2.work_id, scripted(w2));
+    const again = await host.offer([part(marker)]);
+    const next = await until_work(at, host, 12_000, 3_000);
+    const taken = next.work ? await next.gateway.result(next.work.work_id, scripted(next.work)) : null;
+    await next.gateway.close();
+    const held = await morning(at, marker);
+    return `a rule handed in and leased (clock 31 days behind): ${word(offered)}, ${word(lease)}; delete-memory: ${deleted}; the late result: ${word(late)}; records then: ${then}; clock right; an hour played; the same part again: ${word(again)}; work: ${next.work ? `work, holds the deleted words: ${holds(next.work, marker)}` : "idle"}; result: ${word(taken)}; records: ${held}`;
+}};
+
+// ---- the failing disk (build `fault`): a write that fails with ENOSPC or EIO, a sync that fails with EIO ----
+const FAULT_WORD = ["none", "writes fail with ENOSPC", "writes fail with EIO", "syncs fail with EIO"] as const;
+async function ready(host: Gateway, one: { id: string; by: string; text: string }) {
+    let offered = null;
+    for (let tries = 0; tries < 30; tries += 1) {
+        offered = await host.offer([one]);
+        if (offered?.outcome === "accepted") break;
+        await sleep(1_000);
+    }
+    return offered;
+}
+function status_of(at: Case) {
+    const ran = at.host(["status"], 30_000);
+    let told = ran.out.slice(0, 120);
+    try {
+        const answer = JSON.parse(ran.out);
+        const warned = (answer.checks ?? []).filter((check: any) => check.status !== "pass").map((check: any) => `${check.id}:${check.reason}`);
+        told = `${answer.state}/${answer.reason}${warned.length ? ` [${warned.join(", ")}]` : ""}`;
+    } catch {}
+    at.note(`host status: exit ${ran.status}; ${told}${ran.err ? `; stderr: ${ran.err.slice(0, 200)}` : ""}`);
+    return told;
+}
+/** One turn with the disk failing at one step; then the disk heals and the host goes on by the contract's table. */
+function failing_disk(marker: string, mode: 1 | 2 | 3, step: "offer" | "work" | "result"): Run {
+    return async (at) => {
+        const said: string[] = [];
+        let host = await evening(at);
+        await ready(host, { id: "m-0", by: "user", text: "Use four spaces in this project, first reminder." });
+        const w0 = await host.work();
+        if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+        if (step === "offer") at.setFault(mode);
+        let offered = await host.offer([part(marker)]);
+        said.push(`offer ${word(offered)}`);
+        if (step === "offer") {
+            said.push(`status ${status_of(at)}`);
+            at.setFault(0);
+            host = await alive(at, host, "host2");
+            at.queue("queue once the disk has healed");
+            offered = await host.offer([part(marker)]);
+            said.push(`healed; offer again ${word(offered)}`);
+        }
+        if (step === "work") at.setFault(mode);
+        let work = await host.work();
+        said.push(`work ${word(work)}`);
+        if (step === "work") {
+            if (work?.outcome === "work") {
+                const under = await host.result(work.work_id, scripted(work));
+                said.push(`result under the fault ${word(under)}`);
+            }
+            said.push(`status ${status_of(at)}`);
+            at.setFault(0);
+            host = await alive(at, host, "host2");
+            at.queue("queue once the disk has healed");
+            const next = await until_work(at, host, 200_000, 5_000);
+            host = next.gateway;
+            work = next.work;
+            said.push(`healed; work ${word(work)} after ${next.seconds.toFixed(0)} s`);
+        }
+        if (step === "result") at.setFault(mode);
+        let back = work?.outcome === "work" ? await host.result(work.work_id, scripted(work)) : null;
+        said.push(`result ${word(back)}`);
+        if (step === "result") {
+            const under = await morning(at, marker, "morning-under-the-fault");
+            said.push(`Find under the fault: ${under} record(s)`);
+            said.push(`status ${status_of(at)}`);
+            at.setFault(0);
+            host = await alive(at, host, "host2");
+            at.queue("queue once the disk has healed");
+            if (back?.outcome !== "taken" && work) {
+                back = await host.result(work.work_id, scripted(work));
+                said.push(`healed; the same result again ${word(back)}`);
+            }
+            const next = await until_work(at, host, 200_000, 5_000);
+            host = next.gateway;
+            if (next.work) said.push(`the piece again after ${next.seconds.toFixed(0)} s; its result ${word(await host.result(next.work.work_id, scripted(next.work)))}`);
+            else said.push("work idle");
+        }
+        at.queue("queue at the end");
+        await host.close();
+        const held = await morning(at, marker);
+        for (const pid of at.daemonPids()) process.kill(pid, "SIGKILL");
+        at.note("SIGKILL to the daemon, and a new start");
+        await sleep(500);
+        at.start();
+        const after = await morning(at, marker, "morning-behind-a-kill");
+        return `${FAULT_WORD[mode]} at the ${step}: ${said.join("; ")}; records of the rule: ${held}; behind a kill of the daemon and a new start: ${after}`;
+    };
+}
+for (const [mode, name] of [[1, "enospc"], [2, "eio"], [3, "sync-eio"]] as const) {
+    for (const step of ["offer", "work", "result"] as const) {
+        cases[`q${mode}-${name}-at-${step}`] = { build: "fault", run: failing_disk(`q${mode}${step}wort`, mode, step) };
+    }
+}
+cases["q0-no-fault"] = { build: "fault", run: async (at) => {
+    const host = await evening(at);
+    await ready(host, part("q0wort"));
+    const work = await host.work();
+    const taken = work?.outcome === "work" ? await host.result(work.work_id, scripted(work)) : null;
+    await host.close();
+    return `no fault on the build with the fault library: work ${word(work)}, result ${word(taken)}; records: ${await morning(at, "q0wort")}`;
+}};
+
+/** A stored rule and a waiting one; the disk fails; the operator deletes the workspace's memory (`act` delete) or erases
+ *  the stored record (`act` erase); the disk heals; what stands, and the operator's command once more. */
+function failing_delete(marker: string, mode: 1 | 2 | 3, act: "delete" | "erase"): Run {
+    return async (at) => {
+        const said: string[] = [];
+        const waiting = `${marker}wait`;
+        let host = await evening(at);
+        await ready(host, part(marker, "m-1"));
+        const work = await host.work();
+        if (work?.outcome === "work") await host.result(work.work_id, scripted(work));
+        const found = await host.find(marker);
+        const key = found?.results?.[0]?.key ?? "";
+        await host.offer([{ id: "m-2", by: "user", text: `Keep the ${waiting} in the shed.` }]);
+        const run = (label: string) => {
+            const args = act === "delete"
+                ? ["workspace", "delete-memory", "--workspace", "ws-h696", "--operator", "h696"]
+                : ["workspace", "erase-record", "--workspace", "ws-h696", "--key", key, "--operator", "h696", "--principal", "ada"];
+            const ran = at.host(args, 60_000);
+            at.note(`operator (${label}): workspace ${args[1]}: exit ${ran.status}; stdout: ${ran.out.slice(0, 300)}; stderr: ${ran.err.slice(0, 400)}`);
+            return `exit ${ran.status}${ran.out ? ` ${ran.out.slice(0, 90)}` : ""}${ran.out ? "" : ` (stderr: ${ran.err.slice(0, 160)})`}`;
+        };
+        at.setFault(mode);
+        said.push(`under the fault: ${run("under the fault")}`);
+        const under = await host.find(marker);
+        said.push(`Find of the stored rule under the fault: ${under?.results?.length ?? word(under)} result(s)`);
+        said.push(`status ${status_of(at)}`);
+        at.setFault(0);
+        host = await alive(at, host, "host2");
+        const healed = await host.find(marker);
+        said.push(`healed; Find: ${healed?.results?.length ?? word(healed)} result(s)`);
+        at.queue("queue once the disk has healed");
+        said.push(`the same command again: ${run("healed")}`);
+        const after = await host.find(marker);
+        said.push(`Find: ${after?.results?.length ?? word(after)} result(s)`);
+        const next = await until_work(at, host, 10_000, 3_000);
+        said.push(`work: ${next.work ? `work (holds the waiting rule: ${holds(next.work, waiting)})` : "idle"}`);
+        if (next.work) await next.gateway.result(next.work.work_id, scripted(next.work));
+        at.queue("queue at the end");
+        await next.gateway.close();
+        const held = await morning(at, marker);
+        const held_waiting = await morning(at, waiting, "morning-waiting");
+        for (const pid of at.daemonPids()) process.kill(pid, "SIGKILL");
+        await sleep(500);
+        at.start();
+        const killed = await morning(at, marker, "morning-behind-a-kill");
+        return `${FAULT_WORD[mode]} while the operator runs ${act === "delete" ? "delete-memory" : "erase-record"}: ${said.join("; ")}; records of the stored rule: ${held}; of the rule that waited: ${held_waiting}; behind a kill and a new start, of the stored rule: ${killed}`;
+    };
+}
+for (const [mode, name] of [[1, "enospc"], [2, "eio"], [3, "sync-eio"]] as const) {
+    cases[`qd${mode}-${name}-at-delete`] = { build: "fault", run: failing_delete(`qd${mode}wort`, mode, "delete") };
+    cases[`qe${mode}-${name}-at-erase`] = { build: "fault", run: failing_delete(`qe${mode}wort`, mode, "erase") };
+}
+
+// QR: the store cannot be read (each read of a regular file fails with EIO) while a bound gateway asks.
+cases["qr-reads-fail-at-find-and-turn"] = { build: "fault", run: async (at) => {
+    const marker = "qrwort";
+    const said: string[] = [];
+    let host = await evening(at);
+    await ready(host, part(marker, "m-1"));
+    const w0 = await host.work();
+    if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+    const before = await host.find(marker);
+    const key = before?.results?.[0]?.key ?? "";
+    said.push(`Find ahead of the fault: ${before?.results?.length} result(s)`);
+    at.setFault(4);
+    const under = await host.find(marker);
+    said.push(`Find under the fault: ${under?.results ? `${under.results.length} result(s), source report ${JSON.stringify(under.sources)}` : word(under)}`);
+    const other = await host.find("shed");
+    said.push(`Find of another word under the fault: ${other?.results ? `${other.results.length} result(s), ${JSON.stringify(other.sources)}` : word(other)}`);
+    const read = key ? await host.read(key, 1) : null;
+    said.push(`Read under the fault: ${word(read)}`);
+    const offered = await host.offer([{ id: "m-2", by: "user", text: "Keep the qrsecond in the shed." }]);
+    said.push(`offer under the fault: ${word(offered)}`);
+    const work = await host.work();
+    said.push(`work under the fault: ${word(work)}`);
+    if (work?.outcome === "work") said.push(`result under the fault: ${word(await host.result(work.work_id, scripted(work)))}`);
+    const fresh = new Gateway(at, "bind-under-the-fault");
+    const bound = await fresh.bind("session-fresh");
+    said.push(`a new gateway's Bind under the fault: ${bound?.refusal ?? (bound?.handle ? "bound" : "no answer")}`);
+    await fresh.close();
+    said.push(`status ${status_of(at)}`);
+    at.setFault(0);
+    host = await alive(at, host, "host2");
+    const healed = await host.find(marker);
+    said.push(`healed; Find: ${healed?.results?.length ?? word(healed)} result(s)`);
+    const again = await host.offer([{ id: "m-2", by: "user", text: "Keep the qrsecond in the shed." }]);
+    const next = await until_work(at, host, 30_000, 3_000);
+    if (next.work) await next.gateway.result(next.work.work_id, scripted(next.work));
+    await next.gateway.close();
+    said.push(`the second rule again: ${word(again)}, work ${word(next.work)}`);
+    return `each read of a regular file fails with EIO: ${said.join("; ")}; records of the first rule: ${await morning(at, marker)}; of the second: ${await morning(at, "qrsecond", "morning-second")}`;
+}};
+// QS: the daemon is started while the disk fails.
+function start_under(mode: 1 | 2 | 3 | 4): Run {
+    return async (at) => {
+        const marker = `qs${mode}wort`;
+        const host = await evening(at);
+        await ready(host, part(marker));
+        const w0 = await host.work();
+        if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+        await host.close();
+        at.stop();
+        at.setFault(mode);
+        const began = Date.now();
+        const ran = at.host(["start"], 180_000);
+        at.state(`start under the fault (took ${((Date.now() - began) / 1000).toFixed(1)} s)`, ran);
+        let told = "?";
+        try { const answer = JSON.parse(ran.out); told = `${answer.state}/${answer.reason}${answer.remediation ? `/${answer.remediation}` : ""}`; } catch { told = ran.out.slice(0, 100); }
+        const status = status_of(at);
+        const under = await morning(at, marker, "morning-under-the-fault");
+        at.setFault(0);
+        const status2 = status_of(at);
+        const healed = await morning(at, marker, "morning-healed");
+        at.state("start once more", at.host(["start"], 180_000));
+        const held = await morning(at, marker);
+        return `the daemon started while the ${["", "writes fail with ENOSPC", "writes fail with EIO", "syncs fail with EIO", "reads fail with EIO"][mode]}: start: exit ${ran.status} ${told} in ${((Date.now() - began) / 1000).toFixed(0)} s${ran.err ? ` (stderr: ${ran.err.slice(0, 200)})` : ""}; status: ${status}; the morning's Find under the fault: ${under} record(s); healed: status ${status2}, Find ${healed}; behind one more start: ${held}`;
+    };
+}
+for (const mode of [1, 2, 3, 4] as const) cases[`qs${mode}-start-under-fault`] = { build: "fault", run: start_under(mode) };
+
+// ---- the gateway (the host's own side) is killed inside a step, many times; the daemon runs on ----
+function gateway_killed(prefix: string, rounds: number, where: "offer" | "result", most_ms: number): Run {
+    return async (at) => {
+        const counts: number[] = [];
+        const seen: Record<string, number> = {};
+        const bump = (kind: string) => { seen[kind] = (seen[kind] ?? 0) + 1; };
+        for (let round = 0; round < rounds; round += 1) {
+            const marker = `${prefix}${round}wort`;
+            let host = await evening(at, `host${round}a`);
+            const delay = (round / rounds) * most_ms;
+            if (where === "offer") {
+                host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, offer: { parts: [part(marker)] } } });
+                if (delay >= 1) await sleep(delay);
+                host.child.kill("SIGKILL");
+                const first = await host.answer(500);
+                host = await evening(at, `host${round}b`);
+                const again = await host.offer([part(marker)]);
+                bump(`offer ${first ? word(first) : "no answer"}, again ${word(again)}`);
+                const next = await until_work(at, host, 10_000, 500);
+                host = next.gateway;
+                if (next.work) await host.result(next.work.work_id, scripted(next.work));
+            } else {
+                await host.offer([part(marker)]);
+                const piece = await host.work();
+                host.send({ capture: { request_id: host.id(), handle: host.handle, deadline_ms: 5_000, result: { work_id: piece.work_id, output: scripted(piece) } } });
+                if (delay >= 1) await sleep(delay);
+                host.child.kill("SIGKILL");
+                const first = await host.answer(500);
+                host = await evening(at, `host${round}b`);
+                const old = await host.result(piece.work_id, scripted(piece));
+                const more = await until_work(at, host, 4_000, 500);
+                host = more.gateway;
+                const second = more.work ? await host.result(more.work.work_id, scripted(more.work)) : null;
+                bump(`result ${first ? word(first) : "no answer"}; old result again ${word(old)}; then ${more.work ? `the piece again, ${word(second)}` : "idle"}`);
+            }
+            await host.close();
+            counts.push(await morning(at, marker, `morning${round}`));
+        }
+        at.lines = at.lines.filter((line) => line.includes("ROUND") || line.includes("case ") || line.includes("host start") || line.includes("SIGKILL")).slice(0, 50);
+        const tally = [0, 1, 2].map((n) => `${counts.filter((count) => count === n).length} with ${n}`).join(", ");
+        return `${rounds} rounds, the gateway killed 0 to ${most_ms} ms behind the ${where}'s send: ${JSON.stringify(seen)}; records of each round's rule: ${tally}`;
+    };
+}
+cases["xg1-gateway-killed-inside-result"] = { build: "plain", run: gateway_killed("xg", 100, "result", 20) };
+cases["xg2-gateway-killed-inside-offer"] = { build: "plain", run: gateway_killed("xh", 100, "offer", 6) };

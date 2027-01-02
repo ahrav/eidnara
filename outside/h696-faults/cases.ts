@@ -31,7 +31,7 @@ async function until_work(at: Case, gateway: Gateway, most: number, every = 10_0
     }
 }
 type Run = (at: Case) => Promise<string>;
-const cases: Record<string, { build: "plain" | "shim" | "slow"; run: Run; before?: (at: Case) => void }> = {};
+const cases: Record<string, { build: "plain" | "shim" | "slow" | "fault"; run: Run; before?: (at: Case) => void }> = {};
 
 // S1: the daemon is stopped while the host hands the rule in.
 cases["s1-daemon-stopped-at-offer"] = { build: "plain", run: async (at) => {

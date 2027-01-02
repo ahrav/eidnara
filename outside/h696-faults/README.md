@@ -8,7 +8,9 @@ These files are the programs of one outside seat's bet of 2 January 2027 on the 
 - `cases.ts`, `cases-clock.ts`, `run-tail.ts`: the cases. `go.sh <case>...` joins the three and runs each case.
 - `clockshim.c`: a library that adds an offset to each reading of the system clock of the process that loads it, and
   leaves the elapsed clocks alone. `slowshim.c` is the same library with an `fsync` and an `fdatasync` that wait first.
-- `cc-shim`, `cc-slow`: the linker wrappers that put one of the two libraries ahead of libc.
+- `faultshim.c`: the same library once more, with a disk whose writes, syncs or reads fail for as long as a case says.
+- `cc-shim`, `cc-slow`, `cc-fault`: the linker wrappers that put one of the three libraries ahead of libc.
+- `resume.ts`: the second half of a case whose driver was ended during a real hour.
 
 To run them, by the README's Install block and then:
 

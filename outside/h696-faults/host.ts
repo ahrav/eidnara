@@ -13,6 +13,8 @@ const BUILDS = {
     slow: { payload: `${S}/pslow`, digest: "c8d1e145103faed67e30044f11fa9ae1638e2cd12438c832713d14f653dae301" },
     // the prototype of the branch (memory-store shifts the stamps where the clock was set), linked with clockshim.so
     proto: { payload: `${S}/pproto`, digest: "802cde74159b05fd64abe5641be27d4e4e6d800b164b36a211a4c7dca2170cd3" },
+    // the tip's objects linked with faultshim.so: the clock, the slow sync, and a disk whose writes or syncs fail
+    fault: { payload: `${S}/pfault`, digest: "bc7699a1f4b582aff9149f25c2dcce92f7e29351cdcaeb540da2a0db3baec51d" },
 } as const;
 export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -57,6 +59,16 @@ export class Case {
         fs.writeSync(fd, bytes, 0, 8, 8);
         fs.closeSync(fd);
         this.note(`DISK: each fsync and fdatasync of the daemon now waits ${seconds} s first`);
+    }
+    /** The failing disk of build `fault`: 0 none; 1 each write to a regular file fails with ENOSPC; 2 with EIO; 3 each sync fails with EIO. */
+    setFault(mode: 0 | 1 | 2 | 3 | 4) {
+        const file = `${this.dir}/home/h696-clock`;
+        const bytes = Buffer.alloc(8);
+        bytes.writeBigInt64LE(BigInt(mode));
+        const fd = fs.openSync(file, "r+");
+        fs.writeSync(fd, bytes, 0, 8, 16);
+        fs.closeSync(fd);
+        this.note(`DISK: ${["writes and syncs of the daemon succeed again", "each write of the daemon to a regular file now fails with ENOSPC (no space left on device)", "each write of the daemon to a regular file now fails with EIO", "each fsync and fdatasync of the daemon now fails with EIO and syncs nothing", "each read of the daemon from a regular file now fails with EIO"][mode]}`);
     }
     host(args: string[], timeout = 120_000) {
         const ran = spawnSync(this.bin, args, { env: this.env, input: "", encoding: "utf8", timeout });
@@ -118,7 +130,7 @@ export class Case {
         this.stop();
         try {
             const log = fs.readFileSync(`${this.dir}/d/.eidnara-coordination/eidnara.log`, "utf8").split("\n");
-            const told = log.filter((line) => /memory-store|clock|expire|dropped|given up/i.test(line));
+            const told = log.filter((line) => /memory-store|clock|expire|dropped|given up|ENOSPC|No space|I\/O|os error|fail_closed|disk|failed|refus/i.test(line));
             for (const line of told.slice(0, 30)) this.note(`daemon log: ${line.slice(0, 400)}`);
             this.note(`daemon log: ${log.length - 1} line(s) in all, ${told.length} of them on the clock or on what was dropped`);
         } catch {}
