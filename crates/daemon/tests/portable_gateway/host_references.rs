@@ -470,16 +470,20 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     let found = host.found("delta", 32).await;
     assert_eq!(found, (keys[..32].to_vec(), complete()));
     // The first two leave the daemon's page no room for the word of a withheld row beside their terms, and the last one
-    // leaves it just that and none for the further spelling, by which alone the page finds `atlas`.
-    host.hand_in(&["atlas"], "sector\nΣ2").await;
+    // leaves it just that and none for the further spelling, by which alone the page finds `atlas`. Ahead of `atlas` a
+    // spelling that finds nothing takes no reference's place.
     let with_atlas = [&["atlas".to_owned()], &keys[..31]].concat();
-    for (longest, length, found) in [
-        (format!("delta {}", "x".repeat(4090)), 4096, &keys[..32]),
-        (format!("delta σ2 {}", "x".repeat(4086)), 4096, &with_atlas),
-        (format!("delta σ2 {}", "x".repeat(4077)), 4087, &with_atlas),
-    ] {
-        assert_eq!(longest.len(), length);
-        assert_eq!(host.found(&longest, 32).await, (found.to_vec(), complete()));
+    for of_a_sigma in [&keys[..32], &with_atlas] {
+        for (longest, length, found) in [
+            (format!("delta {}", "x".repeat(4090)), 4096, &keys[..32]),
+            (format!("delta σ2 {}", "x".repeat(4086)), 4096, of_a_sigma),
+            (format!("delta σ2 {}", "x".repeat(4077)), 4087, of_a_sigma),
+        ] {
+            assert_eq!(longest.len(), length);
+            let expected = (found.to_vec(), complete());
+            assert_eq!(host.found(&longest, 32).await, expected);
+        }
+        host.hand_in(&["atlas"], "sector\nΣ2").await;
     }
     // Six hundred words of a sigma and a number: no page can be asked for both spellings of each.
     let numbers = ('0'..=char::MAX).filter(|it| it.is_numeric()).take(600);
