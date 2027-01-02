@@ -1,5 +1,5 @@
 /** A harness that speaks `anthropic-messages` at the door of an arm's gateway. Each form is written out by hand. */
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { tmpdir } from "node:os";
 import { textEvents, toolUseEvents } from "../bedrock-peer/eventstream";
 import { type ArmTurn, BedrockGateway, type CallRecord, type Upstream } from "./gateway";
@@ -245,12 +245,16 @@ describe("a request in the form of anthropic-messages", () => {
         const keep = ["mcp__invented__keep", { text: "kept" }];
         expect(await livedWith("", "")).toEqual([read, keep, "It is short."]);
         // A write whose outcome is unknown is sent again as it was, and not for ever.
+        const pause = spyOn(Bun, "sleep").mockImplementation(async () => {});
         expect(await livedWith("", unknown, "")).toEqual([read, keep, keep, "It is short."]);
-        expect(await livedWith("", ...Array(4).fill(unknown))).toEqual([
+        // It waits ahead of the one that it sends again, and of no other.
+        expect(pause.mock.calls).toEqual([[1_000]]);
+        expect(await livedWith("", ...Array(6).fill(unknown))).toEqual([
             read,
-            ...Array(4).fill(keep),
+            ...Array(6).fill(keep),
             "It is short.",
         ]);
+        pause.mockRestore();
         // The word in an answer to another tool is none of it.
         expect(await livedWith(unknown, "")).toEqual([read, keep, "It is short."]);
     });
