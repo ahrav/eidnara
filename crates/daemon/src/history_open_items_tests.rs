@@ -530,7 +530,10 @@ fn kept_lift(claims: &[memory_store::Claim]) -> bool {
 /// Whether `tier` lists words of the user's beside her constraint, which stands in it either way.
 fn tells_her_lift(tier: &str) -> bool {
     assert_eq!(open_lines(tier), [CONSTRAINT_LINE], "{tier}");
-    tier.contains("\n[corrections: policy.baseline-fixes = later, the user said: \"")
+    ["later, ", ""].iter().any(|order| {
+        let told = format!("\n[corrections: policy.baseline-fixes = {order}the user said: \"");
+        tier.contains(&told)
+    })
 }
 
 /// A claim under the constraint's key that cites the lift's words in message `ordinal` of `chunk`
@@ -726,9 +729,11 @@ fn a_tools_lift_takes_nothing_from_the_users_own() {
         let (row, history) = folded(&messages, &p1, &claims);
         let cited: Vec<i64> = row.claims.iter().map(|claim| claim.ordinal).collect();
         assert_eq!(cited, [5, 11]);
-        for (row, entries) in [(0, &entries[..]), (2, &entries[1..])] {
+        // The row that sets the rule again does not tell which of its messages did.
+        let again = listed(&entries[1..]).replace("later, ", "");
+        for (row, told) in [(0, listed(&entries)), (2, again)] {
             for tier in &history[row] {
-                assert!(tier.ends_with(&listed(entries)), "{row}: {tier}");
+                assert!(tier.ends_with(&told), "{row}: {tier}");
             }
         }
         claims.reverse();
@@ -940,7 +945,7 @@ fn the_words_of_one_lift_do_not_stand_behind_a_later_lifted_line() {
                 .collect();
             assert_eq!(stored, kept, "{claims:?}");
             let listed = format!(
-                "\n[corrections: policy.baseline-fixes = later, the user said: \"Once more: {LIFT}.\" @10]"
+                "\n[corrections: policy.baseline-fixes = the user said: \"Once more: {LIFT}.\" @10]"
             );
             assert_eq!(history[2][0].ends_with(&listed), cited == 10, "{claims:?}");
             assert_eq!(tells_her_lift(&history[2][0]), cited == 10, "{claims:?}");
@@ -1815,7 +1820,7 @@ async fn a_fold_that_settles_open_items_reaches_the_next_request_and_the_next_ba
     // The frozen baseline keeps its bytes until its next rebuild. The rows above it state the
     // outcomes, the second question leaves the older of them, and the update block names what the
     // user said under the constraint's key.
-    let her_words = format!("later, the user said: \"{}. Also, {LIFT}.\"", case.answer);
+    let her_words = format!("the user said: \"{}. Also, {LIFT}.\"", case.answer);
     let served = pass(second_messages).await;
     let (baseline, since) = (synthetic_text(&served, 0), synthetic_text(&served, 1));
     assert_eq!(open_lines(&baseline), open, "{baseline}");
@@ -1860,19 +1865,23 @@ async fn the_request_behind_a_refused_lift_tells_of_no_lift() {
         assistant(7, &fixes),
     ];
     let value = format!("[corrections: policy.baseline-fixes = {HER_LIFT} @5]");
-    let told_typed = [(); 2].map(|()| vec![CONSTRAINT_LINE, &value, UNCONFIRMED_LINE]);
+    // The updates beside the frozen baseline tell the words with their message alone.
+    let update = value.replace("later, ", "");
+    let told_typed = [&update, &value].map(|told| vec![CONSTRAINT_LINE, told, UNCONFIRMED_LINE]);
     let told_tools = [(); 2].map(|()| vec![CONSTRAINT_LINE, UNCONFIRMED_LINE]);
     // Her line stands plain and then with a bullet, and her claim anchors on the bulleted one.
     let twice = format!("{LIFTED_LINE}\n- {LIFTED_LINE}");
     let bulleted = format!("- {UNCONFIRMED_LINE}");
     let told_bulleted =
-        [(); 2].map(|()| vec![CONSTRAINT_LINE, &value, UNCONFIRMED_LINE, &bulleted]);
+        [&update, &value].map(|told| vec![CONSTRAINT_LINE, told, UNCONFIRMED_LINE, &bulleted]);
     // Her later words lift nothing.
     let thanks = "Thanks, now write up the method.";
     let unrelated = vec![user(5, thanks), assistant(6, &fixes)];
     let thanked =
         format!("[corrections: policy.baseline-fixes = later, the user said: \"{thanks}\" @5]");
-    let told_unrelated = [(); 2].map(|()| vec![CONSTRAINT_LINE, &*thanked, UNCONFIRMED_LINE]);
+    let update = thanked.replace("later, ", "");
+    let told_unrelated =
+        [&update, &thanked].map(|told| vec![CONSTRAINT_LINE, told, UNCONFIRMED_LINE]);
     for (rest, at, words, told, lifted) in [
         (typed.clone(), 5, LIFT, told_typed, LIFTED_LINE),
         (tools, 6, LIFT, told_tools, LIFTED_LINE),

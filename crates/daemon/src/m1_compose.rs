@@ -410,8 +410,8 @@ mod tests {
         const RULE: &str = "Constraint (policy.fixes): No bug fixes.";
         const LIFT: &str = "Unconfirmed lift (policy.fixes): Each bug is fixed.";
         let hers = [claim(5, Some("wait")), claim(7, Some("go on"))];
-        let words = "\n[corrections: policy.fixes = later, the user said: \"wait\" @5; \
-                     policy.fixes = later, the user said: \"go on\" @7]\n";
+        let words = "\n[corrections: policy.fixes = the user said: \"wait\" @5; \
+                     policy.fixes = the user said: \"go on\" @7]\n";
         let fragments = words
             .replace("wait", "…value 5…")
             .replace("go on", "…value 7…");

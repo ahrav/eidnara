@@ -45,7 +45,7 @@
 //!   the order of her messages and the newest eight, each as `later, the user said: "…"`, and nothing else. A
 //!   later segment stands behind a constraint, also where one between them sets it again. In the constraint's own
 //!   segment the words of a lift do whose line follows the key's last constraint line in `p1`, so a constraint set again
-//!   there begins anew.
+//!   there begins anew. They stand without the `later`, since the segment does not tell which message set the constraint.
 //!
 //!   The words are in the claims ([`Claim::said`]). Claim validation stores a claim only when its one
 //!   citation resolves to a message inside the segment that stores it, and gives it the words of the user around its
@@ -241,9 +241,10 @@ pub(crate) fn unconfirm_lifts<'a>(
 /// The user's words that stand under one rule in a row, at most.
 const WORDS_PER_RULE: usize = 8;
 
-/// What the user said in the message that `claim` cites, as it stands at a rule of hers; `None` where the claim
-/// has no words of hers. An earlier build stored the claim on a `Lifted` line only where its value was the user's words.
-fn later_words(claim: &Claim) -> Option<String> {
+/// What the user said in the message that `claim` cites, as the history tells it of a rule of hers; `None` where the
+/// claim has no words of hers. An earlier build stored the claim on a `Lifted` line only where its value was the user's
+/// words.
+fn her_words(claim: &Claim) -> Option<String> {
     let words = match &claim.said {
         Some(said) => said.clone(),
         None if lifts(claim) => {
@@ -255,14 +256,14 @@ fn later_words(claim: &Claim) -> Option<String> {
         }
         None => return None,
     };
-    Some(format!("later, the user said: \"{words}\""))
+    Some(format!("the user said: \"{words}\""))
 }
 
 /// What the history shows as the value of `claim`. Under the key of one of the `rules` that is the user's own words, and
 /// nothing where the claim has none: what a tool, a file or a page says is no value of a rule of hers.
 pub(crate) fn shown_value<'a>(claim: &'a Claim, rules: &BTreeSet<&str>) -> Option<Cow<'a, str>> {
     match rules.contains(claim.key.as_str()) {
-        true => later_words(claim).map(Cow::Owned),
+        true => her_words(claim).map(Cow::Owned),
         false => Some(Cow::Borrowed(&claim.value)),
     }
 }
@@ -344,7 +345,7 @@ fn words_behind(segments: &[StoredHistorySegment]) -> Vec<BTreeMap<String, Vec<C
         for claim in segment
             .claims
             .iter()
-            .filter(|claim| later_words(claim).is_some())
+            .filter(|claim| her_words(claim).is_some())
         {
             said.entry(&claim.key).or_default().push((at, claim));
         }
@@ -377,11 +378,13 @@ fn words_behind(segments: &[StoredHistorySegment]) -> Vec<BTreeMap<String, Vec<C
                 .filter(is_behind)
                 .collect();
             let newest = &words[words.len().saturating_sub(WORDS_PER_RULE)..];
-            let listed = newest.iter().filter_map(|(_, claim)| {
+            let listed = newest.iter().filter_map(|(row, claim)| {
+                // Of the row's own messages nothing tells which one set the constraint.
+                let order = if *row > at { "later, " } else { "" };
                 Some(Correction {
                     anchor: None,
                     key: key.to_owned(),
-                    live_value: later_words(claim)?,
+                    live_value: format!("{order}{}", her_words(claim)?),
                     live_ordinal: claim.ordinal,
                     is_beside_rule: true,
                 })
@@ -604,6 +607,11 @@ mod tests {
     /// The line that lists the words of [`lift`] beside a constraint.
     const TOLD: &str =
         "[corrections: policy.measurement-fixes = later, the user said: \"go on\" @1]";
+
+    /// The same beside a constraint of the row that has the lift.
+    fn told_in_its_row() -> String {
+        TOLD.replace("later, ", "")
+    }
 
     /// What each row shows at `tier` below its heading, the corrections line included.
     fn shown(segments: &[StoredHistorySegment], tier: u8) -> Vec<String> {
@@ -1029,7 +1037,7 @@ mod tests {
         let set_then_lifted = format!("{CONSTRAINT}\nMeasured.\n{LIFTED}");
         let own = |claims| row(1, [&set_then_lifted, CONSTRAINT, CONSTRAINT, ""], claims);
         for (tier, text) in [(1, &*set_then_lifted), (2, CONSTRAINT), (3, CONSTRAINT)] {
-            let told = format!("{text}\n{TOLD}");
+            let told = format!("{text}\n{}", told_in_its_row());
             assert_eq!(shown(&[own(vec![lift()])], tier), [told]);
             // The same lines with no stored lift claim.
             assert_eq!(shown(&[own(vec![])], tier), [text]);
@@ -1059,7 +1067,10 @@ mod tests {
         let twice = format!("{CONSTRAINT}\n- {LIFTED}\n{CONSTRAINT}\n* {again}");
         assert_eq!(
             shown(&[same(1, &twice, vec![lift(), second])], 1),
-            [format!("{twice}\n{}", TOLD.replace("@1", "@9"))]
+            [format!(
+                "{twice}\n{}",
+                told_in_its_row().replace("@1", "@9")
+            )]
         );
         // Words of the user's on no line of a lift, as those that set the constraint, are not behind it.
         let setting = Claim {
@@ -1088,7 +1099,7 @@ mod tests {
         for first in [vec![lift()], vec![]] {
             let told = match first.is_empty() {
                 true => text.clone(),
-                false => format!("{text}\n{TOLD}"),
+                false => format!("{text}\n{}", told_in_its_row()),
             };
             let rows = [same(1, &text, first), read.clone()];
             assert_eq!(shown(&rows, 1), [&*told, "The tool was read."]);
