@@ -622,6 +622,9 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
                     );
                     let more = format!("{name} = {quote}{value}{other} {after}");
                     assert_redacts(&more, &value, &mark);
+                    // A record that was cut off.
+                    let member = format!("{{'a': 'b', \"{name}\":\n  {quote}{value} {after}");
+                    assert_redacts(&member, &value, &mark);
                 }
             }
         }
@@ -656,6 +659,9 @@ fn a_quote_that_opens_no_value_behind_an_equals_sign_stays_exact() {
         "token=\"true",
         "token=\"config.token",
         "token='",
+        "{\"token\": \"",
+        "{\"token\": \"$TOKEN",
+        "{\"token\": \"config.token",
         "token=' ",
     ] {
         assert_exact(text);
