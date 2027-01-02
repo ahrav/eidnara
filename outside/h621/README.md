@@ -34,7 +34,8 @@ done
 since a data root has at most 84 bytes. A script refuses a scene that stands already: take a new scratch directory
 for each run. A script prints one JSON value; a run that ended early prints its error in its place. `seam_house.ts`
 waits out a lease's 180 seconds, and `seam_leave_day.ts` 40 seconds; each of the others ends within a minute, and
-`seam_house_count.ts` within two. The two scripts whose names end in `_proto` call `eidnara-host workspace
+`seam_house_count.ts` within two. The two scripts whose names begin with `seam_session_upgrade` need `H621_TIP` and end
+at once without it. The scripts whose names end in `_proto`, and `seam_drop_writes_nothing.ts`, call `eidnara-host workspace
 drop-waiting`, the prototype of this branch: on a tree that names the act otherwise, change the word in their `op`
 call.
 
@@ -71,6 +72,9 @@ PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --t
 | `seam_house_count.ts` | the count that a person of another workspace reads from her own answers |
 | `seam_twin_names.ts` | identical names across organizations: one workspace id, principal and host session at two projects |
 | `seam_twin_lockout.ts` | the same, with the first's hand-ins before and behind the second's, a `write` of each and the logs |
+| `seam_twin_refs.ts` | identical names at two projects, on the references |
+| `seam_session_upgrade.ts` | across an update to this branch's session of a mapped workspace: a `write` sent again and a part that waits (`H621_TIP` names an `eidnara-host` of the default branch's tip) |
+| `seam_session_upgrade_done.ts` | the same for a part that is done and handed in again |
 | `seam_same_id.ts` | the form filled twice by one hand: one part id with two texts |
 | `seam_connections.ts` | the house's doors: how many gateways one person binds, and what another person's Bind is answered then |
 | `seam_doors.ts` | the house's doors: the operator's commands and the daemon's stop behind one person's sixteen idle gateways |

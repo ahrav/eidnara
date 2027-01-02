@@ -69,8 +69,10 @@ export class Gateway {
         private scene: Scene,
         public who: string,
         args: string[] = [],
+        /** The program of this gateway, where it is another build than the scene's daemon. */
+        program: string = HOST,
     ) {
-        this.child = spawn(HOST, ["gateway", ...args], { env: envOf(scene.root), stdio: ["pipe", "pipe", "pipe"] });
+        this.child = spawn(program, ["gateway", ...args], { env: envOf(scene.root), stdio: ["pipe", "pipe", "pipe"] });
         this.child.stdout.on("data", (chunk: Buffer) => {
             this.rest += chunk.toString();
             let at = this.rest.indexOf("\n");
