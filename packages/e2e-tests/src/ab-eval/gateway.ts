@@ -257,11 +257,17 @@ export function turnStart(messages: Messages): number {
     return at;
 }
 
-/** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
+/**
+ * The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. One
+ * that holds it on lines of its own goes first: a harness's own text behind it can hold a short one, as "token" holds "ok".
+ */
 export function promptAt(messages: Messages, prompt = ""): number {
-    return messages
-        .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
-        .lastIndexOf(true);
+    const last = (holds: (text: string) => boolean) =>
+        messages
+            .map((m) => prompt !== "" && m.role === "user" && holds(blockText(m.content)))
+            .lastIndexOf(true);
+    const alone = last((text) => `\n${text}\n`.includes(`\n${prompt}\n`));
+    return alone < 0 ? last((text) => text.includes(prompt)) : alone;
 }
 
 /** The tool calls a request holds behind the message at `start`. */
