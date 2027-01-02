@@ -95,6 +95,23 @@ pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
     marked.into()
 }
 
+/// Whether the root values of a session, [`TransformSnapshot::root_rows`], show that `root` alone has given it its state:
+/// one is the text of it, and each other row or mark is of that text too. The Kernel keeps two projects apart by the bytes of
+/// their names, so a row is compared by its text, and it is not resolved, which could wait on another root's file system. A row
+/// whose spelling is a link by now, as of a directory that moved, reads as another root. A name that is not UTF-8 is stored
+/// with U+FFFD in it, which another name can hold, so such a text shows nothing.
+pub fn is_on_root_alone(root_rows: &[String], root: &Path) -> bool {
+    let root = root.to_string_lossy();
+    !root.contains(char::REPLACEMENT_CHARACTER)
+        && root_rows.iter().any(|row| *row == root)
+        && (root_rows.iter()).all(|row| row.split(MARK).next() == Some(&root))
+}
+
+/// Whether none of `root_rows` is a root's own: there is none, or marks of persons alone are left.
+pub fn names_no_root(root_rows: &[String]) -> bool {
+    root_rows.iter().all(|row| row.contains(MARK))
+}
+
 /// The person's term in `marked`, where it is a [`marked_root`] of whatever root.
 pub fn marked_person(marked: &Path) -> Option<&str> {
     let mut marked = (marked.as_os_str().as_encoded_bytes()).splitn(2, |byte| *byte == MARK as u8);
@@ -790,9 +807,12 @@ pub struct HistorySummarizerChunkRetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_head: Option<String>,
     pub failures: u32,
-    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is such a firing and adds no failure.
     #[serde(default)]
     pub overruns: u32,
+    /// Of `overruns`, the firings that a harness's limit on a request to one provider ended, by that provider's place in the host's list of those that the daemon calls, whose order this field goes by: the limit in milliseconds, and how many. A pass that brings another limit for that provider forgets them. The others, which ended at the daemon's own limit or at the host's, stay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_short: Option<[Option<(u32, u8)>; 4]>,
     #[serde(default)]
     pub model_chain_digest: String,
     /// The configured chunk token budget the failures were counted under; a lowered budget presents a smaller chunk, so the count starts over.
@@ -1262,8 +1282,7 @@ pub struct HistorySummarizerDurableState {
     pub producer_session_id: Option<String>,
     #[serde(default)]
     pub producer_run_id: Option<String>,
-    /// The harness the producer run was started under. ModelExecution scopes a run's
-    /// identity by `(project_root, harness, session)`, so recovery must
+    /// The harness the producer run was started under. It is part of the run's identity, so recovery must
     /// reattach with THIS harness rather than whatever the resuming route is
     /// bound to: after a cross-harness handoff the current binding would
     /// resolve to `missing` and abandon-then-refire a run the original
@@ -5954,6 +5973,15 @@ fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
     })
 }
 
+/// The root values of the session's lineage rows in the order of their text, for a snapshot and for a commit to compare.
+fn session_root_rows(conn: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<Vec<String>> {
+    conn.prepare_cached(
+        "SELECT project_root FROM transform_session_roots WHERE session_id = ?1 ORDER BY project_root",
+    )?
+    .query_map(params![session_id], |row| row.get(0))?
+    .collect()
+}
+
 /// One session's covered system messages in ordinal order.
 fn load_covered_system_messages(
     conn: &GuardedConn<'_>,
@@ -6748,7 +6776,8 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row of the notes changefeed. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row, and `{}` once
+/// [`MemoryStore::drop_replaced_note_texts`] has met a later row of the note.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,
@@ -6813,6 +6842,8 @@ pub struct TransformSnapshot {
     pub user_hints: Vec<UserHintRow>,
     pub channel1_appends: Vec<Channel1AppendRow>,
     pub overlay_frontier: Option<u64>,
+    /// The root values of the session's lineage rows, the marks among them, for [`is_on_root_alone`].
+    pub root_rows: Vec<String>,
     pub timings: TransformSnapshotTimings,
 }
 
@@ -8618,6 +8649,10 @@ impl<'a> FacadeMutationTxn<'a> {
 
 pub struct MemoryStore {
     inner: SqliteStore,
+    /// The path of the store's write-ahead log.
+    log: std::path::PathBuf,
+    /// The file that stood there behind the open, which the connection holds from then on.
+    log_file: Option<storage::FileIdentity>,
     connection_profile: ConnectionProfile,
     // Distinguishes independent stores in the process-local tail hygiene memo. Production
     // opens one store for the module lifetime; tests and embedded callers may open several.
@@ -8652,11 +8687,10 @@ pub struct MemoryStore {
     pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
-    /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
+    /// Whether the store's files can hold a text that a write or an erase cleared: one did since the write-ahead log
     /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
-    /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
-    /// write that is rolled back leaves it set, which costs one truncation. `MemoryStore::delete_session` does
-    /// not set it: its caller hears of a truncation that failed and sends the delete again.
+    /// connection and a synced truncation takes it there, so one that takes it stands behind the write that set it. A
+    /// write that is rolled back leaves it set, which costs one truncation.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
@@ -9027,8 +9061,11 @@ impl MemoryStore {
     /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
     /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it. The read of a plan count is no such statement: a source whose dispatches it cannot read gets none.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
-        let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
-            if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
+        let log = match &descriptor.backend {
+            storage::StorageBackend::Sqlite { path } => format!("{path}-wal"),
+            storage::StorageBackend::Postgres { .. } => String::new(), // The open refuses it.
+        };
+        let inherits_a_log = std::fs::metadata(&log).is_ok_and(|log| log.len() > 0);
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
@@ -9119,6 +9156,8 @@ impl MemoryStore {
         })?;
         let mut store = MemoryStore {
             inner,
+            log_file: storage::FileIdentity::of_path(log.as_ref()).ok(),
+            log: log.into(),
             connection_profile,
             tag_cache_namespace: NEXT_TAG_CACHE_NAMESPACE.fetch_add(1, Ordering::Relaxed),
             note_caller_project,
@@ -10128,8 +10167,8 @@ impl MemoryStore {
     /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
-    /// a note's text also in rows of `changefeed` and, for a note that an
-    /// authority seed carried, `authority_seed_rows`, which stay.
+    /// a note's last text also in a row of `changefeed` and, for a note that an
+    /// authority seed carried, the text of the seed in `authority_seed_rows`, which stay.
     pub fn delete_session_of(
         &self,
         session_id: &str,
@@ -10169,7 +10208,7 @@ impl MemoryStore {
             retire_active_scan_scope(tx, "session", session_id)?;
             let mut taken =
                 memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
-            memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
+            memory_capture::delete_taken(tx, &taken)?;
             taken.projects.extend(ended_for);
             memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
@@ -10232,11 +10271,15 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok(Some((deleted, taken)))
+            self.mark_text_cleared();
+            Ok(Some((deleted, taken, self.said_times())))
         })?;
-        let Some((deleted, taken)) = deletion else {
+        let Some((deleted, taken, mut times)) = deletion else {
             return Ok(None);
         };
+        for (_, job, _) in &taken.rows {
+            times.remove(job);
+        }
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
             .ended_with_session(pending as u64);
@@ -10288,9 +10331,9 @@ impl MemoryStore {
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
-    /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
+    /// truncation, so the call does, and a power cut behind it brings no frame back. The call drops the connection's cached
     /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
-    /// capture queue is one, and a pass runs it only where the mark of one stands
+    /// capture queue is one, as a deleted session's is, and a pass runs it only where the mark of one stands
     /// ([`Self::truncate_cleared_captures`]).
     ///
     /// # Errors
@@ -10298,7 +10341,9 @@ impl MemoryStore {
     /// Fails when another connection's open read or write holds the truncation off past the
     /// store's busy timeout, during which every other call of this store waits, when another
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
-    /// keeps its frames until a later call that nothing holds off.
+    /// keeps its frames until a later call that nothing holds off. It fails too where the log's file
+    /// could not be opened or synced behind the truncation, is not empty then, or is not the one that the store opened:
+    /// the mark stays.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
         self.truncate_log(None)
     }
@@ -10307,25 +10352,31 @@ impl MemoryStore {
     /// `deadline` where there is one, the first with [`StoreError::Deadline`]. It bounds no copying of pages.
     pub fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
         let truncate = |conn: &storage::MaintenanceConn<'_>| {
-            let held_off: bool =
-                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
-            if !held_off {
-                self.memory_capture_text_cleared
-                    .store(false, Ordering::Relaxed);
+            let failed = |said: String| rusqlite::Error::UserFunctionError(said.into());
+            if conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))? {
+                let held_off = "another connection held off the write-ahead log's truncation";
+                return Err(failed(held_off.to_owned()));
             }
-            Ok(held_off)
+            // SQLite does not sync the truncation, and a power cut could bring the frames back. A file that took the
+            // log's name since the open is not the one that was truncated.
+            let left = storage::open_no_follow(&self.log).and_then(|log| {
+                log.sync_all()?;
+                let is_held = Some(storage::FileIdentity::of_file(&log)?) == self.log_file;
+                Ok((is_held, log.metadata()?.len()))
+            });
+            if !matches!(left, Ok((true, 0))) {
+                let unproven = "the truncated write-ahead log is not synced and empty";
+                return Err(failed(format!("{unproven}: {left:?}")));
+            }
+            self.memory_capture_text_cleared
+                .store(false, Ordering::Relaxed);
+            Ok(())
         };
-        let held_off = match deadline {
+        match deadline {
             Some(deadline) => self.inner.with_conn_unfenced_within(deadline, truncate),
             None => self.inner.with_conn_unfenced(truncate),
-        }?;
-        if held_off {
-            return Err(StoreError::Backend(
-                "another connection held off the write-ahead log's truncation".to_owned(),
-            )
-            .into());
         }
-        Ok(())
+        .map_err(Into::into)
     }
 
     /// Returns an empty core and default metadata when the session has never been
@@ -10717,6 +10768,7 @@ impl MemoryStore {
             after_state_read();
             let block_identities = lookup_block_identities(transaction, session_id, identity_mids)?;
             let covered_system_messages = load_covered_system_messages(transaction, session_id)?;
+            let root_rows = session_root_rows(transaction, session_id)?;
 
             let temporal_started_at = Instant::now();
             let temporal_marks = {
@@ -10793,6 +10845,7 @@ impl MemoryStore {
                 user_hints,
                 channel1_appends,
                 overlay_frontier,
+                root_rows,
                 timings: TransformSnapshotTimings {
                     cache_state_ms,
                     temporal_ms,
@@ -12897,6 +12950,7 @@ impl MemoryStore {
                 overlays: TransformOverlayBatch::default(),
             },
             made_by.filter(|_| expected.is_none()),
+            None,
         )
     }
 
@@ -12906,15 +12960,32 @@ impl MemoryStore {
         session_id: &str,
         request: TransformCommit<'_>,
     ) -> Result<u64, MemoryStoreError> {
-        self.commit_transform_by_route(session_id, request, None)
+        self.commit_transform_by_route(session_id, request, None, None)
     }
 
-    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row.
+    /// [`Self::commit_transform`] of a pass that looked its root up and read `root_rows`, [`TransformSnapshot::root_rows`]:
+    /// `root` is stored as it is given, and the commit conflicts where the session has other rows by now. A session that was
+    /// deleted and made anew at another root can have the version that the pass read. One made anew at the same root and
+    /// version is not told apart.
+    pub fn commit_pass(
+        &self,
+        session_id: &str,
+        request: TransformCommit<'_>,
+        root: &str,
+        root_rows: &[String],
+    ) -> Result<u64, MemoryStoreError> {
+        let route = RouteLineage { root, person: None };
+        self.commit_transform_by_route(session_id, request, Some(route), Some(root_rows))
+    }
+
+    /// [`Self::commit_transform`], with the lineage `made_by` of a commit that is no pass and makes the session's row, or that
+    /// of [`Self::commit_pass`].
     fn commit_transform_by_route(
         &self,
         session_id: &str,
         request: TransformCommit<'_>,
         made_by: Option<RouteLineage<'_>>,
+        root_rows: Option<&[String]>,
     ) -> Result<u64, MemoryStoreError> {
         ensure_durable_text_bound(session_id)?;
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
@@ -12961,7 +13032,7 @@ impl MemoryStore {
         // A symlink whose own spelling is clean can resolve to a detectable target, and
         // scanning the caller's spelling would clear bytes that are never persisted while
         // the bytes that are persisted go unscanned. The root of `made_by` is stored as the
-        // bind resolved it: a link can have taken its place since.
+        // bind, or the run of a pass, resolved it: a link can have taken its place since.
         let canonical_project_root = project_root
             .filter(|root| !root.is_empty())
             .map(|root| canonical_root(root).to_string_lossy().into_owned())
@@ -13141,10 +13212,15 @@ impl MemoryStore {
                 )?
                 .query_row(params![session_id, NO_ROW], |r| r.get(0))?;
 
-            let cas_ok = match expected {
-                None => current == NO_ROW,
-                Some(v) => current == v as i64,
+            let has_read_rows = match root_rows {
+                Some(read) => session_root_rows(tx, session_id)? == read,
+                None => true,
             };
+            let cas_ok = has_read_rows
+                && match expected {
+                    None => current == NO_ROW,
+                    Some(v) => current == v as i64,
+                };
             if !cas_ok {
                 // Empty txn (commits nothing); the caller re-loads and re-steps.
                 return Ok(WriteDisposition::Replay(CommitOutcome::CasConflict(
@@ -13184,6 +13260,11 @@ impl MemoryStore {
                     DurableWriteFamily::CacheState.owner_kind(),
                     CACHE_STATE_PASS_OWNER_KEY,
                 )?;
+            }
+            // The state that this one replaces can hold words that it lets go, as of a memory that was erased meanwhile.
+            let another = "SELECT 1 FROM cache_state WHERE session_id = ?1 AND core_state <> ?2";
+            if (tx.prepare_cached(another)?).exists(params![session_id, core_json])? {
+                self.mark_text_cleared();
             }
             // INSERT-or-UPDATE in the same fenced txn (bootstrap has no row to UPDATE).
             tx.prepare_cached(
@@ -16558,7 +16639,10 @@ impl MemoryStore {
                 if published_legacy > 0 {
                     meta.legacy_history_segment_seqs = None;
                 }
+                // A cooldown that stood through the run stands behind its publication: only a run that asked no model has one.
+                let cooldown = meta.history_summarizer.failure_backoff_at_ms;
                 meta.history_summarizer = meta.history_summarizer.cleared_of_in_flight_firing();
+                meta.history_summarizer.failure_backoff_at_ms = cooldown;
                 let first_appended_sequence = next_history_segment_sequence_tx(tx, session_id)?;
                 let published_sequence = (!history_segments.is_empty())
                     .then(|| first_appended_sequence - 1 + history_segments.len() as i64);
@@ -17322,8 +17406,52 @@ impl MemoryStore {
                       WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
                     params![OLD_TEXTS_AT_A_TIME],
                 )
+                .inspect(|deleted| {
+                    if *deleted > 0 {
+                        self.mark_text_cleared();
+                    }
+                })
             })
             .map_err(Into::into)
+    }
+
+    /// Empties what keeps the words that a note had ahead of its last write, and answers how many rows of the notes' feed
+    /// it took. A row that has a later one of the same note holds `{}` from here on and keeps its `feed_seq`, which is all
+    /// that the product reads of the feed. A note's newest row stays, and of a deleted note that is its last text. A
+    /// stored answer of the note tool with other words than the note has now ends ahead of them, so a command that is
+    /// delivered again is not told them. The words stand in the write-ahead log until [`Self::truncate_write_ahead_log`],
+    /// and in `authority_seed_rows` where an authority seed brought them.
+    pub fn drop_replaced_note_texts(&self) -> Result<usize, MemoryStoreError> {
+        let take = |tx: &GuardedConn<'_>| {
+            let emptied = tx.execute(
+                "UPDATE changefeed SET full_row_snapshot = '{}' WHERE full_row_snapshot <> '{}'
+                    AND feed_seq NOT IN (SELECT MAX(feed_seq) FROM changefeed GROUP BY module_row_id)",
+                [],
+            )?;
+            if emptied == 0 {
+                return Ok(0);
+            }
+            // Materialized, so that no answer is read as JSON ahead of the check that it is. An answer is compared whole,
+            // since SQLite's text functions end at a NUL, and a note's words can hold one.
+            tx.execute(
+                "WITH stored AS MATERIALIZED (
+                     SELECT rowid AS id, CAST(response_json AS TEXT) AS answer FROM facade_mutation_ledger
+                      WHERE tool = 'eidnara_note' AND json_valid(CAST(response_json AS TEXT))),
+                 told AS (SELECT *, substr(said, 1, instr(said, ':')) AS head FROM (
+                     SELECT id, answer, answer ->> '$.content[0].text' AS said FROM stored
+                      WHERE NOT answer ->> '$.isError'))
+                 UPDATE facade_mutation_ledger AS kept SET response_json =
+                        CAST(json_set(answer, '$.content[0].text', rtrim(head, ':') || '.') AS BLOB)
+                   FROM told WHERE kept.rowid = told.id AND head <> '' AND NOT EXISTS (
+                        SELECT 1 FROM notes WHERE id = CAST(substr(head, instr(head, '#') + 1) AS INTEGER)
+                           AND said IN (head || ' ' || content, head || char(10) || '- Content: ' || content
+                               || char(10) || '- Condition: ' || surface_condition))",
+                [],
+            )?;
+            self.mark_text_cleared();
+            Ok(emptied)
+        };
+        self.inner.with_conn_fenced(take).map_err(Into::into)
     }
 
     fn note_by_id(&self, note_id: i64) -> Result<Option<StoredNote>, MemoryStoreError> {
@@ -26529,6 +26657,35 @@ mod tests {
         }
     }
 
+    /// Names that `Path` or a lossy conversion takes for one are names of two projects, and a mark tells of the root it is on.
+    #[test]
+    fn a_root_alone_is_its_exact_text_in_each_row_and_mark() {
+        let on = |rows: &[&str], root: &std::ffi::OsStr| {
+            let rows: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+            is_on_root_alone(&rows, Path::new(root))
+        };
+        for (rows, is_alone) in [
+            (&["/a"][..], true),
+            (&["/a", "/a\0hers"], true),
+            (&[], false),
+            (&["/a\0hers"], false),
+            (&["/a", "/b"], false),
+            (&["/a", "/b\0"], false),
+            (&["/a/"], false),
+            (&["/./a"], false),
+            (&["/a", "/a/"], false),
+        ] {
+            assert_eq!(on(rows, "/a".as_ref()), is_alone, "{rows:?}");
+        }
+        let lossy = "/a\u{FFFD}";
+        assert!(!on(&[lossy], lossy.as_ref()));
+        #[cfg(unix)]
+        assert!(!on(
+            &[lossy],
+            std::os::unix::ffi::OsStrExt::from_bytes(b"/a\xFF")
+        ));
+    }
+
     #[test]
     fn transform_snapshot_resists_commit_between_state_and_overlay_reads() {
         let dir = tempfile::tempdir().unwrap();
@@ -26547,6 +26704,9 @@ mod tests {
         let core_json = serde_json::to_string(&initial.core).unwrap();
         let meta_json = serde_json::to_string(&initial.meta).unwrap();
 
+        let another = "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                       VALUES ('another', '/elsewhere', 1)";
+        raw.execute(another, []).unwrap();
         let snapshot = store
             .load_transform_snapshot_with_hook("ses", &[], &["m1"], || {
                 let transaction = raw.transaction().unwrap();
@@ -26579,10 +26739,20 @@ mod tests {
                         params!["ses"],
                     )
                     .unwrap();
+                transaction
+                    .execute(
+                        "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                         VALUES (?1, '/made-since', 1)",
+                        params!["ses"],
+                    )
+                    .unwrap();
                 transaction.commit().unwrap();
             })
             .unwrap();
         assert_eq!(snapshot.loaded.row_version, Some(1));
+        assert!(snapshot.root_rows.is_empty());
+        let fresh = store.load_transform_snapshot("ses", &[], &[]).unwrap();
+        assert_eq!(fresh.root_rows, ["/made-since"]);
         assert_eq!(snapshot.overlay_frontier, None);
         assert!(snapshot.block_identities.is_empty());
         assert_eq!(
@@ -31042,6 +31212,7 @@ mod tests {
                     chunk_head: None,
                     failures: 3,
                     overruns: 0,
+                    held_short: None,
                     model_chain_digest: "chain".to_string(),
                     token_budget: 8_000,
                 }),
@@ -31190,6 +31361,7 @@ mod tests {
                 chunk_head: None,
                 failures: 3,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: "chain".to_string(),
                 token_budget: 8_000,
             }),

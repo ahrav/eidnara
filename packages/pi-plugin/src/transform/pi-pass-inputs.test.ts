@@ -184,6 +184,8 @@ describe("Pi pass capability fields", () => {
                 .memory_enabled;
         expect(sent({ enabled: false })).toBe(false);
         expect([sent({ enabled: true }), sent({}), sent(undefined)]).toEqual([true, true, true]);
+        // Pi sets no limit on a whole answer, so its pass never has OpenCode's member.
+        expect("provider_timeouts_ms" in fields([], undefined, { config })).toBe(false);
     });
 
     it.each([

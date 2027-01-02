@@ -32,7 +32,7 @@ revert epoch is 1, and that a repeated truncation is a no-op. After
 `crates/daemon/src/m0_compose.rs::correction_compose_tests::revert_restores_the_earlier_value_and_recomp_renders_no_correction`
 stores s1 (`we set k to a here`, claim `k.v = a` anchored on `set k to a`) and
 s2 (`k.v = b`). Before truncation m0 holds
-`## 1-1 · S1\nwe [corrected @2: k.v = b] here`. After truncation to 1, m0
+`## 1-1 · S1\nwe set k to [corrected @2: k.v = b] here`. After truncation to 1, m0
 holds `## 1-1 · S1\nwe set k to a here` and neither `[corrected` nor
 `[corrections`. After recomp, m0 equals the m0 of an empty store.
 
