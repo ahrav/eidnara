@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 // ModelExecution cannot initialize outside environments that provide `/proc`, so spawned daemons cannot publish there.
 //
 // Linux-gated tests require a published daemon or an observed lifecycle state; argument-parsing and version-metadata tests resolve no data root and remain portable.
-// Tests that start or restart a daemon are gated to the release contract's supported target (`linux-x64-gnu`, mirroring `build_target`); on any other Linux host `start` reports `unsupported_platform` before touching the root, which `start_on_an_unsupported_target_reports_unsupported_platform_without_effects` checks.
+// Tests that start or restart a daemon are gated to the supported platforms of the release contract (`BUILD_PLATFORM`); on any other Linux host `start` reports `unsupported_platform` before touching the root, which `start_on_an_unsupported_target_reports_unsupported_platform_without_effects` checks.
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::PermissionsExt;
 #[cfg(target_os = "linux")]
@@ -43,6 +43,10 @@ const PRODUCTION_INPUTS_LOCK_SHA256: &str =
 /// for a secret, so each line holds one of the two.
 #[cfg(supported_platform)]
 const KEY_NAME: &str = "OPENAI_API_KEY";
+/// The platform of the daemon under test, whose name a payload and each generation of it carry.
+#[cfg(supported_platform)]
+const PLATFORM: daemon::release_contract::Platform =
+    daemon::release_contract::BUILD_PLATFORM.expect("a supported platform");
 
 /// The line of a command whose output a full device refused.
 #[cfg(target_os = "linux")]
@@ -1403,9 +1407,8 @@ fn joined_files(data: &Path) -> Vec<String> {
 fn closure_digest_of(harness: &str, version: &Value) -> String {
     let lock: Value = serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
         .expect("production inputs lock");
-    let platform = daemon::release_contract::BUILD_PLATFORM.expect("a supported platform");
     let version = version.as_str().expect("the locked release's version");
-    lock["platforms"][platform.target]["closures"][harness][version]["sha256"]
+    lock["platforms"][PLATFORM.target]["closures"][harness][version]["sha256"]
         .as_str()
         .expect("locked closure digest")
         .to_owned()
@@ -1973,7 +1976,7 @@ fn a_join_brings_no_harness_to_a_daemon_of_another_inputs_lock() {
                     expected_sha256: None,
                 }],
                 &StageMeta {
-                    target: "linux-x64-gnu".to_owned(),
+                    target: PLATFORM.target.to_owned(),
                     release_contract_sha256: daemon::release_contract::release_contract_sha256()
                         .to_owned(),
                     inputs_lock_sha256: "b".repeat(64),
@@ -2968,7 +2971,7 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     let own_contract = daemon::release_contract::release_contract_sha256();
     stage(
         Path::new(BIN),
-        "linux-x64-gnu",
+        PLATFORM.target,
         own_contract,
         &"b".repeat(64),
     );
@@ -3112,8 +3115,8 @@ fn a_retained_generation_of_another_inputs_lock_is_refused() {
     let small = payload.join("bin/tool");
     let mut causes = BTreeSet::from([another_build]);
     for (target, release_contract) in [
-        ("linux-arm64-gnu", own_contract),
-        ("linux-x64-gnu", &*"d".repeat(64)),
+        ("linux-riscv64-gnu", own_contract),
+        (PLATFORM.target, &*"d".repeat(64)),
     ] {
         stage(&small, target, release_contract, own_lock);
         let start = run(&data, &["start"]);
@@ -5689,7 +5692,7 @@ fn write_payload_bound_to(dir: &Path, program: &Path) -> String {
         "release_contract_sha256": daemon::release_contract::release_contract_sha256(),
         "production_inputs_lock_sha256": daemon::production_inputs::production_inputs_lock_sha256(),
         "mode": "development",
-        "package": {"name": "@eidnara/host-linux-x64-gnu", "version": version, "target": "linux-x64-gnu"},
+        "package": {"name": PLATFORM.package, "version": version, "target": PLATFORM.target},
         "platform_floor": {},
         "local_embeddings": "absent",
         "launcher": "payload/bin/eidnara-host",
