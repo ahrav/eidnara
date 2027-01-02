@@ -2036,6 +2036,11 @@ async fn a_refusal_stands_beside_a_look_with_no_answer_and_one_that_nobody_could
     rig.open(NOBODY_LATER);
     let status = whole_status(&rig.handler, NOBODY_LATER, false).await;
     assert_eq!(status.get("capture_refused"), Some(&Value::Null));
+    // A no of the user's file stands alone there as well.
+    rig.handler.capture_yeses.store(0, Ordering::SeqCst);
+    let status = whole_status(&rig.handler, NOBODY_LATER, true).await;
+    assert_eq!(status["capture"], "off", "{status}");
+    assert_eq!(status.get("capture_refused"), None, "{status}");
 }
 
 /// The lease of a route that is gone waits for a claim of its own queue. A claim of another name's queue, or of the one
