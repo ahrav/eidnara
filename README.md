@@ -208,8 +208,9 @@ sessions, and a long session keeps working inside its context window where the h
   one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder; what is typed in the last
   seconds of an instance that had no answer for its folder within two seconds goes to the checkout's memory. The checkout
   root's `memory.enabled` opt-out applies to both. In
-  OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
-  deletion's note names. In the
+  OpenCode the tool searches that project also while an earlier deletion of the session is not confirmed. Where OpenCode
+  does not name the session's directory then, the search and the memory tool's read say so and answer nothing, unless the
+  directory of the call and the deletion lead to one project. In the
   memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes

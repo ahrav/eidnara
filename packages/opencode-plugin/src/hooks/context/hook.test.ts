@@ -15487,6 +15487,7 @@ describe("rust-mode guidance fetch", () => {
                     });
                 return {
                     hook,
+                    host,
                     home,
                     failing,
                     daemon,
@@ -15908,8 +15909,8 @@ describe("rust-mode guidance fetch", () => {
             });
 
             // Rejects a read that goes by the directory of the tool call, which can lie in another project than the session's,
-            // one by the note's project where a root is pinned, and an answer to a session that is deleted.
-            it("answers a held session's search and read by the project that its note names, whatever directory calls", async () => {
+            // one by the session's own directory where another is pinned, and an answer to a session that is deleted.
+            it("answers a held session's search and read by the directory that OpenCode names for it, whatever directory calls", async () => {
                 const live = createLiveSessionState();
                 const session = laterProcess({ live });
                 const { searches, remembers } = memoryTools(session, "elsewhere");
@@ -15930,6 +15931,52 @@ describe("rust-mode guidance fetch", () => {
                 const gone = "Session was deleted before the Rust tool could run.";
                 await expect(searches(BACK)).rejects.toThrow(gone);
                 await expect(remembers(BACK, get)).rejects.toThrow(gone);
+            });
+
+            // Rejects a read by the project that the deletion's note names, where the session was brought back in another.
+            it("answers a held session's search and read by the directory that OpenCode names for it, whatever its note names", async () => {
+                const home = useTempDataHome("hook-noted-");
+                const session = laterProcess({ home, at: join(home, "elsewhere") });
+                const { searches, remembers } = memoryTools(session);
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const found = String(await searches(BACK));
+                expect(found).toContain(`id=${ELSEWHERE}`);
+                expect(found).not.toContain(MEMORY);
+                const get = { action: "get", objectIds: [ELSEWHERE] };
+                expect(await remembers(BACK, get)).toContain("Parquet is ruled out.");
+                expect(session.sent()).toEqual([`session.delete ${BACK}`]);
+            });
+
+            // Rejects an answer by the note's project or by the directory of the call, where OpenCode names no directory and the
+            // two lead to two projects; and a refusal where they lead to one, or that outlasts OpenCode's silence.
+            it("answers nothing of a held session whose directory nobody names, unless its note and its call lead to one project", async () => {
+                const session = laterProcess();
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const get = session.host.session.get as unknown as ReturnType<typeof mock>;
+                const named = get.getMockImplementation();
+                const away = memoryTools(session, "elsewhere");
+                const here = memoryTools(session, join("repo", "below"));
+                for (const folder of [".git", "below"])
+                    mkdirSync(join(session.home, "repo", folder), { recursive: true });
+                const silences = [
+                    () => Promise.reject(new Error("no answer")),
+                    async () => ({ data: undefined }),
+                    async () => ({ data: { id: "ses-another", directory: session.home } }),
+                ];
+                for (const silence of silences) {
+                    get.mockImplementation(silence as never);
+                    const unknown =
+                        "Eidnara could not learn from OpenCode which folder this session is in";
+                    await expect(away.searches(BACK)).rejects.toThrow(unknown);
+                    const read = { action: "get", objectIds: [MEMORY] };
+                    await expect(away.remembers(BACK, read)).rejects.toThrow(unknown);
+                    expect(away.asked()).toBe(0);
+                    expect(String(await here.searches(BACK))).toContain(`id=${MEMORY}`);
+                }
+                get.mockImplementation(named as never);
+                expect(String(await away.searches(BACK))).toContain(`id=${MEMORY}`);
             });
 
             // Rejects a notice that counts as told where nobody could see it, or where another session's terminal took it.

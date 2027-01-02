@@ -20,6 +20,7 @@ import {
 import {
     type RustToolBackends,
     RustToolSessionDeletedError,
+    SessionFolderUnknownError,
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
@@ -147,6 +148,7 @@ import {
     askRootOnceMore,
     folderFileSaysNo,
     folderUse,
+    heldSessionDirectory,
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -439,10 +441,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isStopped = () =>
             deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
         if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
-        // A held session's read goes by the project that its note names, unless a root is pinned for it: the caller's
-        // directory can lie in another project.
+        // No directory is pinned for a held session, and that of the call can lie in another project than the session's, as
+        // the project of its note can since it came back.
         const noted = heldSessions.get(sessionId)?.deletion.projectRoot;
-        const projectRoot = await sessionRootFor(sessionId, noted ?? fallbackDirectory);
+        let directory = fallbackDirectory;
+        if (noted !== undefined) {
+            directory = await heldSessionDirectory(
+                sessionDirectoryDeps,
+                sessionId,
+                noted,
+                directory,
+            );
+            if (directory === undefined) throw new SessionFolderUnknownError();
+        }
+        const projectRoot = await sessionRootFor(sessionId, directory);
         if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
@@ -459,6 +471,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const projectRootForMemoryTool: SessionDirectoryResolver = (sessionId, fallback, isRead) =>
         Promise.resolve(projectRootForLiveSession(sessionId, fallback, isRead)).catch((error) => {
             if (error instanceof RustToolSessionDeletedError) throw error;
+            if (error instanceof SessionFolderUnknownError) throw error;
             return projectRootForCommand(sessionId);
         });
     const hasRoot = (sessionId: string): boolean =>

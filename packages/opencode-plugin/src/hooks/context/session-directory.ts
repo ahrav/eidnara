@@ -288,6 +288,43 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
     };
 }
 
+/** OpenCode's record of the session, or `null` where the answer is none or that of another session. */
+function readRecord(
+    client: NonNullable<SessionDirectoryDeps["client"]>["session"],
+    sessionId: string,
+): Promise<Record<string, unknown> | null> {
+    return withTimeout(
+        Promise.resolve().then(() => client.get({ path: { id: sessionId } })),
+        HOST_SDK_READ_TIMEOUT_MS,
+        "session directory read timed out",
+    ).then((response) => {
+        const value = (response as { data?: unknown } | null)?.data;
+        if (!value || typeof value !== "object") return null;
+        const session = value as Record<string, unknown>;
+        return session.id === undefined || session.id === sessionId ? session : null;
+    });
+}
+
+/**
+ * The directory by which a read goes of a session that came back while its deletion waits: the one that is pinned for it, or
+ * the one that OpenCode names now, which is kept nowhere. Where OpenCode names none, neither the directory of the call nor
+ * the project `noted` by the deletion tells by itself where the session is now: they do where both lead to one project.
+ */
+export async function heldSessionDirectory(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    noted: string,
+    called?: string,
+): Promise<string | undefined> {
+    const pinned = deps.sessionDirectoryBySession?.get(sessionId);
+    if (pinned) return pinned;
+    const client = deps.client?.session;
+    const record = client?.get ? await readRecord(client, sessionId).catch(() => null) : null;
+    const named = nonEmptyDirectory(record?.directory);
+    if (named) return named;
+    return called && rootOf(deps, called) === rootOf(deps, noted) ? called : undefined;
+}
+
 /**
  * The directory of the session. All calls for one session use one, and {@link knownSessionRoot} goes by it. A missing,
  * failed, or slow read pins the fallback directory so later successful reads cannot change the daemon route. The
@@ -333,18 +370,7 @@ export async function resolveSessionDirectory(
     const attempts = metadataState?.inFlight
         ? metadataState.attempts
         : (metadataState?.attempts ?? 0) + 1;
-    const inFlight =
-        metadataState?.inFlight ??
-        withTimeout(
-            Promise.resolve().then(() => sessionClient.get({ path: { id: sessionId } })),
-            HOST_SDK_READ_TIMEOUT_MS,
-            "session directory read timed out",
-        ).then((response) => {
-            const value = (response as { data?: unknown } | null)?.data;
-            if (!value || typeof value !== "object") return null;
-            const session = value as Record<string, unknown>;
-            return session.id === undefined || session.id === sessionId ? session : null;
-        });
+    const inFlight = metadataState?.inFlight ?? readRecord(sessionClient, sessionId);
     if (metadataState?.inFlight === undefined) {
         metadataStates?.set(sessionId, {
             attempts,

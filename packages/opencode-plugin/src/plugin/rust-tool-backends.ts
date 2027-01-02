@@ -62,6 +62,16 @@ export class RustToolSessionDeletedError extends Error {
     }
 }
 
+/** A read of a session that came back, whose earlier deletion is not confirmed, and for which nothing names one folder. */
+export class SessionFolderUnknownError extends Error {
+    constructor() {
+        super(
+            "Eidnara could not learn from OpenCode which folder this session is in, and an earlier deletion of the session is not confirmed, so no memory was searched or read. Call the tool again.",
+        );
+        this.name = "SessionFolderUnknownError";
+    }
+}
+
 export function isRustToolSessionDeletedError(error: unknown): boolean {
     return error instanceof RustToolSessionDeletedError;
 }
