@@ -1134,6 +1134,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * and any other run's end before it sends.
      */
     const typedOffers = new Map<string, Promise<void>>();
+    /** The branch's leaf, none where it cannot be read: an input is kept all the same, or a prompt that nobody typed reads as typed. */
+    function readableLeaf(reader: PiBranchReader): string | undefined {
+        try {
+            return reader.getLeafId() ?? undefined;
+        } catch {
+            return undefined;
+        }
+    }
     function typingOf(sessionId: string, reader: PiBranchReader): SessionTyping {
         let typing = typingBySession.get(sessionId);
         if (!typing) {
@@ -1146,7 +1154,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 silenced: 0,
                 spent: [],
                 nextSeq: 0,
-                readLeaf: reader.getLeafId() ?? undefined,
+                readLeaf: readableLeaf(reader),
             };
             typingBySession.set(sessionId, typing);
         }
@@ -1889,14 +1897,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Whether an input is the message that a `pi -p` was started with. A client of Pi's SDK, where a person can type, has the
      * same `mode` and `hasUI`; Pi's command line alone names its process `pi`. In a session that is under way the message can
-     * be the user's next one, typed at a shell. An extension's `custom_message` is a message of the conversation too.
+     * be the user's next one, typed at a shell. An extension's message and the summary of a branch that was left are messages of
+     * the conversation too, and a clone can hold that summary alone.
      */
     const isLaunch = (source: string, ctx: ExtensionContext): boolean =>
         isFirstMessageOfProcess() &&
         ctx.hasUI === false &&
         source === "interactive" &&
         process.title === "pi" &&
-        !ctx.sessionManager.getEntries().some(({ type }) => /^(custom_)?message$/.test(type));
+        !ctx.sessionManager
+            .getEntries()
+            .some(({ type }) => /^((custom_)?message|branch_summary)$/.test(type));
     pi.on("input", (event, ctx) => {
         try {
             // Where the session cannot be read, the run has no name, and the event is kept: without it the prompt reads as typed.
@@ -1910,7 +1921,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // With no event waiting, and none kept that may be the event of an entry still to
             // come, the entries already on the branch predate this event.
             if (typing.waiting.length + typing.spent.length === 0 && typing.lost === undefined)
-                typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
+                typing.readLeaf = readableLeaf(ctx.sessionManager) ?? typing.readLeaf;
             const own =
                 event.source === "extension"
                     ? typing.own.find(({ text }) => text === event.text)

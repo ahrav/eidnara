@@ -3294,7 +3294,8 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         const words = [["run"], ["run", "Why does"], ["Run"], [true], [undefined]];
         for (const [givenBy, text] of words) {
             const entry = manager.appendMessage(user("Why does the export job fail?"));
-            manager.appendCustomEntry(TYPED_RECORD, { entry, text, at: 7, givenBy });
+            const record = JSON.parse(JSON.stringify({ entry, text, at: 7, givenBy }));
+            manager.appendCustomEntry(TYPED_RECORD, record);
             manager.appendMessage(assistant("done"));
         }
         const { rows } = await sent(manager);

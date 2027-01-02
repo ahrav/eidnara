@@ -7605,16 +7605,20 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    const RESUMED = { ahead: [userEntry("earlier", "Keep it short.")] };
     const NOTE = { type: "custom_message", id: "note", customType: "other", content: "Hi." };
+    const SUMMARY = { type: "branch_summary", id: "left", fromId: "root", summary: "Ported." };
     it.each([
         ["`pi -p` with two prompts", {}, "run"],
         ["a client of the SDK", { title: "node" }, undefined],
         ["no word of an interface", { hasUI: undefined }, undefined],
         ["an extension's message ahead of the prompt", { source: "extension" }, undefined],
-        ["a resumed `pi -p`", { ahead: [userEntry("earlier", "Keep it short.")] }, undefined],
+        ["a resumed `pi -p`", RESUMED, undefined],
         ["a session with an extension's message alone", { ahead: [NOTE] }, undefined],
+        ["a clone with a branch's summary alone", { ahead: [SUMMARY] }, undefined],
         // The event is kept all the same: without its record the piped text is offered as the user's.
-        ["a session that cannot be read", { unread: true }, undefined],
+        ["a session that cannot be read", { unread: "getEntries" }, undefined],
+        ["a leaf that cannot be read", { unread: "getLeafId" }, "run"],
         ["a subagent's session beside a terminal", { terminal: true }, undefined],
     ])("records a run for the first message of Pi's own command line in an empty session alone: %s", async (_, launch, givenBy) => {
         const {
@@ -7629,7 +7633,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             source?: string;
             ahead?: unknown[];
             terminal?: boolean;
-            unread?: boolean;
+            unread?: "getEntries" | "getLeafId";
         };
         const host = process.title;
         const { call, offered } = captureCalls();
@@ -7642,15 +7646,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             for (const handler of registrations.allHandlers.get("session_start") ?? [])
                 if (terminal) await handler({ type: "session_start", reason: "startup" }, shown);
             const ctx = { ...shown, hasUI: false, ...own };
+            const read = { ...ctx.sessionManager };
             if (unread)
                 Object.assign(ctx.sessionManager, {
-                    getEntries: () => {
+                    [unread]: () => {
                         throw new Error("not read");
                     },
                 });
             for (const [id, from] of Object.entries({ first: source, second: "interactive" })) {
                 const event = { type: "input", text: `Port the ${id}.`, source: from };
                 await handlerOf(registrations, "input")(event, ctx);
+                Object.assign(ctx.sessionManager, read);
                 branch.push(userEntry(id, event.text));
                 await handlerOf(registrations, "agent_end")({}, ctx);
                 await __test.settleMemoryCapture();
@@ -7660,7 +7666,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { entry: "second" },
             ]);
             const said = offered.filter(({ role }) => role === "user").map(({ id }) => id);
-            expect(said).toEqual(ahead.includes(NOTE) ? [] : ahead.map(() => "earlier"));
+            expect(said).toEqual(launch === RESUMED ? ["earlier"] : []);
         } finally {
             process.title = host;
             call.mockRestore();
