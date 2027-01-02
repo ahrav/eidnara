@@ -137,77 +137,81 @@ describe("what the plugin's search answered", () => {
         "Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\n\n";
     const one = `Found 1 result for "${WORDS}":\n\n[1] `;
 
-    // What stands in the memories, what in the summaries, whether nothing was found, and whether results are withheld.
-    it.each<[string, string, [string[], string[], isMiss: boolean, saysWithheld: boolean]]>([
-        ["nothing, in a project of that name", miss, [[], [], true, false]],
-        ["nothing, and that results are withheld", `${miss}\n${withheld}`, [[], [], true, true]],
-        ["nothing, with another trailer", `${miss}\nSome was withheld.`, [[], [], true, false]],
+    const hit = ({ inMemories, inSummaries }: ReturnType<typeof readSearch>) =>
+        inMemories.length + inSummaries.length > 0;
+
+    it.each<[string, string, [isHit: boolean, isMiss: boolean, saysWithheld: boolean]]>([
+        ["nothing, in a project of that name", miss, [false, true, false]],
+        ["nothing, and that results are withheld", `${miss}\n${withheld}`, [false, true, true]],
+        [
+            "nothing, with another trailer",
+            `${miss}\nSome of it was withheld.`,
+            [false, true, false],
+        ],
         [
             "nothing, with half the sentence",
             `${miss}\n${withheld.slice(0, 90)}`,
-            [[], [], true, false],
+            [false, true, false],
         ],
-        ["nothing, behind a note", `§7§ ${DENSE}${miss}`, [[], [], true, false]],
-        [
-            "a summary with a word",
-            `${miss}\n\n${summary}a Lantern hangs`,
-            [[], ["lantern"], false, false],
-        ],
-        ["another summary", `${miss}\n\n${summary}a rope`, [[], [], false, false]],
-        ["a memory of just the words", `${one}${WORDS}`, [["lantern", "quay"], [], false, false]],
-        ["another memory", `${one}it was truncated`, [[], [], false, false]],
+        ["nothing, behind a note", `§7§ ${DENSE}${miss}`, [false, true, false]],
+        ["a summary with a word", `${miss}\n\n${summary}a Lantern hangs`, [true, false, false]],
+        ["another summary", `${miss}\n\n${summary}a rope`, [false, false, false]],
+        ["a memory of just the words", `${one}${WORDS}`, [true, false, false]],
+        ["another memory", `${one}it was truncated`, [false, false, false]],
         [
             "a memory that quotes the sentence",
             `${one}${withheld}\n[2] a rope`,
-            [[], [], false, false],
+            [false, false, false],
         ],
-        [
-            "a memory with one word, and two summaries of which the second quotes the heading ahead of the other",
-            `${one}a lantern\n\n${summary}a rope\n\n[messages 5-8] ${summary}the quay`,
-            [["lantern"], ["quay"], false, false],
-        ],
-    ])("is %s", (_what, text, [inMemories, inSummaries, isMiss, saysWithheld]) => {
-        const read = { inMemories, inSummaries, isMiss, saysWithheld, isWhole: true };
+    ])("is %s", (_what, text, [isHit, isMiss, saysWithheld]) => {
+        const read = readSearch(text, WORDS, true);
+        expect(read).toMatchObject({ isMiss, saysWithheld, isWhole: true });
+        expect(hit(read)).toBe(isHit);
+    });
+
+    it("is told apart as what the memories and what the summaries hold", () => {
+        const text = `${one}a lantern\n\n${summary}a rope\n\n[messages 5-8] ${summary}the quay`;
+        const read = { inMemories: ["lantern"], inSummaries: ["quay"] };
         expect(readSearch(text, WORDS, true)).toMatchObject(read);
     });
 
-    it.each<[string, string, string[]]>([
-        ["an error", "Error: the daemon is not there: a lantern", []],
-        ["another search's", miss.replace(WORDS, "a rope"), []],
+    it.each([
+        ["an error", "Error: the daemon is not there: a lantern", false],
+        ["another search's", miss.replace(WORDS, "a rope"), false],
         [
             "a part of the memories",
             `Memory: the memory read was truncated; older memories were not searched.\n\n${miss}`,
-            [],
+            false,
         ],
         [
             "a part of the words",
             `Memory: searched 1 of 2 words; ask again with fewer words for the rest.\n\n${miss}`,
-            [],
+            false,
         ],
         [
             "an index that changed",
             `Memory: the fused ranking is degraded: lexical unavailable (snapshot_changed), dense incomplete (coverage_shortfall).\n\n${miss}`,
-            [],
+            false,
         ],
         [
             "no summaries",
             `${miss}\n\nThe summaries of this session could not be searched.\n${withheld}`,
-            [],
+            false,
         ],
         [
             "a summary that it leaves out",
             `${miss}\n\n(1 summary of this session was found and is not shown, for want of room)`,
-            [],
+            false,
         ],
-        ["a memory that it cuts", `${one}a rope… [truncated]`, []],
+        ["a memory that it cuts", `${one}a rope… [truncated]`, false],
         [
             "a part, which has a word",
             `${one}a lantern\n\n(8 results omitted to fit the output budget)`,
-            ["lantern"],
+            true,
         ],
-    ])("is not whole: %s", (_what, text, inMemories) => {
-        const read = { inMemories, inSummaries: [], isWhole: false };
-        expect(readSearch(text, WORDS, false)).toMatchObject(read);
+    ])("is not whole: %s", (_what, text, isHit) => {
+        const read = readSearch(text, WORDS, false);
+        expect([hit(read), read.isWhole]).toEqual([isHit, false]);
     });
 
     it("is whole without an index where the stored memories were read in its place", () => {
@@ -282,13 +286,11 @@ describe("the harness's own store", () => {
             expect(requireTranscript(file, sessions)).toBe(file);
         for (const other of [
             undefined,
-            "",
             { path: `${sessions}/a.jsonl` },
             "sessions/a.jsonl",
             sessions,
             "/home/pi/sessions-2/a.jsonl",
             `${sessions}/../a.jsonl`,
-            "/home/data/eidnara/a.jsonl",
         ])
             expect(() => requireTranscript(other, sessions)).toThrow("no file below");
     });

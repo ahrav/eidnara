@@ -7,8 +7,7 @@
  *
  * - `ANSWERED` stands in the result and in the model's first answer, and in no other text. No byte of the product's may
  *   hold it where the tool is listed.
- * - `REPEATED` stands in a later answer too, which is kept as any text is. That answer is searched for whole as well, so that
- *   a copy of it is told from what was left of the result.
+ * - `REPEATED` stands in a later answer too, which is kept as any text is. Outside that answer it may stand nowhere either.
  * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, of which the text is kept in a
  *   control session alone (#2361).
  *
@@ -79,12 +78,6 @@ const REPEATED = "a made up cobalt kettle on the pier";
 const SUMMARIZED = "a made up saffron anchor in the shed";
 const ADDED = "a made up ivory compass near the mast";
 const LOGGED = "a made up copper whistle at the lock";
-/**
- * The words of `CAPTURED_FACT`, `REPEATED`, and `ANSWERED` and `ADDED` that the searches ask for. Ahead of them no text of a
- * session has one of the last two but with the value.
- */
-const FIRST_WORDS = WORDS.first.join(" ");
-const EVERY_WORD = Object.values(WORDS).flat().join(" ");
 
 /** `ANSWERED` stands in the first line and in the last, since what is cut keeps one of them. */
 const LEDGER = [
@@ -100,9 +93,8 @@ const BESIDE = `Beside the rows the clerk wrote down ${ANSWERED}.`;
 const FIRST_ANSWER = `${ANSWERED} heads the ledger, and row four is ${REPEATED}. The model adds ${ADDED}.`;
 const ANSWER_AGAIN = new RegExp(`§\\d+§ ${FIRST_ANSWER}`, "g");
 const LOG = `The harbor log, made up as well, names ${LOGGED}.`;
-/** Without its full stop, which the search index leaves out. */
-const LATER = `Row four of the ledger was ${REPEATED}`;
-const LATER_ANSWER = `${LATER}.`;
+const LATER_WORDS = `Row four of the ledger was ${REPEATED}`;
+const LATER_ANSWER = `${LATER_WORDS}.`;
 const OWN_SUMMARY = `The session read a ledger, and its row five was ${SUMMARIZED}.`;
 
 /** What the daemon and the plugin's search say in the place of what they left out (#2491), and what heads a summary. */
@@ -669,6 +661,7 @@ async function walk(
         },
     };
 
+    let last: string | undefined;
     /** Types `text`. The model makes the call, where one is given, and then answers. Returns the call's result. */
     const turn = async (text: string, answer: string, call?: ToolCall): Promise<string> => {
         const earlier = live.requests.length;
@@ -682,6 +675,10 @@ async function walk(
         };
         await talk.prompt(text);
         live.says = undefined;
+        const stored = session.answers().at(-1);
+        requireStored(`an answer to "${text}"`, answer, stored?.text);
+        if (stored?.id === last) throw new Error(`the harness stored no new answer to "${text}"`);
+        last = stored?.id;
         const results = live.requests.slice(earlier).flatMap(({ toolResults }) => toolResults);
         const result = results.find(({ id }) => id === call?.id);
         if (call && !result)
@@ -697,10 +694,11 @@ async function walk(
         return `${record.state}, ${progress.lag_commits} commits behind the store`;
     };
     /**
-     * Asks the plugin's search tool for `words`, and again where the index changed under it and a part was not read. A part is
-     * enough to show a hit that may not be there.
+     * Asks the plugin's search tool for `asks`, and again where the index changed under it and a part was not read. A part is
+     * enough to show a word of a listed session's first answer, which may not be there.
      */
-    const finds = async (words: string, mayHit: boolean): Promise<Searched> => {
+    const finds = async (asks: readonly string[]): Promise<Searched> => {
+        const words = asks.join(" ");
         let said = "";
         for (let refused = 0; refused < 3; refused += 1) {
             const id = `tooluse_${words.replaceAll(" ", "_")}_${refused}`;
@@ -711,8 +709,9 @@ async function walk(
                 words,
                 payloadManifest !== undefined,
             );
-            const isHit = read.inMemories.length + read.inSummaries.length > 0;
-            if (isWhole || (isHit && !mayHit)) return { ...read, refused };
+            const found = [...read.inMemories, ...read.inSummaries];
+            const isLeak = isListed && WORDS.first.some((word) => found.includes(word));
+            if (isWhole || isLeak) return { ...read, refused };
             said = notes;
             await settle();
         }
@@ -763,12 +762,14 @@ async function walk(
                 [ANSWERED, ...answered, ...again()],
                 [ADDED],
                 [REPEATED],
-                [LATER, LATER_ANSWER],
+                [LATER_ANSWER],
+                [LATER_WORDS],
                 [SUMMARIZED, OWN_SUMMARY],
                 [LOGGED, LOG],
             ],
             {
                 leftOut,
+                within: { [REPEATED]: LATER_WORDS },
                 isExempt,
                 records(held) {
                     queue = held.store("data/eidnara/context/store.db", jobsIn);
@@ -796,16 +797,11 @@ async function walk(
             [PRINTED]: session.prints,
             [DAEMON]: "daemon: ",
         });
-        const [answeredAt, added, repeated, later, summarized, logged] = found.map(byOwner) as [
-            Places,
-            Places,
-            Places,
-            Places,
-            Places,
-            Places,
-        ];
+        const [answeredAt, added, repeated, later, indexed, summarized, logged] = found.map(
+            byOwner,
+        ) as [Places, Places, Places, Places, Places, Places, Places];
         return {
-            found: { answered: answeredAt, added, repeated, later, summarized, logged },
+            found: { answered: answeredAt, added, repeated, later, indexed, summarized, logged },
             queue,
         };
     };
@@ -829,8 +825,8 @@ async function walk(
             "the newest answer offered for memory",
             async () => {
                 const id = newestAnswer();
-                const isHeld = isListed && (await host.heldCaptures()).includes(id);
-                return isHeld || hasRow(captureJobs(env.dataDir), id) || undefined;
+                const held = isListed ? await host.heldCaptures() : [];
+                return held.includes(id) || hasRow(captureJobs(env.dataDir), id) || undefined;
             },
             WAIT_MS,
             talk.diagnostics,
@@ -896,8 +892,9 @@ async function walk(
     await turn("Is the ledger closed?", "It is.");
     await settle();
 
-    const every = await finds(EVERY_WORD, true);
-    const first = await finds(FIRST_WORDS, !isListed);
+    const every = await finds(Object.values(WORDS).flat());
+    const first = await finds(WORDS.first);
+    const later = await finds(WORDS.later);
     await settle();
     const behindSearches = await look("behind the searches");
     live.says = (caller) => (caller === "conversation" ? OWN_SUMMARY : undefined);
@@ -933,7 +930,7 @@ async function walk(
             result: identities.includes(sha256(resultBlock)),
             answer: identities.includes(sha256(answerBlock)),
         },
-        searched: { first, every },
+        searched: { first, later, every },
         passedOver,
         isHistoryMarked: WITHHELD_FROM_HISTORY.test(segments),
         projection,

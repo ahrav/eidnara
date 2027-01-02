@@ -164,8 +164,10 @@ describe("the retention scan's sessions", () => {
         const kept = places(point === "behind one turn" ? [] : KEPT);
         const none = places([]);
         const not = { answered: none, added: none, summarized: none };
-        return { ...not, repeated: kept, later: kept, logged: kept };
+        return { ...not, repeated: none, later: kept, indexed: kept, logged: kept };
     };
+    const words = { inMemories: ["listens"], inSummaries: ["cobalt", "kettle", "pier"] };
+    const BOTH = { ...words, isMiss: false, saysWithheld: false, refused: 0 };
     /** A session with the tool listed that shows no fault. */
     const SOUND: Shown = {
         harness: "Pi",
@@ -177,20 +179,9 @@ describe("the retention scan's sessions", () => {
         isNewestAnswerQueued: false,
         hasDigestOf: { result: false, answer: false },
         searched: {
-            first: {
-                inMemories: [],
-                inSummaries: [],
-                isMiss: true,
-                saysWithheld: true,
-                refused: 0,
-            },
-            every: {
-                inMemories: ["listens"],
-                inSummaries: ["cobalt", "kettle", "pier"],
-                isMiss: false,
-                saysWithheld: false,
-                refused: 0,
-            },
+            first: { ...BOTH, inMemories: [], inSummaries: [], isMiss: true, saysWithheld: true },
+            later: BOTH,
+            every: BOTH,
         },
         passedOver: 1,
         isHistoryMarked: true,

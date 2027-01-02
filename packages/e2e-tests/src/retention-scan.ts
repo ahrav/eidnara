@@ -104,6 +104,42 @@ function stands({ bytes, isAt }: Needle, held: Buffer): boolean {
     return false;
 }
 
+/**
+ * Whether the content of an overflow page begins at `place` in the bytes of a store or of its log. What stands ahead of it in
+ * the cell is on another page.
+ */
+function isCut(held: Buffer, place: number): boolean {
+    // A page number of four bytes stands ahead of the content, and in the log a header of 24 ahead of each page.
+    if (isLog(held)) return (place - 4 - 56) % (held.readUInt32BE(8) + 24) === 0;
+    const size = isStore(held) ? held.readUInt16BE(16) : 0;
+    // The header says 1 for a page of 65,536 bytes.
+    return size > 0 && (place - 4) % (size === 1 ? 65_536 : size) === 0;
+}
+
+/**
+ * The needles of a value for those of its places that are no part of `whole`, a longer text that holds it. In a store's pages
+ * that can be cut in two: then what stands ahead of the value on its page is the end of what `whole` has there.
+ */
+function outside(needles: Needle[], whole?: string): Needle[] {
+    if (whole === undefined) return needles;
+    const longer = needlesOf(whole, []);
+    return needles.map((needle) => {
+        const { form, bytes, isAt } = needle;
+        const around = longer.filter((other) => other.form === form && other.bytes.includes(bytes));
+        const isPart = (held: Buffer, place: number) =>
+            around.some(({ bytes: part }) => {
+                let ahead = part.indexOf(bytes);
+                let from = place;
+                while (ahead > 0 && held[from - 1] === part[ahead - 1])
+                    [from, ahead] = [from - 1, ahead - 1];
+                return ahead === 0 || isCut(held, from);
+            });
+        const isOwn = (held: Buffer, place: number) =>
+            !isPart(held, place) && (isAt?.(held, place) ?? true);
+        return { ...needle, id: `${needle.id} outside ${whole}`, isAt: isOwn };
+    });
+}
+
 function needlesOf(value: string, texts: readonly string[]): Needle[] {
     const needles: Needle[] = [];
     const add = (form: string, bytes: Buffer, isFurther = false) => {
@@ -377,6 +413,8 @@ export interface ScanOptions {
     readonly read?: (file: Buffer) => Buffer;
     /** Texts that are searched beside the files, each with the name that its places get for a path. They are never exempt. */
     readonly records?: (held: Held) => readonly (readonly [name: string, text: string])[];
+    /** A longer text for a value that it holds, which is then searched for outside of it: see `outside`. */
+    readonly within?: Readonly<Record<string, string>>;
     /** Whether the places in the file at a path below the root go into `exempt`. */
     readonly isExempt?: (path: string) => boolean;
 }
@@ -407,14 +445,20 @@ export type Marker = readonly [value: string, ...texts: string[]];
 export async function scanEach(
     start: string,
     markers: readonly Marker[],
-    { leftOut = [], read, records = () => [], isExempt = () => false }: ScanOptions = {},
+    {
+        leftOut = [],
+        read,
+        records = () => [],
+        within = {},
+        isExempt = () => false,
+    }: ScanOptions = {},
 ): Promise<Scanned[]> {
     // The copies stand beside what the path leads to, and the root of a file system has no place beside it.
     const root = realpathSync(start);
     if (dirname(root) === root) throw new Error(`${root} has no directory beside it`);
     const contents = await readAll(root, new Set(leftOut.map(latin1)), read);
     const searched = markers.map(([value, ...texts]) => ({
-        needles: needlesOf(value, texts),
+        needles: outside(needlesOf(value, texts), within[value]),
         places: new Set<string>(),
         further: new Set<string>(),
         exempt: new Set<string>(),

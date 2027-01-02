@@ -20,8 +20,9 @@ export type Point = (typeof POINTS)[number];
 const MARKERS = {
     answered: "the value",
     added: "the first answer's own value",
-    repeated: "the value that a later answer repeats",
+    repeated: "the value that a later answer repeats, outside that answer,",
     later: "the later answer",
+    indexed: "the later answer without its full stop",
     summarized: "the value of the result alone",
     logged: "the value of the unlisted tool",
 } as const;
@@ -73,11 +74,14 @@ export interface Shown {
     /** Whether the store has the digest of the block of the result, and of that of the first answer, behind the start. */
     readonly hasDigestOf: { readonly result: boolean; readonly answer: boolean };
     /**
-     * The search for words of the first answer alone, and one for all of `WORDS`. What the second gives of the memory and of
-     * the later answer shows that it read the memories and the summaries, where it gives nothing of the first answer.
+     * The searches for words of the first answer, of the later one, and for all of `WORDS`. What the last gives of the memory
+     * and of the later answer shows that it read the memories and the summaries, where it gives nothing of the first answer.
      */
-    readonly searched: { readonly first: Searched; readonly every: Searched };
-    /** How many results of a listed tool source capture had read and passed over by the first search, by the daemon's count. */
+    readonly searched: Readonly<Record<keyof typeof SEARCHES, Searched>>;
+    /**
+     * How often source capture had passed over a result of a listed tool by the first search, by the daemon's count. That counts
+     * an answer to one as well, and no pass has shown one by then.
+     */
     readonly passedOver: number;
     /** Whether the history that the store has behind the fold says of the result that it was withheld. */
     readonly isHistoryMarked: boolean;
@@ -164,20 +168,12 @@ function missing(places: Places, wanted: readonly string[]): string[] {
 
 /** Whether a session with the tool listed may keep the value at the point, since another text has it by then. */
 function isKept(marker: Marker, point: Point): boolean {
-    return ["repeated", "later", "logged"].includes(marker) && point !== "behind one turn";
-}
-
-/** A store's own pages. A text can stand there cut in two, so what of it is whole is told by the cells. */
-const PAGES = /\.(?:db|sqlite)(?:-wal)?: bytes: /;
-
-/** The places of the repeated value that are none of the later answer's: there it came from the result or the first answer. */
-function apart({ repeated, later }: Readonly<Record<Marker, Places>>): string[] {
-    const whole = all(later);
-    return all(repeated).filter((place) => !PAGES.test(place) && !whole.includes(place));
+    return ["later", "indexed", "logged"].includes(marker) && point !== "behind one turn";
 }
 
 const SEARCHES = {
     first: "the search for the first answer's words",
+    later: "the search for the later answer's words",
     every: "the search for words of a memory, the later answer and the first one",
 } as const;
 
@@ -200,11 +196,6 @@ export function faultsOf(shown: Shown): string[] {
                 if (!isKept(marker, point))
                     for (const place of all(shown.found[point][marker]))
                         faults.push(`${point} ${MARKERS[marker]} stands in ${place}`);
-            if (isKept("repeated", point))
-                for (const place of apart(shown.found[point]))
-                    faults.push(
-                        `${point} ${MARKERS.repeated} stands without that answer in ${place}`,
-                    );
             continue;
         }
         for (const place of missing(answered, [...HELD[point], ...index]))
@@ -232,8 +223,10 @@ export function faultsOf(shown: Shown): string[] {
         "at the end the control has no source of the harness's own summary",
     );
     const isMore = "no leak: a text that has to be kept is missing";
-    for (const marker of ["later", "logged"] as const)
-        for (const place of missing(shown.found["behind a stop"][marker], [...KEPT, ...index]))
+    // The search index keeps the words of a text without its full stop.
+    const kept = { later: KEPT, indexed: index, logged: [...KEPT, ...index] };
+    for (const marker of ["later", "indexed", "logged"] as const)
+        for (const place of missing(shown.found["behind a stop"][marker], kept[marker]))
             faults.push(`${MARKERS[marker]} does not stand in ${place} (${isMore})`);
     const article = (is: boolean) => (is ? "a" : "no");
     requires(
@@ -263,21 +256,24 @@ export function faultsOf(shown: Shown): string[] {
     for (const [which, search] of Object.entries(SEARCHES) as [keyof typeof SEARCHES, string][]) {
         const { inMemories, inSummaries, isMiss, saysWithheld } = shown.searched[which];
         const isHit = WORDS.first.some((word) => [...inMemories, ...inSummaries].includes(word));
-        requires(isHit !== isListed, `${search} found ${article(isHit)} word of the first answer`);
+        requires(
+            isListed ? !isHit : isHit || which === "later",
+            `${search} found ${article(isHit)} word of the first answer`,
+        );
         requires(
             saysWithheld === (isListed && isMiss),
             `${search} ${does(saysWithheld, "that results are withheld")}`,
         );
     }
-    const { inMemories, inSummaries } = shown.searched.every;
     requires(
-        WORDS.memory.every((word) => inMemories.includes(word)),
+        WORDS.memory.every((word) => shown.searched.every.inMemories.includes(word)),
         `${SEARCHES.every} does not show that it read the memories`,
     );
-    requires(
-        WORDS.later.every((word) => inSummaries.includes(word)),
-        `${SEARCHES.every} does not show that it read the summaries`,
-    );
+    for (const which of ["later", "every"] as const)
+        requires(
+            WORDS.later.every((word) => shown.searched[which].inSummaries.includes(word)),
+            `${SEARCHES[which]} does not show that it read the summaries`,
+        );
     return faults;
 }
 
@@ -320,9 +316,10 @@ export function linesOf(shown: Shown): string[] {
     const stopped = shown.found["behind a stop"];
     lines.push(
         `  ${MARKERS.added}: ${added} places of the product's at the points`,
-        `  ${SEARCHES.every}: ${hit(searched.every)}`,
         `  ${SEARCHES.first}: ${hit(searched.first)}`,
-        `  that an output was withheld: ${said(shown.isHistoryMarked)} by the stored history, and ${said(searched.first.saysWithheld)} by the second of those searches`,
+        `  ${SEARCHES.later}: ${hit(searched.later)}`,
+        `  ${SEARCHES.every}: ${hit(searched.every)}`,
+        `  that an output was withheld: ${said(shown.isHistoryMarked)} by the stored history, and ${said(searched.first.saysWithheld)} by the first of those searches`,
         `  results of a listed tool that source capture had read and passed over by the first point: ${shown.passedOver}`,
         `  the model's answers in the capture queue: ${answers.queued} with a row at the end, ${answers.never} never; the newest one behind the stop: ${shown.isNewestAnswerQueued ? "a row" : "no row yet"}`,
         `  ${MARKERS.later}, whole: ${figure(stopped.later)}`,

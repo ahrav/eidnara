@@ -75,8 +75,9 @@ const at = (
     const places = (point: Point): Record<Marker, readonly Name[]> => ({
         answered: isListed ? [] : REQUIRED[point],
         added: isListed ? [] : [point === "behind one turn" ? "queue" : "tags"],
-        repeated: point === "behind one turn" ? [] : KEPT,
+        repeated: isListed ? [] : REQUIRED[point],
         later: point === "behind one turn" ? [] : KEPT,
+        indexed: point === "behind one turn" ? [] : KEPT,
         summarized: isListed ? [] : ["tags"],
         logged: point === "behind one turn" ? [] : KEPT,
     });
@@ -92,13 +93,8 @@ const at = (
 
 const FIRST = ["vermilion", "lantern", "compass"];
 /** What an index can bring to a search in place of what it asks for. */
-const UNRELATED: Searched = {
-    inMemories: [],
-    inSummaries: [],
-    isMiss: false,
-    saysWithheld: false,
-    refused: 0,
-};
+const NONE = { inMemories: [], inSummaries: [] };
+const UNRELATED: Searched = { ...NONE, isMiss: false, saysWithheld: false, refused: 0 };
 const HIT: Searched = { ...UNRELATED, inSummaries: FIRST };
 /** What a search of a listed session answers where it finds nothing. */
 const MISS: Searched = { ...UNRELATED, isMiss: true, saysWithheld: true };
@@ -109,6 +105,7 @@ const BOTH: Searched = {
     inSummaries: ["listens", "cobalt", "kettle", "pier"],
 };
 const ALL: Searched = { ...BOTH, inSummaries: [...BOTH.inSummaries, ...FIRST] };
+const LATER: Searched = { ...UNRELATED, inSummaries: ["cobalt", "kettle", "pier"] };
 const EVERY = "the search for words of a memory, the later answer and the first one";
 
 const LISTED: Shown = {
@@ -120,7 +117,7 @@ const LISTED: Shown = {
     isFirstAnswerQueued: false,
     isNewestAnswerQueued: false,
     hasDigestOf: { result: false, answer: false },
-    searched: { first: MISS, every: BOTH },
+    searched: { first: MISS, later: LATER, every: BOTH },
     passedOver: 1,
     isHistoryMarked: true,
 };
@@ -131,7 +128,7 @@ const CONTROL: Shown = {
     isFirstAnswerQueued: true,
     isNewestAnswerQueued: true,
     hasDigestOf: { result: true, answer: true },
-    searched: { first: HIT, every: ALL },
+    searched: { first: HIT, later: LATER, every: ALL },
     passedOver: 0,
     isHistoryMarked: false,
 };
@@ -142,7 +139,8 @@ const withIndex = (isListed: boolean): Shown["found"] =>
         if (marker === "answered") return isListed ? [] : [...REQUIRED[point], "index"];
         if (point === "behind one turn") return undefined;
         if (marker === "added") return isListed ? [] : ["tags", "index"];
-        return marker === "summarized" ? [] : [...KEPT, "index"];
+        if (marker === "summarized" || (isListed && marker === "repeated")) return [];
+        return [...KEPT, "index"];
     });
 
 describe("what a searched session shows", () => {
@@ -150,7 +148,7 @@ describe("what a searched session shows", () => {
         expect(faultsOf(LISTED)).toEqual([]);
         expect(faultsOf(CONTROL)).toEqual([]);
         expect(faultsOf({ ...LISTED, harness: "OpenCode", isSummarized: true })).toEqual([]);
-        const searched = { first: UNRELATED, every: BOTH };
+        const searched = { ...LISTED.searched, first: UNRELATED };
         expect(faultsOf({ ...LISTED, searched })).toEqual([]);
     });
 
@@ -158,10 +156,11 @@ describe("what a searched session shows", () => {
         POINTS.flatMap((point): [string, Point, Marker][] => [
             ["the value", point, "answered"],
             ["the first answer's own value", point, "added"],
+            ["the value that a later answer repeats, outside that answer,", point, "repeated"],
             ...(point === "behind one turn"
                 ? ([
-                      ["the value that a later answer repeats", point, "repeated"],
                       ["the later answer", point, "later"],
+                      ["the later answer without its full stop", point, "indexed"],
                       ["the value of the unlisted tool", point, "logged"],
                   ] as [string, Point, Marker][])
                 : []),
@@ -212,7 +211,7 @@ describe("what a searched session shows", () => {
         ] as const)
             for (const shown of [LISTED, CONTROL]) {
                 const places = at(shown.isListed, (point, own) =>
-                    point === "behind a stop" && (own === marker || own === "repeated")
+                    point === "behind a stop" && own === marker
                         ? KEPT.filter((place) => place !== name)
                         : undefined,
                 );
@@ -220,28 +219,6 @@ describe("what a searched session shows", () => {
                     `${what} does not stand in ${PLACES[name]} ${MORE}`,
                 ]);
             }
-    });
-
-    it("is a fault where the repeated value stands in a listed session without the later answer", () => {
-        const without = (isListed: boolean, bare: Name) =>
-            at(isListed, (point, marker) => {
-                if (point !== "behind a start") return undefined;
-                return marker === "repeated"
-                    ? ["content", bare]
-                    : marker === "later"
-                      ? ["content"]
-                      : undefined;
-            });
-        for (const bare of ["tags", "object", "digest", "result"] as const) {
-            const place = PLACES[bare].replace("<object>", OBJECT);
-            expect(faultsOf({ ...LISTED, found: without(true, bare) })).toEqual([
-                `behind a start the value that a later answer repeats stands without that answer in ${place}`,
-            ]);
-            // A control session keeps the result and the first answer, which hold it too.
-            expect(faultsOf({ ...CONTROL, found: without(false, bare) })).toEqual([]);
-        }
-        // A store's pages can cut the later answer in two, and its cells show it whole.
-        expect(faultsOf({ ...LISTED, found: without(true, "log") })).toEqual([]);
     });
 
     it("is a fault where the control has no source of the harness's own summary, which the result's own is not", () => {
@@ -328,25 +305,28 @@ describe("what a searched session shows", () => {
         ],
         [
             "a search finds a listed tool's words",
-            { ...LISTED, searched: { first: HIT, every: BOTH } },
+            { ...LISTED, searched: { ...LISTED.searched, first: HIT } },
             "the search for the first answer's words found a word of the first answer",
         ],
         [
             "the search for all words finds one of a listed tool's in a memory",
             {
                 ...LISTED,
-                searched: { first: MISS, every: { ...BOTH, inMemories: ["listens", "compass"] } },
+                searched: {
+                    ...LISTED.searched,
+                    every: { ...BOTH, inMemories: ["listens", "compass"] },
+                },
             },
             `${EVERY} found a word of the first answer`,
         ],
         [
             "the control's search finds nothing",
-            { ...CONTROL, searched: { first: UNRELATED, every: ALL } },
+            { ...CONTROL, searched: { ...CONTROL.searched, first: UNRELATED } },
             "the search for the first answer's words found no word of the first answer",
         ],
         [
             "the control's search for all words finds none of the first answer",
-            { ...CONTROL, searched: { first: HIT, every: BOTH } },
+            { ...CONTROL, searched: { ...CONTROL.searched, every: BOTH } },
             `${EVERY} found no word of the first answer`,
         ],
         [
@@ -373,7 +353,7 @@ describe("what a searched session shows", () => {
             "a search that finds nothing does not say so, also over an index",
             {
                 ...LISTED,
-                searched: { first: { ...MISS, saysWithheld: false }, every: BOTH },
+                searched: { ...LISTED.searched, first: { ...MISS, saysWithheld: false } },
                 projection: "current",
                 found: withIndex(true),
             },
@@ -381,34 +361,41 @@ describe("what a searched session shows", () => {
         ],
         [
             "a listed session's search says so beside a hit",
-            { ...LISTED, searched: { first: MISS, every: { ...BOTH, saysWithheld: true } } },
+            { ...LISTED, searched: { ...LISTED.searched, every: { ...BOTH, saysWithheld: true } } },
             `${EVERY} says that results are withheld`,
         ],
         [
             "the control's search says so",
-            { ...CONTROL, searched: { first: { ...HIT, saysWithheld: true }, every: ALL } },
+            {
+                ...CONTROL,
+                searched: { ...CONTROL.searched, first: { ...HIT, saysWithheld: true } },
+            },
             "the search for the first answer's words says that results are withheld",
         ],
-        ...[LISTED, CONTROL].flatMap(({ searched, ...shown }): [string, Shown, string][] => {
-            const { every } = searched;
-            const without = (part: Partial<Searched>) => ({
-                ...shown,
-                searched: { ...searched, every: { ...every, ...part } },
-            });
+        ...[LISTED, CONTROL].flatMap((shown) => {
+            const { later, every } = shown.searched;
             // The word of the memory stands in a summary too, and that of the later answer could in a memory.
             const inSummaries = every.inSummaries.filter((word) => word !== "kettle");
-            return [
+            const cases: [keyof Shown["searched"], Searched, string, string][] = [
+                ["every", { ...every, inMemories: [] }, EVERY, "memories"],
                 [
-                    `no memory was read, listed ${shown.isListed}`,
-                    without({ inMemories: [] }),
-                    `${EVERY} does not show that it read the memories`,
+                    "every",
+                    { ...every, inMemories: ["listens", "kettle"], inSummaries },
+                    EVERY,
+                    "summaries",
                 ],
                 [
-                    `no summary was read, listed ${shown.isListed}`,
-                    without({ inMemories: ["listens", "kettle"], inSummaries }),
-                    `${EVERY} does not show that it read the summaries`,
+                    "later",
+                    { ...later, inSummaries: [] },
+                    "the search for the later answer's words",
+                    "summaries",
                 ],
             ];
+            return cases.map(([which, read, search, what]): [string, Shown, string] => [
+                `${search} read no ${what}, listed ${shown.isListed}`,
+                { ...shown, searched: { ...shown.searched, [which]: read } },
+                `${search} does not show that it read the ${what}`,
+            ]);
         }),
     ])("is a fault where %s", (_what, shown, fault) => {
         expect(faultsOf(shown)).toEqual([fault]);
@@ -418,7 +405,7 @@ describe("what a searched session shows", () => {
 
     it("is a fault where the index does not hold what each session keeps", () => {
         const kept = [
-            `the later answer does not stand in ${PLACES.index} ${MORE}`,
+            `the later answer without its full stop does not stand in ${PLACES.index} ${MORE}`,
             `the value of the unlisted tool does not stand in ${PLACES.index} ${MORE}`,
         ];
         const values = POINTS.flatMap((point) => [
@@ -444,8 +431,9 @@ describe("what a searched session shows", () => {
                   ? ["tags", "digest"]
                   : undefined;
         });
-        const searched = { first: { ...MISS, saysWithheld: false, refused: 2 }, every: BOTH };
-        expect(linesOf({ ...LISTED, found: places, searched }).slice(0, 16)).toEqual([
+        const first = { ...MISS, saysWithheld: false, refused: 2 };
+        const searched = { ...LISTED.searched, first };
+        expect(linesOf({ ...LISTED, found: places, searched }).slice(0, 17)).toEqual([
             "Pi, the tool listed",
             "  the value, plain, inflated or as a SHA-256: 0, 0, 1, 0, 0, 0 places at the points",
             `    ..3... ${LEAK}`,
@@ -453,9 +441,10 @@ describe("what a searched session shows", () => {
             "  in the harness's own files: 1, 1, 1, 1, 1, 1 places at the points",
             `    123456 ${TRANSCRIPT}`,
             "  the first answer's own value: 0, 0, 0, 0, 0, 0 places of the product's at the points",
-            `  ${EVERY}: 1 words in its memories, 4 in its summaries`,
             "  the search for the first answer's words: no result, asked again 2 times",
-            "  that an output was withheld: said by the stored history, and not said by the second of those searches",
+            "  the search for the later answer's words: 0 words in its memories, 3 in its summaries",
+            `  ${EVERY}: 1 words in its memories, 4 in its summaries`,
+            "  that an output was withheld: said by the stored history, and not said by the first of those searches",
             "  results of a listed tool that source capture had read and passed over by the first point: 1",
             "  the model's answers in the capture queue: 17 with a row at the end, 4 never; the newest one behind the stop: no row yet",
             "  the later answer, whole: 7 places of the product's, 5 of them the text itself",

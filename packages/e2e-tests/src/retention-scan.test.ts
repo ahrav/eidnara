@@ -227,6 +227,47 @@ describe("the scan of a run's directory", () => {
         ]);
     });
 
+    it("finds a value outside a longer text that holds it, in each form, row and page", async () => {
+        const longer = `row four was ${VALUE}`;
+        const scanning = () => scan(root, VALUE, [], { within: { [VALUE]: longer } });
+        const store = openStore("PRAGMA page_size = 4096", "CREATE TABLE tags(text TEXT)");
+        const put = (text: string) => store.query("INSERT INTO tags VALUES (?1)").run(text);
+        // An overflow page begins at each character of `longer` ahead of the value, and at the value's own first.
+        const putCut = () => {
+            for (let at = 4_565; at < 4_578; at += 1)
+                put(`${"a".repeat(at)}${longer}`.padEnd(8_669, "a"));
+        };
+        const write = (text: string) => {
+            writeFileSync(join(root, "cache.db"), text);
+            writeFileSync(join(root, "utf16"), Buffer.from(text, "utf16le"));
+            writeFileSync(join(root, "hex"), Buffer.from(text).toString("hex"));
+            for (const ahead of ["", "x", "xy"])
+                writeFileSync(
+                    join(root, `64${ahead}`),
+                    Buffer.from(`${ahead}${text}!`).toString("base64"),
+                );
+        };
+        write(longer);
+        putCut();
+        expect(await scanning()).toEqual(NONE);
+        store.run("PRAGMA journal_mode = WAL");
+        putCut();
+        expect(await scanning()).toEqual(NONE);
+        put(`row nine was ${VALUE}`);
+        write(`${longer}, and row nine ${VALUE}`);
+        const places = [
+            "cache.db: bytes: value",
+            "store-wal: bytes: value",
+            "store: cell tags.text: value",
+        ];
+        const base64 = ["64", "64x", "64xy"].map((name) => `${name}: bytes: value as base64`);
+        const further = [...base64, "hex: bytes: value as hex", "utf16: bytes: value as UTF-16"];
+        expect(await scanning()).toEqual({ places, further, exempt: [] });
+        store.run("PRAGMA wal_checkpoint(TRUNCATE)");
+        expect((await scanning()).places).toContain("store: bytes: value");
+        store.close();
+    });
+
     it.each([
         "DELETE",
         "WAL",
