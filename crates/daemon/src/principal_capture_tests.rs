@@ -135,6 +135,14 @@ impl Rig {
         body(answer.await)
     }
 
+    async fn next_over(&self, (channel, session, _): Route, passes_over: Value) -> Value {
+        let request = json!({"method": "memory.capture.next", "session_id": session, "passes_over": passes_over});
+        let answer = self
+            .handler
+            .handle_native_capture_next(test_route(channel), &request);
+        body(answer.await)
+    }
+
     /// Queues a message of `route` as one that was offered at `at_ms`.
     fn offered_at(&self, route: Route, id: &str, at_ms: i64) {
         self.queued_at(&self.reader(route).reader_key(), route.1, id, at_ms);
@@ -2303,6 +2311,104 @@ async fn a_delete_that_names_nobody_keeps_no_earlier_message_of_hers_out() {
             "{route:?}"
         );
     }
+}
+
+/// A claim gets nothing that waits of the sessions that it passes over, however much that is, and all that waits of others.
+#[tokio::test]
+async fn a_claim_passes_over_a_session_and_gets_what_waits_of_the_others() {
+    // Fails where the passed-over session fills the window of the sources or that of the frozen plans, where a frozen plan
+    // of it is published, where the claim is told to come back for it, and where the session stays passed over by a claim
+    // that does not name it.
+    let rig = Rig::new().await;
+    let gone = json!([NOBODY.1]);
+    for index in 0..40 {
+        rig.offered_at(NOBODY, &format!("m{index}"), now_ms());
+    }
+    let project = rig.reader(NOBODY).reader_key();
+    let freeze = |text: &str| {
+        let jobs = rig.store.pending_memory_captures(&project, "pi", now_ms());
+        let jobs = jobs.unwrap().into_iter();
+        for job in jobs.filter(|job| job.prepared.is_none() && job.text == text) {
+            let frozen = (rig.store).prepare_memory_capture(job.row(), &statement_plan(text));
+            assert!(frozen.unwrap().is_some());
+        }
+    };
+    let counts = || {
+        let status = rig.store.memory_capture_status(&project).unwrap();
+        (status.pending, status.prepared, status.completed)
+    };
+    freeze(RULE);
+    assert_eq!(
+        counts(),
+        (40, 32, 0),
+        "a whole window of plans, and sources"
+    );
+    let alone = rig.next_over(NOBODY_LATER, gone.clone()).await;
+    let state = (alone["state"].as_str(), alone["pending"].as_i64());
+    assert_eq!(state, (Some("ready"), Some(40)), "{alone}");
+
+    let queue = |harness, message_id| {
+        let source = CaptureSource {
+            project: &project,
+            harness,
+            session_id: NOBODY_LATER.1,
+            message_id,
+            role: "user",
+            text: PNPM,
+        };
+        rig.queue(source, now_ms());
+    };
+    // What waits in the project of another harness is no work of this one's either.
+    queue("opencode", "elsewhere");
+    let alone = rig.next_over(NOBODY_LATER, gone.clone()).await;
+    assert_eq!(alone["state"], "ready", "{alone}");
+    queue("pi", "frozen");
+    freeze(PNPM);
+    queue("pi", "kept");
+    let work = rig.next_over(NOBODY_LATER, gone).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt = work["prompt"].as_str().unwrap();
+    assert!(prompt.contains(PNPM) && !prompt.contains(RULE), "{prompt}");
+    assert_eq!(counts(), (42, 32, 1), "the other session's plan alone");
+
+    let cancelled = json!({"method": "memory.capture.submit", "session_id": NOBODY_LATER.1,
+        "lease": work["lease"], "error": "cancelled"});
+    let route = test_route(NOBODY_LATER.0);
+    let handler = &rig.handler;
+    body(
+        handler
+            .handle_native_capture_submit(route, &cancelled)
+            .await,
+    );
+    let work = rig.next(NOBODY_LATER).await;
+    assert!(work["prompt"].as_str().unwrap().contains(RULE), "{work}");
+    assert_eq!(counts().1, 0);
+}
+
+#[tokio::test]
+async fn a_claim_that_names_what_it_passes_over_in_another_form_is_refused() {
+    let rig = Rig::new().await;
+    rig.offered_at(NOBODY, "m1", now_ms());
+    for named in [
+        json!("plain-1"),
+        json!([]),
+        json!([1]),
+        json!(vec!["ses"; 16_385]),
+    ] {
+        let request =
+            json!({"method": "memory.capture.next", "session_id": NOBODY.1, "passes_over": named});
+        let route = test_route(NOBODY.0);
+        let answer = rig
+            .handler
+            .handle_native_capture_next(route, &request)
+            .await;
+        assert!(
+            matches!(&answer, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+            "{named}"
+        );
+    }
+    let most = rig.next_over(NOBODY, json!(vec!["ses"; 16_384])).await;
+    assert_eq!(most["state"], "work", "{most}");
 }
 
 /// The status of a session counts what waits in the queue of its route, and dates it.

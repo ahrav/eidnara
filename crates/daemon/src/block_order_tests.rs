@@ -1247,6 +1247,28 @@ async fn capture_disabled_or_a_queue_with_work_starts_no_run() {
     assert_eq!(stored_marks(&handler, &project).len(), 1);
 }
 
+/// What a claim passes over can wait for weeks, and the judging does not wait for it.
+#[tokio::test]
+async fn a_queue_with_nothing_but_what_its_claim_passes_over_starts_the_run() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..1);
+    let queued = json!({
+        "method": "memory.capture", "session_id": "writer",
+        "messages": [{"id": "m1", "role": "user", "text": "Thanks, that looks right."}],
+    });
+    let route = test_route(WRITER);
+    let accepted = body(handler.handle_memory_capture(route, &queued).await);
+    assert_eq!(accepted["state"], "accepted", "{accepted}");
+    script(&producer, "1 standing\n");
+    let claim =
+        json!({"method": "memory.capture.next", "session_id": "writer", "passes_over": ["writer"]});
+    let ready = body(handler.handle_native_capture_next(route, &claim).await);
+    assert_eq!(ready["state"], "ready", "{ready}");
+    assert_eq!(ready["pending"], 1, "{ready}");
+    settle(&handler).await;
+    assert_eq!(connects(&producer), 1, "the run begins");
+}
+
 /// The smallest budget of a block that holds each of `rows`.
 fn room_of(rows: &[CanonicalMemory], handle: RowHandle) -> f64 {
     let estimate = crate::token_cache::cached_estimate_tokens;

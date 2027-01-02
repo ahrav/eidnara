@@ -8,7 +8,7 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
-import { closeSync, existsSync, fstatSync, openSync, readSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
@@ -183,7 +183,8 @@ import {
     goneNotice,
     noteGoneTold,
     noteOpened,
-    toldFile,
+    removeMarks,
+    unreadSessions,
     untoldGoneSessions,
 } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
@@ -1747,6 +1748,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             projectRoot: deps.projectDir,
             model: captureModelHint(ctx.model),
             isUnattended: () => isUnattended,
+            // On every road: a run with no screen and a named daemon read for memory too.
+            passesOver: () =>
+                unreadSessions(
+                    deps.projectDir,
+                    sessionId,
+                    nameIn({ sessionId, projectRoot: deps.projectDir }),
+                ),
         };
     }
     // Session entries are immutable and append-only, so a branch that still ends in the last
@@ -1792,7 +1800,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             if (!file || !existsSync(file)) return;
             const projectRoot = resolveProjectRootDirectory(ctx.cwd);
-            rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
+            removeMarks(sessionId, nameIn({ sessionId, projectRoot }));
         } catch (error) {
             warnFailed(sessionId, "mark of a session that has its file again not removed:", error);
         }
@@ -2431,7 +2439,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const isTold = scope && toldAtOpening.get(scope.sessionId)?.length;
             if (scope && (isTold ? isPrompt : !holdsQueueForGone(ctx, scope))) {
                 scheduleMemoryDrain(ctx, scope);
-                endHoldForGone(ctx, scope);
+                endHoldForGone(scope);
             }
         } catch (error) {
             warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
@@ -2451,41 +2459,47 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** What the one look of a session's opening found, by {@link holdsQueueForGone}: empty once nothing is held. */
     const toldAtOpening = new Map<string, string[]>();
     /**
-     * A session that the user deleted in Pi can still have messages in the queue, and a claim hands what waits to a
-     * model before the user can type `/eidnara-forget`, which takes them. So what claims first in an opening, its
-     * timer, a prompt, a run or a compaction, looks for such a session ahead of its claim. Behind one that is untold
-     * it says so and claims nothing, and nothing claims until a prompt has come behind that notice.
+     * No claim hands a model what waits of a session that the user deleted in Pi: each passes over it ({@link captureScope})
+     * until `/eidnara-forget` is answered. What claims first in an opening, its timer, a prompt, a run or a compaction,
+     * looks for such a session ahead of its claim. Behind one that is untold it says so and claims nothing of any
+     * session, and nothing claims until a prompt has come behind that notice. A run with no screen writes the line to
+     * standard error and goes on, as nobody can answer there.
      */
     function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
-        const looked = toldAtOpening.get(scope.sessionId);
+        const { sessionId, projectRoot } = scope;
+        const looked = toldAtOpening.get(sessionId);
         if (looked) return looked.length > 0;
-        // The command deletes nothing in a named daemon or in a run that could not read whose it is, and without a
-        // screen nobody could be told.
+        // The command deletes nothing in a named daemon or in a run that could not read whose it is.
         const deletesNone =
             daemonSessionDeps.isNamedDaemon === true || loaded.unreadUserFile !== undefined;
-        const isTellable = ctx.hasUI && !deletesNone;
-        const untold = isTellable
-            ? untoldGoneSessions(scope.projectRoot, scope.sessionId, nameIn(scope))
-            : [];
-        if (untold.length > 0) ctx.ui.notify(goneNotice(untold.length), "warning");
-        toldAtOpening.set(scope.sessionId, untold);
-        return untold.length > 0;
+        const untold = deletesNone
+            ? []
+            : untoldGoneSessions(projectRoot, sessionId, nameIn(scope), !ctx.hasUI);
+        const held = ctx.hasUI ? untold : [];
+        toldAtOpening.set(sessionId, held);
+        if (held.length > 0) ctx.ui.notify(goneNotice(held.length), "warning");
+        else if (untold.length > 0) {
+            console.error(`[eidnara] ${goneNotice(untold.length)}`);
+            markGoneTold(scope, untold, true);
+        }
+        return held.length > 0;
     }
-    /**
-     * The prompt reads what waits, as the notice said, so what its opening told of gets its mark where this Pi names a
-     * summarizer model. With none, as in an opening that ends with no prompt, no mark is left: the next tells again.
-     */
-    function endHoldForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+    /** So that each session is told of once. */
+    function markGoneTold(scope: MemoryCaptureScope, told: string[], isWritten = false): void {
         const { sessionId, projectRoot } = scope;
-        const told = toldAtOpening.get(sessionId);
-        toldAtOpening.set(sessionId, []);
+        if (told.length === 0) return;
         try {
-            const { config, admission } = resolveCurrentProjectDeps(ctx);
-            if (told?.length && !memoryExtractionNotice(config, admission))
-                noteGoneTold(projectRoot, sessionId, nameIn({ sessionId, projectRoot }), told);
+            noteGoneTold(projectRoot, sessionId, nameIn(scope), told, isWritten);
         } catch (error) {
             warnFailed(sessionId, "sessions whose files are gone not marked as told of:", error);
         }
+    }
+    /** The prompt behind the notice has what waits of the other sessions read. An opening that ends with no prompt leaves
+     * no mark, so the next one tells again. */
+    function endHoldForGone(scope: MemoryCaptureScope): void {
+        const told = toldAtOpening.get(scope.sessionId) ?? [];
+        toldAtOpening.set(scope.sessionId, []);
+        markGoneTold(scope, told);
     }
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request

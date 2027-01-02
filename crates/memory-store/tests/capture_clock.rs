@@ -393,8 +393,8 @@ fn a_hosts_checkpoint_is_queued_anew_behind_its_30_days_alone() {
     }
 }
 
-/// A contract host's part waits, and another session of its queue, which gets nothing of it, has asked for work for an
-/// hour. The part stays through its seventh day, and the next offer of the queue drops it.
+/// A contract host's part waits, and another session of its queue, which gets nothing of it and passes over its session,
+/// has asked for work for an hour. The part stays through its seventh day, and the next offer of the queue drops it.
 #[test]
 fn a_hosts_part_that_waits_expires_behind_seven_days_of_its_queue() {
     let dir = tempfile::tempdir().unwrap();
@@ -421,6 +421,7 @@ fn a_hosts_part_that_waits_expires_behind_seven_days_of_its_queue() {
             OBSERVATIONAL_CAPTURE_HARNESS,
             now_ms,
             Some("at-work"),
+            &["gone".to_owned()],
         );
         let asked: Vec<_> = (asked.unwrap().into_iter())
             .map(|job| job.message_id)

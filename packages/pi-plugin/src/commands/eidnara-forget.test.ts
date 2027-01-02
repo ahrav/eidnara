@@ -22,7 +22,14 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
-import { noteFile, noteGoneTold, noteOpened, type Place, toldFile } from "../opened-sessions";
+import {
+    markFile,
+    noteFile,
+    noteGoneTold,
+    noteOpened,
+    type Place,
+    unreadSessions,
+} from "../opened-sessions";
 import { FORGET_COMMAND, registerEidnaraForgetCommand } from "./eidnara-forget";
 import type { CtxStatusEntryData } from "./pi-command-utils";
 
@@ -164,14 +171,25 @@ describe("/eidnara-forget", () => {
         expect(before.told).toContain("no session of this project whose file is gone");
 
         rmSync(sessionFile);
-        for (const typed of ["", "y", "no", "yes please"]) {
+        const unread = () => unreadSessions(project, "open-now", undefined);
+        for (const typed of ["", "y", "yes please", "no please"]) {
             const { asked, told } = await run({ typed });
             expect(named(asked)).toBe(sessionFile);
-            expect(asked).toEndWith("\nType yes to delete:");
+            expect(asked).toEndWith("\nType yes to delete, or no:");
             expect(told).toBe(NOTHING);
         }
-        expect(sent).toEqual([]);
+        expect([sent, unread()]).toEqual([[], ["one"]]);
         expect(notes()).toHaveLength(2);
+        // A no is an answer too. Rejects one that leaves the session's messages unread, or that takes it off the list.
+        expect((await run({ typed: " No " })).told).toBe(
+            `${HEAD}Nothing was deleted. What still waits of this session is read for memory again: 1. ${sessionFile}`,
+        );
+        expect([sent, unread()]).toEqual([[], []]);
+        // Its file was back, so an answer of before holds no more.
+        writeFileSync(sessionFile, "{}\n");
+        opened("one");
+        rmSync(sessionFile);
+        expect(unread()).toEqual(["one"]);
 
         // A message behind an opening that told of the session left its mark, which goes with the notes.
         noteGoneTold(project, "open-now", undefined, ["one"]);
@@ -204,7 +222,7 @@ describe("/eidnara-forget", () => {
         gone("elsewhere", { projectRoot: other });
         // Each has its mark, as behind a message that followed an opening's notice. A yes takes its session's alone.
         noteGoneTold(project, "open-now", undefined, ids);
-        const marked = () => ids.filter((id) => existsSync(toldFile(id, undefined)));
+        const marked = () => ids.filter((id) => existsSync(markFile(id, undefined)));
 
         const { run, sent } = forgetting();
         const { listed, asked, told } = await run();
@@ -343,7 +361,7 @@ describe("/eidnara-forget", () => {
             // A yes under no name takes the notes of every name, as before. Hers is there to be taken, and stays.
             const noted = [nobodys, his, hers].map((place) => existsSync(noteFile(place)));
             expect(noted).toEqual([false, false, true]);
-            const marks = ["mira", "otto"].map((name) => existsSync(toldFile("nobodys", name)));
+            const marks = ["mira", "otto"].map((name) => existsSync(markFile("nobodys", name)));
             expect(marks).toEqual([false, true]);
             gone("odd", { name: "mi\nra" });
             expect((await as("mi\nra").run()).told).toEndWith(under("the name mi\\u000ara"));
@@ -362,7 +380,7 @@ describe("/eidnara-forget", () => {
             expect((await as().run()).listed).toHaveLength(6);
             // Nor does the mark of such a name stand for hers.
             noteGoneTold(project, "open-now", "Mira", ["nobodys"]);
-            const marks = ["Mira", "mira"].map((name) => existsSync(toldFile("nobodys", name)));
+            const marks = ["Mira", "mira"].map((name) => existsSync(markFile("nobodys", name)));
             expect(marks).toEqual([true, false]);
         });
 
@@ -613,7 +631,7 @@ describe("/eidnara-forget", () => {
             expect([sent, closeSession.mock.calls]).toEqual([[["one", project]], [["one"]]]);
             expect(named((await run({ typed: "no" })).asked)).toBe(sessionFile);
         }
-        expect(existsSync(toldFile("one", "mira"))).toBe(true);
+        expect(existsSync(markFile("one", "mira"))).toBe(true);
         expect(readdirSync(getEidnaraStorageDir())).toEqual(["opened-pi"]);
     });
 
@@ -662,7 +680,7 @@ describe("the note of where Pi keeps a session", () => {
         symlinkSync(sessions, join(root, "link"));
         const sessionFile = fileIn(join(root, "link"), "one");
         const file = `${digest("one")}-${digest(project, sessionFile, fileIn(sessions, "one"))}.json`;
-        expect(toldFile("one", undefined)).toEndWith(`/${digest("one")}.told`);
+        expect(markFile("one", undefined)).toEndWith(`/${digest("one")}.told`);
         for (const name of ["mira", undefined]) {
             const note = join(getEidnaraStorageDir(), "opened-pi", file);
             // The first name that a place was noted under stays, whatever name or none a later turn there goes by.
@@ -703,16 +721,16 @@ describe("the note of where Pi keeps a session", () => {
     // where Pi has a file of its session again: the next deletion of that session would be read with no word.
     it("marks those alone that were told of and are still gone, until Pi has a file of one again", () => {
         const ids = ["back", "told", "untold"];
-        const marked = () => ids.filter((id) => existsSync(toldFile(id, undefined)));
+        const marked = () => ids.filter((id) => existsSync(markFile(id, undefined)));
         for (const id of ids) gone(id);
         writeFileSync(fileIn(sessions, "back"), "{}\n");
         noteGoneTold(project, "open-now", undefined, ["back", "told"]);
         expect(marked()).toEqual(["told"]);
         // Another name has a queue and a mark of its own, which a turn's end under that name takes.
         noteGoneTold(project, "open-now", "mira", ["told"]);
-        expect(existsSync(toldFile("told", "mira"))).toBe(true);
+        expect(existsSync(markFile("told", "mira"))).toBe(true);
         opened("told", { name: "mira" });
-        expect(existsSync(toldFile("told", "mira"))).toBe(false);
+        expect(existsSync(markFile("told", "mira"))).toBe(false);
         expect(marked()).toEqual(["told"]);
         // Pi has the file of the marked one again and ends a turn in it.
         opened("told");

@@ -3309,6 +3309,8 @@ pub(crate) fn beside_given_up(
 }
 
 struct CaptureWork {
+    /// The sessions whose waiting messages a claim leaves where they are; see [`native`].
+    passes_over: Vec<String>,
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,

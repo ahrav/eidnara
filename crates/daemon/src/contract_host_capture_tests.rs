@@ -1001,7 +1001,7 @@ async fn an_answer_of_one_hosts_session_leaves_the_silence_of_anothers_in_doubt(
         let key = capture_key(&project);
         let ripe_in = |minutes: i64| {
             let at_ms = now_ms() + minutes * 60 * 1000;
-            let ripe = store.pending_memory_captures_for(&key, harness, at_ms, Some("silent"));
+            let ripe = store.pending_memory_captures_for(&key, harness, at_ms, Some("silent"), &[]);
             ripe.unwrap().len()
         };
 

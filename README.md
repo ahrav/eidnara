@@ -1873,13 +1873,16 @@ this: its session file holds the newest summaries and keeps every message.
 4. Start the harness processes again and check what each host resolves.
    A session that you deleted in Pi while Eidnara was off is deleted in Pi alone. The first Pi that you open at a
    terminal in its project with Eidnara on says that Pi has no file of it any more, and reads nothing that waits until
-   you send a message behind that notice. Run `/eidnara-forget` ahead of that message, once for each such session, and
-   what still waited of it goes too. Give that Pi no message on its command line: as a rule one comes ahead of the
-   notice and reads nothing, but it can come behind it. Where you open Pi with one message on its command line each
-   time, each such opening shows the notice, and what waits is read once a second message follows, or not at all with
-   no summarizer model named. All of this holds for a session that the command can show, and with no daemon named in
-   your configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is `false` by then:
-   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how, and which those are.
+   you send a message behind that notice. That message has the waiting messages of every other session read. Those of the
+   session without a file stay unread on every opening, also in a run with no screen such as `pi -p`, which writes the
+   line to its standard error, and with a daemon named in your configuration, where no line tells you. Run
+   `/eidnara-forget` once for each such session: a yes deletes what Eidnara stored of it, with what still waits, and a no
+   has what waits read. It is read as well once you bring the file back or open it at its new place. With no answer it
+   ends unread, after seven days once you have worked in the project for an hour by then, and after 30 days in any case.
+   Where you only moved a file, its waiting messages are no longer read by themselves. Once you have sent a message behind
+   the notice, no later opening tells you of that session again. A message on the command line can come ahead of it and
+   does not count then, so the next one has what waits of the others read.
+   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says which sessions these are.
 
 **Turning it on again.** Take `"enabled": false` out of each file that step 2 put it into first: while it stands in the
 harness's file, `eidnara setup` and `eidnara doctor --force` leave OpenCode's compaction as they find it. Where you
@@ -2102,11 +2105,13 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
-messages that still wait read for memory before you type. A Pi that opens with an interface in the project of a
-deleted session that `/eidnara-forget` can show does not, until you have sent a message behind its notice: it says
-that Pi has no file of a session any more, reads nothing that waits, and reads what waits under your name, or under none
-where you have none, with that message, so the command typed first takes the waiting messages too, but for what waits
-under another `principal`. If nothing of them is to be kept at any opening, set `memory.auto_capture`
+messages that still wait read for memory before you type, but none of a session whose file is gone: those stay unread
+until you answer `/eidnara-forget` for it, until its file is back, or until they end by their age. A Pi that opens with an
+interface in the project of a deleted session that `/eidnara-forget` can show says that Pi has no file of a session any
+more and reads nothing that waits. Your next message has what waits of the other sessions read, under your name, or under
+none where you have none. So the command takes the waiting messages too, whenever you type it ahead of their end, but for
+what waits under another `principal`. While the session's file is still there, an opening can have them read. If nothing
+of them is to be kept at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted,
@@ -2124,7 +2129,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   begins with the time, in UTC, when the session began. To be sure, type `/session` in the session before you delete
   it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
-  session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
+  session's id, and it deletes when you type `yes`. A `no` keeps the session and has what waits of it read again; any
+  other answer leaves both as they were. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. One that waits under another `principal` can stay, and where
   Eidnara knows of a name the answer says so. Where Eidnara has no note of the session under that name, or
   the yes was given under none, the command then no longer shows it, and an opening under that name reads the message. One that was read already, as when you opened Pi, can be a memory by
@@ -2145,10 +2151,11 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
   before Eidnara noted where its file is, which it does at the end of each turn since the release that brought the
   command; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
-  An opening tells of none of these, and reads what waits.
+  An opening tells of none of these. What waits of one that you used in two projects, or whose folder is missing, stays
+  unread all the same, until its file is back or it ends by its age; what waits of the others is read.
 - Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
-  data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there,
-  and reads what waits. It deletes and lists nothing either where your user file could not be read when Pi started:
+  data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there, and
+  what waits of one stays unread until its file is back or it ends by its age. It deletes and lists nothing either where your user file could not be read when Pi started:
   correct it and type `/reload`.
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.

@@ -3,9 +3,10 @@ import { isDeepStrictEqual } from "node:util";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import type { HostModuleClient } from "@eidnara/opencode/hooks/context/module-transport";
+import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
 import { shownPersonName } from "@eidnara/opencode/shared/named-person";
-import { goneSessions, noteFile, toldFile } from "../opened-sessions";
+import { goneSessions, markFile, noteFile, removeMarks } from "../opened-sessions";
 import type { RegisterEidnaraMemoryMarkDeps } from "./eidnara-memory-mark";
 import { answerCommand, resolveSessionId } from "./pi-command-utils";
 
@@ -38,9 +39,10 @@ const question = (line: string, sessionId: string, name: string | undefined): st
         line,
         `The session's id is ${shownFilePath(sessionId)}.`,
         "A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.",
-        "If this session is still open in another Pi, answer no and close that one first: it would store the session anew.",
+        "If this session is still open in another Pi, press Esc here and close that one first: it would store the session anew.",
         `A yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them.${name === undefined ? "" : " One that waits under another name can stay."} It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.`,
-        "Type yes to delete:",
+        "What waits of it is not read for memory until you answer. With a no it stays, and what waits is read again.",
+        "Type yes to delete, or no:",
     ].join("\n");
 
 async function forget(
@@ -70,6 +72,10 @@ async function forget(
     const sessionId = places?.[0]?.sessionId;
     const typed =
         line && sessionId && (await ui.input(question(line, sessionId, name), "yes", { signal }));
+    if (sessionId && typed && /^\s*no\s*$/i.test(typed)) {
+        writeFileAtomicSync(markFile(sessionId, name, "kept"), "");
+        return `Nothing was deleted. What still waits of this session is read for memory again: ${line}${leftOut}`;
+    }
     if (!sessionId || !typed || !/^\s*yes\s*$/i.test(typed))
         return `Nothing was deleted. Only a yes, typed at the question, deletes.${leftOut}`;
     const isAsShown = () =>
@@ -88,7 +94,7 @@ async function forget(
             // The note under a name keeps the session from other names, so it goes last.
             for (const place of [...places].sort((a, b) => Number(!!a.name) - Number(!!b.name)))
                 rmSync(noteFile(place), { force: true });
-            rmSync(toldFile(sessionId, name), { force: true });
+            removeMarks(sessionId, name);
         }
     } catch (error) {
         sessionLog.warn(sessionId, "its deletion is not confirmed:", error);

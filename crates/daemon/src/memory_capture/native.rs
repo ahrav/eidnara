@@ -405,6 +405,21 @@ fn is_unattended(request: &Value) -> Option<bool> {
         .map_or(Some(false), Value::as_bool)
 }
 
+/// The most sessions that one claim can pass over.
+const MAX_PASSED_OVER: usize = 16_384;
+
+/// The sessions whose waiting messages the claim leaves where they are, as of one that its user deleted in the harness: none
+/// where the request names none, and `None` for a member of another form.
+fn passes_over(request: &Value) -> Option<Vec<String>> {
+    let Some(named) = request.get("passes_over") else {
+        return Some(Vec::new());
+    };
+    let named = named.as_array()?;
+    let is_bounded = (1..=MAX_PASSED_OVER).contains(&named.len());
+    let ids = named.iter().map(|id| id.as_str().map(str::to_owned));
+    ids.collect::<Option<_>>().filter(|_| is_bounded)
+}
+
 fn unattended_refusal() -> PreparedOutcome {
     invalid_params_error("native capture takes unattended as a boolean")
 }
@@ -654,6 +669,7 @@ impl HandlerCore {
         };
         CaptureWork {
             runs_its_own,
+            passes_over: Vec::new(),
             store,
             kernel: Arc::clone(&self.kernel),
             models,
@@ -729,13 +745,18 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model", "unattended"],
+            &["model", "unattended", "passes_over"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
         };
         let Some(is_unattended) = is_unattended(request) else {
             return unattended_refusal();
+        };
+        let Some(passes_over) = passes_over(request) else {
+            return invalid_params_error(format!(
+                "native capture takes passes_over as an array of 1 to {MAX_PASSED_OVER} session ids"
+            ));
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
@@ -825,6 +846,7 @@ impl HandlerCore {
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(&binding);
         let mut work = self.native_capture_work(store, binding);
+        work.passes_over = passes_over;
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -1771,13 +1793,26 @@ impl CaptureWork {
         (self.reading.model).take_if(|model| !named.permits_reading(model));
     }
 
-    /// Whether what waits in the project is all for others: nobody gets a source of another harness, and a session that
-    /// keeps to its own sources ([`SessionBinding::capture_keeps_to`]) gets none of those that are kept for another one.
+    /// Whether what waits in the project is all for others: nobody gets a source of another harness, a session that
+    /// keeps to its own sources ([`SessionBinding::capture_keeps_to`]) gets none of those that are kept for another one, and
+    /// this claim gets nothing of a session that it passes over.
     fn waits_for_others_alone(&self) -> bool {
         let harness = &self.binding.harness;
         let keeps_to = self.binding.capture_keeps_to();
-        let waits = (self.store).memory_capture_waits_for(&self.project(), harness, keeps_to);
+        let passes_over = &self.passes_over;
+        let waits =
+            (self.store).memory_capture_waits_for(&self.project(), harness, keeps_to, passes_over);
         !waits.unwrap_or(true)
+    }
+
+    /// How much of what waits in this queue is of the sessions that this claim passes over.
+    fn passed_over(&self) -> i64 {
+        if self.passes_over.is_empty() {
+            return 0;
+        }
+        (self.store)
+            .memory_captures_waiting_of(&self.project(), &self.binding.harness, &self.passes_over)
+            .unwrap_or(0)
     }
 
     /// Says in `answer` since when the oldest unread source of this queue waits, and nothing of the other queues.
@@ -1836,7 +1871,8 @@ impl CaptureWork {
                 Ok(status) => {
                     // One condition answers `ready` and starts the judging
                     // of the project's lasting rows: the queue is drained.
-                    let drained = status.pending == 0;
+                    // What the claim passes over can wait for weeks, and the judging does not wait for it.
+                    let drained = status.pending <= self.passed_over();
                     if drained {
                         self.judge_drained();
                     }
@@ -2156,8 +2192,16 @@ impl CaptureWork {
             return Ok(Vec::new());
         };
         let (project, harness, now) = (self.project(), &self.binding.harness, now_ms());
+        let passes_over = &self.passes_over;
         let ripe = (self.store)
-            .ripe_memory_capture_sources_behind(&project, harness, now, session, last.rowid)
+            .ripe_memory_capture_sources_behind(
+                &project,
+                harness,
+                now,
+                session,
+                passes_over,
+                last.rowid,
+            )
             .map_err(|_| "store_failed")?;
         let others: Vec<_> = {
             let state = self.native.lock().expect("native capture leases mutex");
@@ -2217,7 +2261,7 @@ impl CaptureWork {
         }
         let jobs = self
             .store
-            .pending_memory_captures_for(&project, harness, now, session)
+            .pending_memory_captures_for(&project, harness, now, session, &self.passes_over)
             .map_err(|_| "store_failed")?;
         // Once the held readings are at a bound, the slots of this queue's
         // sources that left the queue with no completion are released.

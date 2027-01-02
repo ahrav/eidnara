@@ -599,6 +599,14 @@
             ]
         },
         {
+            "path": "tests/deleted-stays-unread-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what waits of a session whose file is gone, over the Pi process with the built extension: in a Pi whose configuration names the daemon and in `pi -p` no model request holds it, one holds what waits of another session, and one holds it once the file is back",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/drop-waiting-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "what waits for memory from a session of the Pi process with the built extension: `pi -p` asks and drops on standard error, sends nothing to a model, exits, and leaves what came behind the question to the next question",

@@ -1804,7 +1804,11 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const answered = await call("memory.capture.next", { model: input.model });
+        const passesOver = input.passesOver?.() ?? [];
+        const answered = await call("memory.capture.next", {
+            model: input.model,
+            ...(passesOver.length > 0 ? { passes_over: passesOver } : {}),
+        });
         const response = answered.answer;
         tellUnread(answered);
         const state = stateOf(response);
@@ -1897,6 +1901,9 @@ export interface MemoryCaptureScope {
     isOpening?: boolean;
     /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
     isOver?: () => boolean;
+    /** The sessions whose waiting messages no model reads, asked ahead of each claim. The daemon refuses a claim that names
+     * more than 16,384, so that nothing is read then. */
+    passesOver?: () => string[];
 }
 
 /** The daemon's answer to one call of a drain. */

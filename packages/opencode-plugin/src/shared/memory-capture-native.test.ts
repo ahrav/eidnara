@@ -91,6 +91,30 @@ describe("native capture exchange", () => {
         expect(calls[1]).toEqual({ ...common, lease: work.lease, error: "output_limit", usage });
     });
 
+    // Rejects a list that is made once as the drain begins: a session that is deleted during the first extraction would be
+    // read in the next one.
+    it("asks ahead of each claim which sessions it passes over, and names none where there is none", async () => {
+        const gone: string[] = [];
+        const claims: unknown[] = [];
+        const replies = [work, { state: "ready" }];
+        await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const { method, passes_over } = body as Record<string, unknown>;
+                    if (method === "memory.capture.submit") return { state: "processed" };
+                    claims.push(passes_over);
+                    return replies.shift();
+                },
+            },
+            { ...scope, passesOver: () => gone },
+            async (request) => {
+                gone.push("deleted-meanwhile");
+                return { model: request.model, text: '{"version":1}' };
+            },
+        );
+        expect(claims).toEqual([undefined, ["deleted-meanwhile"]]);
+    });
+
     it("uses native model execution but trusts only daemon completion", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const replies = [work, { state: "processed" }, { state: "ready" }];

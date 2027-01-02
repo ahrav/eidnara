@@ -1380,7 +1380,12 @@ and 8,192 overall. The overall limit is shared by every project of the data root
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
-identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
+identifier. Optional `passes_over` is an array of 1 to 16,384 session ids, and a member of another form is refused with
+`invalid_params`. The call leaves what waits of these sessions in its queue where it is: no work is made of their sources,
+none of their frozen plans is committed, and neither takes a place in a window of the call (below). What waits stays
+pending, counts in `pending`, and ends by its age or by a deletion as any other, but for a frozen plan, which no age ends.
+The host keeps no record of the list, so the next call that does not name a session gets what waits of it. Pi names each
+session whose file is gone, until its user has answered for it or its file is back. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
 reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
 issues no lease, and a call that finds a source waiting answers `pending`.
 Section 8.2 gives the exceptions of an observational route, here and in the rest of this section: its work is made from the queued sources of its own session alone, waits for no chain and names no `model`, its submit carries none, and its drained queue starts no judging.
@@ -1679,7 +1684,8 @@ source from routes that name the same principal, or from routes that name none
 where the calling route names none, that this session can get, and no checkpoint of theirs
 admitted by a transform still waiting to reach the store. A session gets none of the other harness. Where it
 gets, of what waited when the daemon was started, its own sources alone
-(`absent_on_host`, Section 7.2), it gets none of these of other sessions either.
+(`absent_on_host`, Section 7.2), it gets none of these of other sessions either, and it gets none of a session that its
+call passes over.
 `pending` beside `ready` counts what is left to the others. It does not count
 saved memories. Retry backoff, exhausted failures,
 another claimant, missing model selection, or unavailable preparation can
@@ -1718,7 +1724,7 @@ statement record is valid, and then the rule stated again. A client that does no
 `ready` and `pending` can also carry `replaced` and `not_replaced`, each an array of memory ids: a statement of the calling session's user, in a message of that session, replaced each memory of `replaced`, which capture's commit superseded or retired, and a correction in such a message named each memory of `not_replaced` under `replaces` or `also_replaces` and did not replace it. Each id is the named memory's and not the new statement's, and work in progress, live or not, that a statement ends, supersedes, or retires is in neither member. A memory other than work in progress that a correction named without replacing it, and that a later statement of the same session replaced before the answer, stands in `replaced` alone. The daemon holds, answers and drops the ids of each member as it does those of `rejected_repeats`, at most 64 of each, and a member is absent where it would be empty. For `not_replaced`, the daemon checks the named memory before delivery. Where that memory was superseded, the daemon follows its successors, at most 16, to the live one, and drops the waiting notice if it reaches none that the Kernel serves as approved on explicit search. A memory that a correction replaced is not told under the id of the new statement. When capture, a session review or a memory review writes the same approved memory again to record a contest, or capture does so to settle one, a `not_replaced` notice names the id under which it now stands, not the id of the contesting statement. If a waiting `not_replaced` id has not been checked for delivery, as when another drain has the queue or the Kernel does not answer the check, it stays out of the reply and waits in memory for a later check for that session; `replaced` needs no such check. An absent member says only that this reply names no id under it, not that nothing was replaced or that no rule was left standing. A client shows them to the user in the session it asked for and in no other, and one that does not know a member passes over it.
 
 A `next` call that finds the queue drained, the `ready` reply with `pending`
-0, also starts the judging of the unjudged lasting memories that the route reads (the
+0 or with nothing left but what the call passes over, also starts the judging of the unjudged lasting memories that the route reads (the
 `block-order` records, section on the `<project-memory>` block, below) on the
 host's own model execution, as a background run of the daemon. The run
 belongs to the daemon: the call at work goes on after the calling harness
