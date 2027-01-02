@@ -266,3 +266,42 @@ async fn a_frozen_plan_that_met_the_opening_store_is_committed_by_the_same_claim
         assert_eq!((queued.pending, queued.completed), (left, 1));
     }
 }
+
+/// The open brings back which projects are archived and when each was restored. Until then a gateway's hand-in is queued by
+/// nobody and answered `unavailable`, or `disabled` behind the user's no, and its `next` waits for the open, also for a
+/// reading, which asks for no store. Behind the open both are served: that is the control. Rejects a daemon that takes a
+/// map of archives that nobody has read for one that holds none.
+#[tokio::test(start_paused = true)]
+async fn a_gateway_is_held_to_no_archive_that_the_opening_store_has_not_brought_back() {
+    let (handler, store, dir, project) = opening_handler();
+    let mut binding = capture_binding(&project, OBSERVATIONAL_HARNESS);
+    binding.config.statement_reading.enabled = true;
+    handler.bind_route(test_route(7), binding);
+    let hand_in = async |id: &str| {
+        let request = json!({"method": "memory.capture", "session_id": "ses", "whole": true,
+            "messages": [{"id": id, "role": "user", "text": RULE, "created_at_ms": 1}]});
+        let taken = handler.handle_memory_capture(test_route(7), &request).await;
+        tool_body(taken)["state"].clone()
+    };
+    assert_eq!(hand_in("u1").await, "unavailable");
+    handler.capture_yeses.store(0, Ordering::SeqCst);
+    assert_eq!(hand_in("u1").await, "disabled");
+    handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+    // The no has settled a time, and this is not about that.
+    (store.keep_capture_mark(memory_store::CaptureMark::default())).unwrap();
+    let pending = || {
+        store
+            .memory_capture_status(&capture_key(&project))
+            .unwrap()
+            .pending
+    };
+    assert_eq!(pending(), 0);
+
+    offer_as(&handler, "u2").await;
+    let mut claim = Box::pin(next(&handler));
+    is_still_waiting(&mut claim).await;
+    open(&handler, &dir).await;
+    assert_eq!(claim.await["state"], "work");
+    assert_eq!(hand_in("u1").await, "accepted");
+    assert_eq!(pending(), 2);
+}

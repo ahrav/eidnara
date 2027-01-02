@@ -2669,6 +2669,12 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
+    /// Whether the routes hold which projects are archived and when each was restored last, which the open of the Kernel store
+    /// brings back.
+    pub(crate) fn knows_archives(&self) -> bool {
+        !self.kernel.expected() || self.kernel.state() == kernel_routes::KernelState::Ready
+    }
+
     /// The last restore of the project that the route of `binding` serves.
     pub(crate) fn last_restore(&self, binding: &SessionBinding) -> switch::LastRestore {
         let digest = binding.kernel_project.digest().to_owned();
@@ -2864,7 +2870,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture",
-            &["messages", "model", "told_ms"],
+            &["messages", "model", "told_ms", "whole"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
@@ -2882,6 +2888,11 @@ impl HandlerCore {
             let _ = kernel_routes::blocking(move || switch.told(since_ms)).await;
             return respond(json!({"state":"accepted","jobs":[]}));
         }
+        // The contract's gateway asks so. It says of an accepted `offer` that its parts are kept, and its session has no pass
+        // that could show what an answer of the model holds. So a message that would be passed over or held refuses them all.
+        let Some(is_whole) = (request.get("whole")).map_or(Some(false), Value::as_bool) else {
+            return invalid_params_error("memory.capture takes whole as a boolean");
+        };
         let received = request.get("messages").unwrap_or(&Value::Null);
         let Some(charge) = reserve.try_reserve(OfferedMessage::copied_bytes(received)) else {
             return crate::resident_capacity_error();
@@ -2889,8 +2900,15 @@ impl HandlerCore {
         let Ok(offered) = <Vec<OfferedMessage>>::deserialize(received) else {
             return invalid_params_error("memory.capture requires messages");
         };
-        let (messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
+        let (messages, mut beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
             offered.into_iter().map(OfferedMessage::split).unzip();
+        if is_whole {
+            // A time ahead of the clock shows that the clock was set back since, and so says nothing of what it is later than.
+            let arrived_ms = now_ms();
+            for beside in &mut beside {
+                beside.said_at_ms = beside.said_at_ms.map(|said| said.min(arrived_ms));
+            }
+        }
         let sizes = beside
             .iter()
             .flat_map(|beside| [beside.lead.len(), beside.tail.len()]);
@@ -2942,6 +2960,7 @@ impl HandlerCore {
             && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
+        let knows_archives = self.knows_archives();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
         // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
@@ -2951,26 +2970,40 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
-            let offered = messages.into_iter().zip(beside);
+            let offered: Vec<_> = messages.into_iter().zip(beside).collect();
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
             // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session, one list and one person share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
             let is_own = || {
                 let lineage = crate::lineage_of(&store, &queue.session, &reader);
-                lineage.is_ok_and(|(proven, mut marks)| {
+                lineage.map(|(proven, mut marks)| {
                     marks.extend(held_marks);
                     let person = reader.principal_term();
                     proven.unwrap_or(!is_elsewhere)
                         && !person.is_some_and(|term| crate::refuses_person(&marks, term))
                 })
             };
-            let is_anothers = tools.is_empty() && !is_served && !is_own();
+            let is_own = if tools.is_empty() && !is_served {
+                is_own()
+            } else {
+                Ok(true)
+            };
+            if is_whole && is_own.is_err() {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            }
+            let is_anothers = !is_own.unwrap_or(false);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            let mut offered =
-                (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
+            let is_kept_out = |beside: &OfferedBeside| keeps_out(beside.said_at_ms);
+            if is_whole && offered.iter().any(|(_, beside)| is_kept_out(beside)) {
+                return respond(json!({"state":"disabled"}));
+            }
+            let mut offered = (offered
+                .into_iter()
+                .filter(|(_, beside)| !is_kept_out(beside)))
+            .peekable();
             if offered.peek().is_none() {
                 let mut answer = json!({"state":"accepted","jobs":[]});
                 if let CaptureWord::Yes { read_from, .. } = &word
@@ -2980,13 +3013,20 @@ impl HandlerCore {
                 }
                 return respond(answer);
             }
-            let read_from = match word {
-                CaptureWord::Yes { read_from, .. } => read_from,
+            let (read_from, lists_a_tool) = match word {
+                CaptureWord::Yes {
+                    read_from,
+                    lists_a_tool,
+                    ..
+                } => (read_from, lists_a_tool),
                 CaptureWord::Failed => {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
                 _ => return word.refusal(&binding),
             };
+            if is_whole && !knows_archives {
+                return respond(json!({"state":"unavailable"}));
+            }
             let Some(read_from) = last_restore.floor(read_from) else {
                 return respond(json!({"state":"disabled"}));
             };
@@ -2999,26 +3039,24 @@ impl HandlerCore {
                 })
                 .collect();
             let is_read = |offered: &Offered| read_from.takes(offered.beside.said_at_ms);
-            // The contract says of an accepted `offer` that its parts are kept, so a contract host's request with one that is
-            // passed over is refused whole.
-            let is_host = binding.is_observational();
-            if is_host && !offered.iter().all(is_read) {
+            if is_whole && !offered.iter().all(is_read) {
                 return respond(json!({"state":"disabled"}));
             }
             offered.retain(is_read);
-            // A contract host's session has no pass that shows whether an answer of the model is a transient one, so none waits
-            // for it in the hold, and where the user lists a tool it is refused.
-            let is_an_answer = |offered: &Offered| offered.message.role == CaptureRole::Assistant;
-            if is_host && !tools.is_empty() && offered.iter().any(is_an_answer) {
-                return respond(json!({"state":"withheld"}));
-            }
+            // The route keeps the list of its bind, and the user can have listed a tool since.
             let withholds = !tools.is_empty()
+                || is_whole && lists_a_tool
                 || is_anothers
                 || match store.load_meta(&queue.session) {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
-            if withholds && !is_host {
+            let is_an_answer = |offered: &Offered| offered.message.role == CaptureRole::Assistant;
+            if withholds && is_whole {
+                if offered.iter().any(is_an_answer) {
+                    return respond(json!({"state":"withheld"}));
+                }
+            } else if withholds {
                 offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }

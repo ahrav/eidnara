@@ -1936,10 +1936,12 @@ impl Changed {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureSetting {
     /// `changed` is the last change of what says so ([`last_change`]), and `models` are those that the same reading names.
+    /// `lists_a_tool` says that it lists a transient tool, or that its list cannot be read.
     Yes {
         in_jsonc: bool,
         changed: Changed,
         models: CaptureModels,
+        lists_a_tool: bool,
     },
     /// `unread` says that the file gives no object, holds a key that nobody knows where a no would stand, or stands under a
     /// configuration home with a [`home_fault`], so that nobody can know what the user wants.
@@ -2043,6 +2045,7 @@ impl CaptureConsent {
                 in_jsonc: true,
                 changed: Changed::NEVER,
                 models: CaptureModels::of(&DaemonConfig::default()),
+                lists_a_tool: false,
             });
         };
         let read;
@@ -2075,6 +2078,7 @@ impl CaptureConsent {
             in_jsonc,
             changed,
             models,
+            lists_a_tool: !(self.held.transient_tools()).is_ok_and(|tools| tools.is_empty()),
         })
     }
 

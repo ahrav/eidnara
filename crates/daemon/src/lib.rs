@@ -5316,6 +5316,7 @@ impl Handler {
                             in_jsonc: true,
                             changed,
                             models,
+                            lists_a_tool: false,
                         })
                     })
                 })
@@ -33711,8 +33712,8 @@ mod tests {
             .handle_native_capture_next(test_route(7), &next(json!(1)))
             .await;
         assert!(matches!(refused, PreparedOutcome::Error { .. }));
-        // A log is told of it as well, once, and the user's terminal behind it still is.
         let of = |answer: Value| (answer["state"].clone(), answer.get("given_up").cloned());
+        // A log is told of it as well, once, and the user's terminal behind it still is.
         for (is_unattended, told) in [
             (true, Some(1)),
             (true, None),
@@ -55230,6 +55231,7 @@ mod tests {
                         in_jsonc: true,
                         changed: config::Changed::at((0, 1)),
                         models: config::CaptureModels::Any,
+                        lists_a_tool: false,
                     })
                 })
             });

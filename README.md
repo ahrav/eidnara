@@ -2561,7 +2561,7 @@ summary can say that much. The summarizer is told to say that the output was wit
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
 what it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of
 your model received both. While a tool is listed, and in a session where this version of Eidnara has withheld something, an answer of the model is offered for memory only when a later
-request of its session follows it, so a session's last answer is not remembered. Of a host on the portable contract no answer of its model is taken for memory while a tool is listed, and the host is told so. Where `question` is listed, what you
+request of its session follows it, so a session's last answer is not remembered. While a transient tool is listed, this build refuses an otherwise eligible portable capture offer containing nonblank assistant text with `unsupported_use`. It takes no part of that offer; the host can resend the other eligible parts. Where `question` is listed, what you
 type into OpenCode's question tool is part of its result: Eidnara keeps it nowhere and makes no memory of it. The parts
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
 again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before;

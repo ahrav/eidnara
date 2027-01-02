@@ -2,15 +2,12 @@
 //! data root hold of a part that is kept nowhere.
 
 use portable_conformance::{Quotation, Speaker, extraction};
-use portable_contract::{Author, LeasedWork, Part};
+use portable_contract::{Author, LeasedWork, MAX_SAID_AT_MS, Part};
 use serde_json::{Value, json};
 
 use super::harness::{Site, Table, Who, assert_missing, attributions, ended, found, set};
 use super::support::gateway_process::{GatewayProcess, handle_of};
 use portable_gateway::Written;
-
-/// The first moment of the year 2100, which is behind every change of the settings that the site runs under.
-const LATER_MS: u64 = 4_102_444_800_000;
 
 const TYPED: &str = "the lighthouse key hangs behind the pantry door";
 const REPORTED: &str = "the lighthouse lamp turns once in nine seconds";
@@ -52,7 +49,7 @@ impl Capturing {
         let part = |(by, text): &(Author, &str)| Part {
             id: format!("{by:?}"),
             by: *by,
-            said_at_ms: LATER_MS,
+            said_at_ms: MAX_SAID_AT_MS,
             text: (*text).to_owned(),
             source: None,
         };
@@ -135,7 +132,7 @@ async fn the_text_of_a_denied_offer_and_of_a_tools_part_is_in_no_file() {
         "an egret waits on the host's page",
         "an egret waits by the mill",
     );
-    let part = |id: &str, text: &str, source: &str| json!({"id": id, "by": "user", "said_at_ms": LATER_MS, "text": text, "source": source});
+    let part = |id: &str, text: &str, source: &str| json!({"id": id, "by": "user", "said_at_ms": MAX_SAID_AT_MS, "text": text, "source": source});
     let mixed = [
         part("a", beside_it, "memory"),
         part("b", own_page, "host_records"),

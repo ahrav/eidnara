@@ -106,7 +106,8 @@ fn quotes_beside_a_refused_offer() -> Case {
     let quote = "delta is the word for a paper kite";
     let longer = format!("a lamp is made of tin and {quote}");
     let capture = |form: Value, expect: Value| json!({"capture": {"gateway": "g", "deadline_ms": 1000, "form": form, "expect": expect}});
-    let accepted = json!([{"id": "k", "by": "user", "said_at_ms": 7, "text": quote}, {"id": "l", "by": "user", "said_at_ms": 7, "text": longer}]);
+    let said = portable_contract::MAX_SAID_AT_MS;
+    let accepted = json!([{"id": "k", "by": "user", "said_at_ms": said, "text": quote}, {"id": "l", "by": "user", "said_at_ms": said, "text": longer}]);
     let refused = json!([{"id": "k", "by": "user", "said_at_ms": 7, "text": longer, "source": "host_records"}]);
     let answer = json!([{"id": "k", "quote": quote, "speaker": "user"}]);
     let steps = [

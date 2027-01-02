@@ -9,14 +9,14 @@ use std::time::{Duration, Instant};
 use daemon::kernel_route_fixtures::route_identity;
 use host_runtime::{RouteTarget, TargetKind};
 use portable_conformance::{Quotation, Speaker, extraction};
-use portable_contract::{Author, BindRequest, LeasedWork, Part};
+use portable_contract::{Author, BindRequest, LeasedWork, MAX_SAID_AT_MS, Part};
 use portable_gateway::{
     Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, SeedMemory, SeedStanding,
     SeedStatement, seed_as,
 };
 use serde_json::{Value, json};
 
-use super::captures::{LATER_MS, capture_of, offer_of, offer_said, outcome_of, result_of, work};
+use super::captures::{capture_of, offer_of, offer_said, outcome_of, result_of, work};
 use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
@@ -33,6 +33,35 @@ const KITE: &str = "delta is the word for a paper kite";
 const LAMP: &str = "gamma is the word for a paper lamp";
 const CAPTURE_OFF: &str = r#"{"memory": {"auto_capture": false}}"#;
 const CAPTURE_ON: &str = r#"{"memory": {"auto_capture": true}}"#;
+
+fn now_ms() -> u64 {
+    Received::now().unix_ms
+}
+
+/// Writes the user's file, and waits until the build takes that change to be over: 20 ms behind its stamp, and a second more
+/// where the file system keeps whole seconds alone. A stamp can lie as far behind the clock, so the write waits too: a look
+/// that met a no right ahead of it would else count as the later one.
+async fn users_file_says(file: &Path, config: &str) {
+    use std::os::unix::fs::MetadataExt as _;
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    std::fs::write(file, config).unwrap();
+    let stamp = std::fs::metadata(file).unwrap();
+    let margin_ms = if stamp.ctime_nsec() == 0 { 1_020 } else { 20 };
+    let over_by_ms = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000 + margin_ms;
+    while now_ms() <= u64::try_from(over_by_ms).unwrap() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The present time, once the clock has moved on behind it: what was said then is handed in later.
+async fn said_just_now() -> u64 {
+    let said_at_ms = now_ms();
+    while now_ms() <= said_at_ms {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    said_at_ms
+}
 
 /// A row of the capture queue: its role, its text and its last error.
 type Queued = (String, String, Option<String>);
@@ -181,7 +210,7 @@ fn quoting(work: &LeasedWork, quotes: &[(&str, &str)]) -> String {
     let part = |text: &str, by| Part {
         id: text.to_owned(),
         by,
-        said_at_ms: LATER_MS,
+        said_at_ms: MAX_SAID_AT_MS,
         text: text.to_owned(),
         source: None,
     };
@@ -324,7 +353,7 @@ async fn no_denied_capture_moves_the_queue_or_the_store() {
     std::fs::create_dir_all(users_file.parent().unwrap()).unwrap();
     std::fs::write(&users_file, CAPTURE_OFF).unwrap();
     denied(std::slice::from_ref(&host), &forms).await;
-    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+    users_file_says(&users_file, CAPTURE_ON).await;
 
     let waiting = rows(&root);
     let leased = host.work().await;
@@ -630,7 +659,7 @@ async fn a_result_behind_the_users_no_stores_nothing_and_leaves_its_lease() {
     assert_eq!((daemon.tip().await, rows(&root)), (tip, before));
     assert_eq!(host.found("delta").await, []);
     let bound_under_the_no = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
-    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+    users_file_says(&users_file, CAPTURE_ON).await;
     let denied = bound_under_the_no.hands_back(&leased, &[KITE]).await;
     assert_eq!(denied, "denied");
     let lamp = [("a-lamp", "user", LAMP)];
@@ -710,7 +739,7 @@ async fn a_restore_gives_no_capture_to_a_binding_whose_bind_read_the_users_no() 
     let names = ["ws-alpha", "p-1", "s-1"];
     order(&daemon, MemoryAct::Archive).await;
     let bound_under_both = Host::bind(&daemon, names).await;
-    std::fs::write(user_tier(&daemon, Path::new("")), CAPTURE_ON).unwrap();
+    users_file_says(&user_tier(&daemon, Path::new("")), CAPTURE_ON).await;
     order(&daemon, MemoryAct::Restore).await;
     let kite = [("a-kite", "user", KITE)];
     assert_eq!(bound_under_both.offer(&kite).await, "denied");
@@ -736,8 +765,9 @@ async fn a_restore_leaves_the_users_no_that_came_under_the_archive_standing() {
     let kite = [("a-kite", "user", KITE)];
     assert_eq!(host.offer(&kite).await, "denied");
     assert_eq!(rows(&root), [""; 0]);
-    std::fs::write(&users_file, CAPTURE_ON).unwrap();
-    assert_eq!(host.offer(&kite).await, "accepted");
+    users_file_says(&users_file, CAPTURE_ON).await;
+    let kite = (kite[0], said_just_now().await);
+    assert_eq!(host.word(offer_said(&[kite])).await, "accepted");
     assert_eq!(queued(&root), [waits(KITE)]);
 }
 
@@ -752,79 +782,116 @@ async fn an_offer_of_a_part_said_under_an_archive_is_denied_behind_the_restore()
     let root = daemon.fixture.root().to_owned();
     let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
     order(&daemon, MemoryAct::Archive).await;
-    let under_the_archive = Received::now().unix_ms;
+    let under_the_archive = said_just_now().await;
     order(&daemon, MemoryAct::Restore).await;
     let kite = ("a-kite", "user", KITE);
     let before = rows(&root);
     let early = offer_said(&[(kite, under_the_archive)]);
     assert_eq!(host.word(early).await, "denied");
     assert_eq!(rows(&root), before);
-    assert_eq!(host.offer(&[kite]).await, "accepted");
+    let behind_it = [(kite, said_just_now().await)];
+    assert_eq!(host.word(offer_said(&behind_it)).await, "accepted");
     assert_eq!(queued(&root), [waits(KITE)]);
 }
 
 /// A part that was said no later than the last change of the user's file is not read later, whatever changed: one of an
-/// hour ago, one said ahead of a change of another key, and one said while the file turned capture off. The `offer` that
-/// holds it is `denied` each time and none of its parts is queued, also where the others were said behind the change; the
-/// part of a tool counts for nothing. An `offer` of parts that were all said later is `accepted`, and each part that the
-/// build keeps waits: that is the control. Rejects a build that leaves the early part out behind an `accepted`, one that
-/// queues the others of a `denied` one, and one that goes by the time at which the part was handed in.
+/// hour ago, one said ahead of a change of another key, and one said while the file turned capture off. So is one that was
+/// said under the no where the file is taken away behind it, which shows no change: the time at which capture came on again
+/// alone refuses it. The `offer` that holds such a part is `denied` each time and none of its parts is queued, be the part
+/// ahead of those said behind the change or behind them; the part of a tool counts for nothing. An `offer` of parts that
+/// the user typed just behind the change, as the clock has it, and that come later is `accepted`, and each part that the
+/// build keeps waits, as does one that came ahead of all refusals: these are the control. Rejects a build that leaves the
+/// early part out behind an `accepted`, one that looks at the first part or at the last alone, one that queues the others of
+/// a `denied` one or takes back what waits, one that goes by the time at which the part was handed in, and one that wants a
+/// part to be said behind that.
 #[tokio::test]
 async fn an_offer_with_a_part_said_ahead_of_the_files_last_change_is_denied_whole() {
     let daemon = Daemon::start_beside(Some(CAPTURE_ON)).await;
     let root = daemon.fixture.root().to_owned();
     let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
     let users_file = user_tier(&daemon, Path::new(""));
-    let now_ms = || Received::now().unix_ms;
     let (kite, lamp) = (("a-kite", "user", KITE), ("a-lamp", "assistant", LAMP));
+    let harbor = ("a-harbor", "user", "epsilon is the word for a paper harbor");
     let count = ("a-count", "tool", "delta: 3 kites counted");
+    users_file_says(&users_file, CAPTURE_ON).await;
+    let first = [(harbor, said_just_now().await)];
+    assert_eq!(host.word(offer_said(&first)).await, "accepted");
+    let waiting = rows(&root);
+    assert_eq!(waiting.len(), 1);
     let denied = async |said_at_ms: u64| {
-        for parts in [
-            &[(kite, said_at_ms)][..],
-            &[(lamp, LATER_MS), (kite, said_at_ms)],
-        ] {
+        let (early, later) = ((kite, said_at_ms), (lamp, MAX_SAID_AT_MS));
+        for parts in [&[early][..], &[later, early], &[early, later]] {
             for _ in 0..2 {
                 assert_eq!(host.word(offer_said(parts)).await, "denied", "{parts:?}");
             }
         }
-        assert_eq!(rows(&root), [""; 0]);
+        assert_eq!(rows(&root), waiting);
     };
     denied(now_ms() - 3_600_000).await;
     let another_key = r#"{"memory": {"auto_capture": true, "injection_budget_tokens": 500}}"#;
     let ahead = now_ms();
-    std::fs::write(&users_file, another_key).unwrap();
+    users_file_says(&users_file, another_key).await;
     denied(ahead).await;
     std::fs::write(&users_file, CAPTURE_OFF).unwrap();
     let under_the_no = now_ms();
-    denied(LATER_MS).await;
-    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+    denied(MAX_SAID_AT_MS).await;
+    users_file_says(&users_file, CAPTURE_ON).await;
+    denied(under_the_no).await;
+    std::fs::write(&users_file, CAPTURE_OFF).unwrap();
+    denied(MAX_SAID_AT_MS).await;
+    let under_the_no = now_ms();
+    std::fs::remove_file(&users_file).unwrap();
     denied(under_the_no).await;
 
-    let parts = [(kite, LATER_MS), (count, 0), (lamp, LATER_MS)];
+    let behind = said_just_now().await;
+    let parts = [(kite, behind), (count, 0), (lamp, behind)];
     assert_eq!(host.word(offer_said(&parts)).await, "accepted");
     let by_the_assistant = ("assistant".to_owned(), LAMP.to_owned(), None);
-    assert_eq!(queued(&root), [waits(KITE), by_the_assistant]);
+    let all = [waits(harbor.2), waits(KITE), by_the_assistant];
+    assert_eq!(queued(&root), all);
 }
 
-/// The user's file lists a transient tool, whose results and the model's answer to them are kept nowhere. Nothing shows the
-/// build which answers of a host's model those are, so an `offer` with a part of `assistant` is refused with
-/// `unsupported_use`, and no part of it is queued. The other parts are `accepted` in an `offer` without
-/// it, and wait: that is the control. Rejects a build that answers `accepted` and drops the part, or holds it until the
-/// gateway ends, and one that queues it.
+/// The user's file lists a transient tool, whose results and the model's answer to them are kept nowhere, or holds a list
+/// that cannot be read. It did so at Bind, whatever it says since, or does so since. Nothing shows the build which answers
+/// of a host's model those are, so an `offer` with a part of `assistant` is refused with `unsupported_use`, and no part of
+/// it is queued. The other parts are `accepted` in an `offer` without it, also beside a part of `assistant` that holds white
+/// space alone, and wait: that is the control, and so is the binding that is made once the list is gone. Rejects a build
+/// that answers `accepted` and drops the part, or holds it until the gateway ends, one that queues it, one that looks at the
+/// first part or at the last alone, one that takes an unread list for an empty one, and one that goes by Bind's list or by
+/// the present one alone.
 #[tokio::test]
 async fn an_answer_of_the_model_is_refused_where_the_user_lists_a_transient_tool() {
-    let daemon =
-        Daemon::start_beside(Some(r#"{"retention": {"transient_tools": ["vault"]}}"#)).await;
-    let root = daemon.fixture.root().to_owned();
-    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let listed = r#"{"retention": {"transient_tools": ["vault"]}}"#;
+    let unread = r#"{"retention": {"transient_tools": "vault"}}"#;
+    let names = ["ws-alpha", "p-1", "s-1"];
     let (kite, lamp) = (("a-kite", "user", KITE), ("a-lamp", "assistant", LAMP));
-    for parts in [&[lamp][..], &[kite, lamp]] {
-        let answer = host.answer(offer_of(parts)).await;
-        assert_eq!(answer, json!({"refusal": "unsupported_use"}), "{parts:?}");
-        assert_eq!(rows(&root), [""; 0], "{parts:?}");
+    for (at_bind, since) in [
+        (listed, None),
+        (unread, None),
+        (CAPTURE_ON, Some(listed)),
+        (CAPTURE_ON, Some(unread)),
+        (listed, Some(CAPTURE_ON)),
+    ] {
+        let case = format!("{at_bind}, {since:?}");
+        let daemon = Daemon::start_beside(Some(at_bind)).await;
+        let root = daemon.fixture.root().to_owned();
+        let host = Host::bind(&daemon, names).await;
+        let users_file = user_tier(&daemon, Path::new(""));
+        users_file_says(&users_file, since.unwrap_or(at_bind)).await;
+        for parts in [&[lamp][..], &[kite, lamp], &[lamp, kite]] {
+            let answer = host.answer(offer_of(parts)).await;
+            let refused = json!({"refusal": "unsupported_use"});
+            assert_eq!(answer, refused, "{case}: {parts:?}");
+            assert_eq!(rows(&root), [""; 0], "{case}: {parts:?}");
+        }
+        let blank = ("a-blank", "assistant", " \n");
+        assert_eq!(host.offer(&[blank, kite]).await, "accepted", "{case}");
+        assert_eq!(queued(&root), [waits(KITE)], "{case}");
+        if since == Some(CAPTURE_ON) {
+            let later = Host::bind(&daemon, names).await;
+            assert_eq!(later.offer(&[lamp]).await, "accepted", "{case}");
+        }
     }
-    assert_eq!(host.offer(&[kite]).await, "accepted");
-    assert_eq!(queued(&root), [waits(KITE)]);
 }
 
 /// A key that the build does not know may be a misspelled no, so it denies an `offer`. The same binding is served once the
@@ -838,7 +905,7 @@ async fn a_misspelled_no_denies_each_offer_until_its_key_is_corrected() {
     let kite = [("a-kite", "user", KITE)];
     assert_eq!(host.offer(&kite).await, "denied");
     assert_eq!(rows(&root), [""; 0]);
-    std::fs::write(user_tier(&daemon, Path::new("")), CAPTURE_ON).unwrap();
+    users_file_says(&user_tier(&daemon, Path::new("")), CAPTURE_ON).await;
     assert_eq!(host.offer(&kite).await, "accepted");
     assert_eq!(sources(&host.work().await), [KITE]);
 }

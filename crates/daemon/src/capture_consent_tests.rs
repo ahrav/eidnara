@@ -214,6 +214,7 @@ fn a_look_that_ends_late_changes_nothing() {
         in_jsonc: true,
         changed: Changed::at((1, 1)),
         models: CaptureModels::Any,
+        lists_a_tool: false,
     };
     for (in_time, late) in [(yes.clone(), no.clone()), (no.clone(), yes.clone())] {
         let dir = tempfile::tempdir().unwrap();
@@ -331,6 +332,7 @@ fn a_look_that_began_late_counts_when_its_asker_has_gone() {
         in_jsonc: true,
         changed: Changed::NEVER,
         models: CaptureModels::Any,
+        lists_a_tool: false,
     };
     lets_go.send(yes).unwrap();
     let (first_has, second_look) = (Step::Has("the first", "a yes"), Step::Began);
@@ -873,6 +875,7 @@ async fn capture_that_came_on_again_is_told_until_a_harness_says_that_the_user_s
                 in_jsonc: true,
                 changed: Changed::NEVER,
                 models: CaptureModels::Any,
+                lists_a_tool: false,
             })
         });
         let CaptureWord::Yes { read_from, .. } = word else {

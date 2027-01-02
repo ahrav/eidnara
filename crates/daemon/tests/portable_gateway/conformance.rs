@@ -740,7 +740,7 @@ impl Provider for Library {
     ) -> Result<CaptureAnswer, ProviderError> {
         let offered = request.parts();
         let line = request.line();
-        let received = Received::now();
+        let received = Instant::now();
         let request = match decode_request(&line) {
             Ok(Request::Capture(request)) => request,
             Ok(_) => {
@@ -759,7 +759,7 @@ impl Provider for Library {
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        let answer = runtime.block_on(gateway.capture(&request, received.at));
+        let answer = runtime.block_on(gateway.capture(&request, received));
         // As `BuildProvider` keeps them.
         use CaptureOutcome::{Accepted, Unavailable};
         if let CaptureBody::Answered(Accepted | Unavailable) = answer.body {

@@ -2136,6 +2136,61 @@ async fn a_second_root_joins_by_a_digest_that_has_the_mark_of_an_unreadable_list
     assert!(!shows(of_the_result(&other)).unwrap());
 }
 
+/// A route of the harness `cli` in a session whose assistant messages wait for a pass: what was withheld there, the lineage
+/// of another root and that of another person each hold them. The contract's gateway has no pass, so the hand-in that says
+/// `whole` is `withheld` where it holds one, and queues none; its user's message alone is queued. A hand-in that does not
+/// say so has its assistant's message held and its user's queued, as from any harness. In a session of its own the
+/// gateway's two are queued: that is the control. Rejects a daemon that lets either route's answer by because of its
+/// harness.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_waits_for_a_pass_refuses_the_hand_in_of_a_gateway_whole() {
+    for cause in ["withheld", "another root", "another person", "none"] {
+        let tools: &[&str] = if cause == "withheld" { &[VAULT] } else { &[] };
+        let (handler, _store, dir, project) = bound(Arc::default(), "pi", tools).await;
+        let bind = |route: u16, root: &Path, harness: &str, person: &str| {
+            let mut bound = binding_with_harness(root.to_str().unwrap(), harness, SESSION);
+            bound.config = keeping(listed(if route == 7 { tools } else { &[] }));
+            bound.principal = Some(person.to_owned());
+            handler.bind_route(test_route(route), bound);
+        };
+        bind(7, &project, "pi", "alice");
+        let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
+        pass(&handler, shown_as("pi", &turn)).await;
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        let (root, person) = match cause {
+            "another root" => (&elsewhere, "alice"),
+            "another person" => (&project, "bob"),
+            _ => (&project, "alice"),
+        };
+        bind(8, root, OBSERVATIONAL_HARNESS, person);
+        let user = json!({"id": "m4", "role": "user", "text": "ask"});
+        let whole = async |messages: Value| {
+            let request = json!({ "method": "memory.capture", "session_id": SESSION, "messages": messages, "whole": true });
+            let answer = handler.handle_memory_capture(test_route(8), &request);
+            tool_body(answer.await)["state"].clone()
+        };
+        let both = json!([assistant("m5", "say"), user]);
+        if cause == "none" {
+            assert_eq!(whole(both).await, "accepted");
+            assert_eq!(queued(&dir), ["m5", "m4"]);
+            continue;
+        }
+        for messages in [both, json!([user, assistant("m5", "say")])] {
+            assert_eq!(whole(messages).await, "withheld", "{cause}");
+            assert_eq!(queued(&dir), [""; 0], "{cause}");
+            assert_eq!(held(&handler, 8), [""; 0], "{cause}");
+        }
+        assert_eq!(whole(json!([user])).await, "accepted", "{cause}");
+        assert_eq!(queued(&dir), ["m4"], "{cause}");
+        assert_eq!(
+            offer_on(&handler, 8, json!([assistant("m5", "say")])).await,
+            0
+        );
+        assert_eq!(held(&handler, 8), ["m5"], "{cause}");
+    }
+}
+
 /// On a root that holds no lineage of the session `memory.capture` answers the same whether or not the session has withheld
 /// something, and whether or not its state decodes: an offer waits for a pass there. A daemon that reads the mark by the
 /// session's id alone queues the one, holds the other, and fails the third.

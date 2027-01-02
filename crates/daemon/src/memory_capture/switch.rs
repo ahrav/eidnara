@@ -57,9 +57,11 @@ pub enum CaptureWord {
     No { unread: bool },
     /// The messages that may be read, and the models that may read them. One look has found both, so no version of the file
     /// that said yes to the one lends it to the other.
+    /// `lists_a_tool` says whether the same reading lists a transient tool or holds a list that cannot be read.
     Yes {
         read_from: ReadFrom,
         models: CaptureModels,
+        lists_a_tool: bool,
     },
     /// The file says yes, and the store did not say from when on.
     Failed,
@@ -269,6 +271,7 @@ impl CaptureSwitch {
                 in_jsonc,
                 changed,
                 models,
+                lists_a_tool,
             } => {
                 let mark = behind_a_yes(mark?, in_jsonc, changed, now_ms);
                 let read_from = ReadFrom {
@@ -277,7 +280,12 @@ impl CaptureSwitch {
                     restored_ms: None,
                     is_untold: mark.is_untold,
                 };
-                Ok((mark, CaptureWord::Yes { read_from, models }))
+                let word = CaptureWord::Yes {
+                    read_from,
+                    models,
+                    lists_a_tool,
+                };
+                Ok((mark, word))
             }
         })
     }
@@ -449,6 +457,7 @@ mod tests {
             in_jsonc: true,
             changed,
             models: CaptureModels::Any,
+            lists_a_tool: false,
         };
         read_from(&switch.found_at(setting, now_ms, now_ms))
     }
@@ -806,6 +815,7 @@ mod tests {
                         in_jsonc: true,
                         changed: reads,
                         models: CaptureModels::Any,
+                        lists_a_tool: false,
                     },
                     false => CaptureSetting::No {
                         in_jsonc: true,

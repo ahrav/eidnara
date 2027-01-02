@@ -16,16 +16,19 @@ struct Host<'h> {
     handler: &'h Handler,
     route: u16,
     session: String,
+    /// The contract's gateway hands in all of its messages or none.
+    is_gateway: bool,
 }
 
 impl<'h> Host<'h> {
     fn bind(handler: &'h Handler, route: u16, binding: SessionBinding) -> Self {
-        let session = binding.session.clone();
+        let (session, is_gateway) = (binding.session.clone(), binding.is_observational());
         handler.bind_route(test_route(route), binding);
         Self {
             handler,
             route,
             session,
+            is_gateway,
         }
     }
 
@@ -37,8 +40,16 @@ impl<'h> Host<'h> {
     }
 
     async fn offer(&self, id: &str, role: &str, text: &str) -> Value {
-        let messages = json!({"messages": [{"id": id, "role": role, "text": text}]});
-        let request = self.request("memory.capture", messages);
+        self.hand_in(json!([{"id": id, "role": role, "text": text}]))
+            .await
+    }
+
+    async fn hand_in(&self, messages: Value) -> Value {
+        let mut fields = json!({ "messages": messages });
+        if self.is_gateway {
+            fields["whole"] = json!(true);
+        }
+        let request = self.request("memory.capture", fields);
         let route = test_route(self.route);
         tool_body(self.handler.handle_memory_capture(route, &request).await)
     }
@@ -1630,4 +1641,70 @@ async fn a_hosts_lease_is_counted_for_no_project() {
     let work = plugin.work().await;
     plugin.answer(&work, &extraction(&work, json!([]))).await;
     assert_eq!(counted_for_the_project(&host).await, unreported_row(1, 0));
+}
+
+/// What was said while capture was off, or ahead of the session's deletion, is in no queue, whatever time the host gives it,
+/// and none of the `offer` that holds it is. A time ahead of the clock counts as the arrival: the clock was set back behind
+/// it, so it does not show that the part was said behind the settled time. A plugin's route passes the one message over.
+/// The same parts with no such time behind them are queued: that is the control. Rejects a gateway's hand-in that goes by
+/// the host's time alone, and one that answers `accepted` for what a deletion keeps out.
+#[tokio::test]
+async fn a_gateways_hand_in_with_a_part_that_is_kept_out_queues_none() {
+    use memory_store::CaptureMark;
+    const HOUR: i64 = 3_600_000;
+    let (fresh, late) = ("Production listens on 8080.", "Staging listens on 8081.");
+    let message = |id: &str, text: &str, said_at_ms: i64| json!({"id": id, "role": "user", "text": text, "created_at_ms": said_at_ms});
+    for harness in [OBSERVATIONAL_HARNESS, "pi"] {
+        let is_gateway = harness == OBSERVATIONAL_HARNESS;
+        for deletes in [false, true] {
+            let case = format!("{harness}, {deletes}");
+            let (handler, store, _dir, project) = handler_on_a_kernel().await;
+            let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+            let kept_out = now_ms();
+            let (excluded, later) = if deletes {
+                let request = host.request("session.delete", json!({}));
+                let deleted = (handler.core)
+                    .handle_session_delete_value(test_route(7), &request)
+                    .await;
+                assert_eq!(tool_body(deleted)["ok"], json!(true), "{case}");
+                (kept_out, now_ms() + 1)
+            } else {
+                // The switch came on again an hour ahead of the clock as it stands now.
+                let on_since_ms = Some(kept_out + HOUR);
+                let mark = CaptureMark {
+                    on_since_ms,
+                    ..CaptureMark::default()
+                };
+                store.keep_capture_mark(mark).unwrap();
+                (kept_out + 2 * HOUR, kept_out + 2 * HOUR)
+            };
+            while deletes && now_ms() <= later {
+                std::thread::yield_now();
+            }
+            // The mark of a deletion is a row with no text.
+            let queued = || {
+                let texts = held_texts(&store).into_iter();
+                texts.filter(|text| !text.is_empty()).collect::<Vec<_>>()
+            };
+            let early = message("m1", STATED, excluded);
+            let both = json!([message("m2", fresh, later), early]);
+            for messages in [json!([early]), both] {
+                let answer = host.hand_in(messages).await;
+                if is_gateway {
+                    assert_eq!(answer, json!({"state": "disabled"}), "{case}");
+                    assert_eq!(queued(), [""; 0], "{case}");
+                }
+            }
+            if !is_gateway {
+                // A plugin's time counts as it stands.
+                let taken: &[&str] = if deletes { &[fresh] } else { &[STATED, fresh] };
+                assert_eq!(queued(), taken, "{case}");
+                continue;
+            }
+            store.keep_capture_mark(CaptureMark::default()).unwrap();
+            let after = json!([message("m3", late, now_ms() + 2 * HOUR)]);
+            assert_eq!(host.hand_in(after).await["state"], "accepted", "{case}");
+            assert_eq!(queued(), [late], "{case}");
+        }
+    }
 }

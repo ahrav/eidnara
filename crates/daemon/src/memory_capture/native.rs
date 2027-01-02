@@ -740,6 +740,11 @@ impl HandlerCore {
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
+        // A reading asks for no Kernel store, so its open is waited for here.
+        if binding.is_observational() && !self.knows_archives() {
+            met_opening.store(true, Ordering::Release);
+            return respond(json!({"state":"pending"}));
+        }
         let key = (capture_project(&binding), binding.harness.clone());
         let caller = (&key, session.as_str(), is_unattended);
         // The handler uses the request's `model` only for format validation.

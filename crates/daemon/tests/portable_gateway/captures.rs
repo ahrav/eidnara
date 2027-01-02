@@ -5,7 +5,9 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use portable_contract::{CLIENT_GRACE_MS, CaptureRequest, Operation, Request, decode_request};
+use portable_contract::{
+    CLIENT_GRACE_MS, CaptureRequest, MAX_SAID_AT_MS, Operation, Request, decode_request,
+};
 use portable_gateway::{
     Arrival, CallFailed, Gateway, GatewayConfig, Served, serve, serve_arrivals, unmapped_root,
 };
@@ -29,12 +31,10 @@ pub(super) fn capture_of(handle: &str, form: Value) -> CaptureRequest {
     }
 }
 
-/// The first moment of the year 2100, which is behind every change that a test makes.
-pub(super) const LATER_MS: u64 = 4_102_444_800_000;
-
-/// An `offer` of the parts, each its `id`, its `by` and its `text`, and each said at [`LATER_MS`].
+/// An `offer` of the parts, each its `id`, its `by` and its `text`. Each states the last time of the contract's range, which
+/// the daemon reads as its arrival.
 pub(super) fn offer_of(parts: &[(&str, &str, &str)]) -> Value {
-    let said: Vec<_> = parts.iter().map(|part| (*part, LATER_MS)).collect();
+    let said: Vec<_> = parts.iter().map(|part| (*part, MAX_SAID_AT_MS)).collect();
     offer_said(&said)
 }
 
@@ -178,8 +178,8 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     assert_eq!(double.store().steps.len(), 3);
 }
 
-/// Each part of `user` and of `assistant` is one message of that role, with its text as it stands and the wall time of
-/// the request's receipt, on the route of Bind's own workspace. Its id follows from the part's `id` and `by`: the digests are
+/// Each part of `user` and of `assistant` is one message of that role, with its text as it stands and the time that its
+/// host states for it, on the route of Bind's own workspace. Its id follows from the part's `id` and `by`: the digests are
 /// `sha256sum`'s, over the tag `eidnara.portable.part.v1` and then `id` and `by`, each behind its length as eight
 /// big-endian bytes. A part of `tool` and one of white space alone are in no message, and with no other part no step is
 /// taken. An `id` that holds a control character, which the daemon takes in no id, is no part of the message's.
@@ -219,7 +219,7 @@ async fn an_offer_is_one_step_that_holds_its_parts_of_the_user_and_of_the_assist
         panic!("two steps: {steps:?}");
     };
     assert_eq!(root.as_os_str(), unmapped_root("ws-own").as_os_str());
-    let message = |digest: &str, role: &str, text: &str| json!({"id": format!("part-{digest}"), "role": role, "text": text, "created_at_ms": LATER_MS});
+    let message = |digest: &str, role: &str, text: &str| json!({"id": format!("part-{digest}"), "role": role, "text": text, "created_at_ms": MAX_SAID_AT_MS});
     let as_user = "c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
     let as_assistant = "5ad26b1b423efe861d11e6515dfaec95b30a0a94c4c7e72de0939234b96cb006";
     let messages = first["messages"].as_array().unwrap();
@@ -471,7 +471,8 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
         body
     };
     let id = "part-c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
-    let message = json!({"id": id, "role": "user", "text": "delta", "created_at_ms": LATER_MS});
+    let message =
+        json!({"id": id, "role": "user", "text": "delta", "created_at_ms": MAX_SAID_AT_MS});
     let without_output = |error: &str| {
         let step = json!({"unattended": true, "lease": LEASE, "error": error});
         body("memory.capture.submit", step)
@@ -479,7 +480,10 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     let cases = [
         (
             offer_of(&[("a-kite", "user", "delta")]),
-            body("memory.capture", json!({"messages": [message]})),
+            body(
+                "memory.capture",
+                json!({"messages": [message], "whole": true}),
+            ),
         ),
         (
             work(),

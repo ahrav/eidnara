@@ -34,6 +34,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_WRITE_CONTENT_BYTES, 131_072);
     assert_eq!(c::MAX_OFFER_PARTS, 32);
     assert_eq!(c::PART_ID_BYTES, (1, 128));
+    assert_eq!(c::MAX_SAID_AT_MS, 9_007_199_254_740_991);
     assert_eq!(c::MAX_OFFER_TEXT_BYTES, 65_536);
     assert_eq!(c::WORK_ID_BYTES, (1, 128));
     assert_eq!(c::MAX_WORK_SYSTEM_BYTES, 65_536);
@@ -95,6 +96,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let most = |most: usize| format!("at most {} bytes", grouped(most as u64));
     let list = c::MAX_LIST_ENTRIES;
     assert_eq!(c::MAX_REVISION, 2_u64.pow(53) - 1);
+    assert_eq!(c::MAX_SAID_AT_MS, 2_u64.pow(53) - 1);
     // A version is a `u32`, whose ceiling the decoder's tests in `requests.rs` hold at 2^32.
     let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
@@ -217,6 +219,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
             "`id`, a string of {} that no other",
             bytes(c::PART_ID_BYTES)
         ),
+        "`said_at_ms`, a whole number from 0 to 2^53-1, and".to_owned(),
         format!(
             "the texts of one `offer` hold {} together",
             most(c::MAX_OFFER_TEXT_BYTES)

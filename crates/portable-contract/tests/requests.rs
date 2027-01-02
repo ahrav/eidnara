@@ -971,8 +971,13 @@ fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
         (r#""by":{"user":null},"#, "wrong_type", of_offer),
     ] {
         let part = PART.replace(r#""by":"user","#, by);
-        // The part at fault stands alone and behind a whole one.
-        for parts in [part.clone(), format!("{},{part}", parts(1, 1))] {
+        // The part at fault stands alone, behind a whole one and ahead of one.
+        let whole = parts(1, 1);
+        for parts in [
+            part.clone(),
+            format!("{whole},{part}"),
+            format!("{part},{whole}"),
+        ] {
             let line = offer(&parts);
             refused_with_id(&line);
             faults(&line, what, member);
@@ -1004,8 +1009,13 @@ fn a_part_that_states_no_time_that_it_was_said_is_refused() {
         ),
     ] {
         let part = PART.replace(r#""said_at_ms":7,"#, said);
-        // The part at fault stands alone and behind a whole one.
-        for parts in [part.clone(), format!("{},{part}", parts(1, 1))] {
+        // The part at fault stands alone, behind a whole one and ahead of one.
+        let whole = parts(1, 1);
+        for parts in [
+            part.clone(),
+            format!("{whole},{part}"),
+            format!("{part},{whole}"),
+        ] {
             let line = offer(&parts);
             refused_with_id(&line);
             faults(&line, what, member);

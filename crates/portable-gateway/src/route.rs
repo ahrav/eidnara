@@ -326,7 +326,7 @@ pub struct Commit<'a> {
 /// A step of the daemon's capture queue on one route.
 #[derive(Clone, Copy)]
 pub enum CaptureStep<'a> {
-    /// `memory.capture`: queues the messages, 1 to 32 of them.
+    /// `memory.capture` with `whole`: queues the messages, 1 to 32 of them, and none where the daemon would leave one out.
     HandIn(&'a [HandedIn<'a>]),
     /// `memory.capture.next`: leases a piece of the model work that the queue needs.
     Next,
@@ -345,9 +345,10 @@ pub struct HandedIn<'a> {
     /// `user` or `assistant`.
     pub role: &'static str,
     pub text: &'a str,
-    /// When the part was said, as the host gives it. The daemon takes in no message of a hand-in where one was said no later
-    /// than the last change of the user's file, than the time that capture came on again or than the workspace's last restore
-    /// from an archive.
+    /// When the part was said, as the host gives it. The daemon takes the time at which the hand-in reached it where that is the
+    /// earlier one, and takes in no message of a hand-in where one was said no later than the last change of the user's file,
+    /// than the time that capture came on again, than the workspace's last restore from an archive or than the session's last
+    /// deletion.
     pub created_at_ms: u64,
 }
 
@@ -576,6 +577,7 @@ impl Daemon for Wire {
             CaptureStep::HandIn(messages) => {
                 let mut body = route.body("memory.capture");
                 body["messages"] = json!(messages);
+                body["whole"] = json!(true);
                 body
             }
             CaptureStep::Next => {

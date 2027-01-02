@@ -15,9 +15,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use portable_contract::{
-    BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part, ReachAnswer, ReachRequest,
-    ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
+    BindAnswer, BindRequest, CaptureAnswer, CaptureForm, CaptureRequest, EndAnswer, EndRequest,
+    FindAnswer, FindRequest, Label, LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm,
+    Part, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
+    decode_request,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -460,11 +461,15 @@ impl SentCapture {
         line
     }
 
-    /// The parts of a well-formed `offer`, and none for any other form.
+    /// The parts of an `offer`, and none for any other form and where the contract refuses the line.
     pub fn parts(&self) -> Vec<Part> {
-        let offer = self.form.get("offer").cloned();
-        let offer = offer.and_then(|offer| serde_json::from_value::<OfferForm>(offer).ok());
-        offer.map_or_else(Vec::new, |offer| offer.parts)
+        match decode_request(&self.line()) {
+            Ok(Request::Capture(CaptureRequest {
+                form: CaptureForm::Offer(OfferForm { parts }),
+                ..
+            })) => parts,
+            _ => Vec::new(),
+        }
     }
 }
 

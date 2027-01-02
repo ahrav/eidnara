@@ -91,12 +91,8 @@ pub(crate) async fn capture<D: Daemon>(
         // `unavailable` is the contract's one word for a step that took no effect and for one that may have.
         Err(CallFailed::Answered | CallFailed::InvalidParams) => None,
     };
-    let is_withheld = |answer: &StepAnswer| answer.state == "withheld";
-    if matches!(step, CaptureStep::HandIn(_)) && answer.as_ref().is_some_and(is_withheld) {
-        return Err(Refusal::UnsupportedUse);
-    }
     let outcome = answer.and_then(|answer| answer.outcome(step));
-    Ok(outcome.unwrap_or(CaptureOutcome::Unavailable))
+    outcome.unwrap_or(Ok(CaptureOutcome::Unavailable))
 }
 
 /// The message that hands `part` in: `None` for a part of `tool`, of which nothing is kept, and for one of white space
@@ -153,9 +149,10 @@ impl StepAnswer {
     /// and its sources wait, and `processed` that a reading of one is settled. An outcome that the daemon dropped, since an
     /// earlier `result` under the lease is still being settled, is `unavailable` as well: that one decides what is stored
     /// and whether the lease ends.
-    fn outcome(self, step: CaptureStep<'_>) -> Option<CaptureOutcome> {
-        Some(match (step, self.state.as_str()) {
+    fn outcome(self, step: CaptureStep<'_>) -> Option<Result<CaptureOutcome, Refusal>> {
+        Some(Ok(match (step, self.state.as_str()) {
             (_, "disabled") => CaptureOutcome::Denied,
+            (CaptureStep::HandIn(_), "withheld") => return Some(Err(Refusal::UnsupportedUse)),
             (CaptureStep::HandIn(_), "accepted") => CaptureOutcome::Accepted,
             (CaptureStep::Next, "work") => CaptureOutcome::Work(LeasedWork {
                 work_id: self.lease?,
@@ -171,7 +168,7 @@ impl StepAnswer {
             }
             (CaptureStep::Submit { .. }, "stale") => CaptureOutcome::Expired,
             _ => return None,
-        })
+        }))
     }
 }
 
