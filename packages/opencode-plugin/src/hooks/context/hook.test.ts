@@ -14865,6 +14865,28 @@ describe("eidnara hook", () => {
             "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out without that memory. ",
         );
         expect(said("failed", false)).toContain("without its new summaries and memory");
+        // The notice of a store that could not be written says of the three requests what is true of each: a form that
+        // the list cut, also of its whole block, went out less what was taken back, and one that lost its block in
+        // another way went out without the project's memory.
+        const unwritten = (memory: "kept" | "less" | "named" | "unread" | "ruled" | undefined) =>
+            refusedNotice(
+                { kind: "declined", servedLastApplied: true, refusedFor: "unwritten", memory },
+                "opencode",
+            );
+        const LESS =
+            "Eidnara could not write its store, so the last three requests of this session went out with the memory that the session had, less what was taken back or changed since. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
+        const WITHOUT =
+            "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
+        expect(["kept", "less", "named"].map((memory) => unwritten(memory as "kept"))).toEqual([
+            LESS,
+            LESS,
+            LESS,
+        ]);
+        expect([unwritten("unread"), unwritten("ruled"), unwritten(undefined)]).toEqual([
+            WITHOUT,
+            WITHOUT,
+            WITHOUT,
+        ]);
         expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();
         const half = { kind: "declined", servedLastApplied: false, refusedFor: "half" } as const;
         const begins =
