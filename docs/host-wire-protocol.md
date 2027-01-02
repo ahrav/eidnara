@@ -1406,7 +1406,7 @@ A `work` response contains:
 - `lease`: 32 lowercase hexadecimal characters identifying this attempt.
 - `model`: selected provider/model identifier.
 - `system` and `prompt`: host-authored instructions and bounded, redacted
-  source/reference data: the extraction of a batch, or the statement reading
+  source/reference data: the extraction of a batch, the links of one stored statement (below), or the statement reading
   or the change reading of one user message (below). Prompt text is at most
   245,760 bytes.
 - `max_output_tokens`: 8192 for an extraction, 4096 for a statement reading,
@@ -2270,7 +2270,24 @@ When the daemon looks for a copy to freeze a memory at that stage, it takes the 
 memory a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
 included, are equal up to the attribution label, edge whitespace, and closing end
-marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects; if the lookup among the same reader's statement records finds an approved match under the rules below, publication writes no new fact for that memory. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects; if the lookup among the same reader's statement records finds an approved match under the rules below, publication writes no new fact for that memory. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest.
+
+Once that request has stored a whole statement of the user in the words of its quotation alone, the host asks for the
+statement's links in a later request of its own. That request is an extraction of one message, the stored statement. Its
+`existing_memories` holds the first 8 of the reference memories selected for that message that are replaceable, share a
+content word with the statement and hold another text, and it names the first model of the chain. Of its answer the
+links alone are read, under the checks of a request at the failure stage of zero. The statement keeps its row. A fact
+that it replaces is retired, live work in progress that it names ends, and a fact that it contests records the contest,
+as does one of another category that it would replace. Where the user stated the named fact behind the statement, that
+fact stays and the statement records the contest. The host issues the request ahead of the sources that await extraction,
+and at most once for a statement: where the call fails, where its answer cannot be read, and where a named fact has moved
+by the commit, both stand as they are stored. It issues none for a source of an observational route (Section 8.2), where
+no such reference memory is selected, once the statement is live no more or its session is deleted, or behind a start of
+the host, and it holds at most 24 such statements, of which the oldest give way. The source is complete by then, so the
+request counts as no dispatch and no failure. Its submit is answered `processed`, or `pending` where the call ended as
+`cancelled` or `provider_unavailable`.
+
+Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is

@@ -188,6 +188,7 @@ pub(super) fn memories(source: &str) -> Vec<CapturedMemory> {
                             stands_alone: false,
                             lead: None,
                             typed_before: None,
+                            stands_as: None,
                         },
                     ));
                 }

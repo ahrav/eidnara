@@ -127,9 +127,19 @@ fn whole_answer(work: &Value) -> String {
 
 /// Ends `work` with one of the contract's words for a failed call.
 async fn report(daemon: &KernelDaemon, work: &Value, word: &str) -> Value {
+    report_on(daemon, (PI, SESSION), work, word).await
+}
+
+async fn report_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    work: &Value,
+    word: &str,
+) -> Value {
     daemon
-        .call(
-            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+        .call_on(
+            route,
+            json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
             "error": word}),
         )
         .await
@@ -146,13 +156,13 @@ async fn answer_on(
     work: &Value,
     output: String,
 ) -> Value {
-    daemon
-        .call_on(
-            route,
-            json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
-            "model": work["model"], "output": output}),
-        )
-        .await
+    let mut request = json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
+        "output": output});
+    // The work of an observational route names no model.
+    if let Some(model) = work.get("model") {
+        request["model"] = model.clone();
+    }
+    daemon.call_on(route, request).await
 }
 
 /// One row of the capture queue: the message, then its dispatches, its recorded failures, whether it is completed,
@@ -204,26 +214,33 @@ fn table(daemon: &KernelDaemon) -> String {
         .collect()
 }
 
-/// The stored memories of the project, each by its text.
-async fn memories(daemon: &KernelDaemon) -> Vec<String> {
-    let read = daemon.read("explicit_search", None, None).await;
-    read["rows"]
-        .as_array()
-        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
-        .iter()
+/// The rows that `surface` gives of the stored memories whose whole text is `statement`, as said by the user.
+async fn rows_of(daemon: &KernelDaemon, surface: &str, statement: &str) -> Vec<Value> {
+    let read = daemon.read(surface, None, None).await;
+    let rows = (read["rows"].as_array()).unwrap_or_else(|| panic!("the read answers rows: {read}"));
+    let stated = format!("User stated: {statement}");
+    (rows.iter())
         .filter(|row| row["object"]["domain_id"] == "memory")
-        .map(|row| {
-            let summary = &row["decision"]["payload"]["summary"];
-            summary.as_str().unwrap().to_owned()
-        })
+        .filter(|row| row["decision"]["payload"]["summary"] == stated.as_str())
+        .cloned()
         .collect()
 }
 
-/// The stored memories whose whole text is `statement`, as said by the user.
 async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
-    let stated = format!("User stated: {statement}");
-    let memories = memories(daemon).await;
-    memories.iter().filter(|memory| **memory == stated).count()
+    rows_of(daemon, "explicit_search", statement).await.len()
+}
+
+/// The id and the record of the one memory of `statement` that a next session is given unasked.
+async fn record_of(daemon: &KernelDaemon, statement: &str) -> (Value, Value) {
+    let rows = rows_of(daemon, "auto_inject", statement).await;
+    let [row] = rows.as_slice() else {
+        panic!("one memory holds {statement}: {rows:?}");
+    };
+    let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
+    (
+        row["object"]["object_id"].clone(),
+        serde_json::from_str(record).unwrap(),
+    )
 }
 
 const RULE_A: &str = "Always run the tests with --locked.";
@@ -337,18 +354,20 @@ const OTHER_CORRECTION: &str = "Use port 6000 for the staging server, not 4321."
 /// A second session of the project, in OpenCode.
 const SECOND: &str = "second-session";
 
-/// Binds the OpenCode session [`SECOND`] of the daemon's project.
-async fn bind_opencode(daemon: &KernelDaemon) -> RouteHandle {
-    let route = RouteHandle {
-        channel: 9,
-        epoch: 1,
-    };
-    let identity = route_identity(daemon.project(), "opencode", SECOND);
+/// Binds `session` of `harness` in the daemon's project.
+async fn bind(daemon: &KernelDaemon, harness: &str, session: &str, channel: u16) -> RouteHandle {
+    let route = RouteHandle { channel, epoch: 1 };
+    let identity = route_identity(daemon.project(), harness, session);
     assert!(matches!(
         daemon.handler().bind(route, identity).await,
         BindOutcome::Accept
     ));
     route
+}
+
+/// Binds the OpenCode session [`SECOND`] of the daemon's project.
+async fn bind_opencode(daemon: &KernelDaemon) -> RouteHandle {
+    bind(daemon, "opencode", SECOND, 9).await
 }
 
 async fn next_on(daemon: &KernelDaemon, (route, session): (RouteHandle, &str)) -> Value {
@@ -574,29 +593,21 @@ async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
 
 /// A statement is stored, and the user types a correction of it. `cut` answers for the correction are cut in their
 /// stream, each behind the backoff of the one before, and the model then answers whole: it names the stored
-/// statement as the one the correction replaces, also where the request does not show it that statement.
+/// statement as the one the correction replaces, also where the request does not show it that statement. Each request
+/// that follows is answered with `link` and the first statement that it shows.
 ///
-/// Returns how many stored memories hold the first statement and the correction, how many rows that a next
-/// session is given unasked hold each, and the stored memories that the answered request showed the model.
-async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], Value) {
+/// Returns, for the answered extraction and for each request behind it, how many stored memories it showed the model,
+/// how many stored memories then hold the first statement and the correction, and the id of the correction. Beside them
+/// stands what the first statement's record names in the end as contesting it, where it is stored still.
+async fn a_correction_behind_cut_answers(
+    cut: u32,
+    link: &str,
+) -> (Vec<(usize, [usize; 2], Value)>, Option<Value>) {
     let daemon = start(None).await;
     offer(&daemon, "typed-1", FIRST).await;
     let stored = extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
     assert_eq!(stored["state"], "processed", "{stored}");
-    let delivered = || async {
-        let given = daemon.read("auto_inject", None, None).await;
-        let rows = given["rows"].as_array().unwrap().clone();
-        let of = |statement: &str| -> Vec<Value> {
-            let stated = format!("User stated: {statement}");
-            (rows.iter())
-                .filter(|row| row["object"]["domain_id"] == "memory")
-                .filter(|row| row["decision"]["payload"]["summary"] == stated.as_str())
-                .map(|row| row["object"]["object_id"].clone())
-                .collect()
-        };
-        [of(FIRST), of(CORRECTION)]
-    };
-    let first = delivered().await[0][0].clone();
+    let (first, _) = record_of(&daemon, FIRST).await;
     offer(&daemon, "typed-2", CORRECTION).await;
     for _ in 0..cut {
         let work = next(&daemon).await;
@@ -604,46 +615,227 @@ async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], V
         report(&daemon, &work, "model_failed").await;
         kernel::test_clock::step(PAST_THE_BACKOFF_MS);
     }
-    let work = next(&daemon).await;
-    assert_eq!(work["state"], "work", "{work}");
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    // The prompt names a shown statement by a short id, and the model can know the stored one from elsewhere.
-    let links = |_: &str, existing: &Value| {
-        let shown = existing.as_array().unwrap().first();
-        json!({"replaces": shown.map_or(&first, |row| &row["id"])})
+    let mut steps = Vec::new();
+    loop {
+        let work = next(&daemon).await;
+        if work["state"] == "ready" {
+            break;
+        }
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        assert_eq!(prompt["messages"][0]["text"], CORRECTION, "{prompt}");
+        let link = if steps.is_empty() { "replaces" } else { link };
+        let links = |_: &str, existing: &Value| {
+            // The prompt names a shown statement by a short id, and the model can know the stored one from elsewhere.
+            let target = existing.as_array().unwrap().first();
+            let target = target.map_or(&first, |row| &row["id"]);
+            match link {
+                "contests" => json!({"contests": [target]}),
+                "nothing" => json!({}),
+                link => json!({ link: target }),
+            }
+        };
+        let settled = answer(&daemon, &work, answer_with(&work, links)).await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        let stored = [
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await,
+        ];
+        // A next session is given each of them unasked.
+        let given = rows_of(&daemon, "auto_inject", FIRST).await.len();
+        assert_eq!(given, stored[0]);
+        let (correction, _) = record_of(&daemon, CORRECTION).await;
+        let existing = &prompt["existing_memories"];
+        println!(
+            "{cut} cut answers, then {link}: the request shows {existing}; stored: {stored:?}"
+        );
+        steps.push((existing.as_array().unwrap().len(), stored, correction));
+    }
+    let contest = match stored_of(&daemon, FIRST).await {
+        0 => None,
+        _ => Some(record_of(&daemon, FIRST).await.1["contested_by"]["memory"].clone()),
     };
-    let settled = answer(&daemon, &work, answer_with(&work, links)).await;
-    assert_eq!(settled["state"], "processed", "{settled}");
-    let stored = [
-        stored_of(&daemon, FIRST).await,
-        stored_of(&daemon, CORRECTION).await,
-    ];
-    let delivered = delivered().await.map(|ids| ids.len());
     daemon.shutdown().await;
-    (stored, delivered, prompt["existing_memories"].clone())
+    (steps, contest)
 }
 
 /// Pair 4 from the model's side: a correction of an earlier text whose first answers the model cut. Behind none and
 /// behind one cut answer the request shows the model the stored statement, the model names it as replaced, and the
 /// correction takes its place. Behind two the request shows the model no stored statement, and the one that the answer
-/// names all the same is ended by it no more than by any other word of such an answer: it stands, and the correction
-/// beside it. A daemon that shows that request the statements a correction can name, or that keeps a target of its
-/// answer, ends the statement.
+/// names all the same is not ended by it: the two stand beside each other. One further request then shows the model the
+/// correction and that statement. Its answer ends the statement where it names it as replaced, has the statement shown
+/// with its contest where it names it as contested, and leaves the two where it names nothing. The correction keeps its
+/// row, and no request follows. A daemon that shows the third request a stored statement, or that keeps a target of its
+/// answer, ends the statement there; one that asks no further request gives the next session both with no word.
 #[tokio::test]
-async fn a_correction_behind_two_cut_answers_ends_no_stored_statement() {
-    if ran_in_a_child("a_correction_behind_two_cut_answers_ends_no_stored_statement") {
+async fn a_correction_behind_two_cut_answers_gets_its_links_by_a_further_request() {
+    if ran_in_a_child("a_correction_behind_two_cut_answers_gets_its_links_by_a_further_request") {
         return;
     }
-    for (cut, shown, count) in [(0, 1, [0, 1]), (1, 1, [0, 1]), (2, 0, [1, 1])] {
-        let (stored, delivered, existing) = a_correction_behind_cut_answers(cut).await;
-        println!(
-            "{cut} cut answers: the request shows {existing}; stored memories of the statement and of its \
-             correction: {stored:?}; given to the next session unasked: {delivered:?}"
-        );
+    let (ended, beside) = ([0, 1], [1, 1]);
+    for (cut, link, expected, is_contested) in [
+        (0, "replaces", vec![(1, ended)], false),
+        (1, "replaces", vec![(1, ended)], false),
+        (2, "replaces", vec![(0, beside), (1, ended)], false),
+        (2, "contests", vec![(0, beside), (1, beside)], true),
+        (2, "nothing", vec![(0, beside), (1, beside)], false),
+    ] {
+        let (steps, contest) = a_correction_behind_cut_answers(cut, link).await;
+        let correction = steps[0].2.clone();
+        let expected: Vec<_> = (expected.into_iter())
+            .map(|(shown, stored)| (shown, stored, correction.clone()))
+            .collect();
+        assert_eq!(steps, expected, "behind {cut} cut answers, then {link}");
+        let named = if is_contested {
+            correction
+        } else {
+            Value::Null
+        };
+        let contest = contest.unwrap_or_default();
+        assert_eq!(contest, named, "behind {cut} cut answers, then {link}");
+    }
+}
+
+/// A daemon with `first` stored, and with the correction, typed in the session of `harness`, stored beside it behind two
+/// answers cut in their stream. Returns the route and the id of that session too.
+async fn a_correction_beside(
+    first: &str,
+    harness: &str,
+) -> (KernelDaemon, (RouteHandle, &'static str)) {
+    let daemon = start(None).await;
+    offer(&daemon, "typed-1", first).await;
+    extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
+    let session = match harness {
+        "pi" => (PI, SESSION),
+        harness => (bind(&daemon, harness, SECOND, 9).await, SECOND),
+    };
+    offer_on(&daemon, session, "typed-2", CORRECTION).await;
+    for _ in 0..2 {
+        report_on(
+            &daemon,
+            session,
+            &next_on(&daemon, session).await,
+            "model_failed",
+        )
+        .await;
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    let settled = extract_on(&daemon, session, |_, _| json!({})).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, first).await, 1);
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+    (daemon, session)
+}
+
+/// The further request of a statement that was read behind two failures is made once, whatever becomes of it, and the
+/// two statements stand as they are stored. It is not made for a statement that no stored one shares a content word
+/// with, nor on an observational route, whose work is made from its queued sources alone, nor behind a deletion of the
+/// session that typed the statement, nor behind a start of the daemon. The control is
+/// another session of the project, which makes the request where nothing was deleted. A daemon that asks again costs a
+/// call at each poll for as long as the model is at fault.
+#[tokio::test]
+async fn the_links_of_a_statement_are_asked_for_at_most_once() {
+    if ran_in_a_child("the_links_of_a_statement_are_asked_for_at_most_once") {
+        return;
+    }
+    for (stored, harness) in [(RULE_A, "pi"), (FIRST, daemon::OBSERVATIONAL_HARNESS)] {
+        let (daemon, session) = a_correction_beside(stored, harness).await;
+        let work = next_on(&daemon, session).await;
+        assert_eq!(work["state"], "ready", "{stored} on {harness}: {work}");
+        daemon.shutdown().await;
+    }
+
+    for end in ["model_failed", "cancelled", "no answer", "words"] {
+        let (daemon, _) = a_correction_beside(FIRST, "pi").await;
+        let work = next(&daemon).await;
+        assert_eq!(work["state"], "work", "{end}: {work}");
+        match end {
+            "no answer" => {}
+            "words" => {
+                answer(&daemon, &work, "It replaces the first.".to_owned()).await;
+            }
+            word => {
+                report(&daemon, &work, word).await;
+            }
+        }
+        // A lease lasts as long as the process's own clock says, so a start of the daemon ends one that nobody reports.
+        let daemon = match end {
+            "no answer" => start(Some(daemon.shutdown_keeping_data().await)).await,
+            _ => daemon,
+        };
+        for wait in [0, PAST_THE_PAUSE_MS] {
+            kernel::test_clock::step(wait);
+            assert_eq!(next(&daemon).await["state"], "ready", "{end}, then {wait}");
+        }
+        let stored = [
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await,
+        ];
+        assert_eq!(stored, [1, 1], "{end}");
+        daemon.shutdown().await;
+    }
+
+    for (is_deleted, expected) in [(false, "work"), (true, "ready")] {
+        let (daemon, _) = a_correction_beside(FIRST, "pi").await;
+        let other = bind(&daemon, "pi", "other-session", 9).await;
+        if is_deleted {
+            let delete = json!({"method": "session.delete", "session_id": SESSION});
+            let deleted = daemon.call(delete).await;
+            assert_eq!(deleted["ok"], true, "{deleted}");
+        }
+        let work = next_on(&daemon, (other, "other-session")).await;
+        assert_eq!(work["state"], expected, "deleted: {is_deleted}: {work}");
+        daemon.shutdown().await;
+    }
+}
+
+/// The answer to that further request names a stored statement that has a newer one. Where the user corrected the named
+/// statement in another session while the request was out, the answer changes nothing. Where the user typed the named
+/// statement behind the one that was read late, it stays and contests that one. A daemon that reads either answer as
+/// the correction it says takes a newer statement of the user for an earlier one.
+#[tokio::test]
+async fn the_links_of_a_statement_end_no_newer_statement() {
+    if ran_in_a_child("the_links_of_a_statement_end_no_newer_statement") {
+        return;
+    }
+    let (daemon, _) = a_correction_beside(FIRST, "pi").await;
+    let work = next(&daemon).await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, opencode, "typed-3", OTHER_CORRECTION).await;
+    let first = |_: &str, existing: &Value| {
+        let rows = existing.as_array().unwrap();
+        let first = rows.iter().find(|row| row.to_string().contains(FIRST));
+        json!({"replaces": first.expect("the first statement is shown")["id"]})
+    };
+    extract_on(&daemon, opencode, first).await;
+    let settled = answer(&daemon, &work, answer_with(&work, first)).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, FIRST).await, 0);
+    for statement in [CORRECTION, OTHER_CORRECTION] {
         assert_eq!(
-            (existing.as_array().unwrap().len(), stored, delivered),
-            (shown, count, count),
-            "behind {cut} cut answers"
+            record_of(&daemon, statement).await.1.get("contested_by"),
+            None
         );
     }
+    daemon.shutdown().await;
+
+    let daemon = start(None).await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer(&daemon, "typed-1", CORRECTION).await;
+    kernel::test_clock::step(1_000);
+    offer_on(&daemon, opencode, "typed-2", OTHER_CORRECTION).await;
+    extract_on(&daemon, opencode, |_, _| json!({})).await;
+    for _ in 0..2 {
+        report(&daemon, &next(&daemon).await, "model_failed").await;
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+    }
+    extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
+    let shown = |_: &str, existing: &Value| json!({"replaces": existing[0]["id"]});
+    let settled = extract_on(&daemon, (PI, SESSION), shown).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let (later, record) = record_of(&daemon, OTHER_CORRECTION).await;
+    assert_eq!(record.get("contested_by"), None, "{record}");
+    let (_, record) = record_of(&daemon, CORRECTION).await;
+    assert_eq!(record["contested_by"]["memory"], later, "{record}");
+    daemon.shutdown().await;
 }

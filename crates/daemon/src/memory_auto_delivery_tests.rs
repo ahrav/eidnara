@@ -10324,11 +10324,18 @@ async fn publish_frozen(
     production_waits(handler);
     set_retry_at(store, &[job], 0);
     let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    body(
+    let next = body(
         handler
             .handle_native_capture_next(test_route(SECOND), &next)
             .await,
     );
+    // The links of the statement can be asked for next (`UnlinkedStatement`), which a cut call ends.
+    if next["state"] == "work" {
+        let cut = json!({"method": "memory.capture.submit", "session_id": "s2", "lease": next["lease"],
+            "error": "cancelled"});
+        let ended = handler.handle_native_capture_submit(test_route(SECOND), &cut);
+        assert_eq!(body(ended.await), json!({"state": "pending"}));
+    }
     assert_eq!(
         queue_counts(store, project),
         (0, 0, completed + 1),

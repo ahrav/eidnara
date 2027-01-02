@@ -2811,6 +2811,7 @@ session. Where OpenCode's entry for the model also states a limit on the input a
 | Call | When | Model |
 |---|---|---|
 | Memory extraction | in the background after turns; queued, due text of the same harness is also tried when a Pi TUI or RPC session, a new session in OpenCode, one that you open again in its terminal, or an `opencode run` of its own that goes on with a session opens | the summarizer chain |
+| Correction check | in the background, once for a statement of yours that was stored behind two failed calls, where a stored fact shares a word with it and says something else; up to 8 such facts a call | the same |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
