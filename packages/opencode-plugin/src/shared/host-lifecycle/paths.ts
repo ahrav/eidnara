@@ -556,11 +556,13 @@ export function lstatConnectionPublication(
     if (hasParentPathComponent(connectionFile)) return null;
     const absolute = path.resolve(connectionFile);
     const holder = path.dirname(absolute);
+    const above = path.dirname(holder);
     try {
+        if (inspectSettledDirectory(above, inspect) !== "directory") return null;
         const held = inspect(holder);
-        const atDoor = held.isDirectory() && isDoor(held, process.geteuid?.());
-        const walked = atDoor ? path.dirname(holder) : holder;
-        if (inspectSettledDirectory(walked, inspect) !== "directory") return null;
+        const user = process.geteuid?.();
+        const atDoor = held.isDirectory() && isDoor(held, inspect(above).mode, user);
+        if (!atDoor && inspectSettledDirectory(holder, inspect) !== "directory") return null;
         const stat = lstatSync(absolute);
         return stat.isFile() ? stat : null;
     } catch {

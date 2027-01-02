@@ -46,9 +46,19 @@ export function othersCanRename(
 }
 
 /**
- * Whether a directory with a connection file is the door of a daemon under another user than `uid`: everyone can read
- * it, and that user alone can change it. What stands above it is judged as for any other directory.
+ * Whether a directory with a connection file, below one of the mode `above`, is the door of a daemon under another user
+ * than `uid`: everyone can read it, and that user alone can change it. In a sticky directory that others can write
+ * anybody can have made it, so it is no door there. All that stands above it is judged as for any other directory as
+ * well. `Holder::of` in `crates/host-runtime/src/connection_file.rs` is the same rule.
  */
-export function isDoor(directory: { uid: number; mode: number }, uid: number | undefined): boolean {
-    return directory.uid !== uid && (directory.mode & 0o022) === 0;
+export function isDoor(
+    directory: { uid: number; mode: number },
+    above: number,
+    uid: number | undefined,
+): boolean {
+    return (
+        directory.uid !== uid &&
+        directory.uid !== OVERFLOW_ID &&
+        ((directory.mode | above) & 0o022) === 0
+    );
 }

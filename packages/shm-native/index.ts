@@ -132,6 +132,11 @@ export interface NativeDescriptor {
 
 export interface NativeSetupOptions {
     setupSocket: string;
+    /**
+     * The user of a daemon without a key, whose handshake proves nothing. The setup fails where the kernel names another
+     * user behind the socket. Without this, the daemon is one of the current user.
+     */
+    hostUid?: number;
     key: Uint8Array;
     daemonId: Uint8Array;
     daemonVer: string;

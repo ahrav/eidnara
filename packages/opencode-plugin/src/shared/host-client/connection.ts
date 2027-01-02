@@ -190,6 +190,8 @@ interface AuthCredentials {
     key: Uint8Array;
     daemonId: Uint8Array;
     daemonVer: string;
+    /** As `ConnectionSnapshot.hostUid`. */
+    hostUid?: number;
 }
 
 export interface ConnectionGenerationOptions {
@@ -473,6 +475,7 @@ export class ConnectionGeneration {
                     key: options.credentials.key,
                     daemonId,
                     daemonVer: options.credentials.daemonVer,
+                    hostUid: options.credentials.hostUid,
                     timeoutMs: options.frameDeadlineMs ?? 2_000,
                 },
                 budget: this.budget,

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use shm_transport::setup_auth::DAEMON_VER_PREFIX;
 
 use crate::instance::{
-    S_IFDIR, S_IFMT, S_IFREG, is_safe_component, is_secure_regular, mode_bits, read_all_fd,
+    S_IFDIR, S_IFMT, S_IFREG, is_safe_component, mode_bits, owner_uid, read_all_fd,
 };
 use crate::store_fs::same_snapshot;
 
@@ -179,10 +179,14 @@ impl Error for ConnectionFileError {
 }
 
 pub fn read_for_client(path: impl AsRef<Path>) -> Result<ConnectionInfo, ConnectionFileError> {
-    let path = path.as_ref();
-    let (parent, name, side) = open_parent(path)?;
+    read_with_host(path.as_ref()).map(|(info, _)| info)
+}
+
+/// The connection file at `path`, and the user whom it is of. The host that wrote it runs as that user.
+pub(crate) fn read_with_host(path: &Path) -> Result<(ConnectionInfo, u32), ConnectionFileError> {
+    let (parent, name, holder) = open_parent(path)?;
     let fd = open_file(&parent, &name, path)?;
-    let before = checked_stat(&fd, path, side)?;
+    let before = checked_stat(&fd, path, holder)?;
     if before.st_size < 0 || before.st_size as u64 > MAX_CONNECTION_FILE_LEN as u64 {
         return Err(ConnectionFileError::TooLarge {
             path: path.to_path_buf(),
@@ -202,7 +206,7 @@ pub fn read_for_client(path: impl AsRef<Path>) -> Result<ConnectionInfo, Connect
     let after = rustix::fs::fstat(&fd)
         .map_err(|source| io_error("fstat_after_read", path, source.into()))?;
     let current = open_file(&parent, &name, path)?;
-    let current = checked_stat(&current, path, side)?;
+    let current = checked_stat(&current, path, holder)?;
     if !same_snapshot(&before, &after) || !same_snapshot(&before, &current) {
         return Err(ConnectionFileError::Replaced {
             path: path.to_path_buf(),
@@ -217,24 +221,49 @@ pub fn read_for_client(path: impl AsRef<Path>) -> Result<ConnectionInfo, Connect
     })?;
     info.validate()?;
     // Everyone can read the file of a door, so a key in it would be no secret.
-    if matches!(side, Side::Door(_)) && info.key != crate::person::NO_KEY {
+    if holder.door && info.key != crate::person::NO_KEY {
         return Err(ConnectionFileError::Insecure {
             path: path.to_path_buf(),
         });
     }
-    Ok(info)
+    Ok((info, holder.uid))
 }
 
-/// Whose directory holds the connection file.
-#[derive(Clone, Copy)]
-enum Side {
-    /// This user's own, closed to everybody else.
-    Private,
-    /// The door of a host under this other user ([`crate::person`]), which nobody else changes.
-    Door(u32),
+/// Whose directory holds the connection file: this user's own, closed to everybody else, or the `door` of a host under
+/// another user ([`crate::person`]), which nobody else changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Holder {
+    uid: u32,
+    door: bool,
 }
 
-fn open_parent(path: &Path) -> Result<(OwnedFd, OsString, Side), ConnectionFileError> {
+impl Holder {
+    /// Whom `stat`, of a directory below one of the mode `above`, holds a connection file for, as the user `own` reads
+    /// it. A name can be made in a sticky directory that others can write, so below such a one a directory shows
+    /// nothing but that somebody made it. The overflow id stands for every user whom the user namespace does not map.
+    fn of(stat: &rustix::fs::Stat, above: u32, own: u32) -> Option<Self> {
+        let (uid, mode) = (stat.st_uid, mode_bits(stat));
+        let door = uid != own;
+        let closed = if door {
+            (mode | above) & 0o022 == 0 && uid != lease::OVERFLOW_ID
+        } else {
+            mode & 0o077 == 0
+        };
+        (mode & S_IFMT == S_IFDIR && closed).then_some(Self { uid, door })
+    }
+
+    /// Whether `stat` is a regular file of the holder's with this one name, which nobody else can write. Nobody else can
+    /// read one outside a door.
+    fn holds(self, stat: &rustix::fs::Stat) -> bool {
+        let others = if self.door { 0o022 } else { 0o077 };
+        mode_bits(stat) & (S_IFMT | others) == S_IFREG
+            && stat.st_uid == self.uid
+            && stat.st_nlink == 1
+    }
+}
+
+/// Walks to the directory of `path` from the root of the file system, also where `path` is relative.
+fn open_parent(path: &Path) -> Result<(OwnedFd, OsString, Holder), ConnectionFileError> {
     let name = path
         .file_name()
         .filter(|name| !name.is_empty())
@@ -242,25 +271,31 @@ fn open_parent(path: &Path) -> Result<(OwnedFd, OsString, Side), ConnectionFileE
             path: path.to_path_buf(),
         })?
         .to_os_string();
-    let parent = path
+    let insecure = || ConnectionFileError::Insecure {
+        path: path.to_path_buf(),
+    };
+    let whole =
+        std::path::absolute(path).map_err(|source| io_error("absolute_path", path, source))?;
+    let components = whole
         .parent()
+        .and_then(crate::instance::normal_components)
         .ok_or_else(|| ConnectionFileError::InvalidPath {
             path: path.to_path_buf(),
         })?;
-    let mut current = crate::instance::open_safe_anchor(path)
+    let mut current = crate::instance::open_safe_anchor(&whole)
         .map_err(|source| io_error("open_anchor", path, source.into()))?
-        .ok_or_else(|| ConnectionFileError::Insecure {
-            path: path.to_path_buf(),
-        })?;
-    let mut walked = PathBuf::from(if path.is_absolute() { "/" } else { "" });
-
-    let components = crate::instance::normal_components(parent).ok_or_else(|| {
-        ConnectionFileError::InvalidPath {
-            path: path.to_path_buf(),
-        }
-    })?;
+        .ok_or_else(insecure)?;
+    let mut walked = PathBuf::from("/");
+    let fstat = |fd: &OwnedFd| {
+        rustix::fs::fstat(fd).map_err(|source| io_error("fstat_parent", path, source.into()))
+    };
+    let mut above = 0;
     for component in components {
-        validate_directory(&current, path, &walked, false)?;
+        let stat = fstat(&current)?;
+        if !is_safe_component(&current, &stat, &walked) {
+            return Err(insecure());
+        }
+        above = mode_bits(&stat);
         walked.push(component);
         current = openat(
             &current,
@@ -270,32 +305,8 @@ fn open_parent(path: &Path) -> Result<(OwnedFd, OsString, Side), ConnectionFileE
         )
         .map_err(|source| io_error("open_parent", path, source.into()))?;
     }
-    let side = validate_directory(&current, path, &walked, true)?;
-    Ok((current, name, side))
-}
-
-/// `last` is the directory that holds the file. It is private or a door, and every other one only has to be safe.
-fn validate_directory(
-    fd: &OwnedFd,
-    path: &Path,
-    walked: &Path,
-    last: bool,
-) -> Result<Side, ConnectionFileError> {
-    let stat =
-        rustix::fs::fstat(fd).map_err(|source| io_error("fstat_parent", path, source.into()))?;
-    let mode = mode_bits(&stat);
-    let directory = (mode & S_IFMT) == S_IFDIR;
-    let own = stat.st_uid == rustix::process::geteuid().as_raw();
-    let private = own && mode & 0o077 == 0;
-    if directory && (private || !last) && is_safe_component(fd, &stat, walked) {
-        Ok(Side::Private)
-    } else if directory && last && !own && mode & 0o022 == 0 {
-        Ok(Side::Door(stat.st_uid))
-    } else {
-        Err(ConnectionFileError::Insecure {
-            path: path.to_path_buf(),
-        })
-    }
+    let holder = Holder::of(&fstat(&current)?, above, owner_uid()).ok_or_else(insecure)?;
+    Ok((current, name, holder))
 }
 
 fn open_file(
@@ -317,17 +328,10 @@ fn open_file(
 fn checked_stat(
     fd: &OwnedFd,
     path: &Path,
-    side: Side,
+    holder: Holder,
 ) -> Result<rustix::fs::Stat, ConnectionFileError> {
     let stat = rustix::fs::fstat(fd).map_err(|source| io_error("fstat", path, source.into()))?;
-    let mode = mode_bits(&stat);
-    let secure = match side {
-        Side::Private => is_secure_regular(&stat),
-        Side::Door(owner) => {
-            mode & (S_IFMT | 0o022) == S_IFREG && stat.st_uid == owner && stat.st_nlink == 1
-        }
-    };
-    if !secure {
+    if !holder.holds(&stat) {
         return Err(ConnectionFileError::Insecure {
             path: path.to_path_buf(),
         });
@@ -497,6 +501,64 @@ mod tests {
         ));
     }
 
+    /// Each rule of a door alone, by the stat of a real directory and a real file with one thing changed. The reader is
+    /// another user than the one who owns both.
+    #[test]
+    fn a_door_is_taken_by_every_rule_and_by_none_less() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("connection.json");
+        std::fs::write(&file, "{}").expect("write");
+        let (directory, file) = [directory.path(), &file]
+            .map(|path| rustix::fs::stat(path).expect("stat"))
+            .into();
+        let (daemon, reader) = (directory.st_uid, directory.st_uid.wrapping_add(1));
+        let with = |stat: rustix::fs::Stat, mode: u32, uid: u32| {
+            let mut stat = stat;
+            stat.st_mode = (stat.st_mode & S_IFMT) | mode;
+            stat.st_uid = uid;
+            stat
+        };
+        let of = |mode, uid, above| Holder::of(&with(directory, mode, uid), above, reader);
+        let door = Holder {
+            uid: daemon,
+            door: true,
+        };
+        assert_eq!(of(0o755, daemon, 0o755), Some(door));
+        for (mode, uid, above) in [
+            (0o775, daemon, 0o755),
+            (0o757, daemon, 0o755),
+            (0o755, daemon, 0o775),
+            // As `/tmp` is: nobody else can rename the door, and anybody can have made it.
+            (0o755, daemon, 0o1777),
+            (0o755, lease::OVERFLOW_ID, 0o755),
+        ] {
+            assert_eq!(of(mode, uid, above), None, "{mode:o} {uid} {above:o}");
+        }
+        assert_eq!(Holder::of(&with(file, 0o755, daemon), 0o755, reader), None);
+        // The reader's own directory has to be closed, and may lie in a sticky one.
+        let own = Holder {
+            uid: reader,
+            door: false,
+        };
+        assert_eq!(of(0o700, reader, 0o1777), Some(own));
+        assert_eq!(of(0o755, reader, 0o755), None);
+
+        let holds = |holder: Holder, mode, uid| holder.holds(&with(file, mode, uid));
+        assert!(holds(door, 0o644, daemon) && holds(own, 0o600, reader));
+        for (holder, mode, uid) in [
+            (door, 0o664, daemon),
+            (door, 0o646, daemon),
+            (door, 0o644, daemon.wrapping_add(2)),
+            (own, 0o644, reader),
+            (own, 0o600, daemon),
+        ] {
+            assert!(!holds(holder, mode, uid), "{holder:?} {mode:o} {uid}");
+        }
+        let mut linked = with(file, 0o644, daemon);
+        linked.st_nlink = 2;
+        assert!(!door.holds(&linked) && !door.holds(&with(directory, 0o644, daemon)));
+    }
+
     /// A FIFO at the configured path must be rejected rather than waited on.
     /// `NONBLOCK` lets metadata validation reject a FIFO before `open` blocks.
     ///
@@ -523,7 +585,7 @@ mod tests {
         // Parent validation must succeed on its own before the FIFO is probed. Both the parent
         // and the file checks report `Insecure`, so otherwise `read_for_client` could reject an
         // insecure parent before it ever checks that `path` is a FIFO.
-        let (_parent, name, _side) =
+        let (_parent, name, _holder) =
             open_parent(&path).expect("owner-only scratch dir passes validation");
         assert_eq!(name, "connection.json");
 

@@ -3,9 +3,10 @@
  *
  * Section 4 of `docs/host-wire-protocol.md` defines the connection-file snapshot contract.
  *
+ * The file and its directory are the current user's own and closed to everybody else. The one exception is the door of a daemon under another user (`Holder`): that user alone can write there, everyone can read there, and the file holds no key.
+ *
  * Every ancestor directory is subject to the Section 4.2 client-discovery policy: reached without a symlink, owned by the current user or root, and with entries that nobody else can rename (`othersCanRename`).
  * A writable ancestor lets another user rename a whole subtree into place, so the policy covers the full chain, not only the immediate parent.
- * The immediate parent must additionally be owner-only.
  * After the read, ownership and mode are validated on the descriptor again: a file that becomes group- or world-readable during the read has exposed its key and fails closed without a restart.
  * Identity, size, mtime, and ctime must be unchanged, and the directory entry must still name the opened file; either mismatch is a replacement and permits one restart.
  *
@@ -71,6 +72,11 @@ export interface ConnectionSnapshot {
     readonly daemonId: Uint8Array;
     readonly pid: number;
     readonly daemonVer: string;
+    /**
+     * The user of a daemon that publishes no key: the one whose directory holds the file, and never a word of the file
+     * itself. Absent where there is a key.
+     */
+    readonly hostUid?: number;
 }
 
 export interface ReadConnectionFileOptions {
@@ -231,13 +237,14 @@ interface Holder {
  */
 function requireHeld(stat: OwnerModeStat, holder: Holder, what: string): void {
     if (Number(stat.uid) !== holder.uid) {
-        throw new ConnectionFileError(`${what} is not owned by the current user`, "foreign_owner");
+        const owner = holder.door ? "the user whose directory holds it" : "the current user";
+        throw new ConnectionFileError(`${what} is not owned by ${owner}`, "foreign_owner");
     }
     if ((Number(stat.mode) & (holder.door ? 0o022 : 0o077)) !== 0) {
-        throw new ConnectionFileError(
-            `${what} has group or other permission bits; expected owner-only mode`,
-            "insecure_permissions",
-        );
+        const excess = holder.door
+            ? "can be written by group or others; take that write bit away and leave the file readable"
+            : "has group or other permission bits; expected owner-only mode";
+        throw new ConnectionFileError(`${what} ${excess}`, "insecure_permissions");
     }
 }
 
@@ -320,6 +327,8 @@ async function validateAncestors(
     const chain = ancestorsRootFirst(filePath);
     const parent = chain[chain.length - 1];
     const own = { uid, door: false };
+    // The mode of the directory above the one in hand.
+    let above = 0;
     for (const dirPath of chain) {
         checkDeadline(deadline);
         const stat = await lstat(dirPath, { bigint: true }).catch((error: unknown) => {
@@ -343,9 +352,15 @@ async function validateAncestors(
             );
         }
         const owner = Number(stat.uid);
-        if (dirPath === parent && isDoor({ uid: owner, mode: Number(stat.mode) }, uid)) {
-            return { uid: owner, door: true };
+        const mode = Number(stat.mode);
+        if (dirPath === parent && owner !== uid) {
+            if (isDoor({ uid: owner, mode }, above, uid)) return { uid: owner, door: true };
+            throw new ConnectionFileError(
+                `connection file directory ${dirPath} is another user's and no door of a daemon: others can write it or the directory above it`,
+                "foreign_owner",
+            );
         }
+        above = mode;
         const strict = isHeldStrictly(dirPath);
         requireSafeAncestor(stat, uid, strict, `connection file ancestor ${dirPath}`);
         if (dirPath === parent) {
@@ -362,7 +377,7 @@ async function snapshotDirect(
     uid: number,
     afterOpen?: () => void | Promise<void>,
     afterRead?: () => void | Promise<void>,
-): Promise<{ bytes: Uint8Array; door: boolean }> {
+): Promise<{ bytes: Uint8Array; holder: Holder }> {
     const what = `connection file ${filePath}`;
     const holder = await validateAncestors(filePath, uid, deadline);
     checkDeadline(deadline);
@@ -424,7 +439,7 @@ async function snapshotDirect(
             );
         }
         checkDeadline(deadline);
-        return { bytes, door: holder.door };
+        return { bytes, holder };
     } finally {
         await handle.close().catch(() => {});
     }
@@ -534,10 +549,13 @@ export async function readConnectionFile(
         read = await snapshot();
     }
     const found = decodeAndValidate(read.bytes);
-    if (read.door && found.key.some((byte) => byte !== 0)) {
-        throw new ConnectionFileError(
-            "connection file of another user holds a key that everyone can read",
-            "foreign_owner",
+    if (found.key.every((byte) => byte === 0)) {
+        return Object.freeze({ ...found, hostUid: read.holder.uid });
+    }
+    if (read.holder.door) {
+        throw invalid(
+            "invalid_key",
+            "the connection file of a daemon under another user holds a key, which everyone can read; such a daemon publishes zeros",
         );
     }
     return found;

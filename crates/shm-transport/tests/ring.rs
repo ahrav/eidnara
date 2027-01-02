@@ -187,6 +187,20 @@ fn attachment_object_must_carry_exactly_the_owner_read_write_mode() {
     ));
 }
 
+/// A pool belongs to the user who made it, and an attachment names that user.
+#[test]
+fn an_attachment_takes_the_memory_of_the_user_it_names_alone() {
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    let own = unsafe { libc::geteuid() };
+    for (owner, is_attached) in [(own, true), (own + 1, false)] {
+        let ring = Ring::create(&profile(), 47).unwrap();
+        let descriptors = ring.attachment().unwrap().into_parts().0;
+        let attached = Ring::attach_of(descriptors, ring.grant(), owner);
+        assert_eq!(attached.is_ok(), is_attached);
+        assert!(is_attached || matches!(attached, Err(RingError::ObjectValidationFailed)));
+    }
+}
+
 #[test]
 fn non_regular_attachment_object_is_rejected_before_mapping() {
     let ring = Ring::create(&profile(), 41).unwrap();

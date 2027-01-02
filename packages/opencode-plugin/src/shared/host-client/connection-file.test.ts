@@ -9,7 +9,6 @@ import {
     test,
 } from "bun:test";
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
 import * as fsPromises from "node:fs/promises";
 import {
     chmod,
@@ -269,51 +268,95 @@ describe("direct-file snapshot", () => {
         await expectFailure(filePath, "foreign_owner", { uid });
     });
 
-    // A door stands below directories of root alone, as `/run` is. A sandbox that maps no root has none of those.
-    const hasRoot = ["/", "/tmp"].every((dir) => statSync(dir).uid === 0);
-    describe.skipIf(!hasRoot)("the door of a daemon under another user", () => {
-        // The reader is another user than the door's.
-        const uid = (process.getuid?.() ?? 0) + 1;
+    describe("the door of a daemon under another user", () => {
+        // The reader is another user than the one who owns what the test makes. What a machine of two users has above
+        // the door is laid over what `lstat` finds there.
+        const daemon = process.getuid?.() ?? 0;
+        const reader = { uid: daemon + 1 };
         const zeros = Array.from({ length: 32 }, () => 0);
+        const S_IFDIR = 0o40000;
+        let above: string;
         let door: string;
         let filePath: string;
+        let owners: Map<string, { uid: number; mode: number }>;
+        let spy: { mockRestore(): void };
         beforeEach(async () => {
-            door = await mkdtemp("/tmp/eidnara-door-");
+            above = freshPath("run");
+            door = path.join(above, "door");
             filePath = path.join(door, "connection.json");
+            await mkdir(door, { recursive: true });
             await chmod(door, 0o755);
             await writeFile(filePath, JSON.stringify({ ...validJson(), key: zeros }));
             await chmod(filePath, 0o644);
+            owners = new Map();
+            for (let at = above; ; at = path.dirname(at)) {
+                owners.set(at, { uid: 0, mode: 0o755 });
+                if (at === path.dirname(at)) break;
+            }
+            const lstat = fsPromises.lstat;
+            spy = spyOn(fsPromises, "lstat").mockImplementation((async (
+                name: string,
+                how: { bigint: true },
+            ) => {
+                const stat = await lstat(name, how);
+                const owner = owners.get(name);
+                if (owner) {
+                    stat.uid = BigInt(owner.uid);
+                    stat.gid = BigInt(owner.uid);
+                    stat.mode = BigInt(S_IFDIR | owner.mode);
+                }
+                return stat;
+            }) as unknown as typeof fsPromises.lstat);
         });
-        afterEach(() => rm(door, { recursive: true, force: true }));
+        afterEach(() => spy.mockRestore());
 
-        test("is read where it holds no key", async () => {
-            const snapshot = await readConnectionFile(filePath, options({ uid }));
+        test("is read where it holds no key, with the user who has to serve its socket", async () => {
+            const snapshot = await readConnectionFile(filePath, options(reader));
             expect([...snapshot.key]).toEqual(zeros);
+            expect(snapshot.hostUid).toBe(daemon);
         });
 
         test("is refused with a key that everyone can read", async () => {
             const key = zeros.with(31, 1);
             await writeFile(filePath, JSON.stringify({ ...validJson(), key }));
-            await expectFailure(filePath, "foreign_owner", { uid });
+            await expectFailure(filePath, "invalid_key", reader);
         });
 
         test("is refused where others can change the file or the directory", async () => {
             for (const mode of [0o664, 0o646]) {
                 await chmod(filePath, mode);
-                await expectFailure(filePath, "insecure_permissions", { uid });
+                await expectFailure(filePath, "insecure_permissions", reader);
             }
             await chmod(filePath, 0o644);
             for (const mode of [0o775, 0o757]) {
                 await chmod(door, mode);
-                await expectFailure(filePath, "foreign_owner", { uid });
+                await expectFailure(filePath, "foreign_owner", reader);
             }
         });
 
-        test("is refused below a directory that another user can change", async () => {
-            const inner = path.join(door, "run");
-            await mkdir(inner, { mode: 0o755 });
-            await writeFile(path.join(inner, "connection.json"), JSON.stringify(validJson()));
-            await expectFailure(path.join(inner, "connection.json"), "foreign_owner", { uid });
+        test("is refused where the file is of a third user", async () => {
+            owners.set(door, { uid: daemon + 2, mode: 0o755 });
+            await expectFailure(filePath, "foreign_owner", reader);
+        });
+
+        test("is refused where its user is one whom the namespace does not map", async () => {
+            owners.set(door, { uid: 65_534, mode: 0o755 });
+            await expectFailure(filePath, "foreign_owner", reader);
+        });
+
+        test("is refused below a directory where others can make or change a name", async () => {
+            // In the sticky one, as `/tmp` is, nobody can change the door, and anybody can have made it.
+            for (const owner of [
+                { uid: 0, mode: 0o1777 },
+                { uid: 0, mode: 0o775 },
+                { uid: daemon + 2, mode: 0o755 },
+            ]) {
+                owners.set(above, owner);
+                const code = owner.mode === 0o775 ? "insecure_permissions" : "foreign_owner";
+                await expectFailure(filePath, code, reader);
+            }
+            owners.set(above, { uid: 0, mode: 0o755 });
+            await readConnectionFile(filePath, options(reader));
         });
 
         test("is refused to the user who owns it, whose own file is private", async () => {

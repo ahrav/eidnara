@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+    chmodSync,
     lstatSync,
     mkdirSync,
     mkdtempSync,
@@ -445,6 +446,9 @@ describe("a data root with a link on the way to it", () => {
             expect(size(door, 0o40775)).toBeUndefined();
             expect(size(door, 0o40757)).toBeUndefined();
             expect(size(path.dirname(door), 0o40755)).toBeUndefined();
+            // Anybody can have made the door where others can make a name.
+            chmodSync(path.dirname(door), 0o777);
+            expect(size(door, 0o40755)).toBeUndefined();
         });
     });
 

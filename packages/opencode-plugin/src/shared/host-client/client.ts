@@ -955,6 +955,7 @@ export class HostClient {
                 key: snapshot.key,
                 daemonId: snapshot.daemonId,
                 daemonVer: snapshot.daemonVer,
+                hostUid: snapshot.hostUid,
             },
             onRetired: (info) => {
                 retiredReason = info.reason;
