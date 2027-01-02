@@ -14,7 +14,7 @@
 //!
 //! `EIDNARA_OTHER_HOST` names a debug build.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

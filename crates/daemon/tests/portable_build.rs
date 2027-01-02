@@ -13,7 +13,7 @@
 //! is checked against that launcher's SHA-256, and the launcher's text against the binary's, each computed here with
 //! `sha2`, beside the provider's and the launcher's own `sha256sum`.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 #[path = "support/cargo_build.rs"]

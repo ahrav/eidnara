@@ -28,7 +28,7 @@
 //! cargo test --locked -p daemon --test portable_gateway_start_read_fault -- --test-threads 1
 //! ```
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

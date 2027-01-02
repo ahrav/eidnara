@@ -31,7 +31,7 @@
 //! seat `outside-attack-faults` (h83) of the portable memory interface campaign; its commands and figures stand
 //! in its finding `OUTSIDE-attack-empty-lease-file-behind-a-power-cut`.
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

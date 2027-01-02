@@ -19,7 +19,7 @@
 //!
 //! `cargo +1.98 nextest run --profile ci --locked -p daemon --test hidden_pairs --success-output final`
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(supported_platform)]
 #![forbid(unsafe_code)]
 
 mod support;

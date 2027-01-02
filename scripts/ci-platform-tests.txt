@@ -46,6 +46,7 @@ only linux-x64-gnu a_root_of_the_pinned_build_is_served_by_this_build_and_opened
 only linux-x64-gnu the_pinned_build_binds_and_refuses_as_the_contract_says no build of an earlier release
 only linux-x64-gnu the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists no build of an earlier release
 only linux-x64-gnu the_pinned_build_has_one_program_through_a_program_and_behind_another_launcher no build of an earlier release
+only linux-x64-gnu a_data_root_whose_daemon_did_not_stop_stays_and_is_named no build of an earlier release
 
 # The ring between two processes, and the host that serves it.
 crate shm-transport

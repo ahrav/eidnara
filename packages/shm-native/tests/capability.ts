@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { machine } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
         activeNativeChannels,
@@ -11,6 +12,7 @@ import {
 import { checkoutSourceDigest } from "./source-digest.ts";
 
 assert.equal(supportsNativePlatform("linux", "x64"), true);
+assert.equal(supportsNativePlatform("linux", "arm64"), true);
 assert.equal(supportsNativePlatform("darwin", "x64"), false);
 assert.equal(supportsNativePlatform("darwin", "arm64"), false);
 assert.equal(activeNativeChannels(), 0);
@@ -27,7 +29,7 @@ const runtime = {
 if (claimedTarget) {
         assert.ok(artifact, "claimed native target loaded no addon");
         assert.equal(artifact.buildProfile, "release");
-        assert.equal(artifact.buildTarget, "linux-x86_64");
+        assert.equal(artifact.buildTarget, `linux-${machine()}`);
         assert.equal(artifact.qualifiedTestProfile, QUALIFIED_TEST_PROFILE);
         // The addon must be built from this checkout's sources, not merely at its layout.
         const root = fileURLToPath(new URL("../../..", import.meta.url));
