@@ -902,6 +902,8 @@ fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_documen
         let mut ctx = s.ctx(&s.a);
         ctx.memory_reader = Some("hers".to_owned());
         let first = transform(&s.store, &s.request(DEFER), &ctx).unwrap();
+        // The request behind the fold declares its boundary, which the session records once.
+        transform(&s.store, &s.request(DEFER), &ctx).unwrap();
         assert!(
             !s.deferred(&s.request(DEFER), &ctx).committed,
             "{profile:?}"
