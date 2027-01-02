@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::delete::{Archived, archived, not_opened, operator_bind};
-use crate::identity::Identity;
+use crate::identity::{Identity, shared_scope};
 use crate::route::{self, Failure, Wire};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig, word};
@@ -40,6 +40,9 @@ pub struct Shown {
     /// The root that the directory resolved to, where one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     root: Option<String>,
+    /// The name under which `eidnara projects` lists that root's project while the store keeps no path for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
 }
 
 impl WorkspaceShow {
@@ -69,6 +72,7 @@ impl WorkspaceShow {
             operator,
             at,
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
+            project: (self.directory.is_some()).then(|| shared_scope(&root)),
         })
     }
 }
