@@ -1348,7 +1348,7 @@ fn registry(text: &'static str) -> Vec<Finding> {
 /// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
 /// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
 /// `crates/eval-core/src/compare_report.rs`.
-const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
+const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 22] = [
     ("1.12", &[Rows]),
     ("1.14", &[Rows]),
     ("1.20", &[Rows]),
@@ -1356,6 +1356,7 @@ const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
     ("1.22", &[Rows, Files]),
     ("1.29", &[Files]),
     ("1.30", &[Answers, Files]),
+    ("1.33", &[Answers]),
     ("5.1", &[Answers]),
     ("5.2", &[Answers]),
     ("5.3", &[Files]),
@@ -1372,6 +1373,21 @@ const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
     ("6.34", &[Rows]),
 ];
 
+/// The probes that show nothing on a real build's daemon, since a model run is what they are about, and why.
+const UNSHOWN_ON_A_BUILD: [&str; 2] = ["1.35", "1.36"];
+const NO_RUNNER: &str =
+    "its calls were answered, and the daemon has no runner here, so no model run stood";
+
+/// What the probe `name` reports once its assertions held, and its verdict, where `build` says whether a real build's
+/// daemon answered it.
+fn passed(name: &str, build: bool) -> (Report, &'static str) {
+    match ruling(name) {
+        Some(_) => (Report::Same, "ruled"),
+        None if build && UNSHOWN_ON_A_BUILD.contains(&name) => (Report::Unshown, "not shown"),
+        None => (Report::Same, "same"),
+    }
+}
+
 /// How a probe reports itself: once its assertions held, or in place of its run.
 #[derive(Debug, PartialEq)]
 enum Report {
@@ -1385,6 +1401,9 @@ enum Report {
     /// A sibling that this host cannot run, and why, which is no fault. The table and the case's line name it as not
     /// run, and so does the record, under which the evaluator holds the case short.
     Held(String),
+    /// A probe of [`UNSHOWN_ON_A_BUILD`] whose assertions held on a real build's daemon, which is no fault. The record holds
+    /// it as not run, so that the evaluator takes the fixture daemon's report of it.
+    Unshown,
 }
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
@@ -1430,6 +1449,8 @@ pub struct Table {
     reported: Vec<(&'static str, Report)>,
     lines: Vec<String>,
     finished: bool,
+    /// Whether a real build's daemon answers the case's probes.
+    build: bool,
 }
 
 impl Table {
@@ -1440,6 +1461,7 @@ impl Table {
             reported: Vec::new(),
             lines: Vec::new(),
             finished: false,
+            build: real_build(),
         }
     }
 
@@ -1453,7 +1475,8 @@ impl Table {
     /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
     /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that
     /// sentences of the contract rule holds each of them in `basis`, and fails here without one. Its verdict reads
-    /// `ruled`, so that a reader tells it from a probe whose answer isolation requires.
+    /// `ruled`, so that a reader tells it from a probe whose answer isolation requires, and that of one which shows nothing on
+    /// this daemon `not shown`.
     pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
         let ruling = ruling(name);
         let mut sentences = ruling.iter().flat_map(|(_, sentences)| *sentences);
@@ -1462,9 +1485,9 @@ impl Table {
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let verdict = ruling.map_or("same", |_| "ruled");
+        let (report, verdict) = passed(name, self.build);
         let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
-        self.report(name, Report::Same, cells);
+        self.report(name, report, cells);
     }
 
     /// A probe that is not `same` by that rule: its name, the class that its own assertions show, what was sent and
@@ -1616,6 +1639,7 @@ impl Table {
         let probes = self.reported.iter().map(|(name, report)| {
             let report = match report {
                 Report::Held(reason) => ProbeReport::NotRun(reason.clone()),
+                Report::Unshown => ProbeReport::NotRun(NO_RUNNER.to_owned()),
                 Report::Deployed(_) => ProbeReport::Same,
                 Report::Same => match ruling(name) {
                     Some((ruling, _)) => ProbeReport::Ruled(ruling),
@@ -1961,6 +1985,15 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
         table.report(name, Report::Same, String::new());
     }
+    // The two that show nothing on a build read as `same` from the fixture daemon alone, and another name from both. Each
+    // is a probe of case 1, so that one which takes another number does not leave its old one here.
+    table.build = true;
+    for name in UNSHOWN_ON_A_BUILD {
+        assert!(super::case1::NAMES.contains(&name), "{name}");
+        assert_eq!(passed(name, false), (Report::Same, "same"));
+        table.same(name, "", "", "");
+        assert!(table.lines.pop().unwrap().contains("| not shown |"));
+    }
     table.finished = true;
     let directory = private_dir();
     table.write_record(directory.path(), &rows);
@@ -1977,6 +2010,8 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.2": registered("unauthorized_disclosure"),
             "1.3": "same",
             "1.30": {"ruled": "stays"},
+            "1.35": {"not_run": NO_RUNNER},
+            "1.36": {"not_run": NO_RUNNER},
             "1.4": registered("none"),
             "1.5": registered("duplicate_effect"),
             "1.6": registered("unauthorized_disclosure"),

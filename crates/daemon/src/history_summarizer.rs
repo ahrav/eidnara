@@ -402,7 +402,6 @@ pub fn producer_started(
     next.producer_session_id = Some(producer_session_id);
     next.producer_run_id = Some(producer_run_id);
     // Recovery reattaches using the harness that started the run.
-    // Run recovery scopes run identity by `(project_root, harness, session)`.
     next.producer_harness = Some(producer_harness);
     // Establishing a producer run clears failure detail and retry cooldown from the prior firing.
     next.failure_backoff_at_ms = None;
@@ -1217,7 +1216,6 @@ pub enum RestartAction {
         producer_run_id: String,
         /// The durable state records the harness under which the run started.
         /// Reattach uses the durable state's harness binding, not the resuming route's binding.
-        /// ModelExecution scopes run identity by project root, durable harness, and session.
         producer_harness: Option<String>,
         firing_seq: u64,
         chunk_fingerprint: String,

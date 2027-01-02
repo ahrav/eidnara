@@ -142,6 +142,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     onNoHistory?: (sessionId: string, prompt: string | undefined, end: string | undefined) => void;
     /** Called with each other request, which goes out with its history or whole. OpenCode's own summary call is none. */
     onHistory?: (sessionId: string) => void;
+    /** Called with each request that goes out as OpenCode made it, with no pass begun. */
+    onUnprepared?: (sessionId: string) => void;
     /** This instance's model limits; without them no model has a trusted limit. */
     modelLimits?: ModelLimits;
     isSubagentSession: (sessionId: string) => boolean;
@@ -1189,6 +1191,7 @@ export function createRustModeTransform(
             const length = readOwnDataProperty(target, "length");
             if (summarizes || typeof length !== "number") return;
             client.sentUnchanged(sessionId, messageId(readOwnDataProperty(target, length - 1)));
+            deps.onUnprepared?.(sessionId);
         };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
