@@ -11503,10 +11503,11 @@ impl HandlerCore {
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
-        // With no list a row that cannot be read is answered here, but for one that does not decode.
+        // With no list a row that cannot be read is answered here, but for one that does not decode or that shows an unknown shape.
         if parsed.transient_tools.is_empty()
             && let Err(error) = &pass_load
             && !matches!(error, MemoryStoreError::Serde(_))
+            && !transform::shows_an_unknown_shape(&store, &parsed.session_id)
         {
             return PreparedOutcome::Error {
                 code: "transform_failed".to_owned(),

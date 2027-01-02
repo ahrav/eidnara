@@ -2461,12 +2461,11 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
 }
 
 /// The state that cannot be read alone told which message the answer comes behind. The result has left the window, and ahead of
-/// what the person said behind it stands an older message of the model's. So whatever the model said that no pass has stored is
-/// withheld, and the wait goes on behind a window that shows no answer yet: while the descent waits for a build that knows the
-/// state, where there is none, and where the harness folds, also where the rows of the messages cannot be read either. A daemon
-/// that takes the lost wait for one whose place has left the window, or the older message for the answer, keeps the answer. One
-/// that withholds all that the model said loses the older message, of which a pass has stored that it is durable. With an empty
-/// list the answer is kept.
+/// what the person said behind it stands an older message of the model's. So all that the model said is withheld, and the wait
+/// goes on behind a window that shows no answer yet: while the descent waits for a build that knows the state, where there is
+/// none, and where the harness folds, also where the rows of the messages cannot be read either. A daemon that takes the lost
+/// wait for one whose place has left the window, or the older message for the answer, keeps the answer. With an empty list the
+/// answer is kept.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_known_message() {
     let needles = needles("pi");
@@ -2516,38 +2515,69 @@ async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_kn
             }
             let found = found_below(dir.path(), &needles);
             assert_eq!(found.is_empty(), !tools.is_empty(), "{case}: {found:#?}");
-            let stored = store.all_block_identities_for_test("moved");
-            let is_a_word =
-                |blocks: &Vec<BlockIdentity>| blocks[0].byte_fingerprint == TRANSIENT_DIGEST;
-            let older = stored.get("a0").map(is_a_word);
-            if !is_native && !is_pending {
-                assert_eq!(older, Some(!has_rows), "{case}");
-            }
         }
     }
 }
 
-/// Behind a lost wait a message of the model's is kept by its stored words alone: another text in the place of one that a pass has
-/// stored can be the answer. A daemon that goes by the count of the stored blocks keeps it.
-#[test]
-fn another_text_in_a_stored_place_can_be_the_answer_behind_a_lost_wait() {
-    let tools = listed(&[VAULT]);
-    for (harness, old, at) in [("pi", "earlier", 0), ("opencode", "step, earlier", 1)] {
-        let (shown, _) = window(harness, 0, &["ask", old]);
-        let known = crate::wire::MessageProjection::new(&shown)
-            .project(&tools)
-            .unwrap();
-        for (now, is_withheld) in [(old, false), (&*old.replace("earlier", "later"), true)] {
-            let (messages, rows) = window(harness, 0, &["ask", now]);
-            let last = LastWindow {
-                waits_behind: Some(""),
-                ..LastWindow::default()
-            };
-            let answers =
-                TransientAnswers::of(&messages, &rows, &tools, &known.identity_by_mid, last);
-            assert_eq!(answers.hold("m1", at), is_withheld, "{harness}, {now}");
+/// A window that ends at the cap shows a front of what the earlier conversation had, so the place that its lost wait is behind can
+/// stand in what follows. The next window shows an older message of the model's ahead of the answer, and the request names no
+/// earlier conversation any more. A daemon that takes the end of the first window for the place keeps the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lost_wait_goes_on_until_a_window_shows_the_end() {
+    let rows = turn("pi");
+    for is_native in [false, true] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+        pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
+        make_unread(&store);
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+        bound.config = keeping(listed(&[VAULT]));
+        if is_native {
+            bound.config.model_chain.clear();
         }
+        handler.bind_route(test_route(7), bound);
+        let front = [row("pi", "s1", "ask")];
+        let mut cut = moved_to("moved", request("pi", &front, 0, 1_000));
+        cut["suffix_follows"] = json!(true);
+        pass(&handler, cut).await;
+        let behind = [row("pi", "a0", "say"), row("pi", "u9", "ask")];
+        let whole = [&front[..], &behind, &rows[3..5]].concat();
+        for _ in 0..2 {
+            let mut later = request("pi", &whole, 0, 1_000);
+            later["session_id"] = json!("moved");
+            pass(&handler, later).await;
+        }
+        let found = found_below(dir.path(), &needles("pi"));
+        assert_eq!(found, BTreeSet::new(), "native: {is_native}");
     }
+}
+
+/// Of two earlier conversations the nearer one can be read and waits behind a message of this window, and the other one cannot.
+/// The answer to either can stand here. A daemon that stops at the first wait that it finds keeps the other one's answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unread_conversation_counts_beside_a_nearer_one_that_waits() {
+    let rows = turn("pi");
+    let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
+    let held = store.load(SESSION).unwrap();
+    let nearer = ModuleMeta {
+        transient_behind: Some(place_of("s1")),
+        ..held.meta
+    };
+    store.commit("between", None, &held.core, &nearer).unwrap();
+    make_unread(&store);
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+    bound.config = keeping(listed(&[VAULT]));
+    handler.bind_route(test_route(7), bound);
+    let ahead =
+        [("s1", "ask"), ("a0", "say"), ("u9", "ask")].map(|(id, shown)| row("pi", id, shown));
+    let mut asked = moved_to(
+        "moved",
+        request("pi", &[&ahead, &rows[3..5]].concat(), 0, 1_000),
+    );
+    asked["constituents"] = json!([[SESSION, "between", 1], ["between", "moved", 2]]);
+    asked["new_epoch"] = json!(2);
+    pass(&handler, asked).await;
+    assert_eq!(found_below(dir.path(), &needles("pi")), BTreeSet::new());
 }
 
 /// A wait that was taken over from an unread conversation goes on behind a window in which nothing is withheld. The list is
@@ -2580,8 +2610,8 @@ async fn a_lost_wait_outlives_an_emptied_list() {
     }
 }
 
-/// Where the rows of a conversation's messages cannot be read, an answer in a bare text of Pi's stays withheld too. It has no
-/// block, so its stand-in is the mark that a pass stores for one.
+/// Where the rows of a conversation's messages cannot be read, an answer in a bare text of Pi's stays withheld too, though it has
+/// no block.
 #[tokio::test(flavor = "current_thread")]
 async fn an_answer_without_a_block_stays_withheld_behind_rows_that_cannot_be_read() {
     let (_handler, store, _dir, _project) =
@@ -2590,10 +2620,8 @@ async fn an_answer_without_a_block_stays_withheld_behind_rows_that_cannot_be_rea
     store
         .commit("prior", None, &core, &ModuleMeta::default())
         .unwrap();
-    for sql in [
-        "UPDATE cache_state SET core_state=json_set(core_state,'$.version','another')",
-        "INSERT INTO block_identities(session_id,mid,identities) VALUES ('prior','m0','[true]')",
-    ] {
+    {
+        let sql = "INSERT INTO block_identities(session_id,mid,identities) VALUES ('prior','m0','[true]')";
         assert_eq!(
             store
                 .with_fenced_conn_for_test(|tx| tx.execute(sql, []))

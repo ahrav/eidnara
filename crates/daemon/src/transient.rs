@@ -273,6 +273,8 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) first: Option<&'a str>,
     /// Whether the folds were reset since.
     pub(crate) is_reset: bool,
+    /// Whether an earlier conversation that the request names cannot be read, by its state or by the rows of its messages, or whether such a one's wait still stands behind what a window did not show ([`BEHIND_NOBODY_KNOWS_WHAT`]). Nobody knows then which message is its answer, or which result it withheld.
+    pub(crate) is_unread: bool,
 }
 
 /// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
@@ -350,7 +352,6 @@ impl TransientAnswers {
         let commands = ids(&|row| is_a_persons_command(row, &runs));
         let resumes_at = last.resumes_at(messages, known);
         let mut is_awaited = resumes_at == Some(0);
-        let is_anyones = last.waits_behind == Some(BEHIND_NOBODY_KNOWS_WHAT);
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
         let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
@@ -388,8 +389,7 @@ impl TransientAnswers {
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             let mut withheld = withheld_before(message, stored);
             withheld.retain(|index| !takes_each_copy || !marked(*index));
-            let can_be_it = is_anyones && is_the_models;
-            let mut is_withheld = is_the_models && is_awaited || can_be_it && stored.is_empty();
+            let mut is_withheld = is_the_models && (is_awaited || last.is_unread);
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
             let (mut says, mut has_answered) = (false, false);
@@ -460,7 +460,8 @@ impl TransientAnswers {
                     };
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
-                    let brings_one = names_one
+                    let brings_one = last.is_unread
+                        || names_one
                         || (is_known && was_withheld(content, stored, index))
                         || (is_new && reporting_session(row, part).is_some_and(waits));
                     // A call that names the file of its own result has read no earlier one.
@@ -499,7 +500,7 @@ impl TransientAnswers {
                     // The step that has ended can be the answer to the result that the stored wait is for.
                     has_answered |= has_ended && step > 0 && freed == step;
                     step += usize::from(std::mem::take(&mut has_ended));
-                    is_withheld = is_the_models && is_awaited;
+                    is_withheld = is_the_models && (is_awaited || last.is_unread);
                     (opens_the_next, says, is_behind) = (false, false, false);
                 }
                 // Where a result of the step ahead is gone, it can be a listed tool's.
@@ -507,7 +508,7 @@ impl TransientAnswers {
                     let is_whole = !open.iter().any(|(_, answered_by)| *answered_by == step);
                     _ = is_whole && withheld.remove(&index);
                 }
-                if is_withheld || can_be_it && !own() {
+                if is_withheld {
                     withheld.insert(index);
                 }
                 is_behind |= withheld.contains(&index);
@@ -568,7 +569,7 @@ impl TransientAnswers {
             bringing: Arc::new(bringing),
             summaries: Arc::new(summaries),
             not_ended: Arc::new(not_ended),
-            waits_behind: newest.filter(|_| is_awaited || is_anyones),
+            waits_behind: newest.filter(|_| is_awaited || last.is_unread),
             unread,
         }
     }
@@ -615,7 +616,7 @@ impl TransientAnswers {
         let mids: Vec<_> = mids.collect();
         let mut known = store.load_block_identities(&request.session_id, &mids)?;
         // A conversation that goes on under a new key takes over in this very pass what is stored under the ones before it.
-        let mut taken_over = None;
+        let (mut taken_over, mut is_unread) = (None, false);
         if request.lineage_switched {
             let hops = request
                 .constituents
@@ -623,33 +624,23 @@ impl TransientAnswers {
                 .rev()
                 .map(|(earlier, ..)| earlier);
             for earlier in hops.take(5).chain([&request.prior_conversation_key]) {
-                let stored = match store.load_block_identities(earlier, &mids) {
-                    Ok(stored) => stored,
-                    // No descent copies these rows then, since it waits for a build that reads the conversation's own row.
-                    Err(_)
-                        if store.load(earlier).is_err()
-                            || crate::transform::shows_an_unknown_shape(store, earlier) =>
-                    {
-                        words_for(&request.messages)
-                    }
-                    Err(error) => return Err(error),
-                };
-                for (mid, stored) in stored {
+                let (stored, state) = (
+                    store.load_block_identities(earlier, &mids),
+                    store.load_meta(earlier),
+                );
+                is_unread |= stored.is_err() || state.is_err();
+                for (mid, stored) in stored.unwrap_or_default() {
                     known.entry(mid).or_insert(stored);
                 }
                 if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
-                    // One whose state cannot be read counts as one that waits, as a subagent's does below, and nobody knows behind what.
-                    let earlier = store.load_meta(earlier).unwrap_or_else(|_| ModuleMeta {
-                        transient_behind: Some(BEHIND_NOBODY_KNOWS_WHAT.to_owned()),
-                        ..ModuleMeta::default()
-                    });
-                    taken_over = Some(earlier).filter(|meta| meta.transient_behind.is_some());
+                    taken_over = (state.ok()).filter(|meta| meta.transient_behind.is_some());
                 }
             }
         }
         let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
+        last.is_unread |= is_unread;
         let native = request.native_messages.as_deref().unwrap_or_default();
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
@@ -663,9 +654,14 @@ impl TransientAnswers {
             Some(codec::native_id(profile, row, tools)?.into_owned())
         });
         let (summaries, messages) = (summaries.collect(), &request.messages);
-        Ok(Self::walk(
+        let mut answers = Self::walk(
             messages, native, tools, &known, last, &waits, None, summaries,
-        ))
+        );
+        // What the lost wait is behind can stand in what this window does not show.
+        if last.is_unread && request.suffix_follows {
+            answers.waits_behind = Some(BEHIND_NOBODY_KNOWS_WHAT.to_owned());
+        }
+        Ok(answers)
     }
 
     /// The rows of `window`, OpenCode's or Pi's, without the harness's own summaries and without what the model said in the answers, and how many rows hold something else that is withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
@@ -813,8 +809,10 @@ impl<'a> LastWindow<'a> {
         let behind = meta.transient_behind.as_deref();
         let behind = behind.map(|behind| behind.strip_suffix(SUFFIX_FOLLOWS).unwrap_or(behind));
         let kept = behind.and_then(|behind| behind.split_once('@'));
+        let waits_behind = kept.map(|(_, behind)| behind).or(behind);
         Self {
-            waits_behind: kept.map(|(_, behind)| behind).or(behind),
+            waits_behind,
+            is_unread: waits_behind == Some(BEHIND_NOBODY_KNOWS_WHAT),
             first: match kept {
                 Some((first, _)) => Some(first),
                 None => meta.first_message_digest.as_deref(),
@@ -878,34 +876,8 @@ pub(crate) fn place_of(mid: &str) -> String {
 /// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
 const SUFFIX_FOLLOWS: char = '+';
 
-/// The place of a wait that a state which cannot be read may hold. Whatever the model said that no pass has stored can be the answer then, and so can what it says next.
+/// The place of a wait that was lost with the state of an earlier conversation, where no window of this session has shown the end of what that one had.
 const BEHIND_NOBODY_KNOWS_WHAT: &str = "";
-
-/// What stands for the stored rows of `messages` where those cannot be read: the word for all that the model said and for each result.
-fn words_for(messages: &[Arc<IngressMessage>]) -> BTreeMap<String, Vec<BlockIdentity>> {
-    let of_message = |message: &Arc<IngressMessage>| {
-        let word = |block: &WireBlock| {
-            let is_one = message.ck.role == "assistant"
-                || matches!(block.kind(), BlockKind::ToolResult { .. });
-            BlockIdentity {
-                kind_tag: block.kind().tag().to_owned(),
-                byte_fingerprint: if is_one { TRANSIENT_DIGEST } else { "" }.to_owned(),
-                ..BlockIdentity::default()
-            }
-        };
-        let mut words: Vec<_> = message.ck.content().iter().map(word).collect();
-        // As the projection marks an answer without a block.
-        if words.is_empty() && message.ck.role == "assistant" {
-            words.push(BlockIdentity {
-                kind_tag: "opaque".to_owned(),
-                byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
-                ..BlockIdentity::default()
-            });
-        }
-        (message.mid.clone(), words)
-    };
-    messages.iter().map(of_message).collect()
-}
 
 /// What the session's state keeps of the wait that `answers` leave ([`ModuleMeta::transient_behind`]).
 pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> Option<String> {

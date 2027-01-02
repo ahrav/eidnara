@@ -2712,6 +2712,7 @@ pub struct ModuleMeta {
     /// behind it later messages followed the window, nobody knows whose the step is, and the writes are taken. A reset of the
     /// folds puts the beginning of `first_message_digest`, or nothing, and an `@` ahead of it: the row names no message then,
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
+    /// It is empty where the wait was lost with the state of an earlier conversation and later messages followed the window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list
@@ -3333,6 +3334,20 @@ fn known_conversation_tx(
         },
     )
     .optional()
+}
+
+/// Whether each stored row of the session's messages decodes.
+fn block_identities_decode_tx(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<bool> {
+    let mut rows =
+        tx.prepare_cached("SELECT identities FROM block_identities WHERE session_id = ?1")?;
+    let mut rows = rows.query(params![session_id])?;
+    while let Some(row) = rows.next()? {
+        let identities = row.get_ref(0)?.as_bytes()?;
+        if serde_json::from_slice::<Vec<BlockIdentity>>(identities).is_err() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// A proved older starting point while the actual rendered fold has not been removed.
@@ -14980,6 +14995,11 @@ impl MemoryStore {
             // A source with no newest ordinal is a row of an earlier build. Behind two edges the row
             // that the descent fences is another than the source.
             let source = source.filter(|(_, _, meta)| meta.newest_live_ordinal != 0);
+            // A row of the source's messages that does not decode would stay so in the target, which no pass could read then.
+            let source = match source {
+                Some(source) if block_identities_decode_tx(tx, &source_key)? => Some(source),
+                _ => None,
+            };
             let fenced = match &source {
                 Some((version, _, meta)) if source_key == request.prior_key => {
                     Some(Some((*version, meta.clone())))
