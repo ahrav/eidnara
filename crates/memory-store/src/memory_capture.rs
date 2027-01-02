@@ -2492,9 +2492,14 @@ impl MemoryStore {
     /// How many sources wait for a memory in the project of this digest, under every name and under none, of every harness and
     /// session.
     pub fn captures_waiting_in(&self, digest: &str) -> Result<u64, MemoryStoreError> {
-        let sql = "SELECT COUNT(*) FROM memory_capture_jobs WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL AND (project=?1 OR substr(project,1,length(?1)+1)=?1||':')";
+        let sql = format!("SELECT COUNT(*) FROM ({PENDING_OF_PROJECT_SQL})");
+        let of_any_time = None::<i64>;
         self.inner
-            .with_conn(|conn| conn.query_row(sql, [digest], |row| row.get::<_, i64>(0)))
+            .with_conn(|conn| {
+                conn.query_row(&sql, params![digest, of_any_time], |row| {
+                    row.get::<_, i64>(0)
+                })
+            })
             .map(i64::unsigned_abs)
             .map_err(Into::into)
     }
