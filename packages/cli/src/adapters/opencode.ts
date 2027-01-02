@@ -1,12 +1,12 @@
-import { existsSync, lstatSync, type PathLike, realpathSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isPluginEntry } from "@eidnara/opencode/shared/conflict-detector";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
 import { ensureParentDir } from "../lib/fs-utils";
-import { installedPackageDir, otherInstall } from "../lib/installed-package";
+import { installedPackageDir, otherInstall, packageName } from "../lib/installed-package";
 import { readJsoncConfig, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/paths";
@@ -114,7 +114,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
                 return {
                     ok: true,
                     action: "added",
-                    message: `Removed the package-name entry beside ${String(plugin[existingDevIdx])} in ${target}.`,
+                    message: `Removed the package-name entry beside ${pluginSpec(plugin[existingDevIdx])} in ${target}.`,
                     configPath: target,
                 };
             }
@@ -122,7 +122,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
             return {
                 ok: true,
                 action: "already_present",
-                message: `Plugin already present (${String(plugin[existingDevIdx])}) in ${target}.`,
+                message: `Plugin already present (${pluginSpec(plugin[existingDevIdx])}) in ${target}.`,
                 configPath: target,
             };
         } catch (err) {
@@ -145,13 +145,14 @@ function isFileUrl(candidate: string): boolean {
     return /^file:\/\//i.test(candidate);
 }
 
+/** What an entry names, without its options, of which no line says anything. */
+export function pluginSpec(entry: unknown): string | undefined {
+    const spec = Array.isArray(entry) ? entry[0] : entry;
+    return typeof spec === "string" ? spec : undefined;
+}
+
 export function isLocalPathPluginEntry(entry: unknown): boolean {
-    const candidate =
-        typeof entry === "string"
-            ? entry
-            : Array.isArray(entry) && typeof entry[0] === "string"
-              ? entry[0]
-              : null;
+    const candidate = pluginSpec(entry);
     if (!candidate) return false;
     // Windows configs spell relative entries with backslashes, which `isAbsolute` does not cover.
     return (
@@ -167,20 +168,49 @@ function expandHomePrefix(path: string): string {
     return /^~[\\/]/.test(path) ? join(envFirstHomeDir(), path.slice(2)) : path;
 }
 
+export type PluginKind = "server" | "tui";
+
+/** What a directory without a package.json loads, the first that is there. */
+const INDEX_FILES = ["index.ts", "index.tsx", "index.js", "index.mjs", "index.cjs"];
+
+/** The module that a manifest names for a plugin of this kind, as OpenCode reads it. */
+function manifestModule({ exports, main }: Record<string, unknown>, kind: PluginKind) {
+    const value = isRecord(exports) ? exports[`./${kind}`] : undefined;
+    const named = isRecord(value) ? [value.import, value.default] : [value];
+    const ofServer = kind === "server" && typeof main === "string" && main.trim();
+    return named.find((it) => typeof it === "string") || ofServer;
+}
+
+/** A manifest that cannot be read names no module, and OpenCode goes on without it. */
+function readManifest(directory: string) {
+    try {
+        return JSON.parse(readRegularFileSync(join(directory, "package.json")));
+    } catch {
+        return {};
+    }
+}
+
 /**
- * The package directory of a local plugin entry, only when its nearest package.json identifies the
- * OpenCode Eidnara package. A basename substring is not sufficient: paths
- * such as `eidnara-theme` must not suppress the real plugin registration. Where an entry is a link to a
- * file, OpenCode loads the package beside the link if its manifest names an entry point of a server
- * plugin, and else the file that the link leads to.
+ * The nearest package above a file. A build's own package.json can be without a name and say only a module type. One
+ * that cannot be read throws, so no package above it is named in its place.
  */
-export function devPathPluginRoot(entry: unknown, baseDir: string, isThere = existsSync) {
-    const candidate =
-        typeof entry === "string"
-            ? entry
-            : Array.isArray(entry) && typeof entry[0] === "string"
-              ? entry[0]
-              : null;
+function packageAbove(file: string): string | undefined {
+    for (let at = dirname(file); at !== dirname(at); at = dirname(at)) {
+        const path = join(at, "package.json");
+        if (existsSync(path) && JSON.parse(readRegularFileSync(path)).name) return at;
+    }
+    return undefined;
+}
+
+/**
+ * The package directory of a local entry of OpenCode's plugins of this kind, only where the package.json of what
+ * OpenCode loads names the Eidnara package. A basename is not sufficient: a path such as `eidnara-theme` must not
+ * suppress the real registration. The steps are those of OpenCode 1.19.6: a directory is a package, or stands for its
+ * index file; a file loads the package beside it if that manifest names a module of the kind, and else itself. Such a
+ * file is of the package that holds the real file, and where there is none, of the one that holds the written path.
+ */
+export function devPathPluginRoot(entry: unknown, baseDir: string, kind: PluginKind = "server") {
+    const candidate = pluginSpec(entry);
     if (!candidate || !isLocalPathPluginEntry(entry)) return undefined;
 
     let localPath: string;
@@ -193,58 +223,39 @@ export function devPathPluginRoot(entry: unknown, baseDir: string, isThere = exi
             localPath = resolve(baseDir, expandHomePrefix(candidate));
         }
 
-        if (lstatSync(localPath).isSymbolicLink() && statSync(localPath).isFile()) {
-            const beside = join(dirname(localPath), "package.json");
-            const manifest = existsSync(beside) ? JSON.parse(readRegularFileSync(beside)) : {};
-            if (!(manifest.main || manifest.exports?.["./server"]))
-                localPath = realpathSync(localPath);
+        if (statSync(localPath, { throwIfNoEntry: false })?.isDirectory()) {
+            if (existsSync(join(localPath, "package.json")))
+                return packageName(localPath) === PLUGIN_NAME ? localPath : undefined;
+            const files = INDEX_FILES.map((name) => join(localPath, name));
+            localPath = files.find(existsSync) ?? files[0];
         }
-        if (statSync(localPath).isFile()) localPath = dirname(localPath);
-        const root = parsePath(localPath).root;
-        while (localPath !== root) {
-            const packagePath = resolve(localPath, "package.json");
-            if (isThere(packagePath)) {
-                const pkg = JSON.parse(readRegularFileSync(packagePath)) as { name?: unknown };
-                return pkg.name === PLUGIN_NAME ? localPath : undefined;
-            }
-            localPath = dirname(localPath);
-        }
+        const beside = readManifest(dirname(localPath));
+        if (manifestModule(beside, kind))
+            return beside.name === PLUGIN_NAME ? dirname(localPath) : undefined;
+        if (!statSync(localPath).isFile()) return undefined;
+        const root = packageAbove(realpathSync(localPath)) ?? packageAbove(localPath);
+        return root && packageName(root) === PLUGIN_NAME ? root : undefined;
     } catch {
         // An unreadable or unresolved path cannot prove that our plugin is installed.
     }
     return undefined;
 }
 
-export function isDevPathPluginEntry(entry: unknown, baseDir: string): boolean {
-    return devPathPluginRoot(entry, baseDir) !== undefined;
-}
-
-/**
- * The package directory of an entry of which OpenCode loads nothing, since the file that the manifest names for the sidebar
- * or for the server plugin is not there. An entry that names a module itself needs no such file.
- */
-export function unbuiltPluginRoot(entry: unknown, baseDir: string, isSidebar: boolean) {
-    const root = devPathPluginRoot(entry, baseDir);
-    if (root === undefined) return undefined;
-    const name = String(Array.isArray(entry) ? entry[0] : entry);
-    const isBeside = existsSync(join(root, basename(name)));
-    if (/\.[cm]?[jt]sx?$/.test(name) && !isBeside) return undefined;
-    const { main, exports } = JSON.parse(readRegularFileSync(join(root, "package.json")));
-    const sidebar = exports?.["./tui"]?.import ?? exports?.["./tui"];
-    const file = isSidebar ? sidebar : main || "index.js";
-    return typeof file === "string" && existsSync(join(root, file)) ? undefined : root;
+export function isDevPathPluginEntry(entry: unknown, baseDir: string, kind?: PluginKind): boolean {
+    return devPathPluginRoot(entry, baseDir, kind) !== undefined;
 }
 
 /**
  * `otherInstall` of each entry for this package in `plugins`, the list of a file in `baseDir`. OpenCode refuses a file
  * whose list holds an entry of another shape and loads nothing of it, so there is none then.
  */
-export function otherPluginInstalls(plugins: unknown, baseDir: string) {
-    if (!Array.isArray(plugins) || !plugins.every(isPluginEntry)) return [];
-    // A manifest that may not be looked up throws here, so no package above it is named in its place.
-    const isThere = (path: PathLike) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+export function otherPluginInstalls(plugins: unknown, baseDir: string, kind?: PluginKind) {
+    const isText = (it: unknown) => typeof it === "string";
+    const isEntry = (it: unknown) =>
+        Array.isArray(it) ? it.length === 2 && isRecord(it[1]) && isText(it[0]) : isText(it);
+    if (!Array.isArray(plugins) || !plugins.every(isEntry)) return [];
     return plugins.flatMap((entry) => {
-        const root = devPathPluginRoot(entry, baseDir, isThere);
+        const root = devPathPluginRoot(entry, baseDir, kind);
         return (root && otherInstall(root, () => fileURLToPath(installedPluginEntry()))) || [];
     });
 }
@@ -254,9 +265,7 @@ export function otherPluginInstalls(plugins: unknown, baseDir: string) {
  * "the published plugin". Use `isDevPathPluginEntry` for that detection.
  */
 export function matchesPluginEntry(entry: unknown, pkgName: string): boolean {
-    let candidate: string | null = null;
-    if (typeof entry === "string") candidate = entry;
-    else if (Array.isArray(entry) && typeof entry[0] === "string") candidate = entry[0];
+    let candidate = pluginSpec(entry);
     if (!candidate) return false;
     if (isFileUrl(candidate)) return false;
     // OpenCode reads `npm:<package>` as the package itself.

@@ -20,10 +20,8 @@ import {
     DCP_CONFLICT_REASON,
     detectConflicts,
     hasOmoPlugin,
-    isPluginEntry,
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
-    refusedPluginLists,
 } from "@eidnara/opencode/shared/conflict-detector";
 import { collectOmoConfigPaths, fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
@@ -36,7 +34,6 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
-    devPathPluginRoot,
     installedPluginEntry,
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
@@ -126,17 +123,13 @@ export function addPluginToOpenCodeConfig(
     removeDcp = false,
     /** The `compaction` keys to write and their target values; keys it omits are left as found. */
     compaction: CompactionPatch = EIDNARA_FOLDS_COMPACTION,
-    /** Plugin entries already effective from other config layers, such as a project config's dev path; a local Eidnara entry among them suppresses the global one so OpenCode does not load the plugin twice. */
-    effectiveElsewhere: readonly unknown[] = [],
+    /** Another config layer, such as a project's file, holds a local Eidnara entry; it suppresses the global one so OpenCode does not load the plugin twice. */
+    registeredElsewhere = false,
     /** The entry to register; see `installedPluginEntry`. */
     pluginEntry: () => string = installedPluginEntry,
 ): FileWrite | undefined {
     const { text: before, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
-    // A package-name entry in another layer loads nothing, so only a local entry counts.
-    const registeredElsewhere = effectiveElsewhere.some((plugin) =>
-        isDevPathPluginEntry(plugin, dirname(configPath)),
-    );
     if (registeredElsewhere) {
         log.info(
             `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
@@ -163,7 +156,7 @@ export function addPluginToOpenCodeConfig(
         retainedPlugins.some(
             (plugin) =>
                 isLocalPathPluginEntry(plugin) &&
-                String(plugin).includes("context") &&
+                pluginEntryName(plugin).includes("context") &&
                 !isDevPathPluginEntry(plugin, dirname(configPath)),
         )
     ) {
@@ -183,12 +176,11 @@ export function addPluginToOpenCodeConfig(
             }
         }
 
+        const isHere = retainedPlugins.some((it) => isDevPathPluginEntry(it, dirname(configPath)));
         const replaced = replacePackageNameEntries(
             text,
-            retainedPlugins,
-            registeredElsewhere,
+            registeredElsewhere || isHere,
             pluginEntry,
-            dirname(configPath),
         );
         if (replaced !== text) {
             text = replaced;
@@ -234,8 +226,8 @@ export function addPluginToTuiConfig(
         rawPlugins.some(
             (plugin) =>
                 isLocalPathPluginEntry(plugin) &&
-                String(plugin).includes("context") &&
-                !isDevPathPluginEntry(plugin, dirname(configPath)),
+                pluginEntryName(plugin).includes("context") &&
+                !isDevPathPluginEntry(plugin, dirname(configPath), "tui"),
         )
     ) {
         log.warn(
@@ -243,29 +235,28 @@ export function addPluginToTuiConfig(
         );
     }
 
+    const isHere = rawPlugins.some((it) => isDevPathPluginEntry(it, dirname(configPath), "tui"));
     const next = Array.isArray(existing.plugin)
-        ? replacePackageNameEntries(text, rawPlugins, false, pluginEntry, dirname(configPath))
+        ? replacePackageNameEntries(text, isHere, pluginEntry)
         : setJsoncValue(text, ["plugin"], [pluginEntry()]);
     return next !== text ? writeOverRead(configPath, text, next) : undefined;
 }
 
 /**
- * Registers `pluginEntry` in the `plugin` array of `text`, whose parsed entries are `plugins`.
+ * Registers `pluginEntry` in the `plugin` array of `text`.
  * OpenCode resolves a package-name entry such as `@eidnara/opencode` from the npm registry, where
- * this package is not published, so every such entry is removed. A local entry that names this
- * package is kept, and with one present, or with `registeredElsewhere`, no entry is added.
+ * this package is not published, so every such entry is removed. With a local entry for this package
+ * here or in another file, which is `isRegistered`, no entry is added.
  */
 function replacePackageNameEntries(
     text: string,
-    plugins: readonly unknown[],
-    registeredElsewhere: boolean,
+    isRegistered: boolean,
     pluginEntry: () => string,
-    baseDir: string,
 ): string {
     let next = removeJsoncArrayEntries(text, ["plugin"], (plugin) =>
         matchesPluginEntry(plugin, PLUGIN_NAME),
     ).text;
-    if (!registeredElsewhere && !plugins.some((plugin) => isDevPathPluginEntry(plugin, baseDir))) {
+    if (!isRegistered) {
         next = appendJsoncArrayValues(next, ["plugin"], [pluginEntry()]);
     }
     return next;
@@ -540,12 +531,6 @@ export function assertPluginListShape(configPaths: readonly string[]): void {
     }
 }
 
-function refusedList(file: string): Error {
-    return new Error(
-        `Refusing to edit ${escapeControls(file)}: its "plugin" list has an entry of a form that OpenCode refuses. An entry is a text, or an array of a text and an object of options.`,
-    );
-}
-
 /** The writers repeat this check on the value they re-read at commit time, since a file can change while prompts are open. */
 function assertPluginListValue(configPath: string, plugin: unknown): void {
     if (plugin !== undefined && !Array.isArray(plugin)) {
@@ -553,7 +538,6 @@ function assertPluginListValue(configPath: string, plugin: unknown): void {
             `Refusing to overwrite ${configPath}: "plugin" must be an array of plugin entries, found ${JSON.stringify(plugin)}`,
         );
     }
-    if (plugin?.every(isPluginEntry) === false) throw refusedList(configPath);
 }
 
 export interface SetupDependencies {
@@ -691,7 +675,6 @@ export async function runSetup(
                 omoRepairReachable: modes.enabled && omoReachableWhenEnabled,
             }),
         );
-        for (const file of refusedPluginLists(process.cwd())) throw refusedList(file);
         assertPluginListShape([paths.opencodeConfig, paths.tuiConfig]);
         // The writers read the two so and refuse what they could not write back.
         for (const path of [paths.opencodeConfig, paths.tuiConfig]) readJsoncConfigForUpdate(path);
@@ -920,8 +903,8 @@ export async function runSetup(
                         pluginEntriesOutside(
                             process.cwd(),
                             paths.opencodeConfig,
-                            devPathPluginRoot,
-                        ),
+                            isDevPathPluginEntry,
+                        ).some(Boolean),
                     ),
                 );
                 log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
@@ -1010,7 +993,8 @@ export async function runSetup(
         const layers = [...openCodeConfigLayerPaths(process.cwd()), paths.tuiConfig];
         for (const file of new Set(layers.map((path) => resolve(path)))) {
             const { plugin } = readJsoncLenient(file).value;
-            for (const other of otherPluginInstalls(plugin, dirname(file)))
+            const kind = file === resolve(paths.tuiConfig) ? "tui" : "server";
+            for (const other of otherPluginInstalls(plugin, dirname(file), kind))
                 log.warn(
                     `OpenCode keeps the plugin entry that names ${other.registered}, which is another install than this one (${other.own}). To use this one, take the entry out of ${escapeControls(file)} and run setup again.`,
                 );

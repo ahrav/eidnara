@@ -31,9 +31,7 @@ import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import {
     type ConflictResult,
     detectConflicts,
-    isPluginEntry,
     projectConfigDisabled,
-    refusedPluginLists,
 } from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
@@ -50,7 +48,7 @@ import {
     isLocalPathPluginEntry,
     matchesPluginEntry,
     otherPluginInstalls,
-    unbuiltPluginRoot,
+    type PluginKind,
 } from "../adapters/opencode";
 import {
     collectDiagnostics,
@@ -83,7 +81,7 @@ import {
     text,
 } from "../lib/prompts";
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
-import { escapeControls, printableLine } from "../lib/terminal-text";
+import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
     keylessModelNotice,
@@ -363,11 +361,11 @@ function pluginEntryName(entry: unknown): string {
     return "";
 }
 
-function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string): boolean {
+function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string, kind: PluginKind) {
     return (
         isLocalPathPluginEntry(entry) &&
-        String(entry).includes("context") &&
-        !isDevPathPluginEntry(entry, baseDir)
+        pluginEntryName(entry).includes("context") &&
+        !isDevPathPluginEntry(entry, baseDir, kind)
     );
 }
 
@@ -413,15 +411,6 @@ export async function runDoctor(
         failCount++;
     };
 
-    const refuse = (what: string, file: string, isSidebar: boolean): false => {
-        fail(
-            `${what} list in ${file} has an entry of a form that OpenCode refuses, so OpenCode loads nothing of the ${isSidebar ? "list" : "file"}. An entry is a text, or an array of a text and an object of options.`,
-        );
-        openCodeSupported = false;
-        unsupportedReason = `OpenCode refuses ${file}`;
-        return false;
-    };
-
     // The doctor only reports plugin entries; `setup` owns every write to these files.
     // `undefined` says that the file holds no entry, which `reportPluginEntries` tells of all files at once.
     const reportPluginEntry = (
@@ -445,9 +434,8 @@ export async function runDoctor(
         }
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
         const baseDir = dirname(configPath);
-        const isSidebar = what !== "Plugin";
-        if (!rawPlugins.every(isPluginEntry)) return refuse(what, configName, isSidebar);
-        if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir))) {
+        const kind: PluginKind = what === "Plugin" ? "server" : "tui";
+        if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir, kind))) {
             warn(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
             );
@@ -455,7 +443,9 @@ export async function runDoctor(
         const packageNameEntry = rawPlugins.find((candidate) =>
             matchesPluginEntry(candidate, PLUGIN_NAME),
         );
-        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate, baseDir));
+        const localEntry = rawPlugins.find((candidate) =>
+            isDevPathPluginEntry(candidate, baseDir, kind),
+        );
         if (packageNameEntry === undefined && localEntry === undefined) return undefined;
         if (packageNameEntry !== undefined) {
             fail(
@@ -469,29 +459,18 @@ export async function runDoctor(
                 log.info(`  Take the package name out of ${configName} by hand`);
             return localEntry !== undefined || registeredInAnotherLayer;
         }
-        // An entry counts as registered also where nothing is built, and where it is of another install than this CLI.
-        const roots = rawPlugins.map((entry) => unbuiltPluginRoot(entry, baseDir, isSidebar));
-        const unbuilt = roots.filter((root) => root !== undefined);
-        const built = rawPlugins.filter((_, at) => roots[at] === undefined);
-        const others = otherPluginInstalls(built, baseDir);
-        if (unbuilt.length > 0 || others.length === 0)
-            pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
-        for (const root of unbuilt)
-            warn(
-                `${escapeControls(root)} names \`${PLUGIN_NAME}\`, and no built plugin stands there: OpenCode loads nothing of it. Build it, or take the entry out.`,
-            );
-        if (!isSidebar && !built.some((entry) => isDevPathPluginEntry(entry, baseDir))) {
-            // Nobody would fold behind a repair that turns OpenCode's compaction off.
-            openCodeSupported = false;
-            unsupportedReason = `no built plugin stands at an entry of ${configName}`;
-        }
-        const effect = isSidebar
-            ? "its sidebar is of the other build"
-            : "its sessions run without memory and folds";
+        // Such an entry loads, so it counts as registered; what it loads is not this CLI's install.
+        const others = otherPluginInstalls(rawPlugins, baseDir, kind);
+        const effect =
+            what === "Plugin"
+                ? "its sessions run without memory and folds"
+                : "its sidebar is of the other build";
         for (const other of others)
             warn(
                 `${what} registered in ${configName} names ${other.registered}, and this CLI is of the install that has ${PLUGIN_NAME} at ${other.own}. OpenCode loads the entry; where the two are of two builds, ${effect}. Take the entry out of ${configName} and run \`eidnara setup --harness opencode\``,
             );
+        if (others.length > 0) return true;
+        pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
     };
     const reportPluginEntries = (
@@ -714,10 +693,6 @@ export async function runDoctor(
         );
         serverPluginRegistered = true;
     }
-
-    for (const layer of userPathsAvailable ? refusedPluginLists(cwd) : [])
-        if (!opencodeFiles.some(({ path, present }) => present && path === layer))
-            refuse("Plugin", shownFilePath(layer), false);
 
     const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);

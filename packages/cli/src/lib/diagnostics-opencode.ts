@@ -1,7 +1,7 @@
 // A static `import { Database } from "bun:sqlite"` crashes the Node CLI before `try/catch` can run.
 // Node's ESM loader rejects `bun:` specifiers during resolution.
 // If the DB cannot be read, the report still includes all other diagnostics.
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
@@ -20,7 +20,6 @@ import {
     type ConflictDisposition,
     type ConflictResult,
     detectConflicts,
-    isPluginEntry,
     pluginEntriesOutside,
     projectConfigDisabled,
     projectOpenCodeConfigPaths,
@@ -38,7 +37,7 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { devPathPluginRoot, isDevPathPluginEntry } from "../adapters/opencode";
+import { devPathPluginRoot, isDevPathPluginEntry, pluginSpec } from "../adapters/opencode";
 import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
@@ -256,32 +255,33 @@ function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
     return entries.flatMap(({ entry, baseDir }) => {
         const root = devPathPluginRoot(entry, baseDir);
-        const relative = String(Array.isArray(entry) ? entry[0] : entry).startsWith(".");
-        return root === undefined ? [] : [{ root, relative }];
+        const relative = pluginSpec(entry)?.startsWith(".") === true;
+        return root === undefined ? [] : [{ root: realpathSync(root), relative }];
     });
 }
 
 /**
  * The package directory of the plugin that the host loads, or `undefined` where nobody can tell which copy it is. The
  * CLI's README says that a relative entry counts as one that cannot be located, and doctor warns then and does not fail.
+ * It takes nothing from another entry that leads to the same directory.
  */
 export function registeredPluginRoot(cwd: string): string | undefined {
     const plugins = registeredPlugins(cwd);
-    return plugins.some((plugin) => plugin.relative) ? undefined : plugins[0]?.root;
+    const root = plugins.find((plugin) => !plugin.relative)?.root;
+    return plugins.some((plugin) => plugin.relative && plugin.root !== root) ? undefined : root;
 }
 
 export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     return registeredPlugins(cwd).length > 0;
 }
 
-function readConfigs(paths: string[]): {
-    hasPlugin: boolean;
-    error?: string;
-} {
+function readConfigs(paths: string[], kind?: "tui") {
     const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
-        hasPlugin: parsed.some(({ value }, at) => configHasPluginEntry(value, dirname(paths[at]))),
+        hasPlugin: parsed.some(({ value }, at) =>
+            configHasPluginEntry(value, dirname(paths[at]), kind),
+        ),
         ...(errors.length > 0 ? { error: errors.join("; ") } : {}),
     };
 }
@@ -320,13 +320,14 @@ function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): Eidn
     };
 }
 
-function configHasPluginEntry(config: Record<string, unknown> | null, baseDir: string): boolean {
+function configHasPluginEntry(
+    config: Record<string, unknown> | null,
+    baseDir: string,
+    kind?: "tui",
+): boolean {
     const plugins = Array.isArray(config?.plugin) ? config.plugin : [];
     // Setup registers a local entry for this package; a package-name entry loads nothing.
-    return (
-        plugins.every(isPluginEntry) &&
-        plugins.some((entry) => isDevPathPluginEntry(entry, baseDir))
-    );
+    return plugins.some((entry) => isDevPathPluginEntry(entry, baseDir, kind));
 }
 
 /**
@@ -535,7 +536,10 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             ["opencode.json", "opencode.jsonc"].map((name) => join(configDir, name)),
         ),
     );
-    const tuiConfig = readConfigs(userConfigFiles("tui", userPaths).map((file) => file.path));
+    const tuiConfig = readConfigs(
+        userConfigFiles("tui", userPaths).map((file) => file.path),
+        "tui",
+    );
     const eidnaraConfig = readUserEidnaraConfigTier();
     const root = sessionConfigRoot(cwd);
     const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");

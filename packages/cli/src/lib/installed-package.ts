@@ -10,7 +10,7 @@ const CLI_PACKAGE_NAME = "@eidnara/cli";
 export class MissingPackageError extends Error {}
 
 /** The `name` of `dir/package.json`, or undefined when the file is absent, unreadable, or nameless. */
-function packageName(dir: string): string | undefined {
+export function packageName(dir: string): string | undefined {
     try {
         const name = (
             JSON.parse(readRegularFileSync(join(dir, "package.json"))) as {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
     existsSync,
     mkdirSync,
@@ -7,6 +7,7 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ import {
 import { getOpenCodeConfigPaths } from "@eidnara/opencode/shared/opencode-config-dir";
 import { parse as parseJsonc } from "comment-json";
 import { assertJsoncConfigsParseable } from "../lib/jsonc-config";
+import { log } from "../lib/prompts";
 import {
     addPluginToOpenCodeConfig,
     addPluginToTuiConfig,
@@ -306,37 +308,66 @@ describe("setup-opencode config safety", () => {
         const root = tempDir();
         const path = join(root, "opencode.jsonc");
         writeFileSync(path, `{"plugin":["other"]}`);
-        const devPlugin = join(root, "plugin");
-        mkdirSync(devPlugin, { recursive: true });
-        writeFileSync(
-            join(devPlugin, "package.json"),
-            JSON.stringify({ name: "@eidnara/opencode" }),
-        );
-
-        addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [
-            pathToFileURL(devPlugin).href,
-        ]);
+        addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, true);
         expect(parseJsonc(readFileSync(path, "utf-8"))).toMatchObject({
             plugin: ["other"],
             compaction: { auto: false, prune: false },
         });
 
         const fresh = join(root, "fresh", "opencode.jsonc");
-        addPluginToOpenCodeConfig(fresh, "none", false, EIDNARA_FOLDS_COMPACTION, [
-            pathToFileURL(devPlugin).href,
-        ]);
+        addPluginToOpenCodeConfig(fresh, "none", false, EIDNARA_FOLDS_COMPACTION, true);
         expect(parseJsonc(readFileSync(fresh, "utf-8"))).toEqual({
             compaction: { auto: false, prune: false },
         });
+    });
 
-        // A package-name entry in another layer loads nothing, so the global entry is added.
-        addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [
-            "@eidnara/opencode@latest",
-        ]);
-        expect((parseJsonc(readFileSync(path, "utf-8")) as { plugin: string[] }).plugin).toEqual([
-            "other",
-            CHECKOUT_PLUGIN_ENTRY,
-        ]);
+    it("warns_of_a_path_that_is_not_Eidnaras_and_of_none_that_is", () => {
+        const root = tempDir();
+        const lay = (directory: string, manifest: object) => {
+            mkdirSync(join(root, directory));
+            writeFileSync(join(root, directory, "package.json"), JSON.stringify(manifest));
+        };
+        lay("context", { name: "@eidnara/opencode" });
+        lay("other-context", { name: "another-plugin" });
+        lay("context-links", { name: "a-server", main: "server.js" });
+        writeFileSync(join(root, "context", "sidebar.js"), "");
+        symlinkSync(join(root, "context", "sidebar.js"), join(root, "context-links", "sidebar.js"));
+        const warnings: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((line) => void warnings.push(line));
+        try {
+            for (const [file, add, rows] of [
+                [
+                    "opencode.json",
+                    addPluginToOpenCodeConfig,
+                    [
+                        ["./context", 0],
+                        ["./other-context", 1],
+                        ["./context-links/sidebar.js", 1],
+                    ],
+                ],
+                [
+                    "tui.json",
+                    addPluginToTuiConfig,
+                    [
+                        ["./context", 0],
+                        ["./other-context", 1],
+                        ["./context-links/sidebar.js", 0],
+                    ],
+                ],
+            ] as const)
+                for (const [entry, count] of rows) {
+                    const plugin = [
+                        [entry, { toString: "context" }],
+                        ["plugin", { toString: "context" }],
+                    ];
+                    writeFileSync(join(root, file), JSON.stringify({ plugin }));
+                    warnings.length = 0;
+                    add(join(root, file), "json");
+                    expect({ file, entry, count: warnings.length }).toEqual({ file, entry, count });
+                }
+        } finally {
+            warnSpy.mockRestore();
+        }
     });
 
     it("re-detects targets created after discovery and merges them", () => {
@@ -389,7 +420,7 @@ describe("setup-opencode config safety", () => {
 
     const writers = {
         "opencode.jsonc": (path: string, entry: () => string) =>
-            addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, [], entry),
+            addPluginToOpenCodeConfig(path, "jsonc", false, EIDNARA_FOLDS_COMPACTION, false, entry),
         "tui.jsonc": (path: string, entry: () => string) =>
             addPluginToTuiConfig(path, "jsonc", entry),
     };

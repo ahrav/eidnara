@@ -114,6 +114,29 @@ describe("OpenCodeAdapter config safety", () => {
         expect(result.action).toBe("already_present");
     });
 
+    it("resolves_a_relative_entry_beside_its_file_and_prints_no_option_of_it", async () => {
+        const root = configRoot();
+        mkdirSync(join(root, "beside"));
+        const manifest = JSON.stringify({ name: "@eidnara/opencode", main: "index.js" });
+        writeFileSync(join(root, "beside", "package.json"), manifest);
+        writeFileSync(join(root, "beside", "index.js"), "");
+        const configPath = join(root, "opencode.json");
+        const entry = ["./beside", { toString: "secret" }];
+        writeFileSync(configPath, JSON.stringify({ plugin: [entry, "@eidnara/opencode"] }));
+        const adapter = new OpenCodeAdapter();
+
+        expect(adapter.hasPluginEntry()).toBe(true);
+        expect(await adapter.ensurePluginEntry()).toMatchObject({
+            action: "added",
+            message: `Removed the package-name entry beside ./beside in ${configPath}.`,
+        });
+        expect(await adapter.ensurePluginEntry()).toMatchObject({
+            action: "already_present",
+            message: `Plugin already present (./beside) in ${configPath}.`,
+        });
+        expect(JSON.parse(readFileSync(configPath, "utf-8")).plugin).toEqual([entry]);
+    });
+
     it.if(process.platform !== "win32")(
         "reports a home-relative dev path as present when its manifest names the plugin",
         async () => {
