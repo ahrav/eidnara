@@ -1183,11 +1183,11 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        Ok(step_behind(&answer))
+        Ok((step_behind(&answer), joined_left(&answer)))
     })();
     let (status, line) = match done {
-        Ok(None) => (0, ERASE_DONE.to_owned()),
-        Ok(Some(step)) => (1, format!("{step}; {ERASE_PENDING}")),
+        Ok((None, left)) => (0, format!("{left}{ERASE_DONE}")),
+        Ok((Some(step), left)) => (1, format!("{step}; {left}{ERASE_PENDING}")),
         Err(line) => (1, line),
     };
     workspace_line(&line);
@@ -1196,6 +1196,18 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
 
 const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed";
+
+/// What the line of an applied erase says of the memories that the answer's `joined` names: each is another memory,
+/// and the erase left its text. The line holds their number and no id of them; it is empty where `joined` names none.
+fn joined_left(answer: &serde_json::Value) -> String {
+    match answer["joined"].as_array().map_or(0, Vec::len) {
+        0 => String::new(),
+        1 => "joined names 1 memory that a merge joined to this one, and this erase left its text as it was: erase it by its id; ".to_owned(),
+        count => format!(
+            "joined names {count} memories that a merge joined to this one, and this erase left the text of each as it was: erase each by its id; "
+        ),
+    }
+}
 
 /// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
 fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
