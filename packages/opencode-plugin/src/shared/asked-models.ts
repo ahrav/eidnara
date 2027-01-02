@@ -81,14 +81,8 @@ export function namesInUserFile(): string {
     const names = JSON.stringify([askedModels(config), activeReviewer(config)]);
     // A read that failed gives nothing that stands for as long as the file does.
     const isRead = !isFleeting || principal !== undefined;
-    counted = { mark: isRead ? mark : "", names, config, principal, isFleeting };
+    counted = { mark: isRead ? mark : "", names, principal, isFleeting };
     return names;
-}
-
-/** Whether the user's file turns Eidnara off, as it stands. It is read again where its mark changed. */
-export function isDisabledInUserFile(): boolean {
-    namesInUserFile();
-    return counted.config?.enabled === false;
 }
 
 /**

@@ -71,7 +71,6 @@ import {
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import {
     activeReviewer,
-    isDisabledInUserFile,
     namedForDaemon,
     namesInUserFile,
     userFileMark,
@@ -1185,10 +1184,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             : "eidnara-status entry renderer unavailable; using visible-message fallback",
     );
 
-    const disabledSince = () =>
-        isDisabledInUserFile()
-            ? "Automatic capture is off: it takes nothing from what you say in this session now. Eidnara is disabled (`enabled: false`) in your own file, and a daemon that goes by it makes no new summary."
-            : undefined;
     registerCtxStatusCommand(pi, {
         ...daemonSessionDeps,
         kernelClient,
@@ -1205,10 +1200,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 memoryOff: memoryOffNotice(cfg),
                 storedMemoryOff: storedMemoryOffNotice(cfg),
                 // Nothing said outside of a project is taken, whatever a file says.
-                projectCaptureOff:
-                    disabledSince() ?? (identity ? projectCaptureOffText(cfg) : undefined),
-                storedProjectCaptureOff:
-                    disabledSince() ?? (identity ? projectCaptureOffText(cfg, true) : undefined),
+                projectCaptureOff: identity ? projectCaptureOffText(cfg) : undefined,
+                storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
                 standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
                 unreadFileNotice: [

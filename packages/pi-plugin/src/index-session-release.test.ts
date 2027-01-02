@@ -872,64 +872,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("the status of an open session names `enabled` once the user's file turns Eidnara off", async () => {
-        let capture = "off";
-        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
-            capture,
-        }));
-        try {
-            const on = { history_summarizer: { model: "provider/m" } };
-            const { registrations, shutdown } = await registeredHandlers(on);
-            const cwd = projectDirectory();
-            // The project's own no leaves the user's to be named.
-            const project = JSON.stringify({ memory: { auto_capture: false } });
-            writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), project);
-            const texts: string[] = [];
-            const drawn: string[] = [];
-            Object.assign(registrations.pi, {
-                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
-            });
-            const custom = async (
-                open: (...args: unknown[]) => { render(width: number): string[]; dispose?(): void },
-            ) => {
-                const same = (_name: string, text: string) => text;
-                const theme = { fg: same, bold: (text: string) => text };
-                const tui = { requestRender() {}, terminal: { columns: 200, rows: 200 } };
-                const dialog = open(tui, theme, undefined, () => {});
-                drawn.push(Bun.stripANSI(dialog.render(200).join(" ")).replace(/[│\s]+/g, " "));
-                dialog.dispose?.();
-                return true;
-            };
-            const base = captureContext({});
-            const ctx = { ...base, cwd, ui: { ...base.ui, custom } };
-            const status = registrations.commandHandlers.get("eidnara-status");
-            const both = async () => {
-                for (const hasUI of [false, true]) await status?.("", { ...ctx, hasUI });
-                expect([texts.length, drawn.length]).toEqual([1, 1]);
-                return [...texts.splice(0), ...drawn.splice(0)];
-            };
-            const file = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
-            const cause = "Eidnara is disabled (`enabled: false`) in your own file";
-            for (const [settings, said, times] of [
-                [on, "off", 0],
-                [{ ...on, enabled: false }, "off", 1],
-                // The dialog keeps the daemon's word of its opening, beside which the switch is none.
-                [{ ...on, enabled: false }, "on", 0],
-                [{ ...on, compaction: { enabled: false } }, "off", 0],
-            ] as const) {
-                writeFileSync(file, JSON.stringify(settings));
-                capture = said;
-                for (const text of await both()) {
-                    expect(text.split(cause)).toHaveLength(times + 1);
-                    expect(text.includes("Automatic capture is off")).toBe(said === "off");
-                }
-            }
-            await shutdown({ reason: "quit" }, ctx);
-        } finally {
-            call.mockRestore();
-        }
-    });
-
     it.each(
         CAPTURE_OFF_FILES,
     )("the_status_under_a_projects_no_says_what_can_still_be_read: $name", async (files) => {
