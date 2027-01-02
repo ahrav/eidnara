@@ -17,6 +17,7 @@ use daemon::dispatch::PreparedOutcome;
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{egress_request, ingest_request, intent, sha256_hex};
 use daemon::search_lifecycle_owner::{CLAIM_SLICE_BOUNDS, SLICE_IDLE, SliceEvent};
+use kernel::applicability::EvalBudget;
 use kernel::{
     ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest, CommitIntent,
     CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProjectScope,
@@ -167,9 +168,9 @@ pub fn put_back(kept: rusqlite::Connection) {
 }
 
 /// An erase and a delete have the claim consumer run behind their commit. It runs in the slices of the search lifecycle, which
-/// run here and have just gone to sleep. Of its own the loop starts no slice ahead of `SLICE_IDLE` behind that, so an answer
-/// `done` ahead of it shows a wake, and one behind it can be a machine that stood still: each has four tries. Rejects an
-/// erase that waits for the consumer's next turn, and one that wakes it ahead of its own commit.
+/// run here, and has passed every record and gone to sleep. Of its own the loop starts no slice ahead of `SLICE_IDLE` behind
+/// that, and the test wakes nothing, so an answer `done` ahead of it shows a wake. One behind it can be a machine that stood
+/// still: each has four tries. Rejects an erase that waits for the consumer's next turn.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn an_erase_has_the_sleeping_claim_consumer_run_at_once() {
     let options = StartOptions {
@@ -177,26 +178,42 @@ async fn an_erase_has_the_sleeping_claim_consumer_run_at_once() {
         ..StartOptions::default()
     };
     let daemon = KernelDaemon::start_with(options).await;
-    let owner = daemon.handler().search_lifecycle().expect("the slices run");
+    let (owner, store) = (daemon.handler().search_lifecycle(), daemon.store());
+    let notes = (0..4).map(|at| insert(&format!("note-{at}"), "a word"));
+    write(&daemon, "notes", notes.collect()).await;
+    let written = daemon.tip();
     let (sleeps, mut asleep) = tokio::sync::mpsc::unbounded_channel();
-    owner.tap_slice_events_for_test(move |event| {
+    let tap = move |event: &SliceEvent| {
         if matches!(event, SliceEvent::Idle) {
             let _ = sleeps.send(Instant::now());
         }
-    });
+    };
+    owner
+        .expect("the slices run")
+        .tap_slice_events_for_test(tap);
+    let passed = || {
+        let read =
+            store.capture_consumer_tip_within_budget(&EvalBudget::unbounded(), CLAIM_CONSUMER);
+        read.unwrap().consumer_checkpoint >= Some(written)
+    };
+    let mut asleep_at = asleep.recv().await.expect("the loop runs");
+    while !passed() {
+        asleep_at = asleep.recv().await.expect("the loop runs");
+    }
     for deletes in [false, true] {
         let mut took = Vec::new();
         while took.last().is_none_or(|took| *took >= SLICE_IDLE) {
             assert!(took.len() < 4, "deletes {deletes}: {took:?}");
-            let note = format!("note-{deletes}-{}", took.len());
-            write(&daemon, &note, vec![insert(&note, &note)]).await;
-            while asleep.try_recv().is_ok() {}
-            owner.wake_slices();
-            let asleep_at = asleep.recv().await.expect("the loop runs");
+            while let Ok(later) = asleep.try_recv() {
+                asleep_at = later;
+            }
+            let note = format!("note-{}", took.len());
             let operation = if deletes { delete() } else { erase(&note) };
-            let answer = write_within(&daemon, &format!("{note}-gone"), operation, 30_000).await;
+            let answer =
+                write_within(&daemon, &format!("{note}-{deletes}"), operation, 30_000).await;
             took.push(asleep_at.elapsed());
             assert_eq!(answer["erase"], done(), "{note}: {answer}");
+            asleep_at = asleep.recv().await.expect("the loop runs");
         }
     }
 }

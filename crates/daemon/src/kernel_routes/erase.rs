@@ -339,9 +339,11 @@ fn consumer_behind(
     budget: &SharedBudget,
 ) -> ConsumerBehind {
     let read = |budget: &_| store.capture_consumer_tip_within_budget(budget, CLAIM_CONSUMER);
+    // A start of the daemon holds the place while it reads files. The loop that it begins then runs a slice at once.
     let wake = || {
-        let owner = waiting.search.lock();
-        if let Some(owner) = &*owner.unwrap_or_else(PoisonError::into_inner) {
+        if let Ok(owner) = waiting.search.try_lock()
+            && let Some(owner) = &*owner
+        {
             owner.wake_slices();
         }
     };
@@ -1272,6 +1274,36 @@ mod tests {
             // The consumer is woken behind the first read, and only where a second one follows it.
             assert_eq!(woken_at.get(), (next.get() > 1).then_some(1), "{row}");
         }
+    }
+
+    /// A start of the daemon holds the owner's place for as long as it reads files. An erase that waits for the consumer ends
+    /// its wait meanwhile. Rejects one that stands behind that lock, past its deadline or its cancel.
+    #[test]
+    fn the_wait_ends_while_a_start_holds_the_owners_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        crate::claim_sources::ClaimMaterializer::register(&kernel, 1).unwrap();
+        let registered = kernel.tip().unwrap();
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+            routes: Arc::default(),
+            search: Arc::default(),
+        };
+        let place = Arc::clone(&waiting.search);
+        let held = place.lock().unwrap();
+        let (ends, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let idle = CancelSignal::observing(CancellationToken::new());
+            let longest = Some(Duration::from_secs(30));
+            let budget = RequestBudget::derive(idle, Some(5_500), longest).unwrap();
+            let (_, read) = consumer_behind(&kernel, i64::MAX, &waiting, budget.shared());
+            let _ = ends.send(read.and_then(|read| read.consumer_checkpoint));
+        });
+        let read = ended.recv_timeout(Duration::from_secs(25));
+        drop(held);
+        assert_eq!(read, Ok(Some(registered)));
     }
 
     /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
