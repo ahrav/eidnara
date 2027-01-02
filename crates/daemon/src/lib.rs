@@ -8705,10 +8705,10 @@ impl HandlerCore {
             return false;
         };
         let (session, store) = (binding.session.clone(), self.store());
-        if binding.config.transient_tools.is_empty() {
-            if !self.wait_is_told(&session) || self.is_anothers(&session, &binding).await {
-                return false;
-            }
+        if binding.config.transient_tools.is_empty()
+            && (!self.wait_is_told(&session) || self.is_anothers(&session, &binding).await)
+        {
+            return false;
         }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
