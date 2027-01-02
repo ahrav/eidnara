@@ -4780,7 +4780,7 @@ answer is that failure's state alone, with no `chains` member.
 `kernel.read` is the Context route's read of one surface. Its body and answer
 are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
 routes' shared envelope, as Section 7.12 says of that envelope. This section is
-normative for the five request members and the three answer members a matching
+normative for the five request members and the four answer members a matching
 page adds, for what fails a matching page, and for the payload members `author`
 and `applies_to` of every page; it does not otherwise restate the route.
 
@@ -4882,6 +4882,11 @@ ended it; or at the end of the rows. Rows such a page serves decide each end
 but the walk's bound, so one that holds `max_rows` rows says rows follow only
 where a row it would serve follows among the decisions its walk kept, or where
 the walk's bound ended it. A page can hold no row.
+
+`overtaken` is the number of decisions of the page's domain that its walk
+reached, and that the surface served this route at `known_as_of`, whose text
+has been overwritten since; it is absent where there is none. It does not say
+which they are, or whether one held a term of the query.
 
 A page asked with `top` ranks the rows a scan of the portable gateway counts,
 where it can rank them ahead of its reads by id, and holds at most `top` of
@@ -5591,7 +5596,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the `kernel.project.show` literal, body, and answer shapes are normative in Section 7.19; the `archive_project` operation and the member `archive` are normative in Section 7.20; the `refer_reference` and `retire_reference` operations and the member `reference` are normative in Section 7.22; the `kernel.project.export` literal, body, and answer shapes are normative in Section 7.23; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract except where this document expressly specifies them, including what Section 7.12 states of the artifact judgment of `kernel.egress.decide` and `kernel.eligibility.batch` and what Sections 7.16, 7.17, 7.19, 7.20, 7.22, 7.23 and 7.24 state.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked`, `ranked_at_most` and `overtaken`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the `kernel.project.show` literal, body, and answer shapes are normative in Section 7.19; the `archive_project` operation and the member `archive` are normative in Section 7.20; the `refer_reference` and `retire_reference` operations and the member `reference` are normative in Section 7.22; the `kernel.project.export` literal, body, and answer shapes are normative in Section 7.23; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract except where this document expressly specifies them, including what Section 7.12 states of the artifact judgment of `kernel.egress.decide` and `kernel.eligibility.batch` and what Sections 7.16, 7.17, 7.19, 7.20, 7.22, 7.23 and 7.24 state.
 
 ## 18. Provenance ledger
 
