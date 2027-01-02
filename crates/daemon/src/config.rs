@@ -4553,20 +4553,28 @@ mod tests {
         assert!(load(serde_json::json!({ "compaction": { "edits": true } })));
         assert!(load(serde_json::json!({ "compaction": { "mistyped": 1 } })));
 
-        // A refused file's `own_cuts` at `false` holds Eidnara's own cuts back behind an admitted document too, and its
-        // `true` gives none back that the admitted one holds.
-        for (admitted, refused) in [(true, false), (false, true)] {
+        // A refused file's `own_cuts` at `false` holds Eidnara's own cuts back, with no admitted document ahead of it
+        // and behind one, and its `true` gives none back that an admitted one holds.
+        for (admitted, refused, holds) in [
+            (None, false, true),
+            (None, true, false),
+            (Some(true), false, true),
+            (Some(false), true, true),
+        ] {
             let mut cache = ConfigCache::default();
-            let standing = serde_json::json!({ "compaction": { "own_cuts": admitted } });
-            let refused =
-                serde_json::json!({ "compaction": { "own_cuts": refused, "mistyped": 1 } });
-            let states = [standing, refused].map(|tier| {
+            let mut load = |tier: Value| {
                 std::fs::write(&file, tier.to_string()).unwrap();
                 let config = cache.effective_for_env(home.path().to_str(), None, project.path());
                 let is_admitted = config.0.admission == ConfigAdmission::Admitted;
                 (is_admitted, config.0.cuts_at_the_limit_alone())
-            });
-            assert_eq!(states, [(true, !admitted), (false, true)]);
+            };
+            if let Some(admitted) = admitted {
+                let standing = serde_json::json!({ "compaction": { "own_cuts": admitted } });
+                assert_eq!(load(standing), (true, !admitted));
+            }
+            let refused =
+                serde_json::json!({ "compaction": { "own_cuts": refused, "mistyped": 1 } });
+            assert_eq!(load(refused), (false, holds), "{admitted:?}");
         }
     }
 

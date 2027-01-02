@@ -194,11 +194,19 @@ async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_be
         }
         assert_eq!(sent_under[0], sent_under[1], "{profile}");
 
+        // The two keys are two switches: `compaction.edits` at `true` gives no cut back.
+        for edits in [true, false] {
+            let daemon = served(profile, false, edits);
+            for pass in 0..3 {
+                let sent = daemon.pass("ses", pass, 70_000, false).await;
+                let as_it_came = [named(&[]), named(&[])];
+                let told = format!("{profile} {edits} {pass}");
+                assert_eq!(daemon.cut_and_gone(&sent), as_it_came, "{told}");
+            }
+        }
         let daemon = served(profile, false, false);
         for pass in 0..3 {
-            let sent = daemon.pass("ses", pass, 70_000, false).await;
-            let as_it_came = [named(&[]), named(&[])];
-            assert_eq!(daemon.cut_and_gone(&sent), as_it_came, "{profile} {pass}");
+            daemon.pass("ses", pass, 70_000, false).await;
         }
         // A summary of the picture and the first step takes them, and what stands behind it is still as it came.
         let covered = ["shown", "first", output_of_first];
@@ -257,13 +265,23 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
 /// and the next request holds the run's summary for what it covers. Rejects a build that makes no summary with `false`.
 #[tokio::test(flavor = "current_thread")]
 async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
-    for (profile, harness) in [("pi", PI_HARNESS), ("opencode-aisdk", OPENCODE_HARNESS)] {
+    let harnesses = [Some(PI_HARNESS), Some(OPENCODE_HARNESS), None];
+    for (profile, harness) in ["pi", "opencode-aisdk", "owned-llmrunner"]
+        .into_iter()
+        .zip(harnesses)
+    {
         for own_cuts in [true, false] {
             let mut config = default_test_config();
             config.compaction_own_cuts = own_cuts;
             let (handler, _store, _dir, project) =
                 handler_with_store(Arc::default(), config.clone());
-            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+            // A host without a harness gets its window in `messages`, and a harness in `native_messages`.
+            let mut bound = binding(project.to_str().unwrap(), "ses");
+            let mut member = "messages";
+            if let Some(harness) = harness {
+                bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+                member = "native_messages";
+            }
             bound.config = config;
             handler.bind_route(test_route(7), bound);
             let request = || {
@@ -275,7 +293,7 @@ async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
             let fired = first["history_summarizer"]["fired"] == true;
             join_transform_firing(&handler).await;
             let next = call_transform_request(&handler, request()).await;
-            let next = next["native_messages"].to_string();
+            let next = next[member].to_string();
             let texts = ["autonomous summary", "message 1 word", "message 80 word"];
             let held = texts.map(|text| next.contains(text));
             let told = format!("{profile} {own_cuts}");

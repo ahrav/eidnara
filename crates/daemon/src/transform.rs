@@ -14039,12 +14039,15 @@ fn new_merged_reasoning_strip_units(
     let Some(profile) = SerializerProfile::parse(&req.serializer_profile) else {
         return Vec::new();
     };
+    if !repairs_merged_reasoning(profile, req.provider_id.as_deref()) {
+        return Vec::new();
+    }
     let is_output = |block: &WireBlock| matches!(block.kind(), wire::BlockKind::ToolResult { provider_executed, .. } if !provider_executed);
     let live: Vec<_> = req.projection.live_messages().collect();
     // A pass without cuts of its own strips only what a drop of the agent's made adjacent: the output between the two
     // steps is gone, and the provider would refuse the turn that they make together. A step of text alone keeps them joined.
     // With the user's `false` a message that stands behind another with no output between them is repaired however
-    // they came to stand so, as without the key; a step that still holds its output keeps its reasoning.
+    // they came to stand so, as without the key; a step behind one that still holds its output keeps its reasoning.
     let came_behind_output: HashSet<&str> = live
         .windows(2)
         .filter(|pair| !makes_own_cuts && pair[0].ck.content().iter().any(is_output))
@@ -14065,7 +14068,8 @@ fn new_merged_reasoning_strip_units(
             let key = format!("strip:merged_reasoning:{mid}");
             let needs_a_drop = agent_drops_alone && !came_behind_output.contains(mid);
             is_joined = !first_assistant_in_run && (is_joined || !needs_a_drop);
-            if (makes_own_cuts || is_joined) && !existing_keys.contains(key.as_str()) {
+            let can_lose_reasoning = rendered.role == "assistant" && (makes_own_cuts || is_joined);
+            if can_lose_reasoning && !existing_keys.contains(key.as_str()) {
                 let mut candidate = rendered.clone().into_message();
                 let mutation_exempt = mutation_exempt_mid == Some(mid);
                 if apply_serializer_residual_to_message(
@@ -14266,6 +14270,12 @@ fn refresh_trailing_blank_decisions(
     (updates.len(), newest_keep_updated)
 }
 
+/// Whether the provider of this request can refuse two runs of reasoning in what the serializer sends as one turn.
+fn repairs_merged_reasoning(profile: SerializerProfile, provider_id: Option<&str>) -> bool {
+    quirk_residual(profile).strips_reasoning_from_merged_assistants
+        && provider_id == Some("anthropic")
+}
+
 fn apply_serializer_residual_to_message(
     profile: SerializerProfile,
     provider_id: Option<&str>,
@@ -14273,8 +14283,7 @@ fn apply_serializer_residual_to_message(
     first_assistant_in_run: bool,
     message: &mut WireMessage,
 ) -> usize {
-    if !quirk_residual(profile).strips_reasoning_from_merged_assistants
-        || provider_id != Some("anthropic")
+    if !repairs_merged_reasoning(profile, provider_id)
         || message.role != "assistant"
         || mutation_exempt
     {
