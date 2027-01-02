@@ -614,6 +614,11 @@ describe("the connection of one process", () => {
         const link = `${home}-link`;
         symlinkSync(home, link);
         mkdirSync(join(home, "eidnara"));
+        writeFileSync(join(home, "eidnara", "eidnara.jsonc"), "{");
+        // Another directory, whose file is a link to this one, and one with a file of its own.
+        for (const name of ["linked", "other"]) mkdirSync(join(home, name));
+        symlinkSync("../eidnara/eidnara.jsonc", join(home, "linked", "eidnara.jsonc"));
+        writeFileSync(join(home, "other", "eidnara.jsonc"), "{");
         const origXdg = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = home;
         const line = `${home}/eidnara/eidnara.jsonc: /retention is not an object, so `;
@@ -626,6 +631,12 @@ describe("the connection of one process", () => {
                 [undefined, [], ["call"]],
                 [line, [by(`${home}/eidnara/eidnara.jsonc`)], ["status", "call"]],
                 [line, [by(`${link}/eidnara/eidnara.json`)], ["status", "call"]],
+                [line, [by(`${home}/linked/eidnara.jsonc`)], ["status", "call"]],
+                [
+                    line,
+                    [by(`${home}/other/eidnara.jsonc`)],
+                    ["status", `${home}/other/eidnara.jsonc`],
+                ],
                 [
                     line,
                     [by("/elsewhere/eidnara/eidnara.jsonc")],

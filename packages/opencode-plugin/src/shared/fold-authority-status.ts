@@ -196,10 +196,10 @@ function configRoot(path: string): string {
     return physicalIdentityPath(root) ?? root;
 }
 
-/** Whether the daemon goes by the user's file of this process: the two lie in one directory, however each is spelled. A path that is not known is another one. */
+/** Whether the daemon goes by the user's file of this process: the two lie in one directory, however each is spelled, or are links to one file. A path that is not known is another one. */
 export function isOneUserConfig(theirs: string | undefined, own: string | undefined): boolean {
-    // Most often the two are spelled alike, and a sidebar asks at each poll.
-    return !!theirs && !!own && (theirs === own || configRoot(theirs) === configRoot(own));
+    const file = (path: string) => physicalIdentityPath(path) ?? path;
+    return !!theirs && !!own && [configRoot, file].some((of) => of(theirs) === of(own));
 }
 
 function pendingStep(reason: string): string {
@@ -241,7 +241,9 @@ export function foldAuthorityStatus(
     const rootMismatch =
         daemon.userConfigPath !== undefined &&
         plugin.userConfigPath !== undefined &&
-        !isOneUserConfig(daemon.userConfigPath, plugin.userConfigPath);
+        // Most often the two are spelled alike, and a sidebar asks at each poll.
+        daemon.userConfigPath !== plugin.userConfigPath &&
+        configRoot(daemon.userConfigPath) !== configRoot(plugin.userConfigPath);
     const warnings: string[] = [];
     const labels: string[] = [];
     if (pending) {
