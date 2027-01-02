@@ -675,13 +675,14 @@ export class KernelClient {
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
-            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for five answers where a definitive-looking error would invite a fresh-identity retry, and for the daemon's own `outcome_unknown`. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup, and so does one with a transient result that waits (`unsupported_retention`). Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. Nor does an `unavailable` behind a reissue: a store that is not open or is busy looked for no receipt.
+            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for five answers where a definitive-looking error would invite a fresh-identity retry, and for the daemon's own `outcome_unknown`. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup, and so does one with a transient result that waits (`unsupported_retention`). Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. Nor does an `unavailable` behind a reissue, since a store that is not open or is busy looked for no receipt, but for `snapshot_diverged`, which comes of a token that is judged behind that look.
             const undecodable =
                 (parsed.state.kind === "invalid" && parsed.state.reason === "unrecognized_state") ||
                 (parsed.state.kind === "available" && parsed.payload === null);
             const refusedBehindReissue =
                 invoked.reissued &&
-                (parsed.state.kind === "unavailable" ||
+                ((parsed.state.kind === "unavailable" &&
+                    parsed.state.reason !== "snapshot_diverged") ||
                     (parsed.state.kind === "invalid" &&
                         (parsed.state.reason === "admission_policy" ||
                             parsed.state.reason === "unsupported_retention" ||

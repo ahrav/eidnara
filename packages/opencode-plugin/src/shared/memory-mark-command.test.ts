@@ -1154,6 +1154,27 @@ describe("runMemoryMarkCommand", () => {
         expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: true });
     });
 
+    test("two names whose sends of one line were both lost each settle their own", async () => {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (!rule) throw new Error("no rule");
+        rule.approval_object_id = "approval-1";
+        const stale = args("mark_stale", "mem_labeled", true);
+        const names = [ALICE, { ...ALICE, name: "bob" }];
+        const answersCome = loseCommitAnswers(h, "answer");
+        for (const person of names) {
+            h.transport.person = person;
+            expect(await wish(h, stale)).toMatchObject({ kind: "refused", open: "sent" });
+        }
+        answersCome();
+        for (const person of names) {
+            h.transport.person = person;
+            expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: true });
+        }
+        expect(h.kernel.receipts.size).toBe(2);
+    });
+
     test("the line of a rejection whose answer was lost says that no mark takes it back", async () => {
         const h = harness();
         const reject = args("explicit_reject", "mem_labeled", true);

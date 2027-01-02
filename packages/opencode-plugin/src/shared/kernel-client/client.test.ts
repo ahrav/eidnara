@@ -476,10 +476,12 @@ describe("KernelClient transport mapping", () => {
         const used = { state: { kind: "invalid", reason: "operation_key_reused" } };
         // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
         // still settles the write. A busy store looked for no receipt. A conflict behind a reissue is returned as it came.
+        // A `snapshot_diverged` comes of a token that is judged behind that look, so the write is sent anew with no such token.
         // The daemon answers `outcome_unknown` itself where its store could not record the commit that stands.
         const missing = { state: { kind: "invalid", reason: "not_found" } };
         const busy = { state: { kind: "unavailable", reason: "store_busy" } };
         const advanced = { state: { kind: "conflict", reason: "known_as_of_advanced" } };
+        const ahead = { state: { kind: "unavailable", reason: "snapshot_diverged" } };
         const lost = () => new HostCallError("outcome_unknown", "dropped", "connection_dropped");
         const unbound = new HostCallError("terminal", "no binding", "route_unbound");
         const unknown = { kind: "unavailable", reason: "outcome_unknown" };
@@ -495,6 +497,7 @@ describe("KernelClient transport mapping", () => {
             [[lost(), missing], missing.state],
             [[busy], busy.state],
             [[lost(), busy], unknown],
+            [[lost(), ahead, commitReply(5, false, "decision-object-1")], { kind: "available" }],
             [[{ state: unknown }], unknown],
             [[lost(), advanced], advanced.state],
         ] as const) {
