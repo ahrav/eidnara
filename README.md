@@ -2295,7 +2295,7 @@ place on a file system that has hard links, which FAT and exFAT have not, and ca
 carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A workspace that
 holds more is written as several such files, each with whole memories, under the name that you gave with `.1`, `.2`
 and so on behind it, and a list of them at the name itself, which is written last: a set with no list was cut off.
-An earlier build takes each of those files by itself. A set has 512 files at the most. A memory that alone has more
+An earlier build takes each of those files by itself and not the list. A set has 512 files at the most. A memory that alone has more
 than 8,192 revisions, or more than 8 MiB of them, goes into no file: the export of its workspace ends with nothing
 written, and nothing but an erase of that memory changes that today. Where the workspace changes while the command
 reads for a set, as by an erase, it begins again, up to three times; if that happens once more, it ends with nothing
