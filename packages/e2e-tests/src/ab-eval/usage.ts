@@ -2,7 +2,7 @@
 import { join, resolve } from "node:path";
 import { cargoBuildExampleArgs, DIRECT_HOST_FIXTURE } from "../rust-runner/daemon-examples";
 import { ARM_NAMES, armSpec } from "./arms";
-import { AGES, type Comparison, KINDS, meansOf } from "./compare";
+import { AGES, type Comparison, KINDS, meansOf, notOffered } from "./compare";
 import { MEANS } from "./harness-file";
 import { PROJECT_SIZES, TIERS, type World } from "./world";
 
@@ -118,6 +118,7 @@ export const COMPARE_USAGE = [
     "Behind the arms it builds and runs the isolation target, which needs Linux x64 gnu and Rust 1.98 with `cargo-nextest`.",
     "A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`: without it the target's probe 5.17 does not run, its case is short and the run has no gate object.",
     "The command keeps a journal of each start beside the workflow's file, and the manifest lists every one with its cause and its end. A run of record of a workflow that was started before needs `--cause`.",
+    "A harness with Eidnara's tools alone is given the `eidnara-host` of `--payload-manifest`, and captures nothing: the script of the history writes down each typed message with `memory_write`. A means that a harness's file does not hold is not offered there.",
     "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off.",
     "",
     "Flags:",
@@ -127,9 +128,12 @@ export const COMPARE_USAGE = [
 /** The cells of a comparison with the means of each, and how large the project of each age is. */
 export function comparePlan(of: Pick<Comparison, "workflow" | "harnesses" | "means">): string {
     const { workflow, harnesses } = of;
-    const cells = harnesses.flatMap((harness) =>
-        AGES.map((age) => `cell ${harness.name}, ${age}: ${meansOf(of, harness).join(", ")}`),
-    );
+    const cells = harnesses.flatMap((harness) => {
+        const lacking = notOffered(of, harness);
+        const behind = lacking ? `; not offered: ${lacking.join(", ")}` : "";
+        const means = meansOf(of, harness).join(", ");
+        return AGES.map((age) => `cell ${harness.name}, ${age}: ${means}${behind}`);
+    });
     const sizes = AGES.map((age) => {
         const { sessions } = workflow.projects[age];
         const turns = sessions.flat();

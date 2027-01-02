@@ -9,9 +9,10 @@ import {
     type PromptResult,
 } from "./arms";
 import { settleWithin, within } from "./deadline";
+import type { ArmTurn } from "./gateway";
 import { fill, type HarnessCommand, type HarnessFile, programOf } from "./harness-file";
 import { stopOwnedTree } from "./procs";
-import { ensureSandboxScript, programDirs, sandboxKeep } from "./sandbox";
+import { ensureSandboxScript, isByTools, programDirs, sandboxKeep } from "./sandbox";
 
 /** How long a command of the harness that asks the model nothing may take. */
 const SETUP_MS = 60_000;
@@ -67,14 +68,20 @@ export function readOutput(
 }
 
 /**
- * The directories that each arm of a harness with a command keeps: its program's and, where one of its means is the keyed
- * log, the one of the Bun that runs the log's server. So a command of a task finds the same programs with each means.
+ * The directories that each arm of a harness with a command keeps: its program's, and those of the programs that serve the
+ * keyed log and Eidnara's tools to one of its means. So a command of a task finds the same programs with each means.
  */
-export function toolDirs({ command, memory }: HarnessFile): string[] {
+export function toolDirs({ command, memory }: HarnessFile, gatewayBin?: string): string[] {
     if (!command) return [];
     const bun = memory.includes("keyed") ? [dirname(process.execPath)] : [];
-    return [...programDirs(programOf(command)), ...bun];
+    const gateway = gatewayBin && memory.includes("eidnara") ? [dirname(gatewayBin)] : [];
+    return [...programDirs(programOf(command)), ...bun, ...gateway];
 }
+
+/** Eidnara's tool mode: what searches, what reads a record whole and what writes one, and its binding but for the project. */
+const EIDNARA_TOOLS = ["memory_find", "memory_read", "memory_write"];
+const BIND =
+    '{"request_id":"launch","versions":[1,2],"workspace":"comparison","principal":"user","host_session":"comparison","sources":["memory"],"operations":["find","read","write"],"existing_project":true,"directory":';
 
 /**
  * The arm of a harness file with the driver `command`: one process a prompt, by the file's command lines. A request of
@@ -107,7 +114,36 @@ export class CommandArm extends Arm {
         const printed = await this.setUp(versionCheck.argv);
         if (printed.trim() !== versionCheck.stdout.trim())
             throw new Error(`the installed ${this.harness.name} is not ${this.harness.version}`);
-        if (this.spec.memory === "keyed") await this.setUp(this.harness.tools?.register ?? []);
+        if (this.server) await this.setUp(this.harness.tools?.register ?? []);
+    }
+
+    /** The tool server that this arm's harness is given, or none. */
+    private get server(): { name: string; launch: string[]; tools: string[] } | undefined {
+        const { memory } = this.spec;
+        if (memory === "keyed")
+            return { name: KEYED_SERVER, launch: this.keyedCommand(), tools: ["lookup", "search"] };
+        if (!isByTools(this.spec)) return undefined;
+        const bind = `${BIND}${JSON.stringify(this.ctx.workdir)}}`;
+        const launch = [this.ctx.gatewayBin ?? "", "gateway", "--tools", bind];
+        return { name: "eidnara", launch, tools: EIDNARA_TOOLS };
+    }
+
+    /** The names under which the harness shows its model the tools of `server`. */
+    private serverTools(): string[] {
+        const { name: form = "" } = this.harness.tools ?? {};
+        const { name = "", tools = [] } = this.server ?? {};
+        return tools.map((tool) => fill(form, { server: name, tool }));
+    }
+
+    /**
+     * What the agent of a turn of history does beside its script: with Eidnara's tools alone nothing else keeps what the
+     * user typed, so it writes down the message, whole.
+     */
+    writing(user: string): NonNullable<ArmTurn["own"]> {
+        const [, , tool] = this.serverTools();
+        const content = { category: "USER_MESSAGE", summary: user, rationale: "" };
+        const input = { source: "memory", write_id: crypto.randomUUID(), put: { content } };
+        return tool ? [{ kind: "own", tool, input }] : [];
     }
 
     private words(line: readonly string[], more: Record<string, string> = {}): string[] {
@@ -117,12 +153,13 @@ export class CommandArm extends Arm {
             path: process.env.PATH ?? "",
             data_root: this.hostDataDir,
             model: this.model.id,
-            server: KEYED_SERVER,
-            names: this.keyedTools().join(),
+            output_tokens: String(this.model.outputTokens),
+            server: this.server?.name ?? "",
+            names: this.serverTools().join(),
             ...more,
         };
         return line.flatMap((word) =>
-            word === "{launch}" ? this.keyedCommand() : [fill(word, places)],
+            word === "{launch}" ? (this.server?.launch ?? []) : [fill(word, places)],
         );
     }
 
@@ -142,7 +179,7 @@ export class CommandArm extends Arm {
         const { sandboxDir, root } = this.ctx;
         const program = programOf(this.command);
         if (!sandboxDir) return [program, ...argv];
-        const keep = sandboxKeep(this.spec, root, toolDirs(this.harness));
+        const keep = sandboxKeep(this.spec, root, toolDirs(this.harness, this.ctx.gatewayBin));
         return [ensureSandboxScript(sandboxDir), ...keep, "--", program, ...argv];
     }
 
@@ -201,7 +238,7 @@ export class CommandArm extends Arm {
         if (this.hasAsked && this.sid === null)
             throw new Error(`${this.harness.name} named no session to go on in`);
         const line = this.sid === null ? prompt.first : prompt.next;
-        const allow = this.spec.memory === "keyed" ? (this.harness.tools?.allow ?? []) : [];
+        const allow = this.server ? (this.harness.tools?.allow ?? []) : [];
         const places = { prompt: text, session: this.sid ?? "" };
         this.hasAsked = true;
         const argv = this.words([...line, ...model.argv, ...allow], places);
@@ -237,8 +274,7 @@ export class CommandArm extends Arm {
     }
 
     keyedTools(): string[] {
-        const { name = "" } = this.harness.tools ?? {};
-        return ["lookup", "search"].map((tool) => fill(name, { server: KEYED_SERVER, tool }));
+        return this.spec.memory === "keyed" ? this.serverTools() : [];
     }
 
     harnessDataDirs(): string[] {

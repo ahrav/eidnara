@@ -141,12 +141,18 @@ describe("a harness from outside the tree", () => {
             { name: "outside", version: "0.0.1" },
             { name: "second", version: "0.0.2" },
         ]);
-        const cell = { harness: "outside", workflow: WORKFLOW.id, means: ["none", "keyed"] };
+        // The run compares a means with Eidnara, which neither file holds.
+        const outside = { means: ["none", "keyed"], not_offered: ["eidnara"] };
+        const other = { means: ["none"], not_offered: ["keyed", "eidnara"] };
+        const ages = ["fresh", "aged"];
         expect(manifest.asked).toEqual([
-            { ...cell, age: "fresh" },
-            { ...cell, age: "aged" },
-            { ...cell, harness: "second", means: ["none"], age: "fresh" },
-            { ...cell, harness: "second", means: ["none"], age: "aged" },
+            ...ages.map((age) => ({
+                harness: "outside",
+                workflow: WORKFLOW.id,
+                age,
+                ...outside,
+            })),
+            ...ages.map((age) => ({ harness: "second", workflow: WORKFLOW.id, age, ...other })),
         ]);
         // A head states the tools of its own harness.
         const [head] = readJsonl<RecordHead>(join(root, "main/records/second-aged-none.jsonl"));
@@ -191,6 +197,7 @@ describe("a harness from outside the tree", () => {
             PATH: process.env.PATH,
             HOME: join(armDir("outside-fresh-none"), "home"),
             INVENTED_PROJECT: join(armDir("outside-fresh-none"), "work"),
+            INVENTED_LIMIT: "1024",
         });
         expect(INVENTED_URL).toStartWith("http://127.0.0.1:");
         expect(INVENTED_KEY).toMatch(/./);

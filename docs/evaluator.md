@@ -4713,7 +4713,7 @@ the report read it.
 | `fixed` | The five fixed inputs, below. |
 | `harnesses` | The `name` and `version` of each. |
 | `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled, which is not empty and has no white space at an end. |
-| `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means`. |
+| `asked` | The cells asked for (`harness`, `workflow`, `age`), each with its `means` and, where the run compares a means that the harness's file does not hold, those as `not_offered`. |
 
 `fixed` states what is held equal. `time` (the commit date, the pace between
 turns, the gap between sessions, the history and task deadlines, and the pause
@@ -4745,7 +4745,8 @@ workflow, and age (`parse_comparison_record`). Its first line is the head:
 `fixed`, and `tasks`, the count of lines that follow, so that a file cut short
 is refused. A head can also hold `run`, between `fixed` and `tasks`: what its
 arm lived. `sandbox` is `on` or `off`, as the arm was launched. `search_route`
-is `production` or `fixture_scan`, `search_admission`, what the daemon's status
+is `production`, `fixture_scan`, or `tool_mode`, for a harness with Eidnara's
+tools alone, whose search is the gateway's own; `search_admission`, what the daemon's status
 reported of that route, is any JSON value but null, and `fused_searches` is a
 list of true and false that says of each search of the product whose result a
 task's last request holds whether the fused route gave it. `sessions` holds the
@@ -4781,7 +4782,20 @@ the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing.
 
-For the means `eidnara` a writer states in `retrieval` what the task could be
+In a harness that reaches Eidnara by its tools alone nothing is captured. The
+script of the history plays the agent there as in every arm, and in the means
+`eidnara` it also calls `memory_write` once in each turn of history, with what
+the user typed, whole. The harness makes each of these calls on the arm's own
+daemon. So such an arm shows what tools alone can hold where the agent writes
+down every message, and not what an agent does of its own accord. Its `capture`
+holds the texts of the store; `retrieval` those that the task's searches named
+and its reads gave; and `selection` those of the reads that the request shows,
+of an earlier task too. A record that the model itself corrected keeps its first
+id as its key, which names no row of the store, and stands in `retrieval` by the
+read alone.
+
+For the means `eidnara` in a harness with the plugin a writer states in
+`retrieval` what the task could be
 given: the text of the block in the task's request, behind it the stored text of
 each memory that the daemon names in `block_left_out` (`kernel.read` with
 `block_room`, `docs/host-wire-protocol.md`), asked once that work is finished,
@@ -5042,9 +5056,10 @@ prints "not stated" for one that the manifest lacks. A manifest that states a
 host revision and no contract version is refused by that member's name. A cell
 of the scores' workflow that is asked for with no means is refused by `means`.
 It reports the one workflow of the scores, so a run of several workflows takes
-one call for each. For each cell asked for it names three kinds of means: those
-that ran, those asked for that left no record, and those that the cell was not
-asked for, for which the manifest gives no reason. Behind the list it counts the
+one call for each. For each cell asked for it names four kinds of means: those
+that ran, those asked for that left no record, those that the harness cannot be
+given, as "not offered", and those that the cell was not asked for, for which the
+manifest gives no reason. Behind the list it counts the
 arms of that workflow that left a record out of those asked for in it, and says
 so where all that left one are of one means. It says that the records of a cell
 state equal inputs and the same tasks, since the step refuses a run in which two
@@ -5135,7 +5150,7 @@ that it is for. The harness files that this repository keeps stand in
 | `version` | The release of the harness that the file is for. |
 | `driver` | How the driver runs the harness: `pi-rpc`, `opencode-serve`, or `command`, one process a prompt. |
 | `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`. |
-| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. `eval:compare` runs no means with Eidnara for a `command` harness or for `tools`. |
+| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`, for the driver `command` alone. With `tools` the driver runs `eidnara`, on the `eidnara-host` of the run's payload, and not `eidnara_off`. |
 | `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
-| `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
+| `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface (`api`: `bedrock-converse-stream` or `anthropic-messages`) with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
 | `capabilities` | `tool_access`, `memory_writes`, `automatic_capture` and `history_editing`: each a `state` of `yes`, `no` or `waits`, an optional `reason`, and under `default` the configuration member that sets its default, where one does. |

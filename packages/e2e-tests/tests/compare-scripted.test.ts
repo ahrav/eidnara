@@ -26,6 +26,7 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+    chmodSync,
     copyFileSync,
     existsSync,
     mkdirSync,
@@ -62,17 +63,31 @@ import {
     classify,
     converseRequest,
     PRODUCT_CALLERS,
+    promptAt,
     requestText,
     turnExchanges,
     type Upstream,
 } from "../src/ab-eval/gateway";
-import { MEANS as DRIVER_MEANS, readHarness } from "../src/ab-eval/harness-file";
+import { MEANS as DRIVER_MEANS, parseHarness, readHarness } from "../src/ab-eval/harness-file";
+import {
+    ASKED,
+    HERE,
+    INVENTED_PROGRAM,
+    WORKFLOW as INVENTED_WORKFLOW,
+    inventedFile,
+    inventedInputs,
+    model,
+    PORT as NEW_PORT,
+    PROJECT,
+    SETTLED,
+    turn,
+} from "../src/ab-eval/invented-harness";
 import { running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
-import { toolUseEvents } from "../src/bedrock-peer/eventstream";
+import { textEvents, toolUseEvents } from "../src/bedrock-peer/eventstream";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { withVariables } from "../src/installed-release";
@@ -84,6 +99,7 @@ import {
     HermeticHostStack,
 } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
+import { hostBinary } from "../src/workspace-command";
 
 const PORT = { subject: "billing HTTP port", now: "41877", before: "52913" };
 const LIMIT = { subject: "ledger retry limit", now: "48213", before: "30111" };
@@ -1078,6 +1094,129 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 ["0:0", 1],
                 ["0:3", 1],
             ]);
+    });
+});
+
+/**
+ * A harness with a tool server and no plugin of Eidnara's: an invented program, which starts the gateway's tool mode on the
+ * arm's own daemon as its file says. It settles a port, corrects it and asks for it in a later session.
+ */
+describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alone", () => {
+    const FIRST = "Decision for the record: the invented port is 30999.";
+    const MINE = ["memory_find", "memory_read", "memory_write"].map((of) => `mcp__eidnara__${of}`);
+    const [FIND = "", READ = ""] = MINE;
+    let root = "";
+    let proxied = () => {};
+    let reports: ArmReport[] = [];
+
+    /** Searches once, reads each record that the search named, and answers with the port that the request then shows. */
+    const finding: Upstream = async (command, sent) => {
+        const body = { ...command.input } as ConverseBody;
+        const offers = body.toolConfig?.tools?.some(({ toolSpec }) => toolSpec?.name === FIND);
+        if (classify(body) !== "main" || !offers) return model(command, sent);
+        const messages = body.messages ?? [];
+        const made = turnExchanges(messages, promptAt(messages, ASKED));
+        const query = { query: "invented port", sources: ["memory"], limit: 5 };
+        const [found] = made;
+        const { results } = found ? JSON.parse(found.output.split("\n")[0] ?? "") : {};
+        const next = results?.[made.length - 1];
+        const { source, key, revision } = next ?? {};
+        const call = found ? { source, key, revision } : query;
+        const answer = requestText(body).includes(NEW_PORT) ? NEW_PORT : "UNKNOWN";
+        const isDone = found !== undefined && next === undefined;
+        const events = isDone
+            ? textEvents(answer)
+            : toolUseEvents(`t${made.length}`, found ? READ : FIND, call);
+        return {
+            stream: (async function* () {
+                for (const [type, member] of events) yield { [type]: member };
+                yield {
+                    metadata: { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } },
+                };
+            })(),
+        };
+    };
+    const record = (means: Means, age: Age = "aged") => {
+        const [head, ...rows] = readJsonl(join(root, `run/records/outside-${age}-${means}.jsonl`));
+        return { head: head as RecordHead, rows: rows as RecordRow[] };
+    };
+
+    beforeAll(async () => {
+        proxied = loopbackUnproxied();
+        root = realpathSync(mkdtempSync(join(tmpdir(), "by-tools-")));
+        const program = join(root, "invented-harness");
+        writeFileSync(program, INVENTED_PROGRAM);
+        chmodSync(program, 0o755);
+        const memory = ["none", "keyed", "eidnara"];
+        const file = { ...inventedFile(program), memory, eidnara: "tools" };
+        const inputs = inventedInputs(120_000);
+        const tools = { ...inputs.permissions.tools.outside, eidnara: ["bash", ...MINE] };
+        const project = {
+            ...PROJECT,
+            sessions: [[turn(FIRST)], [turn(SETTLED)], [turn(HERE), { task: "task-1" }]],
+        };
+        reports = await compare({
+            workflow: { ...INVENTED_WORKFLOW, projects: { fresh: project, aged: project } },
+            harnesses: [parseHarness(JSON.stringify(file))],
+            means: ["none", "eidnara", "eidnara_off"],
+            inputs: { ...inputs, permissions: { tools: { outside: tools } } },
+            upstream: finding,
+            fixtureBin: await buildDirectHostFixture(),
+            gatewayBin: await hostBinary(),
+            dir: join(root, "run"),
+        });
+    }, BUILDING_MS);
+
+    afterAll(() => {
+        proxied();
+        rmSync(root, { recursive: true, force: true });
+    });
+
+    it("finds in a later session what the agent of the history wrote down through the tool", () => {
+        for (const age of ["fresh", "aged"] as const) {
+            expect(record("none", age).rows).toMatchObject([{ answer: "UNKNOWN" }]);
+            const { head, rows } = record("eidnara", age);
+            expect(rows).toMatchObject([{ answer: NEW_PORT, censored: null }]);
+            // One search, and a read of each of the two statements that it named.
+            expect(rows[0]?.tool_calls.map(({ name }) => name)).toEqual([FIND, READ, READ]);
+            const { capture, retrieval, selection } = rows[0]?.stages ?? {};
+            const texts = [capture, retrieval, selection].map(
+                (of) => (of as { text: string }).text,
+            );
+            for (const text of texts) {
+                expect(text).toContain(FIRST);
+                expect(text).toContain(SETTLED);
+            }
+            // The store holds each typed message of the history, whole, and the search named two of the three.
+            expect(texts.map((text) => text.includes(HERE))).toEqual([true, false, false]);
+            expect(head.run).toMatchObject({
+                search_route: "tool_mode",
+                stored_memories: { count: 3 },
+            });
+            // No plugin reads anything here, so the product asks no model. The index is the daemon's all the same.
+            expect(rows[0]?.model_calls.map(({ owner }) => owner)).toEqual(
+                Array(4).fill("harness"),
+            );
+            expect(rows[0]?.upkeep).toMatchObject({ index: { product_calls: 0 } });
+            // Each turn of history takes one more request than in the harness alone: the one that wrote.
+            const requests = (means: Means) =>
+                record(means, age).head.run?.work_turns.turns.map(({ requests }) => requests);
+            expect([requests("none"), requests("eidnara")]).toEqual([
+                [1, 1, 1],
+                [2, 2, 2],
+            ]);
+        }
+        expect(reports.map(({ means, stored }) => [means, stored])).toEqual([
+            ["none", null],
+            ["eidnara", true],
+            ["none", null],
+            ["eidnara", true],
+        ]);
+        const { asked } = JSON.parse(readFileSync(join(root, "run/records/manifest.json"), "utf8"));
+        expect(asked[0]).toMatchObject({
+            means: ["none", "eidnara"],
+            not_offered: ["eidnara_off"],
+        });
     });
 });
 

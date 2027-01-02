@@ -13,12 +13,13 @@ import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { ROOT_LIMIT } from "../rust-runner/data-root";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
-import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
+import { type AskedMemory, memoryBlock, storedAndLeftOut, storedRows } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
 import { TaskBudget } from "./budget";
 import { CommandArm, toolDirs } from "./command-arm";
 import { within } from "./deadline";
 import {
+    type ArmTurn,
     type CallRecord,
     type ConverseBody,
     converseRequest,
@@ -36,7 +37,7 @@ import { type HarnessFile, MEANS, parseHarness, parseInputs } from "./harness-fi
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { checkRunRoot, runsEidnara, sharedKeep } from "./sandbox";
+import { checkRunRoot, hasPlugin, isByTools, runsEidnara, sharedKeep } from "./sandbox";
 import type { RunStart } from "./starts";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
@@ -87,6 +88,8 @@ export interface Comparison {
      * The driver asks its control channel whether a run of the daemon is under way.
      */
     fixtureBin: string;
+    /** The `eidnara-host` whose tool mode a harness with Eidnara's tools alone is given. */
+    gatewayBin?: string;
     /** Missing or empty. `records/` in it holds the manifest and the records alone. */
     dir: string;
     /** Launches each arm in the sandbox, which hides `dir` but for the arm's own root. The caller knows that it can be made. */
@@ -131,7 +134,7 @@ export interface FixedInputs {
 /** What the arm of a record lived. */
 export interface LivedRun {
     sandbox: "on" | "off";
-    search_route?: "production" | "fixture_scan";
+    search_route?: "production" | "fixture_scan" | "tool_mode";
     search_admission?: unknown;
     fused_searches?: boolean[];
     /** The arm's sessions: how long they stood open together, and how much of that the driver's own pauses took. */
@@ -305,8 +308,10 @@ interface LivingArm {
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
 export function daemonOf(arm: Arm) {
     if (!arm.host) throw new Error(`the arm ${arm.spec.name} has no daemon`);
-    const session = arm.sessionId() ?? "";
-    const identity = { project_root: arm.ctx.workdir, harness: arm.spec.harness, session };
+    // A harness with the tools alone has no session in the daemon, and its project is read as the tool mode reads it.
+    const own = { harness: arm.spec.harness, session: arm.sessionId() ?? "" };
+    const reader = isByTools(arm.spec) ? { harness: "cli", session: "comparison" } : own;
+    const identity = { project_root: arm.ctx.workdir, ...reader };
     return { host: arm.host, identity };
 }
 
@@ -349,7 +354,7 @@ async function settled(living: LivingArm, awaited: number): Promise<void> {
     await waitFor(
         "the end of the work that a turn left",
         async () => {
-            if (!runsEidnara(arm.spec)) return isOpen() ? undefined : true;
+            if (!hasPlugin(arm.spec)) return isOpen() ? undefined : true;
             const isDone = await isIdle(living, awaited);
             const isQuiet = isDone && !isOpen() && calls.length === heard;
             quiet = isQuiet ? quiet + 1 : 0;
@@ -384,9 +389,10 @@ async function indexed(arm: Arm): Promise<void> {
 }
 
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
-async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: number) {
+async function live(living: LivingArm, key: string, turn: ArmTurn, deadlineMs: number) {
     const { arm, calls, budget } = living;
-    const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
+    const isCaptured = hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
+    const done = isCaptured ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs, budget });
     const result = await arm.prompt(turn.user, deadlineMs);
@@ -394,7 +400,7 @@ async function live(living: LivingArm, key: string, turn: Turn, deadlineMs: numb
     if (result.timedOut || arm.spec.harness === "command") arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
-    const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
+    const isQueued = isCaptured && arm.main.mainTurn(key) !== undefined;
     await settled(living, isQueued ? done + 1 : 0);
     living.budget = undefined;
     return result;
@@ -530,6 +536,33 @@ function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = "
 }
 
 /**
+ * What stood there where the harness reaches Eidnara by its tools alone: the texts that the store holds, those that the
+ * task's searches named and its reads gave, and what of the reads the request shows, an earlier task's among them.
+ */
+async function toolStages(arm: Arm, body: ConverseBody | undefined, prompt: string) {
+    const { host, identity } = daemonOf(arm);
+    const rows = await storedRows(host, identity);
+    const texts = new Map(rows.map(({ id, summary }) => [id, summary]));
+    const messages = body?.messages ?? [];
+    /** The answers of the tool mode behind a message, each in the first line of its result. */
+    const given = (start: number) =>
+        turnExchanges(messages, start).map(({ output }) => {
+            const answer: any = parsed(output.split("\n", 1)[0] ?? "") ?? {};
+            const { results = [], content: { summary = "", rationale = "" } = {} } = answer;
+            const named: string[] = results.map(({ key }: { key: string }) => texts.get(key) ?? "");
+            return { named, read: `${summary}\n${rationale}`.trim() };
+        });
+    const text = (of: string[]) => ({ text: of.filter(Boolean).join("\n") });
+    const ofTask = given(promptAt(messages, prompt)).flatMap(({ named, read }) => [...named, read]);
+    return {
+        stored: new Set(texts.values()).size,
+        capture: text([...texts.values()]),
+        retrieval: body ? text(ofTask) : NO_REQUEST,
+        selection: body ? text(given(-1).map(({ read }) => read)) : NO_REQUEST,
+    };
+}
+
+/**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
  * how many distinct texts Eidnara's statements held.
  */
@@ -541,6 +574,7 @@ export async function memoryStages(
 ): Promise<Pick<RecordRow["stages"], "capture" | "retrieval" | "selection"> & { stored?: number }> {
     const { spec, main } = arm;
     const body = main.mainRequest(key);
+    if (isByTools(spec)) return toolStages(arm, body, prompt);
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
         const stored = await storedAndLeftOut(host, identity);
@@ -775,7 +809,8 @@ async function workTurn(
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
-    const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
+    const own = arm.writing(user);
+    const turn: ArmTurn = { index, kind: "filler", user, steps: scripted, factIds: [], own };
     const { answer, error, ...met } = await live(living, id, turn, deadlineMs);
     marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
@@ -819,7 +854,7 @@ async function livedSessions(
     let storedCount: number | undefined;
     const sessions = { count: 0, open_ms: 0, paused_ms: 0 };
     const pauseMs = indexPauseMs(arm.ctx);
-    const isIndexed = pauseMs > 0 && arm.spec.memory === "eidnara";
+    const isIndexed = pauseMs > 0 && hasPlugin(arm.spec) && arm.spec.memory === "eidnara";
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
         await arm.openSession(session);
         const opened = performance.now();
@@ -845,7 +880,7 @@ async function livedSessions(
             await Bun.sleep(time.pace_ms);
             sessions.paused_ms += time.pace_ms;
         }
-        if (runsEidnara(arm.spec)) {
+        if (hasPlugin(arm.spec)) {
             searchAdmission = (await ask(arm, "session.status")).search_admission ?? null;
         }
         arm.setTurn(null);
@@ -864,11 +899,12 @@ export function livedRun(
     { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
 ): LivedRun {
     const { searchAdmission, fusedSearches, sessions, workTurns } = told;
+    const route = ctx.productionSearchManifest ? "production" : "fixture_scan";
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
         sessions,
         ...(runsEidnara(spec) && {
-            search_route: ctx.productionSearchManifest ? "production" : "fixture_scan",
+            search_route: isByTools(spec) ? "tool_mode" : route,
             ...(searchAdmission !== null && { search_admission: searchAdmission }),
             fused_searches: fusedSearches,
             ...(storedCount !== undefined && { stored_memories: { count: storedCount } }),
@@ -902,6 +938,12 @@ export function meansOf({ means }: Pick<Comparison, "means">, { memory }: Harnes
     return means.filter((kind) => memory.includes(kind));
 }
 
+/** Those of the run's means that the harness cannot be given, or nothing where it can be given all. */
+export function notOffered({ means }: Pick<Comparison, "means">, { memory }: HarnessFile) {
+    const lacking = means.filter((kind) => !memory.includes(kind));
+    return lacking.length > 0 ? lacking : undefined;
+}
+
 /** The arms of a run, one for each harness and means. */
 export function specsOf(of: Pick<Comparison, "harnesses" | "means">): ArmSpec[] {
     return of.harnesses.flatMap((harness) =>
@@ -910,8 +952,9 @@ export function specsOf(of: Pick<Comparison, "harnesses" | "means">): ArmSpec[] 
 }
 
 /** The paths that the sandbox leaves readable to some arm of a run, the arms' own roots aside. */
-export function keepOf(of: Pick<Comparison, "harnesses" | "means">): string[] {
-    return sharedKeep(specsOf(of), of.harnesses.flatMap(toolDirs));
+export function keepOf(of: Pick<Comparison, "harnesses" | "means" | "gatewayBin">): string[] {
+    const own = of.harnesses.flatMap((harness) => toolDirs(harness, of.gatewayBin));
+    return sharedKeep(specsOf(of), own);
 }
 
 /** Lives one means in one cell, writes its record and its marks once the arm has stopped, and says what it did. */
@@ -943,6 +986,7 @@ async function runArm(
         workdir,
         sandboxDir: comparison.sandbox ? dir : "",
         productionSearchManifest: comparison.productionSearchManifest,
+        gatewayBin: comparison.gatewayBin,
         model: {
             id: inputs.model.identifier,
             contextTokens: inputs.budget.context_window_tokens,
@@ -1040,8 +1084,8 @@ async function askModel(modelId: string, abortSignal: AbortSignal, upstream: Ups
     }
 }
 
-/** The one interface to a model that an arm's gateways speak. */
-const API = "bedrock-converse-stream";
+/** The interfaces to a model that an arm's gateways speak. */
+const APIS = ["bedrock-converse-stream", "anthropic-messages"];
 
 /** What tells a file from another one that takes its name. */
 function fileMark(path: string): string {
@@ -1096,20 +1140,22 @@ export function taken(given: Comparison): Comparison {
 
 /** Throws where the driver cannot run `harness` with a means of the run, or the inputs state no tools for one. */
 export function checkHarness(
-    comparison: Pick<Comparison, "means" | "inputs">,
+    comparison: Pick<Comparison, "means" | "inputs" | "gatewayBin">,
     harness: HarnessFile,
 ): void {
     const { name, eidnara, command } = harness;
     const asked = meansOf(comparison, harness);
     if (asked.length === 0) throw new Error(`the harness ${name} runs none of the means`);
     for (const memory of asked) {
-        if ((command || eidnara === "tools") && runsEidnara({ memory }))
+        const isServed = memory === "eidnara" && command && eidnara === "tools";
+        const isOutside = runsEidnara({ memory }) && (command || eidnara === "tools");
+        if (isOutside && !(isServed && comparison.gatewayBin))
             throw new Error(`the harness ${name} is given no tool mode of eidnara-host`);
         if (!comparison.inputs.permissions.tools[name]?.[memory])
             throw new Error(`the inputs state no tools of ${name} with ${memory}`);
     }
-    if (command && command.model.api !== API)
-        throw new Error(`the harness ${name} calls the model by another interface than ${API}`);
+    if (command && !APIS.includes(command.model.api))
+        throw new Error(`the harness ${name} calls the model by another interface than ${APIS}`);
 }
 
 /**
@@ -1141,6 +1187,7 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
             workflow: workflow.id,
             age,
             means: meansOf(comparison, harness),
+            not_offered: notOffered(comparison, harness),
         })),
     };
     const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;

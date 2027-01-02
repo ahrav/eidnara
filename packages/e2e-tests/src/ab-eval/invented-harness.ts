@@ -41,7 +41,8 @@ const allowed = (flag("--allow") ?? "").split(",").filter(Boolean);
 let server, names = [], rpc;
 if (allowed.length > 0) {
     server = read("server.json");
-    const child = Bun.spawn(server.launch, { stdin: "pipe", stdout: "pipe" });
+    const env = { ...process.env, XDG_DATA_HOME: server.data };
+    const child = Bun.spawn(server.launch, { stdin: "pipe", stdout: "pipe", env });
     const lines = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
     let id = 0, held = "";
     rpc = async (method, params) => {
@@ -129,7 +130,12 @@ export const inventedFile = (executable: string, change: object = {}) => ({
     command: {
         executable,
         versionCheck: { argv: ["version"], stdout: "invented 0.0.1" },
-        env: { PATH: "{path}", HOME: "{home}", INVENTED_PROJECT: "{project}" },
+        env: {
+            PATH: "{path}",
+            HOME: "{home}",
+            INVENTED_PROJECT: "{project}",
+            INVENTED_LIMIT: "{output_tokens}",
+        },
         model: {
             api: "bedrock-converse-stream",
             baseUrlEnv: "INVENTED_URL",

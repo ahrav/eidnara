@@ -26,8 +26,8 @@
 - invented-harness, invented-workflow, aged: ran: `keyed`, `eidnara`; not asked for: the harness alone (`none`), `eidnara_off`
 - invented-second, invented-workflow, fresh: ran: `eidnara`; not asked for: the harness alone (`none`), `keyed`, `eidnara_off`
 - invented-second, invented-workflow, aged: ran: the harness alone (`none`); asked for and left no record: `eidnara`; not asked for: `keyed`, `eidnara_off`
-- invented-third, invented-workflow, fresh: asked for and left no record: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`
-- invented-third, invented-workflow, aged: ran: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`
+- invented-third, invented-workflow, fresh: asked for and left no record: `eidnara_off`; not offered: `keyed`; not asked for: the harness alone (`none`), `eidnara`
+- invented-third, invented-workflow, aged: ran: `eidnara_off`; not offered: `keyed`; not asked for: the harness alone (`none`), `eidnara`
 
 7 of 9 arms that this run was asked for in this workflow left a record. The manifest does not say why a means was not asked for.
 

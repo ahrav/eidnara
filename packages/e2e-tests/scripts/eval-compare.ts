@@ -165,8 +165,8 @@ function checkRecord(asked: Asked, harnesses: files.HarnessFile[], isClean: bool
 }
 
 /** Throws where an arm of a run of record could read what states the tasks or their answers. */
-function checkHidden(asked: Asked, harnesses: files.HarnessFile[]) {
-    const keep = driver.keepOf({ harnesses, means: asked.means });
+function checkHidden(asked: Asked, harnesses: files.HarnessFile[], gatewayBin: string) {
+    const keep = driver.keepOf({ harnesses, means: asked.means, gatewayBin });
     for (const path of [asked.workflow, asked.labels, asked.thresholds])
         if (path && !sandbox.isHidden(path, keep))
             refuse(
@@ -246,10 +246,13 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const harnesses = asked.harnesses.map((path) => readAs(path, files.parseHarness));
     const workflow = readAs(asked.workflow, readWorkflow);
     const inputs = readAs(asked.inputs, files.parseInputs);
+    const gatewayBin =
+        payloadManifest && join(dirname(payloadManifest), "payload/bin/eidnara-host");
     if (asked.plan) {
         // A plan prints no cell that the run would refuse at its start: the driver's line says which harness it cannot
         // live, or which tools the inputs leave out.
-        for (const harness of harnesses) driver.checkHarness({ means, inputs }, harness);
+        for (const harness of harnesses)
+            driver.checkHarness({ means, inputs, gatewayBin }, harness);
         console.log(usage.comparePlan({ workflow, harnesses, means }));
         return 0;
     }
@@ -293,7 +296,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         fail(examples.invalidOverrideMessage(examples.EVAL_RUNNER, prebuilt.path));
     const specs = driver.specsOf({ harnesses, means });
     checkHost(specs, fixtureBin);
-    if (kind) checkHidden(asked, harnesses);
+    if (kind) checkHidden(asked, harnesses, gatewayBin);
     if (payloadManifest) {
         const { schema } = readAs(payloadManifest, JSON.parse);
         if (schema !== PAYLOAD_MANIFEST_SCHEMA || missingPayloadFiles(dirname(payloadManifest))[0])
@@ -305,6 +308,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         means,
         inputs,
         fixtureBin,
+        gatewayBin,
         upstream: given.upstream ?? providerUpstream(),
         dir: out,
         sandbox: kind !== undefined,
@@ -315,6 +319,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         direct_host_fixture: fixtureBin,
         eval_runner: prebuilt.kind === "file" ? prebuilt.path : "the build below",
         bun: process.execPath,
+        eidnara_host: specs.some(sandbox.isByTools) ? gatewayBin : "",
         payload_manifest: payloadManifest,
         release_direct_host_fixture: releaseFixture,
     }).filter(([, path]) => path);

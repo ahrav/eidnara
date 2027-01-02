@@ -867,6 +867,7 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
     for (from, to) in [
         (r#""on""#, r#""off""#),
         (r#""fixture_scan""#, r#""production""#),
+        (r#""fixture_scan""#, r#""tool_mode""#),
         (r#""estimated""#, r#""measured""#),
         (r#"{"count":7}"#, unseen),
         ("[true,false]", "[]"),

@@ -42,6 +42,7 @@ import {
     within,
 } from "./deadline";
 import {
+    type ArmTurn,
     BedrockGateway,
     type CallRecord,
     type ReportedUsage,
@@ -173,6 +174,8 @@ export interface ArmContext {
     fixtureBin: string;
     /** A built payload's manifest, where the arm's daemon answers a search by the production route. */
     productionSearchManifest?: string;
+    /** The `eidnara-host` whose tool mode an arm with Eidnara's tools alone is given. */
+    gatewayBin?: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
 }
@@ -304,6 +307,11 @@ export abstract class Arm {
     /** Starts the keyed server under the Bun that runs this driver, since an arm's PATH holds none. */
     protected keyedCommand(): string[] {
         return [process.execPath, join(import.meta.dir, "keyed-server.ts"), this.keyedDir];
+    }
+
+    /** What the scripted agent of a turn of history calls beside its script. An arm whose memory fills by itself calls nothing. */
+    writing(_user: string): NonNullable<ArmTurn["own"]> {
+        return [];
     }
 
     keyedTools(): string[] {

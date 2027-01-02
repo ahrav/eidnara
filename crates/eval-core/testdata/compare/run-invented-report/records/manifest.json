@@ -139,6 +139,9 @@
       "age": "fresh",
       "means": [
         "eidnara_off"
+      ],
+      "not_offered": [
+        "keyed"
       ]
     },
     {
@@ -147,6 +150,9 @@
       "age": "aged",
       "means": [
         "eidnara_off"
+      ],
+      "not_offered": [
+        "keyed"
       ]
     }
   ]

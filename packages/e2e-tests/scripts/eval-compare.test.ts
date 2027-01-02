@@ -1221,14 +1221,38 @@ describe("eval:compare", () => {
         expectUntouched();
     });
 
+    it("says in the plan of a means that the harness cannot be given that it is not offered", async () => {
+        given.argv.splice(given.argv.indexOf("--means"), 2);
+        const all = ["--means", "none,keyed,eidnara,eidnara_off"];
+        expect(await command([...all, "--plan"])).toBe(0);
+        const lacking = "none, keyed; not offered: eidnara, eidnara_off";
+        expect(heard.join("\n")).toStartWith(
+            `cell outside, fresh: ${lacking}\ncell outside, aged: ${lacking}\nfresh: 2 sessions`,
+        );
+        // A harness with Eidnara's tools is offered the means where the run has a program to serve them.
+        const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
+        const byTools = { ...file, memory: ["none", "keyed", "eidnara"], eidnara: "tools" };
+        writeFileSync(given.files.harness, JSON.stringify(byTools));
+        const inputs = inventedInputs(120_000);
+        (inputs.permissions.tools.outside as object as { eidnara: string[] }).eidnara = ["bash"];
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        heard.length = 0;
+        const payload = ["--payload-manifest", given.files.payload];
+        expect(await command([...all, "--plan", ...payload])).toBe(0);
+        expect(heard.join("\n")).toStartWith(
+            "cell outside, fresh: none, keyed, eidnara; not offered: eidnara_off\n",
+        );
+        expectUntouched();
+    });
+
     it("refuses a plan in the run's own line where the run refuses its harness or its inputs", async () => {
         const none = () => {
             throw new Error("a plan starts nothing");
         };
         const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
         given.argv.splice(given.argv.indexOf("--means"), 2);
-        // A plan that prints the cells of means which no run lives passes every other test. The tracked file of Claude
-        // Code is such a harness: it reaches Eidnara by the tool mode, and the driver gives a harness none.
+        // A plan that prints the cells of means which no run lives passes every other test. A harness that reaches Eidnara
+        // by the tool mode is given none where the run names no payload.
         const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
         const byTools = { ...file, memory: ["none", "eidnara"], eidnara: "tools" };
         const tools = { outside: { none: ["bash"], eidnara: ["bash"] } };

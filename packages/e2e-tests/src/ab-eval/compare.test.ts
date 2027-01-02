@@ -312,6 +312,8 @@ describe("compare", () => {
         const sound = comparison("/nonexistent/run", async (command) => asked.push(command));
         const { inputs } = sound;
         const tools = readHarness(join(HARNESSES, "claude-code.json"));
+        const command = tools.command as NonNullable<HarnessFile["command"]>;
+        const otherModel = { ...command.model, api: "an-invented-interface" };
         const outside = { ...PROJECT, files: { "../outside": "" } };
         // Ten harnesses alone and an eleventh with Eidnara.
         const eleven = Array.from({ length: 11 }, (_, at) => ({
@@ -372,7 +374,13 @@ describe("compare", () => {
                 { harnesses: [{ ...tools, eidnara: "plugin" }], means: ["eidnara"] },
                 "claude-code is given no tool mode",
             ],
-            [{ harnesses: [tools] }, "another interface than bedrock-converse-stream"],
+            [
+                {
+                    harnesses: [{ ...tools, command: { ...command, model: otherModel } }],
+                    means: ["none"],
+                },
+                "another interface than bedrock-converse-stream,anthropic-messages",
+            ],
             [{ workflow: { ...WORKFLOW, projects: { fresh: outside, aged: PROJECT } } }, "outside"],
         ];
         for (const [change, named] of refused)

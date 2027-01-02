@@ -1,9 +1,9 @@
 {
-    "note": "Claude Code with the tool mode of `eidnara-host`, by the command lines of the README's section \"The gateway's tool mode\". No test starts this harness.",
+    "note": "Claude Code with the tool mode of `eidnara-host`, by the command lines of the README's section \"The gateway's tool mode\", with the listing of each tool in every request and no question on a tool's call. No test starts this harness.",
     "name": "claude-code",
     "version": "2.1.358",
     "driver": "command",
-    "memory": ["none", "eidnara"],
+    "memory": ["none", "keyed", "eidnara"],
     "eidnara": "tools",
     "tools": {
         "name": "mcp__{server}__{tool}",
@@ -19,7 +19,10 @@
         "env": {
             "PATH": "{path}",
             "HOME": "{home}",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
+            "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "{output_tokens}",
+            "ENABLE_TOOL_SEARCH": "false"
         },
         "model": {
             "api": "anthropic-messages",
@@ -28,8 +31,8 @@
             "argv": ["--model", "{model}"]
         },
         "prompt": {
-            "first": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose"],
-            "next": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--resume", "{session}"]
+            "first": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"],
+            "next": ["-p", "{prompt}", "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions", "--resume", "{session}"]
         },
         "answer": {
             "lines": true,

@@ -650,6 +650,12 @@ harness is Pi. Every run, a trial too, needs the release `direct_host_fixture`:
 record, build it at the commit that the manifest will name. Ahead of
 `bun run payload:release`, which makes the payload and its manifest, build the program that it packs:
 `cargo build -p daemon --bin eidnara-host --locked --release`.
+A harness that can only call tools is given `none`, `keyed` and `eidnara`, the last by the tool mode of the
+`eidnara-host` that the payload of `--payload-manifest` holds; without that flag such a run is refused. Nothing is captured
+in such a harness, so the script of the history writes down each typed message with `memory_write`, and the report says what
+the arm then shows. `harnesses/claude-code.json` is the file of one: put `claude` of its release on PATH. What a harness's
+file does not hold is printed as `not offered`.
+
 The command keeps a journal beside the workflow's file (`<workflow>.starts.jsonl`), a line at each start ahead of the first
 arm and one at its end. The manifest lists every start of that workflow with its cause and its end, so a run that was thrown
 away and made again is named in the one that is kept. A run of record of a workflow that was started before is refused

@@ -196,10 +196,11 @@ fn the_report_says_what_the_run_was_and_what_ran() {
             + "ran: the harness alone (`none`); asked for and left no record: `eidnara`; \
                not asked for: `keyed`, `eidnara_off`",
         asked("invented-third", "fresh")
-            + "asked for and left no record: `eidnara_off`; \
-               not asked for: the harness alone (`none`), `keyed`, `eidnara`",
+            + "asked for and left no record: `eidnara_off`; not offered: `keyed`; \
+               not asked for: the harness alone (`none`), `eidnara`",
         asked("invented-third", "aged")
-            + "ran: `eidnara_off`; not asked for: the harness alone (`none`), `keyed`, `eidnara`",
+            + "ran: `eidnara_off`; not offered: `keyed`; \
+               not asked for: the harness alone (`none`), `eidnara`",
     ];
     assert_eq!(under(&text, "## What ran")[..6], expected);
     // Of the nine arms asked for two left no record.
@@ -503,6 +504,23 @@ fn the_report_says_what_each_arm_lived() {
             "{admission:?}"
         );
     }
+    // A harness with Eidnara's tools alone has no search route of the daemon's to tell of. The page says in its place what
+    // filled the store, and that no ordinary session does.
+    let by_tools = text_of(|run| {
+        let lived = run_at(run, 2);
+        (lived.search_route, lived.search_admission) = (Some(LivedSearchRoute::ToolMode), None);
+    });
+    let by_tools = under(&by_tools, FRESH);
+    assert_eq!(
+        by_tools[1],
+        "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent of the history \
+         called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold \
+         where the agent writes down every message: the best case of that road and not its ordinary one."
+    );
+    assert!(
+        by_tools[2].starts_with("- stored memories: "),
+        "{by_tools:?}"
+    );
     // An admission with a further member is printed whole, and it is one.
     let further = text_of(|run| {
         let admission = json!({"state": "admitted", "until": 7});

@@ -24,6 +24,7 @@ import {
     textEvents,
     toolUseEvents,
 } from "../bedrock-peer/eventstream";
+import { atDoor } from "./anthropic";
 import type { TaskBudget } from "./budget";
 import { carries, type Turn, textOf } from "./world";
 
@@ -91,7 +92,7 @@ type CallBase = Omit<
     | "cacheWriteTokens"
 >;
 
-interface Received {
+export interface Received {
     path: string;
     body: Buffer;
 }
@@ -110,7 +111,7 @@ const STREAM_EXCEPTION_STATUS: Record<string, number> = {
     modelStreamErrorException: 500,
 };
 
-interface Sink {
+export interface Sink {
     status(code: number, headers: Record<string, string>): void;
     write(chunk: Buffer): void;
     end(): void;
@@ -221,7 +222,7 @@ export function classify(body: ConverseBody): Caller {
     ) {
         return "native_compaction";
     }
-    if (tools.some((tool) => tool.toolSpec?.name === "bash")) return "main";
+    if (tools.some((tool) => tool.toolSpec?.name.toLowerCase() === "bash")) return "main";
     return "other";
 }
 
@@ -353,10 +354,15 @@ export function estimateTokens(bytes: number): number {
     return Math.round(bytes / 2.4);
 }
 
+/** A turn with the calls of a tool server that an arm's scripted agent makes ahead of the turn's last step. */
+export interface ArmTurn extends Turn {
+    own?: { kind: "own"; tool: string; input: object }[];
+}
+
 export interface TurnScope {
     key: string;
     /** The scripted turn the main gateway answers; the closure gateway's scope carries `null`. */
-    turn: Turn | null;
+    turn: ArmTurn | null;
     probe: { answer: string; stale?: string } | null;
     /** Epoch milliseconds when the harness stops waiting for this turn; `Infinity` for closure work. */
     deadlineAt: number;
@@ -563,7 +569,7 @@ export class BedrockGateway {
     private async handle(received: Received, sink: Sink): Promise<void> {
         this.inFlight++;
         try {
-            await this.answer(received, sink);
+            await this.answer(...atDoor(received, sink));
         } finally {
             this.inFlight--;
         }
@@ -735,7 +741,7 @@ export class BedrockGateway {
         return undefined;
     }
 
-    private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
+    private scriptedStep(body: ConverseBody, turn: ArmTurn): AnswerEvents | null {
         const messages = body.messages ?? [];
         // A turn starts at its prompt: behind a compaction of its own, the harness asks on with a message of its own.
         // The user's last text is read only where no user message holds the prompt whole.
@@ -751,23 +757,27 @@ export class BedrockGateway {
         // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
         // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.
         const done = turnExchanges(messages, anchor).length;
-        const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
+        const { steps, own = [] } = turn;
+        const all = [...steps.slice(0, -1), ...own, ...steps.slice(-1)];
+        const step = all[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(
-            (tool) => tool.toolSpec?.name === step.tool,
+            (tool) => tool.toolSpec?.name.toLowerCase() === step.tool.toLowerCase(),
         )?.toolSpec;
         if (!spec) return null;
         const props = spec.inputSchema?.json?.properties ?? {};
         const input: Record<string, unknown> = {};
-        if (step.tool === "read") {
-            if ("filePath" in props) input.filePath = join(this.options.workdir, step.path);
+        if (step.kind === "own") Object.assign(input, step.input);
+        else if (step.tool === "read") {
+            const whole = ["filePath", "file_path"].find((name) => name in props);
+            if (whole) input[whole] = join(this.options.workdir, step.path);
             else input.path = step.path;
         } else {
             input.command = step.command;
             if ("description" in props) input.description = step.description;
         }
         const toolUseId = `tooluse_ab${(++this.toolSeq).toString(36)}${Date.now().toString(36)}`;
-        return toolUseEvents(toolUseId, step.tool, input);
+        return toolUseEvents(toolUseId, spec.name, input);
     }
 
     private async forward(

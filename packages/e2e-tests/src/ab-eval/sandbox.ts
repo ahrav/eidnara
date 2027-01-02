@@ -169,6 +169,14 @@ export function runsEidnara({ memory }: Pick<ArmSpec, "memory">): boolean {
     return memory === "eidnara" || memory === "eidnara_off";
 }
 
+/** Whether the arm's harness has Eidnara's three tools and no plugin of it, so that nothing there is captured. */
+export function isByTools({ harness, memory }: Pick<ArmSpec, "harness" | "memory">): boolean {
+    return harness === "command" && runsEidnara({ memory });
+}
+
+/** Whether the arm's harness loads Eidnara's plugin, its memory on or off. */
+export const hasPlugin = (spec: ArmSpec) => runsEidnara(spec) && !isByTools(spec);
+
 /** A Pi arm runs Pi under Node, and an Eidnara arm's harness closures hold the Node runtime. */
 export function launchesNode(spec: ArmSpec): boolean {
     return runsEidnara(spec) || spec.harness === "pi";

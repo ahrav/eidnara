@@ -193,6 +193,9 @@ pub struct AskedCell {
     pub workflow: String,
     pub age: ProjectAge,
     pub means: Vec<MemoryMeans>,
+    /// Means of the run that the harness cannot be given. Left out where it can be given each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_offered: Vec<MemoryMeans>,
 }
 
 /// The first line of a record file.
@@ -245,6 +248,8 @@ pub enum LivedSandbox {
 pub enum LivedSearchRoute {
     Production,
     FixtureScan,
+    /// The search of the gateway's tool mode, in a harness that has Eidnara's tools and no plugin.
+    ToolMode,
 }
 
 /// The arm's sessions, with how long they stood open together and how much of that the driver's own pauses took.

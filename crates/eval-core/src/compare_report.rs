@@ -552,12 +552,23 @@ fn what_ran(cells: &[Cell]) -> String {
             .filter(|at| (&at.asked.harness, at.asked.age) == cell);
         let arms = entries.clone().flat_map(|at| &at.arms);
         let ran: Vec<MemoryMeans> = arms.map(|arm| arm.0.head.means).collect();
-        let lacking: Vec<MemoryMeans> = entries.flat_map(|at| at.lacking.clone()).collect();
+        let lacking: Vec<MemoryMeans> = entries.clone().flat_map(|at| at.lacking.clone()).collect();
+        let mut refused = MemoryMeans::ALL.to_vec();
+        refused.retain(|means| {
+            entries
+                .clone()
+                .any(|at| at.asked.not_offered.contains(means))
+        });
         let mut others = MemoryMeans::ALL.to_vec();
-        others.retain(|means| !ran.contains(means) && !lacking.contains(means));
+        others.retain(|means| {
+            ![&ran, &lacking, &refused]
+                .iter()
+                .any(|of| of.contains(means))
+        });
         let kinds = [
             ("ran", ran),
             ("asked for and left no record", lacking),
+            ("not offered", refused),
             ("not asked for", others),
         ];
         let kinds = kinds.into_iter().filter(|(_, means)| !means.is_empty());
@@ -635,7 +646,9 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
         }
         None => "- sandbox: not stated\n",
     };
-    if matches!(head.means, MemoryMeans::Eidnara | MemoryMeans::EidnaraOff) {
+    if run.search_route == Some(LivedSearchRoute::ToolMode) {
+        text += BY_ITS_TOOLS;
+    } else if matches!(head.means, MemoryMeans::Eidnara | MemoryMeans::EidnaraOff) {
         text += &search_line(&run);
     }
     if head.means == MemoryMeans::Eidnara {
@@ -698,6 +711,7 @@ fn search_line(run: &LivedRun) -> String {
         Some(LivedSearchRoute::FixtureScan) => {
             "the fixture's scan, which is not the route of an installed release"
         }
+        Some(LivedSearchRoute::ToolMode) => "the tool mode's own",
         None => NOT_STATED,
     };
     let admission = run.search_admission.as_ref();
@@ -991,6 +1005,11 @@ arm did with them, and it does not hold a record against the manifest's digests 
 
 const NOT_THE_README: &str = "- The figures of this arm are on the production route and are no \
                               figures of an installation by the README alone.\n";
+
+/// In the place of the search route, for an arm whose harness has no plugin of Eidnara's.
+const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
+of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
+the agent writes down every message: the best case of that road and not its ordinary one.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - each arm was lived once; this run does not measure how far two runs of one arm differ
