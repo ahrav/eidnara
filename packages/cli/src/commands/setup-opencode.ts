@@ -119,20 +119,18 @@ function resolveWriterModes(
 }
 
 /**
- * The plugins that a first list in `configPath` would put out of force. Of `config.json`, `opencode.json` and
- * `opencode.jsonc` in the person's own directory OpenCode takes the last `plugin` list alone, and unites the lists of
- * every other file. A variable that names this directory makes it read the two files of today once more, and unite them.
+ * The file for a new plugin entry, by whose list OpenCode goes where setup writes to `target`. Of `config.json`,
+ * `opencode.json` and `opencode.jsonc` in the person's own directory OpenCode takes the last `plugin` list alone, so a
+ * first list in `target` would put an older one out of force. It unites the lists of every other file, and those of the
+ * two files of today where a variable names this directory and makes it read them once more.
  */
-function pluginsInForceBelow(configPath: string): unknown[] {
+function registrationFile(target: string): string {
     const { own, again, named } = openCodeConfigDirs();
-    if (resolve(dirname(configPath)) !== (own ?? again ?? named)) return [];
-    for (const name of ["opencode.json", "config.json"]) {
-        const path = join(dirname(configPath), name);
-        assertJsoncConfigsParseable([path]);
-        const { plugin } = readJsoncLenient(path).value;
-        if (Array.isArray(plugin)) return own || name === "config.json" ? plugin : [];
-    }
-    return [];
+    const [older, oldest] = ["opencode.json", "config.json"].map((it) => join(dirname(target), it));
+    const hasList = (file: string) => readJsoncConfigForUpdate(file).plugin !== undefined;
+    if (resolve(dirname(target)) !== (own ?? again ?? named) || hasList(target)) return target;
+    if (hasList(older)) return own ? older : target;
+    return hasList(oldest) ? oldest : target;
 }
 
 export function addPluginToOpenCodeConfig(
@@ -148,25 +146,17 @@ export function addPluginToOpenCodeConfig(
 ): FileWrite | undefined {
     const { text: before, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
-    const below = Array.isArray(existing.plugin) ? [] : pluginsInForceBelow(configPath);
     // A package-name entry in another layer loads nothing, so only a local entry counts.
-    const registeredElsewhere = [...effectiveElsewhere, ...below].some((plugin) =>
-        isDevPathPluginEntry(plugin),
-    );
-    const carried = below.filter((plugin) => !matchesPluginEntry(plugin, PLUGIN_NAME));
+    const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
     if (registeredElsewhere) {
         log.info(
             `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
         );
     }
-    if (carried.length > 0 && !registeredElsewhere)
-        log.info(
-            `OpenCode takes the last plugin list of this directory alone, so the new one in ${configPath} holds your other plugins as well.`,
-        );
     if (before === null) {
         const created: Record<string, unknown> = registeredElsewhere
             ? {}
-            : { plugin: [...carried, pluginEntry()] };
+            : { plugin: [pluginEntry()] };
         if (Object.keys(compaction).length > 0) {
             created.compaction = { ...compaction };
         }
@@ -215,7 +205,7 @@ export function addPluginToOpenCodeConfig(
             changed = true;
         }
     } else if (!registeredElsewhere) {
-        text = setJsoncValue(text, ["plugin"], [...carried, pluginEntry()]);
+        text = setJsoncValue(text, ["plugin"], [pluginEntry()]);
         changed = true;
     }
 
@@ -706,6 +696,7 @@ export async function runSetup(
         assertPluginListShape([paths.opencodeConfig, paths.tuiConfig]);
         // The writers read the two so and refuse what they could not write back.
         for (const path of [paths.opencodeConfig, paths.tuiConfig]) readJsoncConfigForUpdate(path);
+        registrationFile(paths.opencodeConfig);
     } catch (error) {
         log.error(error instanceof Error ? error.message : String(error));
         io.outro("Setup stopped — fix the malformed config and rerun setup.");
@@ -857,7 +848,7 @@ export async function runSetup(
 
     if (dryRun) {
         log.message(
-            `[dry-run] would add the plugin to ${paths.opencodeConfig}; ${describeCompactionWrite(hostCompaction)}`,
+            `[dry-run] would add the plugin to ${registrationFile(paths.opencodeConfig)}; ${describeCompactionWrite(hostCompaction)}`,
         );
         log.message(
             `[dry-run] would write Eidnara config to ${paths.eidnaraConfig} (${describeFoldAuthority(authority)})`,
@@ -922,13 +913,21 @@ export async function runSetup(
         }
         try {
             const writeHost = () => {
+                const counted = registrationFile(paths.opencodeConfig);
+                const entries = pluginEntriesOutside(process.cwd(), paths.opencodeConfig);
+                if (counted !== paths.opencodeConfig) {
+                    const outside = pluginEntriesOutside(process.cwd(), counted);
+                    files.record(addPluginToOpenCodeConfig(counted, "json", false, {}, outside));
+                    log.success(`OpenCode config is in place: ${counted}`);
+                    entries.push(installedPluginEntry());
+                }
                 files.record(
                     addPluginToOpenCodeConfig(
                         paths.opencodeConfig,
                         paths.opencodeConfigFormat,
                         removeDcp,
                         hostCompaction,
-                        pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
+                        entries,
                     ),
                 );
                 log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
