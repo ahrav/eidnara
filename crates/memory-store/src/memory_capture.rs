@@ -2490,7 +2490,7 @@ impl MemoryStore {
 
     /// How many sources wait in the queue that `reader` names, of every harness, with a frozen plan and without. As
     /// [`Self::abandon_captures_of_project`] finds them it reads the rows and no index. `stop` ends the wait for the
-    /// connection and the running statement.
+    /// connection and the running statement; a lock of SQLite's can outlast it.
     pub fn waiting_of_reader(
         &self,
         reader: &str,
@@ -7277,7 +7277,8 @@ mod tests {
         }
     }
 
-    /// The count of what waits for one reader ends with its stop while another call holds the connection.
+    /// The count of what waits for one reader ends with a stop that comes while it waits for the connection, which another
+    /// call holds: rejects one that asks its stop ahead of the wait alone, and one that waits on.
     #[test]
     fn a_count_of_what_waits_ends_with_its_stop() {
         let dir = tempfile::tempdir().unwrap();
@@ -7289,14 +7290,16 @@ mod tests {
             let holder = scope.spawn(move || {
                 let hold = |_: &GuardedConn<'_>| {
                     held.send(()).unwrap();
-                    let _ = released.recv();
+                    let _ = released.recv_timeout(Duration::from_secs(5));
                     Ok(())
                 };
                 store.with_conn_for_test(hold).unwrap();
             });
             holds.recv().unwrap();
             let deadline = Instant::now() + Duration::from_secs(600);
-            let counted = store.waiting_of_reader("/project", deadline, || true);
+            let asked = std::sync::atomic::AtomicUsize::new(0);
+            let stop = move || asked.fetch_add(1, Ordering::Relaxed) > 2;
+            let counted = store.waiting_of_reader("/project", deadline, stop);
             assert!(!holder.is_finished() && counted.is_err(), "{counted:?}");
             release.send(()).unwrap();
         });

@@ -11,11 +11,11 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::{commit_request, read_request, route_request};
+use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, route_request};
 use host_runtime::config::TERMINAL_CREDITS_PER_CONNECTION;
 use host_runtime::ring_transport::PublishHook;
 use host_runtime::wire::FrameType;
-use host_runtime::{RequestOptions, SendOutcome, TargetKind};
+use host_runtime::{RequestOptions, RouteTarget, SendOutcome, TargetKind};
 use kernel::KernelStore;
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, identity, request_json, wait_for_store};
@@ -121,19 +121,37 @@ async fn cancelled_behind(
     body_of: impl Fn(&KernelDaemon) -> Value,
     hold: impl FnOnce(&KernelDaemon) -> Box<dyn FnOnce()>,
 ) {
+    cancelled_on(None, body_of, hold).await;
+}
+
+/// [`cancelled_behind`] on a route that names `principal`.
+async fn cancelled_on(
+    principal: Option<&str>,
+    body_of: impl Fn(&KernelDaemon) -> Value,
+    hold: impl FnOnce(&KernelDaemon) -> Box<dyn FnOnce()>,
+) {
     let daemon = seeded_daemon().await;
     let store = daemon.store();
     let weak = Arc::downgrade(&store);
     let (host, terminals) = counting_host(&daemon, weak.clone()).await;
     let body = serde_json::to_vec(&body_of(&daemon)).unwrap();
+    let mut route = host.route;
+    if principal.is_some() {
+        let mut identity = route_identity(daemon.project(), "test", SESSION);
+        identity.principal = principal.map(str::to_owned);
+        let target = RouteTarget {
+            module_id: "context".to_owned(),
+            kind: TargetKind::ToolProvider,
+        };
+        route = host.client.open_route(target, identity).await.unwrap();
+    }
     let release = hold(&daemon);
     drop(store);
     let idle = weak.strong_count();
-    let mut response = watchdog(host.client.request_stream(
-        host.route,
-        body,
-        RequestOptions::default(),
-    ))
+    let mut response = watchdog(
+        host.client
+            .request_stream(route, body, RequestOptions::default()),
+    )
     .await
     .unwrap();
     watchdog(async {
@@ -556,4 +574,34 @@ fn count(daemon: &KernelDaemon) -> Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_count_cancelled_while_it_waits_for_a_held_reader_ends_before_its_terminal() {
     cancelled_while_it_waits(count).await;
+}
+
+/// The count for one person reads the Memory Store too, whose one connection another call holds here while the Kernel's
+/// readers are free. Rejects a count that waits for it beyond its request.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_persons_count_cancelled_while_the_memory_store_is_held_ends_before_its_terminal() {
+    let own = |daemon: &KernelDaemon| {
+        let mut count = count(daemon);
+        count["own"] = json!(true);
+        count
+    };
+    cancelled_on(Some("alice"), own, |daemon| {
+        let store = daemon.memory_store().expect("an open Memory Store");
+        let (held, holds) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            let hold = |_: &storage::GuardedConn<'_>| {
+                held.send(()).unwrap();
+                let _ = released.recv_timeout(Duration::from_secs(20));
+                Ok(())
+            };
+            store.with_conn_for_test(hold).unwrap();
+        });
+        holds.recv().unwrap();
+        Box::new(move || {
+            release.send(()).unwrap();
+            holder.join().unwrap();
+        })
+    })
+    .await;
 }

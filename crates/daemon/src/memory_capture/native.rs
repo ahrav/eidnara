@@ -34,9 +34,10 @@ const _: () = {
 mod compact_references;
 use compact_references::ReferenceIds;
 mod unanswered;
-/// The ends without an answer, and the quotations of the dropped links.
+/// The ends without an answer, the quotations of the dropped links, and the queues whose persons' deletes are counted, each
+/// with the two digests of its name.
 pub(super) const RETAINED_BYTES_BOUND: u64 =
-    unanswered::RETAINED_BYTES_BOUND + (MAX_HELD_IDS * MAX_CAPTURE_MEMORY_BYTES) as u64;
+    unanswered::RETAINED_BYTES_BOUND + (MAX_HELD_IDS * (MAX_CAPTURE_MEMORY_BYTES + 256)) as u64;
 
 // The comparison build changes this encoding policy to measure extraction cost and
 // quality; canonical fallbacks still protect individual requests.
@@ -49,7 +50,8 @@ type LinkOf = (String, String);
 /// person of one queue keeps.
 pub(super) type Erases = (u64, u64);
 
-/// The ids held at most of each member of an answer, over all sessions, and the dropped links.
+/// The ids held at most of each member of an answer, over all sessions, the dropped links, and the persons whose deletes
+/// are counted.
 const MAX_HELD_IDS: usize = 64;
 
 #[derive(Default)]
@@ -69,7 +71,7 @@ pub(crate) struct NativeCaptureState {
     /// How often an erase of a project or of a record dropped starts, and how often the delete of what one person keeps
     /// did in that person's queue. A publication reads both ahead of its commit ([`Self::hold`]).
     erases: u64,
-    persons_erases: HashMap<String, u64>,
+    pub(super) persons_erases: HashMap<String, u64>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -256,6 +258,11 @@ impl NativeCaptureState {
             // A held link does not say what project its quotation is of, so an erase takes them all.
             self.unlinked.clear();
         } else {
+            if self.persons_erases.len() == MAX_HELD_IDS {
+                // Every publication under way then leaves its starts out, as behind the erase of a project.
+                self.persons_erases.clear();
+                self.erases += 1;
+            }
             *self.persons_erases.entry(project.to_owned()).or_default() += 1;
             self.unlinked.retain(|(_, (queue, _), _)| queue != project);
         }

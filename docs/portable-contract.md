@@ -2470,8 +2470,9 @@ says so.
   nothing of another principal; a record of scope `workspace` that was approved by a statement kept for that principal
   alone keeps its text and stays, and is read without that approval. Two principals are one only where their bytes are
   equal. But for a `pending` with `records`, its line says `found`, which is `false` where the call dropped no waiting
-  part and the store holds nothing that was kept for that principal, live or erased; it is no word on what was there
-  before. It stops no writer: a part handed in behind it waits as any other.
+  part and met no record or reference that is or was kept for that principal; it is no word on parts that were read or
+  dropped before, or on what is written behind the call. It stops no writer: a part handed in behind it waits as any
+  other.
 - A data root, with the daemon that serves it and that daemon's key, belongs to one organization: within one data root
   the contract keeps workspaces apart and knows no organization, so a host that serves two organizations gives each a
   data root of its own, served by a daemon that runs as a user of that organization alone.

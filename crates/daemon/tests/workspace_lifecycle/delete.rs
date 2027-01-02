@@ -2066,8 +2066,17 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
     let mut further = person.clone();
     further["text"] = json!("further");
     counted(count(further));
-    let (_, shown, _) = ended_under(&root, workspace_command(&root, "show", &args[..2]));
-    assert!(!shown.contains("\"person\""), "{shown}");
+    let shown = ended_under(&root, workspace_command(&root, "show", &args[..2]));
+    let (line, read) = (
+        "{\"memories\":9,\"kept_for_one_person\":5,\"state\":\"open\"}\n",
+        "eidnara-host workspace: read; nothing was written\n",
+    );
+    assert_eq!(shown, (0, line.to_owned(), read.to_owned()));
+    let plain = std::mem::take(&mut *host.requests.lock().unwrap());
+    assert!(
+        plain.len() == 1 && plain[0].get("own").is_none(),
+        "{plain:?}"
+    );
     let answers = |erase: &Value| {
         *host.answer.lock().unwrap() = Ok(json!({
             "state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
@@ -2083,6 +2092,12 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         pending("claim_artifacts"),
         with(done(), "cause", json!("records")),
         with(done(), "found", json!("true")),
+        with(pending("records"), "found", json!(false)),
+        with(
+            with(done(), "cause", json!("records")),
+            "found",
+            json!(true),
+        ),
     ] {
         answers(&erase);
         let (status, stdout, stderr) = run();
@@ -2091,11 +2106,15 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         assert!(stderr.starts_with(unknown), "{stderr}");
     }
     let applied = "the delete is applied to what is kept for that person alone and to what waited under that name; it does not reach what that person wrote for the whole workspace, what a host or a harness that still runs under that name hands in from now on, or what a delete of the whole workspace's memory leaves, such as the stored history and prompt text of a session";
-    let nothing = "this run found nothing under that name: no message waited, and the store holds nothing that was kept for that person alone, live or erased; where no earlier run took what there was, look at how the host or the user file writes the name";
+    let nothing = "this run dropped no waiting message of that name and met no record that is or was kept for that person alone; where no earlier run took what there was, look at how the host or the user file writes the name";
     let counts = "as the run began, memories kept for that person alone: 3, memories that the person wrote for the whole workspace: 2, waiting messages, a long one by its parts: 1";
     let left = format!("{SOON}; {}", PENDING.trim_end());
     let again = format!(
         "run the same command again to take what is left; {}",
+        PENDING.trim_end()
+    );
+    let rebuild = format!(
+        "this command starts no rebuild of search: run `eidnara-host search rebuild`, and where it answers `recorded` wait until `eidnara-host search status` reads `admitted` and `current`; the README says what to do at another answer, as while search is turned off or is built behind a start; then run the same command again; {}",
         PENDING.trim_end()
     );
     for (mut erase, found, status, said) in [
@@ -2103,6 +2122,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         (done(), Some(false), 0, format!("{nothing}; {applied}")),
         (pending("claim_artifacts"), Some(true), 1, left),
         (pending("records"), None, 1, again),
+        (pending("search_projection"), Some(false), 1, rebuild),
     ] {
         if let Some(found) = found {
             erase["found"] = json!(found);
@@ -2117,10 +2137,13 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         );
     }
     let sent = std::mem::take(&mut *host.requests.lock().unwrap());
-    let last = sent.last().expect("a delete");
+    assert_eq!(sent.len(), 2 * (6 + 5), "a count and a delete for each run");
     let operation = json!([{"op": "erase_project", "operator_id": "o", "own": true}]);
-    assert_eq!(last["operations"], operation);
-    assert_eq!(last["intent"]["cause"], "workspace_delete_person");
+    for run in sent.chunks(2) {
+        assert!(is_count(&run[0]), "{}", run[0]);
+        assert_eq!(run[1]["operations"], operation);
+        assert_eq!(run[1]["intent"]["cause"], "workspace_delete_person");
+    }
 
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);

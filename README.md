@@ -2322,7 +2322,10 @@ on the day on which a person leaves a workspace, once that person's sessions and
 memory that the workspace keeps for that person alone, their list of files and each reference that a host handed in for
 them. It also drops what waits under their name to be read for memory, from a host, Pi and OpenCode alike, and a model's
 answer that comes later to what it dropped stores nothing. It takes nothing that is kept for another person or for the
-whole workspace. No command brings it back but an import of a file that holds it.
+whole workspace. No command brings it back but an import of a file that holds it, as
+[the hand-over](#handing-one-workspaces-memory-to-another-data-root) says: one that was written from this workspace
+brings it back in another workspace or under another data root alone. No file holds the references, the list of files
+or what waited.
 
 1. See how much is there: `eidnara-host workspace show` with the same `--workspace`, `--directory` and `--principal`
    writes nothing and prints, in its member `person`, how many memories are `kept` for that person alone, how many the
@@ -2335,8 +2338,8 @@ whole workspace. No command brings it back but an import of a file that holds it
    mean what they mean for a delete. The name is the one that the host gives in Bind or that the person set as
    `principal`, byte for byte: `Alice`, and `alice` with a space behind it, are other people. The line on standard error
    gives the name again in quotes, with the three numbers as they were ahead of the run. `"found":false` says that
-   this run dropped no waiting message and that nothing kept under the name stands in the store, live or erased: where
-   no earlier run took what there was, look at how the name is written. A line with the cause `records` has no `found`.
+   this run dropped no waiting message and met no record that is or was kept under the name: where no earlier run took
+   what there was, look at how the name is written. A line with the cause `records` has no `found`.
    With the cause `search_projection` the line on standard error names the command that rebuilds the search index,
    which this one does not start.
 4. Three things stay, each with an act of its own. What the person wrote for the whole workspace is the workspace's:

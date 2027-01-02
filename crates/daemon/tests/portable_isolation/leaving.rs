@@ -73,19 +73,16 @@ fn finds(host: &mut Capturing, text: &str) -> Vec<String> {
 }
 
 /// The operator's act for `name`, sent again as the README says until it says `done`: what was there of the person ahead
-/// of the first call, by its line and by `show`, and whether the last one found anything.
+/// of the first call, by its line and by `show`, and whether one of the calls found anything.
 async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (Value, bool) {
     let mut look = vec!["--principal", name, "--workspace", "ward"];
     let directory = directory.map(|path| path.to_str().expect("a UTF-8 path"));
     look.extend(directory.iter().flat_map(|path| ["--directory", path]));
     let args = [&look[..], &["--operator", "operator"]].concat();
     site.settled(3).await;
-    let look: Vec<&str> = (args.iter().copied())
-        .filter(|arg| !arg.contains("operator"))
-        .collect();
     let (_, shown, _) = run(workspace_command(&site.root, "show", &look));
     let there = serde_json::from_str::<Value>(&shown).expect("a line")["person"].take();
-    let mut first = None;
+    let (mut first, mut found) = (None, false);
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         site.settled(3).await;
@@ -100,9 +97,10 @@ async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (V
             stderr.contains(&format!("; the person was {name:?} in ")),
             "{stderr}"
         );
+        found |= line["found"] == true;
         if line["state"] == "done" {
             assert_eq!(status, 0, "{stderr}");
-            return (there, line["found"] == true);
+            return (there, found);
         }
         assert!(Instant::now() < deadline, "{line}");
         tokio::time::sleep(Duration::from_millis(250)).await;

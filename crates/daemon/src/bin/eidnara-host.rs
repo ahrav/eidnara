@@ -1228,7 +1228,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
         }
         Some("records") => "run the same command again to take what is left",
         Some("search_projection") => {
-            "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again"
+            "this command starts no rebuild of search: run `eidnara-host search rebuild`, and where it answers `recorded` wait until `eidnara-host search status` reads `admitted` and `current`; the README says what to do at another answer, as while search is turned off or is built behind a start; then run the same command again"
         }
         _ => "run the same command again",
     })
@@ -1292,7 +1292,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 }
 
 const PERSON_DELETED: &str = "the delete is applied to what is kept for that person alone and to what waited under that name; it does not reach what that person wrote for the whole workspace, what a host or a harness that still runs under that name hands in from now on, or what a delete of the whole workspace's memory leaves, such as the stored history and prompt text of a session";
-const NOTHING_FOUND: &str = "this run found nothing under that name: no message waited, and the store holds nothing that was kept for that person alone, live or erased; where no earlier run took what there was, look at how the host or the user file writes the name";
+const NOTHING_FOUND: &str = "this run dropped no waiting message of that name and met no record that is or was kept for that person alone; where no earlier run took what there was, look at how the host or the user file writes the name";
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
@@ -4209,7 +4209,7 @@ mod tests {
             ("records", "run the same command again to take what is left"),
             (
                 "search_projection",
-                "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again",
+                "this command starts no rebuild of search: run `eidnara-host search rebuild`, and where it answers `recorded` wait until `eidnara-host search status` reads `admitted` and `current`; the README says what to do at another answer, as while search is turned off or is built behind a start; then run the same command again",
             ),
             ("a_later_cause", "run the same command again"),
         ] {

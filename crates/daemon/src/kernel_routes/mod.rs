@@ -926,7 +926,7 @@ pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration:
 /// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
 /// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
 /// scope terms, the decision payload sizes and the decisions, the gate's outbox lag, the lookup, a project's count and its export), so each of those statements ends
-/// with the request, and so does the count of what waits for one person in the Memory Store. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
+/// with the request, and so does the count of what waits for one person in the Memory Store, but for a wait at a lock of SQLite's there. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
 /// the unit starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that wait's
 /// next check once the bridge raises the interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining
 /// the unit.

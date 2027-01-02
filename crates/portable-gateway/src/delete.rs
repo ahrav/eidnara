@@ -92,11 +92,13 @@ impl MemoryAct {
                 let erase = &answer["erase"];
                 let done = erase["state"] == "done";
                 let pending = erase["state"] == "pending" && erase["cause"].is_string();
-                // What a person's delete found is unread where its deadline ended it.
-                let found = self == Self::Delete
-                    || erase["found"].is_boolean()
-                    || pending && erase["cause"] == "records";
-                let whole = (done || pending) && found && nothing(&erase["joined"]);
+                // What a person's delete found is unread where its deadline ended it, and told in every other answer.
+                let told = match erase.get("found") {
+                    _ if self == Self::Delete => true,
+                    Some(found) => found.is_boolean() && erase["cause"] != "records",
+                    None => pending && erase["cause"] == "records",
+                };
+                let whole = (done || pending) && told && nothing(&erase["joined"]);
                 whole.then(|| Ok((Settled::Erase(erase.clone()), done)))
             }
             (Self::Archive, Some(Some((_, at)))) => {

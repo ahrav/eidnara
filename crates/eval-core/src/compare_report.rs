@@ -951,8 +951,8 @@ const SET_ASIDE: &str = "The records of the isolation cases stand in";
 const HOW_THEY_LOOKED: &str = "Each of these looks comes right behind its act, but for 5.11 and 6.29, which look behind \
 one further call, a Read of the record that went and a message that is handed in, for 1.22, 1.29, 1.30, 5.8, 5.12, 5.18 \
 to 5.22, 5.24 and 6.34, whose erase or delete is sent again for up to a minute where it is pending, as on a build, \
-for 5.18 to 5.22 and 5.24, which look again behind later calls of the host, of a newcomer and of open sessions, and \
-for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the \
+for 5.18 to 5.22, which look again behind later calls of the host, of a newcomer and of open sessions, for 5.24, which \
+looks at the next pass of two open sessions alone, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the \
 data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.";
 
 /// Behind the number of the rows, with no point at its end.

@@ -3045,8 +3045,14 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
     crate::claim_sources::ClaimMaterializer::register(&kernel, now_ms()).unwrap();
     let holds = || [8, 9, 10].map(|route| held(&handler, route).len());
     let own = erase_on(&handler, &project, (9, "third"), json!({ "own": true })).await;
-    assert_eq!(own["erase"]["state"], "done", "{own}");
+    // What a route alone holds is told by no answer.
+    assert_eq!(
+        own["erase"],
+        json!({ "state": "done", "joined": [], "found": false })
+    );
     assert_eq!(holds(), [1, 0, 1], "what the route's person alone keeps");
+    offer(9, "third").await;
+    assert_eq!(holds(), [1, 1, 1]);
     let erased = erase_the_project(&handler, &project).await;
     assert_eq!(erased["erase"], json!({ "state": "done", "joined": [] }));
     assert_eq!(holds(), [0, 0, 1]);

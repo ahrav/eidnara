@@ -19102,9 +19102,31 @@ mod tests {
                 start: Some("Use tabs.".to_owned()),
             };
             state.hold(&source(rowid), vec![named], erases);
-            let held = state.held_starts_for_test().len();
-            assert_eq!(held, rowid, "behind {}", queues[rowid]);
         }
+        // The session of the person hears of the repeat by its id alone.
+        assert_eq!(state.held_repeats_for_test(), ["mem-0", "mem-1", "mem-2"]);
+        assert_eq!(state.held_starts_for_test(), ["mem-1", "mem-2"]);
+        let behind = NamedMemory {
+            member: "rejected_repeats",
+            memory: "mem-3".to_owned(),
+            row: String::new(),
+            start: Some("Use tabs.".to_owned()),
+        };
+        state.hold(&source(0), vec![behind], state.erases_of(queues[0]));
+        assert_eq!(state.held_starts_for_test(), ["mem-1", "mem-2", "mem-3"]);
+        // A session's deletion names the project, and takes the links of each queue of it.
+        let session = source(1).session_id;
+        for (session, left) in [("another", 2), (&*session, 0)] {
+            state.forget_session(session, &["p".to_owned()].into());
+            assert_eq!(state.unlinked.len(), left, "{session}");
+        }
+        // The count of the persons is bounded: at the bound every earlier reading of it is out of date.
+        let read = state.erases_of(queues[1]);
+        for person in 0..200 {
+            state.drop_starts(&format!("p:principal:{person}"), |_| true);
+        }
+        assert_ne!(state.erases_of(queues[1]), read);
+        assert!(state.persons_erases.len() <= 64);
     }
 
     /// The records of one text are read in batches, so a rejected statement is
