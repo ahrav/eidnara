@@ -70,7 +70,8 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
+///   broke, and the member at fault, where there is one: `member`, its path, and `place` for one that the contract does not
+///   define, as [`Fault`] states; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
 ///   `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a NUL, `out_of_range` and
 ///   `principal`.
@@ -91,7 +92,6 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// gateway's clock to timestamp receipt and measure elapsed time.
 ///
 /// [`decode_request`]: portable_contract::decode_request
-/// [`request_fault`]: portable_contract::request_fault
 pub async fn serve<D: Daemon>(
     gateway: &mut Gateway<D>,
     mut input: impl BufRead,
@@ -634,7 +634,7 @@ impl<'a> Note<'a> {
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             form: answered.form,
-            fault: answered.fault,
+            fault: answered.fault.clone(),
             cause: answered.cause,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
@@ -1079,7 +1079,7 @@ mod tests {
                 faulted(None, "unread", None),
                 faulted(None, "not_json", None),
                 faulted(None, "not_json", None),
-                faulted(Some("f-1"), "unknown_member", None),
+                faulted(Some("f-1"), "unknown_member", Some("#4")),
                 answered(Some("f-1"), "denied"),
                 answered(Some(escaped), "denied"),
                 json!({"event": "input_ended"}),
@@ -1298,12 +1298,17 @@ mod tests {
         );
     }
 
-    /// The log's `answered` line of a line refused with `malformed_request`.
+    /// The log's `answered` line of a line refused with `malformed_request`. A `member` that begins with `#` is one
+    /// that the contract does not define, by its place in the request.
     fn faulted(request_id: Option<&str>, what: &str, member: Option<&str>) -> Value {
         let mut note = answered(request_id, "malformed_request");
         note["fault"] = json!({"what": what});
-        if let Some(member) = member {
-            note["fault"]["member"] = json!(member);
+        match member.map(|member| (member, member.strip_prefix('#'))) {
+            Some((_, Some(place))) => {
+                note["fault"]["place"] = json!(place.parse::<u64>().unwrap());
+            }
+            Some((member, None)) => note["fault"]["member"] = json!(member),
+            None => {}
         }
         note
     }
@@ -1334,7 +1339,7 @@ mod tests {
     }
 
     /// Sixteen lines a host's author can write in a first hour, each with one fault put into it by hand: the log
-    /// names the rule the line broke and, where the contract's table holds the member at fault, the member. A
+    /// names the rule the line broke and the member at fault, one that no table holds by its place. A
     /// gateway that computed the fault and left it off its log fails at the first row, and so does one that wrote
     /// it on the answer.
     #[test]
@@ -1363,7 +1368,7 @@ mod tests {
             (find("m08", r#""query":"tabs","sources":"memory","limit":5,"deadline_ms":500"#),
                 Some("m08"), "wrong_type", Some("sources")),
             (find("m09", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"workspace":"ws""#),
-                Some("m09"), "unknown_member", None),
+                Some("m09"), "unknown_member", Some("#7")),
             (find("m10", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":10000"#),
                 Some("m10"), "out_of_range", Some("deadline_ms")),
             (find("m11", r#""query":"tabs","sources":["memory"],"limit":5.0,"deadline_ms":500"#),
@@ -1402,50 +1407,40 @@ mod tests {
         )]);
     }
 
-    /// A line over 64 KiB is not read a second time for its member: a value out of its range names the member as on a
-    /// short line, and so it does in a request written as a list of its values, where a short line reads
-    /// `no_operation`; a missing, a repeated or a wrongly typed member and a list past its bound name none, and an
-    /// integer past 32 bits, an operation whose value is no object and a bare operation word are of another type.
-    /// Whether a line of another outer form is JSON is still read to its end, as the two lines that differ in their
-    /// last byte alone show. The bound itself is held by the line of 65,536 bytes and the one a byte longer.
+    /// A line of more than 64 KiB names the member at fault, and its rule, as a short one does, whatever makes it long: its
+    /// query, its white space or what stands in an operation's place. Whether a line of another outer form is JSON is read
+    /// to its end, as the two lines that differ in their last byte alone show. Rejects a build that reads no such line for
+    /// its member, as the release of 29 December and the default branch behind it do.
     #[test]
-    fn the_log_names_the_fault_of_a_line_too_long_to_be_read_twice() {
+    fn the_log_names_the_member_at_fault_of_a_long_line() {
         let long = "x".repeat(70_000);
         let find = |id: &str, query: &str, body: &str| {
             format!(r#"{{"find":{{"request_id":"{id}","handle":"h","query":"{query}",{body}}}}}"#)
         };
         let sources = vec![r#""memory""#; 17].join(",");
-        let unended = find("n", "", r#""sources":["memory"],"limit":5"#);
-        let missing_at = |length: usize| {
-            let query = "x".repeat(length - unended.len());
-            find("n", &query, r#""sources":["memory"],"limit":5"#)
-        };
-        assert_eq!(missing_at(65_536).len(), 65_536);
         let long_find = |id: &str, body: &str| find(id, &long, body);
-        let padded = |id: &str, body: &str| find(id, "", body) + &" ".repeat(70_000);
+        let blank = " ".repeat(70_000);
+        let padded = |id: &str, body: &str| find(id, "", body) + &blank;
         #[rustfmt::skip]
         let rows = [
             (long_find("n01", r#""sources":["memory"],"limit":5,"deadline_ms":500"#), Some("n01"), "out_of_range", Some("query")),
-            (long_find("n02", r#""sources":["memory"],"limit":5"#), Some("n02"), "missing_member", None),
-            (long_find("n03", r#""sources":["memory"],"limit":5,"limit":5,"deadline_ms":500"#), Some("n03"), "repeated_member", None),
-            (long_find("n04", r#""sources":["memory"],"limit":"5","deadline_ms":500"#), Some("n04"), "wrong_type", None),
-            (long_find("n05", r#""sources":["memory"],"limit":4294967296,"deadline_ms":500"#), Some("n05"), "wrong_type", None),
-            (long_find("n06", &format!(r#""sources":[{sources}],"limit":5,"deadline_ms":500"#)), Some("n06"), "out_of_range", None),
-            (long_find("n07", r#""workspace":"ws""#), Some("n07"), "unknown_member", None),
-            (long_find("n08", r#""sources":["memory"],"limit":1e999,"deadline_ms":500"#), Some("n08"), "wrong_type", None),
-            (long_find("n09", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[],5]]"#), Some("n09"), "wrong_type", None),
-            (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", None),
-            (format!(r#"{{"find":"{long}"}}"#), None, "wrong_type", None),
-            (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
-            // The same list with an empty key: the range is weighed ahead of the form.
-            (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
-            (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", None),
-            (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
+            (long_find("n02", r#""sources":["memory"],"limit":5"#), Some("n02"), "missing_member", Some("deadline_ms")),
+            (long_find("n03", r#""sources":["memory"],"limit":5,"limit":5,"deadline_ms":500"#), Some("n03"), "repeated_member", Some("limit")),
+            (long_find("n04", r#""sources":["memory"],"limit":"5","deadline_ms":500"#), Some("n04"), "wrong_type", Some("limit")),
+            (long_find("n05", r#""sources":["memory"],"limit":4294967296,"deadline_ms":500"#), Some("n05"), "out_of_range", Some("limit")),
+            (long_find("n06", &format!(r#""sources":[{sources}],"limit":5,"deadline_ms":500"#)), Some("n06"), "out_of_range", Some("sources")),
+            (long_find("n07", r#""workspace":"ws""#), Some("n07"), "unknown_member", Some("#4")),
+            (long_find("n08", r#""sources":["memory"],"limit":1e999,"deadline_ms":500"#), Some("n08"), "wrong_type", Some("limit")),
+            (long_find("n09", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[],5]]"#), Some("n09"), "wrong_type", Some("candidates[0]")),
+            (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", Some("candidates[0]")),
+            (format!(r#"{{"find":"{long}"}}"#), None, "no_operation", None),
+            (format!(r#"{{"read":["r","h","memory","k",4,500]}}{blank}"#), None, "no_operation", None),
+            (format!(r#"{{"read":["r","h","memory","",4,500]}}{blank}"#), None, "no_operation", None),
+            (format!(r#"{{"write":["r","h","memory","w",500]}}{blank}"#), None, "no_operation", None),
+            (format!(r#""bind"{blank}"#), None, "no_operation", None),
             (format!(r#"{{"erase":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
             (format!(r#"["{long}"}}"#), None, "not_json", None),
-            (missing_at(65_536), Some("n"), "missing_member", Some("deadline_ms")),
-            (missing_at(65_537), Some("n"), "missing_member", None),
         ];
         assert_faults(&rows);
     }

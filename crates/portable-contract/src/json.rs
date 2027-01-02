@@ -2,10 +2,9 @@
 //! string where a number is defined among them, and every value of a member no shape defines are passed over
 //! with their form checked and nothing kept.
 //!
-//! The request decode reads here too, for a provider's log alone: with the [`Reader`] it walks a request line of
-//! 64 KiB or less that holds an object at its root and that it has refused, other than unread or as no JSON, to find
-//! the member at fault. How far the walk goes, the module of the requests says. The reader accepts and refuses no
-//! request line.
+//! The request decode reads here too, for a provider's log alone: with the [`Reader`] it walks a request line that holds
+//! an object at its root and that it has refused, other than unread, to find the member at fault. How far the walk
+//! goes, the module of the requests says. The reader accepts and refuses no request line.
 
 use crate::{MAX_LINE_BYTES, WORD_BYTES};
 
@@ -338,7 +337,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads `byte` where it is the next byte behind white space.
-    fn take(&mut self, byte: u8) -> bool {
+    pub(crate) fn take(&mut self, byte: u8) -> bool {
         let taken = self.peek() == Some(byte);
         self.at += usize::from(taken);
         taken
@@ -417,6 +416,15 @@ impl<'a> Reader<'a> {
                 return None;
             }
         }
+    }
+
+    /// Reads a member's name and its colon: the one of `names` that it is, or `None` within for another. A name that is no
+    /// Unicode text fails the read.
+    pub(crate) fn name(&mut self, names: &[&'static str]) -> Option<Option<&'static str>> {
+        let name = self.take(b'"').then(|| self.quoted())??;
+        let known =
+            (names.iter().copied()).find(|known| name.word(&mut [0; WORD_BYTES.1]) == *known);
+        self.take(b':').then_some(known)
     }
 
     /// Reads a string from behind its opening quote; one that is no Unicode text fails the read.

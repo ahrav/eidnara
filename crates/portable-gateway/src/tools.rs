@@ -472,7 +472,7 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
     let next = if is_malformed {
-        refused_step(&serde_json::to_value(answered.fault)?, tool)
+        refused_step(&serde_json::to_value(&answered.fault)?, tool)
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
     } else if answered.outcome == "written" {
@@ -629,20 +629,19 @@ fn write_step(word: &str) -> &'static str {
 }
 
 /// What the caller of `tool` does at a refused call, by its [`Fault`] as the log has it, `null` where the answer has
-/// none: the rule that the call broke and the argument at fault, where that is one of the tool's own. A member that is
-/// none of them reads as an unknown one, whose name the fault does not hold, and a fault that names no member can be of
-/// either, or of a member of one of the tool's forms. The fault holds no value of the call, so the sentence holds none.
+/// none: the rule that the call broke and the path of the member at fault, where that is one of the tool's own arguments or
+/// stands inside one. A member that is
+/// neither reads as an unknown one, whose name the fault does not hold. The fault holds no value of the call, so the
+/// sentence holds none.
 fn refused_step(fault: &Value, tool: &Tool) -> String {
     let Tool {
         name, forms, takes, ..
     } = tool;
     let member = fault["member"].as_str();
-    let is_taken = |member| tool.arguments.contains(&member) || forms.contains(&member);
-    let rule = match member {
-        Some(member) if !is_taken(member) => "unknown_member",
-        // A `write` of one of these forms has the form or a member named where a value is out of its range. A `refer` can
-        // have none, for its list on a long line, and `Call::unserved` refuses it ahead of the decoder.
-        None if !forms.is_empty() && fault["what"] == "out_of_range" => "not_one_form",
+    let is_taken = |argument| tool.arguments.contains(&argument) || forms.contains(&argument);
+    let argument = member.and_then(|path| path.split(['.', '[']).next());
+    let rule = match argument {
+        Some(argument) if !is_taken(argument) => "unknown_member",
         _ => fault["what"].as_str().unwrap_or_default(),
     };
     let or_within = if forms.is_empty() {
@@ -651,14 +650,7 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
         " or a member of one"
     };
     let alone = if forms.is_empty() { "" } else { NOT_FOR_ONE };
-    let argument = |is: &str| match member {
-        // A value at fault inside a form names the form, and a member that a form repeats names none.
-        Some(member) if forms.contains(&member) && rule != "repeated_member" => {
-            format!("The argument `{member}` or a member of it is {is}.")
-        }
-        Some(member) => format!("The argument `{member}` is {is}."),
-        None => format!("An argument{or_within} is {is}, or is one that `{name}` does not take."),
-    };
+    let at_fault = |is: &str| format!("The argument `{}` is {is}.", member.unwrap_or_default());
     let broken = match rule {
         "unknown_member" => {
             format!(
@@ -668,10 +660,10 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
         "not_one_form" => {
             format!("The call holds no form or more than one; `{name}` takes {takes}.")
         }
-        "out_of_range" => argument("out of its range"),
-        "missing_member" => argument("missing"),
-        "wrong_type" => argument("of the wrong type"),
-        "repeated_member" => argument("given twice"),
+        "out_of_range" => at_fault("out of its range"),
+        "missing_member" => at_fault("missing"),
+        "wrong_type" => at_fault("of the wrong type"),
+        "repeated_member" => at_fault("given twice"),
         "not_json" => {
             "A string of the arguments holds an escape that stands for no character.".to_owned()
         }

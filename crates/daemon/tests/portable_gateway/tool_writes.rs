@@ -284,11 +284,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
     );
     let no_form = "The call holds no form or more than one; `memory_write` takes `source`, `write_id` and exactly one of \
                    `put`, `correct` and `retire`.";
-    let or_else = |is: &str| {
-        format!(
-            "An argument or a member of one is {is}, or is one that `memory_write` does not take."
-        )
-    };
+    let no_rationale = "The argument `put.content.rationale` is missing.";
     let content = r#"{"category":"FACT","summary":"zebrine","rationale":""}"#;
     let good = format!(r#""source":"memory","write_id":"a-lamp","put":{{"content":{content}}}"#);
     let with = |member: &str| format!("{{{good},{member}}}");
@@ -310,17 +306,17 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (with(r#""refer":{"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (with(r#""refer":1,"request_id":"zebrine""#), "not_served", unknown.clone()),
         (with(r#""refer":null"#), "wrong_type", unknown.clone()),
-        (with(r#""retire":null"#), "wrong_type", "The argument `retire` or a member of it is of the wrong type.".to_owned()),
+        (with(r#""retire":null"#), "wrong_type", "The argument `retire` is of the wrong type.".to_owned()),
         (instead(&form, r#","ref\u0065r" : {"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(&form, r#","refer":{"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(r#""rationale":"""#, r#""rationale":"","author":"zebrine""#), "unknown_member", unknown.clone()),
-        (with(r#""retire":{"key":"k","revision":1}"#), "out_of_range", no_form.to_owned()),
-        (instead(&form, ""), "out_of_range", no_form.to_owned()),
+        (with(r#""retire":{"key":"k","revision":1}"#), "not_one_form", no_form.to_owned()),
+        (instead(&form, ""), "not_one_form", no_form.to_owned()),
         (instead(r#""write_id":"a-lamp","#, ""), "missing_member", "The argument `write_id` is missing.".to_owned()),
-        (instead(r#","rationale":"""#, ""), "missing_member", or_else("missing")),
-        (instead(r#""FACT""#, r#"" ""#), "out_of_range", "The argument `put` or a member of it is out of its range.".to_owned()),
-        (instead(&form, r#","correct":{"key":"k","revision":"1","content":{}}"#), "wrong_type", "The argument `correct` or a member of it is of the wrong type.".to_owned()),
-        (instead(r#""zebrine","rationale":"""#, &format!(r#""{}""#, "zebrine".repeat(10_000))), "missing_member", or_else("missing")),
+        (instead(r#","rationale":"""#, ""), "missing_member", no_rationale.to_owned()),
+        (instead(r#""FACT""#, r#"" ""#), "out_of_range", "The argument `put.content.category` is out of its range.".to_owned()),
+        (instead(&form, r#","correct":{"key":"k","revision":"1","content":{}}"#), "wrong_type", "The argument `correct.revision` is of the wrong type.".to_owned()),
+        (instead(r#""zebrine","rationale":"""#, &format!(r#""{}""#, "zebrine".repeat(10_000))), "missing_member", no_rationale.to_owned()),
         (with(r#""refer":1,"candidates":1,"candidates":2"#), "not_served", unknown),
         (instead(r#""a-lamp""#, "7"), "wrong_type", "The argument `write_id` is of the wrong type.".to_owned()),
     ];

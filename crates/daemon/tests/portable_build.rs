@@ -76,7 +76,7 @@ use portable_contract::{
     decode_request,
 };
 use sequences::sent;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sha2::Digest as _;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -869,6 +869,60 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
         "{:?} is no wait past {stated_bounds:?}",
         portable_conformance::REFERENCE_BIND_WAIT
     );
+}
+
+/// "Reject … mismatched responses": under the request's own id a gateway answers the Find with two results at a limit of
+/// one, with a result of a source that was not asked and with a report of one, and the Read with `content` at another
+/// revision and with a `changed` that names the pair asked for. The client prints none of them and ends with 1 once its
+/// own wait is over, behind the lines of the answers that came ahead. Beside each, the answer that fits is printed. Rejects
+/// a client that matches an answer by its id alone, as the one in release 1's pinned build does: it prints each.
+#[test]
+fn the_reference_client_prints_no_answer_that_does_not_fit_its_request() {
+    let client = example("reference_client");
+    let result = |source: &str, key: &str| json!({"source": source, "key": key, "revision": 5});
+    let found = |results: &[Value], source: &str| {
+        let report = json!({"source": source, "outcome": "complete", "freshness": "current"});
+        json!({"request_id": "c2", "results": results, "sources": [report]})
+    };
+    let good = found(&[result("memory", "k")], "memory");
+    let content = |revision: u64| {
+        json!({"request_id": "c3", "outcome": "content", "revision": revision,
+            "content": {"category": "FACT", "summary": "s", "rationale": ""},
+            "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"}})
+    };
+    let changed = json!({"request_id": "c3", "outcome": "changed", "key": "k", "revision": 5});
+    let two = found(&[result("memory", "k"), result("memory", "l")], "memory");
+    let bound = json!({"request_id": "c1", "version": 1, "handle": "h",
+        "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
+        "scope": {"workspace": "ws", "principal": "reference-client"}});
+    let unfit = [
+        (&good, content(9), 2),
+        (&good, changed, 2),
+        (&two, content(5), 1),
+        (&found(&[result("team", "k")], "memory"), content(5), 1),
+        (&found(&[], "team"), content(5), 1),
+        // The control: each answer fits.
+        (&good, content(5), 3),
+    ];
+    let runs = unfit.map(|(found, read, printed)| {
+        let answers = [&bound, found, &read].map(|answer| format!("read -r l; echo '{answer}'"));
+        let script = answers.join("\n") + "\nread -r l";
+        let running = Command::new(&client)
+            .args(["ws", "harbor", "sh", "-c", &script])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("the reference client runs");
+        (running, [bound.clone(), found.clone(), read], printed)
+    });
+    for (running, answers, printed) in runs {
+        let output = running.wait_with_output().expect("the client ends");
+        let lines: Vec<Value> = (String::from_utf8_lossy(&output.stdout).lines())
+            .map(|line| serde_json::from_str(line).expect("a JSON line"))
+            .collect();
+        assert_eq!(lines, answers[..printed], "{answers:?}");
+        let code = i32::from(printed < answers.len());
+        assert_eq!(output.status.code(), Some(code), "{answers:?}");
+    }
 }
 
 /// The reference client ends its gateway by closing the gateway's input, so the gateway's log holds the line of the

@@ -4552,7 +4552,8 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         json_lines(log),
         [
             held,
-            faulted("f-named", json!({"what": "unknown_member"})),
+            // Behind `deadline_ms`, `handle` and `limit`, as the JSON library orders an object's members by their names.
+            faulted("f-named", json!({"what": "unknown_member", "place": 4})),
             faulted(
                 "f-candidates",
                 json!({"what": "not_served", "member": "candidates"})
@@ -6081,10 +6082,11 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
             launched(),
             called(1, "complete", 0, 1_250_000),
             called(2, "unavailable", 0, 1_250_000),
-            faulted(3, json!({"what": "unknown_member"})),
+            // Behind the mode's own three members, ahead of the caller's: `limit` in a Find, `key` in a Read.
+            faulted(3, json!({"what": "unknown_member", "place": 5})),
             faulted(4, json!({"what": "out_of_range", "member": "limit"})),
             faulted(5, json!({"what": "not_served", "member": "candidates"})),
-            faulted(6, json!({"what": "unknown_member"})),
+            faulted(6, json!({"what": "unknown_member", "place": 5})),
             faulted(7, json!({"what": "out_of_range", "member": "revision"})),
             json!({"event": "input_ended"}),
         ]
@@ -6187,7 +6189,7 @@ async fn a_listing_and_a_refused_write_call_make_no_call_of_the_daemon() {
             }
             vec![
                 refused(1, json!({"what": "not_served", "member": "refer"})),
-                refused(2, json!({"what": "out_of_range"})),
+                refused(2, json!({"what": "not_one_form"})),
             ]
         } else {
             for reply in &replies[1..] {

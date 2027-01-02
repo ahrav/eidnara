@@ -1672,7 +1672,8 @@ fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
 /// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
 /// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
 /// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
-/// it. The log names each line's fault, read off the line by hand, and the Bind's cause, so it was not silent. A
+/// it. The log names each line's fault, read off the line by hand, with the place of a member that no table lists, and the
+/// Bind's cause, so it was not silent. A
 /// decoder that named the member a line holds, or quoted its own error, fails.
 #[test]
 fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
@@ -1712,19 +1713,20 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (bind_with("sources", json!([format!("{word}-1")])), "out_of_range", Some("sources")),
         (bind_with("operations", json!([word, word])), "out_of_range", Some("operations")),
         (bind_with("directory", json!(word)), "out_of_range", Some("directory")),
-        (bind_with(word, json!(1)), "unknown_member", None),
+        // The JSON library writes an object's members in the order of their names, here ahead of `host_session`.
+        (bind_with(word, json!(1)), "unknown_member", Some("#1")),
         (find_with(word, "limit", json!(word)), "wrong_type", Some("limit")),
         (find_with(word, "sources", json!({word: word})), "wrong_type", Some("sources")),
         (twice.into_bytes(), "repeated_member", Some("handle")),
         (read("m", word, word, u64::MAX).to_string().into_bytes(), "out_of_range", Some("revision")),
         (unknown_operation.to_string().into_bytes(), "no_operation", None),
         (json!([word]).to_string().into_bytes(), "no_operation", None),
-        (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates")),
-        (candidates(json!({"source": word, word: word})), "unknown_member", None),
+        (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates[0].source")),
+        (candidates(json!({"source": word, word: word})), "unknown_member", Some("candidates[0]#1")),
         (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
-        (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
+        (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", Some("limit")),
         (with_nul.to_string().into_bytes(), "out_of_range", Some("principal")),
     ];
     assert_eq!(rows.len(), 19);
@@ -1768,7 +1770,13 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     for ((line, what, member), note) in rows.iter().zip(&faults) {
         let mut fault = json!({"what": what});
         if let Some(member) = member {
-            fault["member"] = json!(member);
+            let (path, place) = member.split_once('#').unwrap_or((member, ""));
+            if !path.is_empty() {
+                fault["member"] = json!(path);
+            }
+            if let Ok(place) = place.parse::<u64>() {
+                fault["place"] = json!(place);
+            }
         }
         let line = String::from_utf8_lossy(&line[..line.len().min(200)]);
         assert_eq!(note["fault"], fault, "{line}");

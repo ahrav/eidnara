@@ -1306,6 +1306,13 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer the gateway
   gave it on its own standard error. On the line of a request that the gateway refused with `malformed_request`, `fault`
   names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
+  A gateway built from this checkout's source gives in `member` the path of that member from the request's object, such as
+  `limit`, `put.content.category` or `candidates[2].key`, where an entry's number counts from 0. A member that the
+  contract does not define has a name of the caller's own, which no log line repeats: `place` counts it, from 1, among the
+  members of the object that `member` names, or of the request where `member` is absent. Release 1's pinned build and
+  each release up to `eidnara-2026.12.29` name less: no member that the contract does not define or that an entry or a
+  form lacks or repeats, the list or the form in the place of a member inside it, and on a line over 64 KiB a member only
+  for a value out of its range.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a
@@ -1449,8 +1456,15 @@ commit request of the statement, and the daemon refuses a request over 1 MiB of 
 answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent again. To
 build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`. The pinned
 build's client matches an answer to its request by the request id alone, so it prints one that does not fit the
-request, such as a `content` at another revision. The client built from this checkout discards such an answer, as the
-contract's client rules ask.
+request, such as a `content` at another revision. It stays as release 1 published it, and it is for that build's own
+gateway. The client built from this checkout discards such an answer, as the contract's client rules ask, and so does the
+client in the crate `portable-contract` from the tag `eidnara-2026.12.27` on. For a client of your own take the crate at
+the tag of the newest [release](https://github.com/ahrav/eidnara/releases) and not at the tag `contract-release-1`:
+
+```toml
+[dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", tag = "eidnara-2026.12.29" }
+```
 
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
@@ -1461,7 +1475,7 @@ path may have at most 45. A run that a signal ends leaves its daemon running: en
 run says, with that name.
 
 A second repository, with Rust 1.98 or newer, takes both crates at the release's tag and runs the suite against the
-pinned build:
+pinned build. This is the way to run the suite, and the block above the way to take a client:
 
 ```toml
 [dev-dependencies]
@@ -1669,7 +1683,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 - The tool mode serves no `host_references`: a Find of it reports `denied`, since no host stands between the result and its reader.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
-- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
+- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is one of the tool's own, the argument at fault by its path, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
 - **The listing.** `memory_find` carries the contract's Find, `memory_read` its Read and `memory_write` its `write`. The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
 
   ```text

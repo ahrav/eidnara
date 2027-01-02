@@ -32,8 +32,8 @@
 //! the host wire document defines. The daemon's ranked search takes [`expired`] alone.
 //!
 //! For a provider's log, which the contract does not define, [`decode_request_or_fault`] gives beside the refusal why
-//! the line was refused, and [`request_fault`] gives it alone: a [`Rule`] and a member of the request tables, never
-//! text of the line.
+//! the line was refused, and [`request_fault`] gives it alone: a [`Rule`] and the member at fault, by its path in the
+//! contract's names or by its place, never text of the line.
 
 #![forbid(unsafe_code)]
 
