@@ -51,11 +51,17 @@ pub struct Shown {
     project: Option<String>,
 }
 
+/// The two numbers of a workspace and who archived it when.
+type Counted = (u64, u64, Option<Archived>);
+
+/// How often a count that names persons is taken again where the workspace changes under it.
+const COUNTS: usize = 4;
+
 impl WorkspaceShow {
-    /// Sends the read over a route of its own, and one for each person beside it. The error is the word of a refusal, of a daemon that was not reached or of an
-    /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
-    /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// Sends the read over a route of its own, and one for each person beside it. The error is the word of a refusal, of a
+    /// daemon that was not reached, of an answer without the two numbers or the state, or of a workspace that changed under
+    /// each count. A fixed word stands as it is, also where the workspace's id is spelled like it; the daemon is sent the id
+    /// in digests alone and cannot repeat it. No word holds a path. The connection is as a [`seed`](crate::seed) call's.
     ///
     /// # Panics
     ///
@@ -80,15 +86,7 @@ impl WorkspaceShow {
             project: (self.directory.is_some()).then(|| shared_scope(&root)),
         })
     }
-}
 
-/// The two numbers of a workspace and who archived it when.
-type Counted = (u64, u64, Option<Archived>);
-
-/// How often a count that names persons is taken again where the workspace changes under it.
-const COUNTS: usize = 4;
-
-impl WorkspaceShow {
     /// The first count that the next one repeats, where the read names a person: the numbers come from several answers, and
     /// those of two times would be of a workspace that never stood so.
     async fn settled(&self, config: &GatewayConfig, route: &Route) -> Result<Counted, String> {

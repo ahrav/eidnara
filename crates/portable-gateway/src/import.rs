@@ -111,8 +111,8 @@ fn bounded(from: &Path) -> io::Result<Vec<u8>> {
 
 impl WorkspaceImport {
     /// Reads the file, compares it with what the workspace shows to nobody and to each person whose memories come along, and
-    /// sends each line that is missing there in the file's
-    /// order, over a route of its own that names nobody and one beside it for each person whose name a line is written in.
+    /// sends each line that is missing there in the file's order, over a route of its own that names nobody and one beside
+    /// it for each person whose name a line is written in.
     /// Where the file was written from another workspace, each of its ids is first given anew for the one that receives it.
     /// The error is the operator's line for every other end, and it says that nothing was written or how many lines are
     /// stored. The same import sent again goes on with what is missing, unless the store masked a text at its write that the
