@@ -454,6 +454,7 @@ mod tests {
 
     fn memory(attribution: &str, quote: &str) -> CapturedMemory {
         CapturedMemory {
+            command: None,
             category: "CONSTRAINTS".into(),
             content: format!("{attribution}: {quote}"),
             quote: quote.into(),

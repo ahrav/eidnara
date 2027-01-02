@@ -311,7 +311,8 @@ impl Citation {
         if settlement == SettlementOutcome::Off {
             return Ok(empty(CitationReason::SourceCaptureOff));
         }
-        let (blocks, located) = read_blocks(&job.text, |indexes| {
+        // A block that holds the words alone is a command's body, which nobody typed.
+        let (blocks, located) = read_blocks(&job.line(), |indexes| {
             let lineages = message_lineages(job, indexes.clone());
             Ok(envelope
                 .live_source_descriptors_of_lineages(OccurrenceClass::Messages, &lineages)?
@@ -561,6 +562,7 @@ mod tests {
     #[test]
     fn a_settlement_key_names_the_jobs_own_session_and_skips_unjoinable_jobs() {
         let job = |harness: &str, message_id: &str| CaptureJob {
+            command: String::new(),
             job_id: "job".into(),
             project: "p".repeat(64),
             harness: harness.into(),
@@ -604,6 +606,7 @@ mod tests {
     #[test]
     fn an_identity_the_encoder_refuses_reads_no_descriptor_and_reports_a_miss() {
         let job = CaptureJob {
+            command: String::new(),
             job_id: "job".into(),
             project: "a".repeat(64),
             harness: "cli".into(),
@@ -757,6 +760,7 @@ mod tests {
                 .join("\n")
         };
         let mut job = CaptureJob {
+            command: String::new(),
             job_id: "job".into(),
             project: "/project".into(),
             harness: "pi".into(),

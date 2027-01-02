@@ -3131,7 +3131,11 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                     role: "user",
                     text: "ask",
                 };
-                let beside = memory_store::memory_capture::BesideFragment { lead: "", tail: "" };
+                let beside = memory_store::memory_capture::BesideFragment {
+                    command: "",
+                    lead: "",
+                    tail: "",
+                };
                 store
                     .enqueue_memory_capture_fragment(source, beside, None, now_ms())
                     .unwrap();

@@ -25,7 +25,6 @@ use serde_json::{Value, json};
 use super::{
     CapturedMemory, ExistingCaptureMemory, Lifetime, MAX_CAPTURE_MEMORY_BYTES, Prose, SPAN_BREAK,
     Speaker, capture_json_text, joined_speaker, quotes_user_written_text, unattributed,
-    with_command,
 };
 use crate::memory_render::MEMORY_CATEGORY_ORDER;
 
@@ -167,7 +166,7 @@ pub(super) fn parse_changes(
     for entry in entries {
         let member = |name: &str| entry.get(name).and_then(Value::as_str);
         let (Some(quote), Some(alias), Some(how), Some(speaker)) = (
-            member("quote").and_then(|quote| with_command(text, quote.trim())),
+            member("quote").map(str::trim),
             member("changes"),
             member("how"),
             member("speaker"),
@@ -210,6 +209,7 @@ pub(super) fn parse_changes(
         changes.push((
             sure,
             CapturedMemory {
+                command: None,
                 category: target.category.clone(),
                 content: quote.to_owned(),
                 quote: quote.to_owned(),
@@ -308,7 +308,7 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
     for entry in entries {
         let member = |name: &str| entry.get(name).and_then(Value::as_str);
         let (Some(quote), Some(holds), Some(speaker)) = (
-            member("quote").and_then(|quote| with_command(text, quote.trim())),
+            member("quote").map(str::trim),
             member("holds"),
             member("speaker"),
         ) else {
@@ -348,6 +348,7 @@ pub(super) fn parse_reading(output: &str, text: &str) -> Result<Vec<CapturedMemo
                 && text.contains(lead)
         });
         statements.push(CapturedMemory {
+            command: None,
             category: category.to_owned(),
             content: quote.to_owned(),
             quote: quote.to_owned(),
@@ -710,6 +711,7 @@ mod tests {
 
     fn proposal(quote: &str, lifetime: Option<Lifetime>, speaker: Speaker) -> CapturedMemory {
         CapturedMemory {
+            command: None,
             category: "PROJECT_RULES".into(),
             content: format!("A paraphrase of {quote}"),
             quote: quote.into(),

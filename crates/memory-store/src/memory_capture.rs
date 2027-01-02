@@ -507,6 +507,8 @@ pub struct CaptureJob {
     pub session_id: String,
     pub message_id: String,
     pub role: String,
+    /// [`BesideFragment::command`].
+    pub command: String,
     pub text: String,
     pub prepared: Option<String>,
     /// The dispatches, whatever their end.
@@ -536,6 +538,14 @@ pub struct RipeSource {
 }
 
 impl CaptureJob {
+    /// What the user typed: the text, with the command's name and one space ahead of it where it has one.
+    pub fn line(&self) -> std::borrow::Cow<'_, str> {
+        match self.command.as_str() {
+            "" => (&self.text).into(),
+            command => format!("{command} {}", self.text).into(),
+        }
+    }
+
     /// The model failures recorded since the source's last pause.
     pub fn failures_since_pause(&self) -> u32 {
         self.failures % MAX_CAPTURE_FAILURES
@@ -708,6 +718,10 @@ pub enum CaptureRefusal {
 pub struct BesideFragment<'a> {
     pub lead: &'a str,
     pub tail: &'a str,
+    /// The name of the command that the user typed ahead of the text, with its slash, empty where none is. It is scanned
+    /// with the text and stored beside it. No job id digests it: a message that an earlier build offered as the words
+    /// behind the name alone keeps its job.
+    pub command: &'a str,
 }
 
 impl<'a> BesideFragment<'a> {
@@ -718,11 +732,38 @@ impl<'a> BesideFragment<'a> {
         Self {
             lead: &text[text.ceil_char_boundary(from)..fragment.start],
             tail: &text[fragment.end..text.floor_char_boundary(to)],
+            command: "",
         }
     }
 
     fn is_empty(self) -> bool {
         self.lead.is_empty() && self.tail.is_empty()
+    }
+}
+
+/// Opens the `text` of a row whose message has a command's name, and stands again behind the count of the name's bytes.
+/// The table has no column of its own for the name, and its shape is that of each store there is.
+const NAME_MARK: char = '\u{1}';
+
+/// The `text` of the row that holds `text` typed behind `command`: behind the count, the line that the user typed. A text
+/// that opens with the mark has a count too, so that no message reads as one with a name.
+fn row_text(command: &str, text: String) -> String {
+    if command.is_empty() && !text.starts_with(NAME_MARK) {
+        return text;
+    }
+    format!("{NAME_MARK}{}{NAME_MARK}{command} {text}", command.len())
+}
+
+/// The command's name and the text that [`row_text`] joined. A row of an earlier build has no count and is its text.
+fn named_text(row: String) -> (String, String) {
+    let parted = || {
+        let (bytes, line) = row.strip_prefix(NAME_MARK)?.split_once(NAME_MARK)?;
+        let (command, text) = line.split_at_checked(bytes.parse().ok()?)?;
+        Some((command, text.strip_prefix(' ')?))
+    };
+    match parted() {
+        Some((command, text)) => (command.to_owned(), text.to_owned()),
+        None => (String::new(), row),
     }
 }
 
@@ -1398,7 +1439,7 @@ impl MemoryStore {
             || source.harness == OBSERVATIONAL_CAPTURE_HARNESS)
             || !matches!(source.role, "user" | "assistant")
             || source.text.trim().is_empty()
-            || source.text.len() > MAX_CAPTURE_SOURCE_BYTES
+            || beside.command.len() + source.text.len() > MAX_CAPTURE_SOURCE_BYTES
             || beside.lead.len().max(beside.tail.len()) > FRAGMENT_CONTEXT_BYTES
             || [source.session_id, source.message_id]
                 .iter()
@@ -1414,7 +1455,16 @@ impl MemoryStore {
         write.identity("project", source.project)?;
         write.identity("session_id", source.session_id)?;
         write.identity("message_id", source.message_id)?;
-        let text = write.content_fragment("text", source.text, beside)?;
+        let (mut command, mut lead) = (String::new(), beside.lead.to_owned());
+        if !beside.command.is_empty() {
+            command = write.content("command", beside.command)?;
+            lead = format!("{} {lead}", beside.command);
+        }
+        let scanned = BesideFragment {
+            lead: &lead,
+            ..beside
+        };
+        let text = write.content_fragment("text", source.text, scanned)?;
         let (domain, alone) = if beside.is_empty() {
             (JOB_ID_DOMAIN, None)
         } else {
@@ -1443,7 +1493,7 @@ impl MemoryStore {
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
             // a source that has its row, or that is refused, writes no text.
-            if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
+            if command.len() + text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
             let (project_pending, total) = pending_capture_counts(tx, source.project)?;
             if project_pending >= MAX_PENDING_CAPTURE_PER_PROJECT || total >= MAX_PENDING_CAPTURE_TOTAL {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
@@ -1457,7 +1507,7 @@ impl MemoryStore {
             )?;
             let rowid = self.next_capture_rowid(tx)?;
             tx.execute("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                params![job,source.project,source.harness,source.session_id,source.message_id,source.role,text,now_ms,rowid])?;
+                params![job,source.project,source.harness,source.session_id,source.message_id,source.role,row_text(&command, text),now_ms,rowid])?;
             // Taken ahead of the commit and written behind it, as the plan counts are: no reader finds the row without
             // its time, and a write that does not commit leaves none.
             said = said_at_ms.filter(|_| !is_edit).map(|said_at_ms| (self.said_times(), said_at_ms.min(now_ms)));
@@ -1674,6 +1724,7 @@ impl MemoryStore {
                     let mut statement = conn.prepare_cached(&pending_window_sql(window))?;
                     let rows = statement.query_map(bound, |row| {
                         let job_id: String = row.get(0)?;
+                        let (command, text) = named_text(row.get(6)?);
                         Ok(CaptureJob {
                             said_at_ms: self.said_times().get(&job_id).copied(),
                             job_id,
@@ -1682,7 +1733,8 @@ impl MemoryStore {
                             session_id: row.get(3)?,
                             message_id: row.get(4)?,
                             role: row.get(5)?,
-                            text: row.get(6)?,
+                            command,
+                            text,
                             prepared: row.get(7)?,
                             attempts: row.get(8)?,
                             failures: row.get(9)?,
@@ -1695,13 +1747,14 @@ impl MemoryStore {
                     let mut retained_bytes = 0;
                     for row in rows {
                         let job = row?;
-                        let charge = job.text.len() + job.prepared.as_ref().map_or(0, String::len);
-                        if (!prepared && bytes + job.text.len() > MAX_CAPTURE_SOURCE_BYTES)
+                        let typed = job.command.len() + job.text.len();
+                        let charge = typed + job.prepared.as_ref().map_or(0, String::len);
+                        if (!prepared && bytes + typed > MAX_CAPTURE_SOURCE_BYTES)
                             || retained_bytes + charge > MAX_CAPTURE_BATCH_RETAINED_BYTES
                         {
                             break;
                         }
-                        bytes += job.text.len();
+                        bytes += typed;
                         retained_bytes += charge;
                         jobs.push(job);
                     }
@@ -2703,6 +2756,149 @@ mod tests {
             store.memory_capture_status("/project").unwrap().completed,
             1
         );
+    }
+
+    fn behind<'a>(command: &'a str) -> BesideFragment<'a> {
+        BesideFragment {
+            command,
+            ..BesideFragment::default()
+        }
+    }
+
+    /// The name of a command waits beside its words for as long as they do, in the row's one text: behind a restart each is
+    /// read as it came, and so is a text that a build of no names wrote, or that opens as a row with a name does. Rejects a
+    /// name held in memory alone, and a mark that a message can forge.
+    #[test]
+    fn a_commands_name_waits_with_its_words_across_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let typed = [
+            ("/ship", "Always tag."),
+            ("/übergabe an Köln", "\n\n  Always tag.\n"),
+            ("", "/ship Always tag."),
+            ("", "\u{1}5\u{1}/ship Always tag."),
+            ("/ship", "\u{1}5\u{1}/ship Always tag."),
+            ("", "\u{1}"),
+        ];
+        let ids: Vec<String> = (0..typed.len()).map(|index| format!("m{index}")).collect();
+        for (&(command, text), id) in typed.iter().zip(&ids) {
+            let source = CaptureSource {
+                message_id: id,
+                ..source(text)
+            };
+            let queued = store.enqueue_memory_capture_fragment(source, behind(command), None, 1);
+            accepted(queued.unwrap());
+        }
+        // The rows of a build of no names: no count, or one that fits nothing behind it.
+        let earlier = [
+            "Always tag.",
+            "\u{1}a\u{1}b",
+            "\u{1}9\u{1}/ship it",
+            "\u{1}1\u{1}é b",
+            "\u{1}1",
+        ];
+        for (index, text) in earlier.iter().enumerate() {
+            store
+                .execute_tag_sql_for_test(&format!(
+                    "INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+                     VALUES ('earlier-{index}','/project','pi','session','earlier-{index}','user','{text}',1)"
+                ))
+                .unwrap();
+        }
+        drop(store);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let jobs = store.pending_memory_captures("/project", "pi", 2).unwrap();
+        let read: Vec<(&str, &str)> = (jobs.iter())
+            .map(|job| (job.command.as_str(), job.text.as_str()))
+            .collect();
+        let plain = earlier.map(|text| ("", text));
+        assert_eq!(read, [&typed[..], &plain[..]].concat());
+        assert_eq!(jobs[0].line(), "/ship Always tag.");
+        assert_eq!(jobs[2].line(), "/ship Always tag.");
+        // A build of no names reads the line that the user typed behind the count.
+        let stored: String = store
+            .with_conn_for_test(|conn| {
+                conn.query_row(
+                    "SELECT text FROM memory_capture_jobs WHERE message_id='m0'",
+                    [],
+                    |row| row.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(stored, "\u{1}5\u{1}/ship Always tag.");
+    }
+
+    /// The scan for secrets reads the words behind the command's name, which can be what tells a value, and the name itself.
+    /// The name is no part of a message's identity: one that an earlier build offered as its words alone is no new one.
+    #[test]
+    fn a_commands_name_is_scanned_with_its_words_and_counted_with_them_and_makes_no_new_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let secret = "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x";
+        assert_eq!(redact_durable_text(secret).text, secret);
+        for (id, command, text) in [
+            ("m1", "/curl", secret),
+            ("m2", "/password=hunter-two", "Use it."),
+        ] {
+            let source = CaptureSource {
+                message_id: id,
+                ..source(text)
+            };
+            let queued = store.enqueue_memory_capture_fragment(source, behind(command), None, 1);
+            accepted(queued.unwrap());
+        }
+        let jobs = store.pending_memory_captures("/project", "pi", 2).unwrap();
+        let [told, named] = jobs.as_slice() else {
+            panic!("{} jobs", jobs.len());
+        };
+        assert_eq!(told.command, "/curl");
+        assert!(!told.text.contains("s3cr3t99"), "{}", told.text);
+        assert!(!named.command.contains("hunter"), "{}", named.command);
+        assert_eq!(named.text, "Use it.");
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let id = accepted(
+            store
+                .enqueue_memory_capture(source("Always tag."), 1)
+                .unwrap(),
+        );
+        let again =
+            store.enqueue_memory_capture_fragment(source("Always tag."), behind("/ship"), None, 2);
+        assert_eq!(
+            again.unwrap(),
+            CaptureEnqueue::Accepted {
+                job_id: id,
+                replayed: true
+            }
+        );
+        // A name and its words are one source to the bound of a window, which reads the first whatever it holds.
+        let long = "a ".repeat(MAX_CAPTURE_SOURCE_BYTES / 2);
+        let fits = || CaptureSource {
+            message_id: "long",
+            ..source(&long[..MAX_CAPTURE_SOURCE_BYTES - 5])
+        };
+        assert!(
+            store
+                .enqueue_memory_capture_fragment(fits(), behind("/ships"), None, 3)
+                .is_err()
+        );
+        accepted(
+            store
+                .enqueue_memory_capture_fragment(fits(), behind("/ship"), None, 3)
+                .unwrap(),
+        );
+        let window = |store: &MemoryStore| {
+            let jobs = store.pending_memory_captures("/project", "pi", 4).unwrap();
+            jobs.into_iter()
+                .map(|job| job.message_id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(window(&store), ["native-1"]);
+        store
+            .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs WHERE message_id='native-1'")
+            .unwrap();
+        assert_eq!(window(&store), ["long"]);
     }
 
     #[test]
@@ -3925,7 +4121,7 @@ mod tests {
         // The four bytes of the crab stand at 2 of each seven, and both bounds inside them.
         let text = "ab🦀\n".repeat(30_000);
         let fragment = 77_000..91_001;
-        let BesideFragment { lead, tail } = BesideFragment::of(&text, fragment.clone());
+        let BesideFragment { lead, tail, .. } = BesideFragment::of(&text, fragment.clone());
         for side in [lead, tail] {
             let short = FRAGMENT_CONTEXT_BYTES - side.len();
             assert!((1..=3).contains(&short), "{short}");
@@ -8506,6 +8702,7 @@ mod tests {
             ..source(&text[cut..])
         };
         let beside = BesideFragment {
+            command: "",
             lead: "Another line. ",
             tail: "",
         };

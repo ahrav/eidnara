@@ -571,6 +571,7 @@ fn messages_for(jobs: &[CaptureJob]) -> Vec<CaptureMessage> {
             } else {
                 CaptureRole::Assistant
             },
+            command: job.command.clone(),
             text: job.text.clone(),
             own_id: !super::cite::is_hashed_source_id(&job.message_id),
         })
@@ -1362,7 +1363,7 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
             memory.duplicate_of.as_ref() == Some(&row.id)
                 && row.contested
                 && row.is_later_statement_for(&plan.messages[index])
-                && super::is_same_text(&row.content, &memory.content)
+                && row.said().holds_the_words_of(&memory.said())
         };
         let withheld = plan.withheld.iter().flatten();
         if plan.existing.iter().chain(withheld).any(repeats) {
@@ -1374,8 +1375,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// The repeats that the user message at `index` holds and that its answer, which brought no memory, passes over: a
 /// memory for each stored statement of the user among the rows offered to its request whose words are whole sentences
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
-/// and otherwise as [`super::is_same_text`] compares a repeat, without its closing
-/// marks or without the name of the command that one of the two has ahead of it. The statement is served as
+/// and otherwise as [`super::statement_text`] compares a repeat, without its closing
+/// marks. The statement is served as
 /// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
 /// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
@@ -1390,30 +1391,30 @@ fn held_repeats(
     index: usize,
     judged: [&[CapturedMemory]; 2],
 ) -> Vec<CapturedMemory> {
-    let text = &plan.messages[index].text;
+    let CaptureMessage { command, text, .. } = &plan.messages[index];
     let relayed = judged.map(|memories| super::Relayed::of(text, memories));
     let repeat = |row: &ExistingCaptureMemory| {
         let stored = super::after_user_label(&row.content)?.trim();
-        let words = &stored[super::command_words_at(stored).unwrap_or(0)..];
-        let quote = [stored, words]
+        let forms = [stored, super::statement_text(stored)];
+        let quote = forms
             .into_iter()
-            .flat_map(|form| [form, super::statement_text(form)])
-            .filter_map(|form| super::with_command(text, form))
-            .find(|form| super::states_whole_sentences(text, form))
-            .filter(|quote| super::is_same_text(quote, stored))?;
-        let alone = super::is_same_text(text, stored);
+            .find(|form| super::states_whole_sentences(text, form))?;
+        let alone = super::statement_text(text) == super::statement_text(stored);
         let stands =
             row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
-        (stands && users && !quote.is_empty()).then(|| CapturedMemory {
+        let repeat = CapturedMemory {
             category: row.category.clone(),
             content: format!("{}: {quote}", super::USER_STATED),
             quote: quote.to_owned(),
+            command: super::command_of(command, text, quote),
             duplicate_of: Some(row.id.clone()),
             speaker: Some(super::Speaker::User),
             lifetime: row.current_work.then_some(Lifetime::CurrentWork),
             ..CapturedMemory::default()
-        })
+        };
+        (stands && users && !quote.is_empty() && row.said().holds_the_words_of(&repeat.said()))
+            .then_some(repeat)
     };
     plan.existing.iter().filter_map(repeat).collect()
 }
@@ -1527,15 +1528,18 @@ fn part_from_shared_rows(
         }
         // The words as capture stores them: the comparison takes off capture's label alone, and none that she typed.
         let label = super::quotation_attribution(memory.speaker);
-        let said = format!("{label}: {}", memory.quote);
+        let content = format!("{label}: {}", memory.quote);
+        let said = super::Said {
+            content: &content,
+            ..memory.said()
+        };
         // The class by which a copy is named ([`class_copy`]): a lasting rule is no repeat of work in progress,
         // whether the extractor or a reading calls it lasting.
         let work = super::has_eligible_lifetime(memory)
             .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
         let repeats = |row: &&&ExistingCaptureMemory| {
-            let held = (row.content.as_str(), row.lead.as_deref());
             let linked = memory.duplicate_of.as_ref() == Some(&row.id);
-            let same = || super::is_same_statement(held, &said, memory.lead.as_deref());
+            let same = || super::is_same_statement(row.said(), said);
             !memory.contests.contains(&row.id)
                 && (linked || (matches_delivery_class(work, row.current_work) && same()))
         };
@@ -2758,6 +2762,9 @@ impl CaptureWork {
                     memory.content = format!("{label}: {}", memory.quote);
                 }
             }
+            for memory in memories.iter_mut().chain(&mut read) {
+                memory.command = super::command_of(&job.command, &job.text, &memory.quote);
+            }
             // A user's contest shows whole sentences of the user's message
             // beside the statement, such as a question or a correction in a
             // sentence after a colon. A colon can introduce another
@@ -2783,11 +2790,13 @@ impl CaptureWork {
             let mut judged = memories.clone();
             if let Some(withheld) = &plan.withheld {
                 for memory in &mut judged {
+                    let said = super::Said {
+                        content: &memory.content,
+                        command: memory.command.as_deref(),
+                        lead: memory.lead.as_deref(),
+                    };
                     let is_other = |id: &String| {
-                        approved_target(id).map(|row| {
-                            let lead = memory.lead.as_deref();
-                            super::is_another_approved_text(row, &memory.content, lead)
-                        })
+                        approved_target(id).map(|row| super::is_another_approved_text(row, said))
                     };
                     memory.duplicate_of.take_if(|id| is_other(id) == Some(true));
                     if !memory.stands_alone {
@@ -2831,12 +2840,7 @@ impl CaptureWork {
                 let has_named = named.clone().next().is_some();
                 let stated = has_named && super::user_stated(states_whole, prose, joined);
                 let different = named.filter(|row| {
-                    (stated || is_part(row))
-                        && super::is_another_approved_text(
-                            row,
-                            &joined.content,
-                            joined.lead.as_deref(),
-                        )
+                    (stated || is_part(row)) && super::is_another_approved_text(row, joined.said())
                 });
                 if different.clone().next().is_some() {
                     if let Some(copy) = plan.selected_copy(states_whole, prose, joined) {
@@ -2896,8 +2900,12 @@ impl CaptureWork {
                         &memory.lead
                     };
                     memory.contests.retain(|id| {
-                        let row = approved_target(id);
-                        super::approved_copy(row, &memory.content, lead.as_deref()).is_none()
+                        let said = super::Said {
+                            content: &memory.content,
+                            command: memory.command.as_deref(),
+                            lead: lead.as_deref(),
+                        };
+                        super::approved_copy(approved_target(id), said).is_none()
                     });
                 }
                 settle_repeat(memory, joined, false, outlives);
@@ -3442,10 +3450,13 @@ pub(super) fn join_read_statements(
                     .flat_map(|rows| rows.iter())
                     .find(|row| row.id == *target)
                     .is_some_and(|row| {
+                        let lead = lead.or(memory.lead.as_deref());
                         !super::is_another_approved_text(
                             row,
-                            &memory.content,
-                            lead.or(memory.lead.as_deref()),
+                            super::Said {
+                                lead,
+                                ..memory.said()
+                            },
                         )
                     })
             })
@@ -3586,7 +3597,7 @@ pub(super) fn joined_class(kept: Option<Lifetime>, joined: Option<Lifetime>) -> 
 
 /// The memory of `rows` that a statement may name as the copy of its text
 /// when the daemon makes that link by text alone: one served automatically
-/// that holds `content` word for word ([`super::approved_copy`]) and is of
+/// that holds `said` word for word ([`super::approved_copy`]) and is of
 /// the statement's delivery class. `work` is that class for a whole user
 /// statement eligible for approval: whether the statement is work in
 /// progress. Such a statement names live work in progress when it is work
@@ -3597,13 +3608,12 @@ pub(super) fn joined_class(kept: Option<Lifetime>, joined: Option<Lifetime>) -> 
 pub(super) fn copy_of_class(
     rows: &[ExistingCaptureMemory],
     work: Option<bool>,
-    content: &str,
-    lead: Option<&str>,
+    said: super::Said<'_>,
 ) -> Option<String> {
     let same_class = rows
         .iter()
         .filter(|row| matches_delivery_class(work, row.current_work));
-    super::approved_copy(same_class, content, lead)
+    super::approved_copy(same_class, said)
 }
 
 pub(super) fn matches_delivery_class(work: Option<bool>, current_work: bool) -> bool {
@@ -3623,7 +3633,7 @@ fn class_copy(
 ) -> Option<String> {
     let work = user_attributed(states_whole, prose, memory)
         .then_some(memory.lifetime == Some(Lifetime::CurrentWork));
-    copy_of_class(rows, work, &memory.content, memory.lead.as_deref())
+    copy_of_class(rows, work, memory.said())
 }
 
 /// [`copy_of_class`] for the statement the sentences of a run are joined
@@ -3634,7 +3644,7 @@ pub(super) fn run_copy(
     rows: &[ExistingCaptureMemory],
     memories: &[CapturedMemory],
     members: &[usize],
-    content: &str,
+    said: super::Said<'_>,
 ) -> Option<String> {
     let class = members
         .iter()
@@ -3644,7 +3654,7 @@ pub(super) fn run_copy(
     let work = class
         .is_none_or(Lifetime::is_eligible)
         .then_some(class == Some(Lifetime::CurrentWork));
-    copy_of_class(rows, work, content, None)
+    copy_of_class(rows, work, said)
 }
 
 mod failure_evidence;
@@ -3655,63 +3665,21 @@ pub(super) mod pasted_text;
 mod tests {
     use super::*;
 
-    /// The daemon adds a repeat only of a statement of the user. A row that is
-    /// served on `auto_inject`, that the route may change and whose text is the
-    /// whole message, but that has no label of the user's, gives none.
-    #[test]
-    fn a_row_without_the_users_label_has_no_held_repeat() {
-        let words = "Next, move the retry budget into the client config.";
-        assert!(held_by(words, words.to_owned(), true).is_empty());
-        let held = held_by(
-            words,
-            format!("{}: {words}", super::super::USER_STATED),
-            true,
-        );
-        let [held] = held.as_slice() else {
-            panic!("the user's own statement has one, and not {}", held.len());
-        };
-        assert_eq!(
-            (held.duplicate_of.as_deref(), held.lifetime),
-            (Some("mem_plan"), Some(Lifetime::CurrentWork))
-        );
-    }
-
-    /// A statement that the user typed behind a command's name is repeated by the words alone, and words alone by a line
-    /// that names a command, which the repeat then quotes with the name. The line of another command repeats neither. A
-    /// message that holds more repeats a rule and no work in progress.
-    #[test]
-    fn a_commands_line_and_its_words_are_held_repeats_of_each_other() {
-        let words = "Next, move the retry budget into the client config.";
-        let (plan, next) = (format!("/plan {words}"), format!("/next {words}"));
-        let more = format!("/plan {words} Keep the old key.");
-        for (said, stored, rule, work) in [
-            (words, &plan, Some(words), Some(words)),
-            (&plan, &words.to_owned(), Some(&*plan), Some(&*plan)),
-            (&plan, &plan, Some(&plan), Some(&plan)),
-            (&next, &plan, None, None),
-            (&more, &words.to_owned(), Some(&plan), None),
-        ] {
-            for (is_work, quote) in [(false, rule), (true, work)] {
-                let content = format!("{}: {stored}", super::super::USER_STATED);
-                let held = held_by(said, content, is_work);
-                let quotes: Vec<&str> = held.iter().map(|memory| &*memory.quote).collect();
-                assert_eq!(quotes, Vec::from_iter(quote), "{said:?} behind {stored:?}");
-            }
-        }
-    }
-
-    /// The held repeats of a message of the text `said` beside one stored row, of work in progress or a rule.
-    fn held_by(said: &str, content: String, is_work: bool) -> Vec<CapturedMemory> {
+    /// The held repeats of a message of `said`, a command's name and the words behind it, beside one stored row, of work in
+    /// progress or a rule.
+    fn held_by(said: (&str, &str), stored: (&str, String), is_work: bool) -> Vec<CapturedMemory> {
         let messages = vec![CaptureMessage {
             id: "m1".into(),
             role: CaptureRole::User,
-            text: said.into(),
+            command: said.0.into(),
+            text: said.1.into(),
             own_id: true,
         }];
         let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
             "id": "mem_plan",
             "category": "PROJECT_RULES",
-            "content": content,
+            "content": stored.1,
+            "command": (!stored.0.is_empty()).then_some(stored.0),
             "can_replace": true,
             "source_revision": 1,
             "created_commit_seq": 1,
@@ -3731,5 +3699,50 @@ mod tests {
             read: Vec::new(),
         };
         held_repeats(&plan, 0, [&[], &[]])
+    }
+
+    /// The daemon adds a repeat only of a statement of the user. A row that is
+    /// served on `auto_inject`, that the route may change and whose text is the
+    /// whole message, but that has no label of the user's, gives none.
+    #[test]
+    fn a_row_without_the_users_label_has_no_held_repeat() {
+        let words = "Next, move the retry budget into the client config.";
+        assert!(held_by(("", words), ("", words.to_owned()), true).is_empty());
+        let labeled = format!("{}: {words}", super::super::USER_STATED);
+        let held = held_by(("", words), ("", labeled), true);
+        let [held] = held.as_slice() else {
+            panic!("the user's own statement has one, and not {}", held.len());
+        };
+        assert_eq!(
+            (held.duplicate_of.as_deref(), held.lifetime),
+            (Some("mem_plan"), Some(Lifetime::CurrentWork))
+        );
+    }
+
+    /// A statement that the user typed behind a command's name is repeated by the words alone, and words alone by a line
+    /// that names a command. The line of another command repeats neither. A message that holds more repeats a rule and no
+    /// work in progress, and words that stand further down in a message have no name.
+    #[test]
+    fn a_commands_line_and_its_words_are_held_repeats_of_each_other() {
+        let words = "Next, move the retry budget into the client config.";
+        let more = format!("{words} Keep the old key.");
+        let below = format!("Keep the old key.\n\n{words}");
+        for (said, stored, is_rule, is_work) in [
+            (("", words), "/plan", true, true),
+            (("/plan", words), "", true, true),
+            (("/plan", words), "/plan", true, true),
+            (("/next", words), "/plan", false, false),
+            (("/plan", &more), "", true, false),
+            (("/next", &more), "/plan", false, false),
+            (("/next", &below), "/plan", true, false),
+        ] {
+            for (of_work, is_held) in [(false, is_rule), (true, is_work)] {
+                let content = format!("{}: {words}", super::super::USER_STATED);
+                let held = held_by(said, (stored, content), of_work);
+                let quotes: Vec<&str> = held.iter().map(|memory| &*memory.quote).collect();
+                let expected = Vec::from_iter(is_held.then_some(words));
+                assert_eq!(quotes, expected, "{said:?} behind {stored:?}");
+            }
+        }
     }
 }

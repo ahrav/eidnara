@@ -317,6 +317,7 @@ mod tests {
 
     fn job(rowid: i64, failures: u32) -> CaptureJob {
         CaptureJob {
+            command: String::new(),
             job_id: format!("job-{rowid}"),
             project: String::new(),
             harness: "pi".to_owned(),

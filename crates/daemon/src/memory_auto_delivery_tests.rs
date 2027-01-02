@@ -112,7 +112,13 @@ fn fact(quote: &str) -> Extracted {
     }
 }
 
-/// Queues `messages` as capture sources and returns their job ids.
+/// Parts `typed` at its bar, which stands where the words behind a command's name begin: the name, with the white space
+/// behind it, and the words. A text with no bar is a plain message.
+pub(super) fn parted_at_bar(typed: &str) -> (&str, &str) {
+    typed.split_once('¦').unwrap_or(("", typed))
+}
+
+/// Queues `messages` as capture sources, each text read by [`parted_at_bar`], and returns their job ids.
 pub(super) async fn enqueue(
     handler: &Handler,
     channel: u16,
@@ -125,7 +131,14 @@ pub(super) async fn enqueue(
         "model": "test/model",
         "messages": messages
             .iter()
-            .map(|(id, role, text)| json!({"id": id, "role": role, "text": text}))
+            .map(|(id, role, text)| {
+                let (name, words) = parted_at_bar(text);
+                let mut message = json!({"id": id, "role": role, "text": format!("{name}{words}")});
+                if !name.is_empty() {
+                    message["words_at"] = json!(name.len());
+                }
+                message
+            })
             .collect::<Vec<_>>(),
     });
     let accepted = body(
@@ -176,7 +189,9 @@ async fn drain_read(
     extract: impl Fn(&str, &[Value]) -> Vec<Extracted>,
 ) {
     let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
-    let mut unseen: Vec<&str> = messages.iter().map(|(_, _, text)| *text).collect();
+    let mut unseen: Vec<&str> = (messages.iter())
+        .map(|(_, _, text)| parted_at_bar(text).1)
+        .collect();
     while !unseen.is_empty() {
         let work = body(
             handler
@@ -5171,122 +5186,338 @@ async fn way_back_from(event: &str, marked: &str) {
     );
 }
 
+/// What an explicit search finds behind each of `said`, one message of a session of its own, which the extractor answers with
+/// what `extract` makes of the name, the words and the stored rules, in a store where the user stated `earlier` first: each row's text with its visibility.
+async fn found_behind(
+    earlier: &[&str],
+    said: &[&str],
+    extract: impl Fn(&str, &str, &[Value]) -> Vec<Extracted>,
+) -> Vec<(String, String)> {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    for (channel, text) in (31..).zip(earlier) {
+        let teller = (channel, "pi", &*format!("states-{channel}"));
+        said_by(&handler, &project, teller, TYPED, text).await;
+    }
+    for (channel, text) in (51..).zip(said) {
+        let session = format!("says-{channel}");
+        bind(&handler, channel, &project, &session, capture_config());
+        let message = [(session.as_str(), "user", *text)];
+        let name = parted_at_bar(text).0.trim_end();
+        let extract = |words: &str, existing: &[Value]| extract(name, words, existing);
+        capture(&handler, channel, &session, &message, extract).await;
+    }
+    found_by(&handler, &project, 41, "reads").await
+}
+
 /// A rule typed behind a command's name and the same rule typed with no name are one statement, whichever comes first, and
-/// memory keeps the one that came first as it was typed, name and all. So it does whether the extractor quotes the rule
-/// alone, reaches into the name or over it, or names the rule twice, with the name and without. A rule in a paragraph of its
-/// own below the name is kept alone. A line of another name is another statement, and so is a sentence that merely ends in
-/// the words.
+/// memory keeps the one that came first, the name with it. So it does whether the extractor quotes the rule alone, the name
+/// with it, or both, and whether or not it names the stored rule as the one that the message repeats. Two names are two statements, also where one line stands behind the other's name. A line that an earlier
+/// build offered with no word of its name is the same as that line with its name told. Rejects a comparison by the words
+/// alone, which makes two commands one, and one by the whole text, which makes the two forms two.
 #[tokio::test]
-async fn a_commands_line_and_its_words_are_one_statement_that_is_kept_as_it_was_typed() {
-    let line = format!("/ship {FRIDAYS}");
-    let (wrapped, spread) = (
-        format!("/git/ship\n {FRIDAYS}"),
-        format!("/git/ship\n\n {FRIDAYS}"),
-    );
-    let other = format!("/hold {FRIDAYS}");
-    let within = format!("In Oslo /ship {FRIDAYS}");
+async fn a_commands_line_and_its_words_are_one_statement_that_keeps_its_name() {
+    let plain = FRIDAYS;
+    let (ship, hold) = (format!("/ship ¦{plain}"), format!("/hold ¦{plain}"));
+    let (wrapped, line) = (format!("/ship \n\n ¦{plain}"), format!("/ship {plain}"));
+    let (nested, held) = (format!("/quote ¦{line}"), format!("/hold {plain}"));
+    let spaced = format!("/cut a release ¦{plain}");
     for (said, kept) in [
-        ([line.as_str(), FRIDAYS], &[line.as_str()][..]),
-        ([FRIDAYS, &line], &[FRIDAYS]),
-        ([&wrapped, FRIDAYS], &[&wrapped]),
-        ([&spread, &line], &[FRIDAYS]),
-        ([&line, &line], &[&line]),
-        ([&line, &other], &[&line, &other]),
-        ([&line, &wrapped], &[&line, &wrapped]),
-        ([&within, FRIDAYS], &[&within, FRIDAYS]),
+        ([ship.as_str(), plain], &[line.as_str()][..]),
+        ([plain, &ship], &[plain]),
+        ([&ship, &wrapped], &[&line]),
+        ([&wrapped, &ship], &[&line]),
+        ([&ship, &hold], &[&line, &held]),
+        ([&line, &ship], &[&line]),
+        ([&ship, &line], &[&line]),
+        ([&line, plain], &[&line, plain]),
+        ([&ship, &nested], &[&line, &format!("/quote {line}")]),
+        ([&nested, &ship], &[&line, &format!("/quote {line}")]),
+        ([&spaced, plain], &[&format!("/cut a release {plain}")]),
     ] {
-        // How many bytes ahead of the rule each quotation starts.
-        for quoted in [&[0][..], &[3], &[usize::MAX], &[0, usize::MAX]] {
-            let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-            for (channel, text) in (31..).zip(said) {
-                let session = format!("says-{channel}");
-                bind(&handler, channel, &project, &session, capture_config());
-                let message = [(session.as_str(), "user", text)];
-                let rule = text.len() - FRIDAYS.len();
-                let starts: std::collections::BTreeSet<usize> = (quoted.iter())
-                    .map(|&ahead| rule.saturating_sub(ahead))
+        for (with_name, is_linked) in [
+            (&[false][..], false),
+            (&[false], true),
+            (&[true], false),
+            (&[false, true], false),
+        ] {
+            let rows = found_behind(&[], &said, |name, words, existing| {
+                let held = ids_containing(existing, FRIDAYS);
+                let quotes: std::collections::BTreeSet<String> = (with_name.iter())
+                    .map(|with_name| match with_name {
+                        true => format!("{name} {words}").trim_start().to_owned(),
+                        false => words.to_owned(),
+                    })
                     .collect();
-                capture(&handler, channel, &session, &message, |_, _| {
-                    starts.iter().map(|&from| fact(&text[from..])).collect()
-                })
-                .await;
-            }
-            let mut rows: Vec<_> = (kept.iter())
+                (quotes.iter())
+                    .map(|quote| Extracted {
+                        duplicate_of: held.first().filter(|_| is_linked).cloned(),
+                        ..fact(quote)
+                    })
+                    .collect()
+            });
+            let mut expected: Vec<_> = (kept.iter())
                 .map(|text| row_of(TYPED, text, "visible"))
                 .collect();
-            rows.sort();
+            expected.sort();
             assert_eq!(
-                found_by(&handler, &project, 41, "reads").await,
-                rows,
-                "{said:?} quoted {quoted:?}"
+                rows.await,
+                expected,
+                "{said:?}, quoted with its name: {with_name:?}, linked: {is_linked}"
             );
         }
     }
 }
 
-/// A command's name that the user typed alone states nothing: whatever the extractor and a reading of the message make of
-/// it, no memory is stored, and neither is one of a name alone that has words behind it. Rejects a bare name that is kept
-/// as a statement, or for search.
+/// The name of a command takes no part in what capture makes of the words behind it: a message with a name leaves the rows,
+/// and the earlier rules, that the same words leave as a plain message, but for the name ahead of the statement that opens
+/// them. Rejects a check that reads the name as a part of the first sentence, one that lets the name supply the word that a
+/// correction shares with its rule, and one that gives the name to the same words at a later place.
 #[tokio::test]
-async fn a_commands_name_alone_is_stored_as_nothing() {
-    for (typed, quote, kept) in [
-        ("/release", "/release", None),
-        ("/skill:release \n", "release", None),
-        ("/release Always deploy on Fridays.", "/release", None),
+async fn the_words_behind_a_commands_name_are_judged_as_they_are_without_it() {
+    type Extract = fn(&str, &str, &[Value]) -> Vec<Extracted>;
+    const LOGS: &str = "Archive logs weekly.";
+    let quoted: Extract = |_, words, _| vec![fact(words)];
+    let first: Extract = |_, _, _| vec![fact("Use tabs.")];
+    let cases: [(&str, &str, Extract, &str); 16] = [
+        ("one sentence", "Use tabs.", quoted, "Use tabs."),
+        ("no mark at its end", "Use tabs", quoted, "Use tabs"),
         (
-            "/release Always deploy on Fridays.",
-            "Always deploy on Fridays.",
-            Some(()),
+            "two sentences",
+            "Use tabs. Never use spaces.",
+            first,
+            "Use tabs.",
+        ),
+        (
+            "two paragraphs",
+            "Use tabs.\n\nNever use spaces.",
+            first,
+            "Use tabs.",
+        ),
+        (
+            "a rule in no first place",
+            "Look at this.\n\nUse tabs.",
+            first,
+            "",
+        ),
+        (
+            "a clause of the first sentence",
+            "Always tag from main, and use tabs.",
+            |_, _, _| vec![fact("Always tag from main")],
+            "Always tag from main, and use tabs.",
+        ),
+        (
+            "a code line",
+            "\n    Use tabs.\n\nThat is the line.",
+            first,
+            "Use tabs.",
+        ),
+        ("a list item", "- Use tabs.", first, ""),
+        (
+            "the command's name as a word",
+            "/ship Always tag.",
+            quoted,
+            "/ship Always tag.",
+        ),
+        (
+            "the same words later, whole there alone",
+            "Use tabs only in fixtures.\n\nUse tabs",
+            |_, _, _| vec![fact("Use tabs")],
+            "",
+        ),
+        (
+            "the same words later, whole at both",
+            "Use tabs.\n\nI said it: Use tabs.",
+            first,
+            "Use tabs.",
+        ),
+        (
+            "the same words twice, cut in both",
+            "Always tag from main!\n\nAlways tag from main!",
+            |_, _, _| vec![fact("tag from main")],
+            "Always tag from main!",
+        ),
+        (
+            "another speaker's words",
+            "Use tabs.\n\nThe manual says: Use tabs.",
+            |_, _, _| vec![fact("Use tabs."), relayed("The manual says: Use tabs.")],
+            "Use tabs.",
+        ),
+        (
+            "a relayed line",
+            "The manual says: Use tabs.",
+            |_, words, _| vec![relayed(words)],
+            "The manual says: Use tabs.",
+        ),
+        (
+            "a correction of a rule that shares the name alone",
+            "Use tabs.",
+            |_, words, existing| vec![replacing(words, &ids_containing(existing, LOGS)[0])],
+            "Use tabs.",
+        ),
+        (
+            "a correction",
+            "Archive logs daily.",
+            |_, words, existing| vec![replacing(words, &ids_containing(existing, LOGS)[0])],
+            "Archive logs daily.",
+        ),
+    ];
+    for (case, words, extract, named) in cases {
+        let plain = found_behind(&[LOGS], &[words], extract).await;
+        for name in ["/archive ", "/git/archive\n", "/archive logs "] {
+            let behind = found_behind(&[LOGS], &[&format!("{name}¦{words}")], extract).await;
+            let mut expected: Vec<_> = (plain.iter())
+                .map(|(text, visibility)| {
+                    let (label, said) = text.split_once(": ").unwrap();
+                    let text = match said == named {
+                        true => format!("{label}: {} {said}", name.trim_end()),
+                        false => text.clone(),
+                    };
+                    (text, visibility.clone())
+                })
+                .collect();
+            expected.sort();
+            assert_eq!(behind, expected, "{case}, behind {name:?}");
+            let is_named = named.is_empty() || behind != plain;
+            assert!(is_named, "{case}: no row has the name");
+        }
+    }
+}
+
+/// A plain message that opens with a slash is no command: the daemon takes the adapter's word for a name and reads none out
+/// of a text. So a sentence behind a path and a lone mark keeps its standing, as it did ahead of this build's names.
+#[tokio::test]
+async fn a_path_at_the_start_of_a_plain_message_is_a_part_of_its_sentence() {
+    for mark in ["-", "+", "2.", "#", ">"] {
+        let said = format!("/src/gen {mark} never edit this folder by hand.");
+        let rows = found_behind(&[], &[&said], |_, words, _| vec![fact(words)]).await;
+        assert_eq!(rows, [row_of(TYPED, &said, "visible")], "{mark}");
+    }
+}
+
+/// A command's name that the user typed alone states nothing: it is accepted, no model is asked about it, and no memory is
+/// stored, also where the batch holds another message.
+#[tokio::test]
+async fn a_commands_name_alone_is_accepted_and_stored_as_nothing() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 31, &project, "says", capture_config());
+    for bare in ["/release¦", "/skill:release ¦", "/release¦ \n "] {
+        let jobs = enqueue(&handler, 31, "says", &[("m1", "user", bare)]).await;
+        assert!(jobs.is_empty(), "{bare:?}: {jobs:?}");
+    }
+    let next = json!({"method": "memory.capture.next", "session_id": "says", "model": "custom-native/model"});
+    let next = handler.handle_native_capture_next(test_route(31), &next);
+    assert_eq!(body(next.await)["state"], "ready");
+    let both = [("m1", "user", "/release¦"), ("m2", "user", FRIDAYS)];
+    assert_eq!(enqueue(&handler, 31, "says", &both).await.len(), 1);
+}
+
+/// A number that is no end of a name at the start of a user's text refuses its request. Rejects one that is taken for the
+/// nearest character, and a name that an assistant's answer or a later part of a message brings.
+#[tokio::test]
+async fn a_number_that_ends_no_commands_name_is_refused() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 31, &project, "says", capture_config());
+    let part = format!("{}:0", "a".repeat(64));
+    for (is_taken, message) in [
+        (true, json!({"text": "/übergabe Use tabs.", "words_at": 11})),
+        (false, json!({"text": "/übergabe Use tabs.", "words_at": 2})),
+        (false, json!({"text": "/ship Use tabs.", "words_at": 0})),
+        (false, json!({"text": "/ship Use tabs.", "words_at": 16})),
+        (false, json!({"text": "/ship Use tabs.", "words_at": -1})),
+        (false, json!({"text": "   Use tabs.", "words_at": 3})),
+        (
+            false,
+            json!({"text": "/ship Use tabs.", "words_at": 6, "role": "assistant"}),
+        ),
+        (
+            false,
+            json!({"text": "/ship Use tabs.", "words_at": 6, "id": part, "lead": "See "}),
+        ),
+        (
+            true,
+            json!({"text": "/ship Use tabs.", "words_at": 6, "id": part, "tail": " Now."}),
         ),
     ] {
-        let (handler, _store, _dir, project) = delivery_handler(reading_config(false)).await;
-        bind(&handler, 31, &project, "says", reading_config(false));
-        let message = [("says", "user", typed)];
-        enqueue(&handler, 31, "says", &message).await;
-        drain_read(
-            &handler,
-            31,
-            "says",
-            &message,
-            |_| vec![quote],
-            |_, _| vec![fact(quote)],
-        )
-        .await;
-        let rows: Vec<_> = kept
-            .map(|()| row_of(TYPED, typed, "visible"))
-            .into_iter()
-            .collect();
-        assert_eq!(
-            found_by(&handler, &project, 41, "reads").await,
-            rows,
-            "{typed:?} {quote:?}"
-        );
+        let mut whole = json!({"id": "m1", "role": "user"});
+        (whole.as_object_mut().unwrap()).extend(message.as_object().unwrap().clone());
+        let request =
+            json!({"method": "memory.capture", "session_id": "says", "messages": [whole]});
+        let answer = handler
+            .handle_memory_capture(test_route(31), &request)
+            .await;
+        let refused =
+            matches!(&answer, PreparedOutcome::Error { code, .. } if *code == "invalid_params");
+        assert_eq!(!refused, is_taken, "{message}");
     }
 }
 
 /// A rule that the user rejected stays out where it is typed again with a command's name ahead of it, and where the rejected
-/// one had the name and the repeat has none. A line of another name is no repeat of the rejected one.
+/// one had the name and the repeat has none. So does a whole line that a build of no names stored, and a report that quotes
+/// the line. A line of another name is no repeat of the rejected one.
 #[tokio::test]
 async fn a_rejected_rule_stays_out_behind_a_commands_name_and_without_it() {
-    let (ship, hold) = (format!("/ship {FRIDAYS}"), format!("/hold {FRIDAYS}"));
-    for (first, again, becomes) in [
-        (FRIDAYS, ship.as_str(), "rejected"),
-        (&ship, FRIDAYS, "rejected"),
-        (&ship, &hold, "active"),
+    let (ship, hold) = (format!("/ship ¦{FRIDAYS}"), format!("/hold ¦{FRIDAYS}"));
+    let line = format!("/ship {FRIDAYS}");
+    for (first, teller, again, becomes) in [
+        (FRIDAYS, TYPED, ship.as_str(), "rejected"),
+        (&ship, TYPED, FRIDAYS, "rejected"),
+        (&ship, TYPED, &ship, "rejected"),
+        (&line, TYPED, &ship, "rejected"),
+        (&ship, TYPED, &line, "rejected"),
+        (&ship, AGENT, &line, "rejected"),
+        (&ship, AGENT, FRIDAYS, "rejected"),
+        (&ship, RELAYED, &ship, "rejected"),
+        (&ship, TYPED, &hold, "active"),
+        (&ship, RELAYED, &hold, "active"),
+        (&ship, AGENT, &format!("/hold {FRIDAYS}"), "active"),
     ] {
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-        let said = async |channel: u16, session: &str, text: &str| {
-            said_by(&handler, &project, (channel, "pi", session), TYPED, text).await
-        };
-        let rejected = said(31, "states-1", first).await;
+        let rejected = said_by(&handler, &project, (31, "pi", "states-1"), TYPED, first).await;
         mark(&handler, &project, &rejected, "explicit_reject").await;
-        let repeated = said(32, "states-2", again).await;
+        let repeated = said_by(&handler, &project, (32, "pi", "states-2"), teller, again).await;
         assert_eq!(
             own_dispositions(&handler, &[&rejected, &repeated]),
             ["rejected", becomes],
-            "{first} and then {again}"
+            "{first} and then {teller:?} {again}"
         );
     }
+}
+
+/// The extractor is shown the name beside the words, for a message and for a stored rule, so that it can tell the rules of two
+/// commands apart.
+#[tokio::test]
+async fn the_extractor_is_shown_a_commands_name_beside_its_words() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let ship = format!("/ship ¦{FRIDAYS}");
+    said_by(&handler, &project, (31, "pi", "states-1"), TYPED, &ship).await;
+    bind(&handler, 32, &project, "states-2", capture_config());
+    let hold = format!("/hold\n¦{FRIDAYS}");
+    enqueue(
+        &handler,
+        32,
+        "states-2",
+        &[("m1", "user", &hold), ("m2", "user", FRIDAYS)],
+    )
+    .await;
+    let next = json!({"method": "memory.capture.next", "session_id": "states-2", "model": "custom-native/model"});
+    let next = handler.handle_native_capture_next(test_route(32), &next);
+    let prompt: Value = serde_json::from_str(body(next.await)["prompt"].as_str().unwrap()).unwrap();
+    let shown = |list: &str, text: &str| {
+        let rows = prompt[list].as_array().unwrap().iter();
+        rows.map(|row| (row["command"].clone(), row[text].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown("messages", "text"),
+        [
+            (json!("/hold"), json!(FRIDAYS)),
+            (Value::Null, json!(FRIDAYS))
+        ]
+    );
+    assert_eq!(
+        shown("existing_memories", "content"),
+        [(json!("/ship"), json!(stated(FRIDAYS)))]
+    );
 }
 
 /// The way back rests on the approval. Where the user rejected the

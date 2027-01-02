@@ -1511,8 +1511,8 @@ fn later_row(
             && memory_capture::capture_source(&statement.decision)
                 .quote
                 .is_some_and(|quote| {
-                    let said = memory_capture::unattributed(&statement.decision.payload.summary);
-                    holds(&quote) || contains_redaction_token(&quote) && holds(said)
+                    let said = memory_capture::stated_words(&statement.decision);
+                    holds(&quote) || contains_redaction_token(&quote) && holds(&said)
                 })
             && statement.decision.object_id != target.decision.object_id
     });

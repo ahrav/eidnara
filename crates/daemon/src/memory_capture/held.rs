@@ -60,6 +60,7 @@ impl Offered {
             BesideFragment {
                 lead: &self.beside.lead,
                 tail: &self.beside.tail,
+                command: &self.message.command,
             },
             self.beside.said_at_ms,
             now_ms(),
@@ -95,7 +96,8 @@ impl Offered {
     }
 
     fn bytes(&self) -> usize {
-        self.message.text.len() + self.beside.lead.len() + self.beside.tail.len()
+        let typed = self.message.command.len() + self.message.text.len();
+        typed + self.beside.lead.len() + self.beside.tail.len()
     }
 }
 

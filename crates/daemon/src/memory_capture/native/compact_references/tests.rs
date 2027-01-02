@@ -2,6 +2,7 @@ use super::*;
 
 fn batch() -> (Vec<CaptureMessage>, Vec<ExistingCaptureMemory>) {
     let messages = vec![CaptureMessage {
+        command: String::new(),
         id: "source_1".into(),
         role: CaptureRole::User,
         text: "The export folder is gold. The reports stay green.".into(),
@@ -16,6 +17,7 @@ fn batch() -> (Vec<CaptureMessage>, Vec<ExistingCaptureMemory>) {
     .into_iter()
     .enumerate()
     .map(|(i, content)| ExistingCaptureMemory {
+        command: None,
         id: format!("mem_{i:032x}"),
         category: "CONFIG_VALUES".into(),
         content: content.into(),
@@ -190,6 +192,7 @@ fn a_source_naming_an_offered_id_keeps_that_id_paired_with_its_content() {
     alternate[2].id.clone_from(&rows[0].id);
     alternate[0].id = named.into();
     messages.push(CaptureMessage {
+        command: String::new(),
         id: "source_2".into(),
         role: CaptureRole::User,
         text: format!("Keep the retention specified by {named}."),

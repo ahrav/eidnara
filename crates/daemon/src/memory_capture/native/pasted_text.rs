@@ -176,6 +176,7 @@ pub(super) fn memories(source: &str) -> Vec<CapturedMemory> {
                     let body = &lines[opening + 1..index];
                     memories.extend(stored_text(source, before, body, line, opener).map(
                         |(quote, ending)| CapturedMemory {
+                            command: None,
                             category: CATEGORY.into(),
                             content: format!("{LABEL}: {quote}{ending}"),
                             quote: quote.into(),

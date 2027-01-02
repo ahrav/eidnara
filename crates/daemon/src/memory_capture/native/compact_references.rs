@@ -17,6 +17,8 @@ struct Offered<'a> {
     id: &'a str,
     category: &'a str,
     content: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<&'a str>,
     can_replace: bool,
     user_statement: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -39,6 +41,7 @@ fn render<'a>(
             created_commit_seq: _,
             category,
             content,
+            command,
             can_replace,
             automatic,
             contested,
@@ -50,6 +53,7 @@ fn render<'a>(
             id,
             category,
             content,
+            command: command.as_deref(),
             can_replace: *can_replace,
             user_statement: *automatic,
             contested: *contested,
