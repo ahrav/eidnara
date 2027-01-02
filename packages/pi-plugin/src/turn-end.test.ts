@@ -439,6 +439,24 @@ it("the_word_offers_no_text_that_the_user_did_not_type_where_the_record_of_it_is
     expect(texts).toEqual([["Production uses port 4567.", "Ship on Tuesdays."]]);
 });
 
+it("the_early_offer_behind_the_word_holds_the_backlog_also_where_the_last_entry_read_is_old", async () => {
+    // A clock that was set back dates the last entry that the pairing read below the 48 hours. Fails for an offer that looks
+    // for that entry in a read that leaves it out, and then hands in the new line alone.
+    const pi = await openPi();
+    const old = entry("old", "user", "An old rule.");
+    const time = Date.now() - 72 * HOURS_MS;
+    Object.assign(old, { timestamp: new Date(time).toISOString() });
+    Object.assign(old.message, { timestamp: time });
+    pi.branch.push(old);
+    const sent = answering([{ state: "returned", session_id: SESSION }, { state: "disabled" }]);
+    await pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    await pi.emit("input", { text: "Ship on Tuesdays.", source: "interactive" });
+    pi.branch.push(entry("typed", "user", "Ship on Tuesdays."));
+    await pi.emit("context", { messages: [] });
+    await eventually(() => sent.length === 3);
+    expect(sent).toEqual(["word", ["first"], ["first", "typed"]]);
+});
+
 it("a_checkpoint_in_another_folder_ends_no_read_of_the_folder_of_the_word", async () => {
     // The hand-in behind the word failed, and the session goes on in another folder ahead of the next one. Fails for a
     // mark of the session alone, and for a read that begins behind what the other folder was handed.

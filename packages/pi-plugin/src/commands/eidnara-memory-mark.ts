@@ -71,6 +71,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     daemon: DaemonSessionDeps;
     /** Hands in again what the session holds of the last 48 hours, as `ReturnedInput.offerAgain` says. */
     offerAgain?: (ctx: ExtensionCommandContext) => Promise<number | undefined>;
+    /** The name that the session's route has, or that its next one will. */
+    personOf?: (sessionId: string, projectRoot: string) => string | undefined;
     kernelClient: KernelClientResolver;
     /** Ended where the session's routes are released, which Pi does before it invalidates a command's `ctx`. */
     lifetimes: CommandLifetimes;
@@ -168,6 +170,7 @@ export function registerEidnaraMemoryMarkCommand(
                         harness: "Pi",
                         sessionId,
                         projectRoot,
+                        person: deps.personOf?.(sessionId, projectRoot),
                         call: () =>
                             callDaemonSession(deps.daemon, ctx, method, {
                                 method,

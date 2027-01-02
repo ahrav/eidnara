@@ -146,6 +146,7 @@ import {
     answeredSessionRoot,
     askRootAgain,
     askRootOnceMore,
+    deletionRoots,
     folderFileSaysNo,
     folderUse,
     knownSessionDirectory,
@@ -2289,6 +2290,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         isSessionDeleted: isDeleted,
         comesBack,
         offerAgain,
+        otherRoots: (sessionId, projectRoot) => {
+            const roots = deletionRoots(sessionDirectoryDeps, sessionId, projectRoot);
+            return [...roots].filter((root) => root !== physical(projectRoot));
+        },
         heldNotice: (sessionId) => (heldSessions.has(sessionId) ? HELD_NOTICE : undefined),
         lifetimes: commandLifetimes,
         isSubagentSession,

@@ -503,6 +503,8 @@ async fn a_late_answer_stores_nothing_for_a_message_that_a_deletion_elsewhere_to
         ["User stated: Sort the headings by name."],
         "{read}"
     );
+    // The deleted words stand nowhere in the answer, as no quotation and in no other domain.
+    assert!(!read.to_string().contains("4321"), "{read}");
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     let status = daemon.call_on(route, status).await;
     assert_eq!(

@@ -2274,6 +2274,31 @@ describe("createEidnaraCommandHandler", () => {
                 expect.objectContaining({ ...sent, body: { method, session_id: "ses-back" } }),
             ]);
             expect(again.mock.calls).toEqual([["ses-back"]]);
+            // A delete goes to the folder inside the checkout too, whose route is none that the session keeps.
+            const forgotten: unknown[] = [];
+            const forgetRoute = async (...route: [string, string]) => void forgotten.push(route);
+            const inner = setup(
+                ({ projectRoot, body }) => ({
+                    ...body,
+                    state: projectRoot === "/repo/project/inner" ? "returned" : "not_deleted",
+                }),
+                {
+                    resolveProjectRoot: () => "/launch",
+                    answeredRoot: () => "/repo/project",
+                    namedProjectRoot: async () => "/repo/project",
+                    otherRoots: () => ["/repo/project/inner"],
+                    offerAgain: again,
+                },
+                { forgetRoute },
+            );
+            expect(await answerOf(inner.run(COMMAND, "ses-back", "returned"))).toStartWith(
+                "Eidnara Memory: Session Taken Back\n\n",
+            );
+            expect(inner.calls.map(({ projectRoot }) => projectRoot)).toEqual([
+                "/repo/project/inner",
+                "/repo/project",
+            ]);
+            expect(forgotten).toEqual([["ses-back", "/repo/project/inner"]]);
             const wrong = await answerOf(run(COMMAND, "ses-back", "returned ses-other"));
             expect(wrong).toBe(
                 "Eidnara Memory: Invalid Arguments\n\nUsage: /eidnara-memory-mark returned",

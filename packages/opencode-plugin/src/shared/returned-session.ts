@@ -26,10 +26,14 @@ export interface ReturnedInput {
     sessionId: string;
     /** The folder that the line is for. */
     projectRoot: string;
+    /** The other folders that a delete of the session goes to. What it took there is not told by the session's own folder. */
+    otherRoots?: readonly string[];
+    /** The name that the session's route has, or that its next one will. */
+    person?: string;
     /** Whether this process held the session back by itself until the line came, whatever the daemon says of it. */
     wasHeldHere?: boolean;
-    /** Sends one `memory.capture.return` on the session's route. */
-    call: () => Promise<Record<string, unknown>>;
+    /** Sends one `memory.capture.return` on the session's route in the folder. */
+    call: (projectRoot: string) => Promise<Record<string, unknown>>;
     /** Hands in again what the session holds of the last 48 hours, and answers how many jobs the daemon named for it: one for
      * each part that is queued now or that it knew before, and none for a part that it holds for a later pass or passes over.
      * `undefined` where the hand-in did not come to its end, as with capture off. */
@@ -43,7 +47,7 @@ export interface ReturnedAnswer {
     text: string;
 }
 
-/** The sessions, each in a folder, whose last line there ended with no offer that was owed: the daemon can have taken such a
+/** The sessions, each in a folder and under a name, whose last line there ended with no offer that was owed: the daemon can have taken such a
  * session back behind a lost answer, and then says at the next line that no deletion holds it, or this process let go of
  * its own hold ahead of a line that failed. Each stands for a line that a user typed, and goes with the next answer. */
 const owed = new Set<string>();
@@ -65,17 +69,26 @@ export async function takeSessionBack(input: ReturnedInput): Promise<ReturnedAns
     let state: unknown;
     let why = "";
     let isUnsent = false;
+    /** Whether one of the folders had something to end. */
+    let isBack = false;
     try {
-        ({ state } = await input.call());
+        for (const root of [...(input.otherRoots ?? []), projectRoot]) {
+            state = undefined;
+            ({ state } = await input.call(root));
+            if (state !== "returned" && state !== "not_deleted") break;
+            isBack ||= state === "returned";
+        }
+        if (isBack && state === "not_deleted") state = "returned";
     } catch (error) {
+        state = undefined;
         isUnsent = isHostCallError(error) && caughtField(error, "kind") === "not_sent";
         why = error instanceof Error ? `\n\n${error.message}` : "";
     }
-    const key = `${projectRoot}\0${sessionId}`;
+    const key = JSON.stringify([projectRoot, sessionId, input.person]);
     const isOwed = owed.has(key) || input.wasHeldHere === true;
     const isAnswered = ["returned", "not_deleted"].includes(state as string);
-    // A clear no and a call that was not sent leave what is owed as it was.
-    const isLost = !isAnswered && state !== "store_failed" && !isUnsent;
+    // A clear no and a call that was not sent leave what is owed as it was, but behind another folder's yes.
+    const isLost = !isAnswered && (isBack || (state !== "store_failed" && !isUnsent));
     if (isAnswered) owed.delete(key);
     else if (isLost || isOwed) owed.add(key);
     if (input.isCancelled()) return undefined;

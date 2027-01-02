@@ -109,9 +109,10 @@ describe("returned", () => {
         await answered("returned");
         expect(await owes()).toBe(false);
         expect(await owes({ wasHeldHere: true })).toBe(true);
-        // Another folder's answer pays nothing of this one's, nor does a line that failed.
+        // Another folder's or name's answer pays nothing of this one's, nor does a line that failed.
         await answered(undefined, { call: lost });
         expect(await owes({ projectRoot: "/b" })).toBe(false);
+        expect(await owes({ person: "another" })).toBe(false);
         await answered("store_failed");
         expect(await owes()).toBe(true);
         await answered(undefined, { call: unsent, wasHeldHere: true });
@@ -125,6 +126,45 @@ describe("returned", () => {
         const unfinished = await answered("not_deleted", { offerAgain: async () => undefined });
         expect(unfinished.answer?.text).toContain("did not come to its end just now");
         expect(unfinished.answer?.text).not.toContain("offered again");
+    });
+
+    it("sends the word to each folder that a delete goes to, and says that the session is back where one had it", async () => {
+        // Fails where the session's own folder answers for the others, and where one that failed behind another's yes leaves
+        // the next line with nothing owed.
+        const word = async (states: Record<string, unknown>) => {
+            const asked: string[] = [];
+            const call = async (root: string) => {
+                asked.push(root);
+                const state = states[root];
+                if (state instanceof Error) throw state;
+                return { state };
+            };
+            const { answer, order } = await answered(undefined, {
+                call,
+                otherRoots: ["/project/inner"],
+            });
+            return { asked, kind: answer?.kind, offers: order.length };
+        };
+        const asked = ["/project/inner", "/project"];
+        const no = "not_deleted";
+        for (const [inner, own, kind, offers] of [
+            ["returned", no, "returned", 1],
+            [no, "returned", "returned", 1],
+            [no, no, "not_deleted", 0],
+        ] as const)
+            expect(await word({ "/project/inner": inner, "/project": own })).toEqual({
+                asked,
+                kind,
+                offers,
+            });
+        for (const failure of ["store_failed", new HostCallError("not_sent", "no connection")]) {
+            const failed = await word({ "/project/inner": "returned", "/project": failure });
+            expect(failed).toEqual({ asked, kind: "failed", offers: 0 });
+            const next = await word({ "/project/inner": no, "/project": no });
+            expect(next).toEqual({ asked, kind: "not_deleted", offers: 1 });
+        }
+        const stops = await word({ "/project/inner": "store_failed", "/project": "returned" });
+        expect(stops).toEqual({ asked: ["/project/inner"], kind: "failed", offers: 0 });
     });
 
     it("claims nothing where no answer says so, and names the line to type again", async () => {

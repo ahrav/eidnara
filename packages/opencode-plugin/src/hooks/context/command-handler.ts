@@ -694,6 +694,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     comesBack?: (sessionId: string) => Promise<void>;
     /** Hands in again what the session holds of the last 48 hours, as `ReturnedInput.offerAgain` says. */
     offerAgain?: (sessionId: string) => Promise<number | undefined>;
+    /** The folders beside `projectRoot` that a delete of the session goes to. */
+    otherRoots?: (sessionId: string, projectRoot: string) => string[];
     /** What each command says in a session of which nothing goes to the daemon yet. */
     heldNotice?: (sessionId: string) => string | undefined;
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
@@ -848,12 +850,33 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         const project = await deps.namedProjectRoot?.(sessionId);
                         if (project === undefined) return memoryListReply(NO_PROJECT);
                         const body = { method, session_id: sessionId };
+                        const { moduleClient } = deps;
                         const back = await takeSessionBack({
                             harness: "OpenCode",
                             sessionId,
                             projectRoot: project,
+                            otherRoots: deps.otherRoots?.(sessionId, project),
+                            person: moduleClient.personOf?.(sessionId, project)?.name,
                             wasHeldHere: letGo.delete(sessionId),
-                            call: () => callRust(method, body, undefined, project),
+                            call: async (root) => {
+                                if (root === project)
+                                    return callRust(method, body, undefined, project);
+                                try {
+                                    return moduleResponseValue(
+                                        await moduleClient.call({
+                                            sessionId,
+                                            projectRoot: root,
+                                            method,
+                                            body,
+                                        }),
+                                    );
+                                } finally {
+                                    // The daemon goes by the routes that a session has, and this one is none of its own.
+                                    await moduleClient
+                                        .forgetRoute?.(sessionId, root)
+                                        .catch(() => {});
+                                }
+                            },
                             offerAgain: async () => deps.offerAgain?.(sessionId),
                             isCancelled,
                         });

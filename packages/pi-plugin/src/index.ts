@@ -1430,6 +1430,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         },
         offersCapture: (ctx) => memoryAutoCaptureEnabled(resolveCurrentProjectDeps(ctx).config),
         offerAgain,
+        personOf: (...session) => moduleClient.personOf?.(...session)?.name,
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
@@ -2250,11 +2251,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const entries = switched
                 ? []
                 : entriesAfter(sessionId, ctx.sessionManager, start, notBefore, past).entries;
-            const end = entries.findIndex(({ id }) => id === lastRead) + 1;
+            // By the branch, since a read of the whole of it leaves out an old last entry.
+            const branch = branchOf(sessionId);
+            const readTo = (lastRead === undefined ? undefined : branch.indexOf(lastRead)) ?? -1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
             const typed = typedFor(sessionId);
-            const waiting = entries.filter(({ type }, index) => index < end || type === "custom");
+            const waiting = entries.filter(
+                ({ id, type }) => type === "custom" || (branch.indexOf(id) ?? Infinity) <= readTo,
+            );
             const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });

@@ -1787,6 +1787,29 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual(["native-1", "native-1"]);
         });
 
+        it("takes a session back in the folder inside a checkout whose message its delete took", async () => {
+            // With that message the daemon lets go of the last it had of the folder, so the session goes by the checkout's
+            // root from then on. Fails for a line that asks for the session's own root alone.
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "capture-returned-")));
+            tempDirs.push(root);
+            const inner = join(root, "packages", "inner");
+            for (const made of [join(root, ".git"), inner]) mkdirSync(made, { recursive: true });
+            const { hook, calls, updated, stored, deleted, offered } = unnamedHook(
+                () => hostSession(SESSION, inner),
+                () => ({ state: "accepted", jobs: [] }),
+                () => ({ state: words.shift() }),
+            );
+            const words = ["returned", "not_deleted"];
+            await updated(hostSession(SESSION, inner));
+            stored("native-1", Date.now());
+            await deleted();
+            await updated(hostSession(SESSION, inner));
+            expect(await takeBack(hook)).toContain("Session Taken Back");
+            const asked = calls.filter(({ method }) => method === "memory.capture.return");
+            expect(asked.map(({ projectRoot }) => projectRoot)).toEqual([inner, root]);
+            expect(offered()).toEqual(["native-1"]);
+        });
+
         it.each([
             ["at the first line", []],
             ["behind a line that the store refused", [{ state: "store_failed" }]],
@@ -1802,7 +1825,8 @@ describe("eidnara hook", () => {
                     return own();
                 },
                 () => ({ state: "accepted", jobs: [] }),
-                () => words.shift(),
+                // The last one holds for each folder that is asked.
+                () => (words.length > 1 ? words.shift() : words[0]),
             );
             await updated(own());
             stored("native-1", Date.now());

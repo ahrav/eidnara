@@ -1061,8 +1061,9 @@ fn taken_id(incarnation: &str, job: &str) -> String {
 /// The bit by which the next deletion of `session_id` is known in `attempts` of its marks and records: the lowest that no
 /// record holds, which the marks of the deletions that had it let go of here. A mark holds the bit of each deletion that laid it, and a record that of the deletion that took its
 /// message, so the user's word in a project finds what the deletions for that project took and nothing of another one's.
-/// Where the records of 62 deletions stand at once, it is none: no word finds what the next one takes, and its records
-/// end by their age alone. A mark of an earlier build holds none either.
+/// Where the records of 62 deletions stand at once, it is none: no word ends what the next one takes, and its records
+/// count until their age ends them or no mark of the session stands, so once its user took it back wherever it was
+/// deleted ([`was_taken`]). A mark of an earlier build holds none either.
 pub(crate) fn next_deletion(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<i64> {
     let mut statement = tx.prepare_cached(&format!(
         "SELECT DISTINCT attempts FROM memory_capture_jobs WHERE session_id=?1 AND {IS_MARK} AND harness<>'none'"
@@ -1699,15 +1700,16 @@ impl MemoryStore {
         let enqueued = write.execute(&self.inner, |tx| {
             let tx = tx.tx();
             pruned = self.prune_captures(tx, Some((source.project, source.harness)), now_ms)?;
+            // Ahead of the replay: no job is named of a message that a deletion took, also where this queue has read it.
+            let may_be_taken = CAPTURE_HARNESSES.contains(&source.harness);
+            if may_be_taken && was_taken(tx, source.session_id, ids_in)? {
+                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Taken)));
+            }
             for id in &ids {
                 let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
                 if exists {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
                 }
-            }
-            let may_be_taken = CAPTURE_HARNESSES.contains(&source.harness);
-            if may_be_taken && was_taken(tx, source.session_id, ids_in)? {
-                return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Taken)));
             }
             if is_held_elsewhere(tx, source.session_id, source.project)? {
                 self.record_refused(tx, &source, domain, &text, now_ms)?;
@@ -9498,7 +9500,8 @@ mod tests {
     }
 
     /// Each deletion that took a message has a number of its own as long as its record stands, however often the session was
-    /// deleted with no message in it. Past 62 of them no word ends what the next one took, and none takes it for another's.
+    /// deleted with no message in it. Past 62 of them no word ends what the next one took, and none takes it for another's: it
+    /// stays out until the session was taken back wherever it was deleted.
     /// Fails for a number that two such deletions share.
     #[test]
     fn a_word_finds_no_other_deletions_record_however_many_deletions_stand() {
@@ -9527,6 +9530,7 @@ mod tests {
             assert_eq!(offer(&store, INITECH, "theirs"), CaptureEnqueue::Taken);
             assert!(store.end_deletion_marks("session", &globex).unwrap());
             assert_eq!(records_of(&store).is_empty(), is_ended, "{took}");
+            accepted(offer(&store, INITECH, "theirs"));
         }
     }
 
@@ -9881,6 +9885,37 @@ mod tests {
                 ["its-own", "user", first]
             ]
         );
+    }
+
+    /// Another project's queue has read a message already, or given it up, when a deletion takes the same one from its own. The
+    /// row there stays, and an offer names no job for it while the record stands. Behind the user's word it is a replay of that
+    /// row again. Fails for an enqueue that looks for a replay ahead of the record.
+    #[test]
+    fn a_taken_message_names_no_job_in_a_queue_that_keeps_a_finished_row_of_it() {
+        for finished in ["commit_seq=1", "abandoned_at_ms=1"] {
+            let (_dir, store) = session_of(&["/acme"], &[]);
+            let offer = |project: &str| {
+                let said = CaptureSource {
+                    project,
+                    ..source("Use port 4321 for staging.")
+                };
+                store.enqueue_memory_capture(said, 1).unwrap()
+            };
+            let read = accepted(offer(GLOBEX));
+            let ends = format!("UPDATE memory_capture_jobs SET text='',{finished};");
+            store.execute_tag_sql_for_test(&ends).unwrap();
+            accepted(offer(ACME));
+            deletes(&store, &[ACME.to_owned()], false, 2).unwrap();
+            assert_eq!(offer(GLOBEX), CaptureEnqueue::Taken, "{finished}");
+            assert_eq!(queues_of(&store).len(), 2, "the row and the mark");
+            assert_eq!(records_of(&store).len(), 1);
+            assert!(
+                store
+                    .end_deletion_marks("session", &[ACME.to_owned()])
+                    .unwrap()
+            );
+            assert_eq!(accepted(offer(GLOBEX)), read, "{finished}");
+        }
     }
 
     /// Her deletion takes the record of his refused message with her queue, and that message is none that it took: once her
