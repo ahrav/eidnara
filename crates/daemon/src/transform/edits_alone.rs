@@ -1,4 +1,5 @@
 //! What leaves a request where nobody but the harness summarizes the session: what the agent named, and nothing else.
+//! And what a pass still takes where Eidnara summarizes and the user's `compaction.own_cuts` is `false`.
 
 use std::collections::BTreeSet;
 
@@ -226,6 +227,17 @@ fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing
     let edits = tempfile::tempdir().unwrap();
     let edits = store(edits.path());
     assert_eq!(serve(&edits, &window(), true), vec![named(&[]); 3]);
+    // With the user's `false` beside them the agent's drops alone still decide: a full window evicts nothing, and the
+    // message that came behind another assistant message keeps its reasoning.
+    let both = tempfile::tempdir().unwrap();
+    let set = |ctx: &mut ProducerContext<'_>| {
+        ctx.agent_drops_alone = true;
+        ctx.cuts_at_the_limit_alone = true;
+    };
+    let full = [(0, 10_000), (7, 96_000), (14, 97_000)];
+    let passes = served_at(&store(both.path()), &window(), &full, set);
+    let cut = passes.iter().map(|pass| changed(pass, &window()));
+    assert_eq!(cut.collect::<Vec<_>>(), vec![named(&[]); 3]);
 
     let drops = ["call#0", "out#0"].map(str::to_string);
     edits.append_pending_agent_drops("ses", &drops, 1).unwrap();
@@ -373,8 +385,8 @@ fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
     }
 }
 
-/// The user's `compaction.own_cuts` at `false` in a session that Eidnara summarizes. Under pressure, where a pass without
-/// the key cuts every message of the window but its short end, each is served as it came until the agent marks it or a
+/// The user's `compaction.own_cuts` at `false` in a session that Eidnara summarizes. Under pressure, where a pass with
+/// its own cuts takes every message of the window but its short end, each is served as it came until the agent marks it or a
 /// summary covers it, but for the reasoning of a message that stands behind another assistant message with no output
 /// between them: that repair is no cut. From 85 percent of the window on the pass still evicts tool output. Rejects
 /// a build that makes a cut by any rule of its own there, one that evicts from 95 percent alone or not at all, one that

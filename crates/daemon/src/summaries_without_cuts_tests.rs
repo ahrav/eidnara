@@ -1,6 +1,6 @@
-//! The user's `compaction.own_cuts` through the daemon, in sessions that Eidnara summarizes: not written and `true` leave
+//! The user's `compaction.own_cuts` through the daemon, in sessions that Eidnara summarizes: `true` leaves
 //! a pass its own cuts, and `false` leaves it the eviction from a nearly full window alone. `compaction.edits` changes
-//! nothing of either there.
+//! nothing of either there. The key's default is a case of `config.rs`.
 
 use std::collections::BTreeSet;
 
@@ -167,9 +167,10 @@ fn named(mids: &[&str]) -> BTreeSet<String> {
 /// In Pi and in OpenCode, through the daemon: with its own cuts a pass under pressure takes the answered picture with its
 /// reminder and the output of the first step, and `compaction.edits` at `true` sends the same bytes. With
 /// `compaction.own_cuts` at `false` every message is sent as it came, pass for pass, until a summary covers it. Rejects
-/// a build that takes the cuts where the key is not written, and one that does not hand the key to the pass.
+/// a build that takes no cut with the key at `true`, one that does not hand the key to the pass, and one in which
+/// `compaction.edits` at `true` gives the cuts back.
 #[tokio::test(flavor = "current_thread")]
-async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_before() {
+async fn false_keeps_a_pass_from_its_own_cuts_and_true_leaves_them() {
     for profile in ["pi", "opencode-aisdk"] {
         let output_of_first = if profile == "pi" {
             "first-output"
@@ -203,19 +204,15 @@ async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_be
                 let told = format!("{profile} {edits} {pass}");
                 assert_eq!(daemon.cut_and_gone(&sent), as_it_came, "{told}");
             }
+            // A summary of the picture and the first step takes them, and what stands behind it is still as it came.
+            let covered = ["shown", "first", output_of_first];
+            let end = if profile == "pi" { 3 } else { 2 };
+            let summary = stored_comp(1, 1, end, output_of_first, "A summary.");
+            (daemon.store.append_history_segments("ses", &[summary])).unwrap();
+            let sent = daemon.pass("ses", 3, 70_000, false).await;
+            let taken = [named(&[]), named(&covered)];
+            assert_eq!(daemon.cut_and_gone(&sent), taken, "{profile} {edits}");
         }
-        let daemon = served(profile, false, false);
-        for pass in 0..3 {
-            daemon.pass("ses", pass, 70_000, false).await;
-        }
-        // A summary of the picture and the first step takes them, and what stands behind it is still as it came.
-        let covered = ["shown", "first", output_of_first];
-        let end = if profile == "pi" { 3 } else { 2 };
-        let summary = stored_comp(1, 1, end, output_of_first, "A summary.");
-        (daemon.store.append_history_segments("ses", &[summary])).unwrap();
-        let sent = daemon.pass("ses", 3, 70_000, false).await;
-        let taken = [named(&[]), named(&covered)];
-        assert_eq!(daemon.cut_and_gone(&sent), taken, "{profile}");
     }
 }
 
@@ -261,10 +258,10 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
     }
 }
 
-/// The summaries go on with `false`: under the eviction's band a long window starts a run as it does without the key,
+/// The summaries go on with `false`: under the eviction's band a long window starts a run as it does with `true`,
 /// and the next request holds the run's summary for what it covers. Rejects a build that makes no summary with `false`.
 #[tokio::test(flavor = "current_thread")]
-async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
+async fn false_leaves_the_summaries_to_be_made_as_true_does() {
     let harnesses = [Some(PI_HARNESS), Some(OPENCODE_HARNESS), None];
     for (profile, harness) in ["pi", "opencode-aisdk", "owned-llmrunner"]
         .into_iter()

@@ -1725,8 +1725,10 @@ impl ConfigCache {
                 let (own, _) = merge_tiers_with_warnings(user, project);
                 // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
                 effective.compaction_edits |= own.edits_alone();
-                // A refused file's `own_cuts` at `false` holds the cuts back too, and its `true` gives none back.
-                effective.compaction_own_cuts &= own.compaction_own_cuts;
+                // A refused file's `own_cuts` at `false` holds the cuts back too, and its `true` gives none back. A user's
+                // file that gives no object may hold that `false` where nobody can read it, and holds them back as well.
+                effective.compaction_own_cuts &=
+                    own.compaction_own_cuts && !(name == "user" && unread);
                 for (key, is_on, switch, follows) in [
                     (
                         ConfigKey::MemoryEnabled,
@@ -1777,7 +1779,12 @@ impl ConfigCache {
             }
             clauses.push(match (whole, &held) {
                 (false, _) if document.is_none() => {
-                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults")
+                    let cuts = if name == "user" {
+                        ", but for Eidnara's own cuts, which are held back"
+                    } else {
+                        ""
+                    };
+                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults{cuts}")
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if unread => {
@@ -4560,6 +4567,7 @@ mod tests {
             (None, true, false),
             (Some(true), false, true),
             (Some(false), true, true),
+            (Some(true), true, false),
         ] {
             let mut cache = ConfigCache::default();
             let mut load = |tier: Value| {
@@ -4576,6 +4584,27 @@ mod tests {
                 serde_json::json!({ "compaction": { "own_cuts": refused, "mistyped": 1 } });
             assert_eq!(load(refused), (false, holds), "{admitted:?}");
         }
+
+        // A user's file that gives no object may hold a `false` that nobody can read, so it holds the cuts back, unless
+        // an object that was admitted from that file stands in for it. A project's file that gives no object holds
+        // nothing back: the key is the user's alone.
+        let unread = |cache: &mut ConfigCache| {
+            std::fs::write(&file, "{ \"compaction\": ").unwrap();
+            let config = cache.effective_for_env(home.path().to_str(), None, project.path());
+            config.0.cuts_at_the_limit_alone()
+        };
+        assert!(unread(&mut ConfigCache::default()));
+        let mut cache = ConfigCache::default();
+        std::fs::write(&file, r#"{ "compaction": { "own_cuts": true } }"#).unwrap();
+        cache.effective_for_env(home.path().to_str(), None, project.path());
+        assert!(!unread(&mut cache));
+        std::fs::write(&file, "{}").unwrap();
+        let of_project = project.path().join(".eidnara/eidnara.jsonc");
+        std::fs::create_dir(of_project.parent().unwrap()).unwrap();
+        std::fs::write(&of_project, "{ \"compaction\": ").unwrap();
+        let mut cache = ConfigCache::default();
+        let config = cache.effective_for_env(home.path().to_str(), None, project.path());
+        assert!(!config.0.cuts_at_the_limit_alone());
     }
 
     #[test]
@@ -7074,7 +7103,8 @@ mod fold_authority_parity {
             "execute_threshold_percentage": 80,
             "cache_ttl": "30m"
         }"#;
-        // Whether the text gives an object. One that gives none turns each switch of memory off where nothing was admitted.
+        // Whether the text gives an object. One that gives none turns each switch of memory off where nothing was admitted,
+        // and holds Eidnara's own cuts back.
         for (rejected_text, gives_object) in [
             (r#"{ "history_summarizer": { "model": "model-b" } "#, false),
             (
@@ -7116,6 +7146,7 @@ mod fold_authority_parity {
                     ..never_admitted
                 },
                 DaemonConfig {
+                    compaction_own_cuts: gives_object,
                     memory_enabled: gives_object,
                     auto_promote: gives_object,
                     memory_auto_capture: gives_object,
@@ -8234,7 +8265,7 @@ mod memory_switch {
 
     const USER_HELD: &str = "the last admitted document of the user tier stays in effect";
     const PROJECT_HELD: &str = "the last admitted document of the project tier stays in effect";
-    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults";
+    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults, but for Eidnara's own cuts, which are held back";
     const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings outside memory stand at their defaults";
     const USER_IN_PART: &str = "no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks";
     const PROJECT_IN_PART: &str = "no admitted document of the project tier is held, so the file applies without its history_summarizer and compaction blocks";

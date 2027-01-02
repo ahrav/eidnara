@@ -138,6 +138,8 @@ export const LOG_FACTS = {
     /**
      * A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file.
      * `own_cuts` is off where the file says `compaction.own_cuts: false`, as the daemon reads it from a refused file too.
+     * It tells what the file says and not what the daemon holds: an earlier admitted `false` stands behind a refused
+     * `true`, and a file that gives no object holds the cuts back.
      */
     configuration: {
         state: ["admitted", "unresolved"],

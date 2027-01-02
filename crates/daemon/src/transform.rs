@@ -5568,7 +5568,8 @@ fn apply_once(
             &SelectionContext {
                 pass_class: match selection_class {
                     // The eviction stays with the user's `false`: a summary can come too late for a window that is
-                    // nearly full, and a request over the limit fails.
+                    // nearly full, and a request over the limit fails. A host's `emergency_recovery_armed` brings
+                    // the same pass at any usage, behind a provider's refusal.
                     PassClass::EmergencyForce if ctx.agent_drops_alone => PassClass::Execute,
                     class => class,
                 },
