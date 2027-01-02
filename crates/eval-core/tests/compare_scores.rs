@@ -1882,17 +1882,29 @@ fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
     // The bound is on the arm that answers none of it, and then on both, be it the one that the other is laid against.
     assert_eq!(judged(&run, AtMost), (0, NotMeasured));
     assert_eq!(judged(&run, AtLeast), (0, NotMet));
-    let against_keyed = |run: &Run| {
-        let scores = run.score(Some(beside(Some(MemoryMeans::Keyed), AtMost)));
+    let against = |run: &Run, direction| {
+        let scores = run.score(Some(beside(Some(MemoryMeans::Keyed), direction)));
         scores.unwrap().verdicts.unwrap().quality["bound"]
     };
+    let against_keyed = |run: &Run| against(run, AtMost);
     assert_eq!(against_keyed(&run), NotMeasured);
+    assert_eq!(
+        against(&run, AtLeast),
+        NotMet,
+        "its own silence excuses no arm"
+    );
     let answer = run.records[1].rows[3].answer.take();
     run.records[0].rows[3].answer = answer.clone();
     assert_eq!(judged(&run, AtMost), (0, Met));
     assert_eq!(against_keyed(&run), NotMeasured);
+    assert_eq!(
+        against(&run, AtLeast),
+        NotMeasured,
+        "nor is one missed by it"
+    );
     run.records[1].rows[3].answer = answer;
     assert_eq!(against_keyed(&run), Met);
+    assert_eq!(against(&run, AtLeast), NotMet);
     // With no such task in the labels nothing holds the reader to an answer, so no bound is judged.
     for label in run.labels.tasks.values_mut() {
         label.entry = ComparisonStage::Capture;

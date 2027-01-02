@@ -5020,7 +5020,8 @@ functions of a record's rows and the labels:
   entries of `scores`, counts the controls that no scored record of the run answered right.
   Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so. A bound
   that reads an arm which answered none of its controls is not `met` either, be it the arm
-  of `means` or of `against`, and the command names that arm and ends nonzero.
+  of `means` or of `against`, and the command names that arm and ends nonzero. Against such
+  an arm no bound is `not_met` either: what it is laid beside says nothing.
   Labels that hold no control are refused where bounds are given, which `eval:compare`
   learns ahead of its first arm.
 - **Unsettled answers:** the tasks with nothing settled and nothing withdrawn that were
@@ -5035,7 +5036,8 @@ functions of a record's rows and the labels:
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. Of a task with `entry` `capture` the text is the
   row's `own_input`, the block of memory and what stands from the task's own prompt on, so
-  what an earlier task's search left in the request is no evidence of this one. A row that
+  what an earlier task's search left in the request is no evidence of this one, nor is that
+  task's prompt where a harness sends it in one message with this one's. A row that
   leaves `own_input` out, as those of before 2 January 2027 do, is read whole. An `unseen` input carries nothing, and
   `unseen_inputs` counts the misses that are of such an input. `background_inputs` counts
   the tasks that are no miss by this rule and show no evidence either: those with `entry`
@@ -5125,8 +5127,8 @@ workflow and of its age that the manifest asked for its means:
 
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
-  figure, of `means` or of `against`, or the bound holds in a run with an unanswered
-  control or by an arm that answered none. A share over no task has no figure, nor has an
+  figure, of `means` or of `against`, or the arm of `against` answered no control, or the
+  bound holds in a run with an unanswered control or by an arm that answered none. A share over no task has no figure, nor has an
   upkeep of `none`.
 - `cannot_tell`: each such cell has its figures, and it hangs on the answers that
   `cannot_tell` counts whether the bound on `correctness` or `stale_answers` holds.

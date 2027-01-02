@@ -1561,10 +1561,10 @@ fn threshold_verdict(
             let works = scores.quality.controls.numerator > 0;
             Some((scores.figure(bound.score)?, works))
         };
-        let ((mut least, mut most), mut works) = figure(bound.means)?;
+        let ((mut least, mut most), works) = figure(bound.means)?;
         if let Some(against) = bound.against {
-            let ((low, high), beside) = figure(against)?;
-            works &= beside;
+            // What is laid against an arm that answers nothing proves nothing, in either direction.
+            let ((low, high), _) = figure(against).filter(|(_, works)| *works)?;
             // Subtraction reverses the order of the endpoints of `against`.
             let less = |((a, b), (c, d)): (Exact, Exact)| (a * d - c * b, b * d);
             (least, most) = (least.zip(high).map(less), most.zip(low).map(less));
@@ -1572,7 +1572,7 @@ fn threshold_verdict(
         let (value, per) = bound.value.parts();
         let [least, most] = [least, most].map(|at| at.map(|(a, b)| (a * per).cmp(&(value * b))));
         match bound.direction {
-            // An arm that answers none of its controls answers nothing, and so says nothing for a bound.
+            // An arm that answers none of its controls answers nothing, and so meets no bound.
             BoundDirection::AtLeast if least.is_some_and(Ordering::is_ge) => works.then_some(Met),
             BoundDirection::AtLeast if most.is_some_and(Ordering::is_lt) => Some(NotMet),
             BoundDirection::AtMost if most.is_some_and(Ordering::is_le) => works.then_some(Met),
