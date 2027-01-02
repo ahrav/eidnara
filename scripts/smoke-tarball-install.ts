@@ -22,7 +22,7 @@ import {
     workspaceExampleBinary,
 } from "../packages/e2e-tests/src/rust-runner/daemon-examples";
 import { othersCanRename } from "../packages/opencode-plugin/src/shared/safe-ancestor";
-import { canonicalJson } from "./build-host-payload";
+import { canonicalJson, ORT_LIBRARY } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
 import { OWN_PLATFORM, packageDir, PLATFORMS } from "./platform-table";
 
@@ -36,7 +36,6 @@ const PACKAGE_DIRS: Record<string, string> = {
     "@eidnara/cli": "packages/cli",
     [PAYLOAD_PACKAGE]: packageDir(OWN_PLATFORM),
 };
-const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
 const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
 const LOCKED_INPUTS = lockedInputs(rootDir);
 const PAYLOAD_FILES = [
