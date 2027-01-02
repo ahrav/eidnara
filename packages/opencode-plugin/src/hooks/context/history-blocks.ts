@@ -37,14 +37,14 @@ export function withoutMemoryBlock(m0: string): string | undefined {
  * The memory block `block` less each row that rests on an entry of `taken`, the entries of the Kernel's list of
  * taken-back objects. `rows` has, for each row of the block in its order, the entries that the daemon named for it
  * in the answer that brought the block. A row is a line inside an element, with the lines behind it that two spaces
- * open. An element that keeps no row goes with its tags. "" where no row is left, and where the block has other rows
- * than the answer named, as behind a mask: it cannot be cut by its rows then.
+ * open. An element that keeps no row goes with its tags. "" where no row is left, and `undefined` where the block has
+ * other rows than the answer named, as behind a mask: nothing tells then which of its rows rests on what.
  */
 export function withoutMemoryRows(
     block: string,
     rows: readonly (readonly string[])[],
     taken: ReadonlySet<string>,
-): string {
+): string | undefined {
     const isTaken = rows.map((entries) => entries.some((entry) => taken.has(entry)));
     if (!isTaken.includes(true)) return block;
     const kept: string[] = [];
@@ -60,7 +60,8 @@ export function withoutMemoryRows(
         }
         isInside = isOpening || (isInside && !isClosing);
     }
-    return at === rows.length && left > 0 ? kept.join("\n") : "";
+    if (at !== rows.length) return undefined;
+    return left > 0 ? kept.join("\n") : "";
 }
 
 /**

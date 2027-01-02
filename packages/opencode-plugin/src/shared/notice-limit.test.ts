@@ -242,7 +242,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                     kind: "declined",
                     refusedFor,
                     servedLastApplied,
-                    ...(servedLastApplied ? { hasMemoryBlock: true as const } : {}),
+                    ...(servedLastApplied ? { memory: "kept" as const } : {}),
                 },
                 harness,
             );

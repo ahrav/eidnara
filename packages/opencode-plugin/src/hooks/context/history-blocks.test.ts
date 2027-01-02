@@ -136,15 +136,15 @@ describe("a memory block less the rows that were taken back", () => {
         expect(less(FILE, ONE, NINE, SEVEN, FOUR)).toBe(memory(both));
     });
 
-    it("gives nothing for a block that keeps no row, and for one whose rows are not those that the answer named", () => {
+    it('gives "" for a block that keeps no row, and nothing for one whose rows are not those that the answer named', () => {
         const one = memory(rules(PLAIN)).trimStart();
         expect(withoutMemoryRows(one, [[ONE]], new Set([NINE]))).toBe(one);
         expect(withoutMemoryRows(one, [[ONE]], new Set([ONE]))).toBe("");
         expect(less(FILE, ONE, NINE, QUOTED, FOUR, SIX)).toBe("");
         // A row more or a row fewer than the answer named, as behind a mask, and a row under an id that two spaces open.
-        expect(withoutMemoryRows(whole, ROWS.slice(1), new Set([ONE]))).toBe("");
-        expect(withoutMemoryRows(whole, [...ROWS, [ONE]], new Set([ONE]))).toBe("");
+        expect(withoutMemoryRows(whole, ROWS.slice(1), new Set([ONE]))).toBeUndefined();
+        expect(withoutMemoryRows(whole, [...ROWS, [ONE]], new Set([ONE]))).toBeUndefined();
         const spaced = memory(rules(PLAIN, "  build: A rule under an id of a caller's own."));
-        expect(withoutMemoryRows(spaced, [[ONE], [NINE]], new Set([NINE]))).toBe("");
+        expect(withoutMemoryRows(spaced, [[ONE], [NINE]], new Set([NINE]))).toBeUndefined();
     });
 });

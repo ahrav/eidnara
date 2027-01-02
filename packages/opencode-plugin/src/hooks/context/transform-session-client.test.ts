@@ -4426,7 +4426,7 @@ describe("a request that the daemon does not answer", () => {
             const again = {
                 kind: "declined",
                 servedLastApplied: true,
-                hasMemoryBlock: true,
+                memory: "kept",
             } as const;
             expect(await kept.send({ textAhead, withTextAhead })).toEqual(again);
             expect((host.published.at(-1)?.[0] as Row).text).toBe(block);

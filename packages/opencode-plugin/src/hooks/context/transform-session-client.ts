@@ -2377,7 +2377,10 @@ export function createTransformSessionClient(
                     if (list.project === undefined) return "unread";
                     if (since.since.includes(list.project)) return "named";
                     const block = m0.slice(withoutMemoryBlock(m0)?.length ?? 0);
-                    rows = withoutMemoryRows(block, list.rows, new Set(since.since));
+                    const less = withoutMemoryRows(block, list.rows, new Set(since.since));
+                    // A block with other rows than the answer named tells nothing of them.
+                    if (less === undefined) return "unread";
+                    rows = less;
                     return rows === block ? undefined : rows ? "less" : "named";
                 };
                 // The list is judged by the output's text, which is read only behind the look at what was captured.

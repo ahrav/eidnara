@@ -5428,7 +5428,7 @@ describe("fail-open after an applied pass", () => {
                 "a rule of it, where the block has a row more than the answer named",
                 block(STAYS),
                 { made: MADE, since: [MEM_0] },
-                "named",
+                "unread",
                 { taken_back_rows: [[MEM_0]] },
             ],
             [
@@ -5544,6 +5544,44 @@ describe("fail-open after an applied pass", () => {
                 grown,
                 isServed ? [ahead, ...own.slice(3)] : own,
             ]);
+        }
+    });
+
+    // Rejects a read of the list's file ahead of the look at what was captured: a last form that another plugin changed
+    // goes nowhere, and up to 1 MiB of the list would be read for it at each failed pass.
+    it("reads the list behind the length that it noted only for a last form that is as it was captured", async () => {
+        const text =
+            "<session-history>\nTags ship.\n</session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_0: Deploy from main.\n</PROJECT_RULES>\n</project-memory>";
+        const ahead = { info: { role: "user" }, parts: [{ type: "text", text }] };
+        for (const isChanged of [false, true]) {
+            const sessionId = `rust-list-read-${isChanged}-${Date.now()}`;
+            const rows = rawRows(5);
+            let isBusy = false;
+            const { client } = recordingClient((request) =>
+                isBusy ? { status: "session_busy" } : recipeResponse(request, [ahead]),
+            );
+            const readFrom: number[] = [];
+            client.takenBack = (from) => {
+                if (from !== undefined) readFrom.push(from);
+                return NOTHING_TAKEN_BACK;
+            };
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const first = { messages: rowMessages(sessionId, rows.slice(0, 3)) as unknown[] };
+            await transform.run(sessionId, first);
+            expect(first.messages).toEqual([ahead]);
+            if (isChanged) {
+                const served = first.messages[0] as { parts: { text: string }[] };
+                served.parts[0].text = `${text} `;
+            }
+            isBusy = true;
+            const own = rowMessages(sessionId, rows);
+            const output = { messages: [...own] as unknown[] };
+            await transform.run(sessionId, output);
+            expect([isChanged, output.messages]).toEqual([
+                isChanged,
+                isChanged ? own : [ahead, ...own.slice(3)],
+            ]);
+            expect([isChanged, readFrom]).toEqual([isChanged, isChanged ? [] : [16]]);
         }
     });
 
