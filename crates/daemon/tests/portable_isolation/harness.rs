@@ -1348,7 +1348,7 @@ fn registry(text: &'static str) -> Vec<Finding> {
 /// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
 /// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
 /// `crates/eval-core/src/compare_report.rs`.
-const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
+const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 22] = [
     ("1.12", &[Rows]),
     ("1.14", &[Rows]),
     ("1.20", &[Rows]),
@@ -1356,6 +1356,7 @@ const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
     ("1.22", &[Rows, Files]),
     ("1.29", &[Files]),
     ("1.30", &[Answers, Files]),
+    ("1.33", &[Answers]),
     ("5.1", &[Answers]),
     ("5.2", &[Answers]),
     ("5.3", &[Files]),
