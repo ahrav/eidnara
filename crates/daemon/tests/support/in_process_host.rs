@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use host_runtime::ring_transport::PublishHook;
 use host_runtime::{
-    BindOutcome, Client, ClientRoute, CompositeComponent, HealthReport, HostConfig, HostHandler,
-    HostInit, InitError, LifecycleState, ManifestSnapshot, RequestCtx, RequestOutcome,
-    ResourceDeclaration, RouteHandle, RouteIdentity, RouteTarget, TargetKind,
+    BindOutcome, Client, ClientRoute, CompositeComponent, ConnectionPlace, HealthReport,
+    HostConfig, HostHandler, HostInit, InitError, LifecycleState, ManifestSnapshot, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget,
+    TargetKind,
 };
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -50,6 +51,18 @@ impl HostHandler for Hosted {
         identity: RouteIdentity,
     ) -> BindOutcome {
         CompositeComponent::bind(self.daemon.handler(), route, identity).await
+    }
+
+    async fn bind_compared(
+        &self,
+        route: RouteHandle,
+        _target: RouteTarget,
+        identity: RouteIdentity,
+        place: ConnectionPlace,
+    ) -> (BindOutcome, Option<RouteDifferences>) {
+        let handler = self.daemon.handler();
+        let bound = CompositeComponent::bind_compared(handler, route, identity, place, || None);
+        (bound.await, None)
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {

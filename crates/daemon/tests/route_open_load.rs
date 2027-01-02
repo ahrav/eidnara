@@ -25,7 +25,7 @@ use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{read_request, route_identity, sha256_hex};
 use host_runtime::ring_transport::PublishHook;
 use host_runtime::wire::FrameType;
-use host_runtime::{BindOutcome, CompositeComponent, RouteHandle, RouteTarget, TargetKind};
+use host_runtime::{BindOutcome, Client, CompositeComponent, RouteHandle, RouteTarget, TargetKind};
 use serde_json::json;
 use support::in_process_host::{Host, watchdog};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, state_kind};
@@ -859,6 +859,71 @@ async fn the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on() {
     // `stop` fails where the host tripped its fatal latch.
     host.stop().await;
     assert_eq!(refusals.load(Ordering::SeqCst), 1, "the client asked once");
+}
+
+/// A project has sixteen connections by what its root resolves to, whatever spelling, person and session each one names, and
+/// has them from the open on, ahead of the load of its files: sixteen whose load does not answer leave the other sixteen
+/// to the others, and the next is told at once. Fails for a count by the root as it is spelled, by the person or by the
+/// session, and for one that begins behind the load.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_connections_are_counted_by_its_root_and_ahead_of_its_load() {
+    let (daemon, mut gate) = Gate::close(is_held_project, None).await;
+    let host = Host::start(Arc::clone(&daemon), None).await;
+    let module_id = CompositeComponent::manifest(daemon.handler()).module_id;
+    let open = |root: &Path, number: usize| {
+        let target = RouteTarget {
+            module_id: module_id.clone(),
+            kind: TargetKind::ToolProvider,
+        };
+        let mut identity = route_identity(root, "pi", &format!("session-{number}"));
+        identity.principal = (number % 3 > 0).then(|| format!("person-{number}"));
+        let file = host.connection_file.clone();
+        tokio::spawn(async move {
+            let client = Client::connect(file).await.expect("a place among all");
+            let opened = client.open_route(target, identity).await;
+            (
+                client,
+                opened.map(drop).map_err(|error| error.code().to_owned()),
+            )
+        })
+    };
+    let full = Err("host.connections_full".to_owned());
+
+    let (root, other) = (project(&daemon, "plain"), project(&daemon, "other"));
+    let link = daemon.data_home().join("link");
+    std::os::unix::fs::symlink(&root, &link).unwrap();
+    let mut standing = Vec::new();
+    for number in 0..16 {
+        let named = if number % 2 == 0 { &root } else { &link };
+        let (client, opened) = watchdog(open(named, number)).await.unwrap();
+        assert_eq!(opened, Ok(()), "{number}");
+        standing.push(client);
+    }
+    for named in [&root, &link] {
+        assert_eq!(watchdog(open(named, 16)).await.unwrap().1, full);
+    }
+    let (client, opened) = watchdog(open(&other, 17)).await.unwrap();
+    assert_eq!(opened, Ok(()));
+    standing.push(client);
+    for client in standing {
+        client.close().await.unwrap();
+    }
+
+    let held = project(&daemon, "held");
+    let waiting: Vec<_> = (0..16).map(|number| open(&held, number)).collect();
+    gate.reached().await;
+    let began = Instant::now();
+    while watchdog(open(&held, 16)).await.unwrap().1 != full {
+        assert!(began.elapsed() < PROMPT, "no seventeenth is told");
+    }
+    let (_client, opened) = watchdog(open(&other, 17)).await.unwrap();
+    assert_eq!(opened, Ok(()));
+    gate.release();
+    for waiting in waiting {
+        let (client, _) = watchdog(waiting).await.unwrap();
+        client.close().await.unwrap();
+    }
+    host.stop().await;
 }
 
 /// The shipped host with a status call of one project's config held, as a file system that does not answer holds it.

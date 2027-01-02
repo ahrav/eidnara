@@ -2568,6 +2568,36 @@ describe("the connection of one process", () => {
         });
     });
 
+    test("tells once of a daemon whose dial finds every connection taken, and no more once a route has opened", async () => {
+        await overOneFile(async ({ transport, bring, refuse }) => {
+            const onRefusal = mock((..._refusal: unknown[]) => {});
+            const named = transport();
+            named.demandStart = createLazyManagedDemandStart({
+                declaringModuleUrl: import.meta.url,
+                parentPackageName: "@eidnara/opencode",
+                onRefusal,
+            });
+            const taken = new Error(
+                "shared-memory setup failed: the daemon serves as many connections as it can",
+            );
+            const first = status(named).catch((error: unknown) => error);
+            await waitsForItsDial(named);
+            refuse(taken);
+            expect(answersLater(await first)).toBe("full");
+            expect(onRefusal.mock.calls).toEqual([
+                ["connections_full", "close_a_terminal", undefined, "running"],
+            ]);
+
+            named.endBackoff();
+            const { client } = servingClient();
+            bring(asClient(client));
+            expect(await status(named)).toEqual({ ok: true });
+            Object.assign(client, { routeOpen: () => new Promise(() => {}) });
+            const late = await status(named, "another", 50).catch((error: unknown) => error);
+            expect([late, answersLater(late)]).toEqual([expect.any(WaiterDetachedError), "absent"]);
+        });
+    });
+
     test("reports the user's connection file that is not there, and no other file that fails", async () => {
         const directory = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-named-file-"));
         const file = (name: string, content?: string, mode = 0o600): string => {
