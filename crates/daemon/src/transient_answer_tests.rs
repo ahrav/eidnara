@@ -1492,11 +1492,16 @@ fn a_wait_for_want_of_a_readable_list_alone_ends_behind_the_repair() {
         }
     }
 
-    // The list names the tool as far as it reads: the wait is the list's own, and no later list ends it.
-    let (held, rows, wait) = pass(begun, 3, &unread(&["lathe"]), &Rows::new(), &None);
-    assert_eq!((&*held, &wait), ("m6#0 m8#0", &behind("m8", "")));
-    let (held, _, left) = pass(folded, 9, &to_the_end(&[VAULT]), &rows, &wait);
-    assert_eq!((&*held, left), ("m10#0", behind("m10", "")));
+    // The list names the tool as far as it reads: the wait is the list's own, and no later list ends it, in whichever
+    // order the names that were read and the list that cannot be read were taken together.
+    let mut unread_first = transient::TransientTools::every();
+    unread_first.add(&to_the_end(&["lathe"]));
+    for tools in [unread(&["lathe"]), unread_first] {
+        let (held, rows, wait) = pass(begun, 3, &tools, &Rows::new(), &None);
+        assert_eq!((&*held, &wait), ("m6#0 m8#0", &behind("m8", "")));
+        let (held, _, left) = pass(folded, 9, &to_the_end(&[VAULT]), &rows, &wait);
+        assert_eq!((&*held, left), ("m10#0", behind("m10", "")));
+    }
 }
 
 /// One pass under `tools` over the window `shown`, whose conversation begins at `m3`, over what `stored` holds and the

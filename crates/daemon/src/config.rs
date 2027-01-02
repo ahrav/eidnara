@@ -1806,16 +1806,8 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
-        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools,
-        // under the scope that its own read gave, also where that read took the scope from the file's text.
+        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
         if user_path.is_some() {
-            if let Some(held) = self
-                .admitted_user
-                .as_ref()
-                .filter(|_| !user_rejections.is_empty())
-            {
-                effective.transient_tools = held.tier.transient_tools().0.as_read();
-            }
             self.user.lists_tools_in(&mut effective, &mut warnings);
         }
         // An earlier version stands in for a refused file and does not undo that file's own no.
@@ -3270,10 +3262,10 @@ fn apply_key(
                 cfg.contradiction_candidates_enabled = enabled;
             }
         }
-        // The load reads the user's file once more, and answers there for a list that cannot be read. Of a document that
-        // stands in for a later file, the names that were read and the scope stand, whatever warning it drew.
+        // The load reads the user's file once more, and answers there for a list that cannot be read.
         ConfigKey::RetentionTransientTools => {
-            cfg.transient_tools = TransientTools::read(Some(tier), false).0.as_read();
+            let (tools, fault) = TransientTools::read(Some(tier), false);
+            cfg.transient_tools = fault.map_or(tools, |_| TransientTools::default());
         }
         ConfigKey::RetentionTransientScope => {}
         ConfigKey::VerifierEnabled => {

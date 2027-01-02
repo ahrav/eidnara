@@ -1120,6 +1120,33 @@ fn a_file_that_cannot_be_looked_up_lists_every_tool() {
     );
 }
 
+/// Two lists that are taken together list the tools of both, in either order: where one cannot be read, every tool is
+/// listed and the names that the other read stand beside that, by which a walk tells what a list that reads would have
+/// withheld too. A union that leaves out each name that the other list takes already loses them behind one that
+/// cannot be read, which takes every name. The wider scope holds, and a list that is added twice stands once.
+#[test]
+fn two_lists_taken_together_keep_the_names_that_were_read() {
+    let (every, one) = (TransientTools::every(), listed(&[VAULT]));
+    for (first, second) in [(&every, &one), (&one, &every)] {
+        let mut both = first.clone();
+        both.add(second);
+        assert!(both.is_unread() && both.matches("crane"));
+        assert_eq!(both.as_read(), one);
+        let once = both.clone();
+        both.add(second);
+        both.add(&every);
+        assert_eq!(both, once);
+    }
+    let mut wider = one.clone();
+    wider.add(&to_the_end(&["crane"]));
+    assert_eq!(wider, to_the_end(&[VAULT, "crane"]));
+    // A list that cannot be read stands in the place of one that an earlier read of its file gave, under the wider scope,
+    // and one that reads again takes no `*` of the earlier one.
+    let broken = TransientTools::every().beside(&to_the_end(&[VAULT]));
+    assert_eq!(broken, TransientTools::read(None, true).0);
+    assert_eq!(one.clone().beside(&broken), to_the_end(&[VAULT]));
+}
+
 /// A save that moves the user's file aside leaves none for an instant. The list that was read holds for a route that
 /// opens then, whose open looks once more, and a file that stays away is taken for removed. That goes also for a file that
 /// is refused or cannot be parsed, over an admitted one that lists nothing. An `eidnara.json` below it adds its own tools,
@@ -1142,62 +1169,58 @@ fn a_list_stands_while_its_file_is_moved_aside() {
     };
     let one = || listed(&[VAULT]);
     let every = TransientTools::every;
-    // What the file that was moved aside listed stands beside a list that cannot be read.
-    let every_and_one = || {
-        let mut both = every();
-        both.add(&one());
-        both
-    };
     let none = TransientTools::default;
+    // The file; an `eidnara.json` below it; what stands while the file is there; while it is aside, whether every tool is
+    // listed then and which names were read beside that; and what stands once the file is taken for removed.
     for (user, json, stands, gone, removed) in [
         (
             lists(json!([VAULT])).to_string(),
             None,
             one(),
-            one(),
+            (false, one()),
             none(),
         ),
         (
             lists(json!(VAULT)).to_string(),
             None,
             every(),
-            every(),
+            (true, none()),
             none(),
         ),
-        ("{".to_owned(), None, every(), every(), none()),
+        ("{".to_owned(), None, every(), (true, none()), none()),
         (
             beside("compaction", json!({ "enabled": "no" })),
             None,
             one(),
-            one(),
+            (false, one()),
             none(),
         ),
         (
             lists(json!([VAULT])).to_string(),
             Some("{}".to_owned()),
             one(),
-            one(),
+            (false, one()),
             none(),
         ),
         (
             lists(json!([VAULT])).to_string(),
             Some("{".to_owned()),
             one(),
-            every_and_one(),
+            (true, one()),
             every(),
         ),
         (
             beside("memory", json!({ "enabled": false })),
             Some("{".to_owned()),
             one(),
-            every_and_one(),
+            (true, one()),
             every(),
         ),
         (
             lists(json!([VAULT])).to_string(),
             Some(lists(json!(["bash"])).to_string()),
             one(),
-            listed(&["bash", VAULT]),
+            (false, listed(&["bash", VAULT])),
             listed(&["bash"]),
         ),
         // Of two documents that stand for one file, the scope of the session holds.
@@ -1205,7 +1228,7 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             scoped("answer"),
             Some(scoped("session")),
             one(),
-            to_the_end(&[VAULT]),
+            (false, to_the_end(&[VAULT])),
             to_the_end(&[VAULT]),
         ),
         // The scope of the file that was moved aside holds with its list, and goes with it.
@@ -1213,14 +1236,14 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             scoped("session"),
             Some(scoped("answer")),
             to_the_end(&[VAULT]),
-            to_the_end(&[VAULT]),
+            (false, to_the_end(&[VAULT])),
             one(),
         ),
         (
             scoped("session"),
             None,
             to_the_end(&[VAULT]),
-            to_the_end(&[VAULT]),
+            (false, to_the_end(&[VAULT])),
             none(),
         ),
     ] {
@@ -1235,7 +1258,12 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             std::fs::write(&below, text).unwrap();
         }
         let (aside, warnings) = load();
-        assert_eq!(aside.transient_tools, gone, "{user} over {json:?}");
+        // What the file that was moved aside listed stands beside a list that cannot be read.
+        let parts = (
+            aside.transient_tools.is_unread(),
+            aside.transient_tools.as_read(),
+        );
+        assert_eq!(parts, gone, "{user} over {json:?}");
         assert!(aside.opt_out_missing, "{user} over {json:?}");
         let names_the_json = warnings.first().is_some_and(|line| {
             line.contains("eidnara.json: ") && line.contains("every tool's result is transient")
@@ -1318,7 +1346,7 @@ fn what_was_read_holds_beside_a_file_that_is_not_taken_whole() {
             true,
             refused,
             false,
-            to_the_end(&[VAULT, "ledger"]),
+            to_the_end(&["ledger", VAULT]),
             to_the_end(&["ledger", VAULT]),
         ),
         // A list that cannot be read under the scope of the session, and a block that is none where the text names the scope.
@@ -1378,6 +1406,16 @@ fn what_was_read_holds_beside_a_file_that_is_not_taken_whole() {
     std::thread::sleep(config::REMOVAL_WAIT);
     let removed = config::ConfigCache::load_for_project(&cache, &*reader, project.path()).0;
     assert_eq!(removed.transient_tools, TransientTools::default());
+    // A file under the tier's other name that cannot be read stands beside the document that was admitted from the
+    // first one, whose scope only counts as the session's: no kept list of its own path tells of that document.
+    let (cache, below) = (Mutex::default(), file.with_extension("json"));
+    let counted =
+        r#"{ "retention": { "transient_tools": ["vault"], "transient_scope": "sesion" } }"#;
+    std::fs::write(&below, counted).unwrap();
+    let load = || config::ConfigCache::load_for_project(&cache, &*reader, project.path()).0;
+    assert_eq!(load().transient_tools, to_the_end(&[VAULT]));
+    std::fs::write(&file, "{").unwrap();
+    assert_eq!(load().transient_tools, every_to_the_end());
 }
 
 /// An open looks twice where the first look misses a project's opt-out. The second look finds the user's file gone and an
