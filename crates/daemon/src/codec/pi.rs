@@ -173,6 +173,15 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
+/// Whether `row` is a summary that Pi made itself, of a compaction or of a branch.
+pub(super) fn is_own_summary(row: &Value) -> bool {
+    let role = row.pointer("/message/role").and_then(Value::as_str);
+    matches!(
+        role.and_then(PiRole::parse),
+        Some(PiRole::BranchSummary | PiRole::CompactionSummary)
+    )
+}
+
 /// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
 /// where it names none, as behind a timeout or an abort, each that a notice in its text names.
 pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
@@ -233,6 +242,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        for block in &mut content {
+            block.is_added = role.is_synthetic_entry();
+        }
         // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
         if let Ok(Some(line)) =
             mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
@@ -295,6 +307,9 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
     match role {
         PiRole::User | PiRole::Custom => {
             decode_user_message(message, &mut content, &mut block_metas);
+            if role == PiRole::User {
+                mark_given_files(&mut content);
+            }
         }
         PiRole::Assistant => {
             decode_assistant_message(message, ordinal, &mut content, &mut block_metas);
@@ -306,7 +321,7 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
             if message.get("excludeFromContext").and_then(Value::as_bool) != Some(true) {
                 let (text, output) = bash_execution(message);
                 push_message_text(&mut content, &mut block_metas, text);
-                content[0].shell_output = Some(output);
+                content[0].shell_output = Some(Box::new(output));
             }
         }
         PiRole::BranchSummary => push_message_text(
@@ -1091,6 +1106,97 @@ fn decode_user_message(
         }
         _ => {}
     }
+}
+
+/// How the block begins that Pi writes for a file by its absolute path, and the most bytes that Linux takes for one, with
+/// the zero byte that ends it.
+const OPENS_A_FILE: &str = "<file name=\"/";
+const LONGEST_PATH: usize = 4_096;
+
+/// Where in `text`, a user's message, what was read of the files stands that the user gave with it. Pi 1.10.0 writes one
+/// block for each that is not empty ahead of what was typed (`pi @notes.md "question"`, `file-processor.js`): `<file name="PATH">`, its text
+/// and a line `</file>`, or on the opening line a picture's hints, or none, and `</file>`. Nothing is escaped, so a path can
+/// hold a break, a block ends at the first line that can end it, and what a file holds behind such a line counts as typed.
+/// The place runs from behind the first opening to the closing of the last block that directly follows another, without the
+/// breaks that Pi writes around a text. Where a picture's closing ends it, the break behind the first opening is part of it,
+/// so that the text with its size in the place is read as such files again. Of a text that `goes_on` behind its end, a block
+/// without a closing takes the rest,
+/// where its opening ends or can still end.
+pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize>> {
+    let (mut at, mut first, mut place) = (0, None, None);
+    while text[at..].starts_with(OPENS_A_FILE) {
+        let block = &text[at..];
+        let line = block
+            .split('\n')
+            .next()
+            .filter(|line| line.ends_with("\">"));
+        let opened = line.map(str::len).or_else(|| Some(block.find("\">")? + 2));
+        let opened = opened.unwrap_or(block.len());
+        if opened > OPENS_A_FILE.len() + LONGEST_PATH {
+            break;
+        }
+        let inner = &block[opened..];
+        let closing = match inner.starts_with('\n') {
+            true => "\n</file>",
+            false => "</file>",
+        };
+        let mut ends = inner.match_indices(closing).filter_map(|(ahead, _)| {
+            let behind = ahead + closing.len();
+            (inner[behind..].is_empty() || inner[behind..].starts_with('\n')).then_some(behind)
+        });
+        let (held, next) = match ends.next() {
+            Some(end) => {
+                let held = &inner[..end - "</file>".len()];
+                (held.strip_suffix('\n').unwrap_or(held), end + 1)
+            }
+            None if goes_on => (inner, inner.len()),
+            None => break,
+        };
+        let end = at + opened + held.len();
+        let first = *first.get_or_insert(at + opened);
+        let start = first
+            + usize::from(
+                [inner, &text[first..]]
+                    .iter()
+                    .all(|it| it.starts_with('\n')),
+            );
+        place = Some(start.min(end)..end);
+        at = (at + opened + next).min(text.len());
+    }
+    place
+}
+
+/// Marks what was read of the files that the user gave with a message: its place in the first text, and each picture.
+fn mark_given_files(content: &mut [WireBlock]) {
+    let mut texts = content.iter().enumerate();
+    let place = texts.find_map(|(at, block)| match block.kind() {
+        BlockKind::Text { text } => Some((at, given_files_place(text, false))),
+        _ => None,
+    });
+    if let Some((at, Some(place))) = place {
+        let pictures = content
+            .iter_mut()
+            .filter(|block| matches!(block.kind(), BlockKind::Media(_)));
+        pictures.for_each(|picture| picture.given_file = Some(Box::new(0..0)));
+        content[at].given_file = Some(Box::new(place));
+    }
+}
+
+/// `row`, a native row of the user's, with the size of what was read of the files given with it in its place, or `None`
+/// where it holds none.
+pub(crate) fn without_given_files(row: &Value) -> Option<Value> {
+    let at = match row["message"]["content"].as_array() {
+        Some(items) => {
+            let first = items.iter().position(|item| item["type"] == "text")?;
+            format!("/message/content/{first}/text")
+        }
+        None => "/message/content".to_owned(),
+    };
+    let text = row.pointer(&at)?.as_str()?;
+    let cut = crate::wire::with_its_size(text, &given_files_place(text, false)?)?;
+    let mut row = row.clone();
+    *row.pointer_mut(&at)? = Value::String(cut);
+    Some(row)
 }
 
 fn decode_assistant_message(
@@ -2346,26 +2452,121 @@ mod tests {
         );
     }
 
-    /// Where the output stands is read by the daemon alone: no JSON carries it, no comparison sees it, and an edit takes it
-    /// away.
+    /// Where the output of a shell line stands, or what was read of a given file, is read by the daemon alone: no JSON carries
+    /// it, no comparison sees it, and an edit takes it away.
     #[test]
-    fn the_place_of_a_bash_output_stays_in_the_decoded_block() {
+    fn the_place_of_a_result_stays_in_the_decoded_block() {
         let decoded = decode(&[
             json!({ "role": "bashExecution", "command": "ls", "output": "ls", "exitCode": 0,
             "cancelled": false, "truncated": false, "timestamp": 1 }),
+            json!({ "role": "user", "content": "<file name=\"/a\">\none\n</file>\ncount", "timestamp": 1 }),
         ]);
-        let mut block = decoded.messages[0].ck.content()[0].clone();
-        assert_eq!(block.shell_output, Some(13..15));
-        let mut json = serde_json::to_value(&block).unwrap();
-        assert_eq!(
-            json.as_object().unwrap().keys().collect::<Vec<_>>(),
-            ["kind"]
-        );
-        json["shell_output"] = json!({ "start": 13, "end": 15 });
-        let read: WireBlock = serde_json::from_value(json).unwrap();
-        assert_eq!((&read.shell_output, &read), (&None, &block));
-        block.kind_mut();
-        assert_eq!(block.shell_output, None);
+        for (message, mark, place) in [(0, "shell_output", 13..15), (1, "given_file", 17..20)] {
+            let mut block = decoded.messages[message].ck.content()[0].clone();
+            assert_eq!(block.result_place(), Some(&place), "{mark}");
+            let mut json = serde_json::to_value(&block).unwrap();
+            assert_eq!(
+                json.as_object().unwrap().keys().collect::<Vec<_>>(),
+                ["kind"]
+            );
+            json[mark] = json!(place);
+            let read: WireBlock = serde_json::from_value(json).unwrap();
+            assert_eq!((read.result_place(), &read), (None, &block), "{mark}");
+            block.kind_mut();
+            assert_eq!(block.result_place(), None, "{mark}");
+        }
+    }
+
+    /// Of each text, as Pi 1.10.0 writes the files ahead of what was typed, what stands in the place is between the brackets
+    /// here. The first line that is `</file>` alone ends a text file, and the line that opens a picture's block can end it. A `~`
+    /// stands ahead of a text that goes on behind its end.
+    #[test]
+    fn the_place_of_given_files_ends_ahead_of_what_was_typed() {
+        for marked in [
+            "<file name=\"/a\">\n[one\ntwo\n]\n</file>\ncount",
+            "<file name=\"/a\">\n[one\r\n</file>\r\ntwo\r]\n</file>\ncount",
+            "<file name=\"/a\">[]\n</file>\ncount",
+            "<file name=\"/a\">\n[one]\n</file>",
+            "<file name=\"/a\">\n[one </file>]\n</file>\ncount </file>\n</file>",
+            "<file name=\"/a\">\n[one]\n</file>\ntwo\n</file>\ncount",
+            "<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\">\ntwo]\n</file>\ncount",
+            "<file name=\"/a\">\n[one]\n</file>\ncount\n<file name=\"/b\">\ntwo\n</file>",
+            "<file name=\"/a\">\n[one]\n</file>\n<file name=\"/b\"> is\nmine",
+            "<file name=\"/p\">[]</file>\ncount\n</file>",
+            "<file name=\"/p\">[hint\nhint]</file>\ncount\n</file>",
+            "<file name=\"/p\">[</file>\n<file name=\"/a\">\none]\n</file>\ncount",
+            "<file name=\"/a\">[\none\n</file>\n<file name=\"/p\">]</file>\ncount",
+            "<file name=\"/a\">\none </file> two",
+            "<file name=\"/a\">",
+            " <file name=\"/a\">\none\n</file>",
+            "<file name=\"a\">\none\n</file>",
+            "~<file name=\"/a\">\n[one </file> two]",
+            "~<file name=\"/a\">\n[one]\n</file>\ncount",
+            "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\">\ntwo\n]",
+            "~count",
+            // A path can hold a break, and the end of an opening.
+            "<file name=\"/a\nb\">\n[one </file>\ntwo]\n</file>\ncount",
+            "<file name=\"/a\">b\">\n[one </file>\ntwo]\n</file>\ncount",
+            "~<file name=\"/a\">\n[one\n<a href=\"x\">k</file>\ntwo]",
+            "~<file name=\"/a\">[\none\n</file>\n<file name=\"/b]",
+            "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\nc\">\ntwo]",
+            // No path is as long as what stands behind this beginning of an opening.
+            &*format!(
+                "~<file name=\"/a\">\n[one]\n</file>\n<file name=\"/b is mine{}",
+                " and so on".repeat(500)
+            ),
+        ] {
+            let (marked, goes_on) = (marked.trim_start_matches('~'), marked.starts_with('~'));
+            let text = marked.replace(['[', ']'], "");
+            let ends = marked.find('[').zip(marked.find(']'));
+            let place = ends.map(|(from, to)| from..to - 1);
+            assert_eq!(given_files_place(&text, goes_on), place, "{marked}");
+            if let Some(place) = place.filter(|_| !goes_on) {
+                let cut = crate::wire::with_its_size(&text, &place).unwrap();
+                let again = given_files_place(&cut, false).map(|place| &cut[place.end..]);
+                assert_eq!(again, Some(&text[place.end..]), "{cut}");
+            }
+        }
+    }
+
+    /// A text in the form of a given file is one in a message of the user's alone, and as its first text, which a picture can
+    /// stand ahead of. The pictures are given with it, and none is where nothing closes the block. The native row is cut at
+    /// the same place.
+    #[test]
+    fn only_a_users_message_holds_a_given_file() {
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let image = json!({ "type": "image", "data": "bWFkZQ==", "mimeType": "image/png" });
+        let given = "<file name=\"/a\">\none\n</file>\ncount";
+        let cut = "<file name=\"/a\">\n[output withheld; bytes=3]\n</file>\ncount";
+        let unclosed = text("<file name=\"/a\">\none");
+        for (role, content, kept) in [
+            ("user", json!(given), Some(json!(cut))),
+            ("user", json!([text(given)]), Some(json!([text(cut)]))),
+            (
+                "user",
+                json!([image, text(given)]),
+                Some(json!([image, text(cut)])),
+            ),
+            ("user", json!([unclosed, image]), None),
+            ("user", json!([text("count"), text(given), image]), None),
+            ("custom", json!([text(given)]), None),
+        ] {
+            let id = ["eidnara:custom:1", "1a2b3c4d"][usize::from(role == "user")];
+            let row = json!({ "id": id, "message": { "role": role, "content": content } });
+            for name in ["read", "rea*"] {
+                let list = json!({ "retention": { "transient_tools": [name] } });
+                let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+                let cut = tools.without_results(&row);
+                let cut = cut.map(|mut row| row["message"]["content"].take());
+                assert_eq!(cut, kept, "{name} {content}");
+            }
+            let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
+            let mut blocks = decoded.messages[0].ck.content().iter();
+            assert!(
+                blocks.all(|block| block.given_file.is_some() == kept.is_some()),
+                "{content}"
+            );
+        }
     }
 
     #[test]

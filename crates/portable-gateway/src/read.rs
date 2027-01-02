@@ -177,8 +177,9 @@ async fn resolve<D: Daemon>(
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve by its portable fields ([`Row::ranks`]), or that stores a name out of its bounds ([`names_fit`]); `changed` naming the current key and the head's revision where
 /// `pair` names another key or another revision; else the content of that same row, its texts as
-/// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
-/// that resolved the key to this head, with the scope, the author and the applicability that
+/// [`Payload::answered`](crate::find::Payload::answered) gives them, with the label that
+/// [`Payload::label`](crate::find::Payload::label) gives the row by `caution`, the word of the lookup that resolved the key to this head, and with the
+/// scope, the author and the applicability that
 /// [`Source::take_attribution`](crate::find::Source::take_attribution) reads from it. The head's own object id is no key
 /// and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
 fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -> ReadOutcome {
@@ -208,6 +209,7 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
         author,
         applies_to,
     } = attribution;
+    let label = decision.payload.label(row.labeled, caution);
     let (summary, rationale) = decision.payload.answered();
     ReadOutcome::Content {
         revision,
@@ -219,7 +221,7 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
         provenance: Provenance {
             source_kind: row.object.source_kind,
             lineage: row.object.source_id,
-            label: caution,
+            label,
             scope,
             author,
             applies_to,

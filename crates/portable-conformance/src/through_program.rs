@@ -221,7 +221,9 @@ impl Drop for Running {
 ///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
-///   such lines of a client it holds.
+///   such lines of a client it holds. No case and no [`Variation`](crate::Variation) is written to show a Bind bound
+///   at a version that it did not offer, an answer later than the deadline and the grace, or a last line with no line
+///   feed, so a program that breaks one of these client rules can pass here too.
 /// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each request's deadline from
 ///   its hand-off to the relay, so the time of the wrapped provider's call counts. The call itself can run on behind
 ///   the deadline.

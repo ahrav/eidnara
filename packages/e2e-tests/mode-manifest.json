@@ -205,7 +205,7 @@
         {
             "path": "tests/opencode-another-plugin.test.ts",
             "tier": "rust-only",
-            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's",
+            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's; with a plugin behind Eidnara that takes out each message without an id or a creation time, each request behind a fold holds the summary; with one that puts the daemon's messages back into the next array, each request holds one summary",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -368,7 +368,7 @@
         {
             "path": "tests/retention-scan.test.ts",
             "tier": "pi-rust",
-            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote, plain, inflated or as a SHA-256, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log",
+            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote below the session's directory, in the forms that the run lists, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -649,7 +649,7 @@
         {
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one; a later session with eidnara_reduce turned off in OpenCode's configuration is summarized all the same, with the rule behind the fold, and no request of it holds the tool, a tag in a message, the tag that the guidance on the tool shows or the marker of a drop",
             "contract_refs": [
                 "U5-PORT"
             ]

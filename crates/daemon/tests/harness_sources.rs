@@ -2,10 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use daemon::embedding_dispatch::{DispatchBounds, DispatchEvent, EmbeddingDispatcher};
 use daemon::harness_sources::{
@@ -4071,7 +4072,7 @@ fn harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it()
     );
 }
 
-/// F12, F13, F14: a live hold keeps an expired capture until the hold lapses; a capture another row cites loses its descriptor and keeps its evidence, and leaves the sweep; 65 expired captures with one cited drain in two calls, the cited row blocking nothing behind it in its page.
+/// F12, F13, F14: a live MemoryReviewer hold keeps an expired capture until the hold lapses, and a search projection's source hold and a backup's pin, both live at every sweep of the drain, keep none, and the pin alone keeps the bytes until it is over; a capture another row cites loses its descriptor and keeps its evidence, and leaves the sweep; 65 expired captures with one cited drain in two calls, the cited row blocking nothing behind it in its page.
 #[test]
 fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
     let dir = tempfile::tempdir().unwrap();
@@ -4103,7 +4104,14 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
     let (cited_evidence, cited) = by_evidence[0].clone();
     cite(&corpus, &cited_evidence);
 
-    // A live hold pins every capture: the sweep retires none until the hold lapses.
+    // Three live holds name every capture, and the review's lapses first: the sweep retires none until it does.
+    let present = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap();
     let hold = corpus
         .kernel
         .capture_source_hold(
@@ -4114,32 +4122,71 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
                     max_references: NonZeroUsize::new(128).unwrap(),
                     max_encoded_bytes: NonZeroU64::new(1 << 20).unwrap(),
                 },
-                expiry_ms: NonZeroU64::new(DAY_MS as u64).unwrap(),
+                expiry_ms: NonZeroU64::new(10 * DAY_MS as u64).unwrap(),
             },
         )
+        .unwrap();
+    let copies = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(copies.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let backup = corpus.kernel.backup(kernel::BackupRequest {
+        destination_directory: copies.path().to_path_buf(),
+        deadline: Instant::now() + Duration::from_secs(30),
+        capture_pin_expires_at: Some(present + 10 * DAY_MS),
+    });
+    assert!(backup.unwrap().capture_pin_id.is_some());
+    let reviewed: Vec<_> = by_evidence.iter().map(|(id, _)| id.clone()).collect();
+    let review = kernel::MemoryReviewerHoldBinding {
+        project_digest: PROJECT.to_owned(),
+        kernel_incarnation: corpus.kernel_incarnation_id(),
+        memstore_incarnation: "m".repeat(32),
+        subject: "job".to_owned(),
+        generation: 1,
+    };
+    corpus
+        .kernel
+        .acquire_execution_hold(&review, &reviewed, present + DAY_MS)
         .unwrap();
     assert_eq!(
         corpus.kernel.expire_harness_captures(deadline).unwrap(),
         kernel::CaptureExpiry::default(),
-        "held captures are skipped"
+        "captures under a review are skipped"
     );
     assert!(published.iter().all(|published| {
         evidence_retention(&corpus, &published.evidence_object_id)
             .2
             .is_none()
     }));
-    drop(hold);
 
-    // Past the hold's own expiry the captures are due again: 64 in the first call, the cited one among them kept.
-    let after_hold = i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+    // Past the review's hold, and under the other two, the captures are due again: 64 in the first call, the cited one among them kept.
+    let after_review = present + 2 * DAY_MS;
+    // How many of the captures an unreleased pin of `kind` names: at `lives_at` one that also lives there, as the sweep reads a live pin, and else one that the collector still counts.
+    let named = |kind: &str, lives_at: Option<i64>| {
+        let names = "SELECT COUNT(DISTINCT r.evidence_id) FROM capture_pins p
+                     JOIN capture_pin_refs r USING(capture_pin_id) JOIN evidence_meta e USING(evidence_id)
+                     WHERE p.pin_kind=?1 AND e.retention_class=?2
+                       AND COALESCE(r.released_at,p.released_at) IS NULL
+                       AND (?3 IS NULL OR (p.purge_degraded_at IS NULL
+                                           AND (p.expires_at IS NULL OR p.expires_at>?3)))";
+        let of = (kind, kernel::HARNESS_CAPTURE_RETENTION_CLASS, lives_at);
+        Connection::open_with_flags(&corpus.kernel_db, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .unwrap()
-            .as_millis(),
-    )
-    .unwrap()
-        + 2 * DAY_MS;
-    let first = corpus.kernel.expire_harness_captures(after_hold).unwrap();
+            .query_row(names, of, |row| row.get::<_, i64>(0))
+            .unwrap()
+    };
+    let review_kind = kernel::MEMORY_REVIEWER_EXECUTION_HOLD_KIND;
+    assert_eq!(
+        named(review_kind, Some(after_review)),
+        0,
+        "the review's hold has lapsed"
+    );
+    for bytes_alone in ["source_hold", "backup"] {
+        let live = named(bytes_alone, Some(after_review));
+        assert_eq!(
+            live, 65,
+            "a live {bytes_alone} pin names every capture at the drain"
+        );
+    }
+    let first = corpus.kernel.expire_harness_captures(after_review).unwrap();
     assert_eq!((first.retired, first.retained), (63, 1));
     assert!(
         descriptor_retirement(&corpus, &cited.object_id).0.is_some(),
@@ -4150,7 +4197,7 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
         None,
         "evidence another row cites is kept"
     );
-    let second = corpus.kernel.expire_harness_captures(after_hold).unwrap();
+    let second = corpus.kernel.expire_harness_captures(after_review).unwrap();
     assert_eq!(
         (second.retired, second.retained),
         (1, 0),
@@ -4167,10 +4214,45 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
             )
     );
     assert_eq!(
-        corpus.kernel.expire_harness_captures(after_hold).unwrap(),
+        corpus.kernel.expire_harness_captures(after_review).unwrap(),
         kernel::CaptureExpiry::default(),
         "a retained capture leaves the sweep while it is cited"
     );
+    // The bytes of an ended capture stand under the backup's pin alone, once the lapsed review's hold is released and the source hold with it, and go once the pin is over.
+    let digest = format!("{:x}", Sha256::digest(b"text 64"));
+    let reclaimed = |now: i64| {
+        let wait = Instant::now() + Duration::from_secs(10);
+        corpus.kernel.reclaim_artifact(&digest, now, wait).unwrap()
+    };
+    corpus
+        .kernel
+        .acknowledge_outbox(CONSUMER, corpus.tip(), after_review)
+        .unwrap();
+    corpus
+        .kernel
+        .run_capture_pin_maintenance(after_review)
+        .unwrap();
+    corpus
+        .kernel
+        .release_source_hold(&corpus.binding(), &hold.hold_id, after_review)
+        .unwrap();
+    let still_named = [review_kind, "source_hold", "backup"].map(|kind| named(kind, None));
+    assert_eq!(
+        still_named,
+        [0, 0, 65],
+        "the backup's pin alone is not released"
+    );
+    assert!(!reclaimed(after_review), "under the pin alone");
+    let object = dir.path().join("kernel/artifacts/objects");
+    let object = object.join(&digest[..2]).join(&digest[2..]);
+    assert_eq!(
+        std::fs::read(object).unwrap(),
+        b"text 64",
+        "the pin keeps the bytes whole"
+    );
+    let past_the_pin = present + 10 * DAY_MS;
+    corpus.kernel.run_staging_maintenance(past_the_pin).unwrap();
+    assert!(reclaimed(past_the_pin));
     // Once the citation goes, the kept evidence is due again and retires. Expiry receipts are keyed by the cutoff, so a sweep at the same cutoff replays the earlier `retained` receipt; the next pass runs at a later clock.
     corpus
         .kernel
@@ -4181,7 +4263,7 @@ fn harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages() {
         .unwrap();
     let last = corpus
         .kernel
-        .expire_harness_captures(after_hold + 1)
+        .expire_harness_captures(after_review + 1)
         .unwrap();
     assert_eq!((last.retired, last.retained), (1, 0));
     assert!(
