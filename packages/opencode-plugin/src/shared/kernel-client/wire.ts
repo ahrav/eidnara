@@ -860,18 +860,17 @@ export function parseChainHeads(
     return { state, payload: { heads } };
 }
 
-/** What a `kernel.chain` answer to a request with `replaced` says of the one id that it names: the commit that replaced it, when that was recorded, and whether the id ends its chain all the same, as one does that a correction named beside another. */
+/** What a `kernel.chain` answer to a request with `replaced` says of the one id that it names: the commit that replaced it, and whether the id ends its chain all the same, as one does that a correction named beside another. */
 export function parseReplacement(
     raw: unknown,
     ids: readonly string[],
-): Parsed<{ replaced?: { seq: number; atMs: number; isLast: boolean } }> {
+): Parsed<{ replaced?: { seq: number; isLast: boolean } }> {
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
     const { replaced } = parseKernelResponse(raw).payload;
-    const [commit]: unknown[] = Array.isArray(replaced) ? replaced : [];
-    const { seq, at_ms: atMs } = isRecord(commit) ? commit : {};
-    if (!isNonNegativeInteger(seq) || !isNonNegativeInteger(atMs)) return { state, payload: {} };
-    return { state, payload: { replaced: { seq, atMs, isLast: chains[0]?.head_id === ids[0] } } };
+    const [seq]: unknown[] = Array.isArray(replaced) ? replaced : [];
+    if (!isNonNegativeInteger(seq)) return { state, payload: {} };
+    return { state, payload: { replaced: { seq, isLast: chains[0]?.head_id === ids[0] } } };
 }
 
 /** Where the chain of an id ends, and whether that head lives. */

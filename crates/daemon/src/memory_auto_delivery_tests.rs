@@ -3790,8 +3790,8 @@ const LISTED_ALONE: &str = "- We moved the release cut from Thursday to Tuesday.
 /// the extractor took a new rule to correct, and of one whose new value was masked. The session that did the work is
 /// told nothing, and neither is one with the same id in another project, in the other harness or of a principal. Beside
 /// each id stands how that memory's own text starts. An id of the new statement in the member, an id for the first
-/// target alone, or words of the new statement, would fail here. A `kernel.chain` that is asked says when each was
-/// replaced, also of the one that the correction retired.
+/// target alone, or words of the new statement, would fail here. A `kernel.chain` that is asked names the
+/// commit that replaced each, also the one that the correction retired.
 #[tokio::test]
 async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
     let echo = "Noted: release branches are cut from main every Thursday.";
@@ -3856,9 +3856,7 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
         let asked = handler.dispatch_value_for_test(test_route(32), request);
         let asked = body(asked.await);
         let tip = handler.kernel.kernel_store().unwrap().tip().unwrap();
-        let seqs = asked["replaced"].as_array().unwrap().iter();
-        let seqs: Vec<_> = seqs.map(|at| at["seq"].as_i64()).collect();
-        assert_eq!(seqs, vec![Some(tip); ids.len()], "{asked}");
+        assert_eq!(asked["replaced"], json!(vec![tip; ids.len()]), "{asked}");
     }
 }
 

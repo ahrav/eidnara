@@ -1092,7 +1092,7 @@ export class KernelClient {
         return await this.chain(args, parseChainEnds);
     }
 
-    /** When `objectId` was replaced. An earlier daemon refuses the question. */
+    /** Which commit replaced `objectId`. An earlier daemon refuses the question. */
     async replacement(objectId: string, options: CallOptions) {
         const args = { ...options, objectIds: [objectId] };
         return await this.chain(args, parseReplacement, { replaced: true });

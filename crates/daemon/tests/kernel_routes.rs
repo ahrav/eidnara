@@ -8867,12 +8867,12 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
 }
 
 /// A request that asks for `replaced` is told beside the entries, at the place of each id, which commit replaced that
-/// object and when the log holds it, and a read at the commit before gives the object's own text. A live object, one
+/// object, and a read at the commit before gives the object's own text. A live object, one
 /// that an agent archived, one of another project and one that nobody wrote have none, and a request that does not ask
 /// is answered by the bytes that it got before. The commit of the newest version for each id, or a word on an archive,
 /// would fail here.
 #[tokio::test]
-async fn a_request_that_asks_is_told_when_each_version_was_replaced() {
+async fn a_request_that_asks_is_told_which_commit_replaced_each_version() {
     let daemon = Daemon::start().await;
     seed_domain(&daemon.store());
     let created = vec![insert_decision(1), insert_decision(7)];
@@ -8908,11 +8908,9 @@ async fn a_request_that_asks_is_told_when_each_version_was_replaced() {
         daemon.call(daemon.route, request)
     };
     let mut answer = asks(json!(true)).await;
-    let store = daemon.store();
-    let at = |seq: i64| json!({"seq": seq, "at_ms": store.commit_recorded_at(seq).unwrap()});
     assert_eq!(
         answer["replaced"],
-        json!([at(commits[1]), at(commits[0]), null, null, null, null])
+        json!([commits[1], commits[0], null, null, null, null])
     );
     for (index, seq) in [(1, commits[0]), (2, commits[1])] {
         let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(seq - 1));

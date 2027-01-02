@@ -4766,14 +4766,13 @@ carries `head_hidden`, and none is charged a byte for it.
 
 The answer to a request whose `replaced` is `true` carries, beside `chains`, the
 member `replaced`: an array with one element for each id of `ids`, at its
-position. The element is `{"seq": i64, "at_ms": i64}` where the entry resolved and
-a commit replaced the named object: `seq` is that commit, and `at_ms` when the
-Kernel recorded it, in milliseconds since the Unix epoch. An object is replaced
+position. Where the entry resolved and a commit replaced the named object, the
+element is the number of that commit, an i64. An object is replaced
 where a supersession link leads from it, and where a commit of capture retired
 it with no successor, as it does a memory that a correction names beside the one
 that it supersedes. It is `null` for every other id, an object that any other
 writer retired among them, as an archive does. A `kernel.read` of the id with
-`as_of` one below `seq` reads the object as it stood last, by that read's own
+`as_of` one below that number reads the object as it stood last, by that read's own
 rules. The member does not say whether a surface serves the head, so a caller
 that shows an earlier version checks that first. Its reads stand outside the row
 total and its bytes outside the byte cap, both below. An answer on a route whose

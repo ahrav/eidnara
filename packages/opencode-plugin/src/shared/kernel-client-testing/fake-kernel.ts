@@ -1111,17 +1111,12 @@ export class FakeKernel {
         return object;
     }
 
-    /** When the commit of a number was recorded. */
-    static recordedAt(seq: number): number {
-        return Date.UTC(2026, 11, 24, 12, seq);
-    }
-
     /** The ids that a correction retired beside the one that it superseded. */
     readonly retiredByCorrection = new Set<string>();
 
     /**
      * `kernel.chain` for the project alone: the head that each id's corrections lead to, `absent` for an id that the project does not hold or whose chain leaves it.
-     * With `asksReplaced` it says beside them when each was replaced.
+     * With `asksReplaced` it names beside them the commit that replaced each.
      */
     private chainReply(
         ids: string[],
@@ -1158,7 +1153,7 @@ export class FakeKernel {
             const object = held(id);
             const seq = object?.invalidated_commit_seq;
             const isReplaced = object?.superseded_by || this.retiredByCorrection.has(id);
-            return seq && isReplaced ? { seq, at_ms: FakeKernel.recordedAt(seq) } : null;
+            return seq && isReplaced ? seq : null;
         });
         return { state: { kind: "available" }, chains, ...(asksReplaced ? { replaced } : {}) };
     }

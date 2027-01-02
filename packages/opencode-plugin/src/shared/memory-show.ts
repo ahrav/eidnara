@@ -14,7 +14,6 @@ import {
     isCaptureRow,
     type MemorySearchResult,
 } from "../tools/eidnara-search/kernel-memory-search";
-import { shownMoment } from "./capture-queue";
 import { isAvailable, type KernelClient, type ReadRow, unavailable } from "./kernel-client";
 import {
     BLOCK_CATEGORIES,
@@ -186,7 +185,7 @@ async function earlierLines(
             "To take out the newest version, which replaced it, run:",
             commandLine({ event: "mark_stale", objectId: newest.newestId, confirmed: false }),
         );
-    const named = `${markableId(objectId)}, ${newest ? "the earlier version, " : ""}replaced on ${shownMoment(replaced.atMs)}`;
+    const named = `${markableId(objectId)}, ${newest ? "the earlier version" : "which a correction replaced"}`;
     const said =
         text === ERASED
             ? [`${named}. Its text was erased.`]
@@ -228,7 +227,7 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              `This answer says no time${earlier ? " of a message" : ""}; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+              "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
           ]
         : (earlier ?? [noMemoryText(projectRoot, markableId(objectId))]);
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };

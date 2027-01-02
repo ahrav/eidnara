@@ -704,15 +704,10 @@ describe("an earlier version", () => {
         h.kernel.seedCorrection(id(1), { ...said(KW83, 2), ...newest, object_id: id(2) });
         return h;
     };
-    const at = (seq: number) =>
-        new Date(FakeKernel.recordedAt(seq)).toLocaleString(undefined, {
-            dateStyle: "medium",
-            timeStyle: "short",
-        });
-    const own = (n: number, seq: number, quote: string, newest: number) => [
+    const own = (n: number, quote: string, newest: number) => [
         `${id(n)} is an earlier version of ${id(newest)}; this answer has both.`,
         "",
-        `${id(n)}, the earlier version, replaced on ${at(seq)}: "User stated: ${quote}"`,
+        `${id(n)}, the earlier version: "User stated: ${quote}"`,
         "Source, as the stored line names it:",
         "  who spoke: the user",
         `  session: ses-${n}`,
@@ -724,20 +719,14 @@ describe("an earlier version", () => {
         "To take out the newest version, which replaced it, run:",
         `/eidnara-memory-mark mark_stale ${id(newest)}`,
     ];
-    const newestOf = (text: string) =>
-        text.replace(TIME, TIME.replace("time;", "time of a message;"));
 
     // Rejects the build that answers with the newest version's sentence alone.
     test("is shown in its own words, with the newest version behind it", async () => {
         const h = corrected();
         expect(await h.show(id(1))).toBe(
-            [
-                ...own(1, 2, LOGS, 2),
-                ...wayOut(2),
-                "",
-                "The newest version:",
-                newestOf(await h.show(id(2))),
-            ].join("\n"),
+            [...own(1, LOGS, 2), ...wayOut(2), "", "The newest version:", await h.show(id(2))].join(
+                "\n",
+            ),
         );
         expect(await h.show(id(2))).toContain(`\n  quoted sentence: "${KW83}"\n`);
         // No read of it keeps a token, for the agent's tool to pass with.
@@ -748,14 +737,14 @@ describe("an earlier version", () => {
     test("of several is each shown as it stood ahead of its own replacement", async () => {
         const h = corrected();
         h.kernel.seedCorrection(id(2), { ...said(MT29, 3), object_id: id(3) });
-        expect(await h.show(id(1))).toStartWith(own(1, 2, LOGS, 3).join("\n"));
-        expect(await h.show(id(2))).toStartWith(own(2, 3, KW83, 3).join("\n"));
+        expect(await h.show(id(1))).toStartWith(own(1, LOGS, 3).join("\n"));
+        expect(await h.show(id(2))).toStartWith(own(2, KW83, 3).join("\n"));
     });
 
     test("names no mark for a newest version that is marked stale already", async () => {
         const h = corrected({ disposition: "stale", labeled: true });
         const shown = await h.show(id(1));
-        expect(shown).toStartWith([...own(1, 2, LOGS, 2), "", "The newest version:"].join("\n"));
+        expect(shown).toStartWith([...own(1, LOGS, 2), "", "The newest version:"].join("\n"));
         expect(shown).not.toContain("mark_stale");
     });
 
@@ -765,7 +754,7 @@ describe("an earlier version", () => {
         Object.assign(h.kernel.objects.get(id(1))?.decision ?? {}, { payload: erased });
         const shown = await h.show(id(1));
         expect(shown.split("\n").slice(2, 5)).toEqual([
-            `${id(1)}, the earlier version, replaced on ${at(2)}. Its text was erased.`,
+            `${id(1)}, the earlier version. Its text was erased.`,
             "",
             "The newest version:",
         ]);
@@ -801,8 +790,8 @@ describe("an earlier version", () => {
         h.kernel.retiredByCorrection.add(id(1));
         expect(await h.show(id(1))).toBe(
             [
-                `${id(1)}, replaced on ${at(2)}: "User stated: ${LOGS}"`,
-                ...own(1, 2, LOGS, 2).slice(3),
+                `${id(1)}, which a correction replaced: "User stated: ${LOGS}"`,
+                ...own(1, LOGS, 2).slice(3),
             ].join("\n"),
         );
     });
