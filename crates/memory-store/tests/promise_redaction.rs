@@ -84,7 +84,7 @@ fn a_note_is_redacted_before_it_is_in_the_stores_files() {
     let (small, condition) = (said(&unknown), said(&other));
     let header = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
     // Distinct digits, since a run of zeros such as `-0-0-0-0` also stands in ordinary labels.
-    let private = "xoxs-7-3-9-1".repeat(5) + "-582";
+    let private = "xoxs-7-3-9-F".repeat(5) + "-582";
     let dense = format!("{header}{private}KEY----- plain\n");
     let dense = dense.repeat((MAX_DURABLE_TEXT_BYTES - small.len()) / dense.len()) + &small;
     for (content, tool_reply) in [(small, true), (dense, false)] {
