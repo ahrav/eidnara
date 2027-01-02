@@ -34178,6 +34178,7 @@ mod tests {
             contradiction_candidates_enabled: false,
             transient_tools: Default::default(),
             verifier_enabled: false,
+            left_out: Default::default(),
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
             statement_reading: crate::config::StatementReadingConfig::default(),
             auto_search: crate::config::AutoSearchConfig::default(),

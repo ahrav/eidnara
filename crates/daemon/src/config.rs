@@ -187,7 +187,7 @@ pub enum ReviewReads {
 /// The directories that the user's file leaves out of the review, and the two consents as its own keys give them, which stay
 /// there: the review turns on both where it is on.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct LeftOut {
+pub(crate) struct LeftOut {
     directories: Vec<PathBuf>,
     source_capture: bool,
     contradiction_candidates: bool,
@@ -198,8 +198,6 @@ struct LeftOut {
 pub struct MemoryReviewerConfig {
     /// User-only consent, which the user's own `excluded_projects` takes back for the roots that it names ([`excluded_projects`]), to review the project's memories with the configured model through the host's model execution, as `review` says: by default each session that ended is read beside the delivered statements and the changes a later user message makes are written; under `review: memory` or `apply: propose` the worker selects memories, sends each with its evidence, and records a proposal. The switch stands in for the deployment owner's activation record.
     pub enabled: bool,
-    /// What the same file leaves out, by which each load narrows its root's configuration ([`leave_out`]).
-    left_out: LeftOut,
     /// `enabled` as the user has it, also for a root that the same file leaves out of the review. The models of the review go on to say which sessions' text is held back for another key ([`DaemonConfig::asks_under_other_keys`]): the project can be reviewed again later, under another session of it.
     pub by_user: bool,
     /// The `provider/model` every review request names: each session review request under `review: session`, and each proposal request under `review: memory` or `apply: propose`; absent, the first model of the History Summarizer's chain.
@@ -317,6 +315,8 @@ pub struct DaemonConfig {
     pub verifier_enabled: bool,
     /// The MemoryReviewer switch. An enabled switch also sets `source_capture_enabled` and `contradiction_candidates_enabled`, whose rows are the evidence a review starts from. A route's load takes none of the three from a refused user's file with no earlier version held.
     pub memory_reviewer: MemoryReviewerConfig,
+    /// What the user's file leaves out of the review, by which each load narrows its root's configuration ([`leave_out`]).
+    pub(crate) left_out: LeftOut,
     /// The statement reading of capture.
     pub statement_reading: StatementReadingConfig,
     /// Auto-search hint controls operate independently at transform time.
@@ -385,6 +385,7 @@ impl Default for DaemonConfig {
             transient_tools: TransientTools::default(),
             verifier_enabled: false,
             memory_reviewer: MemoryReviewerConfig::default(),
+            left_out: LeftOut::default(),
             statement_reading: StatementReadingConfig::default(),
             auto_search: AutoSearchConfig::default(),
             terse_text_compression: TerseTextCompressionConfig::default(),
@@ -1111,6 +1112,7 @@ impl MergedConfig {
             transient_tools,
             verifier_enabled: _,
             memory_reviewer,
+            left_out,
             statement_reading,
             auto_search: _,
             terse_text_compression: _,
@@ -1156,6 +1158,10 @@ impl MergedConfig {
             + optional(&memory_reviewer.model)
             + optional(&memory_reviewer.stage1_model)
             + optional(&memory_reviewer.classifier)
+            + allocation(left_out.directories.capacity() * std::mem::size_of::<PathBuf>())
+            + (left_out.directories.iter())
+                .map(|listed| path(listed))
+                .sum::<usize>()
             + optional(&statement_reading.model)
             + optional(prompt_surface_guidance_override)
             + allocation(cache_ttl.capacity())
@@ -1798,7 +1804,7 @@ impl ConfigCache {
         // An earlier version stands in for a refused file and does not undo what that file itself leaves out of the review.
         let own = [user.as_ref(), user_path.and(self.user.value.as_ref())];
         let listed = |user| excluded_projects(user).unwrap_or_else(|| vec![PathBuf::from("/")]);
-        effective.memory_reviewer.left_out = LeftOut {
+        effective.left_out = LeftOut {
             directories: own.into_iter().flatten().flat_map(listed).collect(),
             source_capture: own_yes(ConfigKey::SourceCaptureEnabled),
             contradiction_candidates: own_yes(ConfigKey::ContradictionCandidatesEnabled),
@@ -3029,7 +3035,7 @@ fn leave_out(effective: &mut Arc<DaemonConfig>, root: &Path) {
     let has_any = effective.memory_reviewer.enabled
         || effective.source_capture_enabled
         || effective.contradiction_candidates_enabled;
-    let left_out = effective.memory_reviewer.left_out.clone();
+    let left_out = effective.left_out.clone();
     let holds = |listed: &PathBuf| root.starts_with(memory_store::canonical_root(listed));
     if has_any && left_out.directories.iter().any(holds) {
         let narrowed = Arc::make_mut(effective);
