@@ -2229,8 +2229,11 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let waits = queue.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!((waits.pending, waits.prepared), (1, 0));
     set_archive(&handler, &project, false).await;
-    let nothing = json!({"state": "ready", "pending": 0, "completed": 0, "failed": 0});
-    assert_eq!(next().await, nothing);
+    let answer = next().await;
+    let at_ms = &answer["given_up_last_at_ms"];
+    let lost = json!({"state": "ready", "pending": 0, "completed": 0, "failed": 1, "given_up": 1,
+        "given_up_first_at_ms": at_ms, "given_up_last_at_ms": at_ms});
+    assert_eq!(answer, lost);
 }
 
 /// What is typed while an operator has the project archived is refused, and behind the restore it is passed over for good
@@ -2379,7 +2382,7 @@ async fn what_is_typed_while_archived_stays_unread_behind_a_delete_and_the_resto
 
 /// A message that waited at the archive is handed out behind the restore. One that was first queued while the project was
 /// archived, as a route that was bound ahead of the Kernel store's open can queue one, is abandoned there: it goes to
-/// nobody, and no status counts it. One of another workspace waits on, and so does one that is queued behind the restore
+/// nobody, and the status counts it as failed. One of another workspace waits on, and so does one that is queued behind the restore
 /// where the restore is sent again. Rejects a state that drops what waited, a restore that reads in what was queued under
 /// the archive, and one that abandons for the whole data root or on a repeat.
 #[tokio::test]
@@ -2418,20 +2421,21 @@ async fn what_waited_before_the_archive_is_kept_until_the_restore() {
         let status = ask(request).await;
         [status["pending"].clone(), status["failed"].clone()]
     };
-    assert_eq!(counts().await, [1, 0]);
+    assert_eq!(counts().await, [1, 1]);
     let others = store.memory_capture_status(&capture_key(&elsewhere));
     assert_eq!(others.unwrap().pending, 1);
 
     let later = "Use port 6543 for staging.";
     queue(&project, "ses", "u3", later, now_ms());
     set_archive(&handler, &project, false).await;
-    assert_eq!(counts().await, [2, 0]);
+    assert_eq!(counts().await, [2, 1]);
 }
 
 /// The place of an archive in the order of the queue says what waited ahead of it, and no clock. A message without a plan and
 /// one with a plan were queued ahead of the archive, in its own millisecond or, by a clock that was set back since, an hour
-/// behind it: the restore keeps both. One that was queued behind the archive is abandoned, whatever its clock. Rejects a
-/// restore that goes by the time of a message, and one that takes a frozen plan.
+/// behind it: the restore keeps both. One that was queued behind the archive is abandoned, whatever its clock, and counts
+/// as failed and as given up. Rejects a restore that goes by the time of a message, one that takes a frozen plan, and one
+/// whose loss no count holds.
 #[tokio::test]
 async fn a_restore_goes_by_the_order_of_the_queue_and_takes_no_frozen_plan() {
     const HOUR_MS: i64 = 60 * 60 * 1000;
@@ -2478,6 +2482,9 @@ async fn a_restore_goes_by_the_order_of_the_queue_and_takes_no_frozen_plan() {
             [("planned", true), ("unread", false)],
             "set back {is_set_back}"
         );
+        let failed = store.memory_capture_status(&key).unwrap().failed;
+        let told = store.take_given_up_captures(now_ms(), false).unwrap();
+        assert_eq!((failed, told.sources), (1, 1));
     }
 }
 

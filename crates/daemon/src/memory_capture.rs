@@ -9319,7 +9319,6 @@ mod tests {
             rowid: 1,
             created_at_ms: 0,
             said_at_ms: None,
-            retry_at_ms: 0,
         };
         let (first, second) = ("a".repeat(64), "b".repeat(64));
         assert_eq!(
@@ -16801,7 +16800,6 @@ mod tests {
             rowid: 1,
             created_at_ms: 0,
             said_at_ms: None,
-            retry_at_ms: 0,
         }
     }
 

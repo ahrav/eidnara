@@ -7,7 +7,8 @@
 //! the next model of the chain, behind the second with the stored rows a correction can name alone, and the third lets it
 //! rest for as long as a pause. The others have their turn meanwhile. A harness ends its run at the first request without an answer, so a
 //! dozen such sources at the head would use up its requests: behind its third rest, which is where nine recorded failures
-//! would have ended it, a source goes behind the others. Among such sources the one whose last try is longest ago leads.
+//! would have ended it, a source goes behind the others, and then behind each that had fewer rests. So one that gets no
+//! answer ever leads only until its next rest, and those beside it have their tries too.
 //!
 //! Where nobody was reached the ends say nothing of the source. As long as no other source of the queue was answered
 //! since its first such end, or since the start of the daemon, that cannot be told. So such a rest is half an hour at
@@ -103,7 +104,11 @@ impl Source {
     }
 
     fn goes_behind(&self) -> bool {
-        self.rests.saturating_add(self.doubtful_rests) > RESTS_IN_PLACE
+        self.all_rests() > RESTS_IN_PLACE
+    }
+
+    fn all_rests(&self) -> u32 {
+        self.rests.saturating_add(self.doubtful_rests)
     }
 }
 
@@ -161,8 +166,14 @@ impl Unanswered {
 
     /// Whether `job` goes behind the other sources.
     pub(super) fn goes_behind(&self, job: &CaptureJob) -> bool {
+        self.rests_behind(job) > 0
+    }
+
+    /// The rests of `job` where it goes behind the other sources, and 0 where it has its place among them.
+    pub(super) fn rests_behind(&self, job: &CaptureJob) -> u32 {
         let source = self.sources.get(&job.rowid);
-        source.is_some_and(|source| source.job_id == job.job_id && source.goes_behind())
+        let source = source.filter(|source| source.job_id == job.job_id && source.goes_behind());
+        source.map_or(0, Source::all_rests)
     }
 
     /// Whether `ripe` goes behind the other sources, now or once it is recalled. It is not recalled for the question.
@@ -330,7 +341,6 @@ mod tests {
             rowid,
             created_at_ms: 0,
             said_at_ms: None,
-            retry_at_ms: 0,
         }
     }
 

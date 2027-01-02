@@ -9162,17 +9162,20 @@ impl HandlerCore {
                 core.named_files.delete_session(&session_id);
                 // Another person's first pass can still have the deletion refused where the route names a person whose mark it does not hold. The write below then spares what only the store's delete may take. It does so too where her mark stands on another root alone, though nobody can have her refused then: the store's delete takes the rest.
                 let takes_all = asked.is_proven && (asked.is_marked || binding.principal.is_none());
-                // One write for both runs of the Kernel's step, made at the first call: the waiting messages that the deletion takes, or those of them that it may take yet, end ahead of whatever that step commits first. It names the projects of those, which the store's delete then finds waiting no longer and lays its marks for.
-                let mut ended_for = None;
+                // One write for both runs of the Kernel's step, made at the first call: the waiting messages that the deletion takes, or those of them that it may take yet, end ahead of whatever that step commits first. It names the projects of those, which the store's delete then finds waiting no longer and lays its marks for. On each way out ahead of that delete they count as given up.
+                let mut cut = CutDeletion {
+                    store: &store,
+                    ended: None,
+                };
                 let mut ahead = || {
-                    if ended_for.is_none() {
+                    if cut.ended.is_none() {
                         let written = store.abandon_captures_of_session(
                             &session_id,
                             &queues,
                             takes_all,
                             now_ms(),
                         );
-                        ended_for = Some(
+                        cut.ended = Some(
                             written.map_err(|error| DeleteStepError::Store(error.to_string()))?,
                         );
                     }
@@ -9207,7 +9210,8 @@ impl HandlerCore {
                         &note_project_path,
                         &queues,
                         asked,
-                        ended_for.unwrap_or_default(),
+                        (cut.ended.as_ref())
+                            .map_or_else(Default::default, |(projects, _)| projects.clone()),
                         now_ms(),
                     )
                     .map_err(|error| PreparedOutcome::Error {
@@ -9215,6 +9219,7 @@ impl HandlerCore {
                         message: error.to_string(),
                     })?
                     .ok_or_else(cross_root_lineage_error)?;
+                cut.ended = None;
                 // The gate keeps the id with the projects that the deletion was for, so a message with no time that waits behind this delete in a `memory.capture` request of one of them, or comes after it, is not stored. One with a time goes by the store's mark.
                 // The number is the one that the epoch has behind the advance below, so a pass that begins until then is fenced.
                 fence.session_deleted(core.source_capture.epoch() + 1, deleted.projects.clone());
@@ -19785,6 +19790,20 @@ impl Drop for ArtifactHandOver<'_> {
             && let Ok(kernel) = self.0.kernel.kernel_store()
         {
             source_capture::hand_over(&kernel, &self.1);
+        }
+    }
+}
+
+/// What a `session.delete` ended of capture's queue ahead of its delete in the memory store, with the projects of that. Its drop counts the messages as given up, since their rows then stay: the deletion failed, was refused or panicked. The caller takes `ended` out once that delete has the rows.
+struct CutDeletion<'s> {
+    store: &'s MemoryStore,
+    ended: Option<(BTreeSet<String>, usize)>,
+}
+
+impl Drop for CutDeletion<'_> {
+    fn drop(&mut self) {
+        if let Some((_, sources)) = self.ended {
+            self.store.count_given_up_captures(sources, now_ms());
         }
     }
 }

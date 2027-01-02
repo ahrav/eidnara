@@ -5419,7 +5419,7 @@ describe("eidnara hook", () => {
             }
             expect(told).toEqual([0, 1, 2]);
             const why =
-                "saving memories from them failed nine times, or they waited for more than seven days. " +
+                "nine tries failed, they waited over seven days, or a deletion or restore ended them. " +
                 "Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
             expect(
                 showToast.mock.calls.map(
@@ -5500,7 +5500,7 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
             const lost =
-                "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. ";
+                "Eidnara gave up on 2 messages or parts of long ones: nine tries failed, they waited over seven days, or a deletion or restore ended them. 1 of 2 still waited after more than thirty days. ";
             const end = `Capture saved no memory from them. ${step}`;
             // With a model named the whole of it has 86 words, eleven more than a notice that comes by itself can have.
             const rest = isCut ? " Eidnara's log has the rest." : "";

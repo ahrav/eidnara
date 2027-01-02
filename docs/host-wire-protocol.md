@@ -1399,7 +1399,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below). Where each has had three, it is the one whose last dispatch is longest ago, and of several dispatched together the first queued; one whose last dispatch is dated ahead of the host's clock goes before them. A source that has had three is read and extracted only where each source of the window has.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below). Where each has had three, those with fewer holds go first, and of those with as many the first queued. A source that has had three is read and extracted only where each source of the window has.
 
 A `work` response contains:
 
@@ -2284,7 +2284,7 @@ Recorded model/output failures are capped at nine per source across owners: the
 ninth abandons the source. A dispatch that records none, as one submitted as
 `cancelled` or `provider_unavailable` or one whose lease lapses, spends none of
 the nine. It is still counted as a dispatch, for the retry delay. The two bounds of a frozen plan that follow read another count, the plan count, which the daemon
-keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. At a daemon restart the plan count starts at zero for each waiting source unless its last recorded error is `reconciliation_conflict`; for that source it starts at its dispatch count at the restart, including dispatches that stored no plan. Storing a plan clears the last error; a dispatch that records an error replaces it, even with `cancelled` or `provider_unavailable`, but a dispatch that nobody reports leaves it unchanged. If a plan stays frozen across a restart, the first refused publication of that plan after the restart sets the plan count to the source's dispatch count, including that refusal. An extraction submitted as
+keeps in memory for each waiting source: one for each plan the store took for that source and one for each refused publication. A restart of the daemon begins that count again at zero; for a plan that is frozen across it, the first refused publication behind the restart sets the count to the source's dispatch count, that publication included, so each earlier dispatch of the source, also one that stored no plan, then counts towards both bounds. An extraction submitted as
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It advances each source's failure stage
 in the daemon's memory: the stage selects the model from the chain where the work
@@ -2330,10 +2330,10 @@ toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
-sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped, that a
-`session.delete` ended, that an `erase_project` abandoned (Section 7.17), that the restore of an archived project
-abandoned (Section 7.20), or the records of messages refused for the principal of their conversation (`memory.capture`,
-above).
+sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped or that an
+`erase_project` abandoned (Section 7.17), and without the records of messages refused for the principal of their
+conversation (`memory.capture`, above). What a `session.delete` abandoned counts from the moment at which that deletion has
+ended and left the sources in the store, or from the next start of the host; a deletion that deleted them leaves nothing to count.
 A part of a split message is one source. `given_up_first_at_ms` and
 `given_up_last_at_ms` stand beside it with the Unix milliseconds at which the first and the last of them was given up.
 The host keeps one count. It ends seven days behind its last source, or behind the last answer to a call without
@@ -2472,9 +2472,8 @@ first, it is answered with `{"state":"busy"}` and changes no queue row. Both plu
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
-those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
-restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message
-does (`memory.capture`, above). Completed
+those that the user dropped or that an `erase_project` abandoned (Section 7.17), which count as neither, as the record of
+a refused message does (`memory.capture`, above). Completed
 sources may contain zero facts. `memory.auto_capture`
 defaults to true. `memory.auto_capture`, `memory.enabled`, and `memory.auto_promote` must all permit capture. Each
 process finds the user tier by its own environment: `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.jsonc`

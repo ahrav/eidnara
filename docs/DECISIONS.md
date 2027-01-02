@@ -3329,8 +3329,10 @@ serve versions 1 and 2 already.
     `provider_unavailable` now, which counts toward none of the nine. With content on the answer the error stays the
     model's, unless its text is an error event that the provider sent inside a stream. A message that never gets an
     answer could then keep a younger one from a try of its own, so of two messages that each rested more than twice
-    the one tried longest ago is handed out first. Evidence:
-    `crates/daemon/src/memory_auto_delivery_tests.rs#of_two_messages_behind_the_others_the_one_tried_longest_ago_leads`
+    the one with fewer rests is handed out first, and with as many the one that was queued first. By the time of the last
+    try, which decided it at first, a younger message took the turn of the older one between two rests, which the queue's
+    order does not allow. Evidence:
+    `crates/daemon/src/memory_auto_delivery_tests.rs#of_two_messages_behind_the_others_the_one_with_fewer_rests_leads_and_then_the_first_queued`
     and `crates/daemon/src/memory_auto_delivery_tests.rs#a_message_that_no_model_answers_rests_and_is_never_given_up`.
   - **An OpenCode plugin that is loaded and switched off notes a deleted session, and does nothing else (#2727).** It
     starts no daemon, opens no connection and reads no note; the standing code sends the note once OpenCode runs with

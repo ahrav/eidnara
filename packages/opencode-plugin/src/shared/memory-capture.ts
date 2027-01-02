@@ -1615,7 +1615,7 @@ function givenUpParts(loss: GivenUp, config?: SummarizerConfig, isStatus = false
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [
             `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}${lossDays(loss)}: ` +
-                "saving memories from them failed nine times, or they waited for more than seven days.",
+                "nine tries failed, they waited over seven days, or a deletion or restore ended them.",
             0,
         ],
         [

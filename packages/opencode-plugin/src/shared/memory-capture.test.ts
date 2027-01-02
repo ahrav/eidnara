@@ -625,7 +625,7 @@ describe("the notice of a failed extraction", () => {
 
 describe("what is told of messages that were given up", () => {
     const lost =
-        "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. ";
+        "Eidnara gave up on 2 messages or parts of long ones: nine tries failed, they waited over seven days, or a deletion or restore ended them. ";
     const elsewhereOf2 = (count: number) =>
         `${count} of 2 still waited after more than thirty days. `;
     const unsaved = "Capture saved no memory from them.";
@@ -680,7 +680,7 @@ describe("what is told of messages that were given up", () => {
             return givenUpToast(loss, config);
         };
         const lost = (between: string) =>
-            `Eidnara gave up on 4 messages or parts of long ones ${between}: saving memories from them failed nine times, or they waited for more than seven days. `;
+            `Eidnara gave up on 4 messages or parts of long ones ${between}: nine tries failed, they waited over seven days, or a deletion or restore ended them. `;
         try {
             expect(toast(["Dec 24, 2026", "Dec 28, 2026"])).toBe(
                 `${lost("between Dec 24, 2026 and Dec 28, 2026")}${unsaved} Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run \`eidnara setup\`. Eidnara's log has the rest.`,
@@ -729,7 +729,7 @@ describe("what a status says of memory", () => {
             ...more,
         });
         const why =
-            "saving memories from them failed nine times, or they waited for more than seven days.";
+            "nine tries failed, they waited over seven days, or a deletion or restore ended them.";
         const lost = (days: string, apart = "") =>
             `Eidnara gave up on 3 messages or parts of long ones ${days}: ${why}${apart} Capture saved no memory from them.`;
         const [first, last] = [24, 28].map((day) =>

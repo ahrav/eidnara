@@ -2043,7 +2043,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 // No bound of words holds there, so nothing of it is left to the log.
                 expect(stderr.mock.calls as unknown[]).toEqual([
                     [
-                        "[eidnara] Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+                        "[eidnara] Eidnara gave up on 2 messages or parts of long ones: nine tries failed, they waited over seven days, or a deletion or restore ended them. 1 of 2 still waited after more than thirty days. What is due is read once you open its project in its harness, under the same `principal` or none, or behind a message. Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
                     ],
                 ]);
             } finally {
@@ -2120,7 +2120,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             const lost =
-                "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days.";
+                "Eidnara gave up on 2 messages or parts of long ones: nine tries failed, they waited over seven days, or a deletion or restore ended them.";
             const own =
                 " 1 of 2 waited for its own session, since another one that asked shows a key that Eidnara's daemon was started without.";
             const unsaved = " Capture saved no memory from them. ";

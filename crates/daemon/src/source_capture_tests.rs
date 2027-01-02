@@ -2177,10 +2177,11 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
 /// of the same project and harness. While the Kernel is starting the delete is refused, and all four wait as they were. With it open the delete
 /// stops behind its Kernel step: the other session is handed its own message alone. The delete sent again answers `ok`,
 /// and each message counts as ended once. Between the two deletes the session's message offered again is answered with its
-/// job and stays unread, the ended ones count as neither failed nor given up, and the mark of a cleared text stands. The session has no captured source and
-/// no use record. It rejects a delete with
+/// job and stays unread, the ended ones count as failed and the next claim tells of them as given up, and the mark of a cleared text stands. The session has no captured source and
+/// no use record. A delete that answers `ok` leaves none to count, here of the other session. It rejects a delete with
 /// no such write, a write ahead of the Kernel's answer, one that a page of the sources alone makes, one for the whole
-/// project, one that passes over a prepared answer, and one that the repeat trips over or counts again.
+/// project, one that passes over a prepared answer, one that the repeat trips over or counts again, one whose loss no count
+/// holds, and one that counts a loss ahead of its end.
 #[tokio::test]
 async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session() {
     let producer = Arc::new(ProducerState::default());
@@ -2218,7 +2219,7 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
             .fail_memory_capture(failed, "model_failed", retry_at, true, now_ms())
             .unwrap()
     );
-    // Each message as `id|text|prepared answer|state`, where the state of an ended one is the word it keeps. The status counts one under this word as neither failed nor pending.
+    // Each message as `id|text|prepared answer|state`, where the state of an ended one is the word it keeps.
     let messages = || queued_messages(&store);
     let ended = || {
         let overview = store
@@ -2244,6 +2245,12 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     );
     assert_eq!(messages(), whole);
     assert_eq!((counts(), ended()), ([4, 1, 0, 1], (0, 0)));
+    let told = || {
+        store
+            .kept_given_up_captures(now_ms())
+            .map(|told| told.sources)
+    };
+    assert_eq!(told(), None);
     clears();
     assert!(
         !clears(),
@@ -2288,17 +2295,20 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     assert_eq!(
         messages(),
         format!(
-            "typed|||dropped_by_user\nprepared|||dropped_by_user\nfailed|||dropped_by_user\n{others}"
+            "typed|||session_deleted\nprepared|||session_deleted\nfailed|||session_deleted\n{others}"
         )
     );
-    assert_eq!((counts(), ended()), ([1, 0, 0, 0], (3, 0)));
-    assert!(work.get("given_up").is_none(), "{work}");
+    assert_eq!((counts(), ended()), ([1, 0, 0, 3], (3, 0)));
+    assert_eq!(work["given_up"], 3, "{work}");
 
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     // The delete leaves its mark, which names no message and has no text.
     assert_eq!(messages(), format!("{others}\n|||dropped_by_user"));
-    assert_eq!(ended(), (3, 0));
+    assert_eq!((counts(), ended()), ([1, 0, 0, 0], (3, 0)));
+    let deleted = delete_on(&handler.core, test_route(8), "ses_other").await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!((ended(), told()), ((4, 0), Some(3)));
 }
 
 /// Every row of the queue as `id|text|prepared answer|state`, one to a line in the order they were queued. The state of
@@ -2377,7 +2387,7 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             let stopped = delete_session(&handler, SESSION).await;
             assert_eq!(stopped["error"], "injected_stop", "{stopped}");
             if is_proven {
-                let ended = "theirs|||dropped_by_user\nown|||dropped_by_user";
+                let ended = "theirs|||session_deleted\nown|||session_deleted";
                 assert_eq!(queued_messages(&store), ended);
             }
             assert_eq!(waiting(), [vec![], left.clone()]);
@@ -2438,6 +2448,12 @@ async fn a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages
         let overview = queue
             .memory_capture_overview(now_ms(), &HashSet::new())
             .unwrap();
+        let told = queue.kept_given_up_captures(now_ms());
+        assert_eq!(
+            told.map_or(0, |told| told.sources as u64),
+            overview.ended_since_open.min(1),
+            "the one that the failed delete ended is given up, and the one that the other deleted is not"
+        );
         (overview.waiting, overview.ended_since_open)
     };
     assert_eq!((offer("waits").await, counts()), (1, (1, 0)));

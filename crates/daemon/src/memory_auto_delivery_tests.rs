@@ -6650,43 +6650,29 @@ async fn a_message_that_no_model_answers_rests_and_is_never_given_up() {
     }
 }
 
-/// Two messages go behind the others, as an earlier daemon left them, and the provider refuses the older one for ever. The
-/// one whose last try is longest ago leads, so the younger one is asked alone in between and is read. Rejects the order of
-/// arrival among them, by which the older one leads each time. Where both were tried at once it does lead.
-///
-/// A try that a later clock dated, ahead of a step back, counts as none, and so does a damaged time, also beside a wait
-/// of which none is stored. Rejects an order by which the younger one waits until the clock is there again, a claim that
-/// such a value fails, and a reading of it as the earliest time.
+/// Two messages go behind the others with four rests each, as an earlier daemon left them, and the provider refuses both
+/// for ever. Each has three tries and then one rest more than the other one, which leads from there on, so neither keeps the
+/// other from its tries, over two rounds. With as many rests the first queued leads. Rejects the order of the last try, by which
+/// the younger one is asked alone at the second claim, and the order of arrival alone, by which it gets no try of its own.
 #[tokio::test]
-async fn of_two_messages_behind_the_others_the_one_tried_longest_ago_leads() {
+async fn of_two_messages_behind_the_others_the_one_with_fewer_rests_leads_and_then_the_first_queued()
+ {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    enqueue(&handler, FIRST, "s1", &[("bad", "user", THURSDAY)]).await;
+    enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+    let run = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
+    run("UPDATE memory_capture_jobs SET attempts=12,last_error='provider_unavailable'");
     let both = &[THURSDAY, PNPM][..];
-    let past = "retry_at_ms-200000";
-    for (younger_at, older_at, order) in [
-        (past, past, [both, &[THURSDAY], &[PNPM]]),
-        ("retry_at_ms+1000000000", past, [both, &[PNPM], &[THURSDAY]]),
-        ("'damaged'", past, [both, &[PNPM], &[THURSDAY]]),
-        ("'damaged'", "0", [both, &[PNPM], &[THURSDAY]]),
-    ] {
-        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-        enqueue(&handler, FIRST, "s1", &[("bad", "user", THURSDAY)]).await;
-        enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
-        let run = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
-        run("UPDATE memory_capture_jobs SET attempts=12,last_error='provider_unavailable'");
-        for held in order {
-            let (work, prompt) = issue(&handler, FIRST, "s1").await;
-            assert_eq!(prompt_texts(&prompt), held, "{younger_at} {older_at}");
-            if held == [PNPM] {
-                answer_with_nothing(&handler, &work, &prompt).await;
-                continue;
-            }
-            end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
-            // Time passes for both, past each backoff.
-            run(&format!(
-                "UPDATE memory_capture_jobs SET retry_at_ms=iif(message_id='m1',{younger_at},{older_at})"
-            ));
-        }
-        assert_eq!(ripe_now(&store, &project), [("bad".to_owned(), 14, 0)]);
+    let round = [both, &[THURSDAY], &[THURSDAY], &[PNPM], &[PNPM]];
+    for (claim, held) in round.into_iter().chain(round).enumerate() {
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(prompt_texts(&prompt), held, "claim {claim}");
+        end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+        // Time passes for both, past each backoff and each rest, and the order of their last tries stays.
+        run("UPDATE memory_capture_jobs SET retry_at_ms=retry_at_ms-200000,paused_until_ms=0");
     }
+    let waiting = ["bad", "m1"].map(|id| (id.to_owned(), 18, 0));
+    assert_eq!(ripe_now(&store, &project), waiting);
 }
 
 /// A rest that an outage can have brought ends where another message is answered. An answer that nothing can be read from
@@ -28149,7 +28135,12 @@ async fn assert_a_committed_memory_outlasts_the_end_of_its_source(is_dropped: bo
     }
     let ended = queue_row(&store, &jobs[0]);
     let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
-    assert_eq!(state, (Some("dropped_by_user"), true, "", None));
+    let word = if is_dropped {
+        "dropped_by_user"
+    } else {
+        "session_deleted"
+    };
+    assert_eq!(state, (Some(word), true, "", None));
     end_backoffs(&store);
     let next = json!({"method": "memory.capture.next", "session_id": "s3", "model": "custom-native/model"});
     let next = body(
@@ -28180,7 +28171,7 @@ async fn an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session(
     answer_extraction(&handler, THIRD, "s3", &work, "no stored memory").await;
     let ended = queue_row(&store, &deleted[0]);
     let state = (ended.2.as_deref(), ended.3.is_some(), &*ended.4, ended.5);
-    assert_eq!(state, (Some("dropped_by_user"), true, "", None));
+    assert_eq!(state, (Some("session_deleted"), true, "", None));
     assert!(
         job_outcome(&store, &own[0]).0,
         "the answer was one that is stored"

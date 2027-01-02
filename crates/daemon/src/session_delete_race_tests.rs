@@ -542,7 +542,7 @@ const OTHER_PROJECTS: u16 = 12;
 const PLAN: &str = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
 /// The four rows of [`four_messages_wait`] behind a write that took the first two of them.
 fn two_are_spared() -> String {
-    let ended = "hers|||dropped_by_user\nnobodys|||dropped_by_user";
+    let ended = "hers|||session_deleted\nnobodys|||session_deleted";
     format!("{ended}\nhis|{THURSDAY}||waits\ntheirs|{THURSDAY}|{PLAN}|waits")
 }
 
@@ -669,7 +669,7 @@ async fn a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root(
         );
         if is_hers {
             let ended =
-                ["hers", "nobodys", "his", "theirs"].map(|id| format!("{id}|||dropped_by_user"));
+                ["hers", "nobodys", "his", "theirs"].map(|id| format!("{id}|||session_deleted"));
             assert_eq!(messages(), ended.join("\n"), "{her_mark}");
             continue;
         }
