@@ -301,8 +301,12 @@ async fn a_question_that_fails_at_the_door_is_no_refusal() {
     let handler = restarted_with_persons(&store, &root);
     let set_aside = "ALTER TABLE transform_session_roots RENAME TO set_aside";
     store.execute_tag_sql_for_test(set_aside).unwrap();
-    let answer = answer_on(&handler, HIS, status_with_segments()).await;
-    assert!(answer.starts_with("store_unavailable"), "{answer}");
+    // The handler of the second reads no lineage itself.
+    let waiting = json!({ "method": "memory.capture.status", "session_id": "ses" });
+    for request in [status_with_segments(), waiting] {
+        let answer = answer_on(&handler, HIS, request).await;
+        assert!(answer.starts_with("store_unavailable"), "{answer}");
+    }
 }
 
 /// Bob's open route is no second route of alice's session until it has taken a pass there. Rejects a route that counts by

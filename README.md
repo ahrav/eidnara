@@ -2429,8 +2429,8 @@ only to sessions of the same project that name the same principal. The list of f
 same way: a session that names you lists the files that sessions under your name noted, and with them those that stand
 for the project, which a session with no name noted, or an earlier release in any session. One that comes from another
 person's session is left out of your list once Eidnara has seen that person in it; a session that was given such a line
-before keeps it until its memory block is composed anew. In a session that went by your name, a file that you named
-there is not noted for the project once you take the name out, and one that you name from then on is.
+before keeps it until its memory block is composed anew. In a session
+that went by your name, no file is noted once you take the name out, until you begin a new session.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
 space behind it, is another person. A name read with `{file:path}` loses the white space at both ends of the file, and a

@@ -112,6 +112,8 @@ pub(crate) const MAX_DELIVERED: usize = 8;
 const MAX_CHECKED: usize = 32;
 /// The time one pass's records wait for the Kernel's writer, together.
 const COMMIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// How long a list waits for the connection of the store that says whose session a note comes from.
+const STORE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The resident bytes the memo and the write slots hold at their bounds: for
 /// each of [`MEMO_SESSIONS`] sessions its ids and [`MAX_SESSION_FILES`] path
@@ -119,7 +121,8 @@ const COMMIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// and [`MAX_PASS_FILES`] paths; and the memo of the files' last changes.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = (MEMO_SESSIONS as u64) * 4 * 1024
     + (WRITE_SLOTS as u64) * 16 * 1024
-    + (MAX_MET * (4 * std::mem::size_of::<(u64, FirstReader)>() + PERSON_TERM_BYTES)) as u64
+    + (MAX_MET * (4 * std::mem::size_of::<(u64, (FirstReader, bool))>() + PERSON_TERM_BYTES))
+        as u64
     + changes::RETAINED_BYTES_BOUND;
 
 /// The project's [`ProjectBinding::reader_key`] and the session's id.
@@ -137,9 +140,10 @@ struct NamedFileMemo {
     /// again after both store deletions succeed. A record of a pass observed
     /// before a deletion fails the writer's `deletes` check.
     deletes: u64,
-    /// The first reader of each of the newest messages of the user that passes have shown, by [`met_key`]. A deletion of
-    /// their session takes none: what it deletes can be shown again on another reader's route.
-    met: HashMap<u64, FirstReader>,
+    /// The first reader of each of the newest messages of the user that passes have shown, by [`met_key`], and whether the
+    /// store has said whose it holds the message to be. A deletion of their session takes none: what it deletes can be shown
+    /// again on another reader's route.
+    met: HashMap<u64, (FirstReader, bool)>,
     /// The keys of those messages, the one first shown longest ago first.
     met_order: VecDeque<u64>,
 }
@@ -150,7 +154,7 @@ enum FirstReader {
     /// The term of a person.
     Person(String),
     Nobody,
-    /// The store held the message as several persons', or did not say, at the first pass with it that this process knows of.
+    /// The store holds the message as several persons', or does not say.
     Unknown,
 }
 
@@ -195,18 +199,37 @@ impl NamedFileMemo {
             .insert(short_digest(path));
     }
 
-    /// Holds `by` for the first reader of a message, unless another pass has shown it since.
-    fn meet(&mut self, key: u64, by: FirstReader) {
-        if self.met.contains_key(&key) {
-            return;
-        }
-        if self.met_order.len() == MAX_MET
-            && let Some(oldest) = self.met_order.pop_front()
-        {
-            self.met.remove(&oldest);
-        }
-        self.met_order.push_back(key);
-        self.met.insert(key, by);
+    /// The first reader of a message that a pass of `reader` shows. Of one that no pass before has shown, it is the one
+    /// person of `held`, whose the store holds it to be, and else `reader`. `None` is a store that does not say: that is no
+    /// proof that the message is new, so the next pass with it asks again.
+    fn meet(
+        &mut self,
+        key: u64,
+        reader: &ProjectBinding,
+        held: Option<Option<&BTreeSet<String>>>,
+    ) -> FirstReader {
+        let shown_by = match self.met.get(&key) {
+            Some((by, true)) => return by.clone(),
+            Some((by, false)) => by.clone(),
+            None => {
+                if self.met_order.len() == MAX_MET
+                    && let Some(oldest) = self.met_order.pop_front()
+                {
+                    self.met.remove(&oldest);
+                }
+                self.met_order.push_back(key);
+                FirstReader::of(reader)
+            }
+        };
+        let by = match held.flatten() {
+            Some(persons) => match persons.first().filter(|_| persons.len() == 1) {
+                Some(person) => FirstReader::Person(person.clone()),
+                None => FirstReader::Unknown,
+            },
+            None => shown_by,
+        };
+        self.met.insert(key, (by.clone(), held.is_some()));
+        held.map_or(FirstReader::Unknown, |_| by)
     }
 
     fn delete_session(&mut self, session: &str) {
@@ -795,9 +818,8 @@ impl NamedFiles {
         (project.reader_key(), session.to_owned())
     }
 
-    /// The first reader of the newest of `shown`, messages of the harness's session `session` that a pass of `reader` shows, the oldest first. Of
-    /// one that no pass before has shown, as far as this process knows, it is the person whose the store holds it to be, as
-    /// `persons` gives them, and else `reader`.
+    /// The first reader of the newest of `shown`, messages of the harness's session `session` that a pass of `reader` shows, the oldest first, by
+    /// [`NamedFileMemo::meet`]. `persons` gives those whose the store holds messages to be.
     fn meet(
         &self,
         session: &str,
@@ -808,31 +830,26 @@ impl NamedFiles {
         let keyed = shown.iter().map(|shown| (met_key(session, shown), *shown));
         let keyed: Vec<_> = keyed.collect();
         let (newest, _) = *keyed.last()?;
-        let (known, new): (_, Vec<_>) = {
+        let (mut first, new): (_, Vec<_>) = {
             let memo = self.memo();
-            let is_new = |(key, _): &(u64, _)| !memo.met.contains_key(key);
-            let known = memo.met.get(&newest).cloned();
-            (known, keyed.into_iter().filter(is_new).collect())
+            let known = |key: &u64| memo.met.get(key).filter(|(_, is_settled)| *is_settled);
+            let first = known(&newest).map(|(by, _)| by.clone());
+            let new = keyed.into_iter().filter(|(key, _)| known(key).is_none());
+            (first, new.collect())
         };
         if !new.is_empty() {
             let mids: Vec<&str> = new.iter().map(|(_, message)| &*message.mid).collect();
             let persons = persons(&mids);
             let mut memo = self.memo();
             for (key, message) in new {
-                // A store that does not say is no proof that the message is new.
-                let by = persons.as_ref().map_or(FirstReader::Unknown, |persons| {
-                    let Some(persons) = persons.get(&message.mid) else {
-                        return FirstReader::of(reader);
-                    };
-                    let only = persons.first().filter(|_| persons.len() == 1);
-                    only.map_or(FirstReader::Unknown, |person| {
-                        FirstReader::Person(person.clone())
-                    })
-                });
-                memo.meet(key, by);
+                let held = persons.as_ref().map(|persons| persons.get(&message.mid));
+                let by = memo.meet(key, reader, held);
+                if key == newest {
+                    first = Some(by);
+                }
             }
         }
-        known.or_else(|| self.memo().met.get(&newest).cloned())
+        first
     }
 
     /// Writes the record that `session` used `path` as a row of another
@@ -970,8 +987,10 @@ impl HandlerCore {
     /// session has recorded. The rows before that message can be another
     /// session's, which a fork copies, so they show nothing. Neither does a
     /// window that a suffix follows: its last message of the user is not the
-    /// session's, and can be one of those. Reads the window and the memo and
-    /// changes nothing.
+    /// session's, and can be one of those. The pass also meets each message
+    /// of the user in the window here ([`NamedFiles::meet`]), whatever it
+    /// then shows. A route that names nobody shows nothing in a session that
+    /// a person's has served: who takes her name out is promised that.
     pub(crate) fn observe_named_files(
         &self,
         binding: &SessionBinding,
@@ -1031,8 +1050,15 @@ impl HandlerCore {
             &named,
             &request.transient_answers,
         );
+        let went_by_a_name = || {
+            let marks = (self.store()).and_then(|store| store.session_lineage(session, []).ok());
+            marks.is_none_or(|(_, marks)| !marks.is_empty())
+        };
+        if paths.is_empty() || (reader.principal().is_none() && went_by_a_name()) {
+            return None;
+        }
         let made_at_ms = request.messages[opener].ck.meta.created_at_ms;
-        (!paths.is_empty()).then_some(Observed {
+        Some(Observed {
             paths,
             said_at_ms: said_at(&native[opener], made_at_ms),
             made_at_ms,
@@ -1166,7 +1192,8 @@ pub(crate) fn delivered(
         let shared = uses.iter().filter(|(is_projects, ..)| *is_projects);
         let asked = BTreeSet::from_iter(shared.map(|(.., used)| used.session.as_str()));
         let ask = |store: &memory_store::MemoryStore| {
-            (store.sessions_of_others(&asked, project.root(), &project.reader_key())).ok()
+            let by = Instant::now() + STORE_WAIT;
+            (store.sessions_of_others(&asked, project.root(), &project.reader_key(), by)).ok()
         };
         let others = (!asked.is_empty()).then(|| ask(sessions?)).flatten();
         uses.retain(|(is_projects, _, used)| {
@@ -2222,9 +2249,10 @@ mod bounds_tests {
         assert_eq!(meets("s", &[&older], &project), nobody);
     }
 
-    /// A message that no pass has shown is of the person whose the store holds it to be, of no reader where that is several or
-    /// the store does not say, and else of the reader who shows it. Rejects a question that fails taken for no, and one that is
-    /// asked again behind the first pass with the message.
+    /// A message that no pass has shown is of the person whose the store holds it to be, of no reader where that is several, and
+    /// else of the reader who shows it. Where the store does not say, it is of no reader until a later pass asks again, and
+    /// then of alice where nobody else is said, who showed it first. Rejects a question that fails taken for no, one whose
+    /// failure stands, and one that is asked again behind an answer.
     #[test]
     fn a_message_that_the_store_holds_is_of_the_one_person_there() {
         let (_dir, project) = project(&[]);
@@ -2239,15 +2267,28 @@ mod bounds_tests {
                 FirstReader::Person("alice".to_owned()),
             ),
             (Some(held_by(&["alice", "bob"])), FirstReader::Unknown),
-            (None, FirstReader::Unknown),
         ] {
             let files = NamedFiles::default();
             let mut message = user("said");
             message.mid = "m".to_owned();
+            let persons_again = persons.clone();
             let met = files.meet("s", &[&message], &project, |_| persons);
             assert_eq!(met, Some(by.clone()));
             let again = files.meet("s", &[&message], &project, |_| Some(BTreeMap::new()));
-            assert_eq!(again, Some(by));
+            assert_eq!(again, Some(by.clone()));
+
+            let files = NamedFiles::default();
+            let hers = project.clone().read_by(Some("alice"));
+            let failed = files.meet("s", &[&message], &hers, |_| None);
+            assert_eq!(failed, Some(FirstReader::Unknown));
+            let by = match by {
+                FirstReader::Nobody => FirstReader::of(&hers),
+                by => by,
+            };
+            for persons in [persons_again, Some(BTreeMap::new())] {
+                let met = files.meet("s", &[&message], &project, |_| persons);
+                assert_eq!(met, Some(by.clone()));
+            }
         }
     }
 

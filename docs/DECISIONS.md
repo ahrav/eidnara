@@ -3274,7 +3274,8 @@ serve versions 1 and 2 already.
     project with no author, so the next session of another person was given her file as one that a message of the
     user named. A message counts for the reader on whose route the daemon met it first. The daemon remembers that of
     1,024 messages, in memory alone. One that it does not remember is of the person whose mark stands on the session that
-    holds it, and of nobody where two do. At first a session that a
+    holds it or whose capture queue does, and of nobody where two do. A route that names nobody still records none in a
+    session that a named one has served, as the README promises to who takes her name out. At first a session that a
     route of another person had served recorded no file at all, and each of the two lost the notes of their own
     messages. No stored row moves: a note of an earlier build stays the project's. By the count that #2732
     reports, over 37 recorded messages, a made-up file was listed to another person, and to a session that names
