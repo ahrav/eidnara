@@ -10747,7 +10747,7 @@ describe("eidnara hook", () => {
                     { history_summarizer: undefined },
                     1,
                 ],
-            ] as const)("nobody is told of one where %s", async (_where, auto, folds, config, times) => {
+            ] as const)("a full session is told of it only where nothing compacts it: where %s", async (_where, auto, folds, config, times) => {
                 const { use, told, foldAuthority, liveSessionState } = uncompacted(config);
                 foldAuthority.nativeAuto = auto;
                 liveSessionState.foldsNothing = folds;

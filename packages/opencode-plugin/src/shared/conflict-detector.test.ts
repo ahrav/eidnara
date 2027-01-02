@@ -636,6 +636,14 @@ describe("detectConflicts", () => {
             delete process.env.OPENCODE_CONFIG_CONTENT;
             writeFileSync(file, JSON.stringify({ plugin }));
             expect([found(), found(plugin)]).toEqual([[], []]);
+            // A repair that leaves it there would leave a session without any compaction.
+            const resolvedCompaction = { auto: true, prune: true };
+            const patch = (resolvedPlugins: string[]) =>
+                detectConflicts(projectDir, { resolvedPlugins, resolvedCompaction });
+            delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
+            writeFileSync(file, JSON.stringify({ compaction: resolvedCompaction }));
+            expect(patch(plugin).compactionPatch).toEqual({});
+            expect(patch([]).compactionPatch).toEqual({ auto: false, prune: false });
         });
 
         it("reports an inline OPENCODE_CONFIG_CONTENT auto=false under native folds as unresolved by its source", () => {

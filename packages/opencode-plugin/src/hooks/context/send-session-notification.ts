@@ -467,9 +467,14 @@ export function clearIgnoredMessages(sessionId: string): void {
     flushingIgnoredNotifications.delete(sessionId);
 }
 
-export function dropQueuedIgnoredMessages(sessionId: string, prefixes: readonly string[]): void {
-    const matches = (item: IgnoredNotification) =>
-        prefixes.some((prefix) => item.text.startsWith(prefix));
+export function dropQueuedIgnoredMessages(
+    sessionId: string,
+    prefixes: readonly string[],
+    spared: readonly string[] = [],
+): void {
+    const isOf = (item: IgnoredNotification, heads: readonly string[]) =>
+        heads.some((head) => item.text.startsWith(head));
+    const matches = (item: IgnoredNotification) => isOf(item, prefixes) && !isOf(item, spared);
     for (const item of flushingIgnoredNotifications.get(sessionId) ?? []) {
         if (matches(item)) item.dropped = true;
     }

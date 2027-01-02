@@ -56,7 +56,11 @@ import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
 import { namedForDaemon, namesInUserFile, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
-import type { ConflictResult, ResolvedCompaction } from "./shared/conflict-detector";
+import {
+    type ConflictResult,
+    extractPluginName,
+    type ResolvedCompaction,
+} from "./shared/conflict-detector";
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
@@ -360,7 +364,14 @@ const server: Plugin = async (ctx) => {
     const look = (): void => {
         const then = lookAgain;
         lookAgain = undefined;
-        then?.();
+        try {
+            then?.();
+        } catch (error) {
+            // What another plugin has left there is no reason to refuse a message.
+            log.warn(
+                `[eidnara] the second look at OpenCode's configuration failed: ${String(error)}`,
+            );
+        }
     };
     // Where the last terminal has gone it took the notice along, so the next word is the toast's.
     liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
@@ -487,7 +498,7 @@ const server: Plugin = async (ctx) => {
     /** The warnings in Desktop's sessions, one behind the other: a second look can find what the first did not. */
     let desktop = Promise.resolve<unknown>(undefined);
     /** Logs what was found in full, and tells the project's last active session in OpenCode Desktop what a person needs. */
-    const tellDesktop = (found: ConflictResult, isAgain: boolean): void => {
+    const tellDesktop = (found: ConflictResult): void => {
         // SAFETY: the conflict helpers read only `session.*` methods off the SDK client by name.
         const client = ctx.client as unknown as Record<string, unknown>;
         // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
@@ -502,7 +513,7 @@ const server: Plugin = async (ctx) => {
             const reasons = message === undefined ? found.reasons : [message];
             const warned: ConflictResult = { ...found, disposition: "warn", reasons };
             desktop = desktop.then(() =>
-                sendConflictWarning(client, ctx.directory, warned, serverUrlStr, isAgain),
+                sendConflictWarning(client, ctx.directory, warned, serverUrlStr),
             );
         } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
@@ -655,7 +666,7 @@ const server: Plugin = async (ctx) => {
     };
 
     liveInstances += 1;
-    /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
+    /** A plugin that is off by the user's file notes a session's deletion as one whose daemon did not
      * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
      * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
      * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
@@ -675,7 +686,11 @@ const server: Plugin = async (ctx) => {
         getEidnara: () => eidnara,
     });
     return {
-        tool: tools,
+        // OpenCode copies them when it first reads them, which can be ahead of the first event.
+        get tool() {
+            look();
+            return tools;
+        },
         dispose,
         event: createEventHandler({
             eidnara: {
@@ -703,7 +718,7 @@ const server: Plugin = async (ctx) => {
             look();
             // An unregistered command is an ordinary prompt, so the words would reach the model.
             // The command stays registered and is answered here only while Eidnara is on and the
-            // directory has no project. A plugin the user or a conflict switched off leaves a
+            // directory has no project. A plugin that the user switched off leaves a
             // command of the same name alone.
             if (
                 pluginConfig.enabled === true &&
@@ -756,6 +771,9 @@ const server: Plugin = async (ctx) => {
                 addresses.configuredBy(config);
                 // It holds every layer that OpenCode reads, and no value where nobody wrote one.
                 const handed = config as { compaction?: ResolvedCompaction; plugin?: unknown };
+                // Another plugin can write any value, and OpenCode takes each but `false` for on.
+                const word = (written: unknown) =>
+                    written === undefined ? undefined : written !== false;
                 let auto: boolean | undefined;
                 let judged: string | undefined;
                 let placed: ReturnType<typeof getEidnaraBuiltinCommands> | undefined;
@@ -768,9 +786,9 @@ const server: Plugin = async (ctx) => {
                             ? false
                             : auto,
                     // A plugin behind this one can set it, and is then the one who wrote it.
-                    set(written: boolean | undefined) {
-                        auto = written;
-                        liveSessionState.isAutoUnset &&= written === undefined;
+                    set(written: unknown) {
+                        auto = word(written);
+                        liveSessionState.isAutoUnset &&= auto === undefined;
                         lookAgain = decide;
                     },
                 };
@@ -779,11 +797,13 @@ const server: Plugin = async (ctx) => {
                     const last = handed.compaction;
                     const now = Object.getOwnPropertyDescriptor(last ?? {}, "auto");
                     const isOurs = now?.get === ours.get;
-                    if (!isOurs) auto = last?.auto;
+                    if (!isOurs) auto = word(last?.auto);
                     const said = { ...last, auto };
-                    const seen = JSON.stringify([auto, said.prune, handed.plugin]);
+                    const plugins = Array.isArray(handed.plugin) ? handed.plugin : undefined;
+                    const names = plugins?.map(extractPluginName);
+                    const seen = JSON.stringify([auto, Boolean(said.prune), names]);
                     if (seen === judged && (isOurs || !liveSessionState.isAutoUnset)) return;
-                    tellDesktop(foldAuthority.judge(said, handed.plugin), judged !== undefined);
+                    tellDesktop(foldAuthority.judge(said, plugins));
                     judged = seen;
                     const { kind, reason } = foldAuthority.startup;
                     const isLeft = eidnara != null && kind === "eidnara" && auto === undefined;

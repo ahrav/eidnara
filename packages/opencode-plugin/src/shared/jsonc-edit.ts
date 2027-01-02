@@ -176,16 +176,17 @@ function ownedEnd(
     return { end, lineBreak: false };
 }
 
-function removeArrayEntry(text: string, array: Node, index: number): string {
-    const entries = array.children ?? [];
+/** Takes the entry at `index` out of an array, or the property there out of an object. */
+function removeEntry(text: string, holder: Node, index: number): string {
+    const entries = holder.children ?? [];
     const entry = entries[index];
     const previous = entries[index - 1];
     const next = entries[index + 1];
-    const closingBracket = array.offset + array.length - 1;
+    const closingBracket = holder.offset + holder.length - 1;
 
     const leftSeparator: Token = previous
         ? (commaBetween(text, tokenEnd(previous), entry.offset) ?? missingComma())
-        : { kind: TOKEN_OPEN_BRACKET, offset: array.offset, length: 1 };
+        : { kind: TOKEN_OPEN_BRACKET, offset: holder.offset, length: 1 };
     const rightSeparator = commaBetween(text, tokenEnd(entry), next?.offset ?? closingBracket);
     if (next && !rightSeparator) missingComma();
 
@@ -306,7 +307,10 @@ export function setJsoncValue(text: string, path: JSONPath, value: unknown): str
 /** Takes the property at `path` out, and leaves a text without it as it is. */
 export function removeJsoncProperty(text: string, path: JSONPath): string {
     const [bom, body] = splitByteOrderMark(text);
-    return bom + applyEdits(body, modify(body, path, undefined, {}));
+    const property = findNode(body, path)?.parent;
+    const holder = property?.parent;
+    if (property === undefined || holder?.type !== "object") return text;
+    return bom + removeEntry(body, holder, holder.children?.indexOf(property) ?? -1);
 }
 
 /**
@@ -329,7 +333,7 @@ export function removeJsoncArrayEntries(
         );
         if (index === -1) return { text: bom + nextText, removed };
 
-        nextText = removeArrayEntry(nextText, array, index);
+        nextText = removeEntry(nextText, array, index);
         removed = true;
     }
 }

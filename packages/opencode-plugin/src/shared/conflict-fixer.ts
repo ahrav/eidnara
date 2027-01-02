@@ -94,7 +94,9 @@ export function placeOfAutoOff(directory: string): string {
 export function takeOutAutoOff(directory: string): string[] {
     // Under a variable no file has a word, so each stays as it is.
     if (compactionOverrideSource("auto") !== null) return [];
-    const files = filesWithAutoOff(directory).filter(({ editable }) => editable);
+    const files = filesWithAutoOff(directory);
+    // While one of them keeps its line, the others would be edited for nothing.
+    if (files.some(({ editable }) => !editable)) return [];
     return files.map(({ path, target, text }) => {
         writeConfig(target, removeJsoncProperty(text, ["compaction", "auto"]));
         return `Took compaction.auto out of ${shownFilePath(path)}`;

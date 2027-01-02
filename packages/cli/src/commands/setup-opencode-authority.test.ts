@@ -511,8 +511,15 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         ["nobody wrote", {}, 0],
         ["is on", { compaction: { auto: true, prune: true } }, 0],
         ["an earlier setup turned off", { compaction: { auto: false, prune: false } }, 1],
-    ])("a model picked beside another release leaves OpenCode's compaction as it was: one that %s", async (_which, before, warned) => {
-        reportVersion("1.19.5");
+        ["nobody wrote, below the plugin's minimum", {}, 0, "1.14.9"],
+        ["is off, below the plugin's minimum", { compaction: { auto: false } }, 1, "1.14.9"],
+        // The daemon and the plugin read no name of a daemon there.
+        ["nobody wrote, beside an empty name of a daemon", {}, 0, "1.19.5", ""],
+        ["nobody wrote, beside a blank name of a daemon", {}, 0, "1.19.5", " "],
+    ])("a model picked beside another release leaves OpenCode's compaction as it was: one that %s", async (_which, before, warned, version = "1.19.5", connection_file = undefined) => {
+        reportVersion(version);
+        if (connection_file !== undefined)
+            writeFileSync(eidnaraConfig, JSON.stringify({ host: { connection_file } }));
         writeFileSync(
             opencodeConfig,
             JSON.stringify({ plugin: ["@tarquinen/opencode-dcp"], ...before }),
@@ -527,13 +534,13 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const text = prompts.transcript();
         expect(text.match(/Fold authority: .*/g)).toEqual(
             Array(2).fill(
-                "Fold authority: OpenCode's native compaction folds (the daemon runs no model call with OpenCode 1.19.5)",
+                `Fold authority: OpenCode's native compaction folds (the daemon runs no model call with OpenCode ${version})`,
             ),
         );
         expect(text).toContain("OpenCode compaction settings left unchanged");
         expect(prompts.messages.filter((line) => line.includes("nothing compacts"))).toEqual(
             Array(warned).fill(
-                `warn:nothing compacts a session: the daemon runs no model call with OpenCode 1.19.5, and OpenCode's compaction.auto is false. It is set by ${opencodeConfig}: take it out there, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
+                `warn:nothing compacts a session: the daemon runs no model call with OpenCode ${version}, and OpenCode's compaction.auto is false. It is set by ${opencodeConfig}: take it out there, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
             ),
         );
     });
@@ -1276,26 +1283,28 @@ describe("runSetup derives the fold authority from the proposed document", () =>
             expect(readJson(opencodeConfig).plugin).toEqual(
                 expect.arrayContaining([...(plugins ?? [])]),
             );
+            expect(readJson(opencodeConfig).compaction).toBeUndefined();
             expect(prompts.transcript()).toContain(skipped);
         }
     });
 
-    it("says at the end that the fixes changed OpenCode's compaction, also beside an opencode-dcp that is kept", async () => {
+    // Rejects a repair that turns OpenCode's compaction off while the plugin stays beside which Eidnara makes no summary.
+    it.each([
+        ["is on", { auto: true, prune: true }, { auto: true, prune: true }, "left unchanged"],
+        ["nobody wrote", undefined, undefined, "left unchanged"],
+        ["is off", { auto: false }, { auto: true }, "as the fixes above left them"],
+    ])("beside an opencode-dcp that is kept no yes turns OpenCode's compaction off: one that %s", async (_which, before, after, said) => {
         const DCP = "@tarquinen/opencode-dcp";
-        writeFileSync(
-            opencodeConfig,
-            JSON.stringify({ plugin: [DCP], compaction: { auto: true } }),
-        );
+        writeFileSync(opencodeConfig, JSON.stringify({ plugin: [DCP], compaction: before }));
         writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
         const prompts = new EnterPrompts();
         prompts.confirm = async (question) => question.startsWith("Apply automatic conflict fixes");
-        await runSetup(false, { io: prompts });
+        expect(await runSetup(false, { io: prompts })).toBe(1);
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
+        expect(readJson(opencodeConfig).compaction).toEqual(after);
         expect(readJson(opencodeConfig).plugin).toContain(DCP);
-        expect(prompts.transcript()).toContain(
-            "Compaction: OpenCode compaction settings as the fixes above left them",
-        );
+        expect(prompts.transcript()).toContain(`Compaction: OpenCode compaction settings ${said}`);
+        expect(prompts.transcript()).toContain("opencode-dcp plugin is installed");
     });
 
     it("Enter still settles a conflict that is OpenCode's own setting alone", async () => {

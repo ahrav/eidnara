@@ -14,6 +14,7 @@ import {
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
     collectDiagnostics,
     collectHistorySummarizerDumps,
@@ -429,6 +430,38 @@ describe("collectDiagnostics Eidnara config tiers", () => {
             });
         } finally {
             user.mockRestore();
+        }
+    });
+
+    // The doctor of the same person says it in these words, so a report that says "Eidnara folds" would mislead its reader.
+    it("says as the doctor does that Eidnara folds nothing beside an OpenCode that the daemon cannot run", async () => {
+        const { cwd } = isolatedRoot();
+        const bin = mkdtempSync(join(tmpdir(), "eidnara-diagnostics-bin-"));
+        const path = process.env.PATH;
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        mkdirSync(join(user, ".."), { recursive: true });
+        writeFileSync(user, '{ "history_summarizer": { "model": "anthropic/claude-haiku-4-5" } }');
+        writeFileSync(join(cwd, "opencode.json"), '{ "compaction": { "auto": false } }');
+        process.env.PATH = bin;
+        try {
+            for (const [version, kind, disposition] of [
+                ["1.19.5", "native", "warn"],
+                [productionInputs.harnesses.opencode.version, "eidnara", "none"],
+            ] as const) {
+                writeFileSync(join(bin, "opencode"), `#!/bin/sh\necho ${version}\n`, {
+                    mode: 0o755,
+                });
+                const { conflicts } = await collectDiagnostics(cwd);
+                expect([conflicts.foldAuthority.kind, conflicts.disposition]).toEqual([
+                    kind,
+                    disposition,
+                ]);
+                const cause = `the daemon runs no model call with OpenCode ${version}`;
+                expect(JSON.stringify(conflicts).includes(cause)).toBe(kind === "native");
+            }
+        } finally {
+            process.env.PATH = path;
+            rmSync(bin, { recursive: true, force: true });
         }
     });
 

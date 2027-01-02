@@ -1,7 +1,9 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { UserTierLoad } from "@eidnara/opencode/config";
+import type { FoldAuthority } from "@eidnara/opencode/config/fold-authority";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
+import { placeOfAutoOff } from "@eidnara/opencode/shared/conflict-fixer";
 import { getDataDir, storageSubtreePath } from "@eidnara/opencode/shared/data-path";
 import {
     managedSubtreePath,
@@ -47,6 +49,26 @@ export function copiedRelease(
     } catch {
         return undefined;
     }
+}
+
+/**
+ * Who folds beside an OpenCode of `version` where the configuration has `asked`. The daemon runs its OpenCode model calls with the
+ * pinned release alone, or with its copy of one from before; the daemon behind a `connectionFile` can have a copy that nobody
+ * sees from here. `off` says why Eidnara makes no summary, and what brings a compaction back where `directory` has none.
+ */
+export function besideRelease(
+    asked: FoldAuthority,
+    version: string | null | undefined,
+    connectionFile: unknown,
+    directory: string,
+): { authority: FoldAuthority; off?: { offCause: string; offRemedy: string } } {
+    const pinned = LOCKED.opencode.version;
+    const isOther = Boolean(version) && version !== pinned && connectionFile === undefined;
+    if (asked.kind !== "eidnara" || !isOther || copiedRelease("opencode", undefined))
+        return { authority: asked };
+    const offCause = `the daemon runs no model call with OpenCode ${version}`;
+    const offRemedy = `It is set by ${placeOfAutoOff(directory)}: take it out there, or install opencode-ai@${pinned} with npm`;
+    return { authority: { kind: "native", reason: offCause }, off: { offCause, offRemedy } };
 }
 
 /**

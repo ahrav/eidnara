@@ -17,18 +17,12 @@ import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import {
     type CompactionPatch,
     type ConflictResult,
-    conflictDisposition,
-    DCP_CONFLICT_REASON,
     detectConflicts,
     hasOmoPlugin,
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
 } from "@eidnara/opencode/shared/conflict-detector";
-import {
-    collectOmoConfigPaths,
-    fixConflicts,
-    placeOfAutoOff,
-} from "@eidnara/opencode/shared/conflict-fixer";
+import { collectOmoConfigPaths, fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     appendJsoncArrayValues,
     removeJsoncArrayEntries,
@@ -70,7 +64,7 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
+import { besideRelease, copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import { escapeControls } from "../lib/terminal-text";
 import {
@@ -98,17 +92,6 @@ export const goesOnWithCopy = (version: string, copied: string): string =>
 /** Doctor's failure and setup's warning for an OpenCode `version` other than the pinned release. */
 export function unpinnedOpenCodeMessage(version: string): string {
     return `OpenCode ${version} is not OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm, and open OpenCode again.`;
-}
-
-/**
- * For an OpenCode `version` with which the daemon runs no model call: why Eidnara makes no summary in it, and what brings a
- * compaction back where one of the files that OpenCode reads in `directory` has its own off.
- */
-export function withoutModelCalls(version: string, directory: string) {
-    return {
-        offCause: `the daemon runs no model call with OpenCode ${version}`,
-        offRemedy: `It is set by ${placeOfAutoOff(directory)}: take it out there, or install opencode-ai@${QUALIFIED_OPENCODE_VERSION} with npm`,
-    };
 }
 
 function resolveWriterModes(
@@ -334,20 +317,6 @@ function editsAnotherPlugin(
         conflicts.omoContextWindowMonitor ||
         conflicts.omoAnthropicRecovery
     );
-}
-
-/**
- * Drop the DCP conflict from a detection result so a later "apply automatic
- * fixes" answer cannot remove a plugin the user chose to keep.
- */
-export function withoutDcpConflict(result: ConflictResult): ConflictResult {
-    const conflicts = { ...result.conflicts, dcpPlugin: false };
-    return {
-        ...result,
-        disposition: conflictDisposition(conflicts),
-        reasons: result.reasons.filter((reason) => reason !== DCP_CONFLICT_REASON),
-        conflicts,
-    };
 }
 
 export const EIDNARA_FOLDS_COMPACTION: CompactionPatch = { auto: false, prune: false };
@@ -593,16 +562,17 @@ export async function runSetup(
         return 1;
     }
 
-    const store = storeFromBeforeText(loadUserTierConfigText(eidnaraConfig, user.text ?? "{}"));
+    const loaded = loadUserTierConfigText(eidnaraConfig, user.text ?? "{}");
+    /** The daemon that the file names, as the daemon and the plugin read it. */
+    const named = loaded.config.host?.connection_file;
+    const store = storeFromBeforeText(loaded);
     if (store !== undefined) log.info(store);
 
     const s = io.spinner();
     s.start("Checking OpenCode installation");
 
-    /** An OpenCode release with which the daemon runs no model call. */
-    let other: string | undefined;
-    /** Beside another release, whether the file names a daemon, which can have a copy that nobody sees from here. */
-    let isUnseen = false;
+    /** The release of OpenCode, where it could be read. */
+    let found: string | null = null;
     const detection = detectOpenCode();
     if (detection.kind === "none") {
         s.stop("OpenCode not found");
@@ -627,17 +597,13 @@ export async function runSetup(
                 ? "OpenCode detected (its version could not be read)"
                 : `OpenCode ${version} detected`,
         );
-        const host = user.document.host;
         const isOtherRelease =
             version !== null &&
             version !== QUALIFIED_OPENCODE_VERSION &&
             compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
-        const named = isRecord(host) ? host.connection_file : undefined;
         const copied = isOtherRelease ? copiedRelease("opencode", named) : undefined;
         if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
-        const isPinned = version === null || version === QUALIFIED_OPENCODE_VERSION;
-        if (!isPinned && copied === undefined && named === undefined) other = version;
-        isUnseen = !isPinned && named !== undefined;
+        found = version;
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
@@ -763,10 +729,10 @@ export async function runSetup(
         user,
     });
     const proposed = loadUserTierConfigText(paths.eidnaraConfig, proposal);
-    const asked = foldAuthorityOf(proposed);
-    const off =
-        asked.kind === "eidnara" && other ? withoutModelCalls(other, process.cwd()) : undefined;
-    const authority: FoldAuthority = off ? { kind: "native", reason: off.offCause } : asked;
+    const beside = (asked: FoldAuthority) => besideRelease(asked, found, named, process.cwd());
+    const { authority, off } = beside(foldAuthorityOf(proposed));
+    // Beside another release, a daemon that the file names folds or does not, and nobody sees which.
+    const isUnseen = found !== null && found !== QUALIFIED_OPENCODE_VERSION && named !== undefined;
     const enabled = proposed.config.enabled !== false;
     const eidnaraFolds = authority.kind === "eidnara";
     const firstTimeOmoRepair = eidnaraFolds && omoConfigs.length > 0 && !hadExistingSetup;
@@ -826,8 +792,13 @@ export async function runSetup(
         const { reasons } = detectConflicts(process.cwd(), { compactionEnabled: false, ...off });
         for (const reason of reasons) log.warn(reason);
     } else if (hadExistingSetup && enabled) {
-        const detected = detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds });
-        const conflicts = dcpDecision === "keep" ? withoutDcpConflict(detected) : detected;
+        // Beside an opencode-dcp that the user keeps Eidnara folds nothing, so what stands is no conflict, but for a
+        // session that nothing compacts.
+        const mode =
+            dcpDecision === "keep"
+                ? { compactionEnabled: false, offCause: "opencode-dcp is loaded" }
+                : { compactionEnabled: eidnaraFolds };
+        const conflicts = detectConflicts(process.cwd(), mode);
         if (conflicts.disposition !== "none") {
             log.warn(
                 conflicts.disposition === "disable"
@@ -1009,7 +980,7 @@ export async function runSetup(
                     rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
                 );
             }
-            reportReadBack(paths, proposal, hostCompaction, log, off);
+            reportReadBack(paths, proposal, hostCompaction, log, beside);
             io.outro(
                 rolledBack
                     ? "Setup stopped: rolled back OpenCode changes."
@@ -1037,7 +1008,7 @@ export async function runSetup(
         ) {
             repairIncomplete = true;
         }
-        if (reportReadBack(paths, proposal, hostCompaction, log, off)) {
+        if (reportReadBack(paths, proposal, hostCompaction, log, beside)) {
             log.info("Written, restart required: OpenCode reads these files at startup.");
         } else {
             repairIncomplete = true;
@@ -1100,11 +1071,10 @@ function reportReadBack(
     proposal: string,
     compaction: CompactionPatch,
     log: PromptLog,
-    off: { offCause: string } | undefined,
+    beside: (asked: FoldAuthority) => { authority: FoldAuthority },
 ): boolean {
     const read = foldAuthorityOf(loadUserTierConfigDetailed(paths.eidnaraConfig));
-    const written: FoldAuthority =
-        off && read.kind === "eidnara" ? { kind: "native", reason: off.offCause } : read;
+    const { authority: written } = beside(read);
     const host = readJsoncLenient(paths.opencodeConfig).value.compaction;
     const hostFields = isRecord(host) ? host : {};
     const hostMatches = Object.entries(compaction).every(

@@ -281,8 +281,6 @@ export async function sendConflictWarning(
     directory: string,
     conflictResult: ConflictWarning,
     serverUrl?: string,
-    /** Whether the warning takes the place of one that this start gave. */
-    isAgain = false,
 ): Promise<void> {
     const { sessionId, sidecarUrl } = readDesktopState(directory);
     if (!sessionId) {
@@ -290,17 +288,25 @@ export async function sendConflictWarning(
         return;
     }
 
-    const [found = [], superseded = [], ...live] = await findMarkerMessageIds(client, sessionId, [
-        CONFLICT_WARNING_HEADER,
-        CONFLICT_DISABLED_HEADER,
-        ...FOLD_AUTHORITY_WARNING_MARKERS,
-    ]);
+    const warningText = formatConflictShort(conflictResult);
+    const [same = [], found = [], superseded = [], ...live] = await findMarkerMessageIds(
+        client,
+        sessionId,
+        [
+            warningText,
+            CONFLICT_WARNING_HEADER,
+            CONFLICT_DISABLED_HEADER,
+            ...FOLD_AUTHORITY_WARNING_MARKERS,
+        ],
+    );
     // `reconcileFoldAuthorityWarning` owns the live fold-authority messages under the same header.
     const liveIds = new Set(live.flat());
-    const existing = found.filter((id) => !liveIds.has(id));
     const deleteUrl = serverUrl ?? sidecarUrl ?? undefined;
-    if (isAgain && deleteUrl) superseded.push(...existing.splice(0));
-    if (isAgain) dropQueuedIgnoredMessages(sessionId, [CONFLICT_WARNING_HEADER]);
+    // One with another cause is taken out for the present one. Where nothing can take it out it stays, and stays alone.
+    const isOfAnother = (id: string) => !same.includes(id) && !liveIds.has(id);
+    if (deleteUrl) superseded.push(...found.filter(isOfAnother));
+    const existing = found.filter((id) => !liveIds.has(id) && !superseded.includes(id));
+    dropQueuedIgnoredMessages(sessionId, [CONFLICT_WARNING_HEADER], FOLD_AUTHORITY_WARNING_MARKERS);
     // A message that an earlier release left says that Eidnara is off, which no conflict makes it any more.
     if (superseded.length > 0 && deleteUrl) {
         const failedIds = await deleteMessages(deleteUrl, sessionId, superseded);
@@ -318,8 +324,6 @@ export async function sendConflictWarning(
         );
         return;
     }
-
-    const warningText = formatConflictShort(conflictResult);
 
     log(
         `[eidnara] sending conflict warning to session ${sessionId}: ${conflictResult.reasons.join(", ")}`,

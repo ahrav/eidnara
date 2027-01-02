@@ -51,6 +51,7 @@ import {
     userConfigFiles,
     userConfigPaths,
 } from "./paths";
+import { besideRelease } from "./runner-copy";
 
 export type {
     HistorySummarizerDumpMeta,
@@ -548,11 +549,19 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     let foldAuthority: FoldAuthority;
     let eidnaraEnabled = true;
     let configurationLoads = false;
+    let off: ReturnType<typeof besideRelease>["off"];
+    const opencodeInstallations = describeOpenCodeInstallations(detectOpenCodeInstallations());
+    const activeInstallation = opencodeInstallations[0];
     try {
         const { config, admission } = loadSessionConfigDetailed(cwd);
         configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
-        foldAuthority = foldAuthorityOf({ config, admission });
+        const { kind, version } = activeInstallation ?? {};
+        const release = kind === "cli" && version !== "unknown" ? version : undefined;
+        const asked = foldAuthorityOf({ config, admission });
+        const beside = besideRelease(asked, release, config.host?.connection_file, cwd);
+        foldAuthority = beside.authority;
+        off = beside.off;
     } catch (error) {
         foldAuthority = {
             kind: "unresolved",
@@ -562,6 +571,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const mode = {
         compactionEnabled: foldAuthority.kind === "eidnara",
         authorityUnknown: foldAuthority.kind === "unresolved",
+        ...off,
     };
     // `detectConflicts` reads the `.omo` config through an unguarded home lookup; a host without a
     // home directory must still get the rest of the report.
@@ -590,8 +600,6 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
     const disposition = eidnaraEnabled ? conflictResult.disposition : "none";
     const discovery = await collectRecentSessions();
     const recentSessions = discovery.sessions;
-    const opencodeInstallations = describeOpenCodeInstallations(detectOpenCodeInstallations());
-    const activeInstallation = opencodeInstallations[0];
     let openCodeInstallKind: "cli" | "desktop" | "none" = "none";
     if (activeInstallation) openCodeInstallKind = activeInstallation.kind;
 

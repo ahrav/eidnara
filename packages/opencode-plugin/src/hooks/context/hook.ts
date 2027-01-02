@@ -298,12 +298,16 @@ export interface EidnaraDeps {
  * The transform receives no session id of its own; every message carries it in `info.sessionID`.
  * The read goes through own-data descriptors because the source guard has not run yet.
  */
+/** The session that the first of `messages` names which names one: the pass declines the request where another plugin has left
+ * one ahead of it without, and the session is known as one that got no answer. */
 function resolveSessionId(messages: readonly MessageLike[]): string | undefined {
-    const sessionId = readOwnDataProperty(
-        readOwnDataProperty(readOwnDataProperty(messages, "0"), "info"),
-        "sessionID",
-    );
-    return typeof sessionId === "string" && sessionId.length > 0 ? sessionId : undefined;
+    const count = Number(readOwnDataProperty(messages, "length") ?? 0);
+    for (let at = 0; at < count; at += 1) {
+        const message = readOwnDataProperty(messages, String(at));
+        const sessionId = readOwnDataProperty(readOwnDataProperty(message, "info"), "sessionID");
+        if (typeof sessionId === "string" && sessionId.length > 0) return sessionId;
+    }
+    return undefined;
 }
 
 /** The session whose request the transform is handed. */

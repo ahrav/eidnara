@@ -1020,6 +1020,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 const { registrations, shutdown } = await registeredHandlers(edits);
                 const file = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
                 writeFileSync(file, JSON.stringify(since));
+                // OpenCode's own compaction, in the same home, says nothing of Pi.
+                const opencode = join(process.env.XDG_CONFIG_HOME ?? "", "opencode");
+                mkdirSync(opencode, { recursive: true });
+                writeFileSync(
+                    join(opencode, "opencode.json"),
+                    '{ "compaction": { "auto": true } }',
+                );
                 const appendEntry = mock((_type: string, _data: { text: string }) => undefined);
                 (registrations.pi as { appendEntry: unknown }).appendEntry = appendEntry;
                 const ctx = captureContext({});

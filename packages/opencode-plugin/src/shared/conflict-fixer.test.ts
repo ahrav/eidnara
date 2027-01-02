@@ -122,14 +122,75 @@ describe("fixConflicts", () => {
             `Took compaction.auto out of ${project}`,
         ]);
         expect(readFileSync(own, "utf-8")).toBe(
-            '\uFEFF{\n  // mine\n  "compaction": {"prune": false }, // kept\n}\n',
+            '\uFEFF{\n  // mine\n  "compaction": { "prune": false }, // kept\n}\n',
         );
         expect(JSON.parse(readFileSync(project, "utf-8"))).toEqual({ compaction: {} });
         expect(placeOfAutoOff(projectDir)).toBe("OpenCode's configuration");
-        // A key that stands twice is not edited, and is still named.
-        writeFileSync(project, '{ "compaction": {}, "compaction": { "auto": false } }');
+        // A key that stands twice is not edited, and is still named. While that line stays, no other file is edited for nothing.
+        const twice = '{ "compaction": {}, "compaction": { "auto": false } }';
+        const off = '{ "compaction": { "auto": false } }';
+        writeFileSync(project, twice);
         expect(takeOutAutoOff(projectDir)).toEqual([]);
         expect(placeOfAutoOff(projectDir)).toBe(project);
+        writeFileSync(own, off);
+        expect(takeOutAutoOff(projectDir)).toEqual([]);
+        expect([own, project].map((file) => readFileSync(file, "utf-8"))).toEqual([off, twice]);
+    });
+
+    // The files go from the one with the least word to the one with the last.
+    it.each([
+        ["on, off", [true, false], [1]],
+        ["on, off, on", [true, false, true], []],
+        ["off, on, off", [false, true, false], [2]],
+        ["off, off", [false, false], [0, 1]],
+    ])("takes out what has the last word alone, where the files say %s", (_say, words, taken) => {
+        mkdirSync(join(projectDir, ".opencode"));
+        const files = [
+            join(userConfigDir, "opencode.jsonc"),
+            join(projectDir, "opencode.json"),
+            join(projectDir, ".opencode", "opencode.json"),
+        ];
+        const text = (auto: boolean) => `{ "compaction": { "auto": ${auto}, "prune": true } }`;
+        words.forEach((auto, at) => void writeFileSync(files[at] ?? "", text(auto)));
+        const named = taken.map((at) => String(files[at]));
+        expect(placeOfAutoOff(projectDir)).toBe(named.join(" and ") || "OpenCode's configuration");
+        expect(takeOutAutoOff(projectDir)).toEqual(
+            named.map((file) => `Took compaction.auto out of ${file}`),
+        );
+        words.forEach((auto, at) => {
+            const left = taken.includes(at) ? '{ "compaction": { "prune": true } }' : text(auto);
+            expect(readFileSync(files[at] ?? "", "utf-8")).toBe(left);
+        });
+    });
+
+    // OpenCode refuses a file that holds a comma without a member, and then does not start.
+    it.each([
+        ['{ "compaction": { "auto": false, } }', '{ "compaction": { } }'],
+        [
+            '{ "compaction": { "auto": false /* a, b */, }, "model": "a/b", }',
+            '{ "compaction": { }, "model": "a/b", }',
+        ],
+        [
+            '{\n  "compaction": {\n    "auto": false, // mine, all of it\n  },\n}\n',
+            '{\n  "compaction": {\n  },\n}\n',
+        ],
+        [
+            '{\n  "compaction": {\n    "prune": true,\n    "auto": false,\n  }\n}\n',
+            '{\n  "compaction": {\n    "prune": true,\n  }\n}\n',
+        ],
+        [
+            '{ "compaction": { "prune": true, "auto": false } }',
+            '{ "compaction": { "prune": true } }',
+        ],
+    ])("leaves a file that OpenCode can read behind it: %j", (before, after) => {
+        const file = join(projectDir, "opencode.json");
+        writeFileSync(file, before);
+        expect(takeOutAutoOff(projectDir)).toHaveLength(1);
+        expect(readFileSync(file, "utf-8")).toBe(after);
+        // The comment-json of the other readers takes no comma behind the last member.
+        expect(parseJsonc(after.replace(/,(\s*[}\]])/g, "$1")).compaction).not.toHaveProperty(
+            "auto",
+        );
     });
 
     it("preserves JSONC comments and tuple plugin entries while removing canonical DCP", () => {

@@ -25,6 +25,7 @@ import {
     type ResolvedCompaction,
     warningTextPrefix,
 } from "./conflict-detector";
+import { getHarness } from "./harness";
 import { markdownCodeSpan } from "./markdown-code-span";
 
 export const RESTART_OTHER_INSTANCES_STEP = "restart other OpenCode instances";
@@ -136,6 +137,8 @@ export function pluginFoldAuthority(
                 if (admission.status === "unresolved")
                     return foldAuthorityOf({ config: {}, admission });
                 const read = foldAuthorityOf(inspectPluginConfig(sessionConfigRoot(directory)));
+                // OpenCode's files say nothing of who compacts in Pi.
+                if (getHarness() === "pi") return read;
                 const compactionEnabled = read.kind === "eidnara";
                 return besideConflict(read, detectConflicts(directory, { compactionEnabled }));
             } catch (error) {

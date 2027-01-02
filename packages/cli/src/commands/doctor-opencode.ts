@@ -80,7 +80,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
+import { besideRelease, copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -100,7 +100,6 @@ import {
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
     unpinnedOpenCodeMessage,
-    withoutModelCalls,
 } from "./setup-opencode";
 
 const PLUGIN_NAME = "@eidnara/opencode";
@@ -482,8 +481,8 @@ export async function runDoctor(
     // `unsupportedReason` names which case applies.
     let openCodeSupported = true;
     let unsupportedReason = "";
-    /** An OpenCode release with which the daemon runs no model call. One that the file names can have a copy that nobody sees from here. */
-    let unpinned: string | undefined;
+    /** The release of the OpenCode that is checked, where it could be read. */
+    let release: string | undefined;
     const named = configuredConnectionFile(root);
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
     const activeInstallation = installationReports[0];
@@ -518,9 +517,9 @@ export async function runDoctor(
                 ? `OpenCode ${activeInstallation.version} installed (active install marked above)`
                 : `OpenCode ${activeInstallation.version} installed`,
         );
+        release = activeInstallation.version;
         if (compareVersionStrings(activeInstallation.version, OPENCODE_MINIMUM_VERSION) < 0) {
             openCodeSupported = false;
-            if (named === undefined) unpinned = activeInstallation.version;
             unsupportedReason = `this OpenCode is older than ${OPENCODE_MINIMUM_VERSION}`;
             fail(
                 `OpenCode ${activeInstallation.version} is older than the required ${OPENCODE_MINIMUM_VERSION}; the plugin may fail to load. Upgrade OpenCode.`,
@@ -533,7 +532,6 @@ export async function runDoctor(
                 pass(goesOnWithCopy(activeInstallation.version, copied));
             } else if (!isPinned) {
                 openCodeSupported = false;
-                if (named === undefined) unpinned = activeInstallation.version;
                 unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
                 fail(unpinnedOpenCodeMessage(activeInstallation.version));
             } else {
@@ -679,8 +677,7 @@ export async function runDoctor(
     }
 
     const { enabled, authority: asked, loaded } = resolveFoldAuthorityForDoctor(cwd);
-    const off = unpinned && asked.kind === "eidnara" ? withoutModelCalls(unpinned, cwd) : undefined;
-    const authority: FoldAuthority = off ? { kind: "native", reason: off.offCause } : asked;
+    const { authority, off } = besideRelease(asked, release, named, cwd);
     for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
     const noProject = noProjectWarning(cwd, loaded);
     if (noProject !== undefined) warn(noProject);

@@ -1827,6 +1827,17 @@ async fn a_folded_session_gets_no_new_summary_that_the_users_file_does_not_allow
             wrapup["summary"].as_str().unwrap().contains(said),
             "{wrapup}"
         );
+        // Also on a route whose harness compacts: the user's own file is the nearer cause.
+        let compacts = DaemonConfig {
+            harness_compacts: true,
+            ..default_test_config()
+        };
+        bind_with(&handler, &project, 8, compacts);
+        let request = request_with_usage(big_messages(), 48_000, 50_000);
+        let beside = call_transform_request_on_channel(&handler, 8, request).await;
+        let word = &beside["history_summarizer"]["no_fire"];
+        assert_eq!(*word, json!(no_fire), "{beside}");
+        handler.unbind_route(test_route(8));
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{document}");
         assert_eq!(producer.connects.load(Ordering::SeqCst), 0, "{document}");
 

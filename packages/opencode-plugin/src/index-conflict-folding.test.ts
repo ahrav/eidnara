@@ -13,7 +13,7 @@ import * as rpcServer from "./shared/rpc-server";
 import * as plugin from "./testing/plugin-server";
 import { noNoticeWaits } from "./testing/turn-clock";
 
-type Handed = { compaction?: { auto?: boolean; prune?: boolean }; plugin?: string[] };
+type Handed = { compaction?: { auto?: boolean | null; prune?: boolean }; plugin?: unknown };
 type Hook = (...args: unknown[]) => Promise<void>;
 const CHAIN = { history_summarizer: { model: "anthropic/claude-haiku-4-5" } };
 const ON = { compaction: { auto: true } };
@@ -204,10 +204,22 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     await request("ses_a");
     refuse?.("incompatible_daemon", "restart_daemon");
     expect(left?.auto).toBe(false);
-    // A message that another plugin has left without its head stops no turn.
-    const headless = { messages: [{ parts: [] }] };
-    await (hooks["experimental.chat.messages.transform"] as Hook)({}, headless);
-    expect(headless.messages).toHaveLength(1);
+    // A message that another plugin has left without its head stops no turn. The pass declines the request, so OpenCode has
+    // the session meanwhile.
+    pass.mockRestore();
+    state.mockReturnValue({});
+    const headless = [
+        { parts: [] },
+        { info: { id: "m", role: "user", sessionID: "ses_a" }, parts: [] },
+    ];
+    for (const [messages, auto] of [
+        [headless.slice(0, 1), false],
+        [headless, undefined],
+    ] as const) {
+        const output = { messages: [...messages] };
+        await (hooks["experimental.chat.messages.transform"] as Hook)({}, output);
+        expect([output.messages, left?.auto]).toEqual([[...messages], auto]);
+    }
     turn("ses_a", "idle");
     expect(left?.auto).toBeUndefined();
 });
@@ -230,6 +242,22 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
     ],
     ["prunes", {}, ({ compaction = {} }) => void (compaction.prune = true), true, null],
     ["puts an empty object", {}, (config) => void (config.compaction = {}), false],
+    // OpenCode takes each value but `false` for on.
+    [
+        "writes null for auto",
+        {},
+        ({ compaction = {} }) => void (compaction.auto = null),
+        true,
+        true,
+    ],
+    [
+        "puts an object with null",
+        OFF,
+        (config) => void (config.compaction = { auto: null }),
+        true,
+        null,
+    ],
+    ["writes a list of plugins that is none", {}, (config) => void (config.plugin = "mine"), false],
     ["takes auto out of it", {}, ({ compaction = {} }) => void delete compaction.auto, false],
     ["states auto anew", {}, ({ compaction = {} }) => state(compaction, true), true, true],
     ["puts one without auto", {}, (config) => void (config.compaction = { prune: false }), false],
@@ -252,6 +280,45 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
     expect(order(last)).toBeGreaterThan(order(other));
     // Where no plugin behind changes a word, Desktop's session is written to once.
     if (behind === nothing) expect(last).toHaveBeenCalledTimes(1);
+});
+
+// Rejects a look that a value of another plugin's ends, and with it the person's message, and one behind OpenCode's copy of the
+// tools, which it takes at the first message with a file, ahead of each event.
+test("a plugin behind Eidnara can leave a value that no text holds, and OpenCode's copy of the tools has the last word", async () => {
+    const server = await plugin.freshPluginServer();
+    const circle: unknown[] = ["mine"];
+    circle.push(["another", { circle }], "@tarquinen/opencode-dcp");
+    const circled = await start(server, CHAIN, {}, {}, (config) => void (config.plugin = circle));
+    expect([circled.states[0], circled.tools]).toEqual([true, KEPT]);
+    const unread = Object.defineProperty({}, "prune", {
+        get: () => {
+            throw new Error("nobody reads this");
+        },
+    });
+    const { hooks, event } = await start(
+        server,
+        CHAIN,
+        {},
+        {},
+        (c) => void (c.compaction = unread),
+    );
+    event("session.created", { info: { id: "ses_new" } });
+    await (hooks["chat.message"] as Hook)({ sessionID: "ses_new" }, { parts: [] });
+
+    fs.writeFileSync(at("config", "eidnara", "eidnara.jsonc"), JSON.stringify(CHAIN));
+    fs.writeFileSync(at("work", "opencode.json"), "{}");
+    const client = {
+        config: { providers: async () => ({ data: { providers: [] } }) },
+        session: {},
+    };
+    for (const prune of [true, false]) {
+        const copied = await server({ directory: at("work"), client });
+        begun.push(copied);
+        const config: Handed = {};
+        await (copied.config as Hook)(config);
+        Object.assign(config.compaction ?? {}, { prune });
+        expect(Object.keys({ ...(copied.tool as object) }).includes("eidnara_reduce")).toBe(!prune);
+    }
 });
 
 // Rejects a second decision that takes back what a plugin behind Eidnara has made of its commands, or leaves their words.

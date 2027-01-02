@@ -12,11 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-    type ConflictResult,
-    DCP_CONFLICT_REASON,
-    detectConflicts,
-} from "@eidnara/opencode/shared/conflict-detector";
+import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { getOpenCodeConfigPaths } from "@eidnara/opencode/shared/opencode-config-dir";
 import { parse as parseJsonc } from "comment-json";
 import { assertJsoncConfigsParseable } from "../lib/jsonc-config";
@@ -32,7 +28,6 @@ import {
     proposeEidnaraConfig,
     reportRemainingConflicts,
     withClaudeMaxCacheTtl,
-    withoutDcpConflict,
 } from "./setup-opencode";
 
 /** The repository's plugin package, which a checkout's CLI registers by its directory URL. */
@@ -718,45 +713,6 @@ describe("setup-opencode DCP preflight", () => {
 
         expect(() => findDcpPluginIndexes(plugins)).not.toThrow();
         expect(findDcpPluginIndexes(plugins)).toEqual([2]);
-    });
-
-    it("keeps a retained DCP plugin out of the broader automatic-fix pass", () => {
-        const detected: ConflictResult = {
-            disposition: "disable",
-            reasons: [
-                "OpenCode auto-compaction is enabled (compaction.auto=true)",
-                DCP_CONFLICT_REASON,
-            ],
-            conflicts: {
-                compactionAuto: true,
-                compactionPrune: false,
-                noFoldAuthority: false,
-                dcpPlugin: true,
-                omoPreemptiveCompaction: false,
-                omoContextWindowMonitor: false,
-                omoAnthropicRecovery: false,
-            },
-            compactionPatch: { auto: false },
-            unresolved: [],
-            nativeCompaction: { auto: true, prune: false },
-        };
-
-        const masked = withoutDcpConflict(detected);
-        expect(masked.conflicts.dcpPlugin).toBe(false);
-        expect(masked.conflicts.compactionAuto).toBe(true);
-        expect(masked.reasons).toEqual([
-            "OpenCode auto-compaction is enabled (compaction.auto=true)",
-        ]);
-        expect(masked.disposition).toBe("disable");
-        expect(detected.conflicts.dcpPlugin).toBe(true);
-
-        const dcpOnly = withoutDcpConflict({
-            ...detected,
-            reasons: [DCP_CONFLICT_REASON],
-            conflicts: { ...detected.conflicts, compactionAuto: false },
-        });
-        expect(dcpOnly.disposition).toBe("none");
-        expect(dcpOnly.reasons).toEqual([]);
     });
 });
 
