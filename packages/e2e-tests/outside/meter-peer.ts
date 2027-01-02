@@ -51,6 +51,9 @@ export interface MeterLine {
     /** How many pieces a trickling answer wrote behind its beginning. */
     drips?: number;
     user_agent: string;
+    /** The whole user agent and the names of the request's headers: what a provider's own records could tell requests apart by. */
+    user_agent_whole?: string;
+    header_names?: string[];
 }
 
 interface Received {
@@ -267,6 +270,8 @@ export class MeterPeer extends BedrockPeer {
             reported: null,
             delivered: "pending",
             user_agent: capture.userAgent.slice(0, 60),
+            user_agent_whole: capture.userAgent,
+            header_names: capture.headerNames,
         };
         this.lines.push(line);
         const tell = () => this.onLine?.(line);
