@@ -79,6 +79,7 @@ import {
     type DataRootResolution,
     holdsUnfinishedCopy,
     lifecycleDirPath,
+    newStoreDirectory,
     resolveLifecycleDataRoot,
     rootFaultOf,
     runtimeDirPath,
@@ -118,11 +119,12 @@ export interface CompatibilitySnapshot {
     network?: NetworkReport;
     /** Where the daemon's Bedrock calls through Pi go, where it told that. */
     bedrock_endpoint?: ShownEndpoint;
+    /** Where the daemon's AWS credentials are from, and how they stand, where it told that. */
+    aws_credentials?: AwsCredentialsHealth;
 }
 
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
-    aws_credentials?: AwsCredentialsHealth;
     summarizer_failures?: FailedRuns;
     open_files?: OpenFilesShortage;
     memory_capture?: CaptureQueue;
@@ -418,6 +420,11 @@ export interface DemandStartRequest {
     /** When the caller came, by {@link monotonicNow}, where this process prepared the start ahead of the call. `deadlineMs` counts from then. */
     cameAt?: number;
     startupEnvelope?: NativeStartupEnvelope;
+    /**
+     * Hears the {@link HostLifecyclePolicy.newStore} of the start that this demand makes, once that start ends and also
+     * where the caller has left by then. A demand that joins a start of another hears nothing.
+     */
+    onNewStore?: (directory: string) => void;
 }
 
 /** Said of a start that got no daemon where a copy of its files is not done. One that was cut off lies there as well. */
@@ -537,6 +544,11 @@ export function startObstacle(
             "the path of a socket below it has no room for more. Set XDG_DATA_HOME to a shorter absolute path wherever the harness and " +
             "`eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then."
         );
+    if (reason === "unsupported_filesystem")
+        // The path can be long, and a toast shows the beginning alone. A fault of the root itself is the mount check's.
+        return staging?.directory === dataRoot
+            ? `Eidnara starts no daemon on its data root: the table of mounts did not tell what file system it is on. Where this process cannot read that table, another data root does not help. Data root: ${shellQuote(dataRoot)}.`
+            : `The data root's file system runs no program or is unsupported. Set XDG_DATA_HOME, for the harness and \`eidnara\`, to a directory on a local disk where programs run, by the steps in the README ("Another \`XDG_DATA_HOME\`"); without them memories and OpenCode's sessions stay behind. Data root: ${shellQuote(dataRoot)}.`;
     if (reason === "data_dir_insecure" && refusedAt !== undefined) {
         const { directory, fault } = refusedAt;
         const command = cureOf(refusedAt);
@@ -588,6 +600,8 @@ export class HostLifecyclePolicy {
     private stagingFault: StagingFault | undefined;
     /** The directory at which a command's look at the data root ended, under the refusal that this command answered. */
     private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
+    /** The directory in which a start or a restart begins a new store, under the result that it answered. */
+    private readonly newStores = new WeakMap<DaemonResultV1, string>();
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -719,6 +733,11 @@ export class HostLifecyclePolicy {
         );
     }
 
+    /** The directory of the store that the start or restart of `result` begins, where none was. It names a path, so no result carries it. */
+    newStore(result: DaemonResultV1): string | undefined {
+        return this.newStores.get(result);
+    }
+
     /**
      * Managed demand-start with KTD17 coalescing. Only `managed-default`
      * origin is accepted; the shared native start is keyed by data root,
@@ -795,6 +814,12 @@ export class HostLifecyclePolicy {
                         logFailedStart(
                             settled.reason,
                             rootResolution.ok ? rootResolution.root : undefined,
+                        );
+                    const store = this.newStore(settled);
+                    // Nobody waits for this callback, so what it throws or rejects with is caught here.
+                    if (store !== undefined)
+                        void (async () => request.onNewStore?.(store))().catch(() =>
+                            log.warn("[managed-start] a new store was not told"),
                         );
                 },
                 () => logFailedStart("internal_error"),
@@ -1108,7 +1133,8 @@ export class HostLifecyclePolicy {
                 fixedStateForReason(admission.reason) ??
                 preNativeState(classifyPreNativeRoots(root));
             const result = localResult(command, false, state, admission.reason);
-            if ("refused" in admission) this.rootFaults.set(result, admission.refused);
+            if ("refused" in admission && admission.refused)
+                this.rootFaults.set(result, admission.refused);
             return { ok: false, result };
         }
         const platform = this.platformGate();
@@ -1150,17 +1176,24 @@ export class HostLifecyclePolicy {
     ): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
+        const admittedAt = monotonicNow();
         if (this.currentTarget() === null) {
             const state = preNativeState(classifyPreNativeRoots(preflight.root));
             const reason = this.bootstrapFailure ?? "native_payload_missing";
             return localResult(command, false, state, reason);
         }
+        // Ahead of the launcher, whose daemon makes the file.
+        const store = command === "stop" ? undefined : newStoreDirectory(preflight.root);
+        // The two looks since the preflight spend from the command's time as well. They hold the thread as its own looks at
+        // the same disk do, and nothing ends one that the disk does not answer.
+        const deadlineMs = preflight.deadlineMs - (monotonicNow() - admittedAt);
         const { result, daemonMayHaveChanged } = await this.invokeMutation(
             command,
-            preflight,
+            { root: preflight.root, deadlineMs },
             startupEnvelope,
         );
         if (daemonMayHaveChanged) this.lifecycleGeneration += 1;
+        if (store !== undefined && result.reason === "started") this.newStores.set(result, store);
         return result;
     }
 
@@ -1520,8 +1553,15 @@ export class HostLifecyclePolicy {
                     return timeoutResult(command, root, effectsKnown);
                 case "unsupported_platform":
                     return localResult(command, false, state, "unsupported_platform");
-                default:
-                    return localResult(command, false, state, "internal_error", effectsKnown);
+                default: {
+                    if (!["EACCES", "EPERM"].includes(error.systemCode ?? ""))
+                        return localResult(command, false, state, "internal_error", effectsKnown);
+                    // Another holder can have taken the copy's right to be run since the look ahead of this launch. Else the
+                    // copy lies below the data root, on a file system that lets no program run.
+                    const lost = this.currentTarget() === null ? this.bootstrapFailure : undefined;
+                    const reason = lost ?? "unsupported_filesystem";
+                    return localResult(command, false, state, reason, effectsKnown);
+                }
             }
         }
         return localResult(command, false, state, "internal_error");
