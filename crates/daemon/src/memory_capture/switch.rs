@@ -21,7 +21,7 @@
 //! a directory, a disk or a link that another link leads through was put in the place of another, where the file in it is
 //! newer than the last no. A no that the store did not take is lost where the daemon ends ahead of the next look. Where the
 //! clock is set back, what is said until it has caught up with the time that stands, or with the file's last change, is not
-//! read, and a message of the time that capture was off, whose time is later than these, can be. A file system that stamps
+//! read, but for what is dated by its arrival ([`ReadFrom::takes_arrived`]), and a message of the time that capture was off, whose time is later than these, can be. A file system that stamps
 //! by the clock of another host moves the time of the file's change by the difference, and the time that stands as far as
 //! the last no and the end of the look let it.
 

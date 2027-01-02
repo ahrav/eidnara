@@ -2935,7 +2935,8 @@ impl HandlerCore {
         });
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
-        // A contract host's message bears the time of its arrival at the gateway, by the clock that is read here.
+        // A contract host's message bears the time of its arrival at the gateway, so the clock and the elapsed time of now
+        // give the instant of it. One that bears a later time than the clock was dated by another reading of it, and gets none.
         let clock = (binding.is_observational()).then(|| (now_ms(), Instant::now()));
         let arrived = move |said_at_ms: Option<i64>| {
             let (now_ms, now) = clock?;
@@ -3181,8 +3182,8 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. The look can wait for a disk, so it runs
-    /// off the workers.
+    /// What the user's file says of capture now, for a status that they asked for and ahead of a contract host's first part.
+    /// The look can wait for a disk, so it runs off the workers.
     pub(crate) async fn look_for_a_status(&self) -> CaptureWord {
         let consent = self.capture_consent.clone();
         let looked = kernel_routes::blocking(move || consent.word()).await;
@@ -3227,8 +3228,9 @@ impl HandlerCore {
     }
 
     /// `passed_over_until_ms` of `session.status`, beside a yes that `looked` has found: the time up to which what is
-    /// said is passed over, the last delete of the session among them, where that is ahead of the clock. The time of a change is counted up to 1,020 ms behind its stamp, so an edit
-    /// of a moment ago is none. `None` for a contract host, whose parts do not wait for the clock.
+    /// said is passed over, by the word of the file, the last restore or the last delete of the session, where that is ahead
+    /// of the clock. A change of the file counts up to 1,020 ms behind its stamp, so an edit of a moment ago is none.
+    /// `None` for a contract host, whose parts do not wait for the clock.
     pub(crate) fn passes_over_until(
         &self,
         looked: Option<&CaptureWord>,

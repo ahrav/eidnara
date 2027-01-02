@@ -16502,8 +16502,9 @@ impl CompositeComponent for Handler {
                 message: "the route's config and project root did not load in time".to_owned(),
             };
         };
-        // A part of a contract host is dated by its arrival. So the times that it is held against are learned ahead of the
-        // first one, and no change of the user's file that no look has met stands behind it.
+        // A contract host's part is read where it arrived after the daemon had learned of the last change of the user's file. So
+        // the daemon looks ahead of this answer, and a change that no look has met costs the first part nothing. Ahead of
+        // the store's open the look could settle nothing, and the open takes one.
         if identity.harness == OBSERVATIONAL_HARNESS && self.store().is_some() {
             self.look_for_a_status().await;
         }
