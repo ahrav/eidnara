@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import {
     closeSync,
@@ -436,14 +437,44 @@ export abstract class Arm {
         };
     }
 
-    /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
-    storeBytes(): { file: number; wal: number; shm: number } {
+    /** The daemon's two stores and each search index that stands. */
+    private storePaths(): string[] {
         const stores = join(this.hostDataDir, "eidnara/context");
         const paths = STORES.map((name) => join(stores, name));
         for (const place of INDEXES) {
             const index = new Bun.Glob(`${place}/search.sqlite`);
             paths.push(...index.scanSync({ cwd: this.hostDataDir, absolute: true }));
         }
+        return paths;
+    }
+
+    /**
+     * What the daemon's stores hold as a reader of each database sees it beside the running daemon: its page count
+     * times its page size, whatever its write-ahead log holds at that moment. Undefined where one cannot be read so.
+     * The read is a second connection to each store, which can move when the daemon's log is cut short.
+     */
+    storeSize(): number | undefined {
+        let bytes = 0;
+        for (const path of this.storePaths()) {
+            let db: Database | undefined;
+            try {
+                db = new Database(path, { readonly: true });
+                const count = db.query("PRAGMA page_count").get() as { page_count: number };
+                const size = db.query("PRAGMA page_size").get() as { page_size: number };
+                bytes += count.page_count * size.page_size;
+            } catch {
+                return undefined;
+            } finally {
+                db?.close();
+            }
+        }
+        return bytes;
+    }
+
+    /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
+    storeBytes(): { file: number; wal: number; shm: number } {
+        const stores = join(this.hostDataDir, "eidnara/context");
+        const paths = this.storePaths();
         const sum = (suffix: string) =>
             paths.reduce((total, path) => {
                 const stat = statSync(`${path}${suffix}`, {

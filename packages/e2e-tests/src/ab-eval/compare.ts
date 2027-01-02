@@ -609,7 +609,7 @@ async function taskRow(
     task: Workflow["tasks"][number],
     { time, permissions }: GivenInputs,
     harness: string,
-): Promise<{ row: RecordRow; stored?: number; marks: TurnMark[] }> {
+): Promise<{ row: RecordRow; stored?: number; storeSize?: number; marks: TurnMark[] }> {
     const { arm, calls } = living;
     const { spec, main } = arm;
     const before = spec.memory === "keyed" ? linesOf(arm.keyedCalls()).length : 0;
@@ -655,7 +655,8 @@ async function taskRow(
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
-    return { row, stored, marks: marksOf({ task: task.id }, result) };
+    const storeSize = runsEidnara(spec) ? arm.storeSize() : undefined;
+    return { row, stored, storeSize, marks: marksOf({ task: task.id }, result) };
 }
 
 type Lived = Awaited<ReturnType<Arm["prompt"]>>;
@@ -710,6 +711,11 @@ export interface ArmReport {
      * time: the count of the turns, the sum and the longest wait, in milliseconds. The next turn starts behind it.
      */
     waited?: { turns: number; total_ms: number; max_ms: number };
+    /**
+     * The bytes of the daemon's stores behind the last task as a reader of each database sees them: page count times
+     * page size, whatever the logs hold. Left out for an arm without a daemon and where a store could not be read.
+     */
+    storeSize?: number;
     /** The state of the daemon's fused search route, or null where it reported none. */
     searchAdmission: unknown;
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
@@ -798,6 +804,7 @@ async function livedSessions(
     const marks: TurnMark[] = [];
     let searchAdmission: unknown = null;
     let storedCount: number | undefined;
+    let storeSize: number | undefined;
     for (const [session, turns] of workflow.projects[age].sessions.entries()) {
         await arm.openSession(session);
         for (const [index, turn] of turns.entries()) {
@@ -808,6 +815,7 @@ async function livedSessions(
                 const asked = await taskRow(living, at, task, inputs, harness.name);
                 const { row, stored } = asked;
                 storedCount = stored;
+                storeSize = asked.storeSize;
                 marks.push(...asked.marks);
                 recordLine(row);
                 rows.push(row);
@@ -835,6 +843,7 @@ async function livedSessions(
         storedCount,
         told: { searchAdmission, fusedSearches, workTurns, marks },
         waited,
+        storeSize,
     };
 }
 
@@ -985,6 +994,7 @@ async function runArm(
         ),
         stored: means === "eidnara" ? storedCount > 0 : null,
         waited: lived.waited,
+        ...(lived.storeSize !== undefined && { storeSize: lived.storeSize }),
         ...told,
     };
 }
