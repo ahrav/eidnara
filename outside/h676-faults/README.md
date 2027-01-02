@@ -41,7 +41,7 @@ PATH=/opt/node/line-24/bin:$PATH bun outside/h676-faults/walkE3.ts
 
 Each walk appends one row to `rows.jsonl` (`H676_OUT` names another file): the ordered pair, each step with the words
 that were answered, and three cells: the gap that the caller was told, whether an effect stands twice, whether a
-deleted text came back. `rows.jsonl` and the three `soak*.jsonl` here are the seat's own runs of 2 January 2027 on `5636505c33`; five of the 58 rows are errors of the seat's own harness and are named so in its table.
+deleted text came back. `rows.jsonl` and the three `soak*.jsonl` here are the seat's own runs of 2 January 2027 on `5636505c33`; five of the 57 rows are errors of the seat's own harness and are named so in its table.
 
 The power cut is the tree's own harness with a run of deletions:
 
