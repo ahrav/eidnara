@@ -798,7 +798,7 @@ describe("what a status says of memory", () => {
             expect(memoryStatusText(status, "A notice.", ...none, resting)).toBe(
                 memoryStatusText(status, "A notice.") as string,
             );
-        for (const capture of ["on", "refused", "unanswered"]) {
+        for (const capture of ["on", "refused", "deleted", "unanswered"]) {
             const status = { ...waits, capture };
             expect(
                 memoryStatusText(status, "A notice.", undefined, false, undefined, resting),
@@ -1022,9 +1022,12 @@ describe("what a status says of memory", () => {
                 captureStatusText({ capture }, offers, isUnnamed);
             expect(of("unanswered")).toEndWith("gave no answer in time.");
             expect(of("refused")).not.toContain(unnamed);
+            expect(of("deleted")).toBe(
+                "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted.",
+            );
             for (const capture of ["off", undefined, true, "a later word"])
                 expect(of(capture)).toBeUndefined();
-            for (const capture of ["on", "unanswered", "refused"])
+            for (const capture of ["on", "unanswered", "refused", "deleted"])
                 expect(of(capture, false)).toBeUndefined();
         }
     });
@@ -1045,16 +1048,19 @@ describe("what a status says of memory", () => {
         });
     });
 
-    it("says of a refused session no word that what is said still waits, and keeps the cause and every other word on a model", () => {
-        // Fails where "what you say still waits" stands behind "its messages are not queued", and where a refused session is
-        // not told why the messages of others wait.
+    it("says of a refused and of a deleted session no word that what is said still waits, and keeps the cause and every other word on a model", () => {
+        // Fails where "what you say still waits" stands behind "its messages are not queued" or behind "takes no memory", and
+        // where such a session is not told why the messages of others wait.
         const chain = { history_summarizer: { model: "provider/model", disable: true } };
         const turnedOff = memoryExtractionNotice(chain, { status: "admitted" });
         expect(turnedOff).toContain("What you say still waits");
         const waiting = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) };
-        for (const waits of [{}, { waiting_messages: waiting, given_up: 2 }]) {
+        const cases = [{}, { waiting_messages: waiting, given_up: 2 }].flatMap((waits) =>
+            ["refused", "deleted"].map((capture) => ({ waits, capture })),
+        );
+        for (const { waits, capture } of cases) {
             const on = { ...waits, capture: "on" };
-            const refused = { ...waits, capture: "refused" };
+            const refused = { ...waits, capture };
             expect(memoryStatusText(on, turnedOff)).toContain("What you say still waits");
             const said = memoryStatusText(refused, turnedOff) ?? "";
             expect(said).toContain("no memory is taken from new messages");
@@ -1076,7 +1082,7 @@ describe("what a status says of memory", () => {
         const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
         expect(counted).toStartWith("3 messages wait to be read for memory");
         expect(counted).toContain("Eidnara gave up on 2 messages");
-        for (const capture of ["on", "unanswered", "refused"])
+        for (const capture of ["on", "unanswered", "refused", "deleted"])
             expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
                 `${CAPTURE_IS_OFF} ${counted}`,
             );

@@ -229,10 +229,10 @@ async fn a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait() 
 }
 
 /// A request with a message of ahead of a deletion and one of behind it waits for the gate that the deletion holds, and is
-/// cancelled there. Its work goes on once the deletion has let go, and stores the later message alone. Fails for a
-/// deletion that ends the whole request, and for one that lets the earlier message in.
+/// cancelled there. Its work goes on once the deletion has let go, and stores nothing. Fails for a capture that goes by
+/// the times of its messages behind a deletion that the daemon still knows.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_capture_cancelled_behind_a_deletion_stores_what_was_said_since() {
+async fn a_capture_cancelled_behind_a_deletion_stores_nothing() {
     let mut host = capture_host().await;
     let key = capture_key(&host._dir.path().join("project"));
     // Behind its store's delete and inside the gate, the deletion waits for this memo.
@@ -265,14 +265,8 @@ async fn a_capture_cancelled_behind_a_deletion_stores_what_was_said_since() {
     assert_eq!(pending(&host), 0, "the request still waits");
     drop(held);
     holder.join().unwrap();
-    wait_until(|| pending(&host) > 0).await;
     wait_until(|| Arc::strong_count(&host.core.capture_commit_gate) <= idle).await;
-    let waiting = host
-        .store
-        .pending_memory_captures(&key, "pi", now_ms())
-        .unwrap();
-    let waiting: Vec<_> = waiting.iter().map(|job| &*job.message_id).collect();
-    assert_eq!(waiting, ["later"]);
+    assert_eq!(pending(&host), 0);
     host.stop().await;
 }
 

@@ -36,8 +36,9 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
 pub(crate) type CommitGate = Mutex<DeletedSessions>;
 
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
-/// is never taken out but to keep the bound. A daemon that starts again keeps none. The ids judge the messages that carry
-/// no time; the others go by the mark that the store keeps of each deletion ([`Self::keeps_out`]).
+/// is never taken out but to keep the bound. A daemon that starts again keeps none. While an id stands here, nothing of the
+/// session is taken where its deletion was for; behind that the mark that the store keeps of each deletion judges each
+/// message by its time ([`Self::keeps_out`]).
 /// Beside each id stands the number of its last deletion, which rises from one to the next in the gate's list, and the
 /// projects that its deletions were for: another project's session of the same id is another conversation, which goes on.
 /// The model usage's list keeps no numbers, so [`Self::deleted_since`] is for the gate's alone.
@@ -87,9 +88,10 @@ impl DeletedSessions {
         deleted.is_some_and(|deleted| deleted.projects.as_deref().is_none_or(names))
     }
 
-    /// Whether a deletion keeps a message of `session` out of `queues`, by the time that it was said at: one at or ahead
-    /// of the last mark there, and one with no time for as long as the gate names the session. No deletion comes ahead of
-    /// what is done with the answer, which borrows the gate.
+    /// Whether a deletion keeps a message of `session` out of `queues`, by the time that it was said at. For as long as the
+    /// gate names the session it is each one with no time, and where the deletion left its mark in `queues` each other one
+    /// too, whatever its time. Once the gate has let the id go it is what was said at or ahead of the last mark there. No
+    /// deletion comes ahead of what is done with the answer, which borrows the gate.
     pub(super) fn keeps_out<'gate>(
         &'gate self,
         store: &MemoryStore,
@@ -98,7 +100,7 @@ impl DeletedSessions {
     ) -> Result<impl Fn(Option<i64>) -> bool + use<'gate>, MemoryStoreError> {
         let is_deleted = self.contains_in(session, queues);
         let marked_ms = store.session_deleted_at(session, queues)?;
-        let is_kept_out = move |said| marked_ms >= Some(said);
+        let is_kept_out = move |said| marked_ms.is_some_and(|marked| is_deleted || marked >= said);
         Ok(move |said_at_ms: Option<i64>| said_at_ms.map_or(is_deleted, is_kept_out))
     }
 

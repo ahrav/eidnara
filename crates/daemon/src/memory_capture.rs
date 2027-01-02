@@ -2564,7 +2564,7 @@ pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
 ///
 /// The memo learns a fragment once the store accepted it or the checkpoint passed it over for its time, so a checkpoint
 /// that never runs, or stops at a refusal, replays what it did not reach on the next
-/// sync and the store dedups them by identity. A fragment with no time that a deletion keeps out is not learned.
+/// sync and the store dedups them by identity. What a deletion keeps out while the gate names the session is not learned.
 ///
 /// Session deletion sweeps queued sources and the memo under the capture
 /// commit gate; the checkpoint enqueues under the same gate only while its
@@ -2622,13 +2622,14 @@ impl CaptureCheckpoint {
                 reportln!("daemon: memory capture could not read a deletion's mark; the checkpoint waits for the next pass");
                 return 0;
             };
+            let is_closed = keeps_out(Some(i64::MAX));
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
-                // What is passed over counts as taken, so no later pass offers it again. What a deletion keeps out with no
-                // time does not: it is taken once the gate names the session no more.
+                // What is passed over counts as taken, so no later pass offers it again. What the gate keeps out does not:
+                // it is judged anew once the gate names the session no more.
                 let is_kept_out = keeps_out(fragment.said_at_ms);
-                if is_kept_out && fragment.said_at_ms.is_none() {
+                if is_kept_out && (is_closed || fragment.said_at_ms.is_none()) {
                     continue;
                 }
                 if is_kept_out || !read_from.takes(fragment.said_at_ms) {
@@ -2943,7 +2944,7 @@ impl HandlerCore {
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
-        // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
+        // comes between two messages of a batch, and a batch behind one stores nothing where that deletion was for.
         //
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
@@ -3190,10 +3191,15 @@ impl HandlerCore {
     /// took no look says neither. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so it is told neither that capture is on nor that nobody could tell. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
+    ///
+    /// Behind a look it is `"deleted"` where the gate closes the session to all that is said from now on
+    /// ([`DeletedSessions::keeps_out`]), ahead of what the look found but for a no, and nothing where the mark of the
+    /// deletion cannot be read. The gate can wait for a writer, so it is asked off the workers, and for no status without a
+    /// look, which a harness can ask for each second.
     pub(crate) async fn capture_says(
         &self,
         looked: Option<CaptureWord>,
-        store: &MemoryStore,
+        store: &Arc<MemoryStore>,
         binding: &SessionBinding,
     ) -> Option<&'static str> {
         let config = &binding.config;
@@ -3207,7 +3213,18 @@ impl HandlerCore {
         if store.refuses_capture_of(&binding.session, &project).ok()? {
             return Some("refused");
         }
-        match looked? {
+        let looked = looked?;
+        let (gate, store) = (Arc::clone(&self.capture_commit_gate), Arc::clone(store));
+        let (session, queues) = (binding.session.clone(), capture_queues(binding));
+        let is_closed = kernel_routes::blocking(move || {
+            let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            let keeps_out = deleted.keeps_out(&store, &session, &queues);
+            keeps_out.map(|keeps_out| keeps_out(Some(i64::MAX)))
+        });
+        if is_closed.await.ok()?.ok()? {
+            return Some("deleted");
+        }
+        match looked {
             CaptureWord::Yes { models, .. } => {
                 (!models.hold_back(&config.session_keys)).then_some("on")
             }

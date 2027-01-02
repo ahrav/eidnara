@@ -39,8 +39,8 @@ export interface CaptureMessage {
     /**
      * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
      * before the last change of the user's own file and, once it has seen capture off, what was said
-     * before capture was on again and a message that names no time. Of a session that was deleted it passes over what was
-     * said ahead of the delete.
+     * before capture was on again and a message that names no time. Of a session that was deleted it takes nothing while
+     * it knows that, and behind that it passes over what was said ahead of the delete.
      */
     created_at_ms?: number;
 }
@@ -429,7 +429,7 @@ export function captureNoStands(
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
- * that where `capture` is `"on"`, `"refused"` or `"unanswered"`, with the same word on summaries behind it, and `notice`
+ * that where `capture` is `"on"`, `"refused"`, `"deleted"` or `"unanswered"`, with the same word on summaries behind it, and `notice`
  * does not stand. A caller leaves `offers` out where it says nothing of that, as for a subagent's session. What
  * {@link noticeBeside} takes out does not stand either.
  */
@@ -444,7 +444,8 @@ export function memoryStatusText(
     const capture = record(status)?.capture;
     const isSummarized = !isUnsummarized && isStillSummarized(status);
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
-    if (offers === false && (capture === "on" || capture === "refused" || capture === "unanswered"))
+    const isAnswered = ["on", "refused", "deleted", "unanswered"].includes(String(capture));
+    if (offers === false && isAnswered)
         return `${waitingStatusText({ capture: "off" }, undefined, undefined, isSummarized)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
@@ -483,12 +484,12 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
 
 /**
  * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
- * user turned off says that what is said still waits, which is untrue where the session is refused, so its cause stands
- * alone there, with when a message of another session can be dropped.
+ * user turned off says that what is said still waits, which is untrue where the session is refused or was deleted, so its
+ * cause stands alone there, with when a message of another session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    const isRefused = record(status)?.capture === "refused";
-    if (!isRefused || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+    const isKeptOut = ["refused", "deleted"].includes(String(record(status)?.capture));
+    if (!isKeptOut || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
@@ -550,9 +551,13 @@ export function captureRefusalText(status: unknown, offers: boolean): string | u
     return `Capture is refused for this session: Eidnara took what was said in it earlier ${TAKEN_FOR_ANOTHER}. So its messages are not queued for new memory. To save memory here, ${refusedSessionRemedy()}.`;
 }
 
+/** What a status says of a session that the daemon knows as deleted, in the README's words. */
+const CAPTURE_OF_DELETED =
+    "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted.";
+
 /**
- * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
- * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
+ * What a status says of capture that is on, that is refused for the session, that takes nothing of it since it was
+ * deleted, or of which nobody could tell: `capture` of `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
  * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
  * which {@link memoryStatusText} tells. Capture that is on says whom it keeps things for where the session `isUnnamed`: its
  * route names nobody, and no {@link newNameLine} stands beside this, which says so too and can name one by now.
@@ -568,6 +573,7 @@ export function captureStatusText(
         return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    if (capture === "deleted") return CAPTURE_OF_DELETED;
     return captureRefusalText(status, offers);
 }
 

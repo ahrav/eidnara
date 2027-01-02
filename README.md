@@ -2098,8 +2098,10 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.
 - A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you
-  typed there ahead of the delete, and takes what you type behind it as new. It knows the delete for at least 30 days:
-  what the agent said in a file that you put back later than that can be read again. That Pi also writes a file at the
+  type there until its daemon starts again, or 4,096 other sessions were deleted; `/eidnara-status` says so there. Behind
+  that it takes what you type there as new, and still takes no memory from what you typed there ahead of the delete, also
+  where you put the file back. It knows the delete for at least 30 days: what the agent said in a file that you put back
+  later than that can be read again. That Pi also writes a file at the
   old place, which Pi itself does not list. The command shows the session again once you have closed that Pi and
   removed that file by hand.
 

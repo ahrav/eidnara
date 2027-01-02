@@ -1,6 +1,6 @@
 //! A `memory.capture` request that the host has admitted before its session's deletion, and that the daemon reads
-//! only after it, stores nothing of the deleted session. A session that comes back is captured by the times of its
-//! messages, also behind a restart.
+//! only after it, stores nothing of the deleted session, and neither does a later one while that daemon runs. Behind a
+//! restart a session that comes back is captured by the times of its messages.
 
 #![cfg(unix)]
 
@@ -109,8 +109,9 @@ async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
 
 /// A session has a message that was read and one that waits, and is deleted. Neither is taken again, in the same life of
 /// the daemon or behind a restart, and neither is one said at the very millisecond of the delete. What is said behind the
-/// delete is taken at once, also out of one request with a message of each kind. Fails where the daemon judges by the id,
-/// where it keeps the times in memory alone, and where it passes over a whole request.
+/// delete is not taken either while that daemon runs, and is behind a restart, also out of one request with a message of
+/// each kind. Fails where the daemon that deleted the session goes by the times of its messages, where it keeps those
+/// times in memory alone, and where it passes over a whole request behind a restart.
 #[tokio::test]
 async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     const CHILD: &str = "EIDNARA_TEST_DELETED_SESSION_CAPTURE_CHILD";
@@ -190,17 +191,21 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
         Vec::<Value>::new()
     );
     let of_each_kind = json!([waits, at_the_delete, undated, later]);
-    // The one job is the later message's own, and not one of a message that was passed over.
-    let taken = jobs(&first, of_each_kind).await;
-    assert_eq!(taken, jobs_of(&first, &["later"]));
+    for offered in [of_each_kind.clone(), json!([later])] {
+        assert_eq!(jobs(&first, offered).await, Vec::<Value>::new());
+    }
+    assert_eq!(counts(first.call(status.clone()).await), [0; 4]);
 
     let second = start(Some(first.shutdown_keeping_data().await)).await;
     let passed_over = jobs(&second, json!([read, waits, at_the_delete])).await;
     assert_eq!(passed_over, Vec::<Value>::new());
+    // The jobs are those messages' own, and none is one of a message that was passed over.
+    let taken = jobs(&second, of_each_kind).await;
+    assert_eq!(taken, jobs_of(&second, &["undated", "later"]));
     let last = said("last", "Cut each release on a Monday.", marked + 2);
     let taken = jobs(&second, json!([read, last])).await;
     assert_eq!(taken, jobs_of(&second, &["last"]));
-    assert_eq!(counts(second.call(status).await), [2, 0, 0, 0]);
+    assert_eq!(counts(second.call(status).await), [3, 0, 0, 0]);
     let work = second.call(next).await;
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
     let texts = prompt["messages"].as_array().unwrap().iter();
@@ -208,6 +213,7 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
     assert_eq!(
         texts,
         [
+            "Name no branch after a person.",
             "Name each branch after its ticket.",
             "Cut each release on a Monday."
         ]
@@ -216,10 +222,11 @@ async fn a_session_that_comes_back_is_captured_by_the_times_of_its_messages() {
 }
 
 /// A deletion whose truncation of the store's log is held off by a foreign reader answers `store_write_failed` behind the
-/// store's delete, which has laid the mark. A message said at the mark's time gets no job and one a millisecond later gets
-/// its own, then and once the store is opened again. Fails for a mark that waits for the truncation.
+/// store's delete, which has laid the mark and added the id. No message is taken then, as behind a deletion that answered
+/// `ok`. Once the store is opened again a message said at the mark's time gets no job and one a millisecond later gets its
+/// own. Fails for a mark and for an id that wait for the truncation.
 #[tokio::test]
-async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
+async fn a_deletion_whose_truncation_fails_keeps_the_session_out_all_the_same() {
     let start = |data| start_pi(data, false);
     let first = start(None).await;
     let stored = first
@@ -252,11 +259,7 @@ async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
             at(format!("{id}-at"), marked), at(format!("{id}-later"), marked + 1)]})
     };
     let taken = first.call(offer("first")).await;
-    assert_eq!(
-        taken["jobs"],
-        json!(jobs_of(&first, &["first-later"])),
-        "{taken}"
-    );
+    assert_eq!(taken, json!({"state": "accepted", "jobs": []}));
     let second = start(Some(first.shutdown_keeping_data().await)).await;
     let taken = second.call(offer("second")).await;
     assert_eq!(
@@ -267,7 +270,7 @@ async fn a_deletion_whose_truncation_fails_judges_by_its_mark_all_the_same() {
     let store = second.memory_store().unwrap();
     let waiting = store.pending_memory_captures(&second.project_digest(), "pi", i64::MAX / 2);
     let waiting = waiting.unwrap().into_iter().map(|job| job.message_id);
-    assert_eq!(waiting.collect::<Vec<_>>(), ["first-later", "second-later"]);
+    assert_eq!(waiting.collect::<Vec<_>>(), ["second-later"]);
     drop(store);
     second.shutdown().await;
 }

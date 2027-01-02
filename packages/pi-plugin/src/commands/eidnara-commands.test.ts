@@ -1051,6 +1051,7 @@ describe("Pi /eidnara-status", () => {
         const off = "Automatic capture is off";
         const refused = "Capture is refused for this session";
         const unanswered = "cannot tell now whether capture is on";
+        const deleted = "You deleted this session, so Eidnara takes no memory";
         // What the look of the opening finds, what the answer to each refresh says, and what the dialog says behind each.
         for (const [first, later, shown] of [
             ["on", [undefined, undefined], [on, on, on]],
@@ -1058,6 +1059,7 @@ describe("Pi /eidnara-status", () => {
             ["off", ["off", undefined], [off, off, undefined]],
             ["refused", [undefined], [refused, undefined]],
             ["unanswered", [undefined], [unanswered, unanswered]],
+            ["deleted", [undefined], [deleted, deleted]],
             ["on", ["refused", undefined], [on, refused, undefined]],
             ["on", ["another connection", undefined], [on, undefined, undefined]],
             ["on", ["no answer"], [on, undefined]],
@@ -1085,7 +1087,8 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const says = () => {
                     const text = dialog.render(100).join("\n");
-                    return [on, off, refused, unanswered].filter((word) => text.includes(word));
+                    const words = [on, off, refused, unanswered, deleted];
+                    return words.filter((word) => text.includes(word));
                 };
                 said.push(says());
                 for (const _answer of later) {

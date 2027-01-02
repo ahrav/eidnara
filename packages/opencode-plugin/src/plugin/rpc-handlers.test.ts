@@ -1214,7 +1214,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "on" | "off" | "refused" } = {},
+            status: { summary?: string; capture?: "on" | "off" | "refused" | "deleted" } = {},
             /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
             memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
@@ -1364,8 +1364,14 @@ describe("registerRpcHandlers", () => {
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
                 // The daemon's "on" for the session ends what an instance that does not run it read, and so does its
-                // "refused", which it says only where memory and capture were on at the bind. No word of it ends nothing.
-                for (const status of [{ capture: "on" }, { capture: "refused" }, {}] as const) {
+                // "refused" and "deleted", which it says only where memory and capture were on at the bind. No word of
+                // it ends nothing.
+                for (const status of [
+                    { capture: "on" },
+                    { capture: "refused" },
+                    { capture: "deleted" },
+                    {},
+                ] as const) {
                     const now = two(() => at, status, memoryOff);
                     const later = await now.poll(`ses-memory-now-${at?.length}`);
                     const isSaid = at === otherAt || !("capture" in status);
@@ -1395,6 +1401,14 @@ describe("registerRpcHandlers", () => {
             const answer = await terminal.handlers.get("status-detail")?.(params);
             expect((answer as never as StatusDetail).captureStatus).toBeUndefined();
             end();
+            // The daemon's own word that it was deleted is shown there.
+            const gone = two(() => otherAt, { capture: "deleted" });
+            gone.other.live.deletedSessions.add("ses-on-deleted");
+            const told = await gone.terminal.handlers.get("status-detail")?.(params);
+            expect((told as never as StatusDetail).captureStatus).toStartWith(
+                "You deleted this session, so Eidnara takes no memory from what you type here",
+            );
+            gone.end();
             // Nor is it told of the file of its project that turned capture off, whose sentence says that what is said can be read.
             const off = two(() => otherAt, { capture: "off" });
             off.other.live.deletedSessions.add("ses-off-deleted");

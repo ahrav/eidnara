@@ -1214,11 +1214,13 @@ async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
     }
 }
 
-/// What is said behind the delete of a session is taken, so its status calls capture on in a harness that has it open
-/// still, and off where the user's file says no. Fails for a status that has no word for an id that was deleted.
+/// Nothing is taken of a deleted session while the daemon knows its id, so a status that the user asks for says that in a
+/// harness that has it open still, also where the user's file gives no answer, and off where the file says no. A status
+/// without a look says nothing of it. Once the daemon knows the id no more it calls capture on. Fails for a status that
+/// goes by the user's file alone.
 #[tokio::test]
-async fn a_status_of_a_deleted_session_says_what_the_users_file_says() {
-    let (handler, _store, _dir, _project) = capturing().await;
+async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
+    let (handler, store, _dir, project) = capturing().await;
     let ask = async |request: Value| {
         tool_body(
             handler
@@ -1229,9 +1231,23 @@ async fn a_status_of_a_deleted_session_says_what_the_users_file_says() {
     let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
     assert_eq!(ask(status.clone()).await["capture"], "on");
     ask(json!({"method": "session.delete", "session_id": "ses"})).await;
+    assert_eq!(ask(status.clone()).await["capture"], "deleted");
+    let without_a_look = json!({"method": "session.status", "session_id": "ses"});
+    assert_eq!(ask(without_a_look).await.get("capture"), None);
+    let binding = capture_binding(&project, "pi");
+    let unanswered = Some(crate::memory_capture::switch::CaptureWord::Unanswered);
+    let says = || handler.capture_says(unanswered.clone(), &store, &binding);
+    assert_eq!(says().await, Some("deleted"));
+    forget_the_deletions(&handler);
+    assert_eq!(says().await, Some("unanswered"));
     assert_eq!(ask(status.clone()).await["capture"], "on");
     handler.capture_yeses.store(0, SeqCst);
     assert_eq!(ask(status).await["capture"], "off");
+}
+
+/// Empties the daemon's list of deleted sessions, as a restart does and as 4,096 later deletions do for one.
+pub(super) fn forget_the_deletions(handler: &Handler) {
+    *handler.capture_commit_gate.lock().unwrap() = Default::default();
 }
 
 /// A harness asks the status for its own purposes too, some of them each second. No look at the user's file comes with that,
@@ -1365,12 +1381,12 @@ async fn a_pass_of_a_deleted_session_stores_nothing_for_capture() {
 }
 
 /// The passes behind a delete hold what the agent said ahead of it, what it said at that very time, what bears no time and
-/// what it said behind it. The last alone is queued. The first two count as taken, so no later pass offers them, and the
-/// one with no time does not: it is queued once the daemon knows of no deletion. A restart leaves neither what it knew of the
-/// deletion nor what it counted as taken, and the first two stay out all the same. Fails for a checkpoint that ends at the
-/// id, for one that counts the message with no time as taken, and for one that asks the store of known deletions alone.
+/// what it said behind it. None is queued while the daemon knows the id, and none counts as taken. Once it knows the id no
+/// more, a pass queues the last two, and the first two stay out by their times and count as taken. A restart leaves nothing
+/// of what was counted, and they stay out all the same. Fails for a checkpoint that goes by the times alone, for one that
+/// counts as taken what the id keeps out, and for one that asks the store of known deletions alone.
 #[tokio::test]
-async fn a_pass_behind_a_delete_stores_what_its_agent_said_since() {
+async fn a_pass_behind_a_delete_stores_nothing_until_the_daemon_forgets_it() {
     let (handler, store, _dir, project) = capturing().await;
     let binding = capture_binding(&project, "pi");
     let delete = json!({"method": "session.delete", "session_id": "ses"});
@@ -1395,17 +1411,20 @@ async fn a_pass_behind_a_delete_stores_what_its_agent_said_since() {
         let ids = waiting.into_iter().map(|job| job.message_id);
         ids.collect::<Vec<_>>()
     };
+    let memo_len = || (handler.capture_memo.lock().unwrap()).session_len(&key, "ses");
     for _ in 0..2 {
         pass().await;
-        assert_eq!(waiting(), ["later"]);
+        assert_eq!(waiting(), [""; 0]);
+        assert_eq!(memo_len(), 0);
     }
-    let memo_len = || (handler.capture_memo.lock().unwrap()).session_len(&key, "ses");
-    assert_eq!(memo_len(), 3);
-    *handler.capture_commit_gate.lock().unwrap() = Default::default();
+    forget_the_deletions(&handler);
     let of_the_project = std::collections::BTreeSet::from([key.clone()]);
-    (handler.capture_memo.lock().unwrap()).remove_session("ses", &of_the_project);
-    pass().await;
-    assert_eq!(waiting(), ["later", "undated"]);
+    for _ in 0..2 {
+        pass().await;
+        assert_eq!(waiting(), ["undated", "later"]);
+        assert_eq!(memo_len(), 4);
+        (handler.capture_memo.lock().unwrap()).remove_session("ses", &of_the_project);
+    }
 }
 
 /// The gate names four projects of one id, and an id deleted for a fifth counts as deleted for every one. That is of the
@@ -1442,8 +1461,9 @@ async fn an_id_deleted_for_five_projects_keeps_out_of_a_sixth_what_bears_no_time
 
 /// A deletion holds the gate, and the clock goes on ahead of the store's delete. What is said meanwhile, behind the call
 /// and ahead of the store's delete, is of the deleted session: the mark has the time of the store's delete. The clock's
-/// next millisecond is read on the deletion's own thread, under the gate and right ahead of that delete. Fails for a mark
-/// with the time of the call, and for one read ahead of the gate.
+/// next millisecond is read on the deletion's own thread, under the gate and right ahead of that delete. The mark alone
+/// judges the messages here, as behind a restart. Fails for a mark with the time of the call, and for one read ahead of the
+/// gate.
 ///
 /// The wall clock is read three times in turn: at the hook's entry, for the message, and by the daemon for the mark.
 /// Where a later reading is not the greater one, the clock was set back and the readings say nothing of the daemon, so
@@ -1478,6 +1498,7 @@ async fn what_is_said_until_the_stores_delete_begins_is_kept_out() {
             continue;
         }
         assert!(reached < meanwhile, "the clock did not go on");
+        forget_the_deletions(&handler);
         let kept_out = said("meanwhile", Some(meanwhile));
         assert_eq!(
             offer(&handler, &[kept_out]).await,
@@ -1512,6 +1533,7 @@ async fn a_hand_in_whose_read_of_the_mark_fails_is_not_accepted() {
         assert_eq!(failed, refused, "{damaged}");
         assert_eq!(queued_messages(&store), [""; 0], "{damaged}");
         damage_the_mark(&store, &marked.to_string());
+        forget_the_deletions(&handler);
         assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
         assert_eq!(queued_messages(&store), ["later"], "{damaged}");
     }
@@ -1551,8 +1573,8 @@ async fn a_pass_whose_read_of_the_mark_fails_stores_and_learns_nothing() {
     assert_eq!(queued_messages(&store), ["later"]);
 }
 
-/// Deletes the session, damages its mark and runs a pass with a reply said behind the delete, which it gives with the
-/// route.
+/// Deletes the session and damages its mark, and behind what stands for a restart runs a pass with a reply said behind the
+/// delete, which it gives with the route.
 pub(super) async fn a_pass_behind_a_failed_read() -> (
     Handler,
     Arc<MemoryStore>,
@@ -1573,6 +1595,7 @@ pub(super) async fn a_pass_behind_a_failed_read() -> (
     )];
     reply[0].ck.meta.created_at_ms = Some(now_ms() + 1);
     let request = capture_transform_request(&reply);
+    forget_the_deletions(&handler);
     damage_the_mark(&store, "'damaged'");
     let pass = handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 1);
     assert_eq!(pass.await, 0);

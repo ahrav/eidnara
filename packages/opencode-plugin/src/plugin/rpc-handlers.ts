@@ -1146,10 +1146,10 @@ export function registerRpcHandlers(
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
         const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
-        // Where no instance here runs the session, the daemon's "on" or "refused" goes before what this one read as it
-        // started: the daemon says "refused" only of a session whose memory and capture were on at the bind.
+        // Where no instance here runs the session, the daemon's "on", "refused" or "deleted" goes before what this one read
+        // as it started: the daemon says the last two only of a session whose memory and capture were on at the bind.
         const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
-        const isOn = answered === "on" || answered === "refused";
+        const isOn = ["on", "refused", "deleted"].includes(String(answered));
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
             const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
@@ -1184,8 +1184,8 @@ export function registerRpcHandlers(
         if (folder) detail.checkoutNotice = [folder, detail.checkoutNotice ?? []].flat().join("\n");
         // What is said in a subagent's session is never taken, whatever a file says. Nor is what is said in a session
         // that its own instance has seen deleted, while that instance still remembers the deletion.
-        const offersNothing =
-            detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
+        const isGone = owner?.liveSessionState.deletedSessions.has(sessionId) === true;
+        const offersNothing = detail.isSubagent || isGone;
         const projectOff = offersNothing ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
@@ -1206,7 +1206,13 @@ export function registerRpcHandlers(
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const changed = newNameLine(inputs.person);
         const isUnnamed = !inputs.person && !changed;
-        const capture = captureStatusText(inputs.moduleStatus, offers === true, isUnnamed);
+        // The daemon's own word on the deletion holds there too.
+        const isDeleted = isGone && !detail.isSubagent && answered === "deleted";
+        const capture = captureStatusText(
+            inputs.moduleStatus,
+            offers === true || isDeleted,
+            isUnnamed,
+        );
         if (capture !== undefined) detail.captureStatus = capture;
         // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
         // for none yet. Without an owner nobody here knows whether they refuse it.

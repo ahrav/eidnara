@@ -3283,11 +3283,11 @@ async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 
-/// What a route's agent says behind the delete of its session waits in the hold as any other answer, and the pass that
-/// shows it durable queues it. What it said ahead of the delete, or at that very time, is not held. Fails for a road from
-/// the hold that drops what the list of deleted sessions names.
+/// What a route's agent says behind the delete of its session is not held while the daemon knows the id. Once it knows the
+/// id no more, that waits in the hold as any other answer, and the pass that shows it durable queues it. What it said
+/// ahead of the delete, or at that very time, is not held then either. Fails for a hold that goes by the times alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_held_fragment_said_behind_a_deletion_is_queued() {
+async fn a_held_fragment_said_behind_a_deletion_is_queued_once_the_daemon_forgets_it() {
     let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
     let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
@@ -3299,6 +3299,9 @@ async fn a_held_fragment_said_behind_a_deletion_is_queued() {
         message["created_at_ms"] = json!(at);
         message
     });
+    assert_eq!(offer(&handler, json!(said)).await, 0);
+    assert_eq!(held(&handler, 7), [""; 0]);
+    super::capture_consent_tests::forget_the_deletions(&handler);
     assert_eq!(offer(&handler, json!(said)).await, 0);
     assert_eq!(held(&handler, 7), ["m1"]);
     let shown = [
@@ -3349,6 +3352,8 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let marked = marked.expect("the deletion came to its mark");
+        // It waits for the gate too. The daemon takes nothing of the session for as long as it knows the id.
+        super::capture_consent_tests::forget_the_deletions(&handler);
         let mut said = assistant("m1", "say");
         said["created_at_ms"] = json!(marked + 1);
         let request =
@@ -3392,8 +3397,9 @@ async fn a_hold_whose_read_of_the_mark_fails_waits_and_still_goes_by_a_no() {
 
 const HELD_AND_SHOWN: [(&str, &str); 3] = [("u0", "ask"), ("m1", "step, say"), ("u1", "ask")];
 
-/// Deletes the session, lets a route hold a fragment said behind the delete, damages the mark and runs the pass that
-/// shows the fragment durable, with the user's file at no where `says_no`. Gives the mark's time.
+/// Deletes the session and, behind what stands for a restart, lets a route hold a fragment said behind the delete, damages
+/// the mark and runs the pass that shows the fragment durable, with the user's file at no where `says_no`. Gives the
+/// mark's time.
 async fn a_hold_behind_a_failed_read(
     says_no: bool,
 ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, i64) {
@@ -3403,6 +3409,7 @@ async fn a_hold_behind_a_failed_read(
     assert_eq!(deleted["ok"], true, "{deleted}");
     let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
     let marked = marked.unwrap().unwrap();
+    super::capture_consent_tests::forget_the_deletions(&handler);
     let mut said = assistant("m1", "say");
     said["created_at_ms"] = json!(marked + 1);
     assert_eq!(offer(&handler, json!([said])).await, 0);
