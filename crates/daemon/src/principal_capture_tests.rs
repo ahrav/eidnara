@@ -2843,16 +2843,22 @@ async fn reviewed_session(
 
 /// The History Summarizer hands the fact set of a session whose route names its person to no review of the project,
 /// where a pass fires the run and where a wrap-up does. Under an authority that the root's owner recorded and an open
-/// gate, it stages that of a session that names nobody. A run that awaited its answer when the daemon stopped goes by the
-/// route that takes it up again.
+/// gate, it stages that of a session that names nobody, as long as nobody in the project has a name: beside a person such a
+/// session can hold her turns. A run that awaited its answer when the daemon stopped goes by the route that takes it up again.
 #[tokio::test]
 async fn a_named_sessions_fact_set_is_handed_to_no_review_of_the_project() {
-    // Fails where one of the three places builds its target whatever the route names.
-    for (principal, staged) in [(None, 1), (Some("alice"), 0)] {
+    // Fails where one of the three places builds its target whatever the route names, and where it asks the route alone.
+    for (principal, beside, staged) in [(None, "", 1), (None, "alice", 0), (Some("alice"), "", 0)] {
         for starts in ["a pass", "a wrap-up", "a restart"] {
-            let case = format!("{starts}, {principal:?}");
+            let case = format!("{starts}, {principal:?}, {beside}");
             let producer = Arc::new(ProducerState::default());
-            let (handler, store, _dir) = reviewed_session(&producer, principal).await;
+            let (handler, store, dir) = reviewed_session(&producer, principal).await;
+            if !beside.is_empty() {
+                let project = kernel_routes::ProjectBinding::new(&dir.path().join("project"));
+                let kernel = handler.kernel.kernel_store().unwrap();
+                let hers = project.read_by(Some(beside));
+                kernel_routes::commit::keep_persons_scope(&kernel, &hers).unwrap();
+            }
             let fact = "[s1:0-7] A rule of the session.";
             *producer.next_fact.lock().unwrap() = Some(fact.to_owned());
             if starts == "a wrap-up" {
