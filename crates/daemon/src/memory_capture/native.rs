@@ -3661,8 +3661,12 @@ mod tests {
     #[test]
     fn a_row_without_the_users_label_has_no_held_repeat() {
         let words = "Next, move the retry budget into the client config.";
-        assert!(held_by(words, words.to_owned()).is_empty());
-        let held = held_by(words, format!("{}: {words}", super::super::USER_STATED));
+        assert!(held_by(words, words.to_owned(), true).is_empty());
+        let held = held_by(
+            words,
+            format!("{}: {words}", super::super::USER_STATED),
+            true,
+        );
         let [held] = held.as_slice() else {
             panic!("the user's own statement has one, and not {}", held.len());
         };
@@ -3673,28 +3677,31 @@ mod tests {
     }
 
     /// A statement that the user typed behind a command's name is repeated by the words alone, and words alone by a line
-    /// that names a command, which the repeat then quotes with the name. The line of another command repeats neither, and
-    /// a message that holds more repeats no work in progress.
+    /// that names a command, which the repeat then quotes with the name. The line of another command repeats neither. A
+    /// message that holds more repeats a rule and no work in progress.
     #[test]
     fn a_commands_line_and_its_words_are_held_repeats_of_each_other() {
         let words = "Next, move the retry budget into the client config.";
         let (plan, next) = (format!("/plan {words}"), format!("/next {words}"));
         let more = format!("/plan {words} Keep the old key.");
-        for (said, stored, quote) in [
-            (words, &plan, Some(words)),
-            (&plan, &words.to_owned(), Some(&*plan)),
-            (&plan, &plan, Some(&plan)),
-            (&next, &plan, None),
-            (&more, &words.to_owned(), None),
+        for (said, stored, rule, work) in [
+            (words, &plan, Some(words), Some(words)),
+            (&plan, &words.to_owned(), Some(&*plan), Some(&*plan)),
+            (&plan, &plan, Some(&plan), Some(&plan)),
+            (&next, &plan, None, None),
+            (&more, &words.to_owned(), Some(&plan), None),
         ] {
-            let held = held_by(said, format!("{}: {stored}", super::super::USER_STATED));
-            let quotes: Vec<&str> = held.iter().map(|memory| &*memory.quote).collect();
-            assert_eq!(quotes, Vec::from_iter(quote), "{said:?} behind {stored:?}");
+            for (is_work, quote) in [(false, rule), (true, work)] {
+                let content = format!("{}: {stored}", super::super::USER_STATED);
+                let held = held_by(said, content, is_work);
+                let quotes: Vec<&str> = held.iter().map(|memory| &*memory.quote).collect();
+                assert_eq!(quotes, Vec::from_iter(quote), "{said:?} behind {stored:?}");
+            }
         }
     }
 
-    /// The held repeats of a message of the text `said` beside one stored row of work in progress.
-    fn held_by(said: &str, content: String) -> Vec<CapturedMemory> {
+    /// The held repeats of a message of the text `said` beside one stored row, of work in progress or a rule.
+    fn held_by(said: &str, content: String, is_work: bool) -> Vec<CapturedMemory> {
         let messages = vec![CaptureMessage {
             id: "m1".into(),
             role: CaptureRole::User,
@@ -3709,7 +3716,7 @@ mod tests {
             "source_revision": 1,
             "created_commit_seq": 1,
             "user_statement": true,
-            "current_work": true,
+            "current_work": is_work,
         }))
         .unwrap();
         let plan = NativePlan {

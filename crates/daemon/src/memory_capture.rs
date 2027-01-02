@@ -1130,12 +1130,14 @@ fn parse_capture_batch(
             distinct_in_category(&decision.memories)?;
             if message.role == CaptureRole::User {
                 decision.memories.retain_mut(|memory| {
-                    let quote = with_command(&message.text, &memory.quote).map(str::to_owned);
-                    let stands = quote.is_some();
+                    let Some(quote) = with_command(&message.text, &memory.quote) else {
+                        return false;
+                    };
+                    let quote = quote.to_owned();
                     if speaks_for_user(memory) {
-                        memory.quote = quote.unwrap_or_default();
+                        memory.quote = quote;
                     }
-                    stands
+                    true
                 });
             }
             // The words a reading attributes to another source are speaker
