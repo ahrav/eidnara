@@ -1,12 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import {
-    inspectPluginConfig,
-    sessionConfigRoot,
-    sessionOwnFile,
-    unknownUserKeyRefusal,
-} from "../config";
+import { inspectPluginConfig, sessionConfigRoot, unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     type ConfigAdmission,
@@ -415,7 +410,7 @@ export function captureNoStands(
     const root = sessionConfigRoot(directory);
     if (!isRouted || sessionConfigRoot(named) !== root) return true;
     try {
-        const now = inspectPluginConfig(root, sessionOwnFile(named, root)).config;
+        const now = inspectPluginConfig(root, named).config;
         return now.isOffByUser === true || !memoryAutoCaptureEnabled(now);
     } catch {
         return true;

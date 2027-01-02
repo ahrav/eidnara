@@ -709,40 +709,49 @@ impl TierConfig {
     fn noes_alone(&self) -> Self {
         let tier = self.value.as_ref().unwrap_or(&Value::Null);
         let (says, _) = merge_tiers_with_warnings(None, Some(tier));
-        let written = |key: ConfigKey| tier.pointer(key.pointer()).cloned();
-        let written_no = |key| written(key).filter(|value| value == false);
-        let no = |is_on: bool| (!is_on).then_some(Value::Bool(false));
-        let compression = ConfigKey::TerseTextCompressionEnabled;
-        let length = ConfigKey::TerseTextCompressionMinChars;
         let mut noes = serde_json::json!({});
-        for (key, word) in [
-            (ConfigKey::MemoryEnabled, no(says.memory_enabled)),
-            (ConfigKey::MemoryAutoPromote, no(says.auto_promote)),
-            (ConfigKey::MemoryAutoCapture, no(says.memory_auto_capture)),
-            (ConfigKey::AutoSearchEnabled, no(says.auto_search.enabled)),
-            (
-                ConfigKey::MemoryReviewerEnabled,
-                written_no(ConfigKey::MemoryReviewerEnabled),
-            ),
-            (compression, written_no(compression)),
-            (length, written(length)),
+        for (key, is_on) in [
+            (ConfigKey::MemoryEnabled, says.memory_enabled),
+            (ConfigKey::MemoryAutoPromote, says.auto_promote),
+            (ConfigKey::MemoryAutoCapture, says.memory_auto_capture),
+            (ConfigKey::AutoSearchEnabled, says.auto_search.enabled),
         ] {
-            if let Some(word) = word {
-                let names = key.pointer().split('/').skip(1);
-                *names.fold(&mut noes, |at, name| &mut at[name]) = word;
+            if !is_on {
+                key.put(&mut noes, Value::Bool(false));
             }
         }
-        let told = format!(
+        for key in [
+            ConfigKey::MemoryReviewerEnabled,
+            ConfigKey::TerseTextCompressionEnabled,
+            ConfigKey::TerseTextCompressionMinChars,
+        ] {
+            let word = tier.pointer(key.pointer());
+            if let Some(word) = word.filter(|it| *it == false || it.is_number()) {
+                key.put(&mut noes, word.clone());
+            }
+        }
+        let mut told = vec![format!(
             "{} can only turn a memory switch, the review or the shortening of older text off: the project's root, its .eidnara directory or the file is not yours alone.",
             self.shown
-        );
-        let mut told = vec![told];
+        )];
         told.extend(key_warning(tier, false, &self.shown));
         authority_rejections(tier, false, &mut told);
         Self {
             value: Some(noes),
             repeated_keys: vec![told.join(" ")],
             ..self.clone()
+        }
+    }
+
+    /// Puts each word of [`Self::noes_alone`] into `settings`, where no greater length stands in its place.
+    fn keeps_noes_in(&self, settings: &mut Value) {
+        for key in ConfigKey::ALL {
+            let at = |tier: &Value| tier.pointer(key.pointer()).cloned();
+            let length = at(settings).and_then(|it| it.as_u64());
+            let word = self.value.as_ref().and_then(at);
+            if let Some(word) = word.filter(|it| it == false || length <= it.as_u64()) {
+                key.put(settings, word);
+            }
         }
     }
 
@@ -1715,7 +1724,11 @@ impl ConfigCache {
         } else if let Some(held) = &project_held {
             (held.value.clone(), retained)
         } else {
-            let settings = project.as_ref().and_then(without_authority_blocks);
+            let mut settings = project.as_ref().and_then(without_authority_blocks);
+            // What others could write stands in for nothing, and a refused file undoes no no of it.
+            if let Some(held) = &retained {
+                held.tier.keeps_noes_in(settings.get_or_insert_default());
+            }
             (settings, retained)
         };
         self.admitted_projects
@@ -1816,6 +1829,9 @@ impl ConfigCache {
                     "the {name} tier ({}) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads",
                     tier.shown
                 ));
+            } else if tier.is_anothers && tier.gives_no_object() && tier.warning.is_none() {
+                let shown = &tier.shown;
+                warnings.push(format!("config file {shown} gives no JSON object; the last version that the user alone could write stays in effect"));
             }
             if rejections.is_empty() {
                 continue;
@@ -1879,7 +1895,8 @@ impl ConfigCache {
             .and_then(|path| resolve_user_guidance_override(&mut effective, path, &mut warnings));
         // A file of another's that the daemon can read stops no fold, and no review begins beside it while it gives no object.
         if self.project.is_anothers && self.project.gives_no_object() {
-            effective.memory_reviewer.enabled = false;
+            let off = serde_json::json!({ "memory_reviewer": { "enabled": false } });
+            narrow_review(&mut effective, user.as_ref(), Some(&off));
             project_rejections.clear();
         }
         let rejections = [user_rejections, project_rejections].concat();
@@ -2820,6 +2837,17 @@ impl ConfigKey {
         Self::PromptSurfaceGuidanceOverridePath,
         Self::CacheTtl,
     ];
+
+    /// Writes `word` at this key of `tier`, in the place of what is no block on the way to it.
+    fn put(self, tier: &mut Value, word: Value) {
+        let names = self.pointer().split('/').skip(1);
+        *names.fold(tier, |at, name| {
+            if !at.is_object() {
+                *at = serde_json::json!({});
+            }
+            &mut at[name]
+        }) = word;
+    }
 
     pub const fn pointer(self) -> &'static str {
         match self {
@@ -14862,7 +14890,7 @@ mod users_own {
         assert_eq!(named, NONE);
     }
 
-    /// The daemon accepted a version below a root of the user's alone, and then others can write the root and the file does not parse. Rejects a daemon that drops that version, one that withdraws the folds, and one that begins a review beside such a file.
+    /// The daemon accepted a version below a root of the user's alone, and then others can write the root and the file does not parse. Rejects a daemon that drops that version, one that withdraws the folds, one that begins a review beside such a file or keeps what the review alone turned on, and one that says nothing of the file.
     #[test]
     fn a_version_read_while_the_user_alone_could_write_it_stands_in() {
         let (home, project) = (home_with(REVIEWS), Project::new());
@@ -14875,13 +14903,20 @@ mod users_own {
         let own = r#"{ "memory": { "auto_promote": false }, "temporal_awareness": false }"#;
         place(&project.path(), own, OWN);
         assert_eq!(switches(&load().0), [true, false, true, true, true]);
-        place(&project.path(), "{", OPEN_ROOT);
-        let (config, named) = load();
-        assert_eq!(switches(&config), [true, false, true, true, false]);
-        assert!(!config.temporal_awareness);
-        assert_eq!(config.admission, ConfigAdmission::Admitted);
-        assert_eq!(named.len(), 1, "{named:?}");
-        assert!(named[0].contains("is not valid JSONC"), "{named:?}");
+        for (broken, warning) in [
+            ("{", "is not valid JSONC"),
+            ("[]", "gives no JSON object; the last version"),
+        ] {
+            place(&project.path(), broken, OPEN_ROOT);
+            let (config, named) = load();
+            assert_eq!(switches(&config), [true, false, true, true, false]);
+            // The review alone had turned the two on.
+            assert!(!config.source_capture_enabled && !config.contradiction_candidates_enabled);
+            assert!(!config.temporal_awareness);
+            assert_eq!(config.admission, ConfigAdmission::Admitted);
+            assert_eq!(named.len(), 1, "{named:?}");
+            assert!(named[0].contains(warning), "{named:?}");
+        }
     }
 
     /// Others can write the checkout's root above the route's own. Rejects a look at that root, which says so in a line of its own, and one that takes its noes away.
@@ -14967,5 +15002,76 @@ mod users_own {
         assert!(load().temporal_awareness);
         place(&project.path(), refused, OWN);
         assert!(!load().temporal_awareness);
+    }
+
+    /// Others can write the root of a file that says no, and then the user alone, whose file is refused for a key and says nothing of memory. Rejects a daemon that loses the noes with the version that said them, by which the refused file turns memory on, and one by which an earlier length undoes a greater one of hers.
+    #[test]
+    fn a_refused_file_undoes_no_no_of_the_version_ahead_of_it() {
+        let user = r#"{ "memory_reviewer": { "enabled": true }, "terse_text_compression": { "enabled": true, "min_chars": 900 } }"#;
+        let refused = |words: &str| format!(r#"{{ "compaction": {{ "no_such_key": 1 }}{words} }}"#);
+        let text = |words: &str| format!(r#"{{ "terse_text_compression": {{ {words} }} }}"#);
+        for (shared, own, on, enabled, length) in [
+            (EACH_NO.to_owned(), refused(""), false, true, 900),
+            (EACH_NO.to_owned(), "{".to_owned(), false, true, 900),
+            // The refused file's own no to memory stands beside the one of a switch below it.
+            (
+                r#"{ "memory": { "auto_capture": false }, "memory_reviewer": { "enabled": false } }"#.to_owned(),
+                refused(r#", "memory": false"#),
+                false,
+                true,
+                900,
+            ),
+            (
+                EACH_NO.to_owned(),
+                refused(r#", "memory": { "enabled": true }"#),
+                false,
+                true,
+                900,
+            ),
+            (text(r#""enabled": false"#), refused(""), true, false, 900),
+            (
+                text(r#""enabled": false"#),
+                refused(r#", "terse_text_compression": 5"#),
+                true,
+                false,
+                900,
+            ),
+            (text(r#""min_chars": 1200"#), refused(""), true, true, 1200),
+            (
+                text(r#""enabled": true"#),
+                refused(r#", "terse_text_compression": { "enabled": false }"#),
+                true,
+                false,
+                900,
+            ),
+            (
+                text(r#""min_chars": 1200"#),
+                refused(r#", "terse_text_compression": { "min_chars": 2000 }"#),
+                true,
+                true,
+                2000,
+            ),
+        ] {
+            let (home, project) = (home_with(user), Project::new());
+            let cache = Mutex::default();
+            let read = tiers_with_the_users_in(home.path());
+            let load = || ConfigCache::load_for_project(&cache, &*read, &project.path()).0;
+            place(&project.path(), &shared, OPEN_ROOT);
+            load();
+            place(&project.path(), &own, OWN);
+            let config = load();
+            assert_ne!(
+                config.admission,
+                ConfigAdmission::Admitted,
+                "{shared}, {own}"
+            );
+            assert_eq!(switches(&config), [on; 5], "{shared}, {own}");
+            assert!(config.temporal_awareness, "{shared}, {own}");
+            let TerseTextCompressionConfig {
+                enabled: shortens,
+                min_size,
+            } = config.terse_text_compression;
+            assert_eq!((shortens, min_size), (enabled, length), "{shared}, {own}");
+        }
     }
 }

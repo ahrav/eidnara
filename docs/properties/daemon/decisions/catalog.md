@@ -741,7 +741,8 @@ plugins. In the daemon `a_root_opened_to_others_is_seen_by_the_next_load` assert
 outlast a change of the root's mode,
 `a_file_that_cannot_be_read_is_refused_below_any_root` the refusal that stays,
 `such_a_files_word_against_the_shortening_of_text_counts` its word on `terse_text_compression`,
-`a_version_read_while_the_user_alone_could_write_it_stands_in` the version that stands in, and
+`a_version_read_while_the_user_alone_could_write_it_stands_in` the version that stands in,
+`a_refused_file_undoes_no_no_of_the_version_ahead_of_it` the noes that stay, and
 `what_counts_of_such_a_file_stands_in_for_a_missing_one_and_for_no_refused_one` what the cache holds of such a file.
 For `memory.enabled`,
 `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` asserts the

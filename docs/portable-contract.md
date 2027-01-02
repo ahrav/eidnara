@@ -300,8 +300,8 @@ capability lists it.
   off; where it holds none, a `false` in the refused file does. What counts of a project's own file where another
   account can write the project's root, its `.eidnara` directory or the file is as Section 7.9 of the host wire
   protocol gives it. No version that was read while another account could write one of the three stands in for a later
-  refusal of that file. A version read while only the user could write them still stands in, with its switches. The
-  pinned build of release 1 has no such rule. A file whose
+  refusal of that file, but a `false` in it still turns memory off. A version read while only the user could write
+  them still stands in, with its switches. The pinned build of release 1 has no such rule. A file whose
   absence the daemon
   cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
   cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the

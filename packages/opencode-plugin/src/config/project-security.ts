@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { type Stats, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { modelKeyLookupOrder } from "../shared/prompt-surface";
@@ -821,14 +821,8 @@ export function memoryOptOutTier(
         outcome === "project-file-parse-error" ||
         outcome === "project-file-io-error";
     const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
-    return {
-        tier,
-        raw: { enabled: config.enabled, memory },
-        path,
-        unread,
-        unreadPath,
-        isCaptureMisread,
-    };
+    const raw = { enabled: config.enabled, memory };
+    return { tier, raw, path, unread, unreadPath, isCaptureMisread };
 }
 
 /**
@@ -849,15 +843,56 @@ export function memorySwitchIn(
     return typeof value === "boolean" ? value : "misread";
 }
 
-/** `tier` with nothing but its noes to the switches of memory, each as a literal `false`. */
-export function noesAlone(tier: MemoryOptOutTier): MemoryOptOutTier {
+/**
+ * The switches of memory that `config` turns off in another spelling or place than the schema's, as the daemon hears them
+ * (`switch_keys` in `crates/daemon/src/config.rs`). The product's own `enabled` at the top is none for a plugin.
+ */
+function misspelledNoes(config: Record<string, unknown>): MemorySwitch[] {
+    const isEnabled = (name: string) => /^enabled?$/i.test(name);
+    return Object.entries(config).flatMap(([key, value]): MemorySwitch[] => {
+        if (/^memory$/i.test(key)) {
+            const isOff = ([name, it]: [string, unknown]) => isEnabled(name) && it !== true;
+            return !isPlainObject(value) || Object.entries(value).some(isOff) ? ["enabled"] : [];
+        }
+        if (value === true || key === "enabled") return [];
+        if (isEnabled(key.replace(/^memory\./i, ""))) return ["enabled"];
+        return PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES.filter((leaf) => key === `memory.${leaf}`);
+    });
+}
+
+/** A project's word against the shortening of older text: its `false`, and a length, which counts where it is higher. */
+function compressionVeto({ terse_text_compression: block }: Record<string, unknown>) {
+    const { enabled, min_chars } = isPlainObject(block) ? block : {};
+    const veto = {
+        ...(enabled === false && { enabled }),
+        ...(min_chars !== undefined && { min_chars }),
+    };
+    return { terse_text_compression: veto };
+}
+
+/**
+ * The one list of what counts of a file whose every other word does not: its noes to the switches of memory, in any form
+ * and spelling that the daemon takes for one and each as a literal `false`, and its word against the shortening of older
+ * text. `loaded` is a project's file, or that of a session's own folder.
+ */
+export function noesAlone(
+    loaded: Parameters<typeof memoryOptOutTier>[1],
+    outcome: LoadOutcome,
+): MemoryOptOutTier {
+    const tier = memoryOptOutTier("project", loaded, outcome);
+    const misspelled = misspelledNoes(loaded.config);
     const isOff = (key: MemorySwitch) =>
+        misspelled.includes(key) ||
         [false, "misread"].includes(memorySwitchIn(tier.raw, key) ?? true);
     const memory: Record<string, unknown> = {};
     for (const key of PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES) if (isOff(key)) memory[key] = false;
     if (isOff("auto_search.enabled")) memory.auto_search = { enabled: false };
-    const isCaptureMisread = memorySwitchIn(tier.raw, "auto_capture") === "misread";
-    return { ...tier, raw: Object.keys(memory).length > 0 ? { memory } : {}, isCaptureMisread };
+    const raw = {
+        ...(Object.keys(memory).length > 0 && { memory }),
+        ...compressionVeto(loaded.config),
+    };
+    const isMisread = memorySwitchIn(tier.raw, "auto_capture") === "misread";
+    return { ...tier, raw, isCaptureMisread: tier.isCaptureMisread || isMisread };
 }
 
 /**
@@ -873,38 +908,29 @@ export function isUsersAlone(
 }
 
 /**
- * Whether another account than the process's owns what stands at `path`, or the look at it fails. The path is folded as a
+ * Whether another account than the process's owns what stands at `path`, or nobody can tell. The path is folded as a
  * loader folds that of the file below it.
  */
 export function isOfAnother(path: string): boolean {
     try {
-        return ![undefined, statSync(resolve(path)).uid].includes(process.geteuid?.());
+        return statSync(resolve(path)).uid !== process.geteuid?.();
     } catch {
         return true;
     }
 }
 
-/** Whether the project's `file`, its `.eidnara` directory and the root above are each the user's alone. A failed look says no. */
-function isProjectUsersAlone(file: string): boolean {
+/**
+ * Whether the project's `file`, its `.eidnara` directory and the root above are each the user's alone. A failed look says no.
+ * The file is asked as it was `opened` for the read, since a save can put another one in its place behind that.
+ */
+function isProjectUsersAlone(file: string, opened?: Stats): boolean {
     const user = { uid: process.geteuid?.(), gid: process.getegid?.() };
     try {
-        return [dirname(dirname(file)), dirname(file), file].every((path) =>
-            isUsersAlone(statSync(path), user),
-        );
+        const above = [dirname(dirname(file)), dirname(file)].map((path) => statSync(path));
+        return [...above, opened ?? statSync(file)].every((it) => isUsersAlone(it, user));
     } catch {
         return false;
     }
-}
-
-/** A project's word against the shortening of older text: its `false`, and a length, which counts where it is higher. */
-function compressionVeto({ terse_text_compression: block }: Record<string, unknown>) {
-    if (!isPlainObject(block)) return {};
-    const { enabled, min_chars } = block;
-    const veto = {
-        ...(enabled === false && { enabled }),
-        ...(min_chars !== undefined && { min_chars }),
-    };
-    return { terse_text_compression: veto };
 }
 
 /**
@@ -920,18 +946,19 @@ export function whatCountsOfProject<
             warnings: string[];
             authorityRejections: string[];
             isUnreadByDaemon?: boolean;
+            opened?: Stats;
             onlyNoes?: string;
         },
 >(loaded: T, outcome: LoadOutcome): T {
     const { path, config } = loaded;
-    const { enabled, principal } = config;
-    if (isProjectUsersAlone(path)) return loaded;
-    const tier = memoryOptOutTier("project", loaded, outcome);
-    const { raw, unread, isCaptureMisread } = noesAlone(tier);
+    if (isProjectUsersAlone(path, loaded.opened)) return loaded;
+    const { raw, unread, isCaptureMisread } = noesAlone(loaded, outcome);
     dropRemovedConfigKeys(config);
     const groups = unknownConfigKeyGroups(parseEidnaraConfig(config));
-    const { keys } = new UnknownConfigKeyError(groups, loaded);
-    const unknown = keys.length > 0 ? ` Eidnara does not know "${keys.join('", "')}" in it.` : "";
+    const { keys, unknownKeyCount } = new UnknownConfigKeyError(groups, loaded);
+    const more = unknownKeyCount > keys.length ? ` and ${unknownKeyCount - keys.length} more` : "";
+    const unknown =
+        keys.length > 0 ? ` Eidnara does not know "${keys.join('", "')}"${more} in it.` : "";
     const told = `${shownFilePath(path)} can only turn a memory switch, the review or the shortening of older text off: ${shownFilePath(dirname(dirname(path)))}, its .eidnara directory or the file is not yours alone.${unknown}`;
     return {
         ...loaded,
@@ -939,9 +966,8 @@ export function whatCountsOfProject<
         // A name and a switch of the product's that stand there are told, and never heard.
         config: {
             ...raw,
-            ...compressionVeto(config),
-            ...(principal !== undefined && { principal }),
-            ...(enabled !== undefined && { enabled }),
+            ...("principal" in config && { principal: config.principal }),
+            ...("enabled" in config && { enabled: config.enabled }),
         },
         warnings: unread ? loaded.warnings : [],
         authorityRejections: loaded.isUnreadByDaemon ? loaded.authorityRejections : [],

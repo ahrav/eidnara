@@ -16,6 +16,7 @@ import {
     OPEN_ROOT,
     OWN,
     placeOfTheLook,
+    readsOfReplacedFile,
     readsOfUnreadPair,
     UNREAD_PAIR,
     withProject,
@@ -99,6 +100,25 @@ describe("a project's file that is not the user's alone", () => {
             });
     });
 
+    // Rejects a look at the file's name behind the read, which can lead to another file by then.
+    it("the look judges the very file that was read", () => {
+        expect(readsOfReplacedFile(load, spyOn)).toEqual([false, true]);
+    });
+
+    // Rejects a line that names five keys as if they were all.
+    it("the one warning counts the unknown keys that it does not name", () => {
+        withProject(
+            OPEN_ROOT,
+            '{ "a": 1, "b": 1, "c": 1, "d": 1, "e": 1, "f": 1, "g": 1 }',
+            (root) => {
+                const [line] = load(root).warnings;
+                expect(line).toEndWith(
+                    'Eidnara does not know "a", "b", "c", "d", "e" and 2 more in it.',
+                );
+            },
+        );
+    });
+
     // The user's own `eidnara.jsonc` cannot be read, and the `eidnara.json` beside it is open to others. Rejects a start that
     // stops over a key of the second, and a refusal that the first loses over it.
     it("an unread file keeps its refusal beside one that others can write", () => {
@@ -162,6 +182,8 @@ describe("a project's file that is not the user's alone", () => {
             process.geteuid = () => fs.statSync(root).uid + 1;
             try {
                 expect(isOfAnother(root)).toBe(true);
+                process.geteuid = undefined;
+                expect(isOfAnother(root)).toBe(true);
             } finally {
                 process.geteuid = geteuid;
             }
@@ -171,7 +193,7 @@ describe("a project's file that is not the user's alone", () => {
 
 /** Runs `use` with a session's directory below a checkout's root of `owner`, whose own file `place` writes. */
 function withSession(
-    owner: "the user" | "another",
+    owner: "the user" | "another" | "nobody can tell",
     rootsText: string,
     use: (sub: string, place: (text: string) => void) => void,
     modes = OWN,
@@ -183,6 +205,7 @@ function withSession(
         const place = (text: string) => writeFileSync(join(sub, ".eidnara", "eidnara.jsonc"), text);
         const stat = fs.statSync;
         const owned = spyOn(fs, "statSync").mockImplementation(((path, options) => {
+            if (path === root && owner === "nobody can tell") throw new Error("ENOENT");
             const stats = stat(path, options as undefined);
             if (path === root && owner === "another") stats.uid += 1;
             return stats;
@@ -202,6 +225,7 @@ describe("the file of a session's own directory below a checkout's root", () => 
     it("a session below another account's root offers nothing to capture where its own directory's file turns memory or capture off", () => {
         for (const [owner, modes, shouldOffer] of [
             ["another", OWN, [true, false, false, false, false]],
+            ["nobody can tell", OWN, [true, false, false, false, false]],
             ["the user", OWN, [true, true, true, true, true]],
             ["the user", OPEN_ROOT, [true, true, true, true, true]],
         ] as const)
@@ -275,6 +299,57 @@ describe("the file of a session's own directory below a checkout's root", () => 
             });
     });
 
+    // The word of the folder's file keeps more of the older text whole, as the root's does. Rejects a list of the memory
+    // switches alone, and a length of the folder's that lowers the root's.
+    it("the folder's word against the shortening of older text counts below another account's root", () => {
+        const veto = (word: string) => `{ "terse_text_compression": { ${word} } }`;
+        for (const [atRoot, own, reads] of [
+            ["{}", veto('"enabled": false'), { enabled: false, min_chars: 900 }],
+            [
+                veto('"min_chars": 1500'),
+                veto('"min_chars": 1200'),
+                { enabled: true, min_chars: 1500 },
+            ],
+            [
+                veto('"min_chars": 1200'),
+                veto('"min_chars": 1500'),
+                { enabled: true, min_chars: 1500 },
+            ],
+            ["{}", veto('"enabled": true, "min_chars": 600'), { enabled: true, min_chars: 900 }],
+        ] as const)
+            withSession("another", atRoot, (sub, place) => {
+                place(own);
+                const user = join(
+                    process.env.XDG_CONFIG_HOME as string,
+                    "eidnara",
+                    "eidnara.jsonc",
+                );
+                writeFileSync(user, veto('"enabled": true, "min_chars": 900'));
+                const { terse_text_compression } = loadSessionConfigDetailed(sub).config;
+                expect({ atRoot, own, ...terse_text_compression }).toEqual({
+                    atRoot,
+                    own,
+                    ...reads,
+                });
+            });
+    });
+
+    // Rejects a start beside a key of a file that only the user can write, and a warning that leaves out the key of one
+    // that others can write as well.
+    it("an unknown key of the folder's file below another account's root stops the start, or is named", () => {
+        withSession("another", "{}", (sub, place) => {
+            place('{ "no_such_key": 1 }');
+            expect(() => loadSessionConfigDetailed(sub)).toThrow("no_such_key");
+            fs.chmodSync(sub, 0o777);
+            const { config, admission } = loadSessionConfigDetailed(sub);
+            expect(admission.status).toBe("admitted");
+            expect(config.memory.enabled).toBe(true);
+            expect(config.configWarnings?.join("\n")).toContain(
+                'Eidnara does not know "no_such_key"',
+            );
+        });
+    });
+
     // The session's folder is the user's alone, and its `.eidnara` is a link to that of a root which others can write. Rejects
     // a start that asks for the root's verdict alone, where the later look and the daemon's route for the folder refuse.
     it("the start and the later look agree on a file that the root and the folder share", () => {
@@ -324,11 +399,16 @@ describe("the file of a session's own directory below a checkout's root", () => 
                 '{ "enabled": 0 }',
                 '{ "memory": { "auto_promote": false } }',
                 '{ "temporal_awareness": false }',
+                '{ "future_ui_option": false }',
             ].map((text) => {
                 place(text);
                 return folderFileSaysNo(sub);
             });
-            expect(says).toEqual([true, true, true, true, false, false]);
+            expect(says).toEqual([true, true, true, true, false, false, false]);
+            // In a file of hers alone a key that no schema holds can be a misspelled no.
+            fs.chmodSync(sub, 0o755);
+            place('{ "future_ui_option": false }');
+            expect(folderFileSaysNo(sub)).toBe(true);
         });
     });
 });

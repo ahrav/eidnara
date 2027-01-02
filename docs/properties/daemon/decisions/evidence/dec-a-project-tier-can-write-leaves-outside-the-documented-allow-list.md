@@ -87,13 +87,13 @@ Before any of this each reader judges the project's root, its `.eidnara` directo
 `packages/opencode-plugin/src/config/project-security.ts#whatCountsOfProject`): each has to be
 the user's, and by its mode writable for no other account, where the user's private group is no other
 and the sticky bit is no excuse. Where one is not, or the look at it fails, the reader goes on with a tier that
-holds the file's noes alone, each as a literal `false`: the four switches of memory in each reader, and in the daemon
+holds the file's noes alone, in each spelling that the daemon takes for one and each as a literal `false`: the four switches of memory in each reader, and in the daemon
 that of the review. A `false` of `terse_text_compression.enabled` and a `min_chars` go with them, and the merge takes
 the second where it is higher. Such a tier brings no rejection, so the admission is the user's tier's, and one warning
 names the file; one that does not parse has the reader's standing lines in its place, one in the daemon and two in each
 plugin. A file that cannot be read, and a link in its place, is refused as before below any root. An object that
 the daemon admitted while the three were the user's alone stands in for a file that does not parse, and one that it
-took from such a tier stands in for none. The daemon looks again at each load, since a held tier goes by the stamp of the file, which a change of
+took from such a tier stands in for none, but its noes stay in force beside a refused file (`keeps_noes_in`). The daemon looks again at each load, since a held tier goes by the stamp of the file, which a change of
 the root's mode does not move. The tier of the checkout's root above a route's root
 (`crates/daemon/src/config.rs#checkout_root_above`) gets no look: it turns memory, capture or the review off and sets nothing
 else from any root. An access list is not read, and an account in the user's private group passes.

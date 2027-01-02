@@ -1,4 +1,4 @@
-import { lstatSync, readlinkSync, statSync } from "node:fs";
+import { lstatSync, readlinkSync, type Stats, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { type JSONVisitor, visit } from "jsonc-parser";
@@ -213,13 +213,14 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
  * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
  * the plugin. `unreadBeside` is the line on an `eidnara.json` beside an `eidnara.jsonc` that is not refused so,
  * `undefined` where `unreadBesideLine` finds both names to lead to one file. The loaders drop it where the text gives no JSON object
- * as it is written: memory is off whole then, and the load says so.
+ * as it is written: memory is off whole then, and the load says so. `opened` is the status of the very file that was read.
  */
 export function readTierFile(
     path: string,
     tier: "user" | "project",
-): { rawText: string; rejections: string[]; unreadBeside?: string } {
-    const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
+): { rawText: string; rejections: string[]; unreadBeside?: string; opened?: Stats } {
+    const opened: { stat?: Stats } = {};
+    const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES, { opened });
     const rejections: string[] = [];
     try {
         new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -232,7 +233,7 @@ export function readTierFile(
         );
     }
     const unreadBeside = rejections.length === 0 ? unreadBesideLine(path) : undefined;
-    return { rawText: bytes.toString("utf8"), rejections, unreadBeside };
+    return { rawText: bytes.toString("utf8"), rejections, unreadBeside, opened: opened.stat };
 }
 
 /**

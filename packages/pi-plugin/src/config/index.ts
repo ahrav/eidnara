@@ -1,5 +1,5 @@
 import "@eidnara/opencode/config/prune-config-leaf";
-import { realpathSync } from "node:fs";
+import { realpathSync, type Stats } from "node:fs";
 import { basename } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
@@ -140,6 +140,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     isUnreadByDaemon?: boolean;
     /** As in {@link MemoryOptOutTier}. */
     isCaptureMisread?: boolean;
+    /** The status of the file that was read. */
+    opened?: Stats;
     /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
     unreadBeside?: string;
 }
@@ -183,6 +185,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             tokensSubstituted: scope === "user",
             unread: screen.unread,
             unreadBeside: screen.unread ? undefined : read.unreadBeside,
+            opened: read.opened,
             isUnreadByDaemon: refusals.length > 0,
             scope,
             config,
@@ -226,6 +229,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             ...optOutsBeside(beside),
             unreadPath: path,
             isUnreadByDaemon: read?.rejections.length !== 0,
+            opened: read?.opened,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],

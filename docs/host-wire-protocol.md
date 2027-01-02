@@ -2582,9 +2582,10 @@ for `memory.enabled`, `memory.auto_promote`, `memory.auto_capture` and `memory.a
 for `memory_reviewer.enabled` and for `terse_text_compression.enabled`, and a higher `terse_text_compression.min_chars`.
 The daemon refuses such a file for nothing. Where it gives no JSON object, no new review starts, and the four
 switches of `memory` are off unless an object stands in that an earlier load admitted from it while the check passed.
-What was taken from a file for which the check fails stands in for no file that is refused later. One warning of the
-daemon's names the file and the keys of it that the schema does not hold, in place of each warning by key that this
-section gives for a project's file, and no plugin refuses to start over a key of it. Each plugin makes the same check
+What was taken from a file for which the check fails stands in for no file that is refused later, but its noes hold
+until the daemon admits the file again. One warning of the daemon's names the file and the keys of it that the schema
+does not hold at the top level, in `memory`, `history_summarizer` or `compaction`, in place of each warning by key that this section gives for a project's file, and
+no plugin refuses to start over a key of it. Each plugin makes the same check
 for the same settings but the review's, judges a link in the place of the file by its target, and names a key that the
 schema does not hold in its warning. The pinned build of the portable contract's release 1 follows `memory.enabled`
 alone. Where a route's project root holds no entry `.git` and a directory above it does, the project tier of the nearest

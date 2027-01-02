@@ -1915,7 +1915,7 @@ such a folder memory is also off if the file at the root says `false` for
 `memory.enabled` or gives no JSON object; no earlier version stands in for that file there, except for the memory
 tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
 OpenCode's memory tools and its status go by the file at that root, and name no file below it. Where another account
-owns that root, a `false` for a memory switch in the folder's own file holds for both as well.
+owns that root, a `false` for a memory switch in the folder's own file holds for both, and for the capture, as well.
 
 A session that is open when you turn memory off can still have the project's memory until it ends. With the `false` in
 your own file, and in the daemon's where that is another one, capture takes nothing from what you type in it from then
@@ -2500,7 +2500,7 @@ it on. A project's file counts whole only where the project's root, its `.eidnar
 you and their modes let no other account write them. Where one of them fails that, the file can only turn
 `memory.enabled`, `memory.auto_promote`, `memory.auto_capture`, `memory.auto_search.enabled`, the review
 (`memory_reviewer.enabled`) and `terse_text_compression` off and raise `min_chars`, and a warning names it. Eidnara goes
-by the owner and the mode alone: it reads no access list, and an account in your private group passes.
+by the owner and the mode alone: it reads no access list, and a group that bears your own number counts as yours alone.
 A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
 delete the keys you did not choose. Some keys are accepted and have no effect: the schema says so of each, and
 `eidnara doctor` names those that you have set. The keys a user is most likely to change:
@@ -2617,7 +2617,8 @@ session that starts before it reads, since nobody can tell whether it says `"ena
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches, for
 a gateway and for a directory that an OpenCode server had open before the file broke. No version that was read while
 another account could write the project's root, its `.eidnara` directory or the file stands in for a later refusal of
-that file. A version read while only you could write it still stands in, with its switches. It brings back no new
+that file, but what it turned off stays off. A version read while only you could write it still stands in, with its
+switches. It brings back no new
 memory, no new summary and no review where the file is your own: they wait until it is right. A project whose own file
 is broken has no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In

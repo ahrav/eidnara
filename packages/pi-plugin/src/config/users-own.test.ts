@@ -1,4 +1,4 @@
-import { expect, it } from "bun:test";
+import { expect, it, spyOn } from "bun:test";
 
 import {
     misreadLinks,
@@ -8,6 +8,7 @@ import {
     misreadUnseen,
     misreadWithoutAnOwner,
     placeOfTheLook,
+    readsOfReplacedFile,
     readsOfUnreadPair,
     UNREAD_PAIR,
 } from "@eidnara/opencode/config/__tests__/users-own";
@@ -30,6 +31,11 @@ it("an_owner_that_cannot_be_read_keeps_only_the_files_no", () => {
 // not the user's takes the refusal away that the daemon keeps.
 it("a link counts by its target, and one in the place of the file is refused as before", () => {
     expect(misreadLinks(load)).toEqual([]);
+});
+
+// Rejects a look at the file's name behind the read, which can lead to another file by then.
+it("the look judges the very file that was read", () => {
+    expect(readsOfReplacedFile(load, spyOn)).toEqual([false, true]);
 });
 
 // Rejects a start that stops over a key of a file that others can write beside the user's own unread one, and a refusal

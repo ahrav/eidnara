@@ -2,6 +2,7 @@
  * What both plugins' loaders take from a project's file whose root, `.eidnara` directory or file another account can
  * write. The daemon's tests of the same names stand in the module `users_own` of `crates/daemon/src/config.rs`.
  */
+import * as fs from "node:fs";
 import {
     chmodSync,
     mkdirSync,
@@ -93,6 +94,8 @@ interface Reading {
 interface Row {
     modes: Modes;
     text: string;
+    /** The key that the schema does not hold, as the line names it. */
+    key?: string;
     user?: string;
     linked?: "file" | "directory";
     shouldRead: Reading;
@@ -100,7 +103,7 @@ interface Row {
 
 /** The rows that `load` reads otherwise than they say. */
 function misreadRows(load: Load, rows: readonly Row[]) {
-    return rows.flatMap(({ modes, text, user, linked, shouldRead }) =>
+    return rows.flatMap(({ modes, text, key = "no_such_key", user, linked, shouldRead }) =>
         withProject(
             modes,
             text,
@@ -110,7 +113,7 @@ function misreadRows(load: Load, rows: readonly Row[]) {
                 const look = lookOf(root, file);
                 const lines: Record<string, Reading["named"][number]> = {
                     [look]: "the look",
-                    [`${look} Eidnara does not know "no_such_key" in it.`]: "the look and the key",
+                    [`${look} Eidnara does not know "${key}" in it.`]: "the look and the key",
                 };
                 const reads: Reading = {
                     switches: [enabled, auto_promote, auto_capture, auto_search.enabled],
@@ -169,6 +172,28 @@ const KEEPS_ITS_NO: readonly Row[] = [
         text: '{ "smart_drops": true, "smart_drops": true, "cache_ttl": "5m" }',
         shouldRead: { ...NOES_ALONE, switches: ON },
     },
+    // A switch in another spelling or place, each as the daemon hears it. A `true` there turns nothing off.
+    ...[
+        { text: '{ "memory.auto_capture": false }', key: "memory.auto_capture", off: [2] },
+        { text: '{ "memory.auto_promote": 0 }', key: "memory.auto_promote", off: [1] },
+        { text: '{ "Memory.Enable": false }', key: "Memory.Enable", off: [0] },
+        { text: '{ "Enable": false }', key: "Enable", off: [0] },
+        { text: '{ "memory": { "enable": false } }', key: "memory.enable", off: [0] },
+        { text: '{ "MEMORY": { "enabled": false } }', key: "MEMORY", off: [0] },
+        { text: '{ "MEMORY": true }', key: "MEMORY", off: [0] },
+        { text: '{ "memory.auto_capture": true }', key: "memory.auto_capture", off: [] },
+        { text: '{ "MEMORY": { "auto_capture": false } }', key: "MEMORY", off: [] },
+        { text: '{ "memory": { "enabeld": false } }', key: "memory.enabeld", off: [] },
+    ].map(({ text, key, off }) => ({
+        modes: OPEN_ROOT,
+        text,
+        key,
+        shouldRead: {
+            ...NOES_ALONE,
+            switches: ON.map((_, at) => !(off as number[]).includes(at)),
+            named: ["the look and the key"] satisfies Reading["named"],
+        },
+    })),
     {
         // A project's file turns Eidnara off in no harness, and the line on the switch says so.
         modes: OPEN_ROOT,
@@ -216,6 +241,36 @@ const KEEPS_ITS_NO: readonly Row[] = [
 ];
 
 export const misreadNoes = (load: Load) => misreadRows(load, KEEPS_ITS_NO);
+
+/**
+ * What a load takes of a file whose mode is another one at its read than where its name is looked at behind that, as while
+ * a save puts a new file in its place: whether it counts whole, first with the read file open to others and then the name.
+ * `spyOn` is the runner's, which a module that is no test file may not ask for itself.
+ */
+export const readsOfReplacedFile = (load: Load, spyOn: typeof import("bun:test").spyOn) =>
+    [true, false].map((isReadOpen) =>
+        withProject(OWN, '{ "temporal_awareness": false }', (root, file) => {
+            const [opened, named] = [fs.fstatSync, fs.statSync];
+            const open = <T extends fs.Stats | undefined>(stats: T, is: boolean): T => {
+                if (stats && is) stats.mode |= 0o022;
+                return stats;
+            };
+            const mocks = [
+                spyOn(fs, "fstatSync").mockImplementation(((fd: number) =>
+                    open(opened(fd), isReadOpen)) as typeof fs.fstatSync),
+                spyOn(fs, "statSync").mockImplementation(((path: string, options: undefined) =>
+                    open(
+                        named(path, options),
+                        !isReadOpen && path === file,
+                    )) as typeof fs.statSync),
+            ];
+            try {
+                return !load(root).config.temporal_awareness;
+            } finally {
+                for (const mock of mocks) mock.mockRestore();
+            }
+        }),
+    );
 
 /**
  * With the user's own `eidnara.jsonc` a directory, which cannot be read, and an `eidnara.json` beside it that others can
