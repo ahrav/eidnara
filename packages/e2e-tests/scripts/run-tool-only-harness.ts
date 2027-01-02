@@ -565,11 +565,15 @@ async function nativeHost(launcher: string, dataRoot: string, bind: string, ...o
     const env = { XDG_DATA_HOME: dataRoot };
     const gateway = spawn(launcher, ["gateway", ...options], { env });
     const lines = createInterface({ input: gateway.stdout })[Symbol.asyncIterator]();
+    let sent = 0;
     const ask = async (operation: string, body: object): Promise<string> => {
-        const request = { [operation]: { request_id: "native", ...body } };
+        // An id of its own for each send, of one length, so that no row's bytes turn on how many went ahead.
+        const request_id = `n${String(++sent).padStart(5, "0")}`;
+        const request = { [operation]: { ...body, request_id } };
         gateway.stdin.write(`${JSON.stringify(request)}\n`);
-        const { value } = await lines.next();
-        if (typeof value !== "string") throw new Error("the native gateway ended");
+        const late = Bun.sleep(SEED_MS).then(() => ({ value: undefined }));
+        const { value } = await Promise.race([lines.next(), late]);
+        if (typeof value !== "string") throw new Error("the native gateway gave no answer");
         return value;
     };
     const bound = async () => JSON.parse(await ask("bind", JSON.parse(bind))).handle;
@@ -687,7 +691,10 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
     const past = [{ id: "past", name: READ, input: imported }];
     const [given = []] = await modelIsGiven(env, run, past);
     const line = await native.ask("read", { source: "memory", ...imported });
-    show("content: an import past the bound", line, given, orchard.content);
+    const isShown = tableRow("content", line, [line], orchard.content).held;
+    const row = isShown ? "content: an import past the bound" : "NOTHING SHOWN of the import";
+    show(row, line, given, orchard.content);
+    held.push(isShown);
 
     await output(["claude", "mcp", "remove", "eidnara", "--scope", "local"], project, env);
     await output(["bash", "-c", `${register} --scan-bound 1`], project, env);
