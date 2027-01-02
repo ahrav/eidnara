@@ -34,8 +34,8 @@ sessions, and a long session keeps working inside its context window where the h
   beside one entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
-  line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
-  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, a rule between a pair of tag
+  line, a rule that comes after a line of yours ending in a colon, a sentence that touches a code
+  fence with no empty line between, a rule between a pair of tag
   lines such as `<rules>` and `</rules>`, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
@@ -917,7 +917,7 @@ What a fresh install does:
   session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
-  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
@@ -2509,12 +2509,16 @@ otherwise, all that the script prints counts as that tool's result. While you li
 script whose calls Pi did not record in full. Another Pi extension of yours that takes the record of a script's calls out
 of its result takes this away for that result; list `codemode` too then. In Pi, a
 command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
-ended, and none of its output. But for the cases
+ended, and none of its output. A file that you give with a message counts as `read`: one that you name with `@` in
+OpenCode's prompt or in the text of one of its slash commands or give with `opencode run -f`, one that you give as
+`pi @notes.md`, and a file or selection that you attach from an editor that runs `opencode acp`, where its first line is a path or
+a URI alone in brackets. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, and in Pi a script can call neither
 `eidnara_memory` nor `eidnara_note`, but Eidnara can take one where it has not seen
-the result yet or where later messages already followed it. It keeps the call with its arguments as it keeps any call,
+the result yet or where later messages already followed it. The model's answer to a
+message with such a file is such an answer too. If you want the model to remember something that you said there, ask for it in your next message, and leave out what the file says. Eidnara keeps the call with its arguments as it keeps any call,
 unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
 summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
@@ -2525,7 +2529,7 @@ type into OpenCode's question tool is part of its result: Eidnara keeps it nowhe
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
 again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before;
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says how to remove that.
-What Eidnara has withheld in a session stays withheld there when you take its tool off the list, once this version has withheld something in that session. Where your harness makes the session's summaries itself, a result that only an earlier version withheld can be kept again once you take its tool off the list. In a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
+What Eidnara has withheld in a session stays withheld there when you take its tool off the list, once this version has withheld something in that session. Where your harness makes the session's summaries itself, a result that only an earlier version withheld can be kept again once you take its tool off the list. In a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, a file that you give with a message, and what you type into OpenCode's question tool, go by the list alone.
 Where
 Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Behind the repair it takes up again the results that this version withheld only because it could not read the list, but for those of the tools that the repaired list names. It takes up the answer to such a result only where the conversation still shows that result.
 Pi, where it
@@ -2542,6 +2546,9 @@ But it keeps out what the agent reads from the file to which your harness saved 
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
+Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
+Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
+In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
