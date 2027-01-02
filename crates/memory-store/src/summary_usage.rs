@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use storage::GuardedConn;
 
+use crate::report::reportln;
 use crate::{MemoryStore, MemoryStoreError, stored_row_serde_error};
 
 /// The counts stand in `cache_state`, those of one [`SummaryScope`] in one row. The baseline has no table for them, and a
@@ -38,8 +39,8 @@ fn keys_of(parts: &[&str]) -> [String; 2] {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SummaryCount<Row> {
     pub since_ms: i64,
-    /// The start of the daemon.
-    pub daemon_ms: i64,
+    /// A number that the daemon drew at its start.
+    pub daemon: u64,
     pub rows: Vec<Row>,
 }
 
@@ -55,22 +56,37 @@ impl MemoryStore {
         &self,
         scope: &SummaryScope,
     ) -> Result<Vec<SummaryCount<Row>>, MemoryStoreError> {
-        Ok(self.inner.with_conn(|conn| held(conn, scope))?)
+        let counts = self.inner.with_conn(|conn| held(conn, scope))?;
+        let counts = counts.map(|counts| serde_json::from_str::<Counts<Row>>(&counts));
+        match counts.transpose() {
+            Ok(counts) => Ok(counts.map_or_else(Vec::new, |counts| counts.counts)),
+            Err(error) => Err(MemoryStoreError::Serde(error.to_string())),
+        }
     }
 
-    /// Puts what `change` makes of the counts of `scope` in their place, in one transaction. `change` gets the earliest
-    /// beginning that a new one can have: the first behind that of each count of the session id, under whatever project
-    /// and harness, so a reader tells each by its beginning. The row names no activity, as that of the capture switch.
+    /// Puts what `change` makes of the counts of `scope` in their place, in one transaction; where it leaves none, the row
+    /// stays as it is. `change` gets the earliest beginning that a new one can have: the first behind that of each count of
+    /// the session id, under whatever project and harness, so a reader tells each by its beginning. Counts that cannot be
+    /// read are said in the log and begun anew, since no later one could be kept beside them. The row names no activity, as
+    /// that of the capture switch.
     pub fn change_summary_counts<Row: Serialize + DeserializeOwned, T>(
         &self,
         scope: &SummaryScope,
         change: impl FnOnce(&mut Vec<SummaryCount<Row>>, i64) -> T,
     ) -> Result<T, MemoryStoreError> {
         Ok(self.inner.with_conn_fenced(|tx| {
-            let mut counts = held(tx, scope)?;
+            let counts = held(tx, scope)?;
+            let counts = counts.map(|counts| serde_json::from_str::<Counts<Row>>(&counts));
+            let mut counts = match counts.transpose() {
+                Ok(counts) => counts.map_or_else(Vec::new, |counts| counts.counts),
+                Err(error) => {
+                    reportln!("memory-store: a session's counts of summaries begin anew: {error}");
+                    Vec::new()
+                }
+            };
             let latest: Option<i64> = tx
                 .prepare_cached(
-                    "SELECT MAX(json_extract(meta, '$.latest_ms')) FROM cache_state
+                    "SELECT MAX(json_extract(iif(json_valid(meta), meta, '{}'), '$.latest_ms')) FROM cache_state
                       WHERE session_id >= ?1 AND session_id < ?2",
                 )?
                 .query_row(keys_of(&[&scope.session]), |row| row.get(0))?;
@@ -87,44 +103,12 @@ impl MemoryStore {
             Ok(changed)
         })?)
     }
-
-    /// Ends the counts of `session` under each of `projects`. [`Self::delete_session_of`] has done so by then, and a run
-    /// that was on its way can have begun one anew since. Writes nothing where none stands.
-    pub fn forget_summary_counts(
-        &self,
-        session: &str,
-        projects: &BTreeSet<String>,
-    ) -> Result<(), MemoryStoreError> {
-        let [first, end] = keys_of(&[session]);
-        let stands: bool = self.inner.with_conn(|conn| {
-            conn.prepare_cached(
-                "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id >= ?1 AND session_id < ?2)",
-            )?
-            .query_row([first, end], |row| row.get(0))
-        })?;
-        if stands {
-            (self.inner).with_conn_fenced(|tx| delete_counts(tx, session, projects))?;
-        }
-        Ok(())
-    }
 }
 
-fn held<Row: DeserializeOwned>(
-    conn: &GuardedConn<'_>,
-    scope: &SummaryScope,
-) -> rusqlite::Result<Vec<SummaryCount<Row>>> {
-    let counts: Option<String> = conn
-        .prepare_cached("SELECT meta FROM cache_state WHERE session_id = ?1")?
+fn held(conn: &GuardedConn<'_>, scope: &SummaryScope) -> rusqlite::Result<Option<String>> {
+    conn.prepare_cached("SELECT meta FROM cache_state WHERE session_id = ?1")?
         .query_row([scope.key()], |row| row.get(0))
-        .optional()?;
-    counts.map_or_else(
-        || Ok(Vec::new()),
-        |counts| {
-            let counts: Counts<Row> =
-                serde_json::from_str(&counts).map_err(stored_row_serde_error)?;
-            Ok(counts.counts)
-        },
-    )
+        .optional()
 }
 
 /// Deletes the counts of `session` under each of `projects`, whatever the harness. Says how many rows there were.
@@ -159,15 +143,15 @@ mod tests {
     fn begin(counts: &mut Vec<SummaryCount<u64>>, since_ms: i64) {
         counts.push(SummaryCount {
             since_ms,
-            daemon_ms: 1,
+            daemon: 1,
             rows: vec![7],
         });
     }
 
     /// The deletion of a session ends its counts under each harness of the project that it is for, in the one
-    /// transaction. The count of another project for the same id stands, and so do those of sessions whose ids begin or
+    /// transaction: where they cannot go, the session's own row stays too. The count of another project for the same id stands, and so do those of sessions whose ids begin or
     /// end alike. Fails for a range of keys that ends too late or too early, and for a deletion that leaves the counts to
-    /// the daemon's second look, which a stop of the daemon can keep from coming.
+    /// a second one, which a stop of the daemon can keep from coming.
     #[test]
     fn a_deleted_session_ends_its_counts_for_the_projects_of_the_deletion_alone() {
         let dir = tempfile::tempdir().unwrap();
@@ -193,10 +177,16 @@ mod tests {
                 is_proven: true,
                 is_marked: true,
             };
-            let deleted = store.delete_session_of(session, "/notes", &queues, asked, projects, 5);
-            deleted.unwrap().unwrap().rows
+            store.delete_session_of(session, "/notes", &queues, asked, projects, 5)
         };
-        assert_eq!(delete("s"), delete("without a count") + 2);
+        let sql = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
+        sql("CREATE TRIGGER stays BEFORE DELETE ON cache_state WHEN json_extract(OLD.meta, '$.latest_ms') IS NOT NULL
+             BEGIN SELECT RAISE(ABORT, 'the counts stay'); END");
+        assert!(delete("s").is_err());
+        assert!(store.has_cache_state("s").unwrap());
+        sql("DROP TRIGGER stays");
+        let rows = |session: &str| delete(session).unwrap().unwrap().rows;
+        assert_eq!(rows("s"), rows("without a count") + 2);
         let stands = |scope: &SummaryScope| !store.summary_counts::<u64>(scope).unwrap().is_empty();
         assert!(!goes.iter().any(stands));
         assert!(stays.iter().all(stands));

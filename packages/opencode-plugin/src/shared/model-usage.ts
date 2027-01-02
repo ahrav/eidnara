@@ -98,7 +98,8 @@ export const COUNTS = ["input", "output", "cache_read", "cache_write"] as const;
 
 /**
  * One row a kind: a session has a `summary` row for each model, and a status says their sum. A row with a reported call
- * tells its counts, and the sum has counts where each such row has them. The rows of one account began together.
+ * tells its counts, and the sum has counts where each such row has them. The sum has the beginning of the first row, which
+ * is the earliest: the daemon gives a session's oldest count first, and a project's rows began together.
  */
 function summed(rows: Row[]): Row[] {
     const sums = new Map<unknown, Row>();
@@ -132,6 +133,9 @@ export function modelUsageLines(status: unknown, isProjectKnown: boolean): strin
             linesOf(row, scope, since),
         );
     const lines = [
+        ...(usage.session_unread === true
+            ? ["- Summaries of this session: their counts could not be read."]
+            : []),
         ...all(usage.session, " of this session"),
         ...(isProjectKnown ? all(usage.project, ", for the whole project") : []),
     ];

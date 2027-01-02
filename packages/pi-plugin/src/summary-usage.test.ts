@@ -144,8 +144,8 @@ it("prices a difference of several calls at the model's base price and one long 
     ]);
 });
 
-// Rejects the second project's tokens left out, which the build of 2 January 2027 did: its rows had the daemon's one
-// start, and so the note of the first project's.
+// Rejects an entry of one project's count that stands for another's whose beginning is a millisecond later. That no two
+// counts begin alike is the daemon's rule: `no_two_counts_of_one_session_id_begin_alike` in its `model_usage.rs`.
 it("adds the counts of two projects that share the session's id", () => {
     const first = row("anthropic/opus", 1, [1_000, 50, 0, 0], { since_ms: SINCE });
     const second = row("anthropic/opus", 1, [900, 40, 0, 0], { since_ms: SINCE + 1 });
@@ -159,14 +159,21 @@ it("adds the counts of two projects that share the session's id", () => {
 
 // Rejects the tokens of a ninth model left out, which the build of 2 January 2027 did, and a second entry for them.
 it("adds the row whose models the daemon does not name, with its tokens and no cost", () => {
-    const session = [row("anthropic/opus", 1, [7, 5, 0, 0]), row(undefined, 3, [900, 40, 30, 2])];
-    const [, unnamed] = unbookedSummaries({ since_ms: SINCE, session }, "ses-1", [], listed);
-    expect(unnamed).toMatchObject({ provider: "eidnara", model: "unnamed-model", note: NOTE });
+    // A model that is listed under the very name, and that a summary ran under, is another one and has its price.
+    const like = "eidnara/unnamed-model";
+    const all = (name: string) => (name === like ? opus : listed(name));
+    const session = [row(like, 1, [7, 5, 0, 0]), row(undefined, 3, [900, 40, 30, 2])];
+    const [named, unnamed] = unbookedSummaries({ since_ms: SINCE, session }, "ses-1", [], all);
+    expect([named?.note, named?.usage.cost.total.toFixed(6)]).toEqual([NOTE, "0.000096"]);
+    const note = `${NOTE}, models not named`;
+    expect(unnamed).toMatchObject({ provider: "eidnara", model: "unnamed-model", note });
     const { cost, ...counts } = unnamed?.usage ?? {};
     const tokens = { input: 900, output: 40, cacheRead: 30, cacheWrite: 2, totalTokens: 972 };
     expect([counts, cost?.total]).toEqual([tokens, 0]);
-    const held = [entry("anthropic/opus", [7, 5, 0, 0]), { type: "usage", ...unnamed }];
+    const held = [named, unnamed].map((record) => ({ type: "usage", ...record }));
     expect(added(session, held)).toEqual([]);
+    const grown = [session[0], row(undefined, 4, [950, 40, 30, 2])];
+    expect(added(grown, held)).toEqual([[like, note, [50, 0, 0, 0], 0]]);
 });
 
 it("adds nothing for a row without whole counts, without a start or with an odd name, and does not throw", () => {

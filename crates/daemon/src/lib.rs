@@ -9202,6 +9202,8 @@ impl HandlerCore {
                 // From here until the roots are gone below, the process's proof is of a session that is gone or going. It ends with this block on every way out of it.
                 let deleting = Arc::new(session_id.clone());
                 *core.named_files.deleting.lock().expect("deleting") = Arc::downgrade(&deleting);
+                // Held over the store's delete, so that a run that was on its way is counted ahead of it or not at all.
+                let counting = core.model_usage.deleting();
                 let deleted = store
                     .delete_session_of(
                         &session_id,
@@ -9216,6 +9218,7 @@ impl HandlerCore {
                         message: error.to_string(),
                     })?
                     .ok_or_else(cross_root_lineage_error)?;
+                counting.forget(&session_id, &deleted.projects);
                 // The gate keeps the id with the projects that the deletion was for, so a message with no time that waits behind this delete in a `memory.capture` request of one of them, or comes after it, is not stored. One with a time goes by the store's mark.
                 // The number is the one that the epoch has behind the advance below, so a pass that begins until then is fenced.
                 fence.session_deleted(core.source_capture.epoch() + 1, deleted.projects.clone());
@@ -9230,8 +9233,6 @@ impl HandlerCore {
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     capture.forget_session(&session_id, &deleted.projects);
                 }
-                core.model_usage
-                    .forget_session(&store, &session_id, &deleted.projects);
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()
@@ -16623,6 +16624,8 @@ impl CompositeComponent for Handler {
         }
         // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
+        // No later summary or status of this daemon offers the store a count that it refused.
+        self.model_usage.write();
         kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
         let mut unresolved = None;
@@ -55973,7 +55976,6 @@ mod tests {
             )
         };
         assert!(status().await.get("model_usage").is_none());
-        let began = now_ms();
         let gate = Arc::clone(&handler.capture_commit_gate);
         let (holding, held) = tokio::sync::oneshot::channel();
         let (release, released) = std::sync::mpsc::channel();
@@ -55999,8 +56001,8 @@ mod tests {
         assert_eq!(wrapup["rounds"], 1, "{wrapup}");
         assert!(!store.load_history_segments("ses").unwrap().is_empty());
         let shown = status().await;
-        let since_ms = shown["model_usage"]["session"][0]["since_ms"].as_i64();
-        assert!((began..=now_ms()).contains(&since_ms.unwrap()));
+        let since_ms = &shown["model_usage"]["session"][0]["since_ms"];
+        assert!(since_ms.is_i64(), "{shown}");
         assert_eq!(
             shown["model_usage"]["session"],
             json!([{
@@ -56123,6 +56125,100 @@ mod tests {
         let shown = ask(&next, status).await;
         assert_eq!(shown["model_usage"]["session"], counted, "{shown}");
         host.end().await;
+    }
+
+    /// What becomes of a count that the store does not take at the run's end, by a trigger that refuses it until the
+    /// daemon ends, and by another connection that holds the store's write lock for longer than a write waits. The first
+    /// summary is published, and the count is written as the daemon ends. In the second the count is offered again ahead of
+    /// the summary's own commit, which the trigger of the test before refuses without it. Fails for a daemon that ends with
+    /// what the store had refused, and for one that offers it at a later summary or status alone.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_count_that_the_store_refused_is_offered_ahead_of_the_summary_and_as_the_daemon_ends()
+    {
+        use crate::history_summarizer_producer::host_tests::TestHost;
+
+        for is_locked in [false, true] {
+            let held: Arc<std::sync::OnceLock<(PathBuf, std::sync::mpsc::Sender<()>)>> =
+                Arc::default();
+            let lock = Arc::clone(&held);
+            let report = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+            let host = TestHost::answering(&report, move |request| {
+                if let Some((file, holds)) = lock.get() {
+                    let (file, holds) = (file.clone(), holds.clone());
+                    let (taken, is_taken) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let other = rusqlite::Connection::open(file).unwrap();
+                        // The daemon writes the run's id into the session's row beside the run.
+                        let named = "SELECT COUNT(*) FROM cache_state
+                            WHERE json_extract(meta, '$.history_summarizer.producer_run_id') IS NOT NULL";
+                        let is_named = || other.query_row(named, [], |row| row.get::<_, i64>(0));
+                        while is_named().unwrap() == 0 {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+                        taken.send(()).unwrap();
+                        // A write waits for five seconds.
+                        std::thread::sleep(Duration::from_millis(6_500));
+                        other.execute_batch("ROLLBACK").unwrap();
+                        holds.send(()).unwrap();
+                    });
+                    is_taken.recv().unwrap();
+                }
+                history_summarizer_output_for_prompt(&request.prompt)
+            })
+            .await;
+            let (handler, store, dir, project) = handler_with_factory(
+                host.producer_factory(),
+                default_test_config(),
+                Arc::new(MissingSessionResolver),
+                "pi",
+            );
+            let binding = SessionBinding {
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            };
+            handler.bind_route(test_route(7), binding.clone());
+            cache_wrapup_messages(&handler, wrapup_messages(20, 40));
+            let (holds, let_go) = std::sync::mpsc::channel();
+            let trigger = if is_locked {
+                let file = PathBuf::from(sqlite_store_path(
+                    dir.path().join("data").to_str().unwrap(),
+                    DEFAULT_MODULE_ID,
+                ));
+                held.set((file, holds)).unwrap();
+                "CREATE TRIGGER refuses BEFORE INSERT ON history_segments
+                    WHEN NOT EXISTS (SELECT 1 FROM cache_state WHERE json_extract(meta, '$.counts[0].rows[0].calls') = 1)
+                    BEGIN SELECT RAISE(ABORT, 'published ahead of its count'); END"
+            } else {
+                "CREATE TRIGGER refuses BEFORE INSERT ON cache_state WHEN json_valid(NEW.meta) AND NEW.meta LIKE '{\"latest_ms\"%'
+                    BEGIN SELECT RAISE(ABORT, 'no count'); END"
+            };
+            store.execute_tag_sql_for_test(trigger).unwrap();
+            let wrapup = json!({"method": "session.wrapup", "session_id": "ses", "keep": 5});
+            let wrapup = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+            assert_eq!(wrapup["disposition"], "completed", "{is_locked}: {wrapup}");
+            assert!(!store.load_history_segments("ses").unwrap().is_empty());
+            if is_locked {
+                let_go
+                    .try_recv()
+                    .expect("the count waited for the other connection");
+            }
+            store
+                .execute_tag_sql_for_test("DROP TRIGGER refuses")
+                .unwrap();
+            if !is_locked {
+                handler.shutdown().await.unwrap();
+            }
+            let next = model_usage::ModelUsage::default();
+            let counted = json!(next.status(&store, &binding))["session"][0].clone();
+            assert_eq!(
+                (&counted["calls"], &counted["input"]),
+                (&json!(1), &json!(31)),
+                "{is_locked}"
+            );
+            host.end().await;
+        }
     }
 
     fn cache_wrapup_messages_with_limit(

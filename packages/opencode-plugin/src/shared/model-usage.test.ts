@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { modelUsageLines } from "./model-usage";
+import { modelUsageLines, timeOf } from "./model-usage";
 
 const SUMMARIES = {
     kind: "summary",
@@ -72,11 +72,11 @@ describe("the model calls of Eidnara", () => {
         const [first, ...more] = linesOf({ since_ms, project: own("sorting", later) });
         expect(first).toStartWith("- Sorting of memories, for the whole project: 14 calls, ");
         expect(more).toHaveLength(1);
-        expect(more[0]).toMatch(/^ {2}- Counted since .*20\d\d.* alone\.$/);
+        expect(more[0]).toBe(`  - Counted since ${timeOf(later)} alone.`);
         const [count, ...begun] = linesOf({ since_ms, session: own("summary", earlier) });
         expect(count).toStartWith("- Summaries of this session: 14 calls, ");
         expect(begun).toHaveLength(1);
-        expect(begun[0]).toMatch(/^ {2}- Counted since .*20\d\d.*, by earlier daemons as well\.$/);
+        expect(begun[0]).toBe(`  - Counted since ${timeOf(earlier)}, by earlier daemons as well.`);
         expect(linesOf({ since_ms, session: own("summary", later) })).toHaveLength(1);
         for (const odd of [since_ms, undefined, 0, "x"]) {
             expect(linesOf({ since_ms, session: own("summary", odd) })).toHaveLength(1);
@@ -111,13 +111,19 @@ describe("the model calls of Eidnara", () => {
             refusedThrice,
         ]);
         const since_ms = 1_766_880_000_000;
-        // The rows of a session began together, and the line says so once.
-        const [first, later] = [reached, other].map((row) => ({
-            ...row,
-            since_ms: since_ms - 86_400_000,
-        }));
-        const lines = linesOf({ since_ms, session: [first, later] });
-        expect(lines.filter((line) => line.includes("Counted since "))).toHaveLength(1);
+        // An earlier daemon's count stands ahead of this one's, and the line says when that one began.
+        const counts = [since_ms - 86_400_000, since_ms + 60_000];
+        const session = [reached, other].map((row, at) => ({ ...row, since_ms: counts[at] }));
+        const since = linesOf({ since_ms, session }).filter((line) => line.includes("since "));
+        const began = timeOf(counts[0]);
+        expect(since).toEqual([`  - Counted since ${began}, by earlier daemons as well.`]);
+    });
+
+    // Rejects a status that passes a count by that the daemon could not read.
+    it("say that the counts of a session's summaries could not be read", () => {
+        expect(linesOf({ since_ms: 1, session_unread: true })).toEqual([
+            "- Summaries of this session: their counts could not be read.",
+        ]);
     });
 
     it("are not spoken of where the daemon gives none or has made no call", () => {

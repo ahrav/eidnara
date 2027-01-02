@@ -753,9 +753,10 @@ directory you start in, or in your own. Releases up to `eidnara-2026.12.29` do n
 [another user file](#configuration), set all of these in that one as well. A secret that an earlier release stored in
 the clear, and that only the newer one
 masks, can show again. A session that you deleted in OpenCode while the daemon could not answer stays in the store until
-you use the newer release again. A release from before this one does not read the note of a delete: a session that you
-deleted and brought back can have its earlier messages read for memory again, or its new ones refused. Begin a new
-session in its place. The gateway of a release before `eidnara-2026.12.29` serves no memory that is kept for one
+you use the newer release again. Under a release from before this one the deletion of a session leaves the counts of its
+summaries in the store, with tokens and the names of models. Such a release does not read the note of a delete either: a
+session that you deleted and brought back can have its earlier messages read for memory again, or its new ones refused.
+Begin a new session in its place. The gateway of a release before `eidnara-2026.12.29` serves no memory that is kept for one
 principal, and that release's `erase-record`, where it has one, answers for such a memory as for an id never written. To
 have one erased, do it with the newer release before you go back.
 
@@ -2850,20 +2851,24 @@ when its answer arrives, to the session that is open in the Pi that made it, als
 session. It stays out where that session's file is gone or another Pi has written to it since, and while you stand at an
 earlier point of the session after `/tree`. Summaries are added at the end of the agent's turn, and a moment after a
 session with earlier turns opens in Pi's interactive modes, so one that ends after you quit is added when you open the
-session again or at the end of its next turn. The daemon keeps what a session's summaries took in its store until the
-session is deleted there, so what was not yet added when it stops or restarts is added later, however many other
-sessions it has counted since. Each run of the daemon begins a count of its own, up to 64 for a session, so a store that
-you put back from a copy keeps nothing that is summarized later out of the totals. Where a session goes on in another
-folder, each folder has counts of its own, which are added while the session is open there. Summaries by a model beyond
-the first 64 of a count, or by one whose name looks like a secret or is longer than 512 bytes, are added together under
-the name `eidnara/unnamed-model`, with their tokens and no cost. Calls that reported no tokens stay out, as a cancelled
-one or one that the end of the daemon cut off, and so do the sorting of memories and hosted reviews, which belong to the
-project and not to one session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls counted for this session
-and, for the project, the sorting and hosted review calls and the calls that harnesses reported after reading messages
-for memory. There is no row for a kind with no counted call. The counts of the session's summaries stand in the daemon's
-store, and the others stay in the running daemon. The status does not count direct reviews under an owner's recorded
-approval or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
-dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
+session again or at the end of its next turn, and where you turned the summaries off meanwhile, once they are on again.
+What was not yet added when the daemon stops or restarts is added later, however many other sessions it has counted
+since. Each run of the daemon begins a count of its own, so a store that you put back from a copy keeps nothing that is
+summarized later out of the totals; what Pi had not yet added of the store whose place it takes is gone with that one.
+Where a session goes on in another folder, each folder has counts of its own, which are added while the session is open
+there. Summaries by a model beyond the first 64 that a count names, or by one whose name looks like a secret or is longer
+than 512 bytes, are added together under the name `eidnara/unnamed-model`, with their tokens and no cost. Calls that
+reported no tokens stay out, as a cancelled one or one that the end of the daemon cut off, and so do the sorting of
+memories and hosted reviews, which belong to the project and not to one session, and `/eidnara-aug`. `/eidnara-status`
+shows the summary calls counted for this session and, for the project, the sorting and hosted review calls and the calls
+that harnesses reported after reading messages for memory. There is no row for a kind with no counted call.
+
+The counts of a session's summaries stand in the daemon's store until the session is deleted there; the other counts
+stay in the running daemon. A stored count holds calls and tokens, the time at which it began, a random number for the
+daemon that made it, the session's id, a digest of the project's path, the harness, and the names of the models but for
+one that looks like a secret or is over 512 bytes; it holds no text of a message. The status does not count direct
+reviews under an owner's recorded approval or the other calls that your harness makes itself, such as `/eidnara-aug`. In
+Pi the status is a dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
 A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for
 memory also where you stopped its answer. Escape cancels `/eidnara-aug` while it prepares, where its notice names the
