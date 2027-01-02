@@ -171,9 +171,16 @@ describe("what the plugin's search answered", () => {
 
     it("is told apart as what the memories and what the summaries hold", () => {
         const text = `${one}${WORDS}\n\n${summary}a rope\n\n[messages 5-8] ${summary}the quay`;
-        const read = { inMemories: ["lantern", "quay"], inSummaries: ["quay"], isWhole: true };
-        expect(readSearch(text, WORDS, true)).toMatchObject(read);
-        expect(readSearch(text, WORDS, true, ["rope"]).inSummaries).toEqual(["rope"]);
+        const sought = ["lantern", "quay", "rope"];
+        const read = {
+            inMemories: ["lantern", "quay"],
+            inSummaries: ["quay", "rope"],
+            isWhole: true,
+        };
+        expect(readSearch(text, WORDS, true, sought)).toMatchObject(read);
+        // An answer of another form can repeat the words of its query, and a word beside them is told.
+        const other = readSearch("Error: a lantern on a rope", WORDS, true, sought);
+        expect([other.inMemories, other.isWhole]).toEqual([["rope"], false]);
     });
 
     it.each([
@@ -277,7 +284,7 @@ describe("the harness's own store", () => {
             expect(() => piEntriesOf(other, "one")).toThrow("not the one of session one");
         for (const id of [undefined, "", 7, "a"])
             expect(() => piEntriesOf(file(header, said("a"), typed, said(id)), "one")).toThrow(
-                "line 4 of Pi's file is a model's message with no id of its own",
+                "entry 4 of Pi's file is a model's message with no id of its own",
             );
     });
 
@@ -285,16 +292,8 @@ describe("the harness's own store", () => {
         const sessions = "/home/pi/sessions";
         for (const file of [`${sessions}/--work--/a.jsonl`, `${sessions}/..a.jsonl`])
             expect(requireTranscript(file, sessions)).toBe(file);
-        for (const other of [
-            undefined,
-            "",
-            { path: `${sessions}/a.jsonl` },
-            "/home/data/eidnara/a.jsonl",
-            "sessions/a.jsonl",
-            sessions,
-            "/home/pi/sessions-2/a.jsonl",
-            `${sessions}/../a.jsonl`,
-        ])
+        const near = ["", "-2/a.jsonl", "/../a.jsonl"].map((end) => `${sessions}${end}`);
+        for (const other of [...near, undefined, "", {}, "sessions/a.jsonl", "/home/data/a.jsonl"])
             expect(() => requireTranscript(other, sessions)).toThrow("no file below");
     });
 

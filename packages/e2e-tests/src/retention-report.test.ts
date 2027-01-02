@@ -100,7 +100,8 @@ const HIT: Searched = { ...UNRELATED, inSummaries: FIRST };
 const MISS: Searched = { ...UNRELATED, isMiss: true, saysWithheld: true };
 const LATER: Searched = { ...UNRELATED, inSummaries: ["cobalt", "kettle", "pier"] };
 /** What the search for all words answers where the first answer stands nowhere, and where it stands in a summary. */
-const BOTH: Searched = { ...LATER, inMemories: ["listens"] };
+const FACT = ["listens"];
+const BOTH: Searched = { ...LATER, inMemories: FACT, inSummaries: LATER.inSummaries.concat(FACT) };
 const ALL: Searched = { ...BOTH, inSummaries: [...BOTH.inSummaries, ...FIRST] };
 const EVERY = "the search for words of a memory, the later answer and the first one";
 
@@ -303,7 +304,7 @@ describe("what a searched session shows", () => {
             "a search finds a listed tool's words",
             {
                 ...LISTED,
-                searched: { ...LISTED.searched, first: { ...UNRELATED, inMemories: FIRST } },
+                searched: { ...LISTED.searched, first: { ...UNRELATED, inMemories: ["compass"] } },
             },
             "the search for the first answer's words found a word of the first answer",
         ],
@@ -436,7 +437,7 @@ describe("what a searched session shows", () => {
             "  the first answer's own value: 0, 0, 0, 0, 0, 0 places of the product's at the points",
             "  the search for the first answer's words: no result, asked again 2 times",
             "  the search for the later answer's words: 0 words in its memories, 3 in its summaries",
-            `  ${EVERY}: 1 words in its memories, 3 in its summaries`,
+            `  ${EVERY}: 1 words in its memories, 4 in its summaries`,
             "  that an output was withheld: said by the stored history, and not said by the first of those searches",
             "  results of a listed tool that source capture had read and passed over by the first point: 1",
             "  the model's answers in the capture queue: 17 with a row at the end, 4 never; the newest one behind the stop: no row yet",

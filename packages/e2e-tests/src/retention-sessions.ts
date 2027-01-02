@@ -201,7 +201,11 @@ export default (pi) => {
         const sessionFile = requireTranscript(data?.sessionFile, join(pi.agentDir, "sessions"));
         const rpc = talk.client();
         const transcript = relative(dirname(env.dataDir), sessionFile);
-        const entries = () => piEntriesOf(readFileSync(sessionFile, "utf8"), sessionId);
+        // Pi writes the file with the model's first message.
+        const entries = () =>
+            existsSync(sessionFile)
+                ? piEntriesOf(readFileSync(sessionFile, "utf8"), sessionId)
+                : [];
         const block = (text: string) => ({
             kind: { type: "text", text },
             provider_extras: { pi: { rawResultPart: { type: "text", text } } },
@@ -273,7 +277,7 @@ export function piEntriesOf(transcript: string, session: string): PiEntry[] {
         if (message?.role !== "assistant") continue;
         if (typeof id !== "string" || id === "" || ids.has(id))
             throw new Error(
-                `line ${at + 2} of Pi's file is a model's message with no id of its own`,
+                `entry ${at + 2} of Pi's file is a model's message with no id of its own`,
             );
         ids.add(id);
     }
@@ -505,7 +509,9 @@ export function readSearch(
     ).exec(text);
     if (!heading)
         return {
-            inMemories: [],
+            inMemories: sought.filter(
+                (word) => !words.includes(word) && text.toLowerCase().includes(word),
+            ),
             inSummaries: [],
             isMiss: false,
             saysWithheld: false,
@@ -662,7 +668,7 @@ async function walk(
         },
     };
 
-    const stored = new Set<string>();
+    let newestAnswer = "";
     /** Types `text`. The model makes the call, where one is given, and then answers. Returns the call's result. */
     const turn = async (text: string, answer: string, call?: ToolCall): Promise<string> => {
         const earlier = live.requests.length;
@@ -674,11 +680,15 @@ async function walk(
             waiting = undefined;
             return said;
         };
+        const before = new Set(session.answers().map(({ id }) => id));
         await talk.prompt(text);
         live.says = undefined;
-        const fresh = session.answers().filter(({ id }) => !stored.has(id));
-        requireStored(`a new answer to "${text}"`, answer, fresh.at(-1)?.text);
-        for (const { id } of fresh) stored.add(id);
+        const fresh = session
+            .answers()
+            .filter(({ id }) => !before.has(id))
+            .at(-1);
+        requireStored(`a new answer to "${text}"`, answer, fresh?.text);
+        newestAnswer = fresh?.id ?? "";
         const results = live.requests.slice(earlier).flatMap(({ toolResults }) => toolResults);
         const result = results.find(({ id }) => id === call?.id);
         if (call && !result)
@@ -763,10 +773,10 @@ async function walk(
                 [ANSWERED, ...answered, ...again()],
                 [ADDED],
                 [REPEATED],
-                [LATER_ANSWER],
-                [LATER_WORDS],
                 [SUMMARIZED, OWN_SUMMARY],
                 [LOGGED, LOG],
+                [LATER_ANSWER],
+                [LATER_WORDS],
             ],
             {
                 leftOut,
@@ -798,13 +808,16 @@ async function walk(
             [PRINTED]: session.prints,
             [DAEMON]: "daemon: ",
         });
-        const [answeredAt, added, repeated, later, indexed, summarized, logged] = found.map(
-            byOwner,
-        ) as [Places, Places, Places, Places, Places, Places, Places];
-        return {
-            found: { answered: answeredAt, added, repeated, later, indexed, summarized, logged },
-            queue,
-        };
+        const [answeredAt, added, repeated, summarized, logged] = found.map(byOwner) as [
+            Places,
+            Places,
+            Places,
+            Places,
+            Places,
+        ];
+        const [later, indexed] = found.slice(5).map(byOwner) as [Places, Places];
+        const ofLater = { repeated, later, indexed };
+        return { found: { answered: answeredAt, added, ...ofLater, summarized, logged }, queue };
     };
     /**
      * Whether the queue has a row of the message. In a listed session a row of any session or role counts, since none may be
@@ -816,15 +829,14 @@ async function walk(
                 message_id === message &&
                 (isListed || (session_id === sessionId && role === "assistant")),
         );
-    const newestAnswer = () => session.answers().at(-1)?.id ?? "";
     /** Waits until the daemon was offered the newest answer, which a control session queues at once and a listed one holds back. */
-    const newestOffered = () =>
+    const newestOffered = (until = Date.now() + WAIT_MS) =>
         waitFor(
             "the newest answer offered for memory",
             async () => {
-                const id = newestAnswer();
-                const held = isListed ? await host.heldCaptures(WAIT_MS) : [];
-                return held.includes(id) || hasRow(captureJobs(env.dataDir), id) || undefined;
+                const held = isListed ? await host.heldCaptures(until - Date.now()) : [];
+                const isQueued = hasRow(captureJobs(env.dataDir), newestAnswer);
+                return held.includes(newestAnswer) || isQueued || undefined;
             },
             WAIT_MS,
             talk.diagnostics,
@@ -878,7 +890,7 @@ async function walk(
     };
     await stopCleanly();
     const behindStop = await look("behind a stop");
-    const isNewestAnswerQueued = hasRow(behindStop.queue, newestAnswer());
+    const isNewestAnswerQueued = hasRow(behindStop.queue, newestAnswer);
 
     requireSameFixture(fixtureBin);
     await host.restartHost();

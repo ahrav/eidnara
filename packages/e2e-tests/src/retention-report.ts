@@ -73,10 +73,7 @@ export interface Shown {
     readonly isNewestAnswerQueued: boolean;
     /** Whether the store has the digest of the block of the result, and of that of the first answer, behind the start. */
     readonly hasDigestOf: { readonly result: boolean; readonly answer: boolean };
-    /**
-     * The searches for words of the first answer, of the later one, and for all of `WORDS`. What the last gives of the memory
-     * and of the later answer shows that it read the memories and the summaries, where it gives nothing of the first answer.
-     */
+    /** The searches by `SEARCHES`. What the last gives of the memory and of the later answer shows that it read both sources. */
     readonly searched: Readonly<Record<keyof typeof SEARCHES, Searched>>;
     /** The daemon's count of listed results, and of answers to one, that source capture passed over ahead of any answer. */
     readonly passedOver: number;

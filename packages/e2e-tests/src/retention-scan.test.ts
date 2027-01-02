@@ -241,16 +241,17 @@ describe("the scan of a run's directory", () => {
         const write = (text: string) => {
             writeFileSync(join(root, "cache.db"), text);
             writeFileSync(join(root, "utf16"), Buffer.from(text, "utf16le"));
-            for (const ahead of ["", "x", "xy"])
-                writeFileSync(
-                    join(root, `64${ahead}`),
-                    Buffer.from(`${ahead}${text}!`).toString("base64"),
-                );
+            writeFileSync(join(root, "hex"), Buffer.from(text).toString("hex"));
+            for (const ahead of ["", "x", "xy"]) {
+                const coded = Buffer.from(`${ahead}${text}!`).toString("base64");
+                writeFileSync(join(root, `64${ahead}`), coded);
+            }
         };
         write(longer);
         // An overflow page begins with the value, and no page ends in what `longer` has ahead of it.
         put(longer.padEnd(4_200, "c"));
         put(`${"b".repeat(4_577)}${VALUE}`.padEnd(8_669, "b"));
+        store.run("PRAGMA secure_delete = OFF");
         store.run("DELETE FROM tags WHERE text LIKE 'b%'");
         expect((await scanning()).places).toEqual(["store: bytes: value"]);
         store.run("VACUUM");
@@ -262,14 +263,11 @@ describe("the scan of a run's directory", () => {
         expect(await scanning()).toEqual(NONE);
         put(`row nine was ${VALUE}`);
         write(`${longer}, and row nine ${VALUE}`);
-        const places = [
-            "cache.db: bytes: value",
-            "store-wal: bytes: value",
-            "store: cell tags.text: value",
-        ];
+        const places = ["cache.db: bytes", "store-wal: bytes", "store: cell tags.text"];
         const base64 = ["64", "64x", "64xy"].map((name) => `${name}: bytes: value as base64`);
-        const further = [...base64, "utf16: bytes: value as UTF-16"];
-        expect(await scanning()).toEqual({ places, further, exempt: [] });
+        const further = [...base64, "hex: bytes: value as hex", "utf16: bytes: value as UTF-16"];
+        const found = { places: places.map((at) => `${at}: value`), further, exempt: [] };
+        expect(await scanning()).toEqual(found);
         store.run("PRAGMA wal_checkpoint(TRUNCATE)");
         expect((await scanning()).places).toContain("store: bytes: value");
         store.close();
@@ -295,6 +293,8 @@ describe("the scan of a run's directory", () => {
         expect(other()).toBe("SQLITE_BUSY");
         store.run("COMMIT");
         expect(other()).toBe("began");
+        const { places } = await scan(root, VALUE, []);
+        expect(places).toContain("store: cell held.text: value");
         store.close();
     });
 

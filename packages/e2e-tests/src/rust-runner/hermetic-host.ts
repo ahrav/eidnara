@@ -1063,8 +1063,7 @@ class FixtureControlClient {
     /** The ids of what `memory.capture` was offered and holds back until a pass shows whose words it is. */
     async heldCaptures(timeoutMs: number): Promise<string[]> {
         const held = await this.request("held-captures", {}, timeoutMs);
-        if (!Array.isArray(held) || !held.every((id) => typeof id === "string"))
-            throw new Error("fixture control held captures were malformed");
+        if (!Array.isArray(held)) throw new Error("fixture control held captures were malformed");
         return held;
     }
 

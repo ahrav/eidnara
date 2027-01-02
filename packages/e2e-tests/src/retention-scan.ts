@@ -104,10 +104,7 @@ function stands({ bytes, isAt }: Needle, held: Buffer): boolean {
     return false;
 }
 
-/**
- * Whether the content of an overflow page begins at `place` in the bytes of a store or of its log. What stands ahead of it in
- * the cell is on another page.
- */
+/** Whether the content of an overflow page begins at `place` in the bytes of a store or of its log. */
 function isCut(held: Buffer, place: number): boolean {
     // A page number of four bytes stands ahead of the content, and in the log a header of 24 ahead of each page.
     if (isLog(held)) return (place - 4 - 56) % (held.readUInt32BE(8) + 24) === 0;
@@ -268,8 +265,7 @@ function openHere(): Map<string, string> {
  */
 function readApart(fd: string): Buffer {
     const { stdout, exitCode } = Bun.spawnSync(["cat", `/proc/${process.pid}/fd/${fd}`]);
-    if (exitCode !== 0)
-        throw new Error(`a file that this process has open was not read: ${exitCode}`);
+    if (exitCode !== 0) throw new Error(`an open file was not read: cat ended with ${exitCode}`);
     return stdout;
 }
 
