@@ -569,7 +569,7 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
     let shown = format!("{named:?}");
     assert!(shown.contains("principal_len: Some(3)") && !shown.contains("bob"));
 
-    // Cancelling an unknown run is a no-op, so the owning run remains running.
+    // Cancelling an unknown run and deleting a session with none are no-ops, so the owning run remains running.
     for foreign in [&key("s-attacker"), &named] {
         supervisor
             .cancel(foreign, &victim)

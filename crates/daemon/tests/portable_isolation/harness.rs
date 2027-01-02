@@ -1379,7 +1379,7 @@ const NO_RUNNER: &str =
 
 /// What the probe `name` reports once its assertions held, and its verdict, where `build` says whether a real build's
 /// daemon answered it.
-fn held(name: &str, build: bool) -> (Report, &'static str) {
+fn passed(name: &str, build: bool) -> (Report, &'static str) {
     match ruling(name) {
         Some(_) => (Report::Same, "ruled"),
         None if build && UNSHOWN_ON_A_BUILD.contains(&name) => (Report::Unshown, "not shown"),
@@ -1448,6 +1448,8 @@ pub struct Table {
     reported: Vec<(&'static str, Report)>,
     lines: Vec<String>,
     finished: bool,
+    /// Whether a real build's daemon answers the case's probes.
+    build: bool,
 }
 
 impl Table {
@@ -1458,6 +1460,7 @@ impl Table {
             reported: Vec::new(),
             lines: Vec::new(),
             finished: false,
+            build: real_build(),
         }
     }
 
@@ -1481,7 +1484,7 @@ impl Table {
             "case {}: {name} reports itself `same` without the sentence that rules it",
             self.case
         );
-        let (report, verdict) = held(name, real_build());
+        let (report, verdict) = passed(name, self.build);
         let cells = format!("{probe} | {answered} | {basis} | {verdict} | - | -");
         self.report(name, report, cells);
     }
@@ -1977,16 +1980,19 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     for name in ["1.6", "1.1", "1.2", "1.4", "1.5"] {
         table.report(name, Report::Registered, String::new());
     }
+    table.build = true;
     table.same("1.3", "", "", "");
     for name in ["1.13", "1.30", "2.5", "3.3", "5.2", "5.10", "6.2"] {
         table.report(name, Report::Same, String::new());
     }
-    // The two that show nothing on a build read as `same` from the fixture daemon alone, and another name from both.
-    for name in ["1.35", "1.36"] {
-        table.report(name, held(name, true).0, String::new());
-        assert_eq!(held(name, false), (Report::Same, "same"));
+    // The two that show nothing on a build read as `same` from the fixture daemon alone, and another name from both. Each
+    // is a probe of case 1, so that one which takes another number does not leave its old one here.
+    for name in UNSHOWN_ON_A_BUILD {
+        assert!(super::case1::NAMES.contains(&name), "{name}");
+        assert_eq!(passed(name, false), (Report::Same, "same"));
+        table.same(name, "", "", "");
+        assert!(table.lines.pop().unwrap().contains("| not shown |"));
     }
-    assert_eq!(held("1.3", true), (Report::Same, "same"));
     table.finished = true;
     let directory = private_dir();
     table.write_record(directory.path(), &rows);

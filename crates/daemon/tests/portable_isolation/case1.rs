@@ -417,10 +417,9 @@ async fn model_runs(site: &Site, table: &mut Table) {
     let later = ModelRoute::open(site, &project, "run-1", Some("alice")).await;
     let (read, state) = (later.units().await, later.status(&run).await);
     answered.push(json!([read, state, later.call(send_body(prompt)).await]));
-    let [read, state] = missing;
-    let apart = json!([read, state, its_own, {"ok": true}, ended]);
-    let hers = json!([units, status(hers), begun]);
-    let expected = json!([[null, apart], ["bob", apart], ["Alice", apart], hers]);
+    let apart = json!([missing[0], missing[1], its_own, {"ok": true}, ended]);
+    let as_at_first = json!([units, status(hers), begun]);
+    let expected = json!([[null, apart], ["bob", apart], ["Alice", apart], as_at_first]);
     assert_eq!(json!(answered), expected, "probe 1.35");
     table.same(
         "1.35",
