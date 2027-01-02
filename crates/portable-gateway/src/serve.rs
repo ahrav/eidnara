@@ -540,6 +540,7 @@ pub(crate) async fn answer<D: Daemon>(
                 _ if request.source != HOST_REFERENCES_SOURCE => None,
                 WriteForm::Refer(_) => Some("refer"),
                 WriteForm::Retire(_) => Some("retire"),
+                WriteForm::Pass(_) => Some("pass"),
                 _ => None,
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;

@@ -165,6 +165,23 @@ fn retire(key: &str, revision: i64, order: i64) -> Value {
     json!({"op": "retire_reference", "key": key, "revision": revision, "order": order})
 }
 
+fn named_by(pass: &str, mut refer: Value) -> Value {
+    refer["pass"] = json!(pass);
+    refer
+}
+
+fn begin(pass: &str) -> Value {
+    json!({"op": "pass_references", "name": pass})
+}
+
+fn close(pass: &str, count: i64) -> Value {
+    json!({"op": "pass_references", "name": pass, "count": count})
+}
+
+fn passed(retired: usize, more: bool) -> Value {
+    json!({"outcome": "passed", "retired": retired, "more": more})
+}
+
 /// The members `reference` and `receipt` of the answer to `operation` on `route`, which holds nothing else that a caller
 /// could learn of a row or of the checkpoint from.
 async fn answered(
@@ -665,7 +682,7 @@ async fn a_reference_is_its_principals_own() {
         );
     }
     let tip = daemon.tip();
-    for operation in [quay(8), retire("lanternquay", 3, 7)] {
+    for operation in [quay(8), retire("lanternquay", 3, 7), begin("k")] {
         assert_eq!(send(&daemon, none, "none", operation).await, invalid());
     }
     assert_eq!(daemon.tip(), tip);
@@ -757,6 +774,13 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
         vec![retire("k", MOST + 1, 0)],
         vec![retire("k", 0, -1)],
         vec![retire("k", 0, MOST + 1)],
+        vec![named_by("", fits.clone())],
+        vec![named_by(&long[..129], fits.clone())],
+        vec![begin("")],
+        vec![begin(&long[..129])],
+        vec![close("k", -1)],
+        vec![close("k", MOST + 1)],
+        vec![begin("k"), fits.clone()],
         vec![fits.clone(), fits.clone()],
         vec![retire("k", 0, 0), insert("own", "own")],
         vec![insert("own", "own"), fits.clone()],
@@ -766,7 +790,7 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
         let answer = daemon.call_on(alice, request).await;
         assert_eq!(answer, invalid(), "{operations:?}");
     }
-    for operation in [fits, retire("k", 0, 0)] {
+    for operation in [fits, retire("k", 0, 0), begin("k")] {
         let mut preview = commit_request(daemon.project(), "spent", "spent", vec![operation]);
         preview["preview"] = json!(true);
         assert_eq!(daemon.call_on(alice, preview).await, invalid());
@@ -1616,4 +1640,67 @@ async fn a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one
     }
     let found = page(&daemon, alice, "memory", "cobaltmooring").await;
     assert_eq!(object_ids(&found), ["clean"]);
+}
+
+/// A close retires each reference from ahead of the begin whose key nothing named since: neither the key nor its field
+/// stands in a file behind it, and the key's order does. It leaves one that the pass named with no row written, at the order
+/// that stood and below it, one that another pass named so, which began ahead of it, and the resend of no pass. Rejects a
+/// close that goes by the rows alone, one that asks for the marks of its own pass alone, and one that leaves a word.
+#[tokio::test]
+async fn a_close_leaves_no_word_of_what_nothing_named_since_the_begin() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let sent = AtomicUsize::new(0);
+    let tell = async |operation| {
+        let key = format!("send-{}", sent.fetch_add(1, SeqCst));
+        told(&daemon, alice, &key, operation).await
+    };
+    let quay = |key, order| refer(key, 1, order, &["cobaltmooring"]);
+    for key in ["below", "equal", "lanternquay", "resent", "theirs"] {
+        tell(quay(key, 5)).await;
+    }
+    for pass in ["second", "first"] {
+        assert_eq!(tell(begin(pass)).await, json!({"outcome": "begun"}));
+    }
+    assert_eq!(tell(named_by("first", quay("equal", 5))).await, taken(1, 5));
+    assert_eq!(
+        tell(named_by("first", quay("below", 4))).await,
+        stands(1, 5)
+    );
+    assert_eq!(
+        tell(named_by("second", quay("theirs", 5))).await,
+        taken(1, 5)
+    );
+    assert_eq!(tell(quay("resent", 5)).await, taken(1, 5));
+    assert_stands(root, &["lanternquay"]);
+    assert_eq!(tell(close("first", 2)).await, passed(1, false));
+    assert_eq!(places(root, &["lanternquay"]), BTreeSet::new());
+    let rows = served(&daemon, alice, "cobaltmooring").await;
+    let keys: BTreeSet<_> = rows.iter().map(|(key, _)| &**key).collect();
+    assert_eq!(keys, BTreeSet::from(["below", "equal", "resent", "theirs"]));
+    assert_eq!(tell(quay("lanternquay", 5)).await, retired(5));
+}
+
+/// A close over more references than one commit retires says that more can be left, and the same operation goes on. A
+/// `refer` between two of them keeps its reference, and one that names the pass changes no count of it. Rejects a close
+/// that retires every row in one commit, one that is done at its bound, and one whose later part counts again.
+#[tokio::test]
+async fn a_close_goes_on_behind_its_bound() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home(), alice(&daemon).await);
+    let quay = |at: usize| refer(&format!("quay-{at}"), 1, 1, &["cobaltmooring"]);
+    for at in 0..300 {
+        told(&daemon, alice, &format!("refer-{at}"), quay(at)).await;
+    }
+    told(&daemon, alice, "begin", begin("first")).await;
+    let part = told(&daemon, alice, "close", close("first", 0)).await;
+    assert_eq!(part, passed(256, true));
+    assert_eq!(revisions(root), (300, 44, 44));
+    let rows = served(&daemon, alice, "cobaltmooring").await;
+    let left = |at: usize| refer(&rows[at].0, 1, 1, &["cobaltmooring"]);
+    told(&daemon, alice, "named", named_by("first", left(0))).await;
+    told(&daemon, alice, "resent", left(1)).await;
+    let rest = told(&daemon, alice, "close-again", close("first", 0)).await;
+    assert_eq!(rest, passed(42, false));
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, rows[..2]);
 }

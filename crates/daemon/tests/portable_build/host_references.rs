@@ -91,14 +91,37 @@ impl Gateway {
 
     /// The outcome of a `write` of `form`.
     fn write(&mut self, form: (&str, Value)) -> String {
-        let mut request = json!({"request_id": "w-1", "handle": self.handle, "source": SOURCE, "write_id": "a-lamp",
-            "deadline_ms": 5000});
-        request[form.0] = form.1;
-        let answer = self.process.exchange(&json!({ "write": request }));
+        let answer = self.told(form);
         answer["outcome"]
             .as_str()
             .unwrap_or_else(|| panic!("{answer}"))
             .to_owned()
+    }
+
+    /// The answer to a `write` of `form`.
+    fn told(&mut self, form: (&str, Value)) -> Value {
+        let mut request = json!({"request_id": "w-1", "handle": self.handle, "source": SOURCE, "write_id": "a-lamp",
+            "deadline_ms": 5000});
+        request[form.0] = form.1;
+        self.process.exchange(&json!({ "write": request }))
+    }
+
+    /// Begins the pass `name`, or closes it with `count`: the outcome, and how many references it retired.
+    fn pass(&mut self, name: &str, count: Option<usize>) -> (String, Option<u64>) {
+        let mut pass = json!({ "name": name });
+        if let Some(count) = count {
+            pass["count"] = json!(count);
+        }
+        let told = self.told(("pass", pass));
+        let outcome = told["outcome"].as_str().unwrap_or_else(|| panic!("{told}"));
+        (outcome.to_owned(), told["retired"].as_u64())
+    }
+
+    /// Hands `key` in as [`Self::refer`] at 1 and 1 does, by a `refer` of the pass `name`.
+    fn name(&mut self, name: &str, key: &str) {
+        let form =
+            json!({"key": key, "revision": 1, "order": 1, "fields": ["harbor"], "pass": name});
+        assert_eq!(self.write(("refer", form)), "written", "{key}");
     }
 
     fn refer(&mut self, key: &str, revision: u64, order: u64, fields: &[&str]) -> String {
@@ -384,6 +407,77 @@ fn a_host_that_lost_its_list_retires_what_a_find_names_and_its_fetch_refuses() {
     host.end_gateway();
 }
 
+/// A host that kept no list is level at the close of its pass, in each state that it can come back to. Two of its records
+/// were deleted while it was away, and its `retire` of a third was lost: a pass that it breaks off ends none of them, and
+/// the next one, with a restart of the daemon between two of its `refer`s, ends the three. What a second writer of the
+/// scope handed in since the begin stays. No word of an ended key stands under the data root. Where the store is emptied in
+/// the middle of a pass its close is `missing`, and a pass from the start is level. Rejects the build of today, on which the
+/// three stay until a Find names them, and a pass that the gateway or the daemon's memory keeps.
+#[test]
+fn a_host_that_kept_no_list_is_level_at_the_close_of_its_pass() {
+    let build = Build::new();
+    let mut provider = opened(&build);
+    let root = build.data_root();
+    let (gone, kept) = (["quarry-1", "quarry-2", "quarry-3"], ["slate-1", "slate-2"]);
+    let answers = |outcome: &str, retired| (outcome.to_owned(), retired);
+    let (begun, missing) = (answers("begun", None), answers("missing", None));
+    let ones = |keys: &[&str]| pairs(&keys.iter().map(|key| (*key, 1)).collect::<Vec<_>>());
+    let mut all = [&gone[..], &kept].concat();
+    let mut gateway = Gateway::bound(&root);
+    for key in &all {
+        assert_eq!(gateway.refer(key, 1, 1, &["harbor"]), "written");
+    }
+    assert_eq!(gateway.pass("broken-off", None), begun);
+    gateway.name("broken-off", kept[0]);
+    gateway.process.finish();
+    set(&mut provider, StoreState::Restarted);
+
+    let mut gateway = Gateway::bound(&root);
+    assert_eq!(gateway.find("harbor"), ones(&all));
+    assert_eq!(gateway.pass("whole", None), begun);
+    gateway.name("whole", kept[0]);
+    let mut second = Gateway::bound(&root);
+    assert_eq!(second.refer("theirs", 1, 1, &["harbor"]), "written");
+    all.push("theirs");
+    for gateway in [gateway, second] {
+        gateway.process.finish();
+    }
+    set(&mut provider, StoreState::Restarted);
+    let mut gateway = Gateway::bound(&root);
+    assert_eq!(gateway.pass("whole", Some(2)), answers("miscounted", None));
+    gateway.name("whole", kept[1]);
+    assert_eq!(gateway.find("harbor"), ones(&all));
+    assert_stand(&root, &gone, true);
+    assert_eq!(gateway.pass("whole", Some(2)), answers("closed", Some(3)));
+    assert_eq!(gateway.find("harbor"), ones(&all[3..]));
+    assert_stand(&root, &gone, false);
+
+    assert_eq!(gateway.pass("emptied", None), begun);
+    gateway.name("emptied", kept[0]);
+    gateway.process.finish();
+    set(&mut provider, StoreState::Unavailable);
+    empty(&root);
+    set(&mut provider, StoreState::Restarted);
+    let mut gateway = Gateway::bound(&root);
+    gateway.name("emptied", kept[1]);
+    assert_eq!(gateway.pass("emptied", Some(2)), missing);
+    assert_eq!(gateway.pass("anew", None), begun);
+    for key in kept {
+        gateway.name("anew", key);
+    }
+    assert_eq!(gateway.pass("anew", Some(2)), answers("closed", Some(0)));
+    assert_eq!(gateway.find("harbor"), ones(&kept));
+    gateway.process.finish();
+}
+
+/// Takes the files of the kernel's store away, while no daemon runs.
+fn empty(root: &Path) {
+    let store = root.join(STORE);
+    let files = std::fs::read_dir(store.parent().unwrap()).unwrap();
+    let files = files.map(|entry| entry.unwrap().path());
+    (files.filter(|file| file.is_file())).for_each(|file| std::fs::remove_file(file).unwrap());
+}
+
 /// A store that was emptied, its files lost while the daemon was down, names no reference. The host hands every record in
 /// again, the last one first, and the line of its Find is the one from before, byte for byte, the request id being the
 /// same. Rejects a second place that tells the two stores apart, and an answer that tells when a record was handed in.
@@ -396,10 +490,7 @@ fn behind_an_emptied_store_the_host_hands_every_record_in_again_and_the_line_is_
     assert!(KEYS.iter().all(|key| before.contains(key)), "{before}");
     host.end_gateway();
     set(&mut provider, StoreState::Unavailable);
-    let store = build.data_root().join(STORE);
-    let files = std::fs::read_dir(store.parent().unwrap()).unwrap();
-    let files = files.map(|entry| entry.unwrap().path());
-    (files.filter(|file| file.is_file())).for_each(|file| std::fs::remove_file(file).unwrap());
+    empty(&build.data_root());
     set(&mut provider, StoreState::Restarted);
     assert_eq!(host.gateway().find("harbor"), []);
     for key in KEYS.into_iter().rev() {

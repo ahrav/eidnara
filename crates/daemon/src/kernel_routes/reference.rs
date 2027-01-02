@@ -6,15 +6,18 @@
 //! made of a digest, the order is the row's source revision, and an answer, which a receipt keeps, names the host's
 //! revision and no text. A commit that writes a stored revision overwrites the one ahead of it, so of a key's stored
 //! revisions the newest alone can hold a text.
+//!
+//! A pass is receipts alone: of its begin, of its taken close, and of each `refer` that named a key in it, whose own
+//! operation key says so. Its close leaves a row that is younger than the begin, or whose key a receipt behind it marks.
 
 use std::collections::HashSet;
 
 use kernel::{
-    DecisionPayload, DecisionSpec, Envelope, KernelError, RemediationTarget, Sensitivity,
-    SourceClass, StoredDecision, TaintClass, is_clean_identity,
+    CommitIntent, DecisionPayload, DecisionSpec, Envelope, KernelError, RemediationTarget,
+    Sensitivity, SourceClass, StoredDecision, TaintClass, is_clean_identity,
 };
 use portable_contract::{
-    KEY_BYTES, MAX_CANDIDATE_FIELDS, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION,
+    KEY_BYTES, MAX_CANDIDATE_FIELDS, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, PASS_BYTES,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +31,11 @@ const DECISION_PREFIX: &str = "hrd_";
 const DOMAIN_ROW_PREFIX: &str = "hrr_";
 /// The source kind and the decision kind of a reference, and who its change events say overwrote one.
 const REFERENCE: &str = "host_reference";
+/// Stands in the operation key of a receipt of a pass where a caller's has the family of its request, so no caller makes
+/// such a key.
+const PASS_FAMILY: &str = "pass";
+/// The most references that one close retires.
+const PASS_BATCH: usize = 256;
 
 /// Whether `id` is an id that this module derives.
 pub(super) fn is_reserved_id(id: &str) -> bool {
@@ -43,6 +51,8 @@ pub(super) struct Refer {
     revision: i64,
     order: i64,
     fields: Vec<String>,
+    #[serde(default)]
+    pass: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -52,6 +62,44 @@ pub(super) struct Retire {
     /// The host's own statement, held to its bounds and not compared.
     revision: i64,
     order: i64,
+}
+
+/// The begin of a pass or, with the count of the keys that it named, its close.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Pass {
+    name: String,
+    #[serde(default)]
+    count: Option<i64>,
+}
+
+impl Pass {
+    pub(super) fn is_taken(&self) -> bool {
+        is_a_pass(&self.name) && self.count.is_none_or(is_in_range)
+    }
+}
+
+fn is_a_pass(name: &str) -> bool {
+    (PASS_BYTES.0..=PASS_BYTES.1).contains(&name.len())
+}
+
+/// The 32 digits that a pass has in an operation key; with no name those of a `refer` of no pass.
+fn digits_of(pass: Option<&str>) -> String {
+    let mut digits = crate::block_order::digest(&[pass.unwrap_or_default()]);
+    digits.truncate(32);
+    digits
+}
+
+/// The intent of a receipt of a pass that is no commit's own.
+fn of_pass(project: &ProjectBinding, key: &str) -> CommitIntent {
+    let operation_key = format!("{}:{PASS_FAMILY}:{key}", project.reader_key());
+    CommitIntent {
+        producer: REFERENCE.to_owned(),
+        request_digest: crate::block_order::digest(&[&operation_key]),
+        operation_key,
+        actor: REFERENCE.to_owned(),
+        cause: PASS_FAMILY.to_owned(),
+    }
 }
 
 fn pair_is_in_range(key: &str, revision: i64) -> bool {
@@ -70,10 +118,18 @@ impl Refer {
             assert!(MAX_CANDIDATE_FIELDS == 16 && MAX_REFERENCE_FIELDS_TOTAL_BYTES == 512);
         pair_is_in_range(&self.key, self.revision)
             && is_in_range(self.order)
+            && self.pass.as_deref().is_none_or(is_a_pass)
             && self.fields.len() <= MAX_CANDIDATE_FIELDS
             && self.fields.iter().map(String::len).sum::<usize>() <= MAX_REFERENCE_FIELDS_TOTAL_BYTES
             // The escapes of the stored form can hide what the scan finds in a field, and that form can join two fields.
             && (self.fields.iter().chain([&self.key, &self.rationale()])).all(|text| is_clean_identity(text))
+    }
+
+    /// What stands in the family's place in the commit's own operation key where the operation names its key in a pass.
+    pub(super) fn family(&self, project: &ProjectBinding) -> Option<String> {
+        let digits = digits_of(Some(self.pass.as_deref()?));
+        let row = Row::of(project, &self.key).0;
+        Some(format!("{PASS_FAMILY}:{digits}:{}", &row[..32]))
     }
 
     /// The stored rationale: a JSON array of the revision and the array of the fields. No member has a name, since a
@@ -105,8 +161,14 @@ pub(super) enum Answer {
     Stands { revision: i64, order: i64 },
     /// The key stands retired at an order that the `refer` does not pass, and nothing was written.
     Retired { order: i64 },
-    /// The key has no row to retire.
+    /// The key has no row to retire, or no pass of the name was begun.
     Missing,
+    /// The pass stands begun.
+    Begun,
+    /// The close is taken, and this commit retired so many references. `more` can be left.
+    Passed { retired: usize, more: bool },
+    /// The pass named another number of keys than its close says.
+    Miscounted { named: i64 },
 }
 
 /// The newest stored revision of a row.
@@ -221,6 +283,14 @@ pub(super) fn refer(
             Some((revision, fields))
                 if (refer.order, refer.revision, &refer.fields) == (order, *revision, fields) =>
             {
+                // Its row stays ahead of a pass that can run, whose close has to leave what the host was told stands. Where
+                // the principal had none ever begun, the send leaves nothing more.
+                let ever = of_pass(project, "ever");
+                if refer.pass.is_none() && envelope.stored_receipt(ever)?.is_some() {
+                    let (digits, at) = (digits_of(None), envelope.commit_seq());
+                    let mark = of_pass(project, &format!("{digits}:{}:{at}", &row.0[..32]));
+                    envelope.record_receipt(mark, "")?;
+                }
                 handed_in
             }
             Some((revision, _)) => Answer::Stands {
@@ -285,6 +355,52 @@ pub(super) fn retire(
         revision: None,
         order,
     })
+}
+
+/// Begins a pass, or takes its close and retires up to [`PASS_BATCH`] of the references of the route's principal that stand
+/// from ahead of the begin and that nothing marks since. The first close with the pass's own count is taken. Behind it each
+/// operation on the pass goes on with it and none is counted, since a `refer` can still name the pass.
+pub(super) fn pass(
+    envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
+    pass: &Pass,
+    overwrote: &mut bool,
+) -> Result<Answer, KernelError> {
+    let digits = digits_of(Some(&pass.name));
+    let [begun, taken] =
+        ["begun", "taken"].map(|what| of_pass(project, &format!("{what}:{digits}")));
+    let marks = format!("{}:{PASS_FAMILY}:", project.reader_key());
+    let Some(begin) = envelope.stored_receipt(begun.clone())? else {
+        if pass.count.is_some() {
+            return Ok(Answer::Missing);
+        }
+        let ever = of_pass(project, "ever");
+        if envelope.stored_receipt(ever.clone())?.is_none() {
+            envelope.record_receipt(ever, "")?;
+        }
+        envelope.record_receipt(begun, "")?;
+        return Ok(Answer::Begun);
+    };
+    let since = begin.commit_seq;
+    if envelope.stored_receipt(taken.clone())?.is_none() {
+        let Some(count) = pass.count else {
+            return Ok(Answer::Begun);
+        };
+        let named = envelope.lineages_marked_since(&format!("{marks}{digits}:"), since)?;
+        if named != count {
+            return Ok(Answer::Miscounted { named });
+        }
+        envelope.record_receipt(taken, "")?;
+    }
+    let of = [&project.reader_id(), REFERENCE];
+    let ended = envelope.lineages_unmarked_since(&marks, of, since, PASS_BATCH)?;
+    let retired = ended.len();
+    for row in ended.into_iter().map(Row) {
+        let newest = row.newest(envelope)?.ok_or(KernelError::NotFound)?;
+        row.end(envelope, &newest, overwrote)?;
+    }
+    let more = retired == PASS_BATCH;
+    Ok(Answer::Passed { retired, more })
 }
 
 #[cfg(test)]

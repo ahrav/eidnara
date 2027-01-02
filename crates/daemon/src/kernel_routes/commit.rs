@@ -96,7 +96,7 @@ use serde_json::{Value, json};
 
 use super::dispute::{self, DisputeReason, EvidenceRef};
 use super::project::{IntentRequest, ProjectBinding, ScopeFilter};
-use super::reference::{self, Refer, Retire};
+use super::reference::{self, Pass, Refer, Retire};
 use super::{
     ConflictReason, InvalidReason, KernelOutcome, blocking, kernel_response, state_only, write_unit,
 };
@@ -207,6 +207,8 @@ enum Operation {
     ReferReference(Refer),
     /// Overwrites the reference that stands under a key; it stands alone in its commit.
     RetireReference(Retire),
+    /// Begins a pass of a host over its references, or closes one; it stands alone in its commit.
+    PassReferences(Pass),
     InsertObservation {
         spec: ObservationRequest,
     },
@@ -270,6 +272,7 @@ impl Operation {
             | Self::RetireDecision { .. }
             | Self::ReferReference(_)
             | Self::RetireReference(_)
+            | Self::PassReferences(_)
             | Self::InsertObservation { .. }
             | Self::Disposition { .. } => None,
         }
@@ -1460,6 +1463,10 @@ fn apply(
                 let answer = reference::retire(envelope, &plan.project, retire, overwrote)?;
                 result.reference = Some(answer);
             }
+            Operation::PassReferences(pass) => {
+                let answer = reference::pass(envelope, &plan.project, pass, overwrote)?;
+                result.reference = Some(answer);
+            }
             Operation::Disposition { .. } => {
                 let args = operation.disposition().expect("a disposition operation");
                 result
@@ -1710,6 +1717,7 @@ impl HandlerCore {
         let is_reference_refused = |operation: &Operation| match operation {
             Operation::ReferReference(refer) => !(is_placed && refer.is_taken()),
             Operation::RetireReference(retire) => !(is_placed && retire.is_taken()),
+            Operation::PassReferences(pass) => !(is_placed && pass.is_taken()),
             _ => false,
         };
         if (parsed.operations.iter())
@@ -1739,10 +1747,14 @@ impl HandlerCore {
                 return state_only(KernelOutcome::invalid(reason));
             }
         }
-        let family = if is_order {
-            OPERATOR_FAMILY
-        } else {
-            RECEIPT_FAMILY
+        let mark = match &*parsed.operations {
+            [Operation::ReferReference(refer)] => refer.family(&scope.project),
+            _ => None,
+        };
+        let family = match &mark {
+            Some(mark) => mark,
+            None if is_order => OPERATOR_FAMILY,
+            None => RECEIPT_FAMILY,
         };
         let Some(intent) = parsed.intent.into_intent(&scope.project, family) else {
             return crate::invalid_params_error(format!(
@@ -1829,7 +1841,9 @@ impl HandlerCore {
         };
         let is_reference = matches!(
             *plan.operations,
-            [Operation::ReferReference(_) | Operation::RetireReference(_)]
+            [Operation::ReferReference(_)
+                | Operation::RetireReference(_)
+                | Operation::PassReferences(_)]
         );
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
@@ -2105,6 +2119,7 @@ impl Operation {
             | Self::ArchiveProject { .. }
             | Self::ReferReference(_)
             | Self::RetireReference(_)
+            | Self::PassReferences(_)
             | Self::Disposition { .. } => false,
         }
     }

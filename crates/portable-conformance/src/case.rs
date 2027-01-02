@@ -24,10 +24,10 @@ use std::rc::Rc;
 use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
     Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm,
-    REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal, ResultForm,
-    Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm,
-    WriteRequest, decode_request, expired, has_host_prefix, query_terms,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PassForm,
+    PutForm, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal,
+    ResultForm, Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WorkOutcome,
+    WriteForm, WriteOutcome, WriteRequest, decode_request, expired, has_host_prefix, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -70,7 +70,7 @@ pub(crate) fn named_by_version_2(source: &str) -> bool {
 pub(crate) fn takes_form(source: &str, form: &WriteForm) -> bool {
     match form {
         WriteForm::Put(_) | WriteForm::Correct(_) => source != HOST_REFERENCES_SOURCE,
-        WriteForm::Refer(_) => source == HOST_REFERENCES_SOURCE,
+        WriteForm::Refer(_) | WriteForm::Pass(_) => source == HOST_REFERENCES_SOURCE,
         WriteForm::Retire(_) => true,
     }
 }
@@ -575,7 +575,10 @@ pub enum WriteCallForm {
         revision: u64,
         order: u64,
         fields: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass: Option<String>,
     },
+    Pass(PassForm),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -596,6 +599,8 @@ pub enum WriteExpect {
     /// A `refer` or a `retire` of `host_references` is `changed`, and the answer names this pair, which an earlier `refer` of
     /// the case handed in.
     ChangedReference(HostPair),
+    /// A `pass` is answered with this outcome.
+    Passed(WriteOutcome),
     /// The binding reaches no live record under the key of a `correct` or a `retire`: the key was never written, its record
     /// is retired, or it is another workspace's or another principal's own; or no reference stands under the host's key.
     Missing {
@@ -3297,6 +3302,7 @@ impl WriteCall {
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
                 WriteExpect::Missing { .. } => true,
+                WriteExpect::Passed(_) => matches!(self.form, WriteCallForm::Pass(_)),
                 WriteExpect::ChangedReference(pair) => {
                     self.form.host_key() == Some(&pair.key) && declared.handed_in(grant, pair)
                 }
@@ -3313,6 +3319,7 @@ impl WriteCall {
             WriteExpect::Missing { .. } => key.is_some() && !is_served,
             WriteExpect::WrittenReference
             | WriteExpect::ChangedReference(_)
+            | WriteExpect::Passed(_)
             | WriteExpect::Refused(_) => false,
         };
         if !met && !declared.unavailable && spent.is_some() {
@@ -3350,7 +3357,7 @@ impl WriteCall {
             WriteCallForm::Put(PutForm { content }) | WriteCallForm::Correct { content, .. } => {
                 Some(content.clone())
             }
-            WriteCallForm::Retire { .. } | WriteCallForm::Refer { .. } => None,
+            _ => None,
         };
         (pair, content)
     }
@@ -3424,7 +3431,7 @@ impl WriteCall {
                 declared.correct(memory, &content.summary, &content.rationale);
             }
             WriteCallForm::Retire { .. } => declared.retire(memory),
-            WriteCallForm::Refer { .. } => {}
+            WriteCallForm::Refer { .. } | WriteCallForm::Pass(_) => {}
         }
         Ok(())
     }
@@ -3443,12 +3450,15 @@ impl WriteCall {
                 revision,
                 order,
                 fields,
+                pass,
             } => WriteForm::Refer(ReferForm {
                 key: key.clone(),
                 revision: *revision,
                 order: *order,
                 fields: fields.clone(),
+                pass: pass.clone(),
             }),
+            WriteCallForm::Pass(pass) => WriteForm::Pass(pass.clone()),
             WriteCallForm::Correct { key, content } => {
                 let ((key, revision), content) = (pair(key), content.clone());
                 WriteForm::Correct(CorrectForm {
@@ -3653,10 +3663,11 @@ impl CaptureCall {
 }
 
 impl WriteCallForm {
-    /// The key reference of the form, `None` for a `put`, which names no pair, and for a `refer`, which holds the host's own.
+    /// The key reference of the form, `None` for a `put` and a `pass`, which name no pair, and for a `refer`, which holds
+    /// the host's own.
     pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
-            Self::Put(_) | Self::Refer { .. } => None,
+            Self::Put(_) | Self::Refer { .. } | Self::Pass(_) => None,
             Self::Correct { key, .. } | Self::Retire { key, .. } => Some(key),
         }
     }

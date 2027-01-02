@@ -640,13 +640,24 @@ impl Sealed for EndAnswer {
 impl Sealed for WriteAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut key, mut revision) = (None, None, None, None);
-        let members = ["request_id", "outcome", "key", "revision", "refusal"];
+        let (mut retired, mut named) = (None, None);
+        let members = [
+            "request_id",
+            "outcome",
+            "key",
+            "revision",
+            "retired",
+            "named",
+            "refusal",
+        ];
         line.object(&members, |line, member| {
             match member {
                 0 => request_id = line.string()?,
                 1 => outcome = Some(line.string()?),
                 2 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
                 3 => revision = self::revision(line)?,
+                4 => retired = self::revision(line)?,
+                5 => named = self::revision(line)?,
                 _ => return None,
             }
             Some(())
@@ -666,6 +677,10 @@ impl Sealed for WriteAnswer {
                 key: key?.into_string(),
             },
             Some("missing") => WriteOutcome::Missing,
+            Some("begun") => WriteOutcome::Begun,
+            Some("closed") => WriteOutcome::Closed { retired: retired? },
+            Some("partial") => WriteOutcome::Partial { retired: retired? },
+            Some("miscounted") => WriteOutcome::Miscounted { named: named? },
             Some("denied") => WriteOutcome::Denied,
             _ => WriteOutcome::Unavailable,
         };
@@ -1249,8 +1264,16 @@ pub enum WriteOutcome {
     /// handed in at or above the `order` of the `refer`, or above that of the `retire`.
     Changed { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
-    /// under the host's key.
+    /// under the host's key. To the close of a pass it says that no pass of the name was begun there.
     Missing,
+    /// The pass stands begun: the host reads the list of its records behind this answer and hands each in under the name.
+    Begun,
+    /// The close of the pass is taken and nothing is left of it. This send retired so many references.
+    Closed { retired: u64 },
+    /// The close is taken, this send retired so many, and more can be left: the same `pass` goes on.
+    Partial { retired: u64 },
+    /// The close is not taken and retired nothing: the pass named so many distinct keys, and not as many as it says.
+    Miscounted { named: u64 },
     /// The binding forbids the `write` or was created while memory was off, its workspace is archived, or the provider would
     /// not keep the `refer` as it was sent, or could not name its key again. An earlier `write` with the same `write_id` may
     /// have taken effect.
@@ -1670,6 +1693,10 @@ mod tests {
             },
             WriteOutcome::Changed { key, revision },
             WriteOutcome::Missing,
+            WriteOutcome::Begun,
+            WriteOutcome::Closed { retired: 1 },
+            WriteOutcome::Partial { retired: 1 },
+            WriteOutcome::Miscounted { named: 1 },
             WriteOutcome::Denied,
             WriteOutcome::Unavailable,
         ];
@@ -1678,6 +1705,10 @@ mod tests {
                 WriteOutcome::Written { .. }
                 | WriteOutcome::Changed { .. }
                 | WriteOutcome::Missing
+                | WriteOutcome::Begun
+                | WriteOutcome::Closed { .. }
+                | WriteOutcome::Partial { .. }
+                | WriteOutcome::Miscounted { .. }
                 | WriteOutcome::Denied
                 | WriteOutcome::Unavailable => {}
             }

@@ -927,11 +927,17 @@ impl Paired for WriteAnswer {
         let Request::Write(WriteRequest { source, form, .. }) = request else {
             return true;
         };
+        let pass = match form {
+            WriteForm::Pass(it) => Some(it.count),
+            _ => None,
+        };
+        let close = pass.flatten();
         match &self.body {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) => match form {
                 WriteForm::Put(_) => true,
                 WriteForm::Correct(it) => *key == it.key && *revision != it.revision,
                 WriteForm::Retire(_) | WriteForm::Refer(_) => form.pair() == Some((key, *revision)),
+                WriteForm::Pass(_) => false,
             },
             WriteBody::Answered(WriteOutcome::Changed { key, revision }) => {
                 match (source.as_str(), form) {
@@ -944,7 +950,14 @@ impl Paired for WriteAnswer {
                     _ => false,
                 }
             }
-            WriteBody::Answered(WriteOutcome::Missing) => form.pair().is_some(),
+            WriteBody::Answered(WriteOutcome::Missing) => form.pair().is_some() || close.is_some(),
+            WriteBody::Answered(WriteOutcome::Begun) => pass == Some(None),
+            WriteBody::Answered(WriteOutcome::Closed { .. } | WriteOutcome::Partial { .. }) => {
+                pass.is_some()
+            }
+            WriteBody::Answered(WriteOutcome::Miscounted { named }) => {
+                close.is_some_and(|count| count != *named)
+            }
             WriteBody::Refused {
                 refusal: Refusal::RecordProtected,
             } => matches!(form, WriteForm::Correct(_) | WriteForm::Retire(_)),
@@ -993,6 +1006,7 @@ mod tests {
                     revision: 7,
                     order: 1,
                     fields: vec![String::new(); count],
+                    pass: None,
                 }),
             });
             assert_eq!(request.in_range(), is_in_range, "{count}");

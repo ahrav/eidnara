@@ -3416,6 +3416,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 revision,
                 order: 1,
                 fields: vec![],
+                pass: None,
             };
             let pair = RetireForm {
                 key,

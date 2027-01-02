@@ -1213,6 +1213,7 @@ fn a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key() {
         revision: 4,
         order: 1,
         fields: vec![],
+        pass: None,
     });
     let pair = |word: &str, revision| json!({"outcome": word, "key": "k-1", "revision": revision});
     let word = |word: &str| json!({"outcome": word});

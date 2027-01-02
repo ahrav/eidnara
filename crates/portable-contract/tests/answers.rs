@@ -7,7 +7,7 @@ use portable_contract::{
     FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Provenance,
     ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request,
     Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, choose_version, decode_answer,
+    WriteOutcome, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -748,6 +748,22 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
         ("written", pair, written),
         ("changed", pair, WriteOutcome::Changed { key, revision }),
         ("missing", "", WriteOutcome::Missing),
+        ("begun", "", WriteOutcome::Begun),
+        (
+            "closed",
+            r#","retired":3"#,
+            WriteOutcome::Closed { retired: 3 },
+        ),
+        (
+            "partial",
+            r#","retired":3"#,
+            WriteOutcome::Partial { retired: 3 },
+        ),
+        (
+            "miscounted",
+            r#","named":3"#,
+            WriteOutcome::Miscounted { named: 3 },
+        ),
         ("denied", "", WriteOutcome::Denied),
         ("unavailable", "", WriteOutcome::Unavailable),
     ] {
@@ -762,6 +778,10 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
             (r#""revision":7"#, r#""version":7"#),
             (r#""key":"k""#, r#""key":"""#),
             (r#""revision":7"#, r#""revision":9007199254740992"#),
+            (r#""retired":3"#, r#""retires":3"#),
+            (r#""retired":3"#, r#""retired":9007199254740992"#),
+            (r#""named":3"#, r#""names":3"#),
+            (r#""named":3"#, r#""named":"3""#),
         ] {
             if line.contains(from) {
                 let line = line.replace(from, to);
@@ -1492,7 +1512,7 @@ fn each_example_line_of_the_document_decodes() {
     let mut bound = 0;
     let mut reached = 0;
     let mut ended = 0;
-    let mut asked = None;
+    let (mut asked, mut told) = (None, Vec::new());
     let mut refused = Vec::new();
     for line in document.lines() {
         let line = line.trim();
@@ -1546,7 +1566,11 @@ fn each_example_line_of_the_document_decodes() {
             }
             refused.push(bind.request_id);
         } else if object.len() == 1 {
-            asked = Some(portable_contract::decode_request(line.as_bytes()).unwrap());
+            let request = portable_contract::decode_request(line.as_bytes()).unwrap();
+            if let Request::Write(write) = &request {
+                assert_eq!(write.source, "host_references");
+            }
+            asked = Some(request);
         } else {
             // An answer's type is its request's, the example ahead of it.
             match asked.take() {
@@ -1570,16 +1594,23 @@ fn each_example_line_of_the_document_decodes() {
                     assert_eq!(answer.body, EndBody::Answered { outcome }, "{line}");
                     ended += 1;
                 }
+                Some(Request::Write(request)) => {
+                    let answer: WriteAnswer = round_trip(line);
+                    assert_eq!(answer.request_id, Some(request.request_id), "{line}");
+                    told.push(answer.body);
+                }
                 other => panic!("{line} answers {other:?}, which has no arm here"),
             }
         }
     }
-    let Some(Request::Write(write)) = asked else {
-        panic!("the document's last example is a `write`");
-    };
-    assert_eq!(write.source, "host_references");
-    assert!(matches!(write.form, WriteForm::Refer(_)));
-    assert_eq!(lines, 10, "the document's example lines");
+    let (key, revision) = ("docs/plan-7".to_owned(), 4);
+    let outcomes = [
+        WriteOutcome::Begun,
+        WriteOutcome::Written { key, revision },
+        WriteOutcome::Closed { retired: 100 },
+    ];
+    assert_eq!(told, outcomes.map(WriteBody::Answered));
+    assert_eq!(lines, 16, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
     assert_eq!(reached, 1, "the document's answer to a `reach`");
     assert_eq!(ended, 1, "the document's answer to an `end`");

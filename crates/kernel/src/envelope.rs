@@ -934,6 +934,46 @@ impl Envelope<'_> {
         commits.and_then(Iterator::collect).map_err(map_sqlite)
     }
 
+    /// How many distinct lineages the receipts behind the commit `since` mark whose operation key begins with `marks`. Next
+    /// in the key of a mark come the first 32 digits of the lineage's source id.
+    pub fn lineages_marked_since(&self, marks: &str, since: i64) -> Result<i64, KernelError> {
+        self.tx
+            .query_row_cached(
+                "SELECT COUNT(DISTINCT substr(operation_key,length(?1)+1,32)) FROM operation_receipts
+                 WHERE commit_seq>?3 AND operation_key>=?1 AND operation_key<?2",
+                params![marks, prefix_upper_bound(marks), since],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
+    }
+
+    /// The source ids of up to `limit` lineages of `source_kind` in the scope `scope_id` whose live decision was created at
+    /// or ahead of the commit `since` and that no receipt behind it marks. The key of such a mark holds 33 bytes, those of
+    /// any group, between `marks` and what [`Self::lineages_marked_since`] says.
+    pub fn lineages_unmarked_since(
+        &self,
+        marks: &str,
+        [scope_id, source_kind]: [&str; 2],
+        since: i64,
+        limit: usize,
+    ) -> Result<Vec<String>, KernelError> {
+        let until = prefix_upper_bound(marks);
+        let of = params![marks, until, scope_id, source_kind, since];
+        self.tx
+            .prepare_cached(
+                "SELECT o.source_id FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id=?3 AND d.invalidated_commit_seq IS NULL AND d.created_commit_seq<=?5
+                   AND o.source_kind=?4 AND substr(o.source_id,1,32) NOT IN (
+                     SELECT substr(operation_key,length(?1)+34,32) FROM operation_receipts
+                     WHERE commit_seq>?5 AND operation_key>=?1 AND operation_key<?2)",
+            )
+            .and_then(|mut statement| {
+                let ids = statement.query_map(of, |row| row.get(0))?;
+                ids.take(limit).collect()
+            })
+            .map_err(map_sqlite)
+    }
+
     /// Reads inside the envelope's transaction, so a check here and the write
     /// that follows it observe one state.
     pub fn object_state(&self, object_id: &str) -> Result<Option<ObjectState>, KernelError> {

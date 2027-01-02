@@ -41,11 +41,11 @@ use portable_contract::{
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
     HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
-    WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_request, expired, has_host_prefix, query_terms, rank,
+    NAME_BYTES, OfferForm, Operation, Part, PassForm, Provenance, PutForm, RankEntry, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm,
+    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, decode_request, expired, has_host_prefix, query_terms, rank,
 };
 use serde_json::json;
 
@@ -147,6 +147,14 @@ struct Reference {
     standing: Option<Candidate>,
 }
 
+/// A pass of a host over its references: each key that it named, and each that a `refer` was `written` for since its begin.
+#[derive(Debug, Default)]
+struct Pass {
+    named: HashSet<String>,
+    handed_in: HashSet<String>,
+    is_taken: bool,
+}
+
 #[derive(Debug, Default)]
 struct Store {
     scan_bound: usize,
@@ -162,6 +170,8 @@ struct Store {
     /// The references handed in, by the memory of the binding's own workspace, its principal and the host's key. A
     /// `write_id` tells none of them. Each stands on any gateway and behind a restart, as the order of a retired one does.
     references: HashMap<(Owner, String, String), Reference>,
+    /// The passes begun, by the same memory and principal and the host's name for each.
+    passes: HashMap<(Owner, String, String), Pass>,
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
@@ -520,7 +530,7 @@ impl ScriptedProvider {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
-            WriteForm::Refer(_) => Err(ProviderError("`memory` takes no `refer`".into())),
+            _ => Err(ProviderError("`memory` takes no `refer`".into())),
         }
     }
 
@@ -843,6 +853,9 @@ impl Store {
     /// other from what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change
     /// nothing.
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
+        if let WriteForm::Pass(pass) = form {
+            return self.pass(owner, principal, pass);
+        }
         let (WriteForm::Refer(ReferForm { key, revision, .. })
         | WriteForm::Retire(RetireForm { key, revision, .. })) = form
         else {
@@ -874,6 +887,14 @@ impl Store {
             }
             _ => None,
         };
+        if let WriteForm::Refer(refer) = form {
+            for ((owner, principal, name), pass) in &mut self.passes {
+                if (owner, principal) == (&of.0, &of.1) {
+                    (pass.named).extend((refer.pass.as_ref() == Some(name)).then(|| key.clone()));
+                    (pass.handed_in).extend(next.is_some().then(|| key.clone()));
+                }
+            }
+        }
         let Some(next) = next else {
             return stands.map_or(WriteOutcome::Missing, |stands| WriteOutcome::Changed {
                 key,
@@ -882,6 +903,34 @@ impl Store {
         };
         self.references.insert(of, next);
         WriteOutcome::Written { key, revision }
+    }
+
+    /// Begins a pass, or closes one whose count is its own: what it did not name and nothing handed in since is retired.
+    fn pass(&mut self, owner: Owner, principal: String, sent: &PassForm) -> WriteOutcome {
+        let of = (owner, principal, sent.name.clone());
+        let Some(pass) = self.passes.get_mut(&of) else {
+            if sent.count.is_some() {
+                return WriteOutcome::Missing;
+            }
+            self.passes.insert(of, Pass::default());
+            return WriteOutcome::Begun;
+        };
+        let named = pass.named.len() as u64;
+        match sent.count {
+            None if !pass.is_taken => return WriteOutcome::Begun,
+            Some(count) if !pass.is_taken && count != named => {
+                return WriteOutcome::Miscounted { named };
+            }
+            _ => pass.is_taken = true,
+        }
+        let mut retired = 0;
+        for ((owner, principal, key), reference) in &mut self.references {
+            let is_kept = pass.named.contains(key) || pass.handed_in.contains(key);
+            if (owner, principal) == (&of.0, &of.1) && !is_kept {
+                retired += u64::from(reference.standing.take().is_some());
+            }
+        }
+        WriteOutcome::Closed { retired }
     }
 }
 
@@ -1224,7 +1273,7 @@ impl Provider for ScriptedProvider {
                     return Ok(WriteAnswer { request_id, body });
                 }
                 let pair = match &request.form {
-                    WriteForm::Put(_) | WriteForm::Refer(_) => None,
+                    WriteForm::Put(_) | WriteForm::Refer(_) | WriteForm::Pass(_) => None,
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
                     WriteForm::Retire(form) => Some((&form.key, form.revision)),
                 };
@@ -1636,6 +1685,7 @@ mod tests {
             revision: 7,
             order,
             fields: vec!["kite".into()],
+            pass: None,
         })
     }
 

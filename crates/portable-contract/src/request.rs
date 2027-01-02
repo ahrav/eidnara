@@ -25,8 +25,8 @@ use crate::{
     MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
     MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
     MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
-    NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES,
+    NAME_BYTES, PART_ID_BYTES, PASS_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES,
+    WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -258,6 +258,7 @@ pub enum WriteForm {
     Correct(CorrectForm),
     Retire(RetireForm),
     Refer(ReferForm),
+    Pass(PassForm),
 }
 
 /// A new record with this text.
@@ -307,6 +308,30 @@ pub struct ReferForm {
     /// The text the query is matched against, which no answer returns.
     #[serde(deserialize_with = "bounded::<MAX_CANDIDATE_FIELDS, _, _>")]
     pub fields: Vec<String>,
+    /// The name of the pass that names the key by this `refer`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub pass: Option<String>,
+}
+
+/// The begin of a pass, in which a host hands in every record that the principal may read, or its close, behind which no
+/// reference stands that was handed in ahead of the begin and that nothing named since.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PassForm {
+    /// The host's name for this pass and for no other, such as 128 random bits.
+    pub name: String,
+    /// Of a close alone: how many distinct keys the host named in the pass. A provider that counts another number retires
+    /// nothing.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub count: Option<u64>,
 }
 
 /// The trusted host's request that hands in an exchange for capture, asks for the model work that the capture needs or
@@ -523,6 +548,8 @@ struct WriteMembers {
     retire: Option<RetireForm>,
     #[serde(default, deserialize_with = "present")]
     refer: Option<ReferForm>,
+    #[serde(default, deserialize_with = "present")]
+    pass: Option<PassForm>,
 }
 
 /// The error of a `write` or a `capture` that holds no form or more than one, and of a `result` that holds neither or both
@@ -533,12 +560,16 @@ impl TryFrom<WriteMembers> for WriteRequest {
     type Error = &'static str;
 
     fn try_from(members: WriteMembers) -> Result<Self, Self::Error> {
-        let form = match (members.put, members.correct, members.retire, members.refer) {
-            (Some(put), None, None, None) => WriteForm::Put(put),
-            (None, Some(correct), None, None) => WriteForm::Correct(correct),
-            (None, None, Some(retire), None) => WriteForm::Retire(retire),
-            (None, None, None, Some(refer)) => WriteForm::Refer(refer),
-            _ => return Err(NOT_ONE_FORM),
+        let forms = [
+            members.put.map(WriteForm::Put),
+            members.correct.map(WriteForm::Correct),
+            members.retire.map(WriteForm::Retire),
+            members.refer.map(WriteForm::Refer),
+            members.pass.map(WriteForm::Pass),
+        ];
+        let mut forms = forms.into_iter().flatten();
+        let (Some(form), None) = (forms.next(), forms.next()) else {
+            return Err(NOT_ONE_FORM);
         };
         Ok(Self {
             request_id: members.request_id,
@@ -731,7 +762,7 @@ impl Fault {
 }
 
 /// The members of the seven request tables.
-const MEMBERS: [&str; 25] = [
+const MEMBERS: [&str; 26] = [
     "request_id",
     "versions",
     "workspace",
@@ -754,6 +785,7 @@ const MEMBERS: [&str; 25] = [
     "correct",
     "retire",
     "refer",
+    "pass",
     "offer",
     "work",
     "result",
@@ -1092,13 +1124,14 @@ impl WriteForm {
             Self::Correct(_) => "correct",
             Self::Retire(_) => "retire",
             Self::Refer(_) => "refer",
+            Self::Pass(_) => "pass",
         }
     }
 
-    /// The pair that the form names; a `put` names none.
+    /// The pair that the form names; a `put` and a `pass` name none.
     pub(crate) fn pair(&self) -> Option<(&str, u64)> {
         match self {
-            Self::Put(_) => None,
+            Self::Put(_) | Self::Pass(_) => None,
             Self::Correct(it) => Some((&it.key, it.revision)),
             Self::Retire(it) => Some((&it.key, it.revision)),
             Self::Refer(it) => Some((&it.key, it.revision)),
@@ -1108,6 +1141,7 @@ impl WriteForm {
     fn in_range(&self, source: &str) -> bool {
         let pair_ok =
             |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;
+        let pass_ok = |name: &String| bytes_within(name, PASS_BYTES);
         match self {
             Self::Put(put) => content_ok(&put.content),
             Self::Correct(correct) => {
@@ -1121,9 +1155,13 @@ impl WriteForm {
             Self::Refer(refer) => {
                 pair_ok(&refer.key, refer.revision)
                     && refer.order <= MAX_REVISION
+                    && refer.pass.as_ref().is_none_or(pass_ok)
                     && refer.fields.len() <= MAX_CANDIDATE_FIELDS
                     && refer.fields.iter().map(String::len).sum::<usize>()
                         <= MAX_REFERENCE_FIELDS_TOTAL_BYTES
+            }
+            Self::Pass(pass) => {
+                pass_ok(&pass.name) && pass.count.is_none_or(|count| count <= MAX_REVISION)
             }
         }
     }

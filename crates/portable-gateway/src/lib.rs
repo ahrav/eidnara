@@ -1079,7 +1079,7 @@ impl<D: Daemon> Gateway<D> {
         // Step 4 denies a form that is none of the source's as it denies a source.
         let is_of_source = match request.form {
             WriteForm::Put(_) | WriteForm::Correct(_) => request.source == MEMORY_SOURCE,
-            WriteForm::Refer(_) => request.source == HOST_REFERENCES_SOURCE,
+            WriteForm::Refer(_) | WriteForm::Pass(_) => request.source == HOST_REFERENCES_SOURCE,
             WriteForm::Retire(_) => true,
         };
         let binding = binding.filter(|_| is_of_source);

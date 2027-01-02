@@ -208,6 +208,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
         format!("`category` of {}", bytes(c::WRITE_CATEGORY_BYTES)),
+        format!("`name`, a string of {}", bytes(c::PASS_BYTES)),
         format!(
             "the three together hold {}",
             most(c::MAX_WRITE_CONTENT_BYTES)
@@ -268,7 +269,7 @@ fn each_requests_table_lists_its_own_members() {
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
         (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
-        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire refer"),
+        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire refer pass"),
         (&["\n### Capture's request\n"], all, None, "request_id handle deadline_ms offer work result"),
     ];
     for (ahead, header, sources, members) in tables {
@@ -514,6 +515,10 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "`changed`",
         "`missing`",
         "`written`",
+        "`begun`",
+        "`closed`",
+        "`partial`",
+        "`miscounted`",
         "`denied`",
         "`unavailable`",
         "an unknown outcome",
@@ -543,8 +548,9 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     assert_eq!(capturing, with_capture);
 }
 
-/// The rows of the callers' table that name `operation`, in its order. A row names it exactly where the crate keeps the
-/// row's word on the answer `A` to one: a word that it never answers reads as unknown there, which does not encode.
+/// The rows of the callers' table that name `operation`, in its order. A row of a word names it, one of two where the
+/// word has two, exactly where the crate keeps the word on the answer `A` to one: a word that it never answers reads as
+/// unknown there, which does not encode.
 fn rows_naming<'a, A: Answer + Serialize>(
     operation: &str,
     actions: &[Vec<&'a str>],
@@ -561,6 +567,12 @@ fn rows_naming<'a, A: Answer + Serialize>(
             line["key"] = json!("k");
             line["revision"] = json!(1);
         }
+        if operation == "`write`" && ["closed", "partial"].contains(&word) {
+            line["retired"] = json!(1);
+        }
+        if operation == "`write`" && word == "miscounted" {
+            line["named"] = json!(1);
+        }
         if operation == "`capture`" && word == "work" {
             for text in ["work_id", "system", "prompt"] {
                 line[text] = json!("t");
@@ -570,7 +582,8 @@ fn rows_naming<'a, A: Answer + Serialize>(
         }
         let answer: A = decode_answer(line.to_string().as_bytes()).unwrap();
         let keeps = serde_json::to_value(&answer).is_ok_and(|kept| kept == line);
-        assert_eq!(names(&row), keeps, "{word} on the answer to {operation}");
+        let named = (actions.iter().filter(|other| other[0] == row[0])).any(|row| names(&row));
+        assert_eq!(named, keeps, "{word} on the answer to {operation}");
     }
     actions.iter().filter(names).map(|row| row[0]).collect()
 }

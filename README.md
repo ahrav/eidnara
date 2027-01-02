@@ -1284,8 +1284,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, `ended`, `denied` or the refusal word for an
-  `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The line of a `refer` or a `retire`
-  of `host_references` also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The line of a `refer`, a `retire`
+  or a `pass` of `host_references` also holds `form`, which reads `refer`, `retire` or `pass`, and no key, no field, no
+  `write_id` and no name of a pass. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
@@ -1553,8 +1554,11 @@ A host that hands in references to records of its own finds them by the words of
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
 answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
-takes out no reference of a record that is gone. A host that kept no list of those retires each one that a Find names
-and whose record its own fetch shows to be deleted or out of the principal's reach; until then it stands. A fetch that
+takes out no reference of a record that is gone. A host that kept no list of those makes the hand-in a pass: it begins
+one, hands each record in under the pass's name and closes it with their number, and the close retires each reference
+that the pass did not name, as [A full hand-in](docs/portable-contract.md#a-full-hand-in) gives. Without a pass the host
+retires each one that a Find names and whose record its own fetch shows to be deleted or out of the principal's reach;
+until then it stands. A fetch that
 fails for another cause, or for one reader of several, retires nothing.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its

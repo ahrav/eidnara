@@ -1143,6 +1143,7 @@ impl Run<'_> {
                 WriteBody::Answered(WriteOutcome::Changed { key, revision }),
             ) => (&pair.key, pair.revision) == (key, *revision),
             (WriteExpect::Refused(expected), WriteBody::Refused { refusal }) => expected == refusal,
+            (WriteExpect::Passed(expected), WriteBody::Answered(outcome)) => expected == outcome,
             (expected, WriteBody::Answered(outcome)) => matches!(
                 (expected, outcome),
                 (
@@ -1379,6 +1380,7 @@ fn names_its_pair(request: &WriteRequest, outcome: &WriteOutcome) -> Result<(), 
         }
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
         WriteForm::Refer(sent) => *key == sent.key && (!is_written || revision == sent.revision),
+        WriteForm::Pass(_) => false,
     };
     is_its_own
         .then_some(())
@@ -1541,7 +1543,7 @@ impl CaseState {
                     WriteCallForm::Retire { .. } => {
                         self.memories.get_mut(memory).expect("checked").gone = true;
                     }
-                    WriteCallForm::Refer { .. } => {}
+                    WriteCallForm::Refer { .. } | WriteCallForm::Pass(_) => {}
                 }
             }
             (WriteExpect::WrittenReference, WriteOutcome::Written { key, revision }) => {
@@ -2339,6 +2341,10 @@ fn write_word(outcome: &WriteOutcome) -> &'static str {
         WriteOutcome::Written { .. } => "written",
         WriteOutcome::Changed { .. } => "changed",
         WriteOutcome::Missing => "missing",
+        WriteOutcome::Begun => "begun",
+        WriteOutcome::Closed { .. } => "closed",
+        WriteOutcome::Partial { .. } => "partial",
+        WriteOutcome::Miscounted { .. } => "miscounted",
         WriteOutcome::Denied => "denied",
         _ => "unavailable",
     }

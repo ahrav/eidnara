@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 100);
+    assert_eq!(own, 101);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -1902,7 +1902,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
                 WriteForm::Put(_) => (String::new(), 0),
                 WriteForm::Correct(form) => (form.key.clone(), form.revision),
                 WriteForm::Retire(form) => (form.key.clone(), form.revision),
-                WriteForm::Refer(_) => panic!("no row sends one"),
+                WriteForm::Refer(_) | WriteForm::Pass(_) => panic!("no row sends one"),
             };
             let key = if named == "sent" { sent } else { named.clone() };
             let revision = revision(at);
@@ -2335,7 +2335,7 @@ fn a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_
                         (sent.key.clone(), sent.revision, sent.revision + 1)
                     }
                     WriteForm::Retire(sent) => (sent.key.clone(), sent.revision, sent.revision),
-                    WriteForm::Refer(_) => panic!("no step sends one"),
+                    WriteForm::Refer(_) | WriteForm::Pass(_) => panic!("no step sends one"),
                 };
                 WriteBody::Answered(match word {
                     "written" => WriteOutcome::Written {
@@ -4085,7 +4085,7 @@ impl Provider for Faulty {
                     key: retire.key,
                     revision: retire.revision,
                 },
-                WriteForm::Refer(_) => panic!("no statement seeds one"),
+                WriteForm::Refer(_) | WriteForm::Pass(_) => panic!("no statement seeds one"),
             };
             self.inner.seed(&statement)?;
         }
@@ -4094,6 +4094,7 @@ impl Provider for Faulty {
             WriteForm::Correct(form) => ("correct", Some((&form.key, form.revision))),
             WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
             WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
+            WriteForm::Pass(_) => ("pass", None),
         };
         let mut told = sent.clone();
         if let Some(Fault::TakesABlankCategory(blank)) = self.fault
@@ -4269,7 +4270,7 @@ impl Provider for Faulty {
                 match &mut at_the_head.request.form {
                     WriteForm::Correct(CorrectForm { revision: sent, .. })
                     | WriteForm::Retire(RetireForm { revision: sent, .. }) => *sent = *revision,
-                    WriteForm::Put(_) | WriteForm::Refer(_) => {}
+                    WriteForm::Put(_) | WriteForm::Refer(_) | WriteForm::Pass(_) => {}
                 }
                 if self.has(Fault::NamesNoHead) {
                     *revision += 1;

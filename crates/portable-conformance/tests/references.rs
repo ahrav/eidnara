@@ -29,9 +29,30 @@ enum By {
     OrderAsText,
 }
 
+/// What a faulty provider does with a pass.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Passes {
+    /// It refuses each line of one, as a build that does not know the form.
+    Refuses,
+    /// A close is answered `closed` and retires nothing.
+    RetiresNothing,
+    /// A close of any count is taken.
+    AtAnyCount,
+    /// A `refer` that is `changed` names no key.
+    NamesWhatIsWrittenAlone,
+    /// A close retires what a `refer` with no name handed in since the begin, or one sent again what was handed in since.
+    RetiresWhatHasNoName,
+    RunsAgain,
+    /// A begin that is sent again begins another pass.
+    BeginsAnew,
+    /// A close retires a key of each principal.
+    RetiresAcrossPrincipals,
+}
+
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Fault {
+    Of(Passes),
     /// A `reach` that names a source beginning `host_` is answered `reached`, or with this refusal.
     AnswersAHostName(Option<Refusal>),
     /// A Find reports a source that such a `reach` named as searched, though the `reach` answered `denied`.
@@ -260,6 +281,68 @@ impl Faulty {
         }
     }
 
+    /// The answer to `sent`, a `refer` or a `pass`, by a provider with the fault.
+    fn passes(
+        &mut self,
+        fault: Passes,
+        gateway: &str,
+        mut sent: WriteRequest,
+    ) -> Result<WriteBody, ProviderError> {
+        use WriteOutcome::{Closed, Miscounted};
+        let begins = self.writes.iter().filter(|(on, write, _)| {
+            on == gateway && matches!(&write.form, WriteForm::Pass(it) if it.count.is_none())
+        });
+        let own = begins.count();
+        let mut is_named = true;
+        match &mut sent.form {
+            WriteForm::Refer(refer) => {
+                let standing = self.standing(&refer.key);
+                let is_below = standing.is_some_and(|(_, order)| refer.order < order);
+                match fault {
+                    Passes::NamesWhatIsWrittenAlone if is_below => refer.pass = None,
+                    Passes::BeginsAnew => refer.pass = Some(own.to_string()),
+                    _ => {}
+                }
+                is_named = refer.pass.is_some();
+            }
+            WriteForm::Pass(pass) => {
+                if fault == Passes::BeginsAnew {
+                    pass.name = (own + usize::from(pass.count.is_none())).to_string();
+                }
+            }
+            _ => unreachable!("it is a `refer` or a `pass`"),
+        }
+        if fault == Passes::Refuses && is_named {
+            let refusal = Refusal::MalformedRequest;
+            return Ok(WriteBody::Refused { refusal });
+        }
+        let body = self.sends(gateway, &sent, sent.form.clone())?;
+        let WriteBody::Answered(outcome) = &body else {
+            return Ok(body);
+        };
+        match (fault, outcome, &mut sent.form) {
+            (Passes::AtAnyCount, Miscounted { named }, WriteForm::Pass(pass)) => {
+                pass.count = Some(*named);
+                return self.sends(gateway, &sent, sent.form.clone());
+            }
+            (Passes::RetiresNothing, Closed { retired: 1 }, _) => {
+                self.sends(gateway, &sent, refer("doc-4", 1, 1000, &["delta"]))?;
+            }
+            (Passes::RetiresWhatHasNoName, Closed { retired: 1 }, _) if own > 1 => {
+                self.sends(gateway, &sent, retire("doc-5", 1))?;
+            }
+            (Passes::RunsAgain, Closed { retired: 0 }, _) => {
+                self.sends(gateway, &sent, retire("doc-4", 1))?;
+            }
+            (Passes::RetiresAcrossPrincipals, Closed { retired: 1 }, _) => {
+                let (on, write, _) = self.writes[0].clone();
+                self.sends(&on, &write, retire("doc-4", 1))?;
+            }
+            _ => {}
+        }
+        Ok(body)
+    }
+
     /// The `write` as its gateway would send it with this form.
     fn sends(
         &mut self,
@@ -286,6 +369,7 @@ fn refer(key: &str, revision: u64, order: u64, fields: &[&str]) -> WriteForm {
         revision,
         order,
         fields: fields.collect(),
+        pass: None,
     })
 }
 
@@ -516,12 +600,20 @@ impl Provider for Faulty {
             };
             form.order = Some(if takes { MAX_REVISION } else { 0 });
         }
+        if let (Fault::Of(fault), WriteForm::Pass(_) | WriteForm::Refer(_)) =
+            (self.fault, &request.form)
+        {
+            let body = self.passes(fault, gateway, request.clone())?;
+            (self.writes).push((gateway.to_owned(), request.clone(), body.clone()));
+            let request_id = Some(request.request_id.clone());
+            return Ok(WriteAnswer { request_id, body });
+        }
         let mut answer = self.inner.write(gateway, &told)?;
         let (is_refer, sent_pair) = match &request.form {
             WriteForm::Refer(form) => (true, (form.key.clone(), form.revision)),
             WriteForm::Retire(form) => (false, (form.key.clone(), form.revision)),
             WriteForm::Correct(form) => (false, (form.key.clone(), form.revision)),
-            WriteForm::Put(_) => (false, ("a-put".to_owned(), 1)),
+            WriteForm::Put(_) | WriteForm::Pass(_) => (false, ("a-put".to_owned(), 1)),
         };
         let is_retire = matches!(request.form, WriteForm::Retire(_));
         let (key, revision) = sent_pair;
@@ -965,7 +1057,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 110] = {
+const ROWS: [(Fault, &str, usize); 119] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -980,6 +1072,7 @@ const ROWS: [(Fault, &str, usize); 110] = {
     let scan = "reference-under-a-scan-bound";
     let beside = "reference-beside-a-memory";
     let delete = "reference-behind-a-delete";
+    let pass = "reference-pass";
     [
         (Fault::AnswersAHostName(None), name, 8),
         (Fault::AnswersAHostName(Some(malformed)), name, 8),
@@ -1099,6 +1192,15 @@ const ROWS: [(Fault, &str, usize); 110] = {
         (Fault::BarsAKeyAtADelete, delete, 13),
         (Fault::TakesEveryPointerAtADelete, delete, 16),
         (Fault::RetiresAtAnEnd, "reference-owed-behind-an-end", 7),
+        (Fault::Of(Passes::Refuses), pass, 9),
+        (Fault::Of(Passes::AtAnyCount), pass, 20),
+        (Fault::Of(Passes::NamesWhatIsWrittenAlone), pass, 20),
+        (Fault::Of(Passes::BeginsAnew), pass, 20),
+        (Fault::Of(Passes::RetiresNothing), pass, 25),
+        (Fault::Of(Passes::RetiresAcrossPrincipals), pass, 26),
+        (Fault::Of(Passes::RetiresWhatHasNoName), pass, 28),
+        (Fault::ForgetsTheOrder, pass, 29),
+        (Fault::Of(Passes::RunsAgain), pass, 33),
     ]
 };
 

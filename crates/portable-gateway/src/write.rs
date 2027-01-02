@@ -13,8 +13,8 @@
 use std::time::Instant;
 
 use portable_contract::{
-    CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, Provenance, PutForm,
-    ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, PassForm, Provenance,
+    PutForm, ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Value, json};
 
@@ -102,7 +102,7 @@ fn request_digest(form: &WriteForm) -> String {
             vec!["retire", &retire.key, &revision]
         }
         // No form of `memory`: [`write`] makes no digest of a reference.
-        WriteForm::Refer(_) => vec!["refer"],
+        WriteForm::Refer(_) | WriteForm::Pass(_) => vec![],
     };
     if let WriteForm::Put(PutForm { content }) | WriteForm::Correct(CorrectForm { content, .. }) =
         form
@@ -139,6 +139,23 @@ impl Change<'_> {
 fn written(key: &str, revision: u64) -> WriteBody {
     let key = key.to_owned();
     WriteBody::Answered(WriteOutcome::Written { key, revision })
+}
+
+/// What the daemon says of a pass behind its begin, or behind a close, which retires one batch.
+fn passed(pass: &PassForm, told: &Value) -> Option<WriteOutcome> {
+    let number = |member| told[member].as_u64().filter(|it| *it <= MAX_REVISION);
+    Some(match (told["outcome"].as_str()?, pass.count) {
+        ("begun", None) => WriteOutcome::Begun,
+        ("missing", Some(_)) => WriteOutcome::Missing,
+        ("miscounted", Some(count)) => WriteOutcome::Miscounted {
+            named: number("named").filter(|named| *named != count)?,
+        },
+        ("passed", _) => match (number("retired")?, told["more"].as_bool()?) {
+            (retired, true) => WriteOutcome::Partial { retired },
+            (retired, false) => WriteOutcome::Closed { retired },
+        },
+        _ => return None,
+    })
 }
 
 const fn refused(refusal: Refusal) -> WriteBody {
@@ -183,7 +200,9 @@ impl<D: Daemon> Sending<'_, D> {
             WriteForm::Put(PutForm { content }) => return self.put(content).await,
             WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
             WriteForm::Retire(it) => (&it.key, it.revision, None),
-            WriteForm::Refer(_) => return Some(WriteBody::Answered(WriteOutcome::Denied)),
+            WriteForm::Refer(_) | WriteForm::Pass(_) => {
+                return Some(WriteBody::Answered(WriteOutcome::Denied));
+            }
         };
         self.change(Change {
             key,
@@ -221,7 +240,7 @@ impl<D: Daemon> Sending<'_, D> {
         }
     }
 
-    /// Sends a `refer` or a `retire` of a reference and answers what the daemon says stands behind it. The refusal
+    /// Sends a `pass`, or a `refer` or a `retire` of a reference, and answers what the daemon says stands behind it. The refusal
     /// `invalid_input` is of a `refer` alone whose key or field, or whose principal's name, the store would mask: the bounds
     /// of the two forms are the contract's. A key that holds a mark of the store's is denied ahead of the commit: the store
     /// takes it, and no Find could name it.
@@ -231,6 +250,7 @@ impl<D: Daemon> Sending<'_, D> {
                 ("refer_reference", json!(it), &it.key, it.revision)
             }
             WriteForm::Retire(it) => ("retire_reference", json!(it), &it.key, it.revision),
+            WriteForm::Pass(it) => ("pass_references", json!(it), &it.name, 0),
             _ => return Some(WriteBody::Answered(WriteOutcome::Denied)),
         };
         operation["op"] = json!(op);
@@ -242,6 +262,9 @@ impl<D: Daemon> Sending<'_, D> {
         let is_bare = answer["tokens"] == json!([]) && answer["merged"] == json!([]);
         committed(&answer).filter(|_| is_bare && answer["state"]["kind"] == AVAILABLE)?;
         let told = &answer["reference"];
+        if let WriteForm::Pass(pass) = form {
+            return passed(pass, told).map(WriteBody::Answered);
+        }
         let stands = told["revision"].as_u64();
         let order = told["order"].as_u64().filter(|it| *it <= MAX_REVISION);
         match (form, told["outcome"].as_str()?) {

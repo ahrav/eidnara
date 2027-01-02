@@ -62,9 +62,10 @@ pub use rank::{
 };
 pub use request::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,
-    FindRequest, Malformed, OfferForm, Operation, Part, PutForm, ReachRequest, ReachSource,
-    ReadRequest, ReferForm, Request, ResultForm, RetireForm, Rule, WorkForm, WorkOutcome,
-    WorkResult, WriteForm, WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    FindRequest, Malformed, OfferForm, Operation, Part, PassForm, PutForm, ReachRequest,
+    ReachSource, ReadRequest, ReferForm, Request, ResultForm, RetireForm, Rule, WorkForm,
+    WorkOutcome, WorkResult, WriteForm, WriteRequest, decode_request, decode_request_or_fault,
+    request_fault,
 };
 
 /// The contract version that release 1 states and serves.
@@ -148,6 +149,9 @@ pub const MAX_TEXT_FIELD_BYTES: usize = 512 * 1024;
 
 /// The fewest and most bytes of a `write_id`.
 pub const WRITE_ID_BYTES: (usize, usize) = (1, 128);
+
+/// The fewest and most bytes of the name of a pass of `host_references`.
+pub const PASS_BYTES: (usize, usize) = (1, 128);
 
 /// The fewest and most bytes of the category that a `write` sends.
 pub const WRITE_CATEGORY_BYTES: (usize, usize) = (1, 256);

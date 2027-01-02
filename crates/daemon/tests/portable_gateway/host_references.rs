@@ -45,6 +45,15 @@ fn retire(key: &str, revision: u64, order: u64) -> Value {
     json!({"retire": {"key": key, "revision": revision, "order": order}})
 }
 
+/// The begin of a pass, or its close with `count` keys.
+fn pass(count: Option<u64>) -> Value {
+    let mut pass = json!({"name": "periwinkle"});
+    if let Some(count) = count {
+        pass["count"] = json!(count);
+    }
+    json!({ "pass": pass })
+}
+
 fn pair(key: &str, revision: u64) -> (String, u64) {
     (key.to_owned(), revision)
 }
@@ -209,7 +218,12 @@ async fn a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing()
     switch_memory(&daemon, &directory, &tier, OFF).await;
     let off = Host::bound(&daemon, "s-2").await;
     let stored = commits(&daemon);
-    for form in [refer("doc-2", 1, 1, &["delta"]), retire("doc-1", 1, 1)] {
+    for form in [
+        refer("doc-2", 1, 1, &["delta"]),
+        retire("doc-1", 1, 1),
+        pass(None),
+        pass(Some(0)),
+    ] {
         assert_eq!(off.write("a-lamp", form).await, said("denied"));
     }
     assert_eq!(off.found("delta", 8).await, (vec![], complete()));
@@ -1019,6 +1033,11 @@ async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
     let past = json!({"outcome": "stands", "revision": MAX_REVISION + 1, "order": 4});
     let (hands_in, retires) = (refer("doc-1", 7, 3, &["delta"]), retire("doc-1", 7, 3));
     let written = named("written", &pair("doc-1", 7));
+    let (begins, closes, open) = (pass(None), pass(Some(2)), said("unavailable"));
+    let miscounted = |named: u64| told(json!({"outcome": "miscounted", "named": named}));
+    let passed = |retired: u64, more: bool| {
+        told(json!({"outcome": "passed", "retired": retired, "more": more}))
+    };
     for (form, answer, expected) in [
         (&hands_in, done(7, 3), &written),
         (&hands_in, refused("invalid_input"), &said("denied")),
@@ -1069,6 +1088,29 @@ async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
             told(json!({"outcome": "stands"})),
             &said("unavailable"),
         ),
+        (&begins, told(json!({"outcome": "begun"})), &said("begun")),
+        (&begins, told(json!({"outcome": "missing"})), &open),
+        (&begins, miscounted(4), &open),
+        (&closes, told(json!({"outcome": "begun"})), &open),
+        (
+            &closes,
+            passed(3, false),
+            &json!({"outcome": "closed", "retired": 3}),
+        ),
+        (
+            &closes,
+            passed(3, true),
+            &json!({"outcome": "partial", "retired": 3}),
+        ),
+        (&closes, passed(MAX_REVISION + 1, false), &open),
+        (
+            &closes,
+            miscounted(4),
+            &json!({"outcome": "miscounted", "named": 4}),
+        ),
+        (&closes, miscounted(2), &open),
+        (&closes, done(7, 3), &open),
+        (&hands_in, passed(3, false), &open),
     ] {
         let seam = Paged::of(&daemon, usize::MAX, Loss::Answers(answer.clone()));
         let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
@@ -1120,6 +1162,7 @@ async fn the_logs_line_names_the_form_of_a_reference_and_no_word_of_it() {
         sent("r-1", SOURCE, refer("quarrylark", 1, 1, &["heliotrope"])),
         sent("r-2", SOURCE, retire("quarrylark", 1, 1)),
         sent("r-3", SOURCE, retire("unwritten", 1, 1)),
+        sent("r-7", SOURCE, pass(Some(1))),
         sent("r-4", SOURCE, put("heliotrope")),
         sent("r-5", "memory", refer("quarrylark", 1, 1, &["heliotrope"])),
         sent(
@@ -1152,12 +1195,19 @@ async fn the_logs_line_names_the_form_of_a_reference_and_no_word_of_it() {
             of("refer", "r-1", "written"),
             of("retire", "r-2", "written"),
             of("retire", "r-3", "missing"),
+            of("pass", "r-7", "missing"),
             note("r-4", "denied"),
             note("r-5", "denied"),
             note("r-6", "missing"),
         ]
     );
-    for word in ["quarrylark", "heliotrope", "a-lamp", "unwritten"] {
+    for word in [
+        "quarrylark",
+        "heliotrope",
+        "a-lamp",
+        "unwritten",
+        "periwinkle",
+    ] {
         assert!(!log.contains(word), "{log}");
     }
 }

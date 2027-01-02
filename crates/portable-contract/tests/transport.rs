@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, CorrectForm,
     Coverage, FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES, MemoryContent,
-    PutForm, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal, Reply, Request,
-    RetireForm, Scope, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    PassForm, PutForm, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal, Reply,
+    Request, RetireForm, Scope, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
     decode_answer, decode_request,
 };
 use serde_json::Value;
@@ -1412,6 +1412,12 @@ fn retirement(order: Option<u64>) -> WriteForm {
     })
 }
 
+/// The begin of a pass, or its close with `count` keys.
+fn pass(count: Option<u64>) -> WriteForm {
+    let name = "n".to_owned();
+    WriteForm::Pass(PassForm { name, count })
+}
+
 /// The `put`, and the `correct`, the `retire` and the `refer` of the pair `k-1` at revision 4.
 fn write_forms() -> [WriteForm; 4] {
     let content = MemoryContent {
@@ -1435,6 +1441,7 @@ fn write_forms() -> [WriteForm; 4] {
             revision,
             order: 1,
             fields: vec![],
+            pass: None,
         }),
     ]
 }
@@ -1445,6 +1452,12 @@ fn written_line(key: &str, revision: u64) -> String {
 
 const REFERENCES: &str = "host_references";
 
+/// The answers of a pass alone.
+const BEGUN: &str = r#""outcome":"begun""#;
+const CLOSED: &str = r#""outcome":"closed","retired":2"#;
+const PARTIAL: &str = r#""outcome":"partial","retired":2"#;
+const MISCOUNTED: &str = r#""outcome":"miscounted","named":4"#;
+
 /// Each line decodes but for the first two, which name no pair, and fits no `write` of its form by the client rule: the
 /// pending `write` runs on to the fitting line behind it, and with none it is answered by the client. Rejects a client that
 /// delivers one, that ends the request at one, that holds `changed` to a `put`, and one that compares the key or the
@@ -1453,6 +1466,7 @@ const REFERENCES: &str = "host_references";
 fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
     let [put, correct, retire, refer] = &write_forms();
     let ordered = &retirement(Some(1));
+    let (begin, close) = (&pass(None), &pass(Some(3)));
     let missing = r#""outcome":"missing""#.to_owned();
     let protected = r#""refusal":"record_protected""#.to_owned();
     let rows = [
@@ -1483,6 +1497,14 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
         (REFERENCES, refer, written_line("k-9", 4)),
         (REFERENCES, refer, protected),
         ("other", retire, changed_line("k-1", 5)),
+        (REFERENCES, begin, r#""outcome":"missing""#.to_owned()),
+        (REFERENCES, begin, MISCOUNTED.to_owned()),
+        (REFERENCES, close, BEGUN.to_owned()),
+        (REFERENCES, close, MISCOUNTED.replace('4', "3")),
+        (REFERENCES, close, written_line("k-1", 4)),
+        (REFERENCES, refer, BEGUN.to_owned()),
+        (REFERENCES, refer, CLOSED.to_owned()),
+        (REFERENCES, ordered, PARTIAL.to_owned()),
     ];
     thread::scope(|scope| {
         for (at, (source, form, line)) in rows.iter().enumerate() {
@@ -1493,6 +1515,7 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
                 let asked = Asked::Write(source, form);
                 let fitting = match form {
                     WriteForm::Correct(_) => written_line("k-1", 5),
+                    WriteForm::Pass(_) => CLOSED.to_owned(),
                     _ => written_line("k-1", 4),
                 };
                 let (delivered, _) = exchanged(asked, &[line, &fitting], 5000);
@@ -1513,6 +1536,7 @@ fn every_other_answer_of_a_write_fits_its_request() {
     let forms = write_forms();
     let [put, correct, retire, refer] = &forms;
     let ordered = &retirement(Some(1));
+    let (begin, close) = (&pass(None), &pass(Some(3)));
     let word = |member: &str, word: &str| format!(r#""{member}":"{word}""#);
     let mut rows = vec![
         ("memory", put, written_line("k-9", 1)),
@@ -1535,7 +1559,16 @@ fn every_other_answer_of_a_write_fits_its_request() {
         (REFERENCES, refer, changed_line("k-1", 3)),
         (REFERENCES, refer, written_line("k-1", 4)),
         (REFERENCES, refer, word("outcome", "missing")),
+        (REFERENCES, close, word("outcome", "missing")),
+        (REFERENCES, close, MISCOUNTED.to_owned()),
+        (REFERENCES, begin, BEGUN.to_owned()),
     ];
+    for form in [begin, close] {
+        for line in [CLOSED, PARTIAL] {
+            rows.push((REFERENCES, form, line.to_owned()));
+        }
+        rows.push((REFERENCES, form, word("outcome", "denied")));
+    }
     for form in [correct, retire] {
         rows.push(("memory", form, word("outcome", "missing")));
         rows.push(("memory", form, word("refusal", "record_protected")));
