@@ -99,6 +99,7 @@ import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
 import { ConnectionTurnoverHarness } from "./__tests__/connection-turnover-harness";
+import { childSystemTexts } from "./child-session-spawn";
 import { BLOCK_STAYS } from "./command-handler";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -463,6 +464,20 @@ describe("eidnara hook", () => {
         expect(fake.calls[0]?.body).toMatchObject({
             messages: [{ id: "native-user", role: "user", text: "A durable project fact." }],
         });
+    });
+
+    // The agent that writes OpenCode's summaries can have a model of its own, which is in no list of the researcher's.
+    it("refuses OpenCode a summary of a child of Eidnara's, and of no other session", async () => {
+        const hook = requireHook(createEidnaraHook(createDeps()));
+        childSystemTexts.set("ses-child", "Look it up.");
+        try {
+            const compact = (sessionID: string) =>
+                hook["experimental.session.compacting"]({ sessionID });
+            await expect(compact("ses-child")).rejects.toThrow("No summary of this child.");
+            await compact("ses-of-the-user");
+        } finally {
+            childSystemTexts.delete("ses-child");
+        }
     });
 
     it("offers a custom command's body under no user role", async () => {

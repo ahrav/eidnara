@@ -103,6 +103,7 @@ import {
 import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
+import { childSystemTexts } from "./child-session-spawn";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
 import { invalidateToolPermissionDenied, reduceAbsent } from "./eidnara-reduce-availability";
 import {
@@ -2287,6 +2288,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "experimental.chat.messages.transform": messagesTransform,
         "experimental.chat.system.transform": systemPromptHash.handler,
         "experimental.session.compacting": async (input: { sessionID: string }) => {
+            // The summary would go to the model of another agent, which the researcher's list can lack.
+            if (childSystemTexts.has(input.sessionID)) throw new Error("No summary of this child.");
             rustTransform.compacting(input.sessionID);
             refusals.compacting(input.sessionID);
         },
