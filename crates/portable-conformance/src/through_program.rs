@@ -617,9 +617,8 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         let vary = advised(&self.vary, rule)?;
         let (program, env) = (self.program.clone(), self.env.clone());
         let peer = ThroughProgram::new(ScriptedProvider::new(), program, env, self.scratch.clone());
-        Some(Box::new(
-            peer.with_start_wait(self.start_wait).varied(&vary),
-        ))
+        let peer = peer.with_start_wait(self.start_wait);
+        Some(Box::new(peer.varied(&vary)))
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {

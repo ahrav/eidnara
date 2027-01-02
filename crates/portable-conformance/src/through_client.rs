@@ -497,12 +497,8 @@ const ASKED_PAIR: &str = "key and revision, of `changed` to the pair that was as
 pub(crate) fn advised(vary: &[Variation], rule: Variation) -> Option<Vec<Variation>> {
     let asked = vary.contains(&rule) && !vary.contains(&Variation::Advised);
     let named = (rule == Variation::OutOfBounds).then_some(Variation::Entries);
-    asked.then(|| {
-        [rule, Variation::Advised]
-            .into_iter()
-            .chain(named)
-            .collect()
-    })
+    let rules = [rule, Variation::Advised].into_iter().chain(named);
+    asked.then(|| rules.collect())
 }
 
 /// The JSON of the `changed` answer to `read` that [`Variation::Unfit`] writes, behind its request id; `None` under
