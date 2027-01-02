@@ -219,7 +219,7 @@ sessions, and a long session keeps working inside its context window where the h
   alone, and its answer says which. It refuses a text
   that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
   what was said in a session. Its `archive` hides a memory from every list, search and read for good: no action of the
-  tool brings it back, and the text stays stored until you erase it. A memory that it stores again in the same category and the same words, also in a later turn, is not stored twice: the answer names the one that stands. That holds for memories in plain words that it could compare: a rejected approach (`REJECTED_APPROACH`) is stored each time, a note kept for one person does not count for a memory that is stored for the project, a memory whose words hold a value that Eidnara masks is stored again at each new call, a memory marked stale or disputed does not count as the one that stands, and where the project's memories could not all be read the new one is stored and the answer says so. The tool cannot
+  tool brings it back, and the text stays stored until you erase it. A memory that it stores again in the same category and the same words, also in a later turn, is not stored twice: the answer names the one that stands. That holds for a rejected approach (`REJECTED_APPROACH`) as well, which is the same memory where each of its fields is the same: an expiry that the tool gave is not compared, so the one that stands keeps its own, and where that is sooner than this call would have got, the answer tells it and, where a revise can do it, how to give the memory the later one; an expiry that the agent stated is compared, so the same fields with another one are stored as another memory, though a stored one that falls on a midnight in UTC and is no later than the tool would give now reads as one that the tool gave; and one that is past its expiry does not count. A memory whose words hold a value that Eidnara masks is stored again at each new call, since what a mask stands for is not compared. A note kept for one person does not count for a memory that is stored for the project, a memory marked stale or disputed does not count as the one that stands, and where the project's memories could not all be read the new one is stored and the answer says so. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
   capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
@@ -1720,7 +1720,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
           },
           "correct": {
             "type": "object",
-            "description": "New text in the place of the text of the record that the pair names.",
+            "description": "New text in the place of the text of the record that the pair names, for every user where its `scope` is `workspace`.",
             "properties": {
               "key": {"type": "string", "description": "The record's `key`, copied whole, 1 to 512 bytes."},
               "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."},
@@ -1741,7 +1741,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
           },
           "retire": {
             "type": "object",
-            "description": "The end of the record that the pair names: no search finds it afterwards.",
+            "description": "The end of the record that the pair names, for every user where its `scope` is `workspace`: no search finds it afterwards.",
             "properties": {
               "key": {"type": "string", "description": "The record's `key`, copied whole, 1 to 512 bytes."},
               "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."}
@@ -1758,7 +1758,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
   ```
 
 - A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed, or you rejected, contradicted or quarantined that newest version or the agent archived it: the mark is then refused with `not_found` and names no command, and the id of one that you marked is shown in the answer of that mark; and a revision, an archive and a merge refuse an earlier id and name the newest version while it stands; a revision and a merge say so where that version already reads as they ask. Work in progress of yours that Eidnara records as finished or cancelled by your report while its approval stands keeps a key of its own, and the tool mode serves it with the label `outdated`. It serves with the same label a sentence of yours that Eidnara's review of a session recorded as replaced or made moot by a later one.
-- **What a call of `memory_write` leaves.** A call records one memory, corrects one or retires one in the workspace that the launch bound; `correct` and `retire` take the `key` and the `revision` that Find and Read gave. What a `put` records is for every user of the workspace; a `correct` leaves the record for whom it was. Each lands in the one workspace that the launch names, whatever directory the harness was started in: where a harness registers a server for your whole home and not for one project, what you have it record while you work on a second project is stored under the first. Register the server for each project, with that project's launch. A `put` is an assistant's statement, and a `correct` keeps the source kind of the record. What either writes is found by search, and it gets no line of its own in a session's memory block; where it contradicts a statement of the user, the line of that statement can quote up to 240 characters of its summary; what is to hold as a rule in Pi and OpenCode is typed in a session there. A caller that drops an `unavailable` answer of a write may have lost a write that stands, and sends it again under the same `write_id` a bounded number of times, through a server of the same store, workspace and principal alone: through any other it is a first write and can take effect a second time. A category is free text. The plugins' `revise` of a record whose category is none of theirs wants one of six names: the seven of their list without `REJECTED_APPROACH`.
+- **What a call of `memory_write` leaves.** A call records one memory, corrects one or retires one in the workspace that the launch bound; `correct` and `retire` take the `key` and the `revision` that Find and Read gave. What a `put` records is for every user of the workspace; a `correct` leaves the record for whom it was. The second text block of a `written` answer names the readers: what a `put` records, and what a `correct` or a `retire` of a workspace's record changes, is for every user of it. Each lands in the one workspace that the launch names, whatever directory the harness was started in: where a harness registers a server for your whole home and not for one project, what you have it record while you work on a second project is stored under the first. Register the server for each project, with that project's launch. A `put` is an assistant's statement, and a `correct` keeps the source kind of the record. What either writes is found by search, and it gets no line of its own in a session's memory block; where it contradicts a statement of the user, the line of that statement can quote up to 240 characters of its summary; what is to hold as a rule in Pi and OpenCode is typed in a session there. A caller that drops an `unavailable` answer of a write may have lost a write that stands, and sends it again under the same `write_id` a bounded number of times, through a server of the same store, workspace and principal alone: through any other it is a first write and can take effect a second time. A category is free text. The plugins' `revise` of a record whose category is none of theirs wants one of six names: the seven of their list without `REJECTED_APPROACH`.
 - **A headless run and `memory_write`.** The tool carries no `readOnlyHint`, and harnesses treat such a tool in different ways where nobody is there to approve a call. In one run of each with a stand-in tool of that kind, not with `memory_write` itself, Claude Code 2.1.358 and Qwen Code 0.35.1 refused the call and named the tool, each of the two with a command line that did not name the tool, Codex CLI 0.180.0 cancelled it with `MCP tool call cancelled: interactive approval is unavailable in exec mode`, and Gemini CLI 0.74.1 and OpenCode 1.19.6 ran it with the settings that let Find and Read run. So under a harness of the last kind a server whose launch lists `write` writes unasked.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read, and explicit memory, through `memory_write`, which sends the contract's `write`, in a build from this checkout's source. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1 no Find reaches a rule that was captured under a `principal` of your configuration. Where your configuration names a `principal`, take the launch that maps the project in which the rules were captured, and write that name as its `principal`, escaped as `<project root>` is, and `"versions":[1,2]`. In a build from this checkout's source it then reads the rules kept under your name in that project and the project's own. The launch is your statement of who you are, as the name in your configuration is: whoever maps that project and writes the same name is served the same rules.
 
@@ -2233,7 +2233,7 @@ Deleting all, as
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
 memory or a correction of it, sent again behind an erase that replaced the text it stored, is refused with `operation_key_reused`, whatever it holds, so
-a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A create of the memory tool is not sent where its look finds an equal memory of the tool, and is answered with that one, but for a rejected approach, which is always sent. A seeding
+a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A create of the memory tool, of a rejected approach too, is not sent where its look finds an equal memory of the tool, and is answered with that one. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
 the request may have been applied, and for a create, a revision or a merge names the memory to read. A create that was answered with a memory that stands used no key, so the same call sent again behind the erase stores the words anew.
@@ -2314,7 +2314,7 @@ this file.
 
 Under the other data root, read the id first with `eidnara-host workspace show`: an id that holds memory takes the
 file's memories beside its own, and the import does not say so. Then store the file: `eidnara-host workspace import
---workspace <id> --operator <id> --from <file> [--principal <old>=<new>]...`. For a project that a
+--workspace <id> --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]`. For a project that a
 harness works in, give the import `--directory` with the project's root, which then names
 the project in the id's place. Each memory keeps its revisions. It keeps its key where the file is read in under the
 workspace that it was written from: the same id with no `--directory` on either side, or with `--directory` a project
@@ -2325,15 +2325,28 @@ under the old one brings each memory as a new record: a memory that still stands
 a workspace that holds none of them. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
-keeps its author only where the import that stores it names that person. No count tells of an author that was dropped,
-and a later import does not give it back, so name each person in the first import. A live memory that
+keeps its author only where the import that stores it names that person; where the person has the same name in both
+places, that is `--principal ana=ana`. Where a line of such a memory that the workspace does not show, one that is not
+stored yet or one that a mark hides since, has an author whom no `--principal` names, as behind a mistyped name, the
+import is refused and nothing is written: its line says how many lines of the file and how many persons that is. A
+memory with a correction is more than one line, and each line can have an author of its own. Name each person, by the
+new name of an earlier import where one named that person: each line that this run stores then keeps its author, and
+one that an earlier import stored with no author stays so. An import that names more persons than the daemon has
+routes free is refused with nothing written. `--drop-unnamed-authors` stores each of those lines that is not stored
+yet with no author, for good, those of a person whose name you mistyped among them; at a line that an earlier import
+stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
+`eidnara_memory` is stored with no author whoever is named,
+so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
+author though the file gives it one, and no later import gives an author back, whatever it names. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
 command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
 mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
-name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
+name: one that gives the author of a memory that stands another name is refused, and so is one that names no author
+for a line whose memory stands live with one, where the file has it corrected or retired. Where the line says that the daemon
+refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
 the new place until you erase it there. Under the data root where a memory was deleted or erased, the file is no way back
@@ -2807,7 +2820,20 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the summary calls
+OpenCode leaves these calls out of its session totals. Pi's totals of tokens and cost, in its footer and in `/session`,
+hold the tokens that Eidnara's readings of messages for memory and its summaries of the session reported. A reading
+costs what its provider reported, and else the price that Pi lists for the model. A summary costs the price that Pi
+lists for the model by the name that Eidnara's configuration gives it, at the model's base rate where the tokens of
+several calls are added together. Where Pi lists no such price, the tokens are added and no cost. A reading is added
+when its answer arrives, to the session that is open in the Pi that made it, also where the message is from another
+session. It stays out where that session's file is gone or another Pi has written to it since, and while you stand at an
+earlier point of the session after `/tree`. Summaries are added at the end of the agent's turn, and a moment after a
+session with earlier turns opens in Pi's interactive modes, so one that ends after you quit is added when you open the
+session again or at the end of its next turn. What was not yet added when the daemon stops or restarts stays out, and so
+does what the daemon had counted for a session when it dropped that count to keep to 256 sessions. So do calls that
+reported no tokens, as a cancelled one, summaries by a model beyond the first eight that the daemon counts for the
+session or by one whose name looks like a secret or is longer than 512 bytes, the sorting of memories and hosted
+reviews, which belong to the project and not to one session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls
 counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses
 reported after reading messages for memory. There is no row for a kind with no counted call.
 These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
