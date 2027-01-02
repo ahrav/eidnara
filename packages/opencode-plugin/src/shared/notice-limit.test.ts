@@ -194,8 +194,13 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             replaced: ids,
             not_replaced: ids,
             replaced_starts: { [ids[0]]: "Name every log file with the prefix lg55." },
+            replaced_by_starts: { [ids[0]]: "Name every log file with the prefix lg66." },
         });
-        expect(corrected.notice).toContain("lg55");
+        expect(corrected.notice).toMatch(/lg55.*lg66/s);
+        const beside = capture.correctionNotice({
+            stands_beside: ids,
+            stands_beside_starts: { [ids[0]]: "Name every log file with the prefix lg55." },
+        });
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -224,6 +229,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             ),
             foreign: capture.foreignSessionNotice(),
             corrected: corrected.notice,
+            "a correction beside the rule": beside.notice,
             "corrected elsewhere": corrected.elsewhere,
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),

@@ -3768,6 +3768,7 @@ async fn corrected_by(handler: &Handler, channel: u16, session: &str, more: Valu
 }
 
 fn members_of(answer: &Value) -> [Value; 2] {
+    assert_eq!(answer.get("stands_beside"), None, "{answer}");
     ["replaced", "not_replaced"].map(|member| {
         let told = answer.get(member);
         // A member that would be empty is absent.
@@ -3893,8 +3894,9 @@ async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
             assert_eq!(asks(channel, "other", json!({})).await, None);
         }
         let told = match is_replaced {
-            true => json!({"replaced": [rule], "replaced_starts": {rule.as_str(): THURSDAY}}),
-            false => json!({"not_replaced": [rule]}),
+            true => json!({"replaced": [rule], "replaced_starts": {&rule: THURSDAY},
+                "replaced_by_starts": {&rule: TUESDAY}}),
+            false => json!({"not_replaced": [rule], "not_replaced_starts": {&rule: THURSDAY}}),
         };
         assert_eq!(asks(33, "works", json!({})).await, Some(told), "{message}");
         bind(&handler, 32, &project, "says", capture_config());
@@ -3930,6 +3932,8 @@ async fn an_erase_takes_the_start_of_a_replaced_memory_that_waits_to_be_told() {
             let answer = end_of_drain(&handler, 32, "says", more).await;
             assert_eq!(answer["replaced"], json!([replaced]), "{erased}: {answer}");
             assert_eq!(answer.get("replaced_starts"), starts.as_ref(), "{erased}");
+            let by = (erased == "other").then(|| json!({replaced.as_str(): TUESDAY}));
+            assert_eq!(answer.get("replaced_by_starts"), by.as_ref(), "{erased}");
         }
         assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
     }
@@ -4034,6 +4038,51 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
             "{text}"
         );
         assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{text}");
+    }
+}
+
+/// A correction that shares no word with the rule it is about leaves the rule as it is. Both stand, and the session is told
+/// so by the rule's id and words where the sentence points back. One that shares a word replaces the rule, and the session
+/// is told of the words that took its place. A daemon that replaces a rule on the reader's word alone fails here, and so does
+/// one that takes a plain sentence out of the block. In a list such a sentence is kept for search, and is told as that.
+#[tokio::test]
+async fn a_correction_in_the_users_own_words_is_told_by_the_rule_that_it_is_about() {
+    const PREFIX: &str = "Name every temporary file with the prefix zq17.";
+    for (said, member) in [
+        ("No, the other one.", "stands_beside"),
+        ("Actually, make that kw83.", "stands_beside"),
+        ("The other prefix.", "replaced"),
+        ("Use the prefix kw83 instead.", "replaced"),
+        ("Not zq17, kw83.", "replaced"),
+        ("No, use kw83 for temporary files.", "replaced"),
+        ("No, name them with the prefix kw83, not zq17.", "replaced"),
+        (
+            "Name every temporary file with the prefix kw83.",
+            "replaced",
+        ),
+        ("- No, the other one.", "not_replaced"),
+    ] {
+        let (handler, _store, _dir, _project) = two_sessions().await;
+        let rule = say_whole(&handler, (FIRST, "s1"), "m1", PREFIX).await;
+        let quote = said.trim_start_matches("- ");
+        correct(&handler, "m2", said, (quote, &[PREFIX])).await;
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let holds = [PREFIX, quote].map(|text| block.contains(&stated(text)));
+        let expected = [member != "replaced", member != "not_replaced"];
+        assert_eq!(holds, expected, "{said}: {block}");
+
+        assert_eq!(corrected(&handler, 33, "works").await, UNTOLD, "{said}");
+        let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+        let told: serde_json::Map<String, Value> = answer.as_object().unwrap().clone();
+        let told: serde_json::Map<String, Value> = (told.into_iter())
+            .filter(|(name, _)| name.contains("replaced") || name.contains("beside"))
+            .collect();
+        let mut expected = json!({member: [rule], format!("{member}_starts"): {&rule: PREFIX}});
+        if member == "replaced" {
+            expected["replaced_by_starts"] = json!({&rule: quote});
+        }
+        assert_eq!(Value::Object(told), expected, "{said}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{said}");
     }
 }
 

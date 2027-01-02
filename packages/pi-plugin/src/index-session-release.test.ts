@@ -2224,6 +2224,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             replaced: [replaced],
             not_replaced: [stands],
             replaced_starts: { [replaced]: "Zebras count lanterns" },
+            replaced_by_starts: { [replaced]: "Zebras swim" },
         };
         const [opening, ...left] = [
             "Memory replaced this rule with what you said:",
@@ -2234,6 +2235,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             opening,
             replaced,
             '  "Zebras count lanterns…"',
+            '  In its place: "Zebras swim…"',
             "To have a rule back, state it again. For all its words, put its id behind /eidnara-memory-mark show.",
             ...left,
         ].join("\n");

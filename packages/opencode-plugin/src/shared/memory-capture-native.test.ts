@@ -609,8 +609,9 @@ describe("memory capture drain", () => {
         ]);
     });
 
-    // Rejects a notice for one of the two members alone, ids on the line of the sentence, a word for an absent member, a
-    // replaced rule that is named by its id alone though the answer has its words, and words in the text for the log.
+    // Rejects a notice for one of the members alone, ids on the line of the sentence, a word for an absent member, a
+    // rule that is named by its id alone though the answer has its words, a replaced one without what took its place, a
+    // notice that is too long to read, and words in the text for the log.
     it("hands one notice of what an answer tells of corrections to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const kept = "Memory kept what you said for search and did not replace";
@@ -619,6 +620,7 @@ describe("memory capture drain", () => {
                 state: "ready",
                 replaced: [first],
                 replaced_starts: { [first]: "Name every log file", [second]: "Of no id" },
+                replaced_by_starts: { [first]: "The other prefix.", [second]: "Of no id" },
             },
             {
                 state: "pending",
@@ -626,10 +628,21 @@ describe("memory capture drain", () => {
                 not_replaced: [first, first],
                 // The second start would run on in the notice's order of reading.
                 replaced_starts: { [second]: 'Use "tabs"', [first]: "Use \u202etabs" },
-                not_replaced_starts: { [first]: "Of a member that has none" },
+                // Forty words, which no toast leaves the time for.
+                not_replaced_starts: { [first]: "a ".repeat(40) },
                 rejected_repeat_starts: { [first]: "Of another member" },
             },
-            { state: "ready", not_replaced: [second, first] },
+            {
+                state: "ready",
+                not_replaced: [second, first],
+                not_replaced_starts: { [second]: "Use tabs" },
+            },
+            {
+                state: "ready",
+                stands_beside: [first],
+                stands_beside_starts: { [first]: "Name every temporary file" },
+                replaced_by_starts: { [first]: "Of another member" },
+            },
             {
                 state: "ready",
                 retired: [first],
@@ -677,7 +690,7 @@ describe("memory capture drain", () => {
         expect(told).toEqual([
             [
                 "s1",
-                `Memory replaced this rule with what you said:\n${first}\n  "Name every log file…"\n${back}`,
+                `Memory replaced this rule with what you said:\n${first}\n  "Name every log file…"\n  In its place: "The other prefix.…"\n${back}`,
                 false,
             ],
             [
@@ -687,22 +700,27 @@ describe("memory capture drain", () => {
             ],
             [
                 "s3",
-                `${kept} these rules, which still stand; a correction in a plain sentence of its own can replace one:\n${second}\n${first}`,
+                `${kept} these rules, which still stand; a correction in a plain sentence of its own can replace one:\n${second}\n  "Use tabs…"\n${first}`,
                 true,
+            ],
+            [
+                "s4",
+                `Memory did not replace this rule with what you said, since the two share no word. Both stand; to replace the rule, say the whole rule again:\n${first}\n  "Name every temporary file…"`,
+                false,
             ],
             // What a session that is closed by now said, which is no word of this one's.
             [
-                "s4",
+                "s5",
                 `Memory replaced this rule with what was said in an earlier session:\n${second}\n  "Name every log file…"\n${back}\nMemory kept what was said in an earlier session for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
                 false,
             ],
             [
-                "s5",
+                "s6",
                 `${kept} this rule, which still stands; a correction in a plain sentence of its own can replace it:\nmem-agent`,
                 false,
             ],
             [
-                "s6",
+                "s7",
                 `Memory replaced this rule with what you said:\n--id=a%20memo%0A%E2%80%AE\n${unsaid}\n${back}`,
                 false,
             ],

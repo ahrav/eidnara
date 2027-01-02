@@ -1220,9 +1220,8 @@ fn parse_capture_batch(
                 for memory in &mut decision.memories {
                     let has_standing = has_standing(message.own_id, &prose, memory);
                     // The release below turns what other words than a whole statement replace into contests.
-                    if !(has_standing && states(index, memory)) {
-                        unlinked.extend(dropped_links(memory, message, &prose, existing));
-                    }
+                    let is_whole = has_standing && states(index, memory);
+                    unlinked.extend(dropped_links(memory, message, &prose, existing, is_whole));
                     if !has_standing {
                         clear_links(memory, existing);
                     }
@@ -1873,7 +1872,8 @@ fn release_unsupported_targets(
     released
 }
 
-/// The replacements that `memory`, a quotation that is no whole statement with standing, would make if it were one. Words that are not the user's
+/// The replacements that `memory`, a quotation that is no whole statement with standing, would make if it were one, and
+/// of any quotation the one that [`points_back_at`] finds. Words that are not the user's
 /// own correct nothing, nor does a question, and a link that fails another check of a replacement is that of no
 /// correction. The links are checked on a copy, which claims no target.
 fn dropped_links(
@@ -1881,9 +1881,16 @@ fn dropped_links(
     source: &CaptureMessage,
     prose: &Prose<'_>,
     existing: &[ExistingCaptureMemory],
+    is_whole: bool,
 ) -> Vec<Unlinked> {
     let is_users = speaks_for_user(memory) && prose.holds_in_user_prose(&memory.quote);
     if memory.replaces.is_none() || !is_users || !states_on(&source.text, memory.quote.trim()) {
+        return Vec::new();
+    }
+    if let Some(target) = points_back_at(memory, source, existing) {
+        return vec![(memory.quote.clone(), target)];
+    }
+    if is_whole {
         return Vec::new();
     }
     let mut checked = memory.clone();
@@ -1897,6 +1904,30 @@ fn dropped_links(
     );
     let targets = checked.replaces.into_iter().chain(checked.also_replaces);
     targets.map(|id| (memory.quote.clone(), id)).collect()
+}
+
+/// Words that point back at what was said. They say that a sentence corrects something, and not what.
+const POINTS_BACK: [&str; 24] = [
+    "no", "nope", "actually", "instead", "rather", "sorry", "other", "others", "one", "ones",
+    "first", "second", "last", "previous", "former", "latter", "same", "that", "this", "those",
+    "it", "them", "then", "please",
+];
+
+/// The rule that the user's statement `memory` names as replaced, shares no content word with, and points back at. The
+/// reader alone ties the two, so the rule stands, and its user is told so. A statement that points at nothing is a new
+/// one, and the reader named a wrong rule for it.
+fn points_back_at(
+    memory: &CapturedMemory,
+    source: &CaptureMessage,
+    existing: &[ExistingCaptureMemory],
+) -> Option<String> {
+    let target = memory.replaces.as_ref()?;
+    let rule = existing.iter().find(|previous| previous.id == *target)?;
+    let shares = !quoted_words(&memory.quote).is_disjoint(&content_words(&rule.content));
+    let is_pointer = |word: &str| POINTS_BACK.iter().any(|it| it.eq_ignore_ascii_case(word));
+    let points = word_runs(&memory.quote).any(is_pointer);
+    let stands = rule.can_replace && !rule.current_work && !rule.is_later_statement_for(source);
+    (stands && points && !shares).then(|| target.clone())
 }
 
 /// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
@@ -8344,6 +8375,7 @@ fn publish_captured_memories(
     let targets: Vec<String> = (output.memories.iter())
         .flat_map(link_targets)
         .chain((output.existing.iter().filter(|row| row.contested)).map(|row| &row.id))
+        .chain(unlinked.iter().map(|(_, target)| target))
         .cloned()
         .collect();
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
@@ -8441,18 +8473,21 @@ struct CommitNotes {
 /// A memory that a statement of the user names, and that its session is told of.
 struct NamedMemory {
     /// The member of the answer that names it: `rejected_repeats` for a rejected memory that the statement repeats,
-    /// `replaced` for one that the commit superseded or retired, and `not_replaced` for one that a correction left as it was.
+    /// `replaced` for one that the commit superseded or retired, and for one that a correction left as it was
+    /// `not_replaced` where the correction is kept for search, and `stands_beside` where the block takes it as well.
     /// Whether that one still stands is asked when the session is answered ([`CaptureWork::look_at_left`]).
     member: &'static str,
     memory: String,
-    /// The row that holds the repeat, empty in another member.
+    /// The row that holds the repeat, or the statement that replaced the memory. Empty in another member.
     row: String,
     /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
-    /// rejected memory gives none of its own text. Of a replaced memory, those of its own text.
+    /// rejected memory gives none of its own text. Of another memory, those of its own text.
     start: Option<String>,
+    /// Of a replaced memory, the first characters of the statement that took its place.
+    by: Option<String>,
 }
 
-/// The most characters of a kept-out sentence, or of a replaced memory, that a session is answered.
+/// The most characters of a sentence or of a memory that a session is answered.
 const MAX_REPEAT_START: usize = 80;
 
 /// How `text` starts: its first line that is not blank, since a notice quotes one line.
@@ -8461,10 +8496,13 @@ fn start_of(text: &str) -> Option<String> {
     Some(line.chars().take(MAX_REPEAT_START).collect())
 }
 
-/// How the text of `row`, a memory that a correction replaces, starts behind its label, masked as a read of it is.
+/// How the text of `row`, a memory that a correction names, starts behind its label, masked as a read of it is.
 fn replaced_start(row: &kernel::DecisionRow) -> Option<String> {
-    let stored = redact_durable_text(&row.payload.summary).text;
-    start_of(unattributed(&stored))
+    memory_start(&row.payload.summary)
+}
+
+fn memory_start(content: &str) -> Option<String> {
+    start_of(unattributed(&redact_durable_text(content).text))
 }
 
 /// How the quotation of `record`, the rationale of a capture row, starts in the store. The Kernel redacts the whole
@@ -8589,13 +8627,18 @@ fn write_captured_memories(
     for row in &output.beside {
         checked_capture_target(envelope, project, output, row, false)?;
     }
-    let tell = |member, memory: &str, row: &str, start| {
+    let tell = |member, memory: &str, row: &str, start, by| {
         notes.borrow_mut().told.push(NamedMemory {
             member,
             memory: memory.to_owned(),
             row: row.to_owned(),
             start,
+            by,
         });
+    };
+    let tell_left = |member, target: &String| {
+        let start = earlier.get(target).and_then(replaced_start);
+        tell(member, target, "", start, None);
     };
     // The memory that each quotation of a dropped link is stored as: settlement can have widened it, so it is the shortest
     // one that holds the words, whether the loop writes that one or not.
@@ -8898,7 +8941,8 @@ fn write_captured_memories(
             // A session is told which rule its user replaced, and work in progress is none, live or labeled.
             let row = earlier.get(target);
             if !row.is_some_and(states_current_work) {
-                tell("replaced", target, "", row.and_then(replaced_start));
+                let start = row.and_then(replaced_start);
+                tell("replaced", target, id, start, memory_start(&memory.content));
             }
         }
         for (target, statement, revision) in ended {
@@ -8937,7 +8981,7 @@ fn write_captured_memories(
             });
         }
         for target in kept {
-            tell("not_replaced", target, "", None);
+            tell_left("not_replaced", target);
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
                 observation: id.to_owned(),
@@ -8946,7 +8990,15 @@ fn write_captured_memories(
         // One that is kept out of memory corrects nothing.
         for (quote, target) in unlinked {
             if rejected.is_none() && owner(quote) == Some(index) {
-                tell("not_replaced", target, "", None);
+                let in_block = records_approval;
+                tell_left(
+                    if in_block {
+                        "stands_beside"
+                    } else {
+                        "not_replaced"
+                    },
+                    target,
+                );
             }
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
@@ -8988,7 +9040,7 @@ fn write_captured_memories(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
             if attributed {
-                tell("rejected_repeats", row, id, start);
+                tell("rejected_repeats", row, id, start, None);
             }
         }
         if unread {
@@ -19058,6 +19110,7 @@ mod tests {
                 memory: id.clone(),
                 row: String::new(),
                 start: None,
+                by: None,
             });
             state.hold(&job("job-a"), repeated.collect(), 0);
         }
@@ -19068,7 +19121,7 @@ mod tests {
     /// stays, also where it is the oldest of all.
     #[test]
     fn the_ids_held_of_one_member_push_out_none_of_another() {
-        for member in ["replaced", "not_replaced"] {
+        for member in ["replaced", "not_replaced", "stands_beside"] {
             let mut state = native::NativeCaptureState::default();
             let hold = |state: &mut native::NativeCaptureState, member, id: &str| {
                 let named = NamedMemory {
@@ -19076,6 +19129,7 @@ mod tests {
                     memory: id.to_owned(),
                     row: String::new(),
                     start: None,
+                    by: None,
                 };
                 state.hold(&job("job-a"), vec![named], 0);
             };

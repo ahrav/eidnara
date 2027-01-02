@@ -4865,6 +4865,7 @@ describe("eidnara hook", () => {
             replaced: [REPLACED],
             not_replaced: [STANDS],
             replaced_starts: { [REPLACED]: "Zebras count lanterns" },
+            replaced_by_starts: { [REPLACED]: "Zebras swim" },
         };
         const WAY_BACK =
             "To have a rule back, state it again. For all its words, put its id behind /eidnara-memory-mark show.";
@@ -4872,6 +4873,7 @@ describe("eidnara hook", () => {
             "Memory replaced this rule with what you said:",
             REPLACED,
             '  "Zebras count lanterns…"',
+            '  In its place: "Zebras swim…"',
             WAY_BACK,
             "Memory kept what you said for search and did not replace this rule, which still stands; a correction in a plain sentence of its own can replace it:",
             STANDS,

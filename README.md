@@ -105,7 +105,8 @@ sessions, and a long session keeps working inside its context window where the h
   store and can still be shown to the model that reads your messages for memory; rejecting the rule stops that, and
   [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
-  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
+  rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. Your
+  sentence alone takes the rule's place, so say the whole rule again, with the thing that it is about. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is
   kept for search and its session is not told. To

@@ -23,7 +23,7 @@ import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
-import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
+import { fitNotice, MAX_NOTICE_WORDS, type NoticePart, wholeNotice, wordsIn } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -1686,12 +1686,23 @@ const CORRECTIONS = {
         "Memory kept what you said for search and did not replace these rules, which still stand; a correction in a plain sentence of its own can replace one:",
         "Memory kept what you said in another session for search and did not replace a rule. Eidnara's log names it.",
     ],
+    stands_beside: [
+        "Memory did not replace this rule with what you said, since the two share no word. Both stand; to replace the rule, say the whole rule again:",
+        "Memory did not replace these rules with what you said, since they share no word with it. All stand; to replace one, say the whole rule again:",
+        "Memory did not replace a rule with what you said in another session. Both stand. Eidnara's log names it.",
+    ],
 } as const;
 
 /** What `response` tells of corrections, in its `earlier` of those of a session that is closed; empty where it tells of
- * none. It is one notice, since a toast covers the one before it. Each id has a line to itself, to be copied as a word,
- * and below that of a replaced memory stands how its words start, or that the answer has none. */
+ * none. It is one notice, since a toast covers the one before it. Each id has a line to itself, to be copied as a word.
+ * Below it stands how the memory's words start, or of a replaced one that the answer has none, and what took its place.
+ * Where that is too much to read in a toast's time, the words of the rules that stand are left out. */
 export function correctionNotice(response: unknown): CorrectionNotice {
+    const whole = correctionsIn(response, true);
+    return wordsIn(whole.notice) > MAX_NOTICE_WORDS ? correctionsIn(response, false) : whole;
+}
+
+function correctionsIn(response: unknown, quotesStanding: boolean): CorrectionNotice {
     const earlier = record(response)?.earlier;
     const answers = [response, earlier].flatMap((answer) =>
         Object.entries(CORRECTIONS).map((row) => [answer, ...row] as const),
@@ -1700,13 +1711,19 @@ export function correctionNotice(response: unknown): CorrectionNotice {
         // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
         const memories = namedMemories(answer, member, /^\P{Cs}+$/u);
         if (memories.length === 0) return [];
+        const isGone = back.length > 0;
         const starts = startsIn(answer, `${member}_starts`, memories);
-        const words = (id: string) =>
-            starts.has(id) ? `  "${starts.get(id)}…"` : "  (its words cannot be given)";
+        const places = isGone ? startsIn(answer, "replaced_by_starts", memories) : new Map();
+        const words = (id: string): string[] => {
+            if (!starts.has(id)) return isGone ? ["  (its words cannot be given)"] : [];
+            return isGone || quotesStanding ? [`  "${starts.get(id)}…"`] : [];
+        };
+        const place = (id: string): string[] =>
+            places.has(id) ? [`  In its place: "${places.get(id)}…"`] : [];
         const said = answer === earlier ? "what was said in an earlier session" : "$&";
         const opening = (memories.length === 1 ? one : several).replace("what you said", said);
         const ids = memories.map(markableId);
-        const lines = back.length > 0 ? memories.map((id, at) => `${ids[at]}\n${words(id)}`) : ids;
+        const lines = memories.flatMap((id, at) => [ids[at], ...words(id), ...place(id)]);
         const logged = [opening, ...ids].join("\n");
         return [{ notice: [opening, ...lines, ...back].join("\n"), logged, elsewhere }];
     });

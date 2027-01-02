@@ -147,6 +147,7 @@ impl NativeCaptureState {
             memory,
             row,
             start,
+            by,
         } in told
         {
             let id = HeldId {
@@ -156,6 +157,7 @@ impl NativeCaptureState {
                 memory,
                 row,
                 start: start.filter(|_| erases == self.erases),
+                by: by.filter(|_| erases == self.erases),
                 is_logged: false,
             };
             let mut held = self.held.iter_mut();
@@ -194,7 +196,7 @@ impl NativeCaptureState {
             if !held.is_due(key, session, open) || (is_unattended && part == 1) {
                 return true;
             }
-            if held.member == "not_replaced" {
+            if held.is_left_standing() {
                 match looked.as_ref().and_then(|looked| looked.get(&held.memory)) {
                     None => return true,
                     Some(None) => return false,
@@ -212,12 +214,15 @@ impl NativeCaptureState {
             }
             if !(is_unattended && held.is_logged) {
                 ids.push(held.memory.clone());
+                let starts = match held.member {
+                    "rejected_repeats" => "rejected_repeat_starts".to_owned(),
+                    member => format!("{member}_starts"),
+                };
                 if let Some(start) = &held.start {
-                    let starts = match held.member {
-                        "replaced" => "replaced_starts",
-                        _ => "rejected_repeat_starts",
-                    };
                     answers[part][starts][&held.memory] = json!(start);
+                }
+                if let Some(by) = &held.by {
+                    answers[part]["replaced_by_starts"][&held.memory] = json!(by);
                 }
                 held.is_logged = true;
             }
@@ -234,17 +239,18 @@ impl NativeCaptureState {
         respond(answer)
     }
 
-    /// Drops the start held for a repeat or a replaced memory of `project`, those of each principal among them, where
-    /// `is_erased` says of that memory, or of the row that holds the repeat, that its text was erased. The id still waits
-    /// for its session.
+    /// Drops the starts held for the memories of `project`, those of each principal among them, where `is_erased` says of
+    /// the memory or of the row that the words are of that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
         // A held link does not say what project its quotation is of, so an erase takes them all.
         self.unlinked.clear();
-        for repeat in &mut self.held {
-            if repeat.key.0.split(':').next() == Some(project) {
-                (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
-            }
+        let of_project = |held: &&mut HeldId| held.key.0.split(':').next() == Some(project);
+        for held in self.held.iter_mut().filter(of_project) {
+            let is_repeat = held.member == "rejected_repeats";
+            (held.start)
+                .take_if(|_| is_erased(&held.memory) || (is_repeat && is_erased(&held.row)));
+            held.by.take_if(|_| is_erased(&held.row));
         }
     }
 
@@ -353,6 +359,7 @@ impl NativeCaptureState {
             memory: memory.to_owned(),
             row: "row".to_owned(),
             start: Some("Use port 4321".to_owned()),
+            by: None,
             is_logged: false,
         });
     }
@@ -395,8 +402,10 @@ struct HeldId {
     memory: String,
     /// See [`NamedMemory::row`].
     row: String,
-    /// How that sentence starts ([`NamedMemory::start`]).
+    /// See [`NamedMemory::start`].
     start: Option<String>,
+    /// See [`NamedMemory::by`].
+    by: Option<String>,
     /// Whether an unattended caller was answered with it.
     is_logged: bool,
 }
@@ -406,6 +415,10 @@ impl HeldId {
     fn is_due(&self, key: &LeaseKey, session: &str, open: &HashSet<String>) -> bool {
         let is_left = self.member != "rejected_repeats" && !open.contains(&self.session);
         self.key == *key && (self.session == session || is_left)
+    }
+
+    fn is_left_standing(&self) -> bool {
+        matches!(self.member, "not_replaced" | "stands_beside")
     }
 
     fn is_of(&self, other: &Self) -> bool {
@@ -1816,8 +1829,7 @@ impl CaptureWork {
     /// None where the store does not answer in time.
     fn look_at_left(&self, (key, session, _, open): Caller<'_>) -> Option<Standing> {
         let native = self.native.lock().expect("native capture leases mutex");
-        let is_left =
-            |held: &&HeldId| held.member == "not_replaced" && held.is_due(key, session, open);
+        let is_left = |held: &&HeldId| held.is_left_standing() && held.is_due(key, session, open);
         let left = native.held.iter().filter(is_left);
         let left: Vec<String> = left.map(|held| held.memory.clone()).collect();
         drop(native);
