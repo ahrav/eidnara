@@ -76,6 +76,9 @@ pub struct MemoryInventory {
     /// the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
+    /// The ids of the memories that `lines` stand for, beside a subagent's block alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
 }
 
 /// What stands in [`MemoryInventory::own`] ahead of the ids without a line: no object has this id.
@@ -402,20 +405,33 @@ impl CanonicalMemorySnapshot {
     /// The inventory of the block's memories alone, without the files that it names: newer uses of
     /// other files push one off the list, and nobody took it back.
     pub(crate) fn memory_inventory(&self) -> MemoryInventory {
-        let memories = object_rows(&self.rows)
-            .into_iter()
-            .filter(|row| row.category != crate::memory_render::NAMED_FILES_SECTION);
+        let mut memories = object_rows(&self.rows);
+        memories.retain(|row| row.category != crate::memory_render::NAMED_FILES_SECTION);
         MemoryInventory {
-            lines: memories.map(line_digest).collect(),
+            lines: memories.iter().map(|row| line_digest(row)).collect(),
+            ids: memories.iter().map(|row| row.object_id.clone()).collect(),
             ..MemoryInventory::default()
         }
     }
 
+    /// The snapshot with the first half of its rows, for a block that is too long with them all. `None` where that
+    /// leaves no row.
+    pub(crate) fn halved(&self) -> Option<Self> {
+        let rows = self.rows[..self.rows.len() / 2].to_vec();
+        let (as_of, truncated) = (self.known_as_of, self.truncated);
+        let mut half = Self::with_row_handle(as_of, truncated, rows, self.row_handle);
+        half.stand_in_for(self);
+        (!half.rows.is_empty()).then_some(half)
+    }
+
     /// Whether the read proves that a memory of `inventory` was withdrawn or reads otherwise now: it
-    /// reached each one that the session could receive, and shows no such line. A read that its caps
-    /// cut short proves nothing.
-    pub(crate) fn disproves(&self, inventory: &MemoryInventory) -> bool {
-        !self.lacks_memories && !self.shows(inventory)
+    /// reached each one that the session could receive, and shows no such line. `None` where its caps cut it
+    /// short of one that it does not show, which [`with_memories`] then asks for.
+    pub(crate) fn disproves(&self, inventory: &MemoryInventory) -> Option<bool> {
+        match self.shows(inventory) {
+            false if self.lacks_memories => None,
+            shown => Some(!shown),
+        }
     }
 
     /// Whether the read shows every line `inventory` records: each digest is among those of the
@@ -2073,6 +2089,42 @@ fn served_objects(
         }
     }
     Ok(served)
+}
+
+/// `common`, a read that its caps cut short, with each memory of `ids` that the store still serves, asked for by its id at
+/// the same commit. Of those it proves what a read that reached every memory does.
+pub(crate) fn with_memories(
+    kernel: &KernelOpenCoordinator,
+    project: &ProjectBinding,
+    common: &CanonicalMemorySnapshot,
+    ids: &[String],
+) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
+    let store = kernel.kernel_store()?;
+    let as_of = common.known_as_of;
+    let mut asked = ReadResponse {
+        known_as_of: as_of,
+        tip: as_of,
+        rows: Vec::new(),
+        truncated: false,
+        decisions: std::collections::HashMap::new(),
+        line_marks: std::collections::HashMap::new(),
+    };
+    for (row, decision) in served_objects(&store, project, Surface::AutoInject, as_of, ids, None)? {
+        let decision = decision.map(|decision| (decision.object_id.clone(), decision));
+        asked.decisions.extend(decision);
+        asked.rows.push(row);
+    }
+    show_leads(&mut asked);
+    show_contests(&store, project, &mut asked, None)?;
+    let marks = std::collections::HashMap::new();
+    let asked = injectable_snapshot_with(asked, vec![], vec![], &marks, 0.0, common.row_handle);
+    if let Some(incarnation) = common.incarnation {
+        store.require_incarnation(incarnation)?;
+    }
+    let mut whole = common.clone();
+    whole.shown.extend(asked.shown);
+    whole.lacks_memories = false;
+    Ok(whole)
 }
 
 /// The verdict the report compares for `read`, marked with `facts`, the lag facts of a fresh health block; a served read without them is unsampled.
@@ -5481,13 +5533,15 @@ mod tests {
         };
         let listed = read(false, &[&file, &kept, &gone]).memory_inventory();
         assert_eq!(listed.lines, [line_digest(&gone), line_digest(&kept)]);
+        assert_eq!(listed.ids, ["mem_gone", "mem_kept"]);
 
-        assert!(!read(false, &[&kept, &gone]).disproves(&listed));
-        assert!(read(false, &[&file, &kept]).disproves(&listed));
+        assert_eq!(read(false, &[&kept, &gone]).disproves(&listed), Some(false));
+        assert_eq!(read(false, &[&file, &kept]).disproves(&listed), Some(true));
+        assert_eq!(read(true, &[&kept, &gone]).disproves(&listed), Some(false));
         let mut capped = read(true, &[&file, &kept]);
-        assert!(!capped.disproves(&listed));
+        assert_eq!(capped.disproves(&listed), None, "it has to be asked for");
         capped.lacks_memories = false;
-        assert!(capped.disproves(&listed));
+        assert_eq!(capped.disproves(&listed), Some(true));
     }
 
     /// The inventory lists each work row the block renders under `CURRENT_WORK`, and the read

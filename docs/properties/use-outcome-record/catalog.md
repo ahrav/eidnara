@@ -296,7 +296,7 @@ handoff count on replay.
 Guarantee: The no-composition claim is retired by D83. A folding subagent still
 plans only `Soft` or `Defer` and enters no HARD arm. The first pass the store
 keeps, including after a reset, can freeze a nonempty project-memory block.
-Where a read that reached each memory lacks a rule of the stored block, or the
+Where a read lacks a rule of the stored block that the store serves no more, or the
 session moved to another project, the pass rebuilds from its own read or
 removes the block when none remains. An empty block freezes and
 records nothing. Disabling memory or automatic delivery removes the block

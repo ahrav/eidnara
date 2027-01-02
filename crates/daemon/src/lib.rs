@@ -12159,9 +12159,13 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
+        let memories_by_id = |common: &_, ids: &[String]| {
+            canonical_memory::with_memories(&self.kernel, &reader, common, ids).ok()
+        };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             own_statements: Some(&own_statements),
+            memories_by_id: Some(&memories_by_id),
             project_path,
             note_project_path,
             project_directory: route_project_root,
@@ -62492,6 +62496,7 @@ mod tests {
                     canonical_memory::CanonicalMemorySnapshot::new(0, false, Vec::new()),
                 )),
                 own_statements: None,
+                memories_by_id: None,
                 project_path: &baseline_project_path,
                 note_project_path: &baseline_project_path,
                 project_directory: &baseline_project_path,

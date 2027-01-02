@@ -757,6 +757,7 @@ fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
         oversized: false,
         lines: vec![7, u64::MAX],
         own: Vec::new(),
+        ids: Vec::new(),
     };
     let unit = inventory_unit(&inventory);
     assert_eq!(
@@ -791,9 +792,11 @@ fn read_past_the_core_bound() -> Option<CanonicalMemoryRead> {
     canonical_read(5, &rows)
 }
 
-/// The first pass of a subagent asks the core bound as a HARD does, or its commit would fail.
+/// The first pass of a subagent asks the core bound as a HARD does, or its commit would fail. Its block gives up rules
+/// until the list of the others fits beside it, so that a later read can tell which of them was withdrawn. It rejects a
+/// block that stands beside no list.
 #[test]
-fn a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized() {
+fn a_subagents_block_past_the_core_bound_gives_up_rules_until_its_list_fits() {
     let dir = tempfile::tempdir().unwrap();
     let store = store(dir.path());
     let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
@@ -803,8 +806,29 @@ fn a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized() {
     assert_eq!(first.messages().len(), 2);
     let core = store.load("child").unwrap().core;
     let inventory = m0_inventory(&core).unwrap();
-    assert!(inventory.oversized && inventory.lines.is_empty());
     assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
+    // Of the 4,000 rules the first half stays, or the first quarter: the cuts halve.
+    let block = served(&first);
+    assert!(
+        [2_000, 1_000].contains(&inventory.ids.len()),
+        "{inventory:?}"
+    );
+    assert_eq!(block.matches("mem_").count(), inventory.ids.len());
+    assert_eq!(inventory.lines.len(), inventory.ids.len());
+    assert!(inventory.ids.iter().all(|id| block.contains(id)));
+
+    // The last of them is withdrawn: the next request is without it.
+    let gone = inventory.ids.last().unwrap();
+    let Some(CanonicalMemoryRead::Available(read)) = read_past_the_core_bound() else {
+        unreachable!("a read of rows");
+    };
+    let mut rows = read.rows().to_vec();
+    rows.retain(|row| row.object_id != *gone);
+    let without = CanonicalMemorySnapshot::new(9, false, rows).showing_its_rows();
+    ctx.project_memory = Some(CanonicalMemoryRead::Available(without));
+    let later = transform(&store, &request, &ctx).unwrap();
+    let block = served(&later);
+    assert!(!block.contains(gone.as_str()) && block.contains(&inventory.ids[0]));
 }
 
 #[test]

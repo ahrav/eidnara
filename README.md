@@ -149,11 +149,8 @@ sessions, and a long session keeps working inside its context window where the h
   not in a subagent's, and not where Eidnara's compaction is off. When you change a convention
   that a document of the project states, change the document too: Eidnara does not compare the two, and a session can be
   given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
-  request. A rule that you correct, mark stale, reject or erase later leaves that block as well, once a read that reached every
-  memory shows it. In a project with more memories than one read may hold (8,192, or 8 MiB), or where the list of the
-  block's rules was too large to store, a subagent's session can keep it for as long as you use that session, also
-  behind a restart of OpenCode or of the daemon.
-  A rule that you add does not change the
+  request. A rule that you correct, mark stale, reject or erase later leaves that block as well, with the next request
+  for which Eidnara can read the memory store, however many memories the project has. A rule that you add does not change the
   block. It comes in only where the block is built again. The project's documents come with it only where Eidnara does
   not manage the context window and `compaction.edits` is not set. A rule that you state in the same message that
   sets the agent to work can still be missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the

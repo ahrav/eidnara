@@ -2031,14 +2031,14 @@ async fn a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement(
         cut.truncated(),
         "the cap cuts the records of the files short"
     );
-    assert!(!cut.disproves(&served), "both statements stand");
+    assert_eq!(cut.disproves(&served), Some(false), "both statements stand");
 
     block_order_tests::withdraw(&handler, "mem_gone");
     let cut = read();
     assert!(cut.truncated());
     let facts = delivered_facts(&handler, &project, "child");
     assert_eq!(facts.len(), 1, "the read of the facts is whole: {facts:?}");
-    assert!(cut.disproves(&served));
+    assert_eq!(cut.disproves(&served), Some(true));
 
     // The control: a read whose own cap leaves a fact out proves nothing.
     store_statement(
@@ -2048,7 +2048,7 @@ async fn a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement(
         false,
     );
     canonical_memory::cap_reads_for_test(&bound, (1, 1 << 20));
-    assert!(!read().disproves(&served));
+    assert_eq!(read().disproves(&served), None);
 }
 
 const USED: &str = "(the agent used it in 1 earlier session, last on 1970-01-02";

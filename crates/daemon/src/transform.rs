@@ -620,6 +620,8 @@ pub struct ProducerContext<'a> {
     pub project_memory: Option<CanonicalMemoryRead>,
     /// Asks for the statements that the session recorded itself, beside those of `project_memory`, which holds none.
     pub(crate) own_statements: Option<&'a OwnStatements<'a>>,
+    /// Asks for the memories of a subagent's block that the caps of `project_memory` left out.
+    pub(crate) memories_by_id: Option<&'a MemoriesById<'a>>,
     pub project_path: &'a str,
     pub note_project_path: &'a str,
     pub project_directory: &'a str,
@@ -682,6 +684,10 @@ pub struct ProducerContext<'a> {
 /// [`crate::canonical_memory::with_own_statements`] for the session of a pass, withheld where it fails.
 pub(crate) type OwnStatements<'a> =
     dyn Fn(&CanonicalMemorySnapshot, &Stood, Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
+
+/// [`crate::canonical_memory::with_memories`] for the reader of a pass, `None` where it fails.
+pub(crate) type MemoriesById<'a> =
+    dyn Fn(&CanonicalMemorySnapshot, &[String]) -> Option<CanonicalMemorySnapshot> + 'a;
 
 /// The bound that an m0 with statements of its own session stays under. The rest of the store's bound is for what counts
 /// with m0 where a session is copied: the list of them, the other units, and the escapes of their JSON.
@@ -910,8 +916,10 @@ fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
 }
 
 /// Whether a pass serves the block of a subagent's m0 as it is stored: memory is still injected, the
-/// block is of the pass's project, and the pass's read does not prove that a memory of it is gone. A
-/// withheld read proves nothing, nor does any read for an oversized inventory, which lists no line.
+/// block is of the pass's project, and no read proves that a memory of it is gone. Those that the caps
+/// of the pass's read left out are asked for by their ids. A withheld read proves nothing, nor does an
+/// ask that fails. An inventory that an earlier build stored without them, or as too large to list, is
+/// disproved by no read, so its block does not stand.
 /// This is not the hold of an own session, which rebuilds its m0 wherever a read does not show each
 /// line: a subagent has nothing else that would bring back a rule that a capped read did not reach.
 fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
@@ -920,7 +928,14 @@ fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
         return false;
     };
     match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => !read.disproves(&inventory),
+        Some(CanonicalMemoryRead::Available(_)) if inventory.oversized => false,
+        Some(CanonicalMemoryRead::Available(read)) => match read.disproves(&inventory) {
+            Some(gone) => !gone,
+            None if inventory.ids.len() < inventory.lines.len() => false,
+            None => (ctx.memories_by_id)
+                .and_then(|ask| ask(read, &inventory.ids))
+                .is_none_or(|whole| whole.disproves(&inventory) == Some(false)),
+        },
         Some(CanonicalMemoryRead::Withheld(_)) | None => ctx.injects_memory(),
     }
 }
@@ -955,6 +970,15 @@ fn inventory_unit(inventory: &MemoryInventory) -> FrozenUnit {
         durability_class: cache_stability::DurabilityClass::Lineage,
         reset_rule: String::new(),
     }
+}
+
+/// Whether `units`, an m0 and its inventory, can be stored in `core` with the whole inventory.
+fn has_room_for(core: &CoreState, units: &[FrozenUnit; 2]) -> bool {
+    let length = |json: serde_json::Result<String>| json.map_or(usize::MAX, |json| json.len());
+    let listed = serde_json::from_str::<MemoryInventory>(&units[1].frozen_payload);
+    listed.is_ok_and(|listed| !listed.oversized)
+        && length(serde_json::to_string(core)).saturating_add(length(serde_json::to_string(units)))
+            <= MAX_CORE_WITH_INVENTORY_BYTES
 }
 
 /// Stores the oversized form of `core`'s m0 inventory when the serialized core with the whole
@@ -6007,12 +6031,26 @@ fn apply_once(
         // renders what its own read still holds.
         let is_start = loaded.meta.last_committed_pass_at_ms == 0;
         if !stands && (is_stored || is_start) {
-            let (rows, row_handle) = ctx.project_memory_block();
-            let block = render_delivered_memory_block_with(rows, row_handle);
-            if !block.is_empty() {
-                rendered_units.push(synth_region("m0", block));
-                rendered_units.push(m0_inventory_unit(ctx, true));
-                froze_composition = Some(freeze_project_memory(&mut meta, ctx));
+            let mut ctx = ctx.clone();
+            loop {
+                let (rows, row_handle) = ctx.project_memory_block();
+                let block = render_delivered_memory_block_with(rows, row_handle);
+                if block.is_empty() {
+                    break;
+                }
+                let units = [synth_region("m0", block), m0_inventory_unit(&ctx, true)];
+                // Nothing but its list tells that a rule of the block was withdrawn, so a block whose list has no
+                // room beside it gives up its last rules.
+                if !has_room_for(&core, &units)
+                    && let Some(CanonicalMemoryRead::Available(read)) = &ctx.project_memory
+                    && let Some(half) = read.halved()
+                {
+                    ctx.project_memory = Some(CanonicalMemoryRead::Available(half));
+                    continue;
+                }
+                rendered_units.extend(units);
+                froze_composition = Some(freeze_project_memory(&mut meta, &ctx));
+                break;
             }
         }
         let applies = !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer);
@@ -17022,6 +17060,7 @@ pub(crate) mod tests {
         ProducerContext {
             project_memory: canonical_read(1, &[]),
             own_statements: None,
+            memories_by_id: None,
             project_path: project,
             note_project_path: project,
             project_directory: dir,
@@ -17521,10 +17560,75 @@ pub(crate) mod tests {
         assert_eq!(served_bytes(&later), first);
     }
 
-    /// A block whose inventory is too large to list stands, since no read can prove that a line of it is
-    /// gone. It goes with the switch as any other.
+    /// Where the caps of a read leave out a rule of a subagent's block, that rule is asked for by its id. The block
+    /// stands where the answer shows each line of it, or where nothing answers, and is composed anew where the rule is
+    /// gone or reads otherwise. A block whose list an earlier build stored without ids is composed anew too. It
+    /// rejects a pass that takes a capped read for the proof of a rule, and one that never asks.
     #[test]
-    fn a_folding_subagents_block_with_an_oversized_inventory_stands() {
+    fn a_folding_subagents_block_asks_for_the_rules_that_a_capped_read_left_out() {
+        let near = ("mem_near", "PROJECT_RULES", "Newest rule.");
+        let far = ("mem_far", "PROJECT_RULES", "Oldest rule.");
+        let corrected = ("mem_far", "PROJECT_RULES", "Oldest rule, in other words.");
+        let snapshot = |as_of: i64, truncated: bool, rows: &[(&str, &str, &str)]| {
+            let rows = canonical_read(as_of, rows).unwrap().rows().to_vec();
+            CanonicalMemorySnapshot::new(as_of, truncated, rows).showing_its_rows()
+        };
+        for (session, answer, keeps_ids, stands) in [
+            ("child-stands", Some(vec![near, far]), true, true),
+            ("child-gone", Some(vec![near]), true, false),
+            (
+                "child-other-words",
+                Some(vec![near, corrected]),
+                true,
+                false,
+            ),
+            ("child-unanswered", None, true, true),
+            ("child-no-ids", Some(vec![near, far]), false, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.project_memory = canonical_read(5, &[near, far]);
+            let request = subagent_req(session, 1_000, vec![item("u1", 1, "live prompt")]);
+            let first = served_bytes(&transform(&store, &request, &ctx).unwrap());
+            assert!(first.contains("Oldest rule."), "{first}");
+            if !keeps_ids {
+                let loaded = store.load(session).unwrap();
+                let mut core = loaded.core.clone();
+                let listed = MemoryInventory {
+                    ids: Vec::new(),
+                    ..m0_inventory(&core).unwrap()
+                };
+                let units = core.frozen_units.iter_mut();
+                let mut units = units.filter(|unit| unit.key == M0_INVENTORY_KEY);
+                *units.next().unwrap() = inventory_unit(&listed);
+                store
+                    .commit(session, loaded.row_version, &core, &loaded.meta)
+                    .unwrap();
+            }
+
+            let asked = std::cell::RefCell::new(Vec::new());
+            let ask = |_: &CanonicalMemorySnapshot, ids: &[String]| {
+                asked.borrow_mut().push(ids.to_vec());
+                answer.as_ref().map(|rows| snapshot(9, false, rows))
+            };
+            ctx.memories_by_id = Some(&ask);
+            ctx.project_memory = Some(CanonicalMemoryRead::Available(snapshot(9, true, &[near])));
+            let later = served_bytes(&transform(&store, &request, &ctx).unwrap());
+            assert!(later.contains("Newest rule."), "{session}: {later}");
+            assert_eq!(later.contains("Oldest rule"), stands, "{session}: {later}");
+            assert_eq!(later == first, stands, "{session}");
+            let ids = ["mem_far", "mem_near"].map(str::to_owned).to_vec();
+            let expected = if keeps_ids { vec![ids] } else { Vec::new() };
+            assert_eq!(*asked.borrow(), expected, "{session}");
+        }
+    }
+
+    /// An earlier build stored the list of a large block as one too large to store. No read can judge such a block, so the
+    /// first read replaces it, and the new one stands beside a rule that is added. A read that fails leaves it. It goes
+    /// with the switch as any other.
+    #[test]
+    fn a_folding_subagents_block_with_an_oversized_inventory_is_replaced_once() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
@@ -17544,12 +17648,20 @@ pub(crate) mod tests {
             .commit("child-large", loaded.row_version, &core, &loaded.meta)
             .unwrap();
 
-        let added = ("mem_other", "PROJECT_RULES", "Second rule.");
-        for rows in [&[rule, added][..], &[added][..]] {
-            ctx.project_memory = canonical_read(9, rows);
-            let later = transform(&store, &request, &ctx).unwrap();
-            assert_eq!(served_bytes(&later), served_bytes(&first), "{rows:?}");
-        }
+        ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+            crate::kernel_routes::KernelOutcome::unavailable(
+                crate::kernel_routes::UnavailableReason::StoreStarting,
+            ),
+        ));
+        let unread = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(served_bytes(&unread), served_bytes(&first));
+        let second = ("mem_other", "PROJECT_RULES", "Second rule.");
+        ctx.project_memory = canonical_read(9, &[second]);
+        let replaced = served_bytes(&transform(&store, &request, &ctx).unwrap());
+        assert!(!replaced.contains("First rule.") && replaced.contains("Second rule."));
+        ctx.project_memory = canonical_read(9, &[second, rule]);
+        let later = transform(&store, &request, &ctx).unwrap();
+        assert_eq!(served_bytes(&later), replaced);
         ctx.memory_auto_inject = false;
         let off = transform(&store, &request, &ctx).unwrap();
         assert_eq!(off.messages().len(), 1);

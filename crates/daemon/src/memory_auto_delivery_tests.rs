@@ -623,11 +623,12 @@ async fn an_open_subagent_loses_a_statement_that_the_user_withdrew() {
     }
 }
 
-/// A read that its caps cut short does not reach each rule, so a rule that it lacks stays in the block of
-/// an open subagent, also one that was withdrawn meanwhile. The first read that reaches all of them
-/// takes that one out.
+/// A read that its caps cut short does not reach each rule. A rule of an open subagent's block that it lacks stays there
+/// while the store serves it, also where a rule that the block does not have was added or withdrawn, and leaves the block
+/// with the first request behind its own withdrawal. It rejects a subagent that follows a withdrawn rule until a read
+/// reaches every memory, and one that loses a rule because the read was cut short.
 #[tokio::test]
-async fn an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach() {
+async fn an_open_subagent_loses_a_withdrawn_rule_that_a_capped_read_did_not_reach() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
     bind(&handler, CHILD, &project, "child", capture_config());
     let thursday = [("m1", "user", THURSDAY)];
@@ -638,8 +639,12 @@ async fn an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach() {
     let first = serve_as(&handler, CHILD, "child", true).await;
     let block = project_memory_block(&first).expect("the child starts with the block");
     assert!(block.contains(&stated(THURSDAY)), "{block}");
-    // Two newer rules, so that a cap of one leaves a rule out with the first one and without it.
-    let newer = [("m2", "user", PNPM), ("m3", "user", HUGO)];
+    // Three newer rules, so that a cap of one leaves a rule out behind each withdrawal too.
+    let newer = [
+        ("m2", "user", PNPM),
+        ("m3", "user", HUGO),
+        ("m4", "user", TUESDAY),
+    ];
     capture(&handler, SECOND, "s2", &newer, |text, _| vec![fact(text)]).await;
 
     let bound = kernel_routes::ProjectBinding::new(&project);
@@ -653,22 +658,25 @@ async fn an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach() {
     let capped = serve_as(&handler, CHILD, "child", true).await;
     assert_eq!(project_memory_block(&capped), Some(block.clone()));
 
-    let id = memory_id(&handler, &project, &stated(THURSDAY));
-    let stale = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
-    let mut request =
-        kernel_route_fixtures::commit_request(&project, "s1", "withdraw", vec![stale], vec![]);
-    request["source_kind"] = json!("user");
-    let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
-    assert_eq!(body(answer.await)["dispositions"][0]["denied"], false);
-    let capped = serve_as(&handler, CHILD, "child", true).await;
-    assert_eq!(project_memory_block(&capped), Some(block));
+    for (statement, stands) in [(PNPM, true), (THURSDAY, false)] {
+        let id = memory_id(&handler, &project, &stated(statement));
+        let key = format!("withdraw-{id}");
+        let stale = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
+        let mut request =
+            kernel_route_fixtures::commit_request(&project, "s1", &key, vec![stale], vec![]);
+        request["source_kind"] = json!("user");
+        let answer = handler.dispatch_value_for_test(test_route(FIRST), request);
+        assert_eq!(body(answer.await)["dispositions"][0]["denied"], false);
+        let capped = serve_as(&handler, CHILD, "child", true).await;
+        let later = project_memory_block(&capped).expect("a rule is left");
+        assert_eq!(later == block, stands, "{statement}: {later}");
+        assert_eq!(later.contains(&stated(THURSDAY)), stands, "{later}");
+    }
 
     canonical_memory::cap_reads_for_test(&bound, (100, 1 << 20));
     let whole = serve_as(&handler, CHILD, "child", true).await;
-    let block = project_memory_block(&whole).expect("the other rules have its place");
-    assert!(!block.contains(&stated(THURSDAY)), "{block}");
-    assert!(block.contains(&stated(PNPM)), "{block}");
-    assert!(block.contains(&stated(HUGO)), "{block}");
+    let block = project_memory_block(&whole).expect("the rules that are left");
+    assert!(block.contains(&stated(TUESDAY)), "{block}");
 }
 
 fn live_statement_records(handler: &Handler, project: &Path) -> Vec<String> {

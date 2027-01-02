@@ -1800,7 +1800,10 @@ repository.
   nothing, and a session that had no block to take at its start gets none later. Turning memory or its delivery off
   takes the block out, and it does not come back.
   A rule that a read lacks was withdrawn only where that read reached each rule. In a project with more rules than one
-  read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it.
+  read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it. So there the
+  rules of the block are asked for by their ids, which its list holds, and one that the store serves no more, or that
+  reads otherwise, was withdrawn. A block whose list would be too large to store gives up its last rules until the list
+  fits. A block that an earlier build stored with no ids, or with a list too large to store, is chosen anew once.
   The block is stored with its project. A request of the same session under another project gets that project's block in
   its place, or none. A session that the plugin first took for the user's own loses all that it was served as such, and
   its folds: its next request begins anew, with the block and every message. Until then nothing of that time goes out
@@ -1821,9 +1824,6 @@ repository.
   extraction when the subagent starts. A session that the plugin does not know as a subagent's yet is served as the
   user's own (D40), until it is known.
   Where the store cannot be read, a request shows no withdrawal, so the block stays until the next one that reads it.
-  Nor does one whose read was cut short, so in a project with more memories than one read may hold (8,192, or 8 MiB) an
-  open subagent can keep a rule that was withdrawn. So can one whose list of rules was too large to store beside its
-  block.
   Where the store cannot be read at the first request, the session has no block for good. The answer names the reason.
   As in a session of the user's own, a notice follows only for a store that this build cannot use or that could not be
   opened or read. A subagent that starts while the store is still opening goes without the block, and no notice says so.
@@ -1832,13 +1832,14 @@ repository.
   How often a subagent acts against a stated rule is not counted.
 - Evidence: `a_folding_subagent_starts_with_what_its_parent_stored`,
   `an_open_subagent_loses_a_statement_that_the_user_withdrew` and
-  `an_open_subagent_keeps_a_rule_that_a_capped_read_did_not_reach` in `crates/daemon/src/memory_auto_delivery_tests.rs`,
+  `an_open_subagent_loses_a_withdrawn_rule_that_a_capped_read_did_not_reach` in `crates/daemon/src/memory_auto_delivery_tests.rs`,
   `a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement` in `crates/daemon/src/named_files_tests.rs`,
-  `a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized` in
+  `a_subagents_block_past_the_core_bound_gives_up_rules_until_its_list_fits` in
   `crates/daemon/src/transform/memory_epoch.rs`, and `a_folding_subagent_takes_the_memory_block_once_at_its_start`,
   `a_folding_subagent_without_a_block_at_its_start_gets_none_later`,
   `a_folding_subagent_loses_its_block_once_memory_is_switched_off`,
   `a_folding_subagents_block_loses_a_line_that_was_withdrawn`,
+  `a_folding_subagents_block_asks_for_the_rules_that_a_capped_read_left_out`,
   `a_folding_subagents_block_stands_where_a_named_file_left_the_list`,
   `a_folding_subagent_is_served_no_block_of_another_project`,
   `a_subagents_block_without_an_inventory_is_replaced_and_its_reductions_stay` and
