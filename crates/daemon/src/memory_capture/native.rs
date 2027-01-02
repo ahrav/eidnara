@@ -1338,8 +1338,14 @@ fn late_words<'a>(memories: impl Iterator<Item = &'a CapturedMemory>) -> Vec<(St
 /// Names the later statement on each other memory of the message `text` that holds words of `late` ([`late_words`]),
 /// whatever category or link it has, so no reader shows the words without their order. A memory of the same words or of
 /// words inside them was typed before it; of one that holds them beside other words, or whose lead shares words with
-/// them, a part was.
-fn mark_late_words(text: &str, late: &[(String, String)], memories: &mut [CapturedMemory]) {
+/// them, a part was. The late words replace nothing, whichever rule a further memory of them names: each approved one of
+/// `existing` that it would have replaced or retired it contests.
+fn mark_late_words(
+    text: &str,
+    late: &[(String, String)],
+    memories: &mut [CapturedMemory],
+    existing: &[ExistingCaptureMemory],
+) {
     for memory in memories.iter_mut().filter(|it| it.typed_before.is_none()) {
         let named = |is_late: &dyn Fn(&str) -> bool| {
             (late.iter().find(|(words, _)| is_late(words))).map(|(_, later)| later.clone())
@@ -1352,6 +1358,17 @@ fn mark_late_words(text: &str, late: &[(String, String)], memories: &mut [Captur
             let shares = |lead: &String| holds(lead, words) || holds(words, lead);
             holds(&memory.quote, words) || memory.lead.as_ref().is_some_and(shares)
         });
+        if memory.typed_before.is_some() {
+            let targets = memory.replaces.take().into_iter();
+            for target in targets.chain(std::mem::take(&mut memory.also_replaces)) {
+                if memory.contests.len() < super::MAX_CONTESTS_PER_MEMORY
+                    && !memory.contests.contains(&target)
+                    && existing.iter().any(|row| row.automatic && row.id == target)
+                {
+                    memory.contests.push(target);
+                }
+            }
+        }
     }
 }
 
@@ -2734,8 +2751,8 @@ impl CaptureWork {
                 unify_paragraphs(prose, &mut proposed);
                 late.extend(late_words(proposed.iter().chain(&read)));
             }
-            mark_late_words(&job.text, &late, &mut proposed);
-            mark_late_words(&job.text, &late, &mut read);
+            mark_late_words(&job.text, &late, &mut proposed, &plan.existing);
+            mark_late_words(&job.text, &late, &mut read, &plan.existing);
             share_quotations(prose, &mut proposed);
             // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure

@@ -106,7 +106,7 @@ sessions, and a long session keeps working inside its context window where the h
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
   behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names counts as the later statement under the capture ordering rules (below); then it
-  leaves that rule as it is and its session is not told. To
+  replaces nothing and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
   block of the session in which you stated the stale rule had taken it back, that block can still quote it in the line that
   says so. Where the
@@ -119,7 +119,7 @@ sessions, and a long session keeps working inside its context window where the h
   line. The text of
   a replaced rule stays in the store. Where memory reads a statement of yours late and takes it as the correction of a
   rule with which it shares a content word, but the rule counts as the later statement under the [capture ordering
-  rules](docs/host-wire-protocol.md#79-native-automatic-memory-capture), the statement does not replace it: it is kept beside
+  rules](docs/host-wire-protocol.md#79-native-automatic-memory-capture), the statement replaces nothing: it is kept beside
   the rule, as a rule of its own where you stated one. A later block can hold both, and says on the line of each which of
   them you typed first and that the later one stands, as a search and the list do. Where the block has no room for the
   later rule, it leaves the earlier one out too. Mark the earlier one stale to have it out of the block.

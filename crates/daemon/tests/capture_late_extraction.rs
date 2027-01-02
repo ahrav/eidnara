@@ -1224,11 +1224,12 @@ async fn a_later_statement_leaves_the_further_targets_of_a_replacement() {
 /// The answer gives the late words once with the replacement and a contest of an older rule, and beside that with other
 /// members, in either order: no link, another class, another category, the correction as their copy, or one or two older
 /// rules as replaced. Each row that holds the words names the correction under `typed_before`, whatever else the answer
-/// says of it, and the correction stands. The other links hold as for any statement: the older rules were said before the
-/// late words, so these replace and contest them. Where the words are a clause, the entry with no link is stored as their
+/// says of it, and the correction stands. The late words replace nothing, also no older rule: they contest each that an
+/// entry of theirs names. Where the words are a clause, the entry with no link is stored as their
 /// sentence, which the correction stands against a part of, beside the clause that carries the links. A rule that marks
 /// the one entry that names the correction stores the others with no word on the order, and one that marks the clause
-/// ahead of the widening says of the whole sentence that it was typed before.
+/// ahead of the widening says of the whole sentence that it was typed before. One that leaves the other entries their
+/// links has words that an old message brought take an older rule out.
 #[tokio::test]
 async fn the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_them() {
     if ran_in_a_child("the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_them") {
@@ -1295,8 +1296,8 @@ async fn the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_the
             FIRST,
             |offered| vec![json!({"replaces": offered[1]["id"]})],
             ALONE,
-            [0, 1],
-            1,
+            [1, 1],
+            2,
         ),
         (
             FIRST,
@@ -1305,8 +1306,8 @@ async fn the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_the
                 vec![json!({"replaces": offered[1]["id"], "also_replaces": [offered[2]["id"]]})]
             },
             ALONE,
-            [0, 0],
-            1,
+            [1, 1],
+            3,
         ),
         (
             FIRST,
@@ -1317,9 +1318,9 @@ async fn the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_the
                     json!({"replaces": offered[2]["id"]}),
                 ]
             },
-            TWICE,
-            [0, 0],
-            1,
+            ALONE,
+            [1, 1],
+            3,
         ),
     ];
     for (case, is_last) in others

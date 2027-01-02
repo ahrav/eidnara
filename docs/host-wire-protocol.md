@@ -3550,7 +3550,9 @@ replaces or retires a later statement. A user's proposal or change whose `replac
 shares a content word is released from it with its `also_replaces` and `duplicate_of` targets, and contests it as any user
 statement whose `replaces` target is released does (above); where its class or its quotation lets it replace no fact
 served on `auto_inject`, each target it names becomes a contest candidate as of any such statement. A later statement
-named under `also_replaces` beside another `replaces` target is released from that list alone. The statement keeps its
+named under `also_replaces` beside another `replaces` target is released from that list alone. Every other proposal or
+change of the source whose quotation is the same words (below) or stands within them replaces and retires no fact that it
+named, and contests each of them that is served on `auto_inject`. The statement keeps its
 class and its other contests. Its rationale names under `typed_before` the later statement that it would have replaced
 or retired and with which its quotation shares a content word, or else the first that it contests. Each other memory of
 the message, a read statement among them, names that statement there too, whatever category or link it has, when its
