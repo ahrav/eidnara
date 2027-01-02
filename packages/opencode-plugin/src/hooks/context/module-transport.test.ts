@@ -7041,7 +7041,7 @@ describe("the Kernel's list of taken-back objects", () => {
         }
     });
 
-    test("tells nothing where it is missing, cut, shorter than it was, or no file of its own", () => {
+    test("tells nothing where it is missing, cut, shorter than it was, longer by more than 1 MiB, or no file of its own", () => {
         for (const hex of [undefined, "", made.slice(0, 30), `${made}${first.slice(0, 30)}`]) {
             const { root, transport } = listed(hex);
             try {
@@ -7053,6 +7053,11 @@ describe("the Kernel's list of taken-back objects", () => {
         const { root, list, transport } = listed(made + first);
         try {
             expect(transport.takenBack(48)).toBeUndefined();
+            // 65,536 entries behind the noted length are read, and one more is not: the Kernel lets no longer list
+            // stand at its open, and a plugin that read whatever had grown would stall on it.
+            writeFileSync(list, Buffer.alloc(32 + (1 << 20)));
+            expect(transport.takenBack(32)?.since).toHaveLength(65_536);
+            expect(transport.takenBack(16)).toBeUndefined();
             renameSync(list, `${list}.kept`);
             symlinkSync(`${list}.kept`, list);
             expect(transport.takenBack()).toBeUndefined();

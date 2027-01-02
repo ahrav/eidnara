@@ -118,7 +118,7 @@ describe("a memory block less the rows that were taken back", () => {
     const DATED = "stm_9 [2026-03-01T09:30Z]: User stated: sign: each tag\n  on the release branch";
     const CONTESTED =
         'stm_7 (stated 2026-03-01; contested 2026-03-02 by mem_5: "Tags are signed by hand"): User stated: a robot signs';
-    const OWN = "a&amp;b&lt;c&gt;: A row under an id of a caller's own.";
+    const OWN = "a&amp;b&lt;c&gt; [2026-03-01T09:30Z]: A row under an id of a caller's own.";
     const WORK =
         '<CURRENT_WORK note="Work the user left open.">\nstm_4: Port the parser.\n</CURRENT_WORK>';
     const REPLACED = 'stm_2: replaced by mem_6; the new rule: "Deploy from release"';
