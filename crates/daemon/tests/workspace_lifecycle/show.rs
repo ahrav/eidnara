@@ -476,7 +476,7 @@ async fn the_routed_read_leaves_a_waiting_message() {
 }
 
 /// The command against a host that answers as told. A host that names another wire than the command's is asked for no
-/// route and refused as another build. An answer without the two numbers, one that names another state
+/// route and refused as another build. An answer without the count of what waits gives a line without it. One without one of the two numbers, one that names another state
 /// beside them, an error and a free-form reason each end with status 1, their word and no line; so does a run with no
 /// data root. The run that is answered prints the two numbers. Each run sends one request, which has no member but the
 /// envelope's.
@@ -511,9 +511,10 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     let mut halved = counted();
     halved.as_object_mut().unwrap().remove("memories");
     let line = "{\"memories\":7,\"kept_for_one_person\":2,\"waiting\":3,\"state\":\"open\"}\n";
+    let uncounted = "{\"memories\":7,\"kept_for_one_person\":2,\"state\":\"open\"}\n";
     let runs = [
         (Ok(halved), refused("unrecognized_answer")),
-        (Ok(numbers(7, 2)), refused("unrecognized_answer")),
+        (Ok(numbers(7, 2)), shown(uncounted)),
         (
             Ok(beside("unavailable", "store_busy")),
             refused("store_busy"),
@@ -745,9 +746,8 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     daemon.shutdown();
 }
 
-/// The command counts what waits to be read for memory, under every name and under none, of every session of a harness and
-/// of a host: here four messages, and three once the user has dropped one. Another workspace's are not among them, and an
-/// answer of the daemon without the number gives no line. Rejects a count of the messages that nobody's name stands over,
+/// The command counts what waits to become memories, under every name and under none, of every session of a harness and
+/// of a host: here four messages, and three once the user has dropped one. Another workspace's are not among them. Rejects a count of the messages that nobody's name stands over,
 /// one of rows that no longer wait, and one of every workspace.
 #[tokio::test]
 async fn show_counts_what_waits_under_every_name() {

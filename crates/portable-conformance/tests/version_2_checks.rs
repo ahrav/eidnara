@@ -2,8 +2,13 @@
 //! be answered with are written out from the contract's text, and a case that loads with the word the scripted
 //! provider answers passes there.
 
+#[allow(dead_code)]
+#[path = "own_cases/at_version_3.rs"]
+mod own_cases;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use own_cases::at_version_3;
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Lacked, Needed, Provider as _, ScriptedProvider, Sent, Step,
     ThroughClient, run,
@@ -2158,19 +2163,23 @@ fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
         }
     }
     // The settings go by a part of more than white space that the provider would keep, and refuse one of `assistant` alone.
+    // Version 3 alone refuses that one.
     for (by, text, may_be) in [
-        ("user", "delta", [true, false]),
-        ("assistant", "delta", [true, true]),
-        ("assistant", " ", [false, false]),
-        ("tool", "delta", [false, false]),
+        ("user", "delta", [[true, false], [true, false]]),
+        ("assistant", "delta", [[true, false], [true, true]]),
+        ("assistant", " ", [[false, false]; 2]),
+        ("tool", "delta", [[false, false]; 2]),
     ] {
         let words = [json!("denied"), json!({"refused": "unsupported_use"})];
         let loads = words.map(|word| {
             let mut offer = offer(word);
             let part = &mut offer["capture"]["form"]["offer"]["parts"][0];
             (part["by"], part["text"]) = (json!(by), json!(text));
-            case(behind(&[offer])).check().is_ok()
+            let case = case(behind(&[offer]));
+            [case.check().is_ok(), at_version_3(case).check().is_ok()]
         });
+        let [denied, refused] = loads;
+        let loads = [0, 1].map(|version| [denied[version], refused[version]]);
         assert_eq!(loads, may_be, "{by}, {text:?}");
     }
     // Under another gateway's handle it is denied though both bindings allow it, and that gateway is one of the case's.

@@ -3044,12 +3044,19 @@ async fn a_fragment_is_on_its_way_until_its_write() {
 }
 
 /// All holds share one budget: what comes behind it is dropped, and a pass that finds no room in it shows nothing, so what
-/// is held waits on.
+/// is held waits on. A hand-in of the contract's gateway that is `withheld` takes nothing of it: a build that holds its
+/// assistant's message first drops the plugin's that comes behind it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_holds_of_all_routes_share_one_budget() {
-    let (mut handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let (mut handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let core = Arc::get_mut(&mut handler.core).unwrap();
     core.hold_budget = host_runtime::wire::ByteBudget::new(1_100);
+    bind(&handler, 8, &project, OBSERVATIONAL_HARNESS, &[VAULT]);
+    let whole = json!({ "method": "memory.capture", "session_id": SESSION, "whole": true,
+        "messages": [assistant("part", &"say ".repeat(120))] });
+    let refused = handler.handle_memory_capture(test_route(8), &whole).await;
+    assert_eq!(tool_body(refused)["state"], "withheld");
+    assert_eq!(held(&handler, 8), [""; 0]);
     for id in ["m0", "m1"] {
         assert_eq!(
             offer(&handler, json!([assistant(id, &"say ".repeat(120))])).await,

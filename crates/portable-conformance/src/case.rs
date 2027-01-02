@@ -3641,7 +3641,9 @@ impl CaptureCall {
             _ if !allowed || declared.unavailable => false,
             (CaptureExpect::Denied, form) => form.holds_text_by(&["user", "assistant"]),
             (CaptureExpect::Refused(Refusal::UnsupportedUse), form) => {
+                let version = grant.and_then(|grant| grant.version);
                 form.holds_text_by(&["assistant"])
+                    && version.is_some_and(|version| Addition::SaidAt.is_in(version))
             }
             (CaptureExpect::Accepted, CaptureCallForm::Offer { .. })
             | (CaptureExpect::Idle, CaptureCallForm::Work { piece: None })

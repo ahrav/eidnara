@@ -2489,12 +2489,18 @@ impl MemoryStore {
     }
 
     /// How many sources wait for a memory in the project of this digest, under every name and under none, of every harness and
-    /// session.
-    pub fn captures_waiting_in(&self, digest: &str) -> Result<u64, MemoryStoreError> {
+    /// session, those among them that were read and whose memories are not saved yet. The wait for the connection and the
+    /// statement end at `deadline`, or once `is_over` says so.
+    pub fn captures_waiting_in(
+        &self,
+        digest: &str,
+        deadline: Instant,
+        is_over: impl FnMut() -> bool + Send + 'static,
+    ) -> Result<u64, MemoryStoreError> {
         let sql = format!("SELECT COUNT(*) FROM ({PENDING_OF_PROJECT_SQL})");
         let of_any_time = None::<i64>;
         self.inner
-            .with_conn(|conn| {
+            .with_conn_interruptible(deadline, is_over, |conn| {
                 conn.query_row(&sql, params![digest, of_any_time], |row| {
                     row.get::<_, i64>(0)
                 })

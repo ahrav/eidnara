@@ -1031,8 +1031,9 @@ What a fresh install does:
   that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
   written `'\''` there. `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
   host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
-  that a host bound with its folder. Beside it the line says how many messages are `waiting` there to be read for memory,
-  under every name and of every session, those that a host handed in among them. Moving a project leaves its memories under the
+  that a host bound with its folder. Beside it the line says how many messages are `waiting` there to become memories,
+  under every name and of every session, those that a host handed in among them, and leaves that out where the store that
+  holds them does not answer within a second. Moving a project leaves its memories under the
   old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
   that stand, also those that you rejected. It leaves out a memory that the agent archived, whose text stays stored until
   you erase it. The command asks the daemon of the shell's own data home: for a harness that has another

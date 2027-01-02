@@ -2902,6 +2902,17 @@ impl HandlerCore {
             Ok(value) => value,
             Err(error) => return error,
         };
+        // The contract's gateway asks so. It says of an accepted `offer` that its parts are kept, and its session has no pass
+        // that could show what an answer of the model holds. So a message that would be passed over or held refuses them all.
+        // What a plugin hands in is cut and held by its pass, which this leaves out.
+        let Some(is_whole) = (request.get("whole")).map_or(Some(false), Value::as_bool) else {
+            return invalid_params_error("memory.capture takes whole as a boolean");
+        };
+        if is_whole && !binding.is_observational() {
+            return invalid_params_error(
+                "memory.capture takes whole on an observational route alone",
+            );
+        }
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }
@@ -2915,11 +2926,6 @@ impl HandlerCore {
             let _ = kernel_routes::blocking(move || switch.told(since_ms)).await;
             return respond(json!({"state":"accepted","jobs":[]}));
         }
-        // The contract's gateway asks so. It says of an accepted `offer` that its parts are kept, and its session has no pass
-        // that could show what an answer of the model holds. So a message that would be passed over or held refuses them all.
-        let Some(is_whole) = (request.get("whole")).map_or(Some(false), Value::as_bool) else {
-            return invalid_params_error("memory.capture takes whole as a boolean");
-        };
         let received = request.get("messages").unwrap_or(&Value::Null);
         let Some(charge) = reserve.try_reserve(OfferedMessage::copied_bytes(received)) else {
             return crate::resident_capacity_error();

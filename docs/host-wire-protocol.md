@@ -1167,7 +1167,8 @@ that the text is a part, and a part that comes under another id is read as a who
 message.
 
 Beside `messages` the request can hold `whole`, a boolean, and counts as one with `false` where it does not; any other value
-is refused with `invalid_params`. The portable contract's gateway sends `true`: it tells its host by `accepted` that each
+is refused with `invalid_params`, and so is `true` on a route that is not observational (Section 8.2). The portable
+contract's gateway sends `true`: it tells its host by `accepted` that each
 part is kept, and its session has no pass. Such a request takes the earlier of a message's `created_at_ms` and the time at
 which the request reached the daemon, by the system clock, for the time at which the message was said. It queues no
 message and holds none where one of them would be passed over or held:
@@ -2361,8 +2362,8 @@ kept, and takes nothing.
 Two answers to calls without `unattended` carry a count, since the terminal of the first can close before it shows it. One
 answer to an `unattended` call does, and none behind an answer to a call without it, since what a user was told needs no
 log. Each of the two audiences gets a count once in 24 hours at most, by an interval of its own, and a source that is given
-up later begins both anew. An error carries no count and takes none, and neither does an answer on an observational route
-(Section 8.2), whose client has nobody to tell. A client that has shown a user `given_up` with one
+up later begins both anew. An error carries no count and takes none, and neither does an answer to an `unattended` call
+on an observational route (Section 8.2): the contract's gateway asks so and has nobody to tell. A client that has shown a user `given_up` with one
 `given_up_last_at_ms` passes over an answer where both are the same. The first and the last time are the smallest and the
 greatest that were counted, also where the clock was set back. A restart of the host forgets which answers carried a
 count. It reads the count and its two times from the rows of the queue that were given up in the last seven days, without
@@ -5165,7 +5166,7 @@ SQLite's.
 
 `kernel.project.show` is a read-only method on the Context route. It answers, for the route's bound project alone, how many memories the Kernel store holds for it, and appends nothing to the Kernel's commit log. It rides on the kernel routes' shared envelope, as `kernel.chain` does (Section 7.12), and the route's state is answered before the body is read, as there. Beside the envelope's keys the body can hold `waiting`, a boolean, which asks for a further count where it is `true`; another value of it and a body with any other member are then refused with `invalid_params`. A request that passes both and whose `project_root` is not, byte for byte, the resolved form of the root that the route was opened with, as the bind resolved it (Section 8.2), answers `invalid:project_mismatch`, as an `erase_project` does (Section 7.17). A `project_root` that is neither the root that the route was opened with nor its resolved form is refused with the same state before the body is read. It asks nothing of the memory switch: a route whose memory is off is answered as any other.
 
-An `available` answer carries `memories` and `kept_for_one_principal`, each a non-negative integer, and `archive` in the form that Section 7.20 gives; no other answer carries any of them. `memories` counts the live decision rows of the domain `memory` under a scope object that holds the project's term: the project's own, and that of each principal (Section 7.2). A corrected record counts once, by its live revision; a retired and an erased one do not count; a row that `kernel.read` hides from its reader counts. `kept_for_one_principal` counts those of them whose scope object also holds an `entity` term. The answer to a request with `waiting` also carries `waiting`, a non-negative integer: how many captured messages of the project are pending (Section 7.9), under every principal and under none, of every harness and session. Where the memory store gives no such count, that request answers `unavailable`. The answer holds no text of a record, no object id and no principal's term, and a project of which the store holds no such row answers 0 and 0.
+An `available` answer carries `memories` and `kept_for_one_principal`, each a non-negative integer, and `archive` in the form that Section 7.20 gives; no other answer carries any of them. `memories` counts the live decision rows of the domain `memory` under a scope object that holds the project's term: the project's own, and that of each principal (Section 7.2). A corrected record counts once, by its live revision; a retired and an erased one do not count; a row that `kernel.read` hides from its reader counts. `kept_for_one_principal` counts those of them whose scope object also holds an `entity` term. The answer to a request with `waiting` also carries `waiting`, a non-negative integer: how many captured messages of the project are pending (Section 7.9), under every principal and under none, of every harness and session. Where the memory store gives no such count within one second, the answer carries its other members without it. The answer holds no text of a record, no object id and no principal's term, and a project of which the store holds no such row answers 0 and 0.
 
 ### 7.20 Archiving a project's memory
 
