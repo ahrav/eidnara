@@ -1,0 +1,5 @@
+{"request_id":"b1","version":1,"handle":"7bb78a2b63557da7a0bdec1ed8567a273b6a99b0f8641b20bf50949d04a34c57","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"h714-v1-write","principal":"p"}}
+{"request_id":"w1","outcome":"denied"}
+{"event":"answered","request_id":"b1","outcome":"bound","duration_us":3498,"wait_us":314,"data_root":"/data/tsw/tmp/h714.j24V1d/td"}
+{"event":"answered","request_id":"w1","outcome":"denied","duration_us":20,"wait_us":26}
+{"event":"input_ended"}

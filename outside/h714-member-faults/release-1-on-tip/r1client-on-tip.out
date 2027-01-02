@@ -1,0 +1,3 @@
+{"request_id":"c1","version":1,"handle":"ad1d087f3245e1e9a77a5a5537792a84b505fed1e60128d17f0fe751417d5578","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-1","principal":"reference-client"}}
+{"request_id":"c2","results":[{"source":"memory","key":"mem_0f636002085af83afb14462a82143fda","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"c3","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
