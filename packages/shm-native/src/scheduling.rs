@@ -318,7 +318,9 @@ impl Reactor {
                             }
                         }
                         let status = callback.call((), ThreadsafeFunctionCallMode::NonBlocking);
-                        // A full queue holds a call already, and that one begins the dispatch.
+                        // A full queue holds two calls. The second of them found the runtime's
+                        // dispatcher idle and set it off, or came while it was due already, so
+                        // both run once the JavaScript thread is free.
                         if !matches!(status, Status::Ok | Status::QueueFull) {
                             // A rejected call ends the reactor: nothing drains the doorbells
                             // or reports the setup hangup.

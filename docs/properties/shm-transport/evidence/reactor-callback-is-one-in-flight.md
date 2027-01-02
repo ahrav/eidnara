@@ -38,12 +38,13 @@ gate and the kick deferral. Leads only; re-verified at HEAD.
   most one readiness closure touching the channels at a time" true, and the
   max-queue-size-2 threadsafe function (`scheduling.rs:131`) relies on calls
   being acknowledged, not accumulated.
-  At HEAD: A non-Ok call now latches `failed` and breaks the reactor loop as well as clearing `pending`, so a rejected dispatch ends delivery instead of only reopening the gate.
+  At HEAD: A rejected call (neither `Ok` nor `QueueFull`) latches `failed` and breaks the reactor loop as well as clearing `pending`, so a rejected dispatch ends delivery instead of only reopening the gate.
 - The call of one admitted dispatch can be made more than once: the watcher asks again
   when no dispatch began within `packages/shm-native/src/scheduling.rs#DISPATCH_BEGINS_WITHIN`.
   The function that the runtime calls swaps `owed` to `false` and runs the callback only
   where it was `true`, so the calls of one dispatch run it once. A `QueueFull` answer means
-  that two calls wait already, and is no failure.
+  that two calls of this dispatch wait already, and is no failure. Before the watcher asked
+  again there was one call at a time in a queue of two, so that answer could not come.
 
 ## Failure scenario
 
@@ -101,7 +102,7 @@ and a hostile double-`readinessHandled` probing the epoch pairing.
 - Missing evidence: none.
 - Conclusion: resolved with answer — no wedge; delivery stops when the JS
   side drops the function, which is shutdown behavior.
-  At HEAD: A non-Ok call also latches `failed` and breaks the loop, so delivery stops on that path rather than merely rolling the gate back.
+  At HEAD: A rejected call (neither `Ok` nor `QueueFull`) also latches `failed` and breaks the loop, so delivery stops on that path rather than merely rolling the gate back.
 
 ### Q: What did the post-merge re-anchor find at HEAD?
 

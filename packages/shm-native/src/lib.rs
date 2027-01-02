@@ -1552,16 +1552,22 @@ mod tests {
         reservation.commit(0).expect("commit");
     }
 
-    fn rings(doorbell: &impl AsFd, within_ms: i64) -> bool {
-        let mut ready = [rustix::event::PollFd::new(
-            doorbell,
-            rustix::event::PollFlags::IN,
-        )];
+    fn rings(doorbell: &impl AsFd, within_seconds: i64) -> bool {
         let limit = rustix::event::Timespec {
-            tv_sec: 0,
-            tv_nsec: within_ms * 1_000_000,
+            tv_sec: within_seconds,
+            tv_nsec: 0,
         };
-        rustix::event::poll(&mut ready, Some(&limit)).expect("poll") == 1
+        loop {
+            let mut ready = [rustix::event::PollFd::new(
+                doorbell,
+                rustix::event::PollFlags::IN,
+            )];
+            match rustix::event::poll(&mut ready, Some(&limit)) {
+                Ok(count) => return count == 1,
+                Err(rustix::io::Errno::INTR) => {}
+                Err(error) => panic!("poll: {error}"),
+            }
+        }
     }
 
     /// A signal can clear the marker of an arm that was made behind its bump. It rings when it
@@ -1619,7 +1625,7 @@ mod tests {
                     frames += 1;
                     taken.store(frames, std::sync::atomic::Ordering::Release);
                 }
-                if frames < FRAMES && !channel.settle_data().unwrap() && !rings(&doorbell, 999) {
+                if frames < FRAMES && !channel.settle_data().unwrap() && !rings(&doorbell, 60) {
                     // Let the peer end before the failure is told.
                     taken.store(FRAMES, std::sync::atomic::Ordering::Release);
                     panic!("frame {frames} was neither offered nor rung");

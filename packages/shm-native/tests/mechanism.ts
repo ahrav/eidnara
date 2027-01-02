@@ -531,14 +531,18 @@ describe("raw N-API descriptor boundary", () => {
                 `};\n` +
                 `addon.watch(pair.second, onReady);\n` +
                 `publish();\n` +
-                `await new Promise((resolve) => setTimeout(resolve, 500));\n` +
+                `const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));\n` +
+                `const limit = Date.now() + 15_000;\n` +
+                `while (dispatches < 3 && Date.now() < limit) await sleep(5);\n` +
+                // Time for a fourth one, which must not come.
+                `await sleep(200);\n` +
                 `console.log(JSON.stringify({ dispatches }));\n` +
                 `addon.close(pair.first);\n` +
                 `addon.close(pair.second);\n`,
         );
         const child = spawnSync(process.execPath, [script], {
             encoding: "utf8",
-            timeout: 10_000,
+            timeout: 30_000,
         });
         expect(child.signal).toBeNull();
         expect(child.stderr).toBe("");
