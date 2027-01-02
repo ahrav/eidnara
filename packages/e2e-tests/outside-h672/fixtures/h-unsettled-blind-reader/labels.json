@@ -1,0 +1,34 @@
+{
+  "invented": true,
+  "schema": "eval-compare-labels/v1",
+  "workflow": "h672-unsettled",
+  "tasks": {
+    "t-settled-found": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "7412",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "t-settled-not-found": {
+      "stratum": "decision/cross_session",
+      "entry": "capture",
+      "required": "8123",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "t-unsettled": {
+      "stratum": "abstain/cross_session",
+      "entry": "model_input",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    }
+  }
+}

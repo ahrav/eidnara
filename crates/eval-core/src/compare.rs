@@ -916,6 +916,10 @@ pub struct StageCounts {
 }
 
 impl StageCounts {
+    fn counts_none(&self) -> bool {
+        *self == Self::default()
+    }
+
     /// A verdict that names no stage counts as `indeterminate`.
     fn count(&mut self, verdict: StageVerdict<ComparisonStage>) {
         *match verdict {
@@ -954,6 +958,17 @@ pub struct QualityScores {
     /// The tasks answered with a replaced value and not the current one, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
+    /// The tasks with nothing settled that were answered in time with other words than the
+    /// workflow's abstention: a value where none was right. These tasks are the blanks among the
+    /// samples. A task with no answer, or with one that came too late, is none of them. Left out
+    /// of the output where no task was answered so.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unsettled_answered: usize,
+    /// Where the words of such an answer first stand, from capture on: the stage that first gave
+    /// the model what it then said. `final_action` where no stage ahead of the answer carries
+    /// them, and `indeterminate` where an unseen stage leaves that open.
+    #[serde(default, skip_serializing_if = "StageCounts::counts_none")]
+    pub unsettled_entered: StageCounts,
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
     /// Where each task that has a required value and is not correct first lost it. No stage is
@@ -1025,9 +1040,37 @@ pub fn quality_scores(
             if !current {
                 scores.trace_miss(row, label.entry, required, replaced);
             }
+        } else {
+            let said = Some(answer.trim()).filter(|said| !said.is_empty());
+            let said = said.filter(|said| row.censored.is_none() && !carries(said, abstain));
+            scores.unsettled_answered += usize::from(said.is_some());
+            if let Some(said) = said {
+                scores.unsettled_entered.count(entered_at(row, said));
+            }
         }
     }
     unlived.is_empty().then_some(scores)
+}
+
+/// The first stage ahead of the final action whose text carries `said`, the words of an answer.
+fn entered_at(row: &ComparisonRow, said: &str) -> StageVerdict<ComparisonStage> {
+    let stages = &row.stages;
+    let ahead = [
+        (ComparisonStage::Capture, &stages.capture),
+        (ComparisonStage::Retrieval, &stages.retrieval),
+        (ComparisonStage::Selection, &stages.selection),
+        (ComparisonStage::ModelInput, &stages.model_input),
+    ];
+    for (stage, text) in ahead {
+        match text {
+            StageText::Text(text) if carries(text, said) => {
+                return StageVerdict::StaleIngress(stage);
+            }
+            StageText::Text(_) => {}
+            StageText::Unseen(_) => return StageVerdict::Indeterminate,
+        }
+    }
+    StageVerdict::StaleIngress(ComparisonStage::FinalAction)
 }
 
 impl QualityScores {

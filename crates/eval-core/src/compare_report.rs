@@ -713,6 +713,9 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     if scores.iter().any(|at| at.latency.censored > 0) {
         text += &format!("\n{A_STOPPED_TASK}\n");
     }
+    if scores.iter().any(|at| at.quality.unsettled_answered > 0) {
+        text += &format!("\n{AN_UNSETTLED_ANSWER}\n");
+    }
     if scores.iter().any(|at| at.quality.background_inputs > 0) {
         text += &format!("\n{A_BACKGROUND_INPUT}\n");
     }
@@ -733,6 +736,8 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
                 "means",
                 "unseen_inputs",
                 "background_inputs",
+                "unsettled_answered",
+                "unsettled_entered",
             ]
             .contains(&name.as_str())
         });
@@ -774,7 +779,17 @@ fn scores_of((record, scores): &Arm) -> Value {
     let quality = &scores.quality;
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
     let missed = share(quality.missed_evidence);
-    written["correctness"] = json!(share(quality.correctness));
+    let unsettled = match quality.unsettled_answered {
+        0 => String::new(),
+        count => {
+            let entered = serde_json::to_value(&quality.unsettled_entered).unwrap_or_default();
+            let stages = entered.as_object().into_iter().flatten();
+            let stages = stages.filter(|(_, count)| count.as_u64() != Some(0));
+            let stages = list(stages.map(|(stage, count)| format!("{stage} {count}")));
+            format!(", unsettled_answered {count} (entered: {stages})")
+        }
+    };
+    written["correctness"] = json!(format!("{}{unsettled}", share(quality.correctness)));
     let background = match quality.background_inputs {
         0 => String::new(),
         count => format!(", background_inputs {count}"),
@@ -1030,6 +1045,13 @@ measure of work done.";
 const A_STOPPED_TASK: &str = "A task with no answer is not correct and is not stale. A stopped task is not correct, \
 and is stale by the answer that its row holds. Its own duplicate actions, calls and tokens are of what it did until \
 the stop; those of its arm hold the later tasks too.";
+
+/// Behind [`WHAT_NO_SCORE_COUNTS`] where a task with nothing settled was answered with a value.
+const AN_UNSETTLED_ANSWER: &str = "`unsettled_answered` counts the tasks with nothing settled that were answered \
+in time with other words than the abstain word: a value where none was right. \
+`correctness` holds each of them as not correct, and `lost` holds none of them, since no value was needed. Beside the \
+count stands the first stage, from capture on, whose text holds the words of such an answer: `final_action` where no \
+stage ahead of the answer holds them, and `indeterminate` where a stage that was not seen leaves that open.";
 
 /// Behind [`WHAT_NO_SCORE_COUNTS`] where the harness alone held a needed value of an earlier session.
 const A_BACKGROUND_INPUT: &str = "`background_inputs` counts, among the tasks whose evidence an earlier session \

@@ -1414,3 +1414,45 @@ fn a_fresh_and_an_aged_record_are_each_scored_at_their_age() {
     assert_eq!(at_least_half(ProjectAge::Fresh), ThresholdVerdict::NotMet);
     assert_eq!(at_least_half(ProjectAge::Aged), ThresholdVerdict::Met);
 }
+
+/// The outside seat h672's prototype, on its own branch alone. Rejects a count that takes a late
+/// answer, no answer or the abstention word for a value, and a trace that names another stage than
+/// the first one, from capture on, whose text holds the words of the answer.
+#[test]
+fn a_value_where_nothing_was_settled_is_counted_and_traced_to_its_first_stage() {
+    let nothing = || label(None, &[]);
+    // A value that the retrieval first held, and the stages behind it too.
+    let mut retrieved = row("64081");
+    retrieved.stages.retrieval = text("the size of one mailer batch file is 64081");
+    retrieved.stages.selection = text("64081");
+    retrieved.stages.model_input = text("64081");
+    // A value behind a capture that was not seen.
+    let mut behind_unseen = row("64081");
+    behind_unseen.stages.capture = unseen();
+    behind_unseen.stages.model_input = text("64081");
+    let silent = ComparisonRow {
+        answer: None,
+        ..row("")
+    };
+    let scores = fresh(vec![
+        (row("unknown"), nothing()),
+        (retrieved, nothing()),
+        // A value that no stage ahead of the answer holds.
+        (row("64081"), nothing()),
+        (behind_unseen, nothing()),
+        (censored(Some("64081")), nothing()),
+        (silent, nothing()),
+    ]);
+    // Three of the six gave a value in time; one abstained, one was late, one said nothing.
+    assert_eq!(scores.unsettled_answered, 3);
+    let entered = StageCounts {
+        retrieval: 1,
+        final_action: 1,
+        indeterminate: 1,
+        ..StageCounts::default()
+    };
+    assert_eq!(scores.unsettled_entered, entered);
+    assert_eq!(scores.correctness, of(1, 6));
+    // No task needed a value, so none is a miss of one.
+    assert_eq!(scores.lost, StageCounts::default());
+}
