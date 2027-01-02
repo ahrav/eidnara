@@ -1210,7 +1210,7 @@ describe("eval:compare", () => {
     it("leaves nothing of the first scoring for an arm to find", async () => {
         const start = (of: Start) => {
             if (isScoring(of)) {
-                writeFileSync(of.argv.at(-1) as string, "Invented scores.");
+                writeFileSync(of.argv.at(-1) as string, '{"invented":"scores"}');
             }
             return planting(of);
         };
