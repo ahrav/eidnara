@@ -33,7 +33,7 @@ describe("createEidnaraNoteTools", () => {
             return [];
         });
         const { requests, note } = recordingNote("Saved session note #1.");
-        const answers = { tools: ["vault"], sessions: [] };
+        const answers = { results: [], tools: ["vault"], sessions: [] };
         const answersAt = async (...call: unknown[]) => {
             order.push(call.join(" "));
             return answers;

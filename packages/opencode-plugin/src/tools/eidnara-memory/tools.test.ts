@@ -3184,7 +3184,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     // turn and send the next request in either.
     test("asks what its step answers ahead of each other wait, for a write alone", async () => {
         const order: string[] = [];
-        const answers = { tools: ["vault"], sessions: [] };
+        const answers = { results: [], tools: ["vault"], sessions: [] };
         const answersAt = async (...call: unknown[]) => {
             order.push(call.join(" "));
             return answers;

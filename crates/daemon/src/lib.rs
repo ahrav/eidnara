@@ -8741,12 +8741,9 @@ impl HandlerCore {
         if tools.is_empty() || answers.tools.iter().any(|tool| tools.matches(tool)) {
             return !tools.is_empty();
         }
-        let store = self.store();
-        let waits = move |one: &String| {
-            (store.as_ref()).is_none_or(|store| store.load_transient_wait(one).unwrap_or(true))
-        };
-        let read = move || Vec::from_iter(answers.sessions.into_iter().filter(waits));
-        let Ok(waiting) = kernel_routes::blocking(read).await else {
+        let (store, session) = (self.store(), binding.session.clone());
+        let read = move || store.and_then(|store| answers.waiting(&store, &session));
+        let Ok(Some(waiting)) = kernel_routes::blocking(read).await else {
             return true;
         };
         for session in waiting {

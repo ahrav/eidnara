@@ -65,6 +65,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
+import { answersAt, noteRequest } from "../../shared/request-answers";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -15608,6 +15609,16 @@ describe("rust-mode guidance fetch", () => {
                 expect(asked[0]).toBe("session.delete ses-gone");
                 expect(asked).toContain("memory.capture.next ses-next");
                 expect(noted()).toBe(0);
+            });
+
+            it("lets go of what the newest request held as its session is deleted", async () => {
+                const { hook } = laterProcess();
+                const told = async () => (await answersAt(BACK, "c1", () => undefined)).tools;
+                noteRequest(BACK)([{ role: "toolResult", toolName: "vault" }]);
+                expect(await told()).toEqual(["vault"]);
+                const properties = { info: { id: BACK } };
+                await hook.event({ event: { type: "session.deleted", properties } });
+                expect(await told()).toEqual(["tool"]);
             });
 
             // Rejects a queued drain that asks for no deletion at its turn, and one that takes its session's opening with it.

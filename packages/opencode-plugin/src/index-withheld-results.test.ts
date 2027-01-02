@@ -373,30 +373,39 @@ test.each([
         >;
         let calls = 0;
         const write = async () => {
-            const callID = `call-${calls++}`;
-            const context = { sessionID: "ses-names", directory, callID };
-            // The step under way, as OpenCode has stored it by the time that it calls a tool.
-            const part = {
+            calls += 1;
+            const running = { status: "running" };
+            const call = (tool: string) => ({
                 type: "tool",
-                callID,
-                tool: "eidnara_note",
-                state: { status: "running" },
-            };
+                callID: `${tool}-${calls}`,
+                tool,
+                state: running,
+            });
+            // The step under way, as OpenCode has stored it by the time that it calls a tool.
+            const parts = [{ type: "step-start" }, call("eidnara_memory"), call("eidnara_note")];
             const info = {
                 id: "msg_9",
                 sessionID: "ses-names",
                 role: "assistant",
                 time: { created: 1 },
             };
-            underWay = [{ info, parts: [{ type: "step-start" }, part] }];
+            underWay = [{ info, parts }];
+            const execute = (tool: string, args: object) =>
+                tools[tool]?.execute(args, {
+                    sessionID: "ses-names",
+                    directory,
+                    callID: `${tool}-${calls}`,
+                });
             // The same words again are no second memory, and then no commit.
             const content = `Keep lamp ${calls} lit.`;
-            const memory = { action: "create", category: "CONSTRAINTS", content };
-            await tools.eidnara_memory?.execute(memory, context);
-            await tools.eidnara_note?.execute({ action: "write", content: "made" }, context);
+            await execute("eidnara_memory", { action: "create", category: "CONSTRAINTS", content });
+            await execute("eidnara_note", { action: "write", content: "made" });
             return written.splice(0);
         };
-        const says = (...named: string[]) => (names ? { tools: named, sessions: [] } : "nothing");
+        const says = (...named: string[]) => {
+            const results = named.includes("vault") ? ["msg_2#0"] : [];
+            return names ? { results, tools: named, sessions: [] } : "nothing";
+        };
         stored = [asked];
         await send({}, { messages: [asked] });
         expect(await write()).toEqual([says(), says()]);

@@ -334,9 +334,11 @@ describe("registerEidnaraTools", () => {
         expect(noteTool).toBeDefined();
         // The session of a listed tool's project, of which no request went out.
         const content = [{ type: "toolCall", id: "call-1", name: "eidnara_note", arguments: {} }];
-        const messages = [
-            { role: "toolResult", toolName: "vault" },
-            { role: "assistant", content },
+        const shown = { role: "toolResult", toolCallId: "call-0", toolName: "vault" };
+        const branch = [
+            { type: "message", id: "e1", message: shown },
+            { type: "custom", id: "e2" },
+            { type: "message", id: "e3", message: { role: "assistant", content } },
         ];
         const result = await noteTool?.execute(
             "call-1" as never,
@@ -347,7 +349,7 @@ describe("registerEidnaraTools", () => {
                 cwd: "/tmp/project-b",
                 sessionManager: {
                     getSessionId: () => "ses-tool-cd",
-                    buildSessionProjection: () => ({ messages }),
+                    getBranch: () => branch,
                 },
             } as never,
         );
@@ -357,7 +359,7 @@ describe("registerEidnaraTools", () => {
             expect.objectContaining({
                 memoryProject: "git:project-b",
                 projectRoot: "/tmp/project-b",
-                answers: { tools: ["vault"], sessions: [] },
+                answers: { results: ["e1#0"], tools: ["vault"], sessions: [] },
             }),
         ]);
     });

@@ -1180,7 +1180,7 @@ export class HostModuleTransport {
         if (!isModuleCallBodyValid(args.method, args.body)) {
             throw new TypeError(
                 isFacade(args.method)
-                    ? `module transport ${args.method} body must be exactly { name: "${args.method}", arguments: {...} }, and answers on a note`
+                    ? `module transport ${args.method} body must be exactly { name: "${args.method}", arguments: {...} }`
                     : `module transport body must carry method ${JSON.stringify(args.method)}`,
             );
         }

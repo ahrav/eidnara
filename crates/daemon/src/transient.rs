@@ -884,8 +884,9 @@ pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Answers {
+    results: Vec<String>,
     pub(crate) tools: Vec<String>,
-    pub(crate) sessions: Vec<String>,
+    sessions: Vec<String>,
 }
 
 /// Reads the member `answers` and holds it to its bounds.
@@ -895,12 +896,31 @@ pub(crate) fn read_answers<'de, D: Deserializer<'de>>(
     // By itself a struct is read from an array too.
     let member = Value::Object(Deserialize::deserialize(member)?);
     let answers: Answers = serde_json::from_value(member).map_err(D::Error::custom)?;
-    for list in [&answers.tools, &answers.sessions] {
+    for list in [&answers.results, &answers.tools, &answers.sessions] {
         if list.len() > MAX_ANSWERED || list.iter().any(|text| text.len() > MAX_ENTRY_BYTES) {
             return Err(D::Error::custom("answers is beyond its bounds"));
         }
     }
     Ok(Some(answers))
+}
+
+impl Answers {
+    /// The sessions among them that wait for the answer to a transient result, or `None` where a pass has withheld one of the
+    /// results in `session`, which stays so whatever the list names later, or the store cannot tell.
+    pub(crate) fn waiting(self, store: &MemoryStore, session: &str) -> Option<Vec<String>> {
+        let places = || self.results.iter().filter_map(|at| at.rsplit_once('#'));
+        let mids: Vec<_> = places().map(|(mid, _)| mid).collect();
+        let known = store.load_block_identities(session, &mids).ok()?;
+        for (mid, place) in places() {
+            let blocks = known.get(mid).into_iter().flatten();
+            let mut results = blocks.filter(|at| at.kind_tag == "tool_result");
+            if (place.parse().ok()).is_some_and(|at| results.nth(at).is_some_and(is_held)) {
+                return None;
+            }
+        }
+        let waits = |one: &String| store.load_transient_wait(one).unwrap_or(true);
+        Some(self.sessions.into_iter().filter(waits).collect())
+    }
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.
