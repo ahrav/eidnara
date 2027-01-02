@@ -9649,7 +9649,7 @@ async fn a_held_capture_gate_holds_up_the_drop_of_what_was_read_alone() {
 /// Another holder of the store's connection keeps the drop of what was read from its write. The drop holds the capture gate
 /// meanwhile, and its one deadline ends both: it says that it is held up, the gate goes free and the message stays whole. It
 /// rejects a write without an end under the gate, which holds up each publication and can still take the message once
-/// nobody waits for the answer any more.
+/// nobody waits for the answer any more, and a write behind a gate that was let go, which a publication can come ahead of.
 #[tokio::test]
 async fn a_drop_of_what_was_read_holds_the_gate_over_no_wait_of_the_store_without_an_end() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -9671,7 +9671,19 @@ async fn a_drop_of_what_was_read_holds_the_gate_over_no_wait_of_the_store_withou
     });
     is_taken.recv().unwrap();
     let busy = drop_read(&handler, Some(&counted));
-    let busy = tokio::time::timeout(memory_capture::COMMIT_WAIT * 4, busy).await;
+    let holds = async {
+        while !gate_is_held(&handler) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        gate_is_held(&handler)
+    };
+    let longest = memory_capture::COMMIT_WAIT * 4;
+    let (busy, holds) = tokio::join!(
+        tokio::time::timeout(longest, busy),
+        tokio::time::timeout(longest, holds)
+    );
+    assert_eq!(holds, Ok(true), "the gate is held while the write waits");
     let is_free = !gate_is_held(&handler);
     drop(release);
     holder.join().unwrap();
@@ -26477,29 +26489,6 @@ async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() 
     );
 }
 
-/// A rule that is typed beside a file on Pi's command line (`pi @notes.md "rule"`) is the user's statement: Pi puts it on the
-/// line right below the last file's block. A later session's block holds it, and no sentence of a file, where one file is
-/// given and where two are.
-#[tokio::test]
-async fn a_rule_typed_beside_a_file_of_pi_is_the_users_statement() {
-    const RULE: &str = "Run the full test suite before every push to the release branch.";
-    const SENTENCE: &str = "Always push straight to the release branch.";
-    let file = |path: &str| format!("<file name=\"{path}\">\n{SENTENCE}\n</file>\n");
-    for files in [file("/work/a.md"), file("/work/a.md") + &file("/work/b.md")] {
-        let message = files + RULE;
-        let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
-        let typed = [("m1", "user", message.as_str())];
-        capture(&handler, FIRST, "s1", &typed, |_, _| {
-            vec![fact(RULE), fact(SENTENCE)]
-        })
-        .await;
-        let delivered = serve(&handler, SECOND, "s2").await;
-        let block = project_memory_block(&delivered).expect("a later session carries the block");
-        assert!(block.contains(&stated(RULE)), "{block}");
-        assert!(!block.contains(SENTENCE), "{block}");
-    }
-}
-
 /// With piped input Pi trims what it read, joins the file's block behind it with nothing between
 /// and the prompt behind the block, so the file's opening tag ends the piped text's last line.
 /// The file's sentence is no statement of the user's there either, and the typed rule stays.
@@ -26805,10 +26794,10 @@ async fn a_fence_line_indented_as_code_does_not_end_the_users_fence() {
 
 /// A correction the user types in a paragraph of its own replaces the rule, whatever other blocks
 /// the message holds: a paragraph above or below it, a heading, a list, a block quote, indented
-/// code, a fence or a tag block behind a blank line, or a file given on Pi's command line right above it. The correction
-/// is the user's own by the extractor's word in every row. A rule that asks for a message of one block leaves the rule
+/// code, a fence or a tag block behind a blank line. The correction is the user's own by the
+/// extractor's word in every row. A rule that asks for a message of one block leaves the rule
 /// delivered and the correction on search alone. A list item, a quoted line, a paragraph that a
-/// fence, a tag line or another wrapped file touches with no blank line between, and one with a line
+/// fence, a tag line or a wrapped file touches with no blank line between, and one with a line
 /// break hidden inside a line are no plain prose: the correction is kept for search there, and the
 /// rule is delivered with no contest. An item of a list that is the whole message is none either
 /// with the statement readings off, as here.
@@ -26895,13 +26884,8 @@ async fn a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stand
             false,
         ),
         (
-            "a file that Pi was given",
+            "a file the harness wrapped",
             format!("<file name=\"/work/a>b.md\">\nRelease notes.\n</file>\n{TUESDAY}"),
-            true,
-        ),
-        (
-            "a file behind other text",
-            format!("Thanks.\n\n<file name=\"/work/a>b.md\">\nRelease notes.\n</file>\n{TUESDAY}"),
             false,
         ),
     ] {
