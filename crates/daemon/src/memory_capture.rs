@@ -3312,8 +3312,6 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
-    /// `provider_timeouts_ms` of the `memory.capture.next` that the work is for, which a judging of the block order that it starts goes by.
-    provider_timeouts: crate::transform::ProviderTimeouts,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
     /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
@@ -3534,7 +3532,8 @@ fn report_abandoned_source(code: &str) {
 }
 
 impl CaptureWork {
-    fn judge_drained(&self) {
+    /// Starts the judging of the block order, whose calls wait by `limits`: `provider_timeouts_ms` of the `memory.capture.next` that found the queue drained.
+    fn judge_drained(&self, limits: crate::transform::ProviderTimeouts) {
         let Some(model) = self.models.first().map(String::as_str) else {
             return;
         };
@@ -3554,7 +3553,7 @@ impl CaptureWork {
             model: model.to_owned(),
             rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),
-            limit: self.provider_timeouts.of(model),
+            limit: limits.of(model),
         });
     }
 }

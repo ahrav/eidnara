@@ -779,7 +779,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         has_withheld => boolean;
         first_message_digest => ascii(16);
         last_usage => 256;
-        // Four limits of at most 600,000, which has six digits.
+        // Four limits under 600,000, each of six digits at the most.
         harness_limits_ms => 4 * (6 + 1) + 2;
         last_serializer_profile => label;
         reasoning_cleared_through_ordinal => int;
@@ -1044,7 +1044,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             final_wire_input_tokens: u64::MAX,
             final_wire_trusted: true,
         }),
-        harness_limits_ms: Some([Some(600_000); 4]),
+        harness_limits_ms: Some([Some(599_999); 4]),
         last_serializer_profile: escaped(32),
         reasoning_cleared_through_ordinal: u64::MAX,
         reasoning_cleared_through_tag: u64::MAX,

@@ -2881,29 +2881,35 @@ async fn a_call_waits_no_longer_than_the_limit_that_its_next_brought() {
     }
 }
 
-/// `provider_timeouts_ms` of a `memory.capture.next` is the member of a pass: a value that is none of its shape fails the call as `invalid_params`, and such a call starts no judging.
+/// `provider_timeouts_ms` of a `memory.capture.next` is the member of a pass: a value that is none of its shape fails the call as `invalid_params`, also where the member of the run's own provider is well formed beside another that is not. Such a call starts no judging on a drained queue, which the next call that is well formed does, and leases no work of a queue that holds a source, which the next call that is well formed is given.
 #[tokio::test(flavor = "current_thread")]
-async fn a_malformed_limit_fails_the_next_and_starts_no_judging() {
+async fn a_malformed_limit_fails_the_next_ahead_of_a_judging_and_of_a_lease() {
     let (handler, producer, _dir, _project) = project_of_openai().await;
     script(&producer, "1 standing\n");
-    for malformed in [
-        json!(null),
-        json!([]),
-        json!([1, 2, 3, 4]),
-        json!({"openai": 0}),
-        json!({"openai": 1.5}),
-        json!({"openai": "1"}),
-        json!({"openai": false}),
-        json!({"openai": 9_007_199_254_740_992_u64}),
-    ] {
-        let refused = next_under(&handler, malformed.clone()).await;
-        assert!(
-            matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
-            "{malformed}: {refused:?}"
-        );
-    }
+    let refuses_each = async || {
+        for malformed in [
+            json!(null),
+            json!([]),
+            json!([1, 2, 3, 4]),
+            json!({"openai": 0}),
+            json!({"openai": 1.5}),
+            json!({"openai": "1"}),
+            json!({"openai": false}),
+            json!({"openai": 9_007_199_254_740_992_u64}),
+            json!({"openai": 20_000, "anthropic": 0}),
+            json!({"openai": 20_000, "google": "1"}),
+            json!({"openai": 20_000, "amazon-bedrock": 1.5}),
+        ] {
+            let refused = next_under(&handler, malformed.clone()).await;
+            assert!(
+                matches!(&refused, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+                "{malformed}: {refused:?}"
+            );
+        }
+    };
+    refuses_each().await;
     settle(&handler).await;
-    assert_eq!(connects(&producer), 0);
+    assert_eq!(connects(&producer), 0, "on a drained queue");
     drained_next(&handler).await;
     settle(&handler).await;
     assert_eq!(
@@ -2911,6 +2917,57 @@ async fn a_malformed_limit_fails_the_next_and_starts_no_judging() {
         1,
         "the queue was drained all the while"
     );
+
+    let queued = json!({
+        "method": "memory.capture", "session_id": "writer", "model": "test/model",
+        "messages": [{"id": "m2", "role": "user", "text": "Thanks, that looks right."}],
+    });
+    let route = test_route(WRITER);
+    let accepted = body(handler.handle_memory_capture(route, &queued).await);
+    assert_eq!(accepted["state"], "accepted", "{accepted}");
+    refuses_each().await;
+    let work = body(next_under(&handler, json!({"openai": 20_000})).await);
+    assert_eq!(work["state"], "work", "{work}");
+}
+
+/// OpenCode's plugin sends the member with a pass and with a call for capture work, and a judging goes by the call's alone. A `next` of an `opencode` route ahead of any pass starts one by the limit that it brought. Behind a pass of that route with a shorter limit, a `next` without the member starts one under the daemon's own 90 seconds, and a `next` with another limit one under that.
+#[tokio::test(flavor = "current_thread")]
+async fn a_judging_of_an_opencode_route_goes_by_its_next_and_by_no_pass() {
+    let (handler, producer, _dir, project) = project_of_openai().await;
+    let config = DaemonConfig {
+        model_chain: vec!["openai/model".to_owned()],
+        ..capture_config()
+    };
+    let opencode = ("opencode", "other");
+    bind_as(&handler, OTHER_HARNESS, &project, opencode, config);
+    let route = test_route(OTHER_HARNESS);
+    let next = async |limits: Option<Value>| {
+        let mut request = json!({"method": "memory.capture.next", "session_id": "other"});
+        if let Some(limits) = limits {
+            request["provider_timeouts_ms"] = limits;
+        }
+        script(&producer, "1 standing\n");
+        // The clock stands, so the wait that the producer is given is the whole of the call's.
+        tokio::time::pause();
+        let reply = body(handler.handle_native_capture_next(route, &request).await);
+        let drained = (&json!("ready"), &json!(0));
+        assert_eq!((&reply["state"], &reply["pending"]), drained, "{reply}");
+        settle(&handler).await;
+        tokio::time::resume();
+    };
+    next(Some(json!({"openai": 20_000}))).await;
+
+    let mut pass = request_with_usage(vec![ck("w1", 1, "hello")], 100, 200_000);
+    pass["session_id"] = json!("other");
+    pass["provider_timeouts_ms"] = json!({"openai": 5_000});
+    let served = handler.handle_transform_applied_for_test(route, pass).await;
+    assert!(matches!(served, PreparedOutcome::Response(_)), "{served:?}");
+    seed(&handler, &project, 1..2);
+    next(None).await;
+    seed(&handler, &project, 2..3);
+    next(Some(json!({"openai": 30_000}))).await;
+    let waits = producer.await_timeouts.lock().unwrap().clone();
+    assert_eq!(waits, [20, 90, 30].map(Duration::from_secs));
 }
 
 /// The limit counts from the call's beginning, as the 90 seconds do: behind a connect of 15 seconds a limit of 20 leaves the reply five, and a reply that does not come ends the call as `timed_out` 20 seconds after it began.

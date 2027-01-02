@@ -862,11 +862,14 @@ since the same bytes would meet them again: an answer that the provider's conten
 filter ended, by a word that is known for one in Pi or OpenCode, and a request over
 the host's bound in bytes, which goes to no model. The first of these in a firing
 counts at once, also where the firing falls back
-(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). So does a wait
-that the harness's limit on a request ended (`provider_timeouts_ms`): it counts
-once, as a run over its time and as no failure
-(`crates/daemon/src/history_summarizer.rs#chunk_fault`), so a chunk whose every try
-ends so is halved and reaches no placeholder
+(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). A wait
+that the harness's limit on a request ended (`provider_timeouts_ms`) is a run over
+its time and no failure (`crates/daemon/src/history_summarizer.rs#chunk_fault`).
+Where the firing falls back behind it, it counts with the firing's last end where
+that end counts nothing, so a content filter's stop behind it counts as without a
+limit
+(`crates/daemon/src/history_summarizer.rs#an_end_that_counts_behind_a_limits_end_counts_as_without_a_limit`).
+A chunk whose every try ends so alone is halved and reaches no placeholder
 (`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_and_bring_no_note`).
 A pass that brings other limits than the session's last clears the count of runs
 over the time and leaves that of failures

@@ -790,7 +790,7 @@ pub struct HistorySummarizerChunkRetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_head: Option<String>,
     pub failures: u32,
-    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is in `failures` too.
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text. One that the harness's limit on a request ended is such a firing and adds no failure.
     #[serde(default)]
     pub overruns: u32,
     #[serde(default)]
@@ -2729,7 +2729,7 @@ pub struct ModuleMeta {
     /// decreases after reclaim.
     #[serde(default)]
     pub last_usage: Option<ModuleUsage>,
-    /// `provider_timeouts_ms` of the session's latest pass where it set a limit, each at 600,000 at the most, by the place of each provider that the daemon calls: the limits that a chunk's runs over the time were counted under. A pass that brings other limits begins that count anew and leaves the chunk's failures. `None` in an older row, which reads as no limit.
+    /// `provider_timeouts_ms` of the session's latest pass where it set a limit under 600,000, which is the daemon's own, by the place of each provider that the daemon calls: the limits that a chunk's runs over the time were counted under. A pass that brings other limits begins that count anew and leaves the chunk's failures. `None` in an older row, which reads as no limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness_limits_ms: Option<[Option<u64>; 4]>,
     /// The most recent serializer profile observed on this durable conversation key.

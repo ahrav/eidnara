@@ -383,6 +383,10 @@ function resolved(directory: string): string {
     }
 }
 
+/** Whether `named`, the folder of a session as OpenCode has it, is `directory`, by the physical path of each. */
+export const isFolderOf = (named: string | undefined, directory: string): boolean =>
+    named !== undefined && resolved(named) === resolved(directory);
+
 /**
  * Registers where the harness sends the calls of sessions in `directory`, until the returned function is called. A
  * transport of one instance is given its source. One that serves several looks here.

@@ -64733,15 +64733,13 @@ mod tests {
     async fn a_malformed_limit_fails_the_pass_and_leaves_the_sessions_row_as_it_was() {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::default(), default_test_config());
-        // The limits that the session's row keeps, each at the daemon's own ten minutes at the most.
-        let in_row = || {
-            let limits = store.load("ses").unwrap().meta.harness_limits_ms;
-            limits.map(|limits| limits.into_iter().flatten().collect::<Vec<_>>())
-        };
+        // The limits that the session's row keeps, each at the daemon's own ten minutes at the most, by the place of its provider in the host's list: Amazon Bedrock, Anthropic, Google, OpenAI.
+        let in_row = || store.load("ses").unwrap().meta.harness_limits_ms;
+        let of_openai = |limit| Some([None, None, None, Some(limit)]);
         let limits = json!({"openai": 1_500, "mistral": "x"});
         let served = call_transform_request(&handler, small_pass(Some(limits))).await;
         assert_eq!(served["status"], "ok", "{served}");
-        assert_eq!(in_row(), Some(vec![1_500]));
+        assert_eq!(in_row(), of_openai(1_500));
         let row_version = store.load("ses").unwrap().row_version;
         for malformed in [
             json!(null),
@@ -64752,6 +64750,9 @@ mod tests {
             json!({"openai": "1"}),
             json!({"openai": false}),
             json!({"openai": 9_007_199_254_740_992_u64}),
+            json!({"openai": 1_500, "anthropic": 0}),
+            json!({"openai": 1_500, "google": "1"}),
+            json!({"openai": 1_500, "amazon-bedrock": 1.5}),
         ] {
             let refused = call_transform_outcome(&handler, small_pass(Some(malformed.clone())));
             let refused = refused.await;
@@ -64759,13 +64760,20 @@ mod tests {
                 matches!(&refused, PreparedOutcome::Error { code, .. } if code == "bad_request"),
                 "{malformed}: {refused:?}"
             );
-            assert_eq!(in_row(), Some(vec![1_500]), "{malformed}");
+            assert_eq!(in_row(), of_openai(1_500), "{malformed}");
         }
         assert_eq!(store.load("ses").unwrap().row_version, row_version);
 
-        let largest = json!({"openai": 9_007_199_254_740_991_u64});
-        call_transform_request(&handler, small_pass(Some(largest))).await;
-        assert_eq!(in_row(), Some(vec![600_000]));
+        // A limit at the daemon's own ten minutes or over them ends no try, and the row keeps it as none.
+        for at_or_over in [600_000, 9_007_199_254_740_991_u64] {
+            let limits = json!({"openai": 599_999, "google": at_or_over});
+            call_transform_request(&handler, small_pass(Some(limits))).await;
+            assert_eq!(in_row(), of_openai(599_999), "{at_or_over}");
+            let limits = json!({"openai": at_or_over});
+            call_transform_request(&handler, small_pass(Some(limits))).await;
+            assert_eq!(in_row(), None, "{at_or_over}");
+        }
+        call_transform_request(&handler, small_pass(Some(json!({"openai": 1_500})))).await;
         call_transform_request(&handler, small_pass(None)).await;
         assert_eq!(in_row(), None, "a pass without the member");
     }
@@ -64841,9 +64849,19 @@ mod tests {
         let waiting = call_transform_request(&handler, limited(48_000)).await;
         let said = &waiting["history_summarizer"];
         assert_eq!(said["keeps_failing"], true, "she is told of it: {said}");
+        // What the pass serves of each message that was sent: its id, and whether its text stands in it.
+        let served = waiting["messages"].as_array().expect("served messages");
+        let kept = served.iter().filter_map(|message| {
+            let mid = message["meta"]["harness_id"].as_str()?;
+            let text = format!("message {} word", mid.strip_prefix('m')?);
+            Some((mid.to_owned(), message.to_string().contains(&text)))
+        });
+        let sent = (1..=80).map(|ordinal| (format!("m{ordinal}"), true));
+        let (kept, sent): (Vec<_>, Vec<_>) = (kept.collect(), sent.collect());
+        assert_eq!(kept, sent, "every message stays in the request");
     }
 
-    /// The runs of a part over its time are counted under the limits that the session's passes bring. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. A pass under other limits drops those runs and keeps a failure that another end counted. The person raises the limit: the model is asked with the whole part again, and the session folds by its summary.
+    /// The runs of a part over its time are counted under the limits that the session's passes bring, and its failures under none. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. A pass under other limits drops those runs, so the next try takes the whole part. A member at the daemon's own ten minutes or over them is no other limit. A failure that another end counted stays under other limits: behind four of them the next try is half, and behind three the part is whole again under the limit that the person raised, and the session folds by its summary.
     #[tokio::test(flavor = "current_thread")]
     async fn a_raised_limit_begins_the_count_of_a_part_anew() {
         let producer = Arc::new(ProducerState::default());
@@ -64853,48 +64871,121 @@ mod tests {
             ..default_test_config()
         };
         let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
-        let limited = |limit: u64| {
+        let of = |limit: u64| json!({"anthropic": limit, "openai": 7});
+        let limited = |limits: Value| {
             let mut pass = kept_request(big_messages(), 45_000);
-            pass["provider_timeouts_ms"] = json!({"anthropic": limit, "openai": 7});
+            pass["provider_timeouts_ms"] = limits;
             pass
         };
         let counted = || {
-            store
-                .load("ses")
-                .unwrap()
-                .meta
-                .history_summarizer
-                .chunk_retry
+            let retry = store.load("ses").unwrap().meta.history_summarizer;
+            let retry = retry.chunk_retry?;
+            Some((retry.failures, retry.overruns, retry.chunk_end))
         };
-        fire_request_and_settle(&handler, &store, &limited(1)).await;
-        let whole = counted().expect("the first try is counted").chunk_end;
-        fire_request_and_settle(&handler, &store, &limited(1)).await;
-        let kept = counted().expect("the second try is counted");
-        let halved = (kept.failures, kept.overruns, kept.chunk_end);
-        assert_eq!(halved, (0, 2, whole / 2));
-        // A failure that another end counted stays under other limits: the runs over the time alone begin anew.
-        let loaded = store.load("ses").unwrap();
-        let mut meta = loaded.meta;
-        meta.history_summarizer
-            .chunk_retry
-            .as_mut()
-            .unwrap()
-            .failures = 3;
-        let version = loaded.row_version;
-        store.commit("ses", version, &loaded.core, &meta).unwrap();
-        let waiting = call_transform_request(&handler, limited(2)).await;
-        assert_eq!(waiting["history_summarizer"]["fired"], false, "{waiting}");
-        let kept = counted().expect("the failures stay");
-        assert_eq!((kept.failures, kept.overruns), (3, 0));
+        // Writes what the row counts, and holds the next run off for an hour, so that a pass behind it fires none.
+        let count = |failures: u32, overruns: u32| {
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            let retry = meta.history_summarizer.chunk_retry.as_mut();
+            let retry = retry.expect("a count");
+            (retry.failures, retry.overruns) = (failures, overruns);
+            meta.history_summarizer.failure_backoff_at_ms = Some(now_ms() + 3_600_000);
+            let version = loaded.row_version;
+            store.commit("ses", version, &loaded.core, &meta).unwrap();
+        };
+        let passes = async |limits: Value| {
+            let waiting = call_transform_request(&handler, limited(limits)).await;
+            assert_eq!(waiting["history_summarizer"]["fired"], false, "{waiting}");
+        };
 
+        fire_request_and_settle(&handler, &store, &limited(of(1))).await;
+        let whole = counted().expect("the first try is counted").2;
+        fire_request_and_settle(&handler, &store, &limited(of(1))).await;
+        assert_eq!(counted(), Some((0, 2, whole / 2)));
+        // Other limits, and nothing but runs over the time in the count: the next try takes the whole part.
+        fire_request_and_settle(&handler, &store, &limited(of(2))).await;
+        assert_eq!(counted(), Some((0, 1, whole)));
+
+        // A member at the daemon's own ten minutes ends no try: with it the limits are the ones without it.
+        count(3, 1);
+        let mut same = of(2);
+        same["google"] = json!(600_000);
+        passes(same).await;
+        assert_eq!(counted(), Some((3, 1, whole)));
+        // A failure that another end counted stays under other limits.
+        passes(of(3)).await;
+        assert_eq!(counted(), Some((3, 0, whole)));
+        // Behind four failures the next try takes half, whatever the limits are.
+        count(4, 1);
+        passes(of(4)).await;
+        assert_eq!(counted(), Some((4, 0, whole)));
+        fire_request_and_settle(&handler, &store, &limited(of(4))).await;
+        assert_eq!(counted(), Some((4, 1, whole / 2)));
+
+        count(3, 1);
         producer.block_output.store(false, Ordering::SeqCst);
         let summary = history_summarizer_output(1, whole, "under the raised limit");
         producer.outputs.lock().unwrap().push_back(summary);
-        fire_request_and_settle(&handler, &store, &limited(500_000)).await;
+        fire_request_and_settle(&handler, &store, &limited(of(500_000))).await;
         let segments = store.load_history_segments("ses").unwrap();
         let folded: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
         assert_eq!((folded, counted()), (vec![whole as i64], None));
-        assert_eq!(producer.prompts.lock().unwrap().len(), 3);
+        assert_eq!(producer.prompts.lock().unwrap().len(), 5);
+    }
+
+    /// A first model that ends at the harness's limit takes nothing from the count of a content filter's stop behind it. Five such firings count eight failures, as five stops of one model do, and the full request then gets the note.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_filters_stop_behind_a_limits_end_reaches_the_note_as_without_a_limit() {
+        let producer = Arc::new(ProducerState::default());
+        let chain = ["anthropic/model", "openai/model"];
+        let config = DaemonConfig {
+            model_chain: chain.map(str::to_owned).to_vec(),
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let limited = |tokens| {
+            let mut pass = kept_request(big_messages(), tokens);
+            pass["provider_timeouts_ms"] = json!({"anthropic": 1});
+            pass
+        };
+        let stopped = || HistorySummarizerProducerError::RunFailed {
+            run_id: "run".to_owned(),
+            detail: host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE.to_owned(),
+            classification: Some(history_summarizer_producer::ErrorClassification {
+                class: history_summarizer_producer::ErrorClass::Permanent,
+                retry_after_secs: None,
+                scope: host_runtime::model_execution::protocol::ErrorScope::Model,
+            }),
+            class_field_present: true,
+        };
+        for firing in 1..=5 {
+            let at_the_limit =
+                HistorySummarizerProducerError::harness_limit(Duration::from_millis(1));
+            let ends = [Err(at_the_limit), Err(stopped())];
+            producer.await_results.lock().unwrap().extend(ends);
+            fire_request_and_settle(&handler, &store, &limited(45_000)).await;
+            let row = store.load("ses").unwrap().meta.history_summarizer;
+            let counted = (row.chunk_retry).map(|retry| (retry.failures, retry.overruns));
+            assert_eq!(counted, Some((3 + firing, 0)));
+        }
+        assert_eq!(
+            producer.prompts.lock().unwrap().len(),
+            10,
+            "two models a firing"
+        );
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
+        fire_request_and_settle(&handler, &store, &limited(48_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        let title = segments.first().map(|note| note.title.as_str());
+        assert!(
+            title.is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
+            "{title:?}"
+        );
+        assert_eq!(
+            producer.prompts.lock().unwrap().len(),
+            10,
+            "the note asks no model"
+        );
     }
 
     /// A handler of an OpenCode session whose summarizer is `chain`, of models that never answer.

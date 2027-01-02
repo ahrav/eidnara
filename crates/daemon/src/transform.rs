@@ -7787,9 +7787,9 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    // The runs over the time that were counted under other limits of the harness say nothing under these: a try that a limit ended can end otherwise. The failures stay, since no limit counts one. A limit over the daemon's own ten minutes ends no try and is kept as those. This commit stands ahead of every read of the count in its pass.
-    let capped = (req.provider_timeouts.0).map(|limit| limit.map(|ms| ms.min(600_000)));
-    let limits = Some(capped).filter(|limits| limits.iter().any(Option::is_some));
+    // The runs over the time that were counted under other limits of the harness say nothing under these: a try that a limit ended can end otherwise. The failures stay, since no limit counts one. A limit at the daemon's own ten minutes or over them ends no try and is kept as none. This commit stands ahead of every read of the count in its pass.
+    let ending = (req.provider_timeouts.0).map(|limit| limit.filter(|ms| *ms < 600_000));
+    let limits = Some(ending).filter(|limits| limits.iter().any(Option::is_some));
     if std::mem::replace(&mut meta.harness_limits_ms, limits) != limits {
         (meta.history_summarizer.chunk_retry).take_if(|counted| {
             counted.overruns = 0;

@@ -46,22 +46,28 @@ describe("native capture exchange", () => {
         expect(executed).toBe(items);
     });
 
-    // Rejects a pump that reads the limits once for a whole drain, and one that sends a member where the harness sets no
-    // limit, which would change the bytes of a call that has none today.
-    it("tells each call for work the harness's limits on a request as they stand at that call", async () => {
-        const asked: string[] = [];
-        const limits = [{ openai: 20_000 }, undefined, { anthropic: 5 }];
+    // Rejects a pump that reads the limits once for a whole drain, one that sends a member where the harness sets no
+    // limit, which would change the bytes of a call that has none today, and one that hands the limits in with what a
+    // model gave or with its failure, where the daemon takes no such member.
+    it("tells each call for work the harness's limits as they stand at that call, and no submission", async () => {
+        const sent: Record<string, string[]> = {};
+        const limits = [{ openai: 20_000 }, { anthropic: 5 }, undefined];
+        let executions = 0;
         const result = await flushMemoryCapture(
             {
-                call: async ({ body }) => {
-                    const request = body as Record<string, unknown>;
-                    if (request.method === "memory.capture.submit") return { state: "processed" };
-                    asked.push(JSON.stringify(request));
-                    return asked.length < 3 ? work : { state: "ready" };
+                call: async ({ method, body }) => {
+                    const bodies = (sent[method] ??= []);
+                    bodies.push(JSON.stringify(body));
+                    if (method === "memory.capture.submit") return { state: "processed" };
+                    return bodies.length < 3 ? work : { state: "ready" };
                 },
             },
             { ...scope, requestTimeouts: () => limits.shift() },
-            async (request) => ({ model: request.model, text: '{"version":1}' }),
+            async (request) => {
+                executions += 1;
+                if (executions === 2) throw new NativeCaptureError("model_failed");
+                return { model: request.model, text: '{"version":1}' };
+            },
         );
         expect(result).toBe("ready");
         const next = (provider_timeouts_ms?: object) =>
@@ -72,7 +78,12 @@ describe("native capture exchange", () => {
                 model: "custom/model",
                 provider_timeouts_ms,
             });
-        expect(asked).toEqual([next({ openai: 20_000 }), next(), next({ anthropic: 5 })]);
+        const asked = [next({ openai: 20_000 }), next({ anthropic: 5 }), next()];
+        expect(sent["memory.capture.next"]).toEqual(asked);
+        // What the first model gave, and the failure of the second: each behind a call that told a limit.
+        const submitted = sent["memory.capture.submit"] ?? [];
+        expect(submitted.map((body) => "error" in JSON.parse(body))).toEqual([false, true]);
+        expect(submitted.filter((body) => body.includes("provider_timeouts_ms"))).toEqual([]);
     });
 
     // The daemon counts a harness's own call by what the submit says it took. A pump that drops the tally leaves the
