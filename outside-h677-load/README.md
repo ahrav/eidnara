@@ -35,3 +35,5 @@ Added later: `scan.ts` and `searchtool.ts` (the search's scan and the text of `e
 references), `conn2.ts` (a harness route and the list as the seventeenth connection), `hiddenkey.ts` (a key the asker
 may not see against a key never written), `spread.ts` (the same day three times on one state), and `oldseed.ts`,
 `oldasks.ts`, `oldhidden.ts`, `strcmp.ts`, `strcmp2.ts`, `e2refs.ts`, `erase1.ts` of the commit before.
+Last: `show.ts` (the list's `show` by id), `retired.ts` (three notes, 8,300 references, the list; then every reference
+retired, the list again) and `delmem.ts` (`workspace delete-memory` of a project at size).
