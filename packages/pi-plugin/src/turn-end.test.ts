@@ -761,6 +761,27 @@ it("an_open_session_hands_nothing_in_once_its_projects_line_is_out_and_does_so_o
     await ended;
 });
 
+// The daemon passes over what was said until the user's file changed. Rejects a Pi that holds the user's no to capture for its
+// process's life, and one by which a file that turns memory on again opens what the load took for off.
+it.each([
+    ["auto_capture", 1],
+    ["auto_promote", 0],
+    ["enabled", 0],
+] as const)("an_open_session_goes_by_the_users_own_no_to_memory.%s_as_their_file_has_it_now: %d offers", async (key, offers) => {
+    const pi = await openPi({ memory: { [key]: false } });
+    const checkpoints = heldCheckpoints(true);
+    await pi.emit("session_start", { reason: "startup" });
+    await pi.emit("agent_end");
+    expect(checkpoints).toHaveLength(0);
+    const file = join(pi.root, "config", "eidnara", "eidnara.jsonc");
+    writeFileSync(file, JSON.stringify({ memory: { [key]: true } }));
+    const ended = pi.emit("agent_end");
+    if (offers > 0) await eventually(() => checkpoints.length === offers);
+    for (const { end } of checkpoints) end.resolve({ state: "accepted" });
+    await ended;
+    expect(checkpoints.map(({ ids }) => ids)).toEqual(Array(offers).fill(["first"]));
+});
+
 it("a_refusal_raised_while_a_session_ends_waits_for_the_next", async () => {
     const pi = await openPi();
     await pi.emit("session_start", { reason: "startup" });
