@@ -276,13 +276,12 @@ sessions, and a long session keeps working inside its context window where the h
   the tokens that the call has taken are spent, no part of a summary that is not finished is kept, and the next request
   that needs it has it made anew. A summary that the model has already answered is kept. One that no request waits for
   goes on when you press Escape, until it is answered or its time limit ends, and so does one that the daemon began
-  before its last start, and one whose call could not be ended. Escape right behind the end of the summary that your
-  request waited for can end the next one that the session has begun. Where you quit the harness or it is killed, or
-  leave the session in Pi with `/new`, `/resume` or `/reload`, a call that is still under way has two minutes more at
-  the most. If the session has asked the daemon again by then, a call that is still under way goes on. If not, it is
-  cancelled, and the summary is made again when you next work in the session. A session that you delete in OpenCode, or
-  forget in Pi with `/eidnara-forget`, has its call cancelled, and a stop of the daemon ends every call. A return to a
-  long branch can bring that wait too, since an edit takes away the summaries of what stood behind it.
+  before its last start, and one whose call could not be ended. When you quit the harness or it is killed, or you leave
+  the session in Pi with `/new`, `/resume` or `/reload`, the call has two minutes more at the most. If the session has
+  asked the daemon again by then, a call that is still under way goes on. If not, it is cancelled, and the summary is
+  made again when you next work in the session. A session that you delete in OpenCode, or forget in Pi with
+  `/eidnara-forget`, has its call cancelled, and a stop of the daemon ends every call. A return to a long branch can
+  bring that wait too, since an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
   last: with its summaries, and without the project's rules where the daemon's start is refused, or the memory store

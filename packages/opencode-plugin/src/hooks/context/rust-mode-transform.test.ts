@@ -29,8 +29,10 @@ import { MODULE_PAGE_MAX_BYTES } from "./module-wire";
 import {
     __rustModeTransformTest,
     createRustModeTransform,
+    pluginEnds,
     type RustModeModuleClient,
     type RustModeTransformDeps,
+    STOP_TO_END_MS,
 } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
@@ -1458,6 +1460,8 @@ describe("Rust mode transform request", () => {
         ["the end of a turn behind the message before it alone", "applied", false],
         // The plugin's end reaches the signal of the user's stop, and is none.
         ["the end of the plugin", undefined, false],
+        // A quit has OpenCode report the session idle and end the plugin right behind that: such an idle is no stop.
+        ["the end of a turn that the plugin's end follows", undefined, false],
     ])("ends the wait of a prompt, and its run for the user's stop alone, at %s", async (end, kind, isStop) => {
         const sessionId = `rust-late-stop-${crypto.randomUUID()}`;
         installAvailabilityDb(sessionId, {});
@@ -1470,7 +1474,7 @@ describe("Rust mode transform request", () => {
             (request, index) =>
                 index === 0
                     ? recipeResponse(request, request.native_messages as unknown[], {
-                          history_summarizer: { fired: false, no_fire: "busy" },
+                          history_summarizer: { fired: false, no_fire: "busy", run: "run-1" },
                       })
                     : recipeResponse(request, [FOLDED]),
             (method) => {
@@ -1479,10 +1483,11 @@ describe("Rust mode transform request", () => {
                 if (looks === 1 && end === "the end of the plugin") lifetime.abort();
                 else if (looks === 1) {
                     transform.promptShown(sessionId, "m-10");
-                    if (isStop) transform.promptShown(sessionId, "m-30");
+                    if (isStop || end.endsWith("follows")) transform.promptShown(sessionId, "m-30");
                     // OpenCode reports the older message once more when it has summed it up.
                     transform.promptShown(sessionId, "m-10");
                     transform.turnOver(sessionId);
+                    if (end.endsWith("follows")) pluginEnds(lifetime.signal);
                 }
                 return { ok: true, history_summarizer: { run_alive: looks < 2 } };
             },
@@ -1517,8 +1522,10 @@ describe("Rust mode transform request", () => {
         expect(output.messages.map(({ info }) => info.id)).toEqual(
             kind === "applied" ? ["history"] : ["m-10", "m-20", "m-30"],
         );
-        // The stop names the session whose prompt waited, once, and is the last call.
-        const stop = { method: "session.summary.cancel", session_id: sessionId };
+        // The stop waits for the moment in which a quit would end the plugin. It names the session whose prompt waited and
+        // the run that it waited for, once, and is the last call.
+        await Bun.sleep(STOP_TO_END_MS + 50);
+        const stop = { method: "session.summary.cancel", session_id: sessionId, run: "run-1" };
         const stops = calls.filter(({ method }) => method === stop.method);
         expect(stops.map(({ body }) => body)).toEqual(isStop ? [stop] : []);
         expect(calls.at(-1)?.method === stop.method).toBe(isStop);

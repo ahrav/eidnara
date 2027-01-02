@@ -37,6 +37,7 @@ import {
     runnerLeftOut,
     withheldRunner,
 } from "./hooks/context/module-transport";
+import { pluginEnds } from "./hooks/context/opencode-transform-adapter";
 import {
     showHostToast,
     showTuiToast,
@@ -509,6 +510,8 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            // Ahead of every wait of this end: an idle session that OpenCode reports for a quit is then no stop of a turn.
+            pluginEnds(lifetime.signal);
             // OpenCode deletes a session at a shell and ends at once, so this end waits for the daemon's answer. The wait
             // runs beside the capture's close, which takes most of the time that a quit has.
             const deletionsSettled = settleDeletions(moduleClient);

@@ -481,6 +481,8 @@ export interface TransformSessionState {
     waitedAt?: { readonly boundary: TransformBoundary | null } | undefined;
     /** The newest message of the request that waited last. Another try of that request does not wait. */
     waitedFor?: string | undefined;
+    /** A stop of the run that still asks its harness whether it ends. The session's next pass stands behind it. */
+    stopping?: Promise<void> | undefined;
     /** A request waited for the daemon in vain. No other one does until a pass was applied. */
     hasWaitedInVain?: boolean;
     /** The daemon has named a fold of the session to this process. A move of the user can have taken it away since. */
@@ -1090,6 +1092,8 @@ export interface TransformPassSource {
      * harness itself ends and nobody stopped the turn.
      */
     readonly turn?: AbortSignal | undefined;
+    /** Whether the harness itself ends behind a stop of the turn, as at a quit. The stop waits for the answer. */
+    endsBehindStop?(): Promise<boolean>;
     /**
      * Computes the pass inputs from the captured members and the host slots from `end` on, which
      * hold the newest message where the window ends ahead of the host. `assertCurrent` throws when
@@ -1587,6 +1591,8 @@ export function createTransformSessionClient(
                 readonly hasWaited: boolean;
                 /** The user was told of a wait for a run. */
                 readonly isTold: boolean;
+                /** The name of the run that the request waits for or has waited for, as the pass's answer gave it. */
+                readonly run: string | undefined;
                 /** What the answer before this attempt was folded up to. */
                 readonly from: TransformBoundary | null;
                 /** The bytes that it had ahead of the harness's own messages, where the session had no fold until then. */
@@ -1826,6 +1832,7 @@ export function createTransformSessionClient(
             if (isOver && !isLate) throw endOfWait();
         };
         let hasTold: SummaryWait | undefined;
+        let awaited = rerun?.ahead?.run;
         /** The log has it too, for a harness that runs without a screen. */
         const tellWait = (wait: SummaryWait): void => {
             hasTold = wait;
@@ -2308,11 +2315,13 @@ export function createTransformSessionClient(
             }
         };
         /**
-         * Has the daemon end the session's run, for a request that was held back for it and that its user stopped. The call
-         * stands in the session's lane ahead of any later pass, and nobody waits for it. One that fails is not sent again.
+         * Has the daemon end the run that the request was held back for and that its user stopped, by the name that the
+         * pass's answer gave it; a run that the daemon follows again has none. The call stands in the session's lane ahead
+         * of any later pass, and nobody waits for it. One that fails is not sent again.
          */
-        const stopRun = (): void => {
-            const body = { method: "session.summary.cancel", session_id: sessionId } as const;
+        const stopRun = (run: string | undefined): void => {
+            if (run === undefined) return;
+            const body = { method: "session.summary.cancel", session_id: sessionId, run } as const;
             const projectRoot = state.routeRoot ?? "";
             const timeoutMs = TRANSFORM_SEND_TIMEOUT_MS;
             options.moduleClient
@@ -3119,6 +3128,7 @@ export function createTransformSessionClient(
                                 preparation,
                                 hasWaited,
                                 isTold: ahead?.isTold === true || hasTold === "begins",
+                                run: awaited,
                                 from: nextBoundary ?? null,
                                 putAhead:
                                     hadFolds || source.isCompacted?.()
@@ -3146,6 +3156,7 @@ export function createTransformSessionClient(
                         if (source.turn?.aborted) throw new PassDeclined(sessionId, "stopped");
                         assertCurrentPass();
                         state.waitedFor = newestId;
+                        awaited = typeof summarizer?.run === "string" ? summarizer.run : undefined;
                         if (!ahead?.isTold) tellWait("begins");
                         // The time of a wait for the daemon ends with that of this one.
                         isLate = true;
@@ -3364,10 +3375,18 @@ export function createTransformSessionClient(
             // Until somebody acts no pass can say which memories still hold.
             const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
-            // From the notice of the wait until the request goes out, a stop by the user ends the run as well.
+            // From the notice of the wait until its last pass ends, a stop by the user ends the run as well, unless the
+            // harness ends behind it. The harness is asked first, and the stop keeps its place ahead of the next pass.
             const isStopped = source.turn?.aborted && source.turn.reason !== HARNESS_ENDS;
-            if (hasBegun && hasTold !== "without" && isStopped && states.get(sessionId) === state)
-                stopRun();
+            if (hasBegun && hasTold !== "without" && isStopped && states.get(sessionId) === state) {
+                const stop = (ends: boolean): void => {
+                    state.stopping = undefined;
+                    if (!ends && states.get(sessionId) === state) stopRun(awaited);
+                };
+                const ends = source.endsBehindStop?.();
+                if (ends) state.stopping = ends.then(stop, () => undefined);
+                else stop(false);
+            }
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
                 // A request that waits fails once a second. The first line has said it.
@@ -3535,8 +3554,11 @@ export function createTransformSessionClient(
 
     return {
         run(sessionId, lease, source) {
+            // A stop of the turn before can still ask its harness whether it ends: this pass stands behind its answer.
+            const held = states.get(sessionId)?.stopping;
+            const passes = (): Promise<DeliveryPlan> => execute(sessionId, source, lease);
             // execute settles before admission is released; only route metadata reaches delivery.
-            return execute(sessionId, source, lease)
+            return (held ? held.then(passes) : passes())
                 .finally(lease.release.bind(lease))
                 .then(async (plan) => {
                     const delivery = deliverTransformNotes(options.moduleClient, plan, source.turn);

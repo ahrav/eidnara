@@ -1498,6 +1498,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 routed: model !== undefined && isVirtualModel(model),
                 model,
                 turn: ctx.signal,
+                // A quit has Pi stop the run first and end the session right behind it: that stop is the quit's.
+                endsBehindStop: () =>
+                    new Promise((resolve) => setTimeout(() => resolve(isEnding), STOP_TO_END_MS)),
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {

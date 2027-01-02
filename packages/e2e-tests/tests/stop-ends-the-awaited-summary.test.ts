@@ -97,19 +97,22 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
             window.mockRestore();
             connected.disconnect();
         };
-        /** What the daemon said of a run to each pass, and each stop that the plugin sent. */
+        /** What the daemon said of a run to each pass, the name that it gave the run, and each stop that the plugin sent. */
         const passes: (string | undefined)[] = [];
+        const names: unknown[] = [];
         const stops: unknown[] = [];
         const moduleClient = {
             async call(args: { method: string; body: unknown }): Promise<unknown> {
                 const answered = connected.call(args);
                 if (args.method === "session.summary.cancel") stops.push(args.body);
                 const answer = (await answered) as {
-                    history_summarizer?: { fired?: unknown; no_fire?: string };
+                    history_summarizer?: { fired?: unknown; no_fire?: string; run?: unknown };
                 };
                 const run = answer.history_summarizer;
-                if (args.method === "transform")
+                if (args.method === "transform") {
                     passes.push(run?.fired === true ? "fired" : run?.no_fire);
+                    names.push(run?.run);
+                }
                 return answer;
             },
             endBackoff: () => connected.endBackoff(),
@@ -183,7 +186,13 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
         await stopped;
         const [history = ""] = await ask();
 
-        expect(stops).toEqual([{ method: "session.summary.cancel", session_id: SESSION }]);
+        // The stop names the run that the stopped request's pass began, by the name of that pass's answer.
+        const named = names[behind - 1];
+        expect(typeof named).toBe("string");
+        expect(stops).toEqual([
+            { method: "session.summary.cancel", session_id: SESSION, run: named },
+        ]);
+        expect(names[behind]).not.toBe(named);
         // One call of the model was cancelled, and a later one gave the summary.
         expect((await stack.backendCounters()).cancelled).toBe(1);
         const ended = (await status()).history_summarizer.recent_firings.map(({ outcome }) => [

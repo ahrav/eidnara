@@ -275,6 +275,8 @@ export interface PiPassInputs {
     waits?: (wait: SummaryWait) => void;
     /** Pi's own signal of the turn, aborted when the user stops it. */
     turn?: AbortSignal | undefined;
+    /** Whether Pi ends the session behind a stop of the turn, as at a quit, which stops the run first: such a stop ends no summary. */
+    endsBehindStop?: (() => Promise<boolean>) | undefined;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
     fields(
         messages: readonly Json[],
@@ -667,6 +669,7 @@ export function createPiTransform(options: PiTransformOptions) {
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
             waits: (wait) => inputs.waits?.(wait),
             turn,
+            ...(inputs.endsBehindStop ? { endsBehindStop: inputs.endsBehindStop } : {}),
             prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];
                 beginsAt = window[0]?.id;

@@ -1784,8 +1784,8 @@ describe("a request that would pass the model's limit", () => {
     const THOUSAND = "x y ".repeat(875);
     /** 9,800 counted, and "an answer" and a new message of 1,000 since. */
     const AHEAD = 10_803;
-    /** The stop of the run of `ses`, as `asked` of an edge tells it. */
-    const STOP = "stop ses";
+    /** The stop of the run that the first pass of `ses` names, as `asked` of an edge tells it. */
+    const STOP = "stop ses run-1";
 
     interface CountedHost extends PlainHost {
         values: { id: string; text: string; tokens?: number; parts?: unknown[] }[];
@@ -1807,8 +1807,8 @@ describe("a request that would pass the model's limit", () => {
     }
 
     type Summarizer = Record<string, unknown>;
-    const BUSY: Summarizer = { fired: false, no_fire: "busy" };
-    const FIRED: Summarizer = { fired: true, started: true };
+    const BUSY: Summarizer = { fired: false, no_fire: "busy", run: "run-1" };
+    const FIRED: Summarizer = { fired: true, started: true, run: "run-2" };
     const TAKEN_UP: Summarizer = { fired: false, no_fire: "reattaching" };
     const IDLE: Summarizer = { fired: false, no_fire: "trigger_false" };
     const FAILED: Summarizer = { fired: false, no_fire: "backoff" };
@@ -1912,7 +1912,8 @@ describe("a request that would pass the model's limit", () => {
                 transport.calls
                     .filter(({ method }) => method !== "transform.boundary")
                     .map(({ method, body }) => {
-                        if (method === "session.summary.cancel") return `stop ${body.session_id}`;
+                        if (method === "session.summary.cancel")
+                            return `stop ${body.session_id} ${body.run}`;
                         if (method !== "transform") return "look";
                         const usage = body.usage as Record<string, unknown> | undefined;
                         return usage?.current_total_input_tokens ?? "pass";
@@ -2279,17 +2280,34 @@ describe("a request that would pass the model's limit", () => {
     });
 
     it("says nothing of the end of a wait where the turn was stopped behind the last answer", async () => {
+        // The stop names the run that the request waited for, also where the last pass has begun another by then: that
+        // one is not the request's to end.
+        for (const behind of [FAILED, FIRED]) {
+            const host = edgeHost(LIMIT - 200);
+            const { send, told, turn, asked, settled } = edge(
+                host,
+                [whole(BUSY), whole(behind)],
+                [over],
+            );
+            settled.last = () => turn.abort();
+            expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+            // The request has not gone out, so the stop is told, though no pass is under way.
+            expect(asked()).toEqual(["pass", "look", AHEAD, STOP]);
+            expect(host.published).toEqual([]);
+            expect(told).toEqual(["begins"]);
+        }
+    });
+
+    it("sends no stop for a run that the daemon follows again, which has no name", async () => {
         const host = edgeHost(LIMIT - 200);
-        const { send, told, turn, asked, settled } = edge(
-            host,
-            [whole(BUSY), whole(FAILED)],
-            [over],
-        );
-        settled.last = () => turn.abort();
-        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
-        // The request has not gone out, so the stop is told, though no pass is under way.
-        expect(asked()).toEqual(["pass", "look", AHEAD, STOP]);
-        expect(host.published).toEqual([]);
+        const stopping: Reply = (body) => {
+            setTimeout(() => turn.abort(), 0);
+            return alive(body);
+        };
+        const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
+        const { send, told, turn, asked } = edge(host, [whole(TAKEN_UP)], [stopping], long);
+        expect((await send()).kind).toBe("declined");
+        expect(asked()).toEqual(["pass", "look"]);
         expect(told).toEqual(["begins"]);
     });
 
@@ -2308,22 +2326,32 @@ describe("a request that would pass the model's limit", () => {
     });
 
     // Rejects a stop that is placed behind the end of its pass, which the next request's pass could overtake. That this
-    // pass is sent only behind the stop's answer is the session's lane of the transport, held in its own test.
+    // pass is sent only behind the stop's answer is the session's lane of the transport, held in its own test. A harness
+    // that can end behind a stop, as Pi at a quit, is asked first: the next pass stands behind its answer, and a stop
+    // behind which the harness ends is not sent.
     it("places the stop ahead of the pass of the next request", async () => {
-        const host = edgeHost(LIMIT - 200);
-        const stopping: Reply = (body) => {
-            setTimeout(() => turn.abort(), 0);
-            return alive(body);
-        };
-        const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
-        const passes = [whole(BUSY), whole(IDLE)];
-        const { send, turn, asked, stops, discoveries } = edge(host, passes, [stopping], long);
-        stops.push(silent);
-        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
-        host.values.push({ id: "m12", text: "go on" });
-        discoveries.push(() => ({ anchors: [] }));
-        await send({ turn: new AbortController().signal });
-        expect(asked().slice(0, 4)).toEqual(["pass", "look", STOP, "pass"]);
+        for (const ends of [undefined, false, true]) {
+            const host = edgeHost(LIMIT - 200);
+            const stopping: Reply = (body) => {
+                setTimeout(() => turn.abort(), 0);
+                return alive(body);
+            };
+            const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
+            const passes = [whole(BUSY), whole(IDLE)];
+            const { send, turn, asked, stops, discoveries } = edge(host, passes, [stopping], long);
+            stops.push(silent);
+            const asksItsHarness = async (): Promise<boolean> => {
+                await Bun.sleep(20);
+                return ends === true;
+            };
+            const stopped = ends === undefined ? {} : { endsBehindStop: asksItsHarness };
+            expect(await send(stopped)).toEqual({ kind: "declined", servedLastApplied: false });
+            host.values.push({ id: "m12", text: "go on" });
+            discoveries.push(() => ({ anchors: [] }));
+            await send({ turn: new AbortController().signal });
+            const placed = ends ? ["pass", "look", "pass"] : ["pass", "look", STOP, "pass"];
+            expect([ends, ...asked().slice(0, placed.length)]).toEqual([ends, ...placed]);
+        }
     });
 
     it("sends no stop for a session that was left while its request waited, whose turn ends behind that", async () => {

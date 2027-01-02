@@ -278,10 +278,11 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
     }
 }
 
-/// A run of `ses` that is live, as its firing holds it.
-fn a_live_run(handler: &Handler) -> LiveHistorySummarizerSession {
+/// A run of `ses` that is live, as its firing holds it, and a stop that names it.
+fn a_live_run(handler: &Handler) -> (LiveHistorySummarizerSession, Value) {
     let run = LiveHistorySummarizerSession {
         token: Arc::new(()),
+        name: run_name(),
         completion: Arc::new(Notify::new()),
         cancel: CancellationToken::new(),
         wrapup_generation: None,
@@ -292,34 +293,34 @@ fn a_live_run(handler: &Handler) -> LiveHistorySummarizerSession {
     };
     let live = &handler.live_history_summarizer_sessions;
     live.lock().unwrap().insert("ses".to_owned(), run.clone());
-    run
+    let mut stop = status_of("session.summary.cancel", json!("ses"));
+    stop["run"] = json!(&*run.name);
+    (run, stop)
 }
 
 /// The second question of a stop stands ahead of its act: with her pass behind his first question the stop is refused, and
-/// the run that was live is not told to end. It rejects a stop that ends the run and is refused then.
+/// the run that it names, which is live, is not told to end. It rejects a stop that ends the run and is refused then.
 #[tokio::test(flavor = "current_thread")]
 async fn a_stop_that_her_first_pass_stands_behind_ends_no_run() {
     let (handler, _store, _dir, _root) = session_of_nobody().await;
-    let run = a_live_run(&handler);
+    let (run, stop) = a_live_run(&handler);
     leave_at(&handler, BOUND, her_first_pass(&handler));
-    let stop = status_of("session.summary.cancel", json!("ses"));
     assert_eq!(answer_on(&handler, HIS, stop).await, ANOTHER_ROOTS_SESSION);
     assert!(!run.stopped.is_cancelled());
 }
 
-/// A stop ends the run that was live as it came in, and no other. Where that run has ended behind the stop's first
-/// question and another has the session's place, the stop ends nothing. It rejects a stop that looks for the run behind
+/// A stop ends the run that it names, and no other. Where that run has ended behind the stop's first question and
+/// another has the session's place, the stop ends nothing. It rejects a stop that takes whichever run it finds behind
 /// its questions, which would end a run that they were not asked of.
 #[tokio::test(flavor = "current_thread")]
 async fn a_stop_ends_no_run_that_has_the_place_behind_its_question() {
     let (handler, _store, _dir, _root) = session_of_nobody().await;
-    let first = a_live_run(&handler);
+    let (first, stop) = a_live_run(&handler);
     let (later, began) = (Arc::new(Mutex::new(None)), Arc::clone(&handler));
     let begun = Arc::clone(&later);
     leave_at(&handler, BOUND, move || {
-        *begun.lock().unwrap() = Some(a_live_run(&began));
+        *begun.lock().unwrap() = Some(a_live_run(&began).0);
     });
-    let stop = status_of("session.summary.cancel", json!("ses"));
     let answer: Value = serde_json::from_str(&answer_on(&handler, HIS, stop).await).unwrap();
     assert_eq!(answer, json!({ "ok": true, "cancelled": false }));
     let later = later.lock().unwrap().take().expect("the hook ran");

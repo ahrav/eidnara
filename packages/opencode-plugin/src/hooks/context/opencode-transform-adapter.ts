@@ -613,6 +613,18 @@ export function openCodeHostView(target: readonly unknown[]): TransformHostView 
 /** OpenCode reports a message of the user once more when it has summed it up, so the newest alone does not do. */
 const PROMPTS_KEPT = 8;
 
+/** The lifetime signals of the instances whose plugin has begun to end; that end aborts its signal only behind its waits. */
+const ending = new WeakSet<AbortSignal>();
+/** Notes, as the first step of the plugin's end, that the instance of `lifetime` ends. */
+export const pluginEnds = (lifetime: AbortSignal): unknown => ending.add(lifetime);
+/** At a quit OpenCode reports the session idle and ends the plugin behind that: 3 ms behind, in seven quits of 1.19.6. */
+export const STOP_TO_END_MS = 250;
+const endsSoon = (signal?: AbortSignal): Promise<boolean> =>
+    new Promise((resolve) => {
+        const ends = (): boolean => signal !== undefined && (signal.aborted || ending.has(signal));
+        setTimeout(() => resolve(ends()), STOP_TO_END_MS);
+    });
+
 /** The id of the newest message of the user in `messages`. */
 function newestPromptId(messages: readonly unknown[]): string | undefined {
     const length = readOwnDataProperty(messages, "length");
@@ -950,6 +962,7 @@ export function createRustModeTransform(
                         ) === true,
                 ),
             waits: (wait) => deps.onSummaryWait?.(sessionId, wait),
+            endsBehindStop: () => endsSoon(deps.lifetime),
             turn,
             longestInput() {
                 // Failure paths can ask before any inspection. Refusal leaves the limit unknown.

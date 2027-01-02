@@ -2079,6 +2079,9 @@ pub struct HistorySummarizerDiagnostics {
     /// Whether eight runs of the session in a row, or more, ended without a summary, whatever the cause was. Absent where the pass did not load the state that counts them.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub keeps_failing: Option<bool>,
+    /// The name of the run that the pass began, or met alive, where this process of the daemon began that run. A consumer gives it back in `session.summary.cancel`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub run: Option<String>,
 }
 
 /// The configured models that Pi does not have.
@@ -2109,6 +2112,7 @@ impl HistorySummarizerDiagnostics {
             project_memory: None,
             refused_models: None,
             keeps_failing: None,
+            run: None,
         }
     }
 }

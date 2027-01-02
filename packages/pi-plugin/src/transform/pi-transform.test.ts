@@ -1731,12 +1731,18 @@ describe("a Pi request that would pass the limit of the model", () => {
         }
     });
 
-    it("waits for a running summary until Pi's own signal ends the turn, and has the daemon end that run", async () => {
+    // A quit has Pi stop the run first and end the session right behind it. Pi's plugin answers whether that came, and a
+    // stop behind which the session ends tells the daemon nothing: the summary's call keeps the time that a quit leaves it.
+    it.each([
+        ["with nothing asked of Pi", undefined],
+        ["where Pi's session goes on behind the stop", false],
+        ["where Pi's session ends behind the stop", true],
+    ] as const)("waits for a running summary until Pi's own signal ends the turn, and has the daemon end that run %s", async (_, ends) => {
         const turn = new AbortController();
         const told: string[] = [];
         const busy: Reply = (body) => ({
             ...rawReply(body),
-            history_summarizer: { fired: false, no_fire: "busy" },
+            history_summarizer: { fired: false, no_fire: "busy", run: "run-1" },
         });
         const looks = (alive: boolean) => ({ ok: true, history_summarizer: { run_alive: alive } });
         const transport = fakeTransport({
@@ -1753,26 +1759,29 @@ describe("a Pi request that would pass the limit of the model", () => {
         });
         const reader = branchOver(messages);
         const waiting = { ...WAITS_BY_10_000, model, waits: (wait: string) => told.push(wait) };
-        const pass = { ...passOver(reader, messages), ...waiting, turn: turn.signal };
+        const asked = ends === undefined ? {} : { endsBehindStop: async () => ends };
+        const pass = { ...passOver(reader, messages), ...waiting, ...asked, turn: turn.signal };
         const transform = transformOver(transport.client, pass.branch);
         const result = await transform.run(pass);
+        await Bun.sleep(0);
         expect(result.outcome?.kind).toBe("declined");
         expect(result.messages).toBeUndefined();
         expect(told).toEqual(["begins"]);
-        // One stop, which names the session of the request that waited, and nothing behind it.
-        const stop = { method: "session.summary.cancel", session_id: "ses" };
+        // One stop, which names the session of the request that waited and its run, and nothing behind it.
+        const stop = { method: "session.summary.cancel", session_id: "ses", run: "run-1" };
+        const stops = ends ? [] : [stop.method];
         expect(transport.calls.slice(2).map(({ method }) => method)).toEqual([
             "session.status",
-            stop.method,
+            ...stops,
         ]);
-        expect(transport.calls.at(-1)?.body).toEqual(stop);
+        if (!ends) expect(transport.calls.at(-1)?.body).toEqual(stop);
 
         // The next request waits for the run that the daemon has begun anew, and stops nothing.
         const more = [...messages, user("go on")];
         const again = passOver(branchOver(more), more, pass.branch);
         expect((await transform.run({ ...again, ...waiting })).outcome?.kind).toBe("applied");
         expect(told.slice(0, 2)).toEqual(["begins", "begins"]);
-        expect(transport.calls.slice(4).map(({ method }) => method)).toEqual([
+        expect(transport.calls.slice(3 + stops.length).map(({ method }) => method)).toEqual([
             "transform.boundary",
             "transform",
             "session.status",
