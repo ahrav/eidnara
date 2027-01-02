@@ -15710,7 +15710,8 @@ describe("rust-mode guidance fetch", () => {
                 expect(named).toEqual([{ results: [], tools: [], sessions: [] }]);
                 const properties = { info: { id: BACK } };
                 await hook.event({ event: { type: "session.deleted", properties } });
-                expect(answersOf(BACK)).toBeUndefined();
+                // One that is not kept says nothing, or that nobody can tell where a request of no known session went out.
+                expect(answersOf(BACK)?.tools).not.toEqual([]);
             });
 
             // Rejects a prompt that is lost to a deletion under way, and a second one beside that.

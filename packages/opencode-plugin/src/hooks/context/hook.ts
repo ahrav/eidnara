@@ -82,6 +82,7 @@ import {
     forgetRequest,
     noteRequestBegun,
     noteRequestRead,
+    noteRequestSent,
     noteRequestUnread,
 } from "../../shared/request-answers";
 import {
@@ -2035,14 +2036,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     ): Promise<void> => {
         const messages = readOwnDataProperty(output, "messages") as MessageLike[];
         const sessionId = resolveSessionId(messages);
-        if (!sessionId) return noteRequestUnread();
+        if (!sessionId) return noteRequestUnread(deps.withholdsResults);
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
         // A held session's request goes out as well, and its writes wait for the answer on its deletion.
         noteRequestBegun(sessionId, deps.withholdsResults);
         noteRequestRead(sessionId, messages, openCodeHostView(messages).idAt);
+        const noteSent = noteRequestSent(sessionId);
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
+        noteSent(readOwnDataProperty(output, "messages") as MessageLike[]);
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;

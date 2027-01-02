@@ -306,12 +306,14 @@ test.each([
     const kernel = new FakeKernel();
     let isAway = false;
     let shown = "";
+    let whileAsked = () => {};
     const written: unknown[] = [];
     spies.push(
         spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) => {
             const body = call.body as Record<string, unknown>;
             if (call.method === "transform.boundary") return { anchors: [] };
             if (call.method === "transform") {
+                whileAsked();
                 if (isAway) throw new Error("no daemon");
                 shown = JSON.stringify(body);
                 return keptWindow(body);
@@ -397,6 +399,15 @@ test.each([
         await send({}, { messages: [asked, answered] });
         const unshown = names ? { results: ["msg_2"], tools: ["vault"], sessions: [] } : "nothing";
         expect(await write()).toEqual([unshown, unshown]);
+        // A message that another plugin changes in its place while the daemon is asked, and no answer comes.
+        const row = structuredClone(answered);
+        whileAsked = () => {
+            (row.parts[1] as { tool: string }).tool = "ledger";
+        };
+        await send({}, { messages: [asked, row] });
+        whileAsked = () => {};
+        const both = names ? { ...(unshown as object), tools: ["vault", "ledger"] } : "nothing";
+        expect(await write()).toEqual([both, both]);
         isAway = false;
         // A request whose session cannot be told, and one whose array is none that the plugin reads.
         const { sessionID: _, ...info } = asked.info;
@@ -404,7 +415,8 @@ test.each([
             await send({}, { messages: [asked, answered] });
             expect(await write()).toEqual([unshown, unshown]);
             await send({}, { messages });
-            expect(await write()).toEqual(["nothing", "nothing"]);
+            const untold = names ? { results: [], tools: ["tool"], sessions: [] } : "nothing";
+            expect(await write()).toEqual([untold, untold]);
         }
     } finally {
         await (hooks.dispose as () => Promise<void>)();

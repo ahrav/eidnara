@@ -151,7 +151,7 @@ import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file"
 import {
     forgetRequest,
     noteRequestBegun,
-    noteRequestUnread,
+    noteRequestRead,
 } from "@eidnara/opencode/shared/request-answers";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import {
@@ -1475,11 +1475,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // it what it has not sent.
         offerTyped(sessionId, ctx);
         try {
-            noteRequestUnread(sessionId);
+            // Ahead of the configuration, which can fail to resolve: whether a tool is listed cannot be told then.
+            noteRequestBegun(sessionId, true);
             const deps = resolveCurrentProjectDeps(ctx);
             noteRequestBegun(sessionId, deps.withholdsResults);
             const eidnaraFolds = isCompactionEnabled(deps.config);
             if (!isReduceOffered(deps.config) && !deps.projectIdentity) {
+                noteRequestRead(sessionId, event.messages, () => undefined);
                 showPass(ctx, sessionId, false);
                 return undefined;
             }

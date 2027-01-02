@@ -3230,9 +3230,12 @@ serve versions 1 and 2 already.
   print any count of Pi's notices, and past them each later call counts as one of a listed tool.
 - The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
   sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
-- Not kept: a write of a request that the plugin cannot read, or whose session it cannot tell, says nothing and is judged as
-  before. Nor is a result seen that came into the array behind the plugin's look at it, that the provider brought inside the
-  step, or whose saved file was named only in a part of the array that no request of this process held.
+- The plugin looks a second time as the request goes out, behind the pass, at the array that it holds: another plugin or a
+  tool of OpenCode can have changed a message in its place meanwhile. What either look finds counts.
+- Where the plugin cannot read its request it says so, by the one name that counts as listed on each route with a list, and
+  the write is refused. A write that says nothing is another client's, and is judged as before.
+- Not kept: a result is not seen that came into the array behind the plugin's second look, that the provider brought inside
+  the step, or whose saved file was named only in a part of the array that no request of this process held.
 - Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_says_what_it_answers` and the four tests behind
   it in `crates/daemon/src/transient_write_tests.rs`, of which the last reads the same rows as
   `packages/opencode-plugin/src/shared/request-answers.test.ts`, and `transient-write-pi.test.ts` and

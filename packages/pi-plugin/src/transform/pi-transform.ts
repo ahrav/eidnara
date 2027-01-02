@@ -22,7 +22,7 @@ import {
     type TransformPassOutcome,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
-import { noteRequestRead } from "@eidnara/opencode/shared/request-answers";
+import { noteRequestRead, noteRequestSent } from "@eidnara/opencode/shared/request-answers";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import {
@@ -537,11 +537,14 @@ export function createPiTransform(options: PiTransformOptions) {
             // A message that is no JSON is none of the changes that are taken.
             change = null;
         }
-        return pass(
+        const noteSent = noteRequestSent(inputs.sessionId);
+        const result = await pass(
             change ? { ...inputs, messages: change.messages } : inputs,
             change,
             inputs.messages,
         );
+        noteSent(result.messages ?? inputs.messages);
+        return result;
     }
 
     async function pass(

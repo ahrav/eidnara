@@ -27,8 +27,15 @@ const MAX_SAVED = 256;
 
 /** The files with saved results so far, by the tools of each. */
 type Saved = Map<string, readonly string[]>;
-/** By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi. */
-const kept = new Map<string, { answers?: Answers; saved?: Saved }>();
+/**
+ * By session, until a deletion in OpenCode or the end of the session's runtime in Pi. One without `answers` is of a user
+ * who lists no tool.
+ */
+const kept = new Map<string, Request>();
+type Request = { answers?: Answers; saved?: Saved | undefined };
+/** What a write says whose request could not be read. */
+const UNTOLD: Answers = { results: [], tools: [UNNAMED], sessions: [] };
+let isAnyUntold = false;
 
 const isText = (value: unknown): value is string => typeof value === "string";
 /** The wire takes no half of a surrogate pair. */
@@ -169,19 +176,18 @@ function toolsOf({ tools, input, files = [] }: Result, saved: Saved): string[] {
 }
 
 /**
- * A request of `sessionId` goes out. Until it is read its writes say nothing, and the daemon judges them by what a pass has
- * shown it. So they do where the user lists no tool.
+ * A request of `sessionId` goes out. Until it is read its writes say that nobody can tell what they answer. Where the user
+ * lists no tool they say nothing.
  */
 export function noteRequestBegun(sessionId: string, withholdsResults: boolean): void {
     const saved = kept.get(sessionId)?.saved;
-    if (withholdsResults) kept.set(sessionId, saved ? { saved } : {});
-    else kept.delete(sessionId);
+    kept.set(sessionId, withholdsResults ? { answers: UNTOLD, saved } : {});
 }
 
-/** One goes out that nobody reads: of `sessionId`, or of a session that cannot be told, so that each one kept here can be it. */
-export function noteRequestUnread(sessionId?: string): void {
-    for (const id of sessionId === undefined ? [...kept.keys()] : [sessionId])
-        noteRequestBegun(id, kept.has(id));
+/** One goes out whose session cannot be told. It can be of each one that is kept here, and of one that was never seen. */
+export function noteRequestUnread(withholdsResults: boolean): void {
+    isAnyUntold ||= withholdsResults;
+    for (const [id, { answers }] of kept) if (answers) noteRequestBegun(id, true);
 }
 
 /** The host's array of a request that goes out, whose message at `index` has the id `idAt(index)`. */
@@ -190,9 +196,32 @@ export function noteRequestRead(
     rows: readonly unknown[],
     idAt: (index: number) => unknown,
 ): void {
-    const last = kept.get(sessionId);
-    if (!last) return;
-    kept.set(sessionId, {});
+    const request = kept.get(sessionId);
+    if (request?.answers) look(request, rows, idAt);
+}
+
+/**
+ * For the request of `sessionId` that stands now, what takes its array as it leaves, behind the pass: a message can have
+ * been changed in its place meanwhile. Its results count beside the first ones, unless the next request has begun.
+ */
+export function noteRequestSent(sessionId: string): (sent: readonly unknown[]) => void {
+    const request = kept.get(sessionId);
+    return (sent) => {
+        const first = request?.answers;
+        if (!first || first === UNTOLD) return;
+        look(request, sent, () => undefined, first);
+    };
+}
+
+function look(
+    request: Request,
+    rows: readonly unknown[],
+    idAt: (index: number) => unknown,
+    before?: Answers,
+): void {
+    const last = { ...request };
+    request.answers = UNTOLD;
+    request.saved = undefined;
     // The first request in this process reads the whole array for the files. Each later one has the new results at its end.
     const saved: Saved = last.saved ?? new Map();
     const read: [number, Record<string, unknown>][] = [];
@@ -215,19 +244,24 @@ export function noteRequestRead(
             for (const result of results)
                 waiting.push({ index, tools: toolsOf(result, saved), session: result.session });
         }
-    const answers: Answers = {
-        results: [...new Set(waiting.map(({ index }) => idAt(index)).filter(isSendable))],
-        tools: [...new Set(waiting.flatMap(({ tools }) => tools))],
-        sessions: [...new Set(waiting.map(({ session }) => session).filter(isSendable))],
+    const now: Record<keyof Answers, unknown[]> = {
+        results: waiting.map(({ index }) => idAt(index)),
+        tools: waiting.flatMap(({ tools }) => tools),
+        sessions: waiting.map(({ session }) => session),
     };
+    const all = (kind: keyof Answers) => [
+        ...new Set([...(before?.[kind] ?? []), ...now[kind].filter(isSendable)]),
+    ];
+    const answers = { results: all("results"), tools: all("tools"), sessions: all("sessions") };
     const isTooMany = Object.values(answers).some((list) => list.length > MAX_ANSWERED);
-    const unnamed = { results: [], tools: [UNNAMED], sessions: [] };
-    kept.set(sessionId, { answers: isTooMany ? unnamed : answers, saved });
+    request.saved = saved;
+    if (!isTooMany) request.answers = answers;
 }
 
 /** What a write of `sessionId` carries. */
 export function answersOf(sessionId: string): Answers | undefined {
-    return kept.get(sessionId)?.answers;
+    const unseen = isAnyUntold ? UNTOLD : undefined;
+    return kept.has(sessionId) ? kept.get(sessionId)?.answers : unseen;
 }
 
 export function forgetRequest(sessionId: string): void {

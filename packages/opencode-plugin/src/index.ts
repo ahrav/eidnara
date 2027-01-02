@@ -641,6 +641,7 @@ const server: Plugin = async (ctx) => {
         "experimental.chat.messages.transform": createMessagesTransformHandler({
             eidnara,
             getEidnara: () => eidnara,
+            withholdsResults: loadedPluginConfig.withholdsResults,
         }) as unknown as NonNullable<Hooks["experimental.chat.messages.transform"]>,
         "experimental.chat.system.transform": async (input, output) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);

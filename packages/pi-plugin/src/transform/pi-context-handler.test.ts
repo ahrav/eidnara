@@ -778,6 +778,7 @@ describe("Pi context handler under createAgentSession", () => {
         const { kernel } = fakeKernelResolver();
         const written: unknown[] = [];
         const sent: string[][] = [];
+        let live: Json[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 const body = input.body as Json;
@@ -785,8 +786,14 @@ describe("Pi context handler under createAgentSession", () => {
                 if (input.method === "transform") {
                     const rows = body.native_messages as { id: string }[];
                     sent.push(rows.map((row) => row.id));
-                    // The daemon is away for the pass that brings the result.
-                    if (sent.length === 2) throw new Error("no daemon");
+                    if (sent.length === 2) {
+                        // Another extension changes the result in its place, and the daemon is away for this pass.
+                        const calls = [{ name: "ledger" }];
+                        Object.assign(live.at(-1) as Json, {
+                            nestedCalls: { calls, complete: true },
+                        });
+                        throw new Error("no daemon");
+                    }
                     return keepWindow(body);
                 }
                 if (input.method === "kernel.commit" || input.method === "eidnara_note") {
@@ -813,6 +820,7 @@ describe("Pi context handler under createAgentSession", () => {
         const addsFile = (pi: { on: (event: "context", run: (event: Json) => object) => void }) =>
             pi.on("context", ({ messages }) => {
                 const rows = messages as Json[];
+                live = rows;
                 return {
                     messages: rows.at(-1)?.toolName === "eidnara_note" ? [...rows, file] : rows,
                 };
@@ -841,7 +849,11 @@ describe("Pi context handler under createAgentSession", () => {
             ]);
             await harness.session.prompt("look");
             // No pass has shown the first of these, and the daemon was back for the second.
-            const unshown = { results: sent[1]?.slice(-1), tools: ["vault"], sessions: [] };
+            const unshown = {
+                results: sent[1]?.slice(-1),
+                tools: ["vault", "ledger"],
+                sessions: [],
+            };
             const own = ["eidnara_memory", "eidnara_note", "read"];
             const whole = { results: sent[2]?.slice(-2), tools: own, sessions: [] };
             const named = [unshown, unshown, whole, whole];

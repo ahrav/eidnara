@@ -5,6 +5,7 @@ import {
     forgetRequest,
     noteRequestBegun,
     noteRequestRead,
+    noteRequestSent,
     noteRequestUnread,
 } from "./request-answers";
 
@@ -37,6 +38,8 @@ const result = (toolName: unknown, more: object = {}) => ({
     ...more,
 });
 const asked = { role: "user", content: "ask" };
+/** What a write says whose request nobody could read: the daemon refuses it where a tool is listed. */
+const untold = { results: [], tools: ["tool"], sessions: [] };
 /** A step of OpenCode that calls these tools; `runs:<name>` has no result yet. */
 function open(tools: string[], info: object = {}) {
     const parts = tools.map((written) => {
@@ -244,7 +247,7 @@ describe("what a write says of the results that its step answers", () => {
         expect(many(1_025)).toEqual({ results: [], tools: ["tool"], sessions: [] });
     });
 
-    test("a request that cannot be read says nothing, and no accessor runs", () => {
+    test("a request that cannot be read says that nobody can tell, and no accessor runs", () => {
         let reads = 0;
         const planted = Object.defineProperty({ role: "user" }, "content", {
             get: () => {
@@ -257,27 +260,50 @@ describe("what a write says of the results that its step answers", () => {
         revoked.revoke();
         for (const row of [planted, new Proxy(asked, {}), revoked.proxy, 7, undefined]) {
             expect(said([step(), result("vault")])).toBeDefined();
-            expect(said([step(), result("vault"), row])).toBeUndefined();
+            expect(said([step(), result("vault"), row])).toEqual(untold);
         }
         expect(reads).toBe(0);
     });
 
-    test("one that nobody reads says nothing, in each session where it can be of any, and nor does one without a list", () => {
-        const sessions = ["ses", "ses-b", "ses-bare"];
+    test("one whose session cannot be told counts for each that is kept and for one never seen, and for none without a list", () => {
+        const sessions = ["ses", "ses-b", "ses-bare", "ses-never"];
         try {
-            const clean = { results: [], tools: [], sessions: [] };
+            noteRequestBegun("ses-bare", false);
             for (const session of ["ses", "ses-b"]) said([asked], session);
-            noteRequestUnread("ses");
-            expect(sessions.map(answersOf)).toEqual([undefined, clean, undefined]);
-            said([asked]);
-            noteRequestUnread();
-            expect(sessions.map(answersOf)).toEqual([undefined, undefined, undefined]);
+            noteRequestRead("ses-bare", [step(), result("vault")], () => "m1");
+            noteRequestSent("ses-bare")([result("vault")]);
+            const clean = { results: [], tools: [], sessions: [] };
+            const seen = sessions.slice(0, 3);
+            expect(seen.map(answersOf)).toEqual([clean, clean, undefined]);
+            noteRequestUnread(false);
+            expect(seen.map(answersOf)).toEqual([untold, untold, undefined]);
+            noteRequestUnread(true);
+            expect(sessions.map(answersOf)).toEqual([untold, untold, undefined, untold]);
+            noteRequestBegun("ses-b", true);
+            expect([said([asked]), answersOf("ses-b")]).toEqual([clean, untold]);
         } finally {
-            forgetRequest("ses-b");
+            for (const session of sessions) forgetRequest(session);
         }
-        said([asked]);
-        noteRequestBegun("ses", false);
-        noteRequestRead("ses", [step(), result("vault")], () => "m1");
-        expect(answersOf("ses")).toBeUndefined();
+    });
+
+    test("what was changed in its place while the pass was under way counts as well, until the next request begins", () => {
+        const first = [step(), result("read"), result("bash")];
+        noteRequestBegun("ses", true);
+        const noteSent = noteRequestSent("ses");
+        noteRequestRead("ses", first, (index) => `m${index}`);
+        noteSent([step(), result("vault"), result("bash")]);
+        const both = { results: ["m1", "m2"], tools: ["read", "bash", "vault"], sessions: [] };
+        expect(answersOf("ses")).toEqual(both);
+        noteSent([new Proxy(asked, {})]);
+        expect(answersOf("ses")).toEqual(untold);
+        noteSent(first);
+        expect(answersOf("ses")).toEqual(untold);
+        // One that leaves late says nothing of the next one.
+        noteRequestBegun("ses", true);
+        noteRequestRead("ses", first, () => undefined);
+        const late = noteRequestSent("ses");
+        expect(said([asked])?.tools).toEqual([]);
+        late(first);
+        expect(answersOf("ses")?.tools).toEqual([]);
     });
 });

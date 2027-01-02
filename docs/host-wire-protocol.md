@@ -5182,10 +5182,10 @@ of each message that holds one. `tools` holds the tool of each, each tool that i
 whose saved output it brought back; `tool` stands for one that the client cannot tell. `sessions` holds the session of
 each subagent whose report is among them. An array holds at most 1,024 strings of at most 256 bytes each; a member
 beyond these bounds or of another shape makes the body malformed: the answer is `invalid_params`, where Section 7.12
-does not answer first. A client that cannot read its request leaves the member out, and one of a build that does not
-know it sends none. Such a write is judged as it would be if no client sent the member, so the daemon can take it where
-it is the transient answer and no pass has shown the result; a user who wants none of it kept asks for the write in a
-later turn. The daemon takes the client's word on the member as it does on the transcript: a client that leaves a
+does not answer first. A client that cannot read its request names `tool` alone, so its write is refused there, and can
+be made in a later step whose request it can read. A client that does not know the member sends none, and its write is
+judged as it would be if no client sent it: the daemon can take it where it is the transient answer and no pass has
+shown the result. The daemon takes the client's word on the member as it does on the transcript: a client that leaves a
 transient result out of it lets in no write that would be refused without the member.
 
 On a route with a transient tool this section refuses a write whose `tools` name a transient one, one of whose `results`

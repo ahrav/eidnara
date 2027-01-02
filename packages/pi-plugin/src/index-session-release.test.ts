@@ -233,7 +233,7 @@ describe("what a session's writes say, across its lifecycle events", () => {
             ) => Promise<unknown>;
             // Without a directory there is no project.
             await send({ messages: [] }, contextFor("ses-names"));
-            expect(answersOf("ses-names")).toBeUndefined();
+            expect(answersOf("ses-names")).toEqual({ results: [], tools: ["tool"], sessions: [] });
         } finally {
             forgetRequest("ses-names");
         }
