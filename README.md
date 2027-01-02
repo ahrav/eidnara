@@ -2253,7 +2253,7 @@ paraphrase, as where a summary says the same in other words. Nor does it reach a
 eight words in a row. Of a text with fewer than ten words it reaches the last three in four of them, and never fewer than
 four: with another ending the sentence is another statement, and stays. A text of up to three words it takes only where it
 stands alone between line breaks or punctuation other than a comma, unless one of them has twelve letters or digits or
-more. What stands between two breaks counts as one word in Chinese, Japanese, Thai and the like. A session of which an
+more. One word that is the whole of a stored fact stays, since it can be a name that Eidnara goes by. What stands between two breaks counts as one word in Chinese, Japanese, Thai and the like. A session of which an
 earlier release kept no project is not searched.
 And a session that is still open sends what its harness holds again: a summary that is made of it behind the erase can
 hold the words once more. An erase does not reach a note that the agent wrote, a page that

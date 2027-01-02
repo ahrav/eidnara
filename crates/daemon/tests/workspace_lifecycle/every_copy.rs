@@ -230,6 +230,49 @@ async fn behind_done_no_file_holds_a_word_of_an_erased_memory() {
     assert_eq!(daemon.call(status).await["failed"], 0);
 }
 
+/// A message that says something else waits with a plan that quotes the memory: the erase takes the plan, and the message is
+/// read anew. While an erase owes a search to a queue, none of the queue's messages becomes a memory, and behind that it
+/// does. Rejects an erase that leaves the plan, one that drops the message, and a publication that outruns the search.
+#[tokio::test]
+async fn a_plan_that_quotes_the_memory_goes_and_its_message_waits() {
+    let daemon = start().await;
+    let (root, memory) = (daemon.data_home(), daemon.memory_store().unwrap());
+    let rule = captured(&daemon).await;
+    let job = capture(&daemon, "moves", WAITING).await;
+    let plan = |existing: Value| {
+        let stated = json!({"category": "CONFIG_VALUES", "content": format!("User stated: {WAITING}"), "quote": WAITING, "speaker": "user"});
+        let plan = json!({"version": 3, "model": "test/model", "existing": existing, "memories": [stated]});
+        let project = daemon.project_digest();
+        let row = memory.capture_row_for_test(&project, &job);
+        memory
+            .prepare_memory_capture(row, &plan.to_string())
+            .unwrap();
+    };
+    plan(json!([{"id": rule, "content": CAPTURED}]));
+    assert!(cells(root).contains("memory_capture_jobs.prepared_json"));
+    let erased = write(&daemon, "erase", vec![erase(&rule)]).await;
+    assert_eq!(erased["erase"], done());
+    assert_eq!(places(root), [""; 0]);
+
+    plan(json!([]));
+    let owed = memory_store::erase_cut::OwedCut {
+        root: daemon.project().display().to_string(),
+        queue: daemon.project_digest(),
+        record: rule,
+        texts: json!(["An unrelated text of four words."]).to_string(),
+    };
+    let soon = || Instant::now() + Duration::from_secs(20);
+    memory.owe_cuts(&[owed.clone()], soon()).unwrap();
+    let completed = async || {
+        let next = json!({"method": "memory.capture.next", "session_id": SESSION});
+        daemon.call(next).await["completed"].clone()
+    };
+    // The message that the rule came from is one.
+    assert_eq!(completed().await, 1);
+    memory.settle_cuts(&[owed], true, soon()).unwrap();
+    assert_eq!(completed().await, 2);
+}
+
 /// The words of an erased memory stand in a session and in a waiting message of another project, and for a memory that is
 /// kept for one person in those of another person and in one that names nobody. They are those sessions' own: the erase
 /// changes no byte of them, and takes its own session's. Rejects a cut over every session of the store, one over every
