@@ -824,7 +824,7 @@ const server: Plugin = async (ctx) => {
                     // The plugins behind this one can have changed a command by now, so its words alone follow.
                     for (const [name, { description }] of Object.entries(before ?? {})) {
                         const command = config.command?.[name];
-                        if (command !== undefined && command.description === description)
+                        if (command && command.description === description)
                             command.description = builtins[name]?.description;
                     }
                     if (before) return;

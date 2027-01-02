@@ -198,7 +198,7 @@ describe.if(platform() === "linux")(
             expect(prompt).not.toHaveBeenCalled();
         });
 
-        it("replaces a warning the other disposition left instead of keeping both", async () => {
+        it("replaces a warning that an earlier release left instead of keeping both", async () => {
             const directory = seedDesktopSession();
             __ignoredNotificationTest.setMidTurnDetector(() => false);
             const deletedUrls: string[] = [];
@@ -285,6 +285,9 @@ describe.if(platform() === "linux")(
                     [],
                 ]);
                 expect(waits).toContain("the second cause");
+                // A third look finds no conflict any more.
+                await cleanupConflictWarnings(client, directory, url);
+                expect(pending()).toEqual([live]);
 
                 __ignoredNotificationTest.reset();
                 __ignoredNotificationTest.setMidTurnDetector(() => false);

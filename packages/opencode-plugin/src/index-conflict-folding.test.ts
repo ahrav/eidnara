@@ -7,6 +7,7 @@ import { __setProjectIdentityTestHooks } from "./features/context/project-identi
 import * as transport from "./hooks/context/module-transport";
 import * as passes from "./hooks/context/opencode-transform-adapter";
 import * as desktop from "./plugin/conflict-warning-hook";
+import * as rpc from "./plugin/rpc-handlers";
 import type { RouteAnswer } from "./shared/host-client";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import * as rpcServer from "./shared/rpc-server";
@@ -58,6 +59,7 @@ async function start(
     fs.writeFileSync(at("work", "opencode.json"), JSON.stringify(file));
     const made = spyOn(transport, "createHostModuleClient");
     const transforms = spyOn(passes, "createRustModeTransform");
+    const handlers = spyOn(rpc, "registerRpcHandlers");
     const showToast = mock(async (_: { body: { message: string } }) => ({ data: true }));
     const providers = async () => ({ data: { providers: [] } });
     const client = { config: { providers }, session: {}, tui: { showToast } };
@@ -67,10 +69,10 @@ async function start(
     await (hooks.config as Hook)(config);
     behind(config);
     const event = (type: string, properties: object) =>
-        void (hooks.event as Hook)({ event: { type, properties } });
+        (hooks.event as Hook)({ event: { type, properties } });
     const turn = (sessionID: string, type = "busy") =>
         event("session.status", { sessionID, status: { type } });
-    turn("ses_a");
+    await turn("ses_a");
     for (const sessionID of ["ses_a", "ses_b"])
         await (hooks["chat.message"] as Hook)({ sessionID }, { parts: [] });
     await Bun.sleep(0);
@@ -78,13 +80,14 @@ async function start(
     const answer = (given: RouteAnswer, addresses?: object) => heard?.(given, undefined, addresses);
     const transform = transforms.mock.results[0]?.value;
     const { compactionOff, reduceOff } = transforms.mock.calls[0]?.[0] ?? {};
-    for (const spy of [made, transforms]) spy.mockRestore();
+    const { foldAuthority } = handlers.mock.calls[0]?.[1] ?? {};
+    for (const spy of [made, transforms, handlers]) spy.mockRestore();
     const tools = Object.keys(hooks.tool as object).sort();
     const told = showToast.mock.calls.map(([{ body }]) => body.message);
     const states = [harnessCompacts?.(), compactionOff, reduceOff];
     return {
         ...{ left: config.compaction, states, tools, told, compacts: harnessCompacts },
-        ...{ hooks, answer, turn, event, transform },
+        ...{ hooks, answer, turn, event, transform, foldAuthority },
     };
 }
 
@@ -132,6 +135,10 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     });
     const started = await start(await plugin.freshPluginServer(), CHAIN, {});
     const { left, hooks, answer, turn, event, transform } = started;
+    // The status says it, since no file does.
+    expect(started.foldAuthority?.startup.reason).toContain(
+        "nobody set OpenCode's compaction.auto",
+    );
     const task = (sessionID: string) =>
         event("message.part.updated", {
             part: { tool: "task", sessionID, state: { status: "running" } },
@@ -204,8 +211,8 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     await request("ses_a");
     refuse?.("incompatible_daemon", "restart_daemon");
     expect(left?.auto).toBe(false);
-    // A message that another plugin has left without its head stops no turn. The pass declines the request, so OpenCode has
-    // the session meanwhile.
+    // A message that another plugin has left without its head stops no turn. The pass declines the request, as it does for a
+    // list that nobody can write into, so OpenCode has the session meanwhile.
     pass.mockRestore();
     state.mockReturnValue({});
     const headless = [
@@ -215,8 +222,12 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     for (const [messages, auto] of [
         [headless.slice(0, 1), false],
         [headless, undefined],
+        [Object.freeze(headless.slice(1)), undefined],
     ] as const) {
-        const output = { messages: [...messages] };
+        const serves = spyOn(transform, "run").mockResolvedValue(served);
+        await request("ses_a");
+        serves.mockRestore();
+        const output = { messages: Object.isFrozen(messages) ? messages : [...messages] };
         await (hooks["experimental.chat.messages.transform"] as Hook)({}, output);
         expect([output.messages, left?.auto]).toEqual([[...messages], auto]);
     }
@@ -290,20 +301,6 @@ test("a plugin behind Eidnara can leave a value that no text holds, and OpenCode
     circle.push(["another", { circle }], "@tarquinen/opencode-dcp");
     const circled = await start(server, CHAIN, {}, {}, (config) => void (config.plugin = circle));
     expect([circled.states[0], circled.tools]).toEqual([true, KEPT]);
-    const unread = Object.defineProperty({}, "prune", {
-        get: () => {
-            throw new Error("nobody reads this");
-        },
-    });
-    const { hooks, event } = await start(
-        server,
-        CHAIN,
-        {},
-        {},
-        (c) => void (c.compaction = unread),
-    );
-    event("session.created", { info: { id: "ses_new" } });
-    await (hooks["chat.message"] as Hook)({ sessionID: "ses_new" }, { parts: [] });
 
     fs.writeFileSync(at("config", "eidnara", "eidnara.jsonc"), JSON.stringify(CHAIN));
     fs.writeFileSync(at("work", "opencode.json"), "{}");
@@ -311,11 +308,33 @@ test("a plugin behind Eidnara can leave a value that no text holds, and OpenCode
         config: { providers: async () => ({ data: { providers: [] } }) },
         session: {},
     };
-    for (const prune of [true, false]) {
-        const copied = await server({ directory: at("work"), client });
-        begun.push(copied);
+    const begin = async (config: Handed) => {
+        const hooks = await server({ directory: at("work"), client });
+        begun.push(hooks);
+        await (hooks.config as Hook)(config);
+        return hooks;
+    };
+    const unread = Object.defineProperty({}, "prune", {
+        enumerable: true,
+        get: () => {
+            throw new Error("nobody reads this");
+        },
+    });
+    // Whichever of them comes first looks again.
+    const command = { command: "eidnara-none", sessionID: "ses_new", arguments: "" };
+    for (const [hook, input] of [
+        ["event", { event: { type: "session.created", properties: { info: { id: "ses_new" } } } }],
+        ["chat.message", { sessionID: "ses_new" }],
+        ["command.execute.before", command],
+    ] as const) {
         const config: Handed = {};
-        await (copied.config as Hook)(config);
+        const hooks = await begin(config);
+        config.compaction = unread;
+        await (hooks[hook] as Hook)(input, { parts: [] });
+    }
+    for (const prune of [true, false]) {
+        const config: Handed = {};
+        const copied = await begin(config);
         Object.assign(config.compaction ?? {}, { prune });
         expect(Object.keys({ ...(copied.tool as object) }).includes("eidnara_reduce")).toBe(!prune);
     }
@@ -331,6 +350,8 @@ test("a command that a plugin behind Eidnara gives a model keeps it, and says al
         const { template } = commands["eidnara-aug"] ?? { template: "" };
         commands["eidnara-wrapup"] = { ...commands["eidnara-wrapup"], model: "a/b" } as never;
         commands["eidnara-flush"] = { description: "mine", template };
+        // It stops none of the others.
+        commands["eidnara-status"] = null as never;
         Object.assign(config.compaction ?? {}, { prune: true });
     };
     await start(await plugin.freshPluginServer(), CHAIN, {}, {}, behind);
@@ -347,7 +368,7 @@ test.each<[string, object, boolean]>([
     ["Eidnara's compaction is off", { ...CHAIN, compaction: { enabled: false } }, true],
     ["Eidnara is off", { ...CHAIN, enabled: false }, false],
     ["the directory is a home that is no project", CHAIN, false],
-])("OpenCode's compaction stays as it is, and nothing is told of it, where %s", async (name, user, route) => {
+])("OpenCode's compaction stays as it is, and the person is told nothing of it, where %s", async (name, user, route) => {
     if (name.includes("home")) __setProjectIdentityTestHooks({ homeDirectory: () => at("work") });
     const pruned = { compaction: { auto: false, prune: true } };
     for (const file of [{}, DCP, pruned, { ...OFF, ...DCP }, OFF] as Handed[]) {

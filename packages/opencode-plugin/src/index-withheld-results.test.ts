@@ -28,7 +28,7 @@ beforeEach(() => {
     process.env.XDG_CONFIG_HOME = join(root, "config");
     process.env.XDG_DATA_HOME = join(root, "data");
     mkdirSync(join(root, "config", "eidnara"), { recursive: true });
-    // OpenCode's own compaction would be a conflict, and Eidnara would be off.
+    // A plugin that compacts beside Eidnara is a conflict, and Eidnara would make no summary.
     mkdirSync(join(root, "project", ".git"), { recursive: true });
     const quiet = { compaction: { auto: false, prune: false } };
     writeFileSync(join(root, "project", "opencode.json"), JSON.stringify(quiet));

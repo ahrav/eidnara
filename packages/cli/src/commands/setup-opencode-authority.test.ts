@@ -1307,6 +1307,44 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.transcript()).toContain("opencode-dcp plugin is installed");
     });
 
+    // Rejects a repair, or a first setup, that turns OpenCode's compaction off while no edit takes out the plugin beside which
+    // Eidnara makes no summary.
+    it.each([
+        ["oh-my-opencode without a configuration file", "oh-my-opencode", false],
+        ["an opencode-dcp of the variable", "@tarquinen/opencode-dcp", true],
+    ])("beside %s OpenCode's compaction stays on, whatever the answers", async (_which, plugin, inline) => {
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+        const project = join(process.cwd(), "opencode.json");
+        const entry = JSON.stringify({ plugin: [plugin] });
+        try {
+            if (inline) process.env.OPENCODE_CONFIG_CONTENT = entry;
+            else writeFileSync(project, entry);
+            for (const before of [
+                null,
+                { plugin: [] },
+                { compaction: { auto: true, prune: true } },
+            ]) {
+                rmSync(opencodeConfig, { force: true });
+                rmSync(join(dirname(opencodeConfig), "tui.jsonc"), { force: true });
+                if (before !== null) writeFileSync(opencodeConfig, JSON.stringify(before));
+                const prompts = new EnterPrompts();
+                prompts.confirm = async (question) =>
+                    question.startsWith("Apply automatic conflict fixes");
+                expect(await runSetup(false, { io: prompts })).toBe(1);
+
+                const { compaction, plugin: entries } = readJson(opencodeConfig);
+                expect([compaction, entries]).toEqual([
+                    before?.compaction,
+                    [expect.stringContaining("file://")],
+                ]);
+                const said = prompts.transcript();
+                expect(said).toContain("Compaction: OpenCode compaction settings left unchanged");
+            }
+        } finally {
+            delete process.env.OPENCODE_CONFIG_CONTENT;
+        }
+    });
+
     it("Enter still settles a conflict that is OpenCode's own setting alone", async () => {
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
         writeFileSync(omo, "{}");
@@ -1743,11 +1781,14 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             JSON.stringify({ compaction: { auto: false, prune: false } }),
         );
         writeFileSync(eidnaraConfig, "{}");
-        const newer = `{ "plugin": ["theirs"] } // saved meanwhile\n`;
+        const newer = new Map<string, string>();
+        let saves = 0;
         const { replaceFileAtomic } = atomicWrite;
         const write = spyOn(atomicWrite, "replaceFileAtomic").mockImplementation((path, text) => {
             replaceFileAtomic(path, text);
-            writeFileSync(path, newer);
+            saves += 1;
+            newer.set(path, `{ "plugin": ["theirs"] } // save ${saves}\n`);
+            writeFileSync(path, newer.get(path) ?? "");
         });
         const prompts = new ScriptedPrompts([false, false], ["model", MODEL]);
         prompts.log.success = (message) => {
@@ -1767,7 +1808,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
 
         expect(code).toBe(1);
         for (const path of [eidnaraConfig, opencodeConfig, tuiConfig])
-            expect(readFileSync(path, "utf-8")).toBe(newer);
+            expect(readFileSync(path, "utf-8")).toBe(newer.get(path) ?? "no save");
         expect(prompts.messages).toContain(
             `error:Changed after setup wrote it, so left as it is: ${tuiConfig}, ${opencodeConfig}, ${eidnaraConfig}`,
         );

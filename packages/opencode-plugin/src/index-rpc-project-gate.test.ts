@@ -435,7 +435,7 @@ describe("RPC server project gate in the plugin entry", () => {
                     "the configuration is refused; see `eidnara doctor`",
                 ],
             ] as const) {
-                // OpenCode's own compaction beside Eidnara's is a conflict, which switches the plugin off.
+                // OpenCode's own compaction beside Eidnara's is a conflict, and Eidnara makes no summary then.
                 writeFileSync(
                     join(directory, "opencode.json"),
                     JSON.stringify({ compaction: { auto: false, prune: false } }),

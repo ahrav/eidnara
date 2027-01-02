@@ -11308,7 +11308,7 @@ describe("eidnara hook", () => {
             expect(notices()).toBe(1);
         });
 
-        it("brings no notice for a subagent, for another error, or where OpenCode compacts by itself", async () => {
+        it("brings no notice for a subagent or another error, and where nobody set OpenCode's compaction one only for a session that it gives up", async () => {
             const folding = refusing();
             folding.liveSessionState.subagentSessions.add("ses-refused-child");
             await folding.refuse("ses-refused-child", "m-1");

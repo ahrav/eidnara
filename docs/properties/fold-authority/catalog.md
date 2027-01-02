@@ -1577,8 +1577,9 @@ printed with the release as its cause, setup applies no host patch, and
 `doctor-opencode.test.ts#takes only a compaction.auto that is off out of the files`);
 an unresolved proposal or project tier writes no host file; a declined repair writes no compaction
 key, warns that the conflicts and OpenCode's compaction settings stay as they
-are, and does not change the authority; "Written, restart required" appears only when the read-back matches both files; doctor
-leaves host files unchanged for an unresolved configuration.
+are, and does not change the authority; while opencode-dcp or one of the three hooks of oh-my-opencode stays, no patch and no
+repair turns OpenCode's compaction off (`hasCompactingPlugin`, `conflict-fixer.ts`); "Written, restart required" appears
+only when the read-back matches both files; doctor leaves host files unchanged for an unresolved configuration.
 `always-or-unreached` because the path runs only on an explicit command.
 Fault/timing angle: The window between the two file writes; a declined
 repair with and without a compaction conflict; environment or inline sources

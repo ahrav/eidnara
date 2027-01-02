@@ -141,8 +141,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     onNoHistory?: (sessionId: string, prompt: string | undefined, end: string | undefined) => void;
     /** Called with each other request, which goes out with its history or whole. OpenCode's own summary call is none. */
     onHistory?: (sessionId: string) => void;
-    /** Called with each request that goes out as OpenCode made it, with no pass begun. */
-    onUnprepared?: (sessionId: string) => void;
+    /** Called with each request that goes out as OpenCode made it, with no pass begun; `isBusy` where another one is at the session. */
+    onUnprepared?: (sessionId: string, isBusy: boolean) => void;
     /** This instance's model limits; without them no model has a trusted limit. */
     modelLimits?: ModelLimits;
     isSubagentSession: (sessionId: string) => boolean;
@@ -1174,11 +1174,11 @@ export function createRustModeTransform(
         // OpenCode leaves its newest prompts out of the array for a summary, so none of that array says whose turn it is.
         const pass = { turn, over, prompt: summarizes ? undefined : newestPromptId(target) };
         /** OpenCode sends the array as it is, and the next pass has to know of it. */
-        const sendsOwn = (): void => {
+        const sendsOwn = (isBusy: boolean): void => {
             const length = readOwnDataProperty(target, "length");
             if (summarizes || typeof length !== "number") return;
             client.sentUnchanged(sessionId, messageId(readOwnDataProperty(target, length - 1)));
-            deps.onUnprepared?.(sessionId);
+            deps.onUnprepared?.(sessionId, isBusy);
         };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next
@@ -1204,7 +1204,7 @@ export function createRustModeTransform(
                     sessionId,
                     `rust transform declined before dispatch: ${admission.declined}`,
                 );
-                sendsOwn();
+                sendsOwn(admission.declined === "session_busy");
                 return undefined;
             }
             const lease = admission.lease;
@@ -1214,7 +1214,7 @@ export function createRustModeTransform(
                     sessionId,
                     `rust transform declined before dispatch: host_container ${hostRejection}`,
                 );
-                sendsOwn();
+                sendsOwn(false);
                 lease.release();
                 return undefined;
             }

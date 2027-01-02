@@ -7,6 +7,7 @@ import {
     type ConflictResult,
     compactionOverrideSource,
     DCP_PACKAGE_NAMES,
+    detectConflicts,
     extractPluginName,
     matchesPackageName,
     OMO_CONFLICTING_HOOKS,
@@ -115,8 +116,7 @@ const HOST_COMPACTION_DEFAULTS: Record<CompactionKey, boolean> = { auto: true, p
  * Picks the layer whose value the host uses for one compaction key: the highest-precedence
  * layer that sets it to a boolean, or the highest-precedence editable layer when no layer sets
  * it and the host default differs from `value`. Returns `null` when the winning layer already
- * holds `value` or when a read-only winning layer takes precedence over editable layers. A
- * repair target requires an editable layer.
+ * holds `value`. A winning layer that cannot be edited is returned as well, since it holds the repair up.
  */
 function compactionRepairTarget(
     layers: JsonConfigDocument[],
@@ -128,16 +128,24 @@ function compactionRepairTarget(
         if (!layer) continue;
         const compaction = layer.config.compaction;
         if (isRecord(compaction) && typeof compaction[key] === "boolean") {
-            return compaction[key] === value || !layer.editable ? null : layer;
+            return compaction[key] === value ? null : layer;
         }
     }
     if (HOST_COMPACTION_DEFAULTS[key] === value) return null;
     return layers.filter((layer) => layer.editable).at(-1) ?? null;
 }
 
+/** Whether a plugin that compacts by itself is loaded in `directory`, beside which Eidnara makes no summary. */
+export function hasCompactingPlugin(directory: string): boolean {
+    const { conflicts } = detectConflicts(directory, { compactionEnabled: true });
+    const { compactionAuto: _auto, compactionPrune: _prune, ...others } = conflicts;
+    return Object.values(others).some(Boolean);
+}
+
 /**
  * Uneditable layers can leave conflicts unresolved; callers re-run `detectConflicts` to report
- * remaining conflicts.
+ * remaining conflicts. While one of them stays Eidnara folds nothing, so OpenCode's own compaction is turned off behind the
+ * other repairs alone, and only where nothing else is left.
  */
 export function fixConflicts(
     directory: string,
@@ -153,41 +161,16 @@ export function fixConflicts(
         (key) => compactionPatch[key] !== undefined,
     );
 
-    if (patchKeys.length > 0 || conflicts.dcpPlugin) {
-        const layers = readOpenCodeLayers(directory);
-        // Pending text per resolved target so the compaction and DCP edits to one file compose,
-        // including when two layer paths are symlinks to the same file.
-        const pending = new Map<string, string>();
-
-        for (const key of patchKeys) {
-            const value = compactionPatch[key] as boolean;
-            const target = compactionRepairTarget(layers, key, value);
-            if (!target) continue;
-            const text = pending.get(target.target) ?? target.text;
-            // A missing or non-object `compaction` is replaced by a block of this key alone: the other can be another file's.
-            const fresh = !isRecord(target.config.compaction) && !pending.has(target.target);
-            const path = fresh ? ["compaction"] : ["compaction", key];
-            pending.set(target.target, setJsoncValue(text, path, fresh ? { [key]: value } : value));
-            updatedCompactionKeys.set(key, value);
-        }
-
-        if (conflicts.dcpPlugin) {
-            for (const layer of layers) {
-                if (!layer.editable) continue;
-                const text = pending.get(layer.target) ?? layer.text;
-                const result = removeJsoncArrayEntries(text, ["plugin"], (entry) => {
-                    const name = extractPluginName(entry);
-                    return name ? matchesPackageName(name, DCP_PACKAGE_NAMES) : false;
-                });
-                if (result.removed) {
-                    pending.set(layer.target, result.text);
-                    removedDcpPlugin = true;
-                }
-            }
-        }
-
-        for (const [target, text] of pending) {
-            writeConfig(target, text);
+    if (conflicts.dcpPlugin) {
+        for (const layer of readOpenCodeLayers(directory)) {
+            if (!layer.editable) continue;
+            const result = removeJsoncArrayEntries(layer.text, ["plugin"], (entry) => {
+                const name = extractPluginName(entry);
+                return name ? matchesPackageName(name, DCP_PACKAGE_NAMES) : false;
+            });
+            if (!result.removed) continue;
+            writeConfig(layer.target, result.text);
+            removedDcpPlugin = true;
         }
     }
 
@@ -224,6 +207,31 @@ export function fixConflicts(
                   : setJsoncValue(document.text, hooksPath, hooksToAdd);
             writeConfig(document.target, text);
             disabledOmoHooks = true;
+        }
+    }
+
+    const turnsOff = patchKeys.some((key) => compactionPatch[key] === false);
+    if (patchKeys.length > 0 && !(turnsOff && hasCompactingPlugin(directory))) {
+        const layers = readOpenCodeLayers(directory);
+        const targets = patchKeys.flatMap((key) => {
+            const value = compactionPatch[key] as boolean;
+            const target = compactionRepairTarget(layers, key, value);
+            return target ? [{ key, value, target }] : [];
+        });
+        // Pending text per resolved target so the edits to one file compose, including when two layer paths are symlinks to
+        // the same file.
+        const pending = new Map<string, string>();
+        const isHeldUp = targets.some(({ target }) => !target.editable);
+        for (const { key, value, target } of isHeldUp ? [] : targets) {
+            const text = pending.get(target.target) ?? target.text;
+            // A missing or non-object `compaction` is replaced by a block of this key alone: the other can be another file's.
+            const fresh = !isRecord(target.config.compaction) && !pending.has(target.target);
+            const path = fresh ? ["compaction"] : ["compaction", key];
+            pending.set(target.target, setJsoncValue(text, path, fresh ? { [key]: value } : value));
+            updatedCompactionKeys.set(key, value);
+        }
+        for (const [target, text] of pending) {
+            writeConfig(target, text);
         }
     }
 

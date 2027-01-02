@@ -22,7 +22,11 @@ import {
     openCodeConfigLayerPaths,
     pluginEntriesOutside,
 } from "@eidnara/opencode/shared/conflict-detector";
-import { collectOmoConfigPaths, fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
+import {
+    collectOmoConfigPaths,
+    fixConflicts,
+    hasCompactingPlugin,
+} from "@eidnara/opencode/shared/conflict-fixer";
 import {
     appendJsoncArrayValues,
     removeJsoncArrayEntries,
@@ -192,21 +196,32 @@ export function addPluginToOpenCodeConfig(
         changed = true;
     }
 
-    const targets = Object.entries(compaction);
-    if (targets.length > 0) {
-        if (!isRecord(existing.compaction)) {
-            text = setJsoncValue(text, ["compaction"], { ...compaction });
-            changed = true;
-        } else {
-            for (const [key, value] of targets) {
-                if (existing.compaction[key] === value) continue;
-                text = setJsoncValue(text, ["compaction", key], value);
-                changed = true;
-            }
-        }
-    }
+    const withCompaction = setCompaction(text, existing, compaction);
+    changed ||= withCompaction !== text;
+    return changed ? writeOverRead(configPath, before, withCompaction) : undefined;
+}
 
-    return changed ? writeOverRead(configPath, before, text) : undefined;
+/** `text`, which reads as `existing`, with the keys of `compaction` at their values. */
+function setCompaction(
+    text: string,
+    existing: Record<string, unknown>,
+    compaction: CompactionPatch,
+): string {
+    const targets = Object.entries(compaction);
+    if (targets.length > 0 && !isRecord(existing.compaction))
+        return setJsoncValue(text, ["compaction"], { ...compaction });
+    return targets.reduce(
+        (edited, [key, value]) => setJsoncValue(edited, ["compaction", key], value),
+        text,
+    );
+}
+
+/** Writes the keys into the file that holds the plugin's entry by now. */
+function writeCompaction(configPath: string, compaction: CompactionPatch): FileWrite | undefined {
+    const { text, value } = readJsoncTextForUpdate(configPath);
+    if (text === null) return undefined;
+    const edited = setCompaction(text, value, compaction);
+    return edited === text ? undefined : writeOverRead(configPath, text, edited);
 }
 
 export function addPluginToTuiConfig(
@@ -901,13 +916,12 @@ export async function runSetup(
                         paths.opencodeConfig,
                         paths.opencodeConfigFormat,
                         removeDcp,
-                        hostCompaction,
+                        {},
                         pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
                     ),
                 );
                 log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);
                 if (removeDcp) log.success("Removed opencode-dcp from plugin list");
-                log.info(describeCompactionWrite(hostCompaction));
 
                 if (conflictFix) {
                     const fix = conflictFix;
@@ -918,6 +932,29 @@ export async function runSetup(
                         log.info("No additional conflict changes were needed");
                     }
                 }
+                if (disableOmoHooks) {
+                    const actions = files.run(() =>
+                        fixConflicts(process.cwd(), {
+                            conflicts: {
+                                compactionAuto: false,
+                                compactionPrune: false,
+                                noFoldAuthority: false,
+                                dcpPlugin: false,
+                                omoPreemptiveCompaction: true,
+                                omoContextWindowMonitor: true,
+                                omoAnthropicRecovery: true,
+                            },
+                            compactionPatch: {},
+                        }),
+                    );
+                    if (actions.includes("Disabled conflicting oh-my-opencode hooks")) {
+                        log.success("Hooks disabled in oh-my-opencode config");
+                    }
+                }
+                // While a plugin stays that compacts by itself, as one that no file edit takes out, Eidnara folds nothing.
+                if (eidnaraFolds && hasCompactingPlugin(process.cwd())) hostCompaction = {};
+                files.record(writeCompaction(paths.opencodeConfig, hostCompaction));
+                log.info(describeCompactionWrite(hostCompaction));
             };
             const writeEidnara = () => {
                 const write = writeUserConfig(user, proposal, getSharedUserConfigPath());
@@ -949,26 +986,6 @@ export async function runSetup(
                     ? `TUI sidebar plugin is registered in ${tuiName} already`
                     : `TUI sidebar plugin added to ${tuiName}`,
             );
-
-            if (disableOmoHooks) {
-                const actions = files.run(() =>
-                    fixConflicts(process.cwd(), {
-                        conflicts: {
-                            compactionAuto: false,
-                            compactionPrune: false,
-                            noFoldAuthority: false,
-                            dcpPlugin: false,
-                            omoPreemptiveCompaction: true,
-                            omoContextWindowMonitor: true,
-                            omoAnthropicRecovery: true,
-                        },
-                        compactionPatch: {},
-                    }),
-                );
-                if (actions.includes("Disabled conflicting oh-my-opencode hooks")) {
-                    log.success("Hooks disabled in oh-my-opencode config");
-                }
-            }
         } catch (error) {
             log.error(error instanceof Error ? error.message : String(error));
             let rolledBack = true;

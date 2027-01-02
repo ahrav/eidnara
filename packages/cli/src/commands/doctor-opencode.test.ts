@@ -188,13 +188,20 @@ describe("doctor OpenCode conflict repair", () => {
         const { errors, successes, restore } = captureDoctorLog();
 
         try {
+            const info = spyOn(log, "info");
             const detectCode = await runDoctor({});
+            const said = info.mock.calls.flat();
+            info.mockRestore();
 
             expect(detectCode).toBe(1);
             expect(errors).toContain(
                 "Conflict: OpenCode auto-compaction is enabled (compaction.auto=true)",
             );
             expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
+            // What it means, and the two ways out.
+            expect(said).toContainEqual(
+                expect.stringMatching(/^OpenCode auto.*So Eidnara makes no summary.*To keep it so/),
+            );
             const untouched = parseJsonc(readFileSync(opencodeConfigPath, "utf-8")) as {
                 compaction?: { auto?: boolean };
             };

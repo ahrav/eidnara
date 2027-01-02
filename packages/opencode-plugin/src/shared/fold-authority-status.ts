@@ -52,7 +52,10 @@ export interface DaemonFoldAuthority {
 export interface PluginFoldAuthority {
     startup: FoldAuthority;
     /** Looks who compacts beside Eidnara. Where anybody does, the loaded configuration has its compaction off from then on. */
-    judge: (resolvedCompaction?: ResolvedCompaction, resolvedPlugins?: unknown) => ConflictResult;
+    judge: (
+        resolvedCompaction?: ResolvedCompaction,
+        resolvedPlugins?: readonly unknown[],
+    ) => ConflictResult;
     /** Whether OpenCode compacts by itself, by that look. */
     nativeAuto?: boolean;
     /** Whether OpenCode or another plugin in it compacts or prunes, as the routes state it to the daemon. */

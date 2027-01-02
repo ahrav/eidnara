@@ -296,10 +296,10 @@ export interface EidnaraDeps {
 
 /**
  * The transform receives no session id of its own; every message carries it in `info.sessionID`.
- * The read goes through own-data descriptors because the source guard has not run yet.
+ * The read goes through own-data descriptors because the source guard has not run yet. The first message that names a session
+ * counts: where another plugin has left one without ahead of it, the pass declines the request, and the session is known as
+ * one that got no answer.
  */
-/** The session that the first of `messages` names which names one: the pass declines the request where another plugin has left
- * one ahead of it without, and the session is known as one that got no answer. */
 function resolveSessionId(messages: readonly MessageLike[]): string | undefined {
     const count = Number(readOwnDataProperty(messages, "length") ?? 0);
     for (let at = 0; at < count; at += 1) {
@@ -2050,7 +2050,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 noHistoryNoticed.delete(sessionId);
                 noHistoryNoticedElsewhere.delete(sessionId);
             },
-            onUnprepared: (sessionId) => ended.delete(sessionId),
+            onUnprepared: (sessionId, isBusy) => {
+                ended.delete(sessionId);
+                // A pass that is at the session already says what becomes of it. No other one comes of this request.
+                if (!isBusy) unanswered.set(sessionId, true);
+            },
             protectedTags: deps.config.protected_tags,
             clearReasoningAge: deps.config.clear_reasoning_age ?? 50,
             executeThresholdPercentage: deps.config.execute_threshold_percentage,
@@ -2122,7 +2126,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.
         if (deletedSessions.has(sessionId)) return;
-        // A pass that was overtaken or not admitted says nothing of the session.
+        // A pass that was overtaken or stopped says nothing of the session, and one that did not begin has said it above.
         if (outcome === undefined) return;
         ended.delete(sessionId);
         // Whatever became of the pass: the model is that of the prompt, and at the notice's turn that of the newest one.
