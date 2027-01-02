@@ -18,7 +18,7 @@ use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refuse
 use crate::export::{MOST_BYTES, MOST_FILES, numbered, pages_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
-use crate::memory_file::{Revision, RevisionState, list_of, read};
+use crate::memory_file::{ANOTHER_FORM, Revision, RevisionState, list_of, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
     Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
@@ -149,6 +149,11 @@ impl WorkspaceImport {
                 return Err(because("the list's files are of more than one workspace"));
             }
             rows.extend(lines);
+        }
+        // One file holds no id twice, and neither do the files of one list.
+        let mut ids = HashSet::new();
+        if !rows.iter().all(|row| ids.insert(row.object_id.as_str())) {
+            return Err(because(ANOTHER_FORM));
         }
         let from = from.unwrap_or_default().to_owned();
         drop(files);

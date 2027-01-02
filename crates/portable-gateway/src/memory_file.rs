@@ -116,7 +116,7 @@ pub(crate) fn list_of(list: &[u8]) -> Option<Vec<String>> {
 /// it, or it is longer than any that an export writes; or its first line names another form or version or no workspace, or a
 /// line behind that one is none that an export writes.
 const NOT_WHOLE: &str = "the file is not whole";
-const ANOTHER_FORM: &str = "the file is of another form";
+pub(crate) const ANOTHER_FORM: &str = "the file is of another form";
 
 /// Whether `term` is `kind` and the 64 lower-case hexadecimal digits of a digest.
 pub(crate) fn is_term(term: &str, kind: &str) -> bool {

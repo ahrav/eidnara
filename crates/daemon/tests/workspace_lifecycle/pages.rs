@@ -125,14 +125,17 @@ async fn hand_over(roots: &Roots, daemon: &FixtureProcess, counts: [usize; 2]) {
 
 /// 8,192 carried rows beside a memory that is left out are one page with no `next`, and the page behind its last row is
 /// empty. With a row more the first page names its last row and the second holds the one row behind it, with the counts,
-/// the archive and the `snapshot` of the first. The file of those 8,193 memories of one revision each is handed over. A
+/// the archive and the `snapshot` of the first. Those 8,193 memories of one revision each are exported as two files of
+/// whole memories and a list that names the state, the count and each file's digest; the second file is stored by
+/// itself as a file of today is, a list whose file is missing or changed, or that names one file twice, is refused with
+/// nothing written, and the files are handed over. A
 /// record whose correction stands behind the cut has a row on each page, and one whose correction there is marked stale
 /// has a row on neither and is counted on both. An import into that workspace, which holds a correction's two rows on
 /// two pages, finds each line of its own export there.
 ///
 /// Rejects a page that is cut past or ahead of 8,192 rows, one that skips its first row or repeats the row ahead of it,
-/// a record judged by the rows of one page alone, a `next` on a last page, and an import that reads its target's first
-/// page for all of it.
+/// a record judged by the rows of one page alone, a `next` on a last page, an import that reads its target's first
+/// page for all of it, a list that is trusted without its files, and a file of a set that a reader of one file refuses.
 #[tokio::test]
 async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     let roots = roots();
@@ -199,6 +202,15 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
     std::fs::write(&second, &parts[0]).unwrap();
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
+    // A list that names the first file twice, by its digest, is no list of an export.
+    let twice = roots.state.path().join("twice");
+    for nth in [".1", ".2"] {
+        std::fs::write(format!("{}{nth}", twice.display()), &parts[0]).unwrap();
+    }
+    let repeated = list.replace(&digests[1], &digests[0]);
+    std::fs::write(&twice, repeated).unwrap();
+    let formless = because("the file is of another form");
+    assert_eq!(import_in(&roots.to, &twice, &[]), formless);
     assert_eq!(stored(&roots.to), before);
     std::fs::rename(&away, &second).unwrap();
     hand_over(&roots, &daemons[1], [BOUND + 1, BOUND + 1]).await;
