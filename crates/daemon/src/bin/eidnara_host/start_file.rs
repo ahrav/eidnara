@@ -16,6 +16,8 @@ use crate::spawn::MAX_ENVELOPE_BYTES;
 
 /// The member whose values are keys.
 const KEYS: &str = "credentials";
+/// It stands among the keys and is none: it says where the calls go.
+const REGION: &str = "credentials.AWS_REGION";
 
 /// Reads the login's file from `file` and writes `new`, the start that `laid` becomes by it: the person stays the one that
 /// root has named. Returns the lines for root, one for each difference.
@@ -75,7 +77,7 @@ fn changes(before: &LauncherEnvelope, after: &LauncherEnvelope) -> Vec<String> {
         .chain(after.keys())
         .collect::<std::collections::BTreeSet<_>>();
     let line = |name: &String| {
-        let is_key = name.starts_with(KEYS);
+        let is_key = name.starts_with(KEYS) && name != REGION;
         let shown = |value: &String| {
             if is_key {
                 String::new()
@@ -150,6 +152,13 @@ mod tests {
 
     #[test]
     fn root_sees_every_change_and_the_name_of_a_key_alone() {
+        let region = r#"{"schema":2,"credentials":{"AWS_ACCESS_KEY_ID":"id-text","AWS_REGION":"eu-west-1","AWS_SECRET_ACCESS_KEY":"secret-text"}}"#;
+        let lines = shown(region).0.unwrap();
+        assert!(
+            lines.contains(&r#"new     credentials.AWS_REGION "eu-west-1""#.to_owned()),
+            "{lines:?}"
+        );
+        assert!(!lines.join("").contains("-text"), "{lines:?}");
         let (lines, written) = shown(
             r#"{"schema":2,
             "pi":{"manifest_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source_roots":{"runtime":"/opt/node/bin"}},
