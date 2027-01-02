@@ -824,8 +824,9 @@ export function memoryOffSources(
 }
 
 /**
- * The tier as its file was read, so it is taken ahead of the sanitizers, which delete from `config` and from its `memory`
- * and no deeper.
+ * The tier as its file was read, so it is taken ahead of the sanitizers, which delete from `config` and from its blocks. Of
+ * the blocks `memory` alone is a copy. The others stand for the user's file, which no sanitizer changes, and no reader
+ * takes them from a project's.
  */
 export function memoryOptOutTier(
     tier: MemoryOptOutTier["tier"],

@@ -1139,7 +1139,10 @@ describe("Pi /eidnara-status", () => {
             const { ui } = dialogUi(async (dialog) => {
                 const look = async (refreshes = true) => {
                     if (refreshes) await dialog.refresh();
-                    const text = dialog.render(150).join("\n");
+                    const text = Bun.stripANSI(dialog.render(150).join(" ")).replace(
+                        /[│\s]+/g,
+                        " ",
+                    );
                     said.push([
                         text.includes("Capture is on"),
                         text.includes("`memory.auto_capture: false`"),

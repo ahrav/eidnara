@@ -44,6 +44,7 @@ import {
 import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/tokenizer-calibration";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { formatSearchAdmission } from "../shared/admission-status";
+import { userFileMark } from "../shared/asked-models";
 import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { CaptureQueue } from "../shared/capture-queue";
@@ -362,7 +363,8 @@ async function loadRustSessionStatus(
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
     const key = pollCacheKey(sessionId, directory, owner);
-    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks` : key, () =>
+    // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it.
+    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks ${userFileMark()}` : key, () =>
         fetchRustSessionStatus(client, sessionId, directory, looks),
     );
 }

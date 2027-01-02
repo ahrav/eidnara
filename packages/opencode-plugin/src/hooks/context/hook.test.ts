@@ -14878,6 +14878,9 @@ describe("eidnara hook", () => {
             const words = row.said({ user: name, project: name, harness: "OpenCode" }, true);
             const answer = await ask(true);
             for (const word of words) expect(answer).toContain(word);
+            // No file is told of twice, and none that is not expected.
+            const told = words.filter((it) => it.startsWith("Switched off in"));
+            expect(answer.split("Switched off in")).toHaveLength(told.length + 1);
             for (const word of row.unsaid) expect(answer).not.toContain(word);
             // While the daemon is starting the answer is a toast, which has no room for a list.
             expect(await ask(false)).not.toContain("Switched off");

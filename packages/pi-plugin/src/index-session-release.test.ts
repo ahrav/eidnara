@@ -920,6 +920,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             const said = shown.length > 0 ? row.said({ user, project, harness }) : stored;
             for (const word of stored) expect(texts[0]).toContain(word);
             for (const word of said) expect(shown[0] ?? texts[1]).toContain(word);
+            // No file is told of twice, and none that is not expected.
+            const told = stored.filter((it) => it.startsWith("Switched off in"));
+            for (const text of [...texts, ...shown])
+                expect(text.split("Switched off in")).toHaveLength(told.length + 1);
             for (const word of row.unsaid)
                 expect([...texts, ...shown].join("\n")).not.toContain(word);
             for (const file of [user, project]) expect(texts.join("\n")).not.toContain(file);

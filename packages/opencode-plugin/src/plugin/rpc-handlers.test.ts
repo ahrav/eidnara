@@ -898,11 +898,38 @@ describe("registerRpcHandlers", () => {
             const said = `${detail.captureStatus} ${detail.memoryNotice}`;
             const words = row.said({ user, project, harness: "OpenCode" });
             for (const word of words) expect(said).toContain(word);
+            // No file is told of twice, and none that is not expected.
+            const told = words.filter((it) => it.startsWith("Switched off in"));
+            expect(said.split("Switched off in")).toHaveLength(told.length + 1);
             for (const word of row.unsaid) expect(said).not.toContain(word);
             // A daemon that gives no answer takes none of the files' words with it.
-            const failed = JSON.stringify(await ask(new Error("the daemon gave no answer")));
-            for (const word of words.filter((it) => it.startsWith("Switched off in")))
-                expect(failed).toContain(word);
+            const failed = await ask(new Error("the daemon gave no answer"));
+            expect(failed?.error).toBeString();
+            for (const word of told) expect(failed?.stillHolds).toContain(word);
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    // Rejects the answer of a moment before an edit, which says that capture is on beside the switch that the edit turned off.
+    test("status-detail has the daemon look again once the user's file was edited, and not before", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-edited-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = root;
+        try {
+            const file = join(root, "eidnara", "eidnara.jsonc");
+            mkdirSync(join(root, "eidnara"));
+            writeFileSync(file, "{}");
+            const { handlers, looks } = register({}, { ...DAEMON_STATUS, capture: "on" });
+            const ask = () => handlers.get("status-detail")?.({ sessionId: "ses-looked-again" });
+            await ask();
+            await ask();
+            expect(looks).toEqual([true]);
+            writeFileSync(file, '{ "memory": { "auto_capture": false } }');
+            await ask();
+            expect(looks).toEqual([true, true]);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;

@@ -25,10 +25,9 @@ export function switchedOff(loaded: LoadedOffSources = {}, summary?: unknown) {
         const texts = files.flatMap(([first, ...rest]) => {
             if (!first) return [];
             const says = [first, ...rest].map((it) => it.says).join(", ");
-            const file = shown(first.shownPath);
             return first.tier === "user"
-                ? `Switched off in your own file ${file}: ${says}.`
-                : `Switched off in the project's file ${file}, as the file stood when ${hostName()} started: ${says}.`;
+                ? `Switched off in your own file ${shown(first.shownPath)}: ${says}.`
+                : `Switched off in the project's file ${shown(first.shownPath)}, as the file stood when ${hostName()} started: ${says}.`;
         });
         if (isOther)
             texts.push(

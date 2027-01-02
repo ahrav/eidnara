@@ -40,7 +40,7 @@ interface Paths {
 
 export interface SwitchedOffRow {
     name: string;
-    /** Writes the files as they stand at the start, and gives the edit that follows under the open session, if any. */
+    /** Writes the files as they stand at the start, and gives the edit that follows under the open session, if any. It can be made again. */
     write: (paths: Omit<Paths, "harness">) => (() => void) | undefined;
     /** What the daemon answers, which reads `user` or a file of its own. */
     status: (user: string) => { capture: string; summary: string };
@@ -70,7 +70,7 @@ const answer = (capture: string, file: string, stall = "") => ({
 
 /**
  * A row whose files stand as `user` and `project` at the start, and whose user's file becomes `edit` under the open session.
- * Where no file is given the user's names a summarizer alone. The daemon reads that file and takes it for a no.
+ * Each user's file that is an object names the one summarizer. The daemon reads that file and takes it for a no.
  */
 function row(
     name: string,
@@ -84,7 +84,12 @@ function row(
         write: (paths) => {
             save(paths.user, { history_summarizer: CHAIN, ...user });
             if (project) save(paths.project, project);
-            return edit === undefined ? undefined : () => save(paths.user, edit);
+            if (edit === undefined) return undefined;
+            return () =>
+                save(
+                    paths.user,
+                    typeof edit === "string" ? edit : { history_summarizer: CHAIN, ...edit },
+                );
         },
         status,
         said,
@@ -110,13 +115,14 @@ function rowOf(
     const isInHarnesses = place === "the harness's other file alone";
     // A switch of summaries alone leaves capture on, and no status speaks of summaries then. So the project turns capture off.
     const project = isOfCapture ? undefined : { memory: { auto_capture: false } };
-    const edit = { history_summarizer: CHAIN, ...settings };
     const cause = isDue && !isInHarnesses ? `, summarizer stalled (${stall} at the last pass)` : "";
     const isOn = isInHarnesses && isOfCapture;
     const files = {
         ...(isOfStart && { user: settings }),
         ...(isOfProject ? { project: settings } : project && { project }),
-        ...((isInHarnesses || place === "the user's file under an open session") && { edit }),
+        ...((isInHarnesses || place === "the user's file under an open session") && {
+            edit: settings,
+        }),
     };
     // A project's no to memory or to capture, and no no of the user's own to them.
     const isLater =
@@ -153,6 +159,7 @@ const OFF_IN_PROJECT = { memory: { auto_capture: false } };
 const inDoubt = (name: string, edit: Settings | string): SwitchedOffRow =>
     row(name, { project: OFF_IN_PROJECT, edit }, (paths) => [
         inProject(paths, "`memory.auto_capture: false`"),
+        "Automatic capture is off",
     ]);
 
 export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
@@ -186,7 +193,7 @@ export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
     ]),
     row(
         "a word for the true of disable",
-        { edit: { history_summarizer: { disable: "yes" } } },
+        { edit: { history_summarizer: { ...CHAIN, disable: "yes" } } },
         (paths) => [inOwn(paths, wrong("history_summarizer.disable"))],
     ),
     row(
@@ -256,9 +263,35 @@ export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
             return undefined;
         },
     },
+    {
+        ...row(
+            "a switch that is taken out of the project's file behind the start",
+            { project: OFF_IN_PROJECT },
+            (paths) => [inProject(paths, "`memory.auto_capture: false`"), LATER, SUMMARIZED],
+            [],
+        ),
+        write: ({ user, project }) => {
+            save(user, { history_summarizer: CHAIN });
+            save(project, OFF_IN_PROJECT);
+            return () => save(project, {});
+        },
+    },
+    row(
+        "a switch that is taken out of the user's file behind the start",
+        { user: { memory: { auto_capture: false } }, edit: {} },
+        () => ["Automatic capture is off"],
+        ["Switched off in", SUMMARIZED, LATER],
+    ),
     row(
         "nothing",
-        { user: { memory: { enabled: true } } },
+        {
+            user: {
+                enabled: true,
+                memory: { enabled: true, auto_promote: true, auto_capture: true },
+                compaction: { enabled: true },
+                history_summarizer: { ...CHAIN, disable: false },
+            },
+        },
         () => ["Capture is on"],
         ["Switched off in", "Eidnara's daemon reads"],
         (user) => answer("on", user),
