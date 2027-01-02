@@ -1205,9 +1205,9 @@ at most one second behind the event, the stamp counts and no record is written. 
 given is sent as a message once the researcher is done, and it is of the time of the command. The plugin keeps the time
 under the key `eidnara-typed-at` of the text part's `metadata` in OpenCode, and as `at` of the entry's `eidnara-typed`
 record in Pi. Where the text of a command ran a shell line, the OpenCode plugin records it under the key
-`eidnara-typed-ran` of the same part's `metadata`, beside the typed record, as an object with the part's own `id` as
-`part` and its `messageID` as `message`; it writes `true` there at the command's hook, and the ids at the message's,
-where OpenCode has given them. OpenCode 1.19.6 puts what the line printed
+`eidnara-typed-ran` of the same part's `metadata`, beside the typed record, as the SHA-256 of the part's text in
+lowercase hexadecimal: the record counts beside that text alone, and goes where the text goes, as into a fork.
+OpenCode 1.19.6 puts what the line printed
 among the template's words and keeps no trace of which bytes those are. The plugin fills the command's template with
 the typed words as OpenCode 1.19.6 does, and looks there for OpenCode's own form of such a line, a `!` and a text
 between backquotes; of a command whose template it does not know, as one that a skill or a prompt of an MCP server
@@ -2623,11 +2623,13 @@ none; what an earlier pass took stays, and the message's own text has no age lim
 passed over. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an
 integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the
 message's source units (any other value is none). Where one of those parts holds, under the key `eidnara-typed-ran` of
-its `metadata`, an object whose `part` is the part's own `id` and whose `message` is its `messageID`, the chunk that
+its `metadata`, the SHA-256 of its own text in lowercase hexadecimal, the chunk that
 the model of the history summarizer is sent shows the part's whole text in the mark `[not typed: "…"]`. Where the
 part also holds a command line under `eidnara-typed`, a string of the shape above, the chunk shows that line once,
 ahead of the message's texts, as the user's own typed words. Any other value under the key is no record, and so is the
-key on any other part, as one that was added or copied. Source capture reads the part as it does without the
+key beside another text, on a part that was added, on a note of another plugin and on a comment on a line. Where no
+line was typed and every text of the message is empty or begins with the line of a directive of Eidnara's own, the
+message is in no chunk, as without the record. Source capture reads the part as it does without the
 key, and a daemon that does not know the key shows the text as the user's. Source capture admits the text of a Pi `user` message as the user's
 own words unless its `native_messages` row carries the plugin's `"userTyped": false`, when every text block of the
 message is admitted as untrusted repository text in the same way, and a block published before the daemon read the

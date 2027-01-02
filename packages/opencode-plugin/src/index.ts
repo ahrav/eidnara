@@ -684,7 +684,7 @@ const server: Plugin = async (ctx) => {
             };
             tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
-            markShellLineRan(output.parts, ran);
+            markShellLineRan(output, ran);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
@@ -692,7 +692,6 @@ const server: Plugin = async (ctx) => {
             const isRead = (part: (typeof output.parts)[number]) =>
                 part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
             tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
-            markShellLineRan(output.parts);
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {

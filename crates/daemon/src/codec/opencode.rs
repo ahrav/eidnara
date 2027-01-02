@@ -382,7 +382,6 @@ fn decode_rows<'a, E>(
                         .unwrap_or_default();
                     let read = what_was_read(part, &text);
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
-                    keep_own_record_of_a_shell_line(&mut block, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     block.is_added = crate::harness_sources::is_added_text(part);
                     block.given_file = is_given.then(|| Box::new(read));
@@ -817,18 +816,6 @@ impl Blocks {
 
     fn finish(self) -> (Vec<WireBlock>, Option<Vec<BlockMeta>>, Vec<usize>) {
         (self.content, self.metas, self.folded)
-    }
-}
-
-/// Takes the plugin's record that a command's text ran a shell line (`eidnara-typed-ran`) out of `block`, which was decoded from `part`, unless it is that part's own: it names the part's id and its message's, and the part is text of the message's own. So a part that was added, a line comment and a copy of a part hold no such record.
-fn keep_own_record_of_a_shell_line(block: &mut WireBlock, part: &Value) {
-    let names = |at, id| part.pointer(at).is_some_and(|it| part.get(id) == Some(it));
-    let is_own = crate::harness_sources::own_text(part)
-        && names("/metadata/eidnara-typed-ran/part", "id")
-        && names("/metadata/eidnara-typed-ran/message", "messageID");
-    let namespace = block.provider_extras.get_mut(HARNESS).filter(|_| !is_own);
-    if let Some(Value::Object(metadata)) = namespace.and_then(|it| it.get_mut("metadata")) {
-        metadata.remove("eidnara-typed-ran");
     }
 }
 

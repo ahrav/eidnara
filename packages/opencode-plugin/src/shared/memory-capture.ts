@@ -1232,14 +1232,14 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
 }
 
-/** Records under `eidnara-typed-ran`, beside the typed record of a command's text part, that the command's text ran a shell line: nothing in the part tells the template's words from what the line printed. With `ran`, at the command's hook, it writes `true` where `ran` says so. Without, at the message's hook, where OpenCode has given the part its ids, it puts the part's id and its message's in that place: the daemon takes the record on that part alone. A look that fails records nothing and logs nothing, since what was thrown can quote what was given. */
-export function markShellLineRan(parts: Iterable<unknown>, ran?: () => boolean): void {
+/** Records under `eidnara-typed-ran`, beside the typed record of a command's text part, that the command's text ran a shell line: nothing in the part tells the template's words from what the line printed. The record is the SHA-256 of the part's text, so that it counts beside that text alone, in a fork too. A look that fails writes none and says nothing, since what was thrown can quote what was given. */
+export function markShellLineRan(output: { parts: Iterable<unknown> }, ran: () => boolean): void {
     try {
-        for (const value of parts) {
+        for (const value of output.parts) {
             const part = sourceTextPart(value);
             const meta = record(part?.metadata) ?? {};
-            const is = ran ? TYPED_RECORD in meta && ran() : meta[RAN] === true;
-            if (is) meta[RAN] = ran ? true : { part: part?.id, message: part?.messageID };
+            if (part && TYPED_RECORD in meta && ran())
+                meta[RAN] = createHash("sha256").update(part.text).digest("hex");
         }
     } catch {}
 }

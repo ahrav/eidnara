@@ -175,22 +175,22 @@ for (const [when, transient_tools, told, home] of [
         const give = async (text: string, session: string, hasUI = false, joins?: "steer") => {
             const ui = { notify: () => undefined, setStatus: () => undefined };
             const ctx = { ...fakeContext(session, process.cwd()), hasUI, ui };
-            const call = (name: string, event: object) =>
-                (allHandlers.get(name) ?? []).map((handler) =>
-                    (handler as (event: object, ctx: object) => unknown)(event, ctx),
-                );
+            // In the order of their registration, each behind the one before, as Pi calls them.
+            const call = async (name: string, event: object) => {
+                const answers: unknown[] = [];
+                for (const handler of allHandlers.get(name) ?? [])
+                    answers.push(
+                        await (handler as (event: object, ctx: object) => unknown)(event, ctx),
+                    );
+                return answers;
+            };
             const ahead = said().length;
             const input = { type: "input", text, source: "interactive", streamingBehavior: joins };
-            for (const answer of call("input", input)) expect(await answer).toBeUndefined();
+            for (const answer of await call("input", input)) expect(answer).toBeUndefined();
             if (joins) return;
             expect(said()).toHaveLength(ahead);
-            await Promise.all(
-                call("before_agent_start", {
-                    messageType: "user",
-                    prompt: text,
-                    systemPromptOptions: {},
-                }),
-            );
+            const start = { messageType: "user", prompt: text, systemPromptOptions: {} };
+            await call("before_agent_start", start);
         };
         const errors = spyOn(console, "error");
         const logs = everyLogCall(spyOn);

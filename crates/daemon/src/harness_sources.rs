@@ -440,11 +440,14 @@ pub(crate) fn is_prompt_of_a_run(block: &crate::wire::WireBlock) -> bool {
     metadata.and_then(|metadata| metadata.get(TYPED_RECORD)) == Some(&Value::Bool(false))
 }
 
-/// The line that the user typed for the command whose text `block` holds, if the plugin's own record on that part says that the text ran a shell line (the codec leaves that record on no other part): nothing in such a text tells the template's words from what the line printed. The line is empty where the typed record is no command line, as the `false` of what a run was given: that a line ran, and what was typed, are two facts.
+/// The line that the user typed for the command whose text `block` holds, if the plugin's record beside that text says that it ran a shell line: nothing in such a text tells the template's words from what the line printed. The record is the SHA-256 of the text, so it counts beside no other text, and on no part that was added. The line is empty where the typed record is no command line, as the `false` of what a run was given: that a line ran, and what was typed, are two facts.
 pub(crate) fn line_of_a_command_that_ran(block: &crate::wire::WireBlock) -> Option<&str> {
-    let metadata = crate::chunk_text::opencode_metadata(block)?;
-    metadata.get("eidnara-typed-ran")?;
-    let typed = metadata.get(TYPED_RECORD).and_then(Value::as_str);
+    let metadata = Some(crate::chunk_text::opencode_metadata(block)?);
+    let is_own = !block.is_added && !has_marker_kind(metadata) && comment_in(metadata).is_none();
+    let record = metadata?.get("eidnara-typed-ran")?.as_str()?;
+    let is_of = |text: &String| is_own && record == format!("{:x}", Sha256::digest(text));
+    matches!(block.kind(), crate::wire::BlockKind::Text { text } if is_of(text)).then_some(())?;
+    let typed = metadata?.get(TYPED_RECORD).and_then(Value::as_str);
     let part = serde_json::json!({ "metadata": { TYPED_RECORD: typed } });
     Some(typed.filter(|_| untyped_mark(&part)).unwrap_or_default())
 }
