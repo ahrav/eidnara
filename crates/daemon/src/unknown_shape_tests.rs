@@ -712,3 +712,6 @@ async fn a_change_of_fold_authority_resets_a_known_shape_that_is_no_valid_set() 
         assert!(reset.starts_with("fold authority reset"), "{known:?}");
     }
 }
+
+#[path = "h678_listed_unknown_shape_tests.rs"]
+mod h678_listed_unknown_shape_tests;

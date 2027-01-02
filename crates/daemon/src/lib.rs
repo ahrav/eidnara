@@ -34177,7 +34177,11 @@ mod tests {
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
-            transient_tools: Default::default(),
+            transient_tools: match std::env::var("H678_LIST").as_deref() {
+                Ok("every") => crate::transient::TransientTools::every(),
+                Ok(names) => crate::transient::TransientTools::read(Some(&json!({ "retention": { "transient_tools": names.split(',').collect::<Vec<_>>() } }))).unwrap(),
+                Err(_) => Default::default(),
+            },
             verifier_enabled: false,
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
             statement_reading: crate::config::StatementReadingConfig::default(),
