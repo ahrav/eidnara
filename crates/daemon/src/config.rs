@@ -1429,15 +1429,31 @@ impl ConfigCache {
         effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
     }
 
-    /// The user's own `project_docs.files` as the user tier stands at this call, which decides what stays of the captured documents; a file that names no list has the default one. `None` where there is no file, where the merge cannot resolve it, and where its list is refused: none of them says that a document left the list.
+    /// The list that the user wrote at `project_docs.files` as the user tier stands at this call, by which captured documents end with no session. `None` where nothing tells what she took off it: with no home, no file or no such key, where the merge cannot resolve the file or refuses its list, and beside a key that stands twice or that Eidnara does not know, which can be a misspelled one. The default list is no word of hers, and an update can change it. A file of the other extension counts only from its second look on: a save can have hers aside for an instant.
     pub(crate) fn listed_documents(
         &mut self,
         xdg_config_home: Option<&std::ffi::OsStr>,
         home: Option<&std::ffi::OsStr>,
     ) -> Option<Vec<crate::project_docs::DocumentPath>> {
+        const _: () = assert!(matches!(
+            ConfigKey::ProjectDocsFiles.tier_class(),
+            TierClass::UserOnly
+        ));
+        let before = self.user.path.clone();
         let tier = self.user_tier(xdg_config_home, home);
+        // With no home the held file is that of an earlier call.
+        tier.user_config_path.as_ref()?;
+        let file = self.user.value.as_ref()?;
+        let is_other = self.user.path != before && before != Path::new("");
+        let is_told = !is_other
+            && file
+                .pointer(ConfigKey::ProjectDocsFiles.pointer())
+                .is_some()
+            && self.user.repeated_keys.is_empty()
+            && holds_known_keys(file)
+            && holds_known_keys_in(file, "project_docs");
         let is_resolved = tier.admission == ConfigAdmission::Admitted;
-        (is_resolved && !tier.project_doc_files_refused && !self.user.is_absent())
+        (is_told && is_resolved && !tier.project_doc_files_refused)
             .then(|| tier.project_doc_files.clone())
     }
 

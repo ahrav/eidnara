@@ -4694,11 +4694,17 @@ async fn a_refused_list_ends_no_document() {
     assert_eq!(evidence_is_live(&store, &guide), [false]);
 }
 
-/// What the maintenance pass asks for its list: the user's file under the configuration home `home`.
+/// What the maintenance pass asks for its list: the user's file under the configuration home `home`, by a clock that stands still, so that a slow look is no answer of its own.
 fn listed_under(home: &Path) -> UserConsent<Option<Vec<DocumentPath>>> {
+    let _clock = crate::memory_capture::stepped_clock::SteppedClock::new().lent_here();
     let home = home.as_os_str().to_owned();
     let base = move || (Some(home.clone()), None);
     UserConsent::of_user_tier(base, ConfigCache::listed_documents)
+}
+
+/// The list of `paths`, as the user's file gives it.
+fn list_of(paths: &[&str]) -> Option<Vec<DocumentPath>> {
+    Some(crate::project_docs::admit_document_paths(paths).unwrap())
 }
 
 /// Writes the user's file under `home`, with memory and both switches that store documents at `on`.
@@ -4766,9 +4772,9 @@ async fn a_maintenance_pass_ends_a_document_off_the_list_in_every_project() {
     assert_eq!(pass(), (false, 0, 0));
 }
 
-/// Where the user's file gives no list, the maintenance pass ends no copy: a file that is gone, one that cannot be read or parsed, one that gives no object, and a refused list, each behind a version that named the document. A file that names no list has the default one, which ends the copies beside it. It rejects a pass that takes an absent file or a refused list for the default one or for an empty one, and one that takes the default list for no list or for an empty one.
+/// Only a list that the user wrote ends a copy in a maintenance pass. A file that is gone, that cannot be read or parsed, that gives no object, that names no list, that is refused or whose list is refused, and one with a key twice or a key that Eidnara does not know ends none, each behind a list that the daemon has read and that leaves a live copy out. It rejects a pass that goes by that earlier list, one that takes any of these for the default list or for an empty one, and one that reads a misspelled key as no word on the list.
 #[tokio::test]
-async fn a_file_that_gives_no_list_ends_no_document_in_a_maintenance_pass() {
+async fn only_a_list_that_the_user_wrote_ends_a_document_in_a_maintenance_pass() {
     let paths = ["ARCHITECTURE.md", "GUIDE.md"];
     let (handler, dir, project) = capture_handler(docs_config(&paths), true).await;
     for path in paths {
@@ -4782,32 +4788,73 @@ async fn a_file_that_gives_no_list_ends_no_document_in_a_maintenance_pass() {
     let pass = || {
         let capture = &handler.source_capture;
         let ended = capture.end_unlisted(&store, &listed, &|| false).unwrap();
-        (ended, captured_paths(&store))
+        (ended, captured_paths(&store), store.tip().unwrap())
     };
-    let stays = (false, paths.map(str::to_owned).to_vec());
-    for refused in [
+    let stays = (
+        false,
+        paths.map(str::to_owned).to_vec(),
+        store.tip().unwrap(),
+    );
+    // The daemon reads a list that leaves both copies out, and no pass runs by it.
+    let reads_a_shorter_list = || {
+        write_list(&home, true, &[]);
+        assert_eq!(listed.word(), list_of(&[]));
+    };
+    for untold in [
         None,
         Some("{"),
         Some("[]"),
+        Some("{}"),
+        Some(r#"{ "project_docs": {} }"#),
         Some(r#"{ "project_docs": [] }"#),
         Some(r#"{ "project_docs": { "files": "GUIDE.md" } }"#),
         Some(r#"{ "project_docs": { "files": ["A.md", "A.md"] } }"#),
         Some(r#"{ "project_docs": { "files": ["../A.md"] } }"#),
+        Some(r#"{ "compaction": 1, "project_docs": { "files": [] } }"#),
+        Some(r#"{ "project_doc": { "files": [] } }"#),
+        Some(r#"{ "project_docs": { "file": [] } }"#),
+        Some(r#"{ "project_docs": { "files": [], "file": ["GUIDE.md"] } }"#),
+        Some(r#"{ "project_docs": { "files": [] }, "project_doc": { "files": ["GUIDE.md"] } }"#),
+        Some(r#"{ "project_docs": { "files": ["GUIDE.md"] }, "project_docs": { "files": [] } }"#),
     ] {
-        write_list(&home, true, &paths);
-        assert_eq!(pass(), stays, "the list names both");
-        match refused {
+        reads_a_shorter_list();
+        match untold {
             None => std::fs::remove_file(&file).unwrap(),
             Some(text) => std::fs::write(&file, text).unwrap(),
         }
-        assert_eq!(pass(), stays, "{refused:?}");
+        assert_eq!(listed.word(), None, "{untold:?}");
+        assert_eq!(pass(), stays, "{untold:?}");
     }
+    reads_a_shorter_list();
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
     assert_eq!(pass(), stays, "a directory in the file's place");
     std::fs::remove_dir(&file).unwrap();
-    std::fs::write(&file, "{}").unwrap();
-    assert_eq!(pass(), (true, vec!["ARCHITECTURE.md".to_owned()]));
+    // A save has the file aside, and one of the other name beside it lists nothing.
+    write_list(&home, true, &paths);
+    assert_eq!(pass(), stays, "the list names both");
+    let beside = home.join("eidnara/eidnara.json");
+    std::fs::write(&beside, r#"{ "project_docs": { "files": [] } }"#).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(pass(), stays, "a file of the other name");
+    std::fs::remove_file(&beside).unwrap();
+    // A key that Eidnara knew once holds no list back.
+    let written = r#"{ "transform_mode": 1, "project_docs": { "files": ["GUIDE.md"] } }"#;
+    std::fs::write(&file, written).unwrap();
+    assert_eq!(listed.word(), None, "the first look that finds it again");
+    let (ended, left, _) = pass();
+    assert_eq!((ended, left), (true, vec!["GUIDE.md".to_owned()]));
+
+    // One cache asked again with no home to read under has the file of the call before it still at hand.
+    let mut cache = ConfigCache::default();
+    let under = home.as_os_str();
+    assert_eq!(
+        cache.listed_documents(Some(under), None),
+        list_of(&["GUIDE.md"])
+    );
+    assert_eq!(cache.listed_documents(None, None), None);
+    let relative = std::ffi::OsStr::new("home");
+    assert_eq!(cache.listed_documents(Some(relative), None), None);
 }
 
 /// The list is read ahead of the rows and again ahead of each retirement. One that grows behind the first read keeps the copy that a session stored under it, which the walk finds off the older list, and the next pass keeps it too. Two passes that end one row write one commit, and a copy that an open session stores again ends at the next one. It rejects a pass that reads the list once, a receipt by the pass in place of the revision, and a walk left out while the list alone stands still.

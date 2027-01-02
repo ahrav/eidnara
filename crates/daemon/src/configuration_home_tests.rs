@@ -289,6 +289,7 @@ async fn a_home_that_is_not_decoded_or_not_resolved_turns_memory_off() {
             if is_read {
                 let other = |(read, unread): (&String, &str)| read != unread;
                 assert!(read.iter().zip(UNREAD).all(other), "{case}");
+                assert_eq!((read.len(), &*read[7]), (READ.len(), READ[7]), "{case}");
             } else {
                 assert_eq!(read, UNREAD, "{case}");
             }
