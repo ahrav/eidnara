@@ -106,3 +106,11 @@ H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<director
 - `out/readme-after-the-tip/`: what `tariff.ts --report` prints for the three commits that touched the README
   between the tip that the seat read (`efa303331b`) and `5636505c33`, with the release of 29 December on file: none
   and none, and two sentences for #2806.
+- `news.ts`, `out/*/added.tsv`, `out/*/news.tsv`, `out/news-*.txt`, `readings/news-contract-since-release-1.txt`:
+  the new sentences, which `tariff.ts` gives no symbol, though a tariff marks new matter too. `tariff.ts` now writes
+  each unit that a commit puts in and that is nobody's successor to `added.tsv`; its events are as before.
+  `bun outside/h620-tariff/news.ts --run <run directory> [--filed TAG] [--tip REV] [--readings FILE]` says of each
+  whether it stands under a heading of the sheet on file and in the sheet's own words, and counts three lists that a
+  check could print. With release 1 on file: 856 new sentences, 199 under a filed heading in the sheet's own words,
+  56 under "Client rules" or "Evolution". One reader's classes of the 199: 22 say what a client or a host is to do in
+  a matter of the sheet on file, 73 what the provider or a build does there, 104 speak of a new matter.

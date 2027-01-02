@@ -1,0 +1,28 @@
+new units 873: sentences and table rows 856 (in 56 commits, a commit's median 8.5, the most 95), lines of code blocks and headings 17
+under a heading of the sheet on file 476, under a heading that the sheet does not hold 380
+under a filed heading: with a backticked word that the sheet lacks 254, naming a version that the sheet does not name 78, with either 277
+under a filed heading, in the sheet's own words 199: in 40 commits, a commit's median 4, the most 16; at the tip as they arrived 168
+    67  Deployment
+    16  Records the host owns
+    15  Client rules
+    13  Bind's request
+    13  The caller's action for each word
+    13  Read's answer
+    10  Evolution
+    10  Keys and revisions
+     8  Bind's answer
+     8  How a request is checked
+     7  What Find promises
+     7  Read-only
+     4  Timing
+     3  Untrusted text
+     2  What no answer reveals
+     2  The principal's limit
+     1  Changing this document
+under "Client rules" or "Evolution" 56: in 14 commits, a commit's median 2, the most 11
+one reader's classes of the 199: A 104, R 22, S 73
+  A: in 26 commits, a commit's median 4, the most 12; pull requests #1845 #1915 #2011 #2082 #2014 #2013 #2096 #2202 #2123 #2208 #2244 #2245 #2399 #2386 #2376 #2342 #2544 #2585 #2496 #2646 #2673 #2706 #2711 #2723 #2781 #2791
+  R: in 6 commits, a commit's median 2, the most 10; pull requests #1826 #1869 #2042 #2520 #2721 #2734
+  S: in 19 commits, a commit's median 3, the most 15; pull requests #1753 #1785 #1783 #1782 #1825 #1832 #1845 #1913 #2082 #2013 #2042 #2202 #2318 #2544 #2585 #2496 #2673 #2711 #2734
+of the 56 under "Client rules" or "Evolution", read 25: A 4, R 16, S 5
+of the 199, those that name a client, a host or a caller 52: A 26, R 11, S 15

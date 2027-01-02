@@ -339,6 +339,8 @@ function walk(): void {
   ledger.forEach((entry) => hold(entry.text, entry.id));
   const log = git(["log", "--first-parent", "--reverse", "--format=%H%x09%cI%x09%s", `${filedRev}..${tipRev}`, "--", page]);
   const events: Event[] = [];
+  // The units that a commit puts in and that are nobody's successor: new sentences, which get no symbol.
+  const newUnits: string[] = [tsv(["commit", "date_utc", "pull", "section", "kind", "text"])];
   const rows: string[] = [tsv(["commit", "date_utc", "pull", ...SYMBOLS.map((symbol) => `filed_${symbol}`),
     "draft_units_taken", "units_added", "pins_broken", "pins_broken_on_filed", "red", "subject"])];
   for (const line of log.split("\n").filter((entry) => entry !== "")) {
@@ -375,6 +377,10 @@ function walk(): void {
       const gone = before.slice(hunk.oldAt, hunk.oldAt + hunk.oldLen);
       const come = arrivals[index]!;
       const next = successors(gone, come);
+      const heirs = new Set(next.filter((at) => at >= 0));
+      come.forEach((unit, at) => {
+        if (!heirs.has(at)) newUnits.push(tsv([commit.slice(0, 10), date, pull, unit.section, unit.kind, unit.text]));
+      });
       gone.forEach((unit, at) => {
         const filed = holders.get(unit.text) ?? [];
         if ((spare.get(unit.text) ?? 0) > 0) {
@@ -408,10 +414,11 @@ function walk(): void {
     rows.push(tsv([commit.slice(0, 10), date, pull, ...SYMBOLS.map((symbol) => count[symbol]!), count.draft!,
       added, broken.length, brokenOnFiled.size, red, subject]));
   }
-  report(ledger, events, rows);
+  report(ledger, events, rows, newUnits);
 }
 
-function report(ledger: Entry[], events: Event[], rows: string[]): void {
+function report(ledger: Entry[], events: Event[], rows: string[], added: string[]): void {
+  writeFileSync(join(out, "added.tsv"), added.join("\n") + "\n");
   writeFileSync(join(out, "commits.tsv"), rows.join("\n") + "\n");
   writeFileSync(
     join(out, "events.tsv"),

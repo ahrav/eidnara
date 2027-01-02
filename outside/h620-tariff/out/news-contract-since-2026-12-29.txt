@@ -1,0 +1,25 @@
+new units 339: sentences and table rows 337 (in 29 commits, a commit's median 8, the most 50), lines of code blocks and headings 2
+under a heading of the sheet on file 326, under a heading that the sheet does not hold 11
+under a filed heading: with a backticked word that the sheet lacks 92, naming a version that the sheet does not name 0, with either 92
+under a filed heading, in the sheet's own words 234: in 27 commits, a commit's median 6, the most 23; at the tip as they arrived 214
+    62  What the default branch's build serves
+    31  Deployment
+    31  Capture's request
+    23  The caller's action for each word
+    20  Records the host owns
+     9  Client rules
+     7  Read-only
+     6  Keys and revisions
+     5  Untrusted text
+     5  End
+     5  How a request is checked
+     5  When memory is off, and the deadline
+     4  Bind's answer
+     4  What Find promises
+     3  Bind's request
+     3  Write's request
+     3  Write's answer
+     3  A write sent again
+     3  What the host holds under an ended source
+     2  Evolution
+under "Client rules" or "Evolution" 13: in 6 commits, a commit's median 1.5, the most 6
