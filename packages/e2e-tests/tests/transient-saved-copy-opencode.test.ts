@@ -1,9 +1,10 @@
 /**
  * OpenCode 1.19.6 shortens a large result, saves the whole to a file and names that file in the result. What the agent
- * reads from the file is the result of another tool. With the first tool in `retention.transient_tools`, no file below
- * Eidnara's data directory holds a line that the agent read there. With no tool listed one does, which also shows that the
- * search sees it, and so does one where the list names another tool alone: a rule by the directory of the saved files, or
- * for each later read, keeps nothing there.
+ * reads from the file is the result of another tool, and a subagent that is handed the path reads it in a session that holds
+ * no result which named it. With the first tool in `retention.transient_tools`, no file below Eidnara's data directory holds
+ * a line that either read there. With no tool listed one does, which also shows that the search sees it, and so does one that
+ * the agent read where the list names another tool alone: a rule by the directory of the saved files, or for each later read,
+ * keeps nothing there. Of a subagent's read nothing tells whose result the file holds, so any list withholds it.
  */
 
 import { describe, expect, it } from "bun:test";
@@ -14,7 +15,12 @@ import { closeSession } from "../src/corpus-sessions/opencode-mix";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { runScriptedToolCall } from "../src/scripted-tool-call";
+import {
+    findToolResultText,
+    publishedToolName,
+    runScriptedToolCall,
+    DEFAULT_SCRIPTED_TOOL_USAGE as usage,
+} from "../src/scripted-tool-call";
 
 const PLANTED = "amber lantern folds seven quiet maps";
 const LINES = 6_000;
@@ -42,10 +48,15 @@ function filesWith(root: string, text: string): string[] {
 
 describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a result", () => {
     it.each([
-        { listed: ["bash"] },
-        { listed: ["glob"] },
-        { listed: [] },
-    ])("leaves its text in a file of Eidnara's only where the list does not name the tool: $listed", async ({
+        { reader: "the agent", listed: ["bash"], isKept: false },
+        { reader: "the agent", listed: ["glob"], isKept: true },
+        { reader: "the agent", listed: [], isKept: true },
+        { reader: "a subagent", listed: ["bash"], isKept: false },
+        { reader: "a subagent", listed: ["glob"], isKept: false },
+        { reader: "a subagent", listed: [], isKept: true },
+    ])("leaves its text in a file of Eidnara's only where nothing withholds it: $reader, $listed", async ({
+        reader,
+        isKept,
         listed,
     }) => {
         const config = {
@@ -87,12 +98,52 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
             const saved = parts.find((part) => part.tool === "bash")?.state?.metadata?.outputPath;
             expect(saved, JSON.stringify(parts)).toBeString();
 
-            const read = await runScriptedToolCall(h, sessionId, {
-                tool: "read",
-                input: { filePath: saved, offset: PLANTED_AT - 5, limit: 10 },
-                prompt: "Read the middle of it.",
-            });
-            expect(read.resultText).toContain(PLANTED);
+            const input = { filePath: saved, offset: PLANTED_AT - 5, limit: 10 };
+            const prompt = "Read the middle of it.";
+            if (reader === "the agent") {
+                const read = await runScriptedToolCall(h, sessionId, {
+                    tool: "read",
+                    input,
+                    prompt,
+                });
+                expect(read.resultText).toContain(PLANTED);
+            } else {
+                h.resetMock();
+                const isHanded = { task: false, read: false };
+                const handed = {
+                    description: "Read a file",
+                    prompt: `Read ${saved}`,
+                    subagent_type: "general",
+                };
+                h.mock.addMatcher((body) => {
+                    const text = JSON.stringify(body.messages);
+                    const tool = text.includes(prompt) ? "task" : "read";
+                    const name = publishedToolName(body, tool);
+                    if (tool === "read" && text.includes(PLANTED)) {
+                        return { text: `It says: ${PLANTED}`, usage };
+                    }
+                    if (!name || isHanded[tool]) return null;
+                    isHanded[tool] = true;
+                    const call = {
+                        id: `toolu_${tool}`,
+                        name,
+                        input: tool === "task" ? handed : input,
+                    };
+                    return {
+                        content: [{ type: "tool_use", ...call }],
+                        stop_reason: "tool_use" as const,
+                        usage,
+                    };
+                });
+                h.mock.setDefault({ text: "I had it read.", usage });
+                await h.sendPrompt(sessionId, prompt);
+                expect(isHanded).toEqual({ task: true, read: true });
+                // The parent is given the report, and the child's session stored a pass.
+                expect(findToolResultText(h, "toolu_task")).toContain(PLANTED);
+                await h.host.settledSourceCapture();
+                const stored = filesWith(managedSubtreePath(h.env.dataDir), handed.prompt);
+                expect(stored.some((file) => file.includes("/store.db"))).toBeTrue();
+            }
             // The pass that brings the read can find the job of the one ahead of it still at work.
             await closeSession(h, sessionId);
             await h.host.settledSourceCapture();
@@ -101,12 +152,13 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
                 const isIn = (place: string) => files.some((file) => file.includes(place));
                 return { files, row: isIn("/store.db"), source: isIn("/artifacts/objects/") };
             };
-            // The turn behind the read is stored and captured, so its pass, which offers the read too, was.
+            // The turn behind the read is stored and captured, so its pass, which offers what this session read or was told, was.
             expect(placesOf("close the session")).toMatchObject({ row: true, source: true });
-            const isKept = !(listed as readonly string[]).includes("bash");
             const planted = placesOf(PLANTED);
             expect(planted).toMatchObject({ row: isKept, source: isKept });
             expect(planted.files.length > 0, planted.files.join("\n")).toBe(isKept);
+            // No report repeats this line of the read, so it stands only where the reader's own session stored it.
+            expect(placesOf(`made line ${PLANTED_AT - 1}`).row).toBe(isKept);
         } finally {
             await h.dispose();
         }

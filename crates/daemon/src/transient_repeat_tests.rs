@@ -557,6 +557,7 @@ fn walked(
         last,
         looked,
         &waits,
+        &|_| false,
         None,
         Default::default(),
     );
@@ -1527,5 +1528,174 @@ async fn a_failed_command_leaves_a_record_where_its_command_line_holds_no_line()
         let failures: i64 = kernel.query_row(failures, [], |row| row.get(0)).unwrap();
         assert_eq!(failures, records, "{command}");
         assert_eq!(stage.kept(&[SAID]), BTreeMap::new(), "{command}");
+    }
+}
+
+/// A file to which the harness saved a long result. Nothing tells whose result, where no result of the session named it.
+fn saved_file(harness: &str) -> &'static str {
+    match harness {
+        "pi" => "/made/tmp/pi-bash-0123456789abcdef.log",
+        _ => "/made/share/opencode/tool-output/tool_01ABCdef",
+    }
+}
+
+/// A turn in which `bash` prints `output`, and the record of its result names the saved file where `names_it`; then a tool
+/// does `more`, and the agent reads that file, answers and says more.
+fn read_back(harness: &str, output: &str, names_it: bool, more: Value) -> Vec<Value> {
+    let (file, read) = (saved_file(harness), format!("1: {READ}"));
+    let turn = json!([{ "types": "go on" }, { "call": ["bash", {}, output] }, { "says": "I go on.", "call": more },
+        { "call": ["read", { "path": file }, read] }, { "says": "It is read." }, { "says": "All done." }]);
+    let mut rows = rows_of(harness, &turn).0;
+    match harness {
+        _ if !names_it => {}
+        "pi" => rows[2]["message"]["details"]["fullOutputPath"] = json!(file),
+        _ => rows[1]["parts"][1]["state"]["metadata"]["outputPath"] = json!(file),
+    }
+    rows
+}
+
+/// While a tool is listed, what is read from a saved file is withheld with the answer to it, unless a kept result of the
+/// session names the file as its own. A text that shows the path, as a listing of the directory does, names none. Where a
+/// subagent's report is withheld, a file that its text names goes with it, also where a kept result named the same.
+#[test]
+fn a_saved_file_of_an_unknown_result_is_withheld() {
+    let withheld = |harness: &str, rows: &[Value], waits: bool| {
+        let (_, answers, _) = walked(harness, rows, &BTreeMap::new(), &Default::default(), waits);
+        answers.mids().collect::<Vec<_>>().join(" ")
+    };
+    for (harness, both) in [("pi", "m4 r3"), ("opencode", "m3 m4")] {
+        for (names_it, expected) in [(true, ""), (false, both)] {
+            let rows = read_back(harness, saved_file(harness), names_it, Value::Null);
+            assert_eq!(withheld(harness, &rows, false), expected, "{harness}");
+        }
+    }
+    // What names the file, and whether the read is then kept. Each result but the last stands in Pi's window alone.
+    let file = saved_file("pi");
+    let notice = format!("made\n[Full output: {file}]");
+    for (case, tool, output, record, is_kept) in [
+        ("its record", "bash", "made", file, true),
+        (
+            "another directory",
+            "bash",
+            "made",
+            "/tmp/pi-bash-0123456789abcdef.log",
+            false,
+        ),
+        (
+            "a shell's notice, as behind a timeout",
+            "bash",
+            &*notice,
+            "",
+            true,
+        ),
+        ("a text that quotes a notice", "read", &notice, "", false),
+        ("a line that she ran", "", "made", file, true),
+    ] {
+        let mut rows = read_back("pi", output, false, Value::Null);
+        if tool.is_empty() {
+            let ran = json!({ "role": "bashExecution", "command": "made", "output": output, "exitCode": 0, "cancelled": false,
+                "truncated": true, "fullOutputPath": record, "timestamp": AT_MS });
+            rows.splice(1..3, [pi_row("b1", ran)]);
+        } else {
+            rows[1]["message"]["content"][0]["name"] = json!(tool);
+            rows[2]["message"]["toolName"] = json!(tool);
+            if !record.is_empty() {
+                rows[2]["message"]["details"]["fullOutputPath"] = json!(record);
+            }
+        }
+        assert_eq!(withheld("pi", &rows, false).is_empty(), is_kept, "{case}");
+    }
+    let report = json!(["task", {}, format!("See {}", saved_file("opencode"))]);
+    let mut rows = read_back("opencode", "made", true, report);
+    rows[2]["parts"][2]["state"]["metadata"]["sessionId"] = json!("of-a-subagent");
+    assert_eq!(withheld("opencode", &rows, false), "");
+    assert_eq!(withheld("opencode", &rows, true), "m2 m3 m4");
+    // The report names a file of that name in another directory, or this one by the end of its path.
+    for (named, both) in [("/elsewhere", "m2 m3"), ("~", "m2 m3 m4")] {
+        let end = saved_file("opencode").split_once("share").unwrap().1;
+        rows[2]["parts"][2]["state"]["output"] = json!(format!("See {named}{end}."));
+        assert_eq!(withheld("opencode", &rows, true), both, "{named}");
+    }
+    // A name that only begins as such a file's is one of her own.
+    for (path, is_kept) in [
+        ("/made/opencode/tool-output/tool_guide.md", true),
+        ("/made/opencode/tool-output/tool_01AB", false),
+    ] {
+        let mut rows = read_back("opencode", "made", false, Value::Null);
+        let of_it = json!(rows)
+            .to_string()
+            .replace(saved_file("opencode"), path);
+        rows = serde_json::from_str(&of_it).unwrap();
+        assert_eq!(
+            withheld("opencode", &rows, false).is_empty(),
+            is_kept,
+            "{path}"
+        );
+    }
+}
+
+/// A result that stands in the place of another is judged as a new one: the harness can give a call other arguments.
+#[test]
+fn a_read_of_a_saved_file_in_the_place_of_another_is_withheld() {
+    let rows = read_back("pi", "made", false, Value::Null);
+    let other = json!(rows)
+        .to_string()
+        .replace(saved_file("pi"), "/made/notes.txt")
+        .replace(READ, PLAIN);
+    let first = first_walk("pi", &serde_json::from_str::<Vec<Value>>(&other).unwrap());
+    assert!(first.1.mids().next().is_none());
+    let later = walked("pi", &rows, &first.2, &first.1.looked, false);
+    assert_eq!(later.1.mids().collect::<Vec<_>>(), ["m4", "r3"]);
+    let same = walked(
+        "pi",
+        &serde_json::from_str::<Vec<Value>>(&other).unwrap(),
+        &first.2,
+        &first.1.looked,
+        false,
+    );
+    assert!(same.1.mids().next().is_none());
+}
+
+/// A kept result's own file is read back behind a fold that took the result, since its row names the file. Without that row
+/// the same read is withheld, and it stays so at the next pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_kept_results_file_is_read_back_behind_a_fold() {
+    for harness in ["pi", "opencode"] {
+        let file = saved_file(harness);
+        let output = match harness {
+            "pi" => format!("made\n[Full output: {file}]"),
+            _ => format!("... output truncated; full content saved to {file} ...\nmade"),
+        };
+        let rows = read_back(harness, &output, true, Value::Null);
+        let at = if harness == "pi" { 3 } else { 2 };
+        // A result that lists the directory, as a subagent can, names no file as its own.
+        let listing = read_back(harness, saved_file(harness), false, Value::Null);
+        for (rows, seen, from, is_known) in [
+            (&rows, Some(at), at, true),
+            (&rows, None, at, false),
+            (&listing, Some(at), 0, false),
+            (&listing, Some(at), at, false),
+        ] {
+            let mut stage = Stage::open(harness).await;
+            if let Some(seen) = seen {
+                stage.pass(&rows[..seen], 0).await;
+            }
+            stage.pass(&rows[from..], 1).await;
+            stage.pass(&rows[from..], 2).await;
+            assert_eq!(stage.kept(&[READ]).is_empty(), !is_known, "{harness}");
+        }
+        // A history that cannot be read is no empty one.
+        let stage = Stage::open(harness).await;
+        let request = request(harness, &rows[at..], 0, 0);
+        let mut request: TransformRequest = serde_json::from_value(request).unwrap();
+        request.transient_tools = listed(&[VAULT]);
+        let window = messages_of(harness, request.native_messages.as_deref().unwrap());
+        request.messages = wire::IngressMessages(window);
+        let (meta, looked) = Default::default();
+        let look = || TransientAnswers::in_window(&stage.store, &request, &meta, &looked);
+        assert!(look().is_ok());
+        let lost = "ALTER TABLE tags RENAME TO lost";
+        stage.store.execute_tag_sql_for_test(lost).unwrap();
+        assert!(look().is_err(), "{harness}");
     }
 }

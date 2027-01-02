@@ -185,14 +185,20 @@ pub(super) fn is_own_summary(row: &Value) -> bool {
 /// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
 /// where it names none, as behind a timeout or an abort, each that a notice in its text names.
 pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
-    let mut members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
-    if let Some(path) = members.find_map(|member| message.pointer(member)?.as_str()) {
+    if let Some(path) = recorded_copy(message) {
         return vec![path];
     }
     let parts = message.get("content").and_then(Value::as_array);
     let texts = (parts.into_iter().flatten()).filter_map(|part| part.get("text")?.as_str());
     let copies = texts.flat_map(str::lines).filter_map(noticed_copy);
     copies.collect()
+}
+
+/// The file that the record of `message` names as that of its whole output.
+pub(crate) fn recorded_copy(message: &Value) -> Option<&str> {
+    let members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
+    let mut paths = members.filter_map(|member| message.pointer(member)?.as_str());
+    paths.find(|path| std::path::Path::new(path).is_absolute())
 }
 
 /// The file that `line` names where it is Pi's notice: `[Showing ... Full output: <path>]` of its shell tool, or

@@ -28,11 +28,13 @@
 //! A line of a transient result that comes back behind it, word for word, is cut out of what is kept ([`repeated_lines`]).
 
 use std::borrow::Cow;
+use std::cell::{Cell, OnceCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
+use regex::Regex;
 use serde_json::Value;
 
 use crate::codec;
@@ -45,7 +47,7 @@ use crate::tool_vocabulary::{
     QUESTION_TOOL, command_line, is_injected_todo_tool, repeats_its_call,
 };
 use crate::transform::{TransformRequest, carries_synthetic_todo};
-use crate::wire::{BlockKind, IngressMessage, WireBlock, block_id};
+use crate::wire::{BlockKind, IngressMessage, WireBlock, block_id, split_block_id};
 
 /// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
 pub(crate) use kernel::TRANSIENT_DIGEST;
@@ -338,12 +340,13 @@ impl TransientAnswers {
             last,
             &none,
             &|_| false,
+            &|_| false,
             None,
             sums,
         )
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window. `looked` is what the look of the session's last pass in this process found. `summaries` are the ids of the harness's own, each of which is withheld whole, under each list that the walk is given.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window. `looked` is what the look of the session's last pass in this process found, and `has_named` tells whether a kept result that has left the window named the saved file at the end of a text as its own. `summaries` are the ids of the harness's own, each of which is withheld whole, under each list that the walk is given.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     #[allow(clippy::too_many_arguments)]
@@ -355,6 +358,7 @@ impl TransientAnswers {
         last: LastWindow<'_>,
         looked: &'w Looked,
         waits: &dyn Fn(&str) -> bool,
+        has_named: &dyn Fn((&str, &str)) -> bool,
         read: Option<&'w TransientTools>,
         summaries: BTreeSet<String>,
     ) -> Self {
@@ -379,6 +383,7 @@ impl TransientAnswers {
         let mut bringing: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
         let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
+        let mut saved = SavedFiles::default();
         let mut look = Look::new(looked, tools);
         let (mut repeats, mut edited) = (BTreeMap::new(), BTreeSet::new());
         let mut words_of = BTreeMap::new();
@@ -489,6 +494,10 @@ impl TransientAnswers {
                     withheld.insert(index);
                     copies.extend(saved_copies(row, Default::default()));
                     pass_by(&mut look, texts_of(block), is_unread);
+                } else if block.shell_output.is_some() {
+                    saved
+                        .kept
+                        .extend(own_copy(row, Default::default(), SHELL_TOOL));
                 }
                 if block.result_place().is_some() && lets_go(index, block) && own() {
                     freed = freed.max(step);
@@ -527,7 +536,17 @@ impl TransientAnswers {
                                 .is_some_and(|at| is_the_word(at) || is_a_known_cut || is_kept(at))
                     };
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
-                    let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
+                    // One that was withheld for want of a readable list alone was never kept.
+                    let is_unkept =
+                        is_as_new() || marked(index) && stored.get(index).is_some_and(is_the_word);
+                    let input = row.and_then(|row| codec::opencode::input(row, part));
+                    let given = saved.named_by(call, input);
+                    // No result of the session tells whose a saved file is that a subagent was handed.
+                    let is_of_another = |one: &(&str, &str)| {
+                        !tools.is_empty() && !saved.is_kept(*one) && !has_named(*one)
+                    };
+                    let is_reported = |one: &(&str, &str)| saved.is_reported(*one);
+                    let names_one = match input {
                         Some(input) => copies.iter().any(|copy| holds(input, copy)),
                         None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
@@ -540,19 +559,32 @@ impl TransientAnswers {
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let was_held = has_held && was_withheld(content, stored, index);
                     let awaits_one = report.is_some() && is_as_new() && report.is_some_and(waits);
-                    let brings_one = names_one || (is_known && was_held) || awaits_one;
-                    let is_unread = is_unread && !(names_one || was_held || awaits_one);
+                    let is_reported = given.iter().any(is_reported);
+                    let is_of_another = is_unkept && given.iter().any(is_of_another);
+                    let brings_one = names_one
+                        || is_reported
+                        || is_of_another
+                        || is_known && was_held
+                        || awaits_one;
+                    let is_so_as_read = is_reported || is_of_another && !as_read.is_empty();
+                    let is_unread =
+                        is_unread && !(names_one || is_so_as_read || was_held || awaits_one);
                     // A call that names the file of its own result has read no earlier one.
                     if takes_its_copy() {
                         copies.extend(saved_copies(row, part));
                     }
                     if is_known && !brings_one {
+                        saved.kept.extend(own_copy(row, part, tool_name));
                         // A `question` holds what the person typed, and the output of a command that she ran is hers.
                         if tool_name != QUESTION_TOOL && !commands.contains(&message.mid) {
                             look_at(&mut look);
                             // A source is made of it.
                             error.inspect(|error| look.add_to(&mut words, error));
                         }
+                    } else if report.is_some() {
+                        saved
+                            .reported
+                            .extend(saved_results(&texts_of(block)).map(whole_path));
                     }
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
@@ -612,6 +644,7 @@ impl TransientAnswers {
                     let names_one = copies.iter().any(|copy| holds(input, copy));
                     let named = naming.entry(execution_id(block, id)).or_insert((at, false));
                     *named = (at, names_one || *named == (at, true));
+                    saved.give(at, execution_id(block, id), input);
                     let answered_by = (step + 1) * usize::from(ends(index));
                     open.push((Some(execution_id(block, id)), answered_by));
                 }
@@ -663,7 +696,7 @@ impl TransientAnswers {
             let (read, stored) = (tools.as_read(), known.clone());
             let (part, summaries) = (Some(&read), summaries.clone());
             let staying = Self::walk(
-                messages, native, tools, known, last, looked, waits, part, summaries,
+                messages, native, tools, known, last, looked, waits, has_named, part, summaries,
             );
             Arc::new(Unread {
                 read,
@@ -761,9 +794,28 @@ impl TransientAnswers {
             Some(codec::native_id(profile, row, tools)?.into_owned())
         });
         let (summaries, messages) = (summaries.collect(), &request.messages);
-        Ok(Self::walk(
-            messages, native, tools, &known, last, looked, &waits, None, summaries,
-        ))
+        let (shown, failed) = (OnceCell::new(), Cell::new(None));
+        let is_shown = |mid: &str| {
+            let mids = || messages.iter().map(|message| &*message.mid);
+            (shown.get_or_init(|| mids().collect::<BTreeSet<_>>())).contains(mid)
+        };
+        let has_named = |(path, name): (&str, &str)| {
+            let rows = store.tool_results_that_hold(&request.session_id, name);
+            let rows = rows.unwrap_or_else(|error| {
+                failed.set(Some(error));
+                Vec::new()
+            });
+            rows.iter().any(|(id, text)| {
+                // A tool can print such a notice too, and then that file is kept.
+                split_block_id(id).is_some_and(|(mid, _)| !is_shown(mid))
+                    && noticed_copy(text).is_some_and(|copy| is_path(path, copy))
+            })
+        };
+        let answers = Self::walk(
+            messages, native, tools, &known, last, looked, &waits, &has_named, None, summaries,
+        );
+        // What was asked of rows that could not be read was answered for none.
+        failed.into_inner().map_or(Ok(answers), Err)
     }
 
     /// The rows of `window`, OpenCode's or Pi's, without the harness's own summaries, without the lines of a transient result that a message repeats and without what the model said in the answers, and how many rows hold something else that is withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
@@ -1164,6 +1216,110 @@ fn saved_copies<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Vec<&'r str>
 /// The session of the subagent whose answer the result of `call` in `row` brings, where the harness names one.
 fn reporting_session<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Option<&'r str> {
     codec::opencode::reporting_session(row?, call)
+}
+
+/// Where `texts` hold a path to which a harness saves a long result: the text up to the end of the path, and the path's end.
+fn saved_results<'t>(texts: &[&'t str]) -> impl Iterator<Item = (&'t str, &'t str)> {
+    static SAVED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(codec::SAVED_RESULT).expect("a pattern"));
+    // A longer name that begins so is no such file. A sentence can end behind one.
+    let ends = |rest: &str| {
+        let goes_on = |one: char| one.is_alphanumeric() || "_/~".contains(one);
+        let behind = rest.trim_start_matches(['.', '-']);
+        !behind.starts_with(goes_on)
+    };
+    texts.iter().flat_map(move |text| {
+        let found = SAVED.find_iter(text);
+        let found = found.filter(move |name| ends(&text[name.end()..]));
+        found.map(|name| (&text[..name.end()], name.as_str()))
+    })
+}
+
+/// Whether a path in a text can begin behind `one`.
+fn begins_a_path(one: char) -> bool {
+    one.is_whitespace() || "\"'`=(<[{,;:".contains(one)
+}
+
+/// Whether the path at the end of `text` is `copy`, and no longer one that ends so.
+fn is_path(text: &str, copy: &str) -> bool {
+    let ahead = text.strip_suffix(copy);
+    ahead.is_some_and(|ahead| ahead.is_empty() || ahead.ends_with(begins_a_path))
+}
+
+/// The path at the end of `text`, or its end `name` where the text does not show the beginning, as behind a `~`.
+fn whole_path<'t>((text, name): (&'t str, &'t str)) -> &'t str {
+    let path = text.rsplit(begins_a_path).next().unwrap_or(name);
+    if path.starts_with('/') { path } else { name }
+}
+
+/// The file that the harness's last notice in `text` names as that of the whole result.
+fn noticed_copy(text: &str) -> Option<&str> {
+    static NOTICE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(codec::SAVED_NOTICE).expect("a pattern"));
+    let path = NOTICE.captures_iter(text).last()?.name("path")?.as_str();
+    saved_results(&[path]).next().map(|(path, _)| path)
+}
+
+/// The file to which the harness saved the result of `call` in `row`, or a shell line's, by its own record. Pi's shell tool
+/// names it in the text alone behind a timeout or an abort. Another tool's text can quote such a notice, and names none.
+fn own_copy<'r>(row: Option<&'r Value>, call: (&str, usize), tool_name: &str) -> Option<&'r str> {
+    let pis = row.filter(|row| row.get("parts").is_none());
+    let pis = pis.and_then(|row| row.get("message"));
+    let is_noticed = pis.is_some_and(|pis| codec::pi::recorded_copy(pis).is_none());
+    let own = saved_copies(row, call).pop();
+    own.filter(|_| !is_noticed || tool_name == SHELL_TOOL)
+}
+
+/// Whose the files are to which the harness saved long results, as far as a walk has come.
+#[derive(Default)]
+struct SavedFiles<'w> {
+    /// Those of the results that are kept.
+    kept: BTreeSet<&'w str>,
+    /// Those that a withheld report names, by [`whole_path`].
+    reported: BTreeSet<&'w str>,
+    /// The saved files that the arguments of each call name, by [`saved_results`], and the message of the call.
+    given: BTreeMap<&'w str, (usize, Vec<(&'w str, &'w str)>)>,
+}
+
+impl<'w> SavedFiles<'w> {
+    /// Takes in the arguments of `call`, which stands in the message `at`. A later turn can use an id again.
+    fn give(&mut self, at: usize, call: &'w str, input: &'w Value) {
+        let given = self.given.entry(call).or_default();
+        if given.0 != at {
+            *given = (at, Vec::new());
+        }
+        given.1.extend(saved_results(&texts_in(input)));
+    }
+
+    /// The saved files that `call` names, by its own `input` where the row of the result holds that.
+    fn named_by(&self, call: &str, input: Option<&'w Value>) -> Vec<(&'w str, &'w str)> {
+        match input {
+            Some(input) => saved_results(&texts_in(input)).collect(),
+            None => self
+                .given
+                .get(call)
+                .map_or(Vec::new(), |given| given.1.clone()),
+        }
+    }
+
+    fn is_kept(&self, (path, _): (&str, &str)) -> bool {
+        self.kept.iter().any(|copy| is_path(path, copy))
+    }
+
+    fn is_reported(&self, (path, name): (&str, &str)) -> bool {
+        let is_one = |copy: &&str| is_path(path, copy) || *copy == name;
+        self.reported.iter().any(is_one)
+    }
+}
+
+/// Each string of `value`, at any depth.
+fn texts_in(value: &Value) -> Vec<&str> {
+    match value {
+        Value::String(text) => vec![text],
+        Value::Array(items) => items.iter().flat_map(texts_in).collect(),
+        Value::Object(fields) => fields.values().flat_map(texts_in).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Whether a text of a call's `arguments` holds `path`.

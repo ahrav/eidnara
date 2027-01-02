@@ -3211,7 +3211,7 @@ serve versions 1 and 2 already.
 - State: in force from the day it lands (#2627).
 - Choice: a line of 16 bytes or more of a result that the user lists is cut out of what the daemon keeps of each later
   block of the model or of a tool, and `[line withheld]` stands in its place. The cut is made at each reader that keeps
-  text, and what the harness is served stays whole.
+  text, and what the harness is served stays whole. While a tool is listed, a result whose call names a file to which the harness saves long results is withheld as well, unless a result that the session keeps named the file.
 - Reason: a gate that knows a result by its tool and an answer by its place kept the line on each of six roads by which an
   agent repeats it. The line cannot be looked for at a later time, since no row may hold it or a digest of it.
   So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
@@ -3233,7 +3233,8 @@ serve versions 1 and 2 already.
 - Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_kept_nowhere`,
   `crates/daemon/src/transient_repeat_tests.rs#two_repeated_lines_leave_equal_data_homes`,
   `crates/daemon/src/transient_repeat_tests.rs#a_line_stays_out_behind_a_restart_and_a_compaction` and
-  `crates/daemon/src/transient_repeat_tests.rs#an_edit_around_a_line_takes_an_unrendered_fold_back`, with Section 7.9 of `docs/host-wire-protocol.md`.
+  `crates/daemon/src/transient_repeat_tests.rs#an_edit_around_a_line_takes_an_unrendered_fold_back` and
+  `packages/e2e-tests/tests/transient-saved-copy-opencode.test.ts`, with Section 7.9 of `docs/host-wire-protocol.md`.
 
 ### D140. What the portable memory interface campaign decided since the close of its cycle 93
 

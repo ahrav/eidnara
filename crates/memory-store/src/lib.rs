@@ -11849,6 +11849,25 @@ impl MemoryStore {
         })?)
     }
 
+    /// The block id and the text of each stored tool result of `session_id` that holds `part`.
+    pub fn tool_results_that_hold(
+        &self,
+        session_id: &str,
+        part: &str,
+    ) -> Result<Vec<(String, String)>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT block_id, source_bytes FROM tags
+                 WHERE session_id = ?1 AND kind = 'tool_result' AND instr(source_bytes, ?2) > 0",
+            )?;
+            let rows = stmt.query_map(params![session_id, part.as_bytes()], |row| {
+                let text: Vec<u8> = row.get(1)?;
+                Ok((row.get(0)?, String::from_utf8_lossy(&text).into_owned()))
+            })?;
+            rows.collect()
+        })?)
+    }
+
     /// Returns window rows and the session's newest `newest.max(1)` non-window rows by tag.
     /// A window row's block ID is `<mid>` or starts with `<mid>#` for a `message_ids` entry.
     /// A block ID equal to a `tool_call_ids` entry also marks a window row.

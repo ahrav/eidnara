@@ -194,6 +194,16 @@ describe("createEventHandler — session.created", () => {
         expect(deps.internalChildSessions?.size).toBe(1);
     });
 
+    it("writes no title of a child to the log, since it can hold a line of a listed tool's result", async () => {
+        const debug = spyOn(logger.sessionLog, "debug");
+        const { handle } = buildHarness();
+        const title = "eidnara-of a line of the vault's own result";
+        await handle("session.created", sessionCreated("child-1", "parent-1", title));
+        expect(debug).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(debug.mock.calls)).not.toContain("of the vault");
+        debug.mockRestore();
+    });
+
     it("keeps only the newest 1000 children in each set", async () => {
         const { deps, handle } = buildHarness();
         await handle("session.created", sessionCreated("child-0", "parent-1", "eidnara-0"));
