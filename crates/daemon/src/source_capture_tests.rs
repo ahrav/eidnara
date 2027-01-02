@@ -7848,6 +7848,8 @@ fn the_rows_that_no_named_person_typed_go_by_their_own_times() {
             "----",
         ),
         (vec![summary.clone(), reply(152)], "--"),
+        // The answer behind a compaction is to what was typed ahead of it.
+        (vec![compaction(), summary.clone(), reply(152)], "---"),
         (vec![text(150), summary, reply(152)], "x-x"),
         (vec![go_on(150), reply(151)], "--"),
         (vec![text(150), go_on(155), reply(156)], "xxx"),

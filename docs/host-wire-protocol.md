@@ -2635,7 +2635,7 @@ What is typed earlier than it was made goes by the earlier time. A user message 
 out, and so is a row with no time. A message that OpenCode makes itself, for a compaction (its parts are of type
 `compaction`) or to go on behind one (they are `synthetic`), begins nothing, since the turns that it kept stand behind it.
 All other rows can be a named person's, and a summary retells them. A failed command of a tool result is recorded for the
-project from the same rows alone. The configured repository documents are the user-only `project_docs.files` list (default
+project, and the text of an assistant message of the window is queued for it, from the same rows alone. The configured repository documents are the user-only `project_docs.files` list (default
 `["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
 under `source_capture.enabled`, retains it; an empty list reads no documents. A project-tier list is ignored with a
 warning, and each plugin strips it from the project tier. `memory.auto_capture` and `memory.auto_promote` gate three
@@ -3174,9 +3174,9 @@ of the session that named one has closed since the daemon started, a pass on a r
 with that member, and in a session that holds a sign itself it records none. The signs are the mark of a principal on a
 session (above), a source in the queue of a principal, and the record of a message that a queue refused for its principal
 (Section 7.9). For the project the mark of a deletion in the queue of a principal and a scope of a principal (Section 7.2)
-are signs as well, under each name of its directory. A sign ends with its row: the deletion of her session, and the age at
-which a queue drops a row, take the first three, and her scope stays. A store that cannot be read counts as one that holds
-a sign. Its id derives from the project, the route's principal where it names one, the session,
+are signs as well, under each name of its directory. Each pass on a route that names a principal has the daemon keep the
+principal's scope, which holds the digest of the name and no text: the deletion of her session, and the age at which a
+queue drops a row, take the other signs, and that one stays. A store that cannot be read counts as one that holds a sign. Its id derives from the project, the route's principal where it names one, the session,
 and the path, so a second write replays the first and leaves its time. A record that an earlier build wrote, or that was
 written on a route that named no principal, stays the project's. If a later pass of the same session id shows the same
 use on a route that names a principal, it records the path once more, for that principal alone. In a session that a

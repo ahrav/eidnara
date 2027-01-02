@@ -1455,6 +1455,63 @@ async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
     assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
 }
 
+/// The agent's answers that a pass under no name leaves in the project's queue are of what was typed under no name: none
+/// of a session that a person used, and in a fork of it those behind its own messages alone. Rejects a pass that queues
+/// every answer of its window, which a fork brings along under new ids and a session with no source of hers in a queue too.
+#[tokio::test]
+async fn a_pass_under_no_name_queues_no_answer_to_a_named_person() {
+    use super::super::source_capture_tests::{pass_on, pi_request};
+    let rig = Rig::new().await;
+    let (unnamed, fork) = ((45, ALICE.1, None), (46, "fork", None));
+    for route in [unnamed, fork] {
+        rig.open(route);
+    }
+    let row = |id: &str, role: &str, text: &str, at_ms: i64| {
+        json!({ "type": "message", "id": id, "message": {
+            "role": role, "content": [{ "type": "text", "text": text }], "timestamp": at_ms,
+            "stopReason": "stop", "usage": {},
+        } })
+    };
+    let now = now_ms();
+    let hers = [
+        row("h1", "user", "Write my hand-off notes in French.", 1_000),
+        row(
+            "h2",
+            "assistant",
+            "Your hand-off notes will be in French.",
+            1_001,
+        ),
+    ];
+    let own = [
+        row("o1", "user", "Tag every release.", now),
+        row("o2", "assistant", "Each release gets a tag.", now),
+    ];
+    let forked = [&hers[..], &own[..]].concat();
+    for ((channel, session, principal), rows) in
+        [(ALICE, &hers[..]), (unnamed, &forked), (fork, &forked)]
+    {
+        let mut request = pi_request(rows, "base-1");
+        request["session_id"] = json!(session);
+        pass_on(&rig.handler, test_route(channel), request).await;
+        if principal.is_some() {
+            rig.handler.unbind_route(test_route(channel));
+        }
+    }
+    rig.handler.tasks.close();
+    rig.handler.tasks.wait().await;
+    let queued = |conn: &storage::GuardedConn<'_>| {
+        let mut read = conn.prepare(
+            "SELECT session_id,text FROM memory_capture_jobs
+              WHERE role='assistant' AND instr(project,':')=0 ORDER BY rowid",
+        )?;
+        let rows = read.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<rusqlite::Result<Vec<(String, String)>>>()
+    };
+    let queued = rig.store.with_conn_for_test(queued).unwrap();
+    let wanted = ("fork".to_owned(), "Each release gets a tag.".to_owned());
+    assert_eq!(queued, [wanted]);
+}
+
 /// The queue has lost a source of hers that the Kernel took in, and the message is offered again. The Kernel is asked
 /// for the receipt under her key, so the source ends behind one extraction more.
 #[tokio::test]
