@@ -373,9 +373,9 @@ tip, and classification generation. The proof's occurrences were judged
 eligible at the snapshot the proof records, under the proof's project and
 destination, which final use checks first. A verdict is a function of that
 snapshot's egress state, the project with the instant at which it asks, and the
-destination, so a capture equal
-to the snapshot validates every occurrence, and any difference invalidates the
-proof as `IncarnationChanged`, `CanonicalChanged`, or `SnapshotChanged`.
+destination, so a capture equal to the snapshot validates every occurrence, and
+any difference invalidates the proof as `IncarnationChanged`, `CanonicalChanged`,
+or `SnapshotChanged`.
 An exact proof records egress
 eligibility only. Surface
 permission and claim state come from claim classification at use, so a
@@ -386,9 +386,10 @@ arrived. Each lane asks that where the Kernel judges a row for it, which then
 judges the row `stale`, so an expired approach takes no place in the lexical
 lane's accepted set, in the dense lane's ranking, or in the exact lane, also
 before the slice that takes its row out of the index, and claim validation asks
-it again at use. An `id:` selector that names one resolves without a proof. The Kernel reads the approach's stored text for this under a bound of its
-own, 16 MiB, which is more than a commit stores: a longer one, as one that does
-not decode, is a damaged row, and the search answers `lane_unavailable`.
+it again at use. An `id:` selector that names one resolves without a proof. The
+Kernel reads the approach's stored text for this under a bound of its own, 16 MiB,
+which is more than a commit stores: a longer one, as one that does not decode, is
+a damaged row, and the search answers `lane_unavailable`.
 
 ## Exact routing on `retrieval.query`
 

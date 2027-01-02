@@ -2200,8 +2200,7 @@ it exits 1:
   erase: an hour, or ten times what the last rebuild took, whichever is longer. Where the rebuild answers
   `not_current` or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery). Where
   the status shows the `record` as `disabled`, search is turned off. Run the same command once more; where it still names
-  this cause,
-  `eidnara-host search recover --authorization <word>` alone ends the `pending`: it turns search on again and stores the
+  this cause, `eidnara-host search recover --authorization <word>` alone ends the `pending`: it turns search on again and stores the
   word, so put no text of the memory in it. Then wait for the status as behind a start, and run the erase again. Behind
   `done` the search file that the rebuild made can still hold the SHA-256 of the erased text, in its record of what the
   rebuild took out; one more `eidnara-host search rebuild` takes it away.
