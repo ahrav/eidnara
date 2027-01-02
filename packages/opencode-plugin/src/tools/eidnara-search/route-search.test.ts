@@ -791,6 +791,8 @@ describe("eidnara_search through the fused route", () => {
             if (failure === "replaced") connection += "+";
             if (failure === "cancelled") caller.abort();
             if (failure === "unknown") throw new Error("a transport's own");
+            if (failure === "refused")
+                return { state: { kind: "invalid", reason: "project_mismatch" } };
             throw new LaneFullError();
         };
         const asked = async () => {
@@ -799,18 +801,20 @@ describe("eidnara_search through the fused route", () => {
             const shown = answer.status === "complete" ? answer.prePack : [];
             const reads = transport.calls.filter(({ method }) => method === "kernel.read");
             const isShort = answer.text.includes("so this list can be short.");
-            return [shown.map(({ objectId }) => objectId), isShort, reads.length];
+            return [answer.status, shown.map(({ objectId }) => objectId), isShort, reads.length];
         };
-        expect(await asked()).toEqual([[id(3)], true, 3]);
+        expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
         failure = "unknown";
-        expect(await asked()).toEqual([[id(3)], true, 3]);
+        expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
         // Behind another store state or connection the search is refused, and the contesting memory is not asked for.
         failure = "moved";
-        expect(await asked()).toEqual([[], false, 2]);
+        expect(await asked()).toEqual(["invalid", [], false, 2]);
+        failure = "refused";
+        expect(await asked()).toEqual(["invalid", [], false, 2]);
         failure = "replaced";
-        expect(await asked()).toEqual([[], false, 4]);
+        expect(await asked()).toEqual(["invalid", [], false, 4]);
         failure = "cancelled";
-        expect(await asked()).toEqual([[], false, 2]);
+        expect(await asked()).toEqual(["invalid", [], false, 2]);
     });
 
     it("gives a ranked memory whose row is present a place, whatever became of it", async () => {
