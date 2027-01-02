@@ -723,6 +723,46 @@ mod tests {
         assert_eq!(rig.rows("root", "pi", "s"), json!(rows));
     }
 
+    /// A store that is put back from the copy of a stopped daemon's holds that daemon's count as it ended, and what is
+    /// counted next has a beginning that no count had, the one that the copy lacks included: an entry of Pi's for that one
+    /// stands for nothing of it. Fails for one count that grows from daemon to daemon, which then holds 1,010 tokens where
+    /// Pi's file has entries for 1,500.
+    #[test]
+    fn a_store_that_is_put_back_counts_what_comes_next_from_nothing() {
+        let mut rig = rig(LIMITS);
+        let copy = tempfile::tempdir().unwrap();
+        let copied = |from: &tempfile::TempDir, to: &tempfile::TempDir| {
+            for file in std::fs::read_dir(from.path()).unwrap() {
+                let file = file.unwrap();
+                std::fs::copy(file.path(), to.path().join(file.file_name())).unwrap();
+            }
+        };
+        let count = |rig: &Rig, input, now_ms| {
+            let run = (rig.summary("root", "pi", "s").unwrap().fork("a/model")).unwrap();
+            assert!(run.observe_at(Some(tally(input)), now_ms).is_some());
+            rig.rows("root", "pi", "s")
+        };
+        let first = row("a/model", 100, 1, 0, 1000);
+        assert_eq!(count(&rig, 1000, 100), json!([first]));
+        for (start, input) in [(2, 500), (3, 10)] {
+            let (from, to) = if start == 2 {
+                (&rig.dir, &copy)
+            } else {
+                (&copy, &rig.dir)
+            };
+            // The daemon has stopped.
+            rig.usage = ModelUsage::new(start, LIMITS);
+            rig.store = Arc::new(MemoryStore::open_for_test(
+                tempfile::tempdir().unwrap().path(),
+                "usage",
+            ));
+            copied(from, to);
+            rig.store = Arc::new(MemoryStore::open_for_test(rig.dir.path(), "usage"));
+            let next = row("a/model", 100 * start, 1, 0, input);
+            assert_eq!(count(&rig, input, 100 * start), json!([first, next]));
+        }
+    }
+
     /// Two projects, and a second harness, that count one session id in one millisecond each have a count of their own,
     /// and no two begin alike: by the beginning Pi's plugin tells whose entries a file holds. Nor does one that begins
     /// behind them by a clock that was set back. Fails for the build of 2 January 2027, whose rows had the one start of
