@@ -862,7 +862,19 @@ since the same bytes would meet them again: an answer that the provider's conten
 filter ended, by a word that is known for one in Pi or OpenCode, and a request over
 the host's bound in bytes, which goes to no model. The first of these in a firing
 counts at once, also where the firing falls back
-(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). The models behind
+(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). A wait
+that the harness's limit on a request ended (`provider_timeouts_ms`) is a run over
+its time and no failure (`crates/daemon/src/history_summarizer.rs#chunk_fault`).
+Where the firing falls back behind it, it counts with the firing's last end where
+that end counts nothing, so a content filter's stop behind it counts as without a
+limit
+(`crates/daemon/src/history_summarizer.rs#an_end_that_counts_behind_a_limits_end_counts_as_without_a_limit`).
+A chunk whose every try ends so alone is halved and reaches no placeholder
+(`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_and_bring_no_note`).
+A pass that brings another limit for a provider forgets the runs that ended at
+that provider's earlier limit, and no run that ended at the daemon's own limit and
+no failure (`crates/daemon/src/transform.rs#apply_ingress_scalars`).
+The models behind
 it are asked without a `retry_key`, so nothing else of the firing counts, also
 where a restart comes between. Otherwise only the
 firing's final error counts: a rejection or provider failure that falls back to

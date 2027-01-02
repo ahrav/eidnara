@@ -89,8 +89,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::provider::{
-    FAR_END_FAILED, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState,
-    Stored,
+    FAR_END_FAILED, Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, SentCapture, Statement,
+    StoreState, Stored,
 };
 use crate::suite::{CaseReport, Report};
 
@@ -267,8 +267,20 @@ pub(crate) struct Seen {
     pub(crate) decoys: Mutex<Vec<Decoy>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
     pub(crate) retired: AtomicBool,
-    /// Each leased work that the wrapped provider answered, under its `work_id`.
+    /// Each leased work that the wrapped provider answered and the program has yet to hand on, under its `work_id`.
     pub(crate) work: Mutex<HashMap<String, LeasedWork>>,
+}
+
+/// Keeps `work` until the program hands it on. Fails where more is in hand then than 16 MiB, 51 of the longest pieces.
+fn keep(kept: &mut HashMap<String, LeasedWork>, work: &LeasedWork) -> Result<(), ProviderError> {
+    kept.insert(work.work_id.clone(), work.clone());
+    let size = |work: &LeasedWork| size_of_val(work) + work.system.len() + work.prompt.len();
+    if kept.values().map(size).sum::<usize>() > 16 * 1024 * 1024 {
+        let over =
+            "the client's program asked for more than 16 MiB of `work` that it has not handed on";
+        return Err(ProviderError(PROGRAM_FAILED.to_owned() + over));
+    }
+    Ok(())
 }
 
 impl Seen {
@@ -712,7 +724,7 @@ pub(crate) fn serve<P: Provider>(
                 let answer = provider.capture(gateway, &sent_capture(request));
                 let body = answer.as_ref().map(|answer| &answer.body);
                 if let Ok(CaptureBody::Answered(CaptureOutcome::Work(work))) = body {
-                    held(&seen.work).insert(work.work_id.clone(), work.clone());
+                    keep(&mut held(&seen.work), work)?;
                 }
                 encoded(answer)
             }),

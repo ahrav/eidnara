@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::{FRAGMENT_CONTEXT_BYTES, earlier_durable_text, redact_durable_text};
@@ -267,7 +267,6 @@ fn prune_terminal_captures(tx: &GuardedConn<'_>, now_ms: i64) -> rusqlite::Resul
 /// Returns those that it abandoned. One of a queue that `at_work` does not hold is elsewhere.
 fn expire_unprepared_captures(
     tx: &GuardedConn<'_>,
-    said_at: &Mutex<SaidTimes>,
     at_work: &BTreeMap<(String, String), bool>,
     now_ms: i64,
 ) -> rusqlite::Result<Vec<ExpiredSource>> {
@@ -284,20 +283,21 @@ fn expire_unprepared_captures(
                 |row| {
                     let queue: (String, String) = (row.get(0)?, row.get(2)?);
                     let source = ExpiredSource {
+                        job: row.get(1)?,
                         is_elsewhere: !at_work.contains_key(&queue),
                         asker: (queue.1, row.get(3)?),
                         rowid: row.get(4)?,
                     };
-                    Ok((queue.0, row.get::<_, String>(1)?, source))
+                    Ok((queue.0, source))
                 },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?
     };
-    for (project, job, _) in &jobs {
+    for (project, ExpiredSource { job, .. }) in &jobs {
         tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_EXPIRED_ERROR])?;
-        retire_capture_scans(tx, said_at, project, job)?;
+        retire_capture_scans(tx, project, job)?;
     }
-    Ok(jobs.into_iter().map(|(_, _, source)| source).collect())
+    Ok(jobs.into_iter().map(|(_, source)| source).collect())
 }
 
 /// The project and the row of each pending source of `harness`, with a frozen plan and without, in the queues of
@@ -418,7 +418,7 @@ pub(crate) type PlanCounts = HashMap<i64, u32>;
 
 /// The time that its harness gave the message of each source that waits, by its job and for as long as this store is
 /// open: the table has no column for it. A new row brings its entry, unless the harness gave no time or the queue holds
-/// a row of the message already, and each way out of the queue takes it ([`retire_capture_scans`]).
+/// a row of the message already, and each way out of the queue takes it behind its commit ([`retire_capture_scans`]).
 pub(crate) type SaidTimes = HashMap<String, i64>;
 
 /// The bytes of a table that held `rows` entries of `entry` bytes at most, with one growth more where the places of
@@ -462,6 +462,7 @@ type Asker = (String, String);
 const MAX_ASKERS: usize = 256;
 
 struct ExpiredSource {
+    job: String,
     asker: Asker,
     rowid: i64,
     is_elsewhere: bool,
@@ -814,23 +815,12 @@ fn prepared_write(row: CaptureRow<'_>, owner: &str) -> Result<PreparedWrite, Mem
 }
 
 /// The scan audit vouches for text the row holds; a terminal write or a row
-/// deletion removes that text, so the audit is removed with it. So is the
-/// message's typed time in `said_at`: a write that calls this and is then rolled
-/// back leaves its source, which still waits, without one. A write that ends several
-/// sources and can be refused at a later one calls [`retire_scans_of`] for each.
-fn retire_capture_scans(
-    tx: &GuardedConn<'_>,
-    said_at: &Mutex<SaidTimes>,
-    project: &str,
-    job: &str,
-) -> rusqlite::Result<()> {
-    (said_at.lock().unwrap_or_else(PoisonError::into_inner)).remove(job);
-    retire_scans_of(tx, project, job)
-}
-
-/// [`retire_capture_scans`] without the typed time. The caller takes the times as the last step of its write, holds them
-/// over the commit as an enqueue does, and takes out those of its sources behind it.
-fn retire_scans_of(tx: &GuardedConn<'_>, project: &str, job: &str) -> rusqlite::Result<()> {
+/// deletion removes that text, so the audit is removed with it. The message's
+/// typed time ([`SaidTimes`]) is no part of the write, which can still be rolled
+/// back: each caller takes it out once its write has committed. One that deletes
+/// rows holds the times over its commit, as an enqueue does, so that no message
+/// comes anew ahead of that. Where the row stays, its identity holds it off.
+fn retire_capture_scans(tx: &GuardedConn<'_>, project: &str, job: &str) -> rusqlite::Result<()> {
     retire_prepared_output_scans(tx, project, job)?;
     retire_active_scan_domain_owner(
         tx,
@@ -1010,10 +1000,10 @@ pub(crate) fn captures_of_deletion(
 
 /// Deletes the rows of `taken` with the audits that they own under `project`, which the session's sweep does not retire.
 /// A row that an index misses, or that a trigger keeps, still has its text, so it fails the deletion. Their typed times are
-/// the caller's to take out, behind the commit ([`retire_scans_of`]).
+/// the caller's to take out, behind the commit ([`retire_capture_scans`]).
 pub(crate) fn delete_taken(tx: &GuardedConn<'_>, taken: &DeletedCaptures) -> rusqlite::Result<()> {
     for (queue, job, _) in &taken.rows {
-        retire_scans_of(tx, queue, job)?;
+        retire_capture_scans(tx, queue, job)?;
         let gone = tx.execute_cached("DELETE FROM memory_capture_jobs WHERE job_id=?1", [job])?;
         if gone != 1 {
             return Err(rusqlite::Error::StatementChangedRows(gone));
@@ -1217,7 +1207,8 @@ impl MemoryStore {
         Ok(counts)
     }
 
-    /// Releases the plan count of the source of `row` and counts it as given up, behind the commit that abandoned it.
+    /// Releases the plan count of the source of `row` and its typed time, and counts it as given up, behind the commit that
+    /// abandoned it.
     fn settle_given_up_capture(
         &self,
         row: CaptureRow<'_>,
@@ -1226,6 +1217,7 @@ impl MemoryStore {
     ) {
         counts.remove(&row.rowid);
         drop(counts);
+        self.said_times().remove(row.job_id);
         self.given_up_captures().count(ToldGivenUp {
             sources: 1,
             first_at_ms: now_ms,
@@ -1308,8 +1300,7 @@ impl MemoryStore {
         let (mut expired, mut deleted) = (Vec::new(), 0);
         if let (true, Some(step_ms)) = (prune.expires(), prune.step_ms) {
             let at_work = self.capture_queues_at_work(own, now_ms);
-            expired =
-                expire_unprepared_captures(tx, &self.memory_capture_said_at, &at_work, now_ms)?;
+            expired = expire_unprepared_captures(tx, &at_work, now_ms)?;
             if !expired.is_empty() {
                 self.mark_text_cleared();
             }
@@ -1324,12 +1315,16 @@ impl MemoryStore {
         }))
     }
 
-    /// Counts what a prune expired and writes its line: behind the commit, so neither names a drop that was rolled back.
+    /// Takes out the typed times of what a prune expired, counts it and writes its line: behind the commit, so none of these
+    /// is of a drop that was rolled back.
     fn tell_of_pruned_captures(
         &self,
         PrunedCaptures { prune, expired, .. }: &PrunedCaptures,
         now_ms: i64,
     ) {
+        for source in expired {
+            self.said_times().remove(&source.job);
+        }
         self.count_expired_captures(expired, now_ms);
         prune.log(&mut std::io::stderr(), expired.len());
     }
@@ -1971,7 +1966,7 @@ impl MemoryStore {
             }
             retire_prepared_output_scans(tx, row.project, row.job_id)?;
             let outcome = if abandoned_at_ms.is_some() {
-                retire_capture_scans(tx, &self.memory_capture_said_at, row.project, row.job_id)?;
+                retire_capture_scans(tx, row.project, row.job_id)?;
                 self.mark_text_cleared();
                 CaptureRefusal::Abandoned
             } else {
@@ -2001,7 +1996,7 @@ impl MemoryStore {
             let tx = tx.tx();
             let changed = tx.execute("UPDATE memory_capture_jobs SET commit_seq=?3,text='',prepared_json=NULL,last_error=NULL WHERE project=?1 AND job_id=?2 AND rowid=?4 AND commit_seq IS NULL AND prepared_json IS NOT NULL",params![row.project,row.job_id,commit_seq,row.rowid])?;
             if changed == 1 {
-                retire_capture_scans(tx, &self.memory_capture_said_at, row.project, row.job_id)?;
+                retire_capture_scans(tx, row.project, row.job_id)?;
                 self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied(
@@ -2011,6 +2006,7 @@ impl MemoryStore {
         let completed = counts.is_some();
         if let Some(mut counts) = counts {
             counts.remove(&row.rowid);
+            self.said_times().remove(row.job_id);
         }
         let stored = &self.memory_capture_since_open.stored;
         stored.fetch_add(u64::from(completed), Ordering::Relaxed);
@@ -2043,7 +2039,7 @@ impl MemoryStore {
                 let abandoned = tx.execute("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='' WHERE project=?1 AND job_id=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND failures>=?4",params![row.project,row.job_id,now_ms,MAX_CAPTURE_ATTEMPTS])?;
                 is_given_up = abandoned == 1;
                 if is_given_up {
-                    retire_capture_scans(tx, &self.memory_capture_said_at, row.project, row.job_id)?;
+                    retire_capture_scans(tx, row.project, row.job_id)?;
                     self.mark_text_cleared();
                 }
                 // Every third failure pauses the job for a bounded window
@@ -2157,7 +2153,7 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Applied((CaptureRefusal::Stale, counts)));
             }
             let outcome = if abandoned_at_ms.is_some() {
-                retire_capture_scans(tx, &self.memory_capture_said_at, row.project, row.job_id)?;
+                retire_capture_scans(tx, row.project, row.job_id)?;
                 self.mark_text_cleared();
                 CaptureRefusal::Abandoned
             } else {
@@ -2315,7 +2311,7 @@ impl MemoryStore {
                     if changed != 1 {
                         return Err(rusqlite::Error::StatementChangedRows(changed));
                     }
-                    retire_scans_of(tx, &owner, &job)?;
+                    retire_capture_scans(tx, &owner, &job)?;
                     self.mark_text_cleared();
                     dropped.count += 1;
                     ended.push(job);
@@ -2479,7 +2475,7 @@ impl MemoryStore {
                 if changed != 1 {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
                 }
-                retire_scans_of(tx, project, job)?;
+                retire_capture_scans(tx, project, job)?;
                 self.mark_text_cleared();
             }
             Ok(WriteDisposition::Applied((jobs, self.said_times())))
@@ -7081,13 +7077,13 @@ mod tests {
                     store.with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)));
                 read.unwrap()
             };
-            for change in ["UPDATE", "DELETE"] {
-                let keeps = format!(
-                    "CREATE TRIGGER keeps_from_{change} BEFORE {change} ON memory_capture_jobs
-                     WHEN OLD.message_id='native-1' BEGIN SELECT RAISE(IGNORE); END"
-                );
-                store.execute_tag_sql_for_test(&keeps).unwrap();
-            }
+            // One trigger alone, so a drop that deletes rows goes through and fails here.
+            let change = if end == "session" { "DELETE" } else { "UPDATE" };
+            let keeps = format!(
+                "CREATE TRIGGER keeps BEFORE {change} ON memory_capture_jobs WHEN OLD.message_id='native-1'
+                 BEGIN SELECT RAISE(IGNORE); END"
+            );
+            store.execute_tag_sql_for_test(&keeps).unwrap();
             let before = (queue_as_it_stands(&store), audits());
             assert!(before.1 > 0);
             assert!(!ends(&store), "{end}");
@@ -7097,6 +7093,49 @@ mod tests {
                 .map(|job| (job.created_at_ms, job.said_at_ms))
                 .collect();
             assert_eq!(times, [(10, Some(5)), (10, Some(7))], "{end}");
+        }
+    }
+
+    /// An end of one message, and an expiry of two, clears a text and then fails at its audit. SQLite takes back the whole
+    /// write, and the messages wait again with their typed times. Rejects an end that takes a time out ahead of its commit.
+    #[test]
+    fn an_end_that_fails_at_a_texts_audit_leaves_each_typed_time() {
+        const EXPIRES_AT: i64 = CAPTURE_UNASKED_MAX_AGE_MS + 100;
+        type End = (&'static str, fn(&MemoryStore, CaptureRow<'_>) -> bool);
+        let ends: [End; 3] = [
+            ("commit", |store, row| {
+                store.prepare_memory_capture(row, "[]").unwrap();
+                store.complete_memory_capture(row, 7).is_ok()
+            }),
+            ("failure", |store, row| {
+                let fails = || store.fail_memory_capture(row, "model_failed", 0, true, 60);
+                (0..MAX_CAPTURE_ATTEMPTS).all(|_| fails().is_ok())
+            }),
+            ("expiry", |store, _| {
+                store.sweep_memory_captures(EXPIRES_AT).unwrap();
+                let behind = EXPIRES_AT + CAPTURE_PRUNE_INTERVAL_MS;
+                store.sweep_memory_captures(behind).is_ok()
+            }),
+        ];
+        for (end, ends) in ends {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let [first, second] = [(0, 5), (1, 7)].map(|(index, typed_at_ms)| {
+                let (source, beside) = (numbered_source(index, "A fact."), Default::default());
+                let typed_at_ms = Some(typed_at_ms);
+                let offered =
+                    store.enqueue_memory_capture_fragment(source, beside, typed_at_ms, 10);
+                accepted(offered.unwrap())
+            });
+            let keeps = "CREATE TRIGGER keeps BEFORE DELETE ON scan_domain_owners
+                         BEGIN SELECT RAISE(ABORT,'kept'); END";
+            store.execute_tag_sql_for_test(keeps).unwrap();
+            assert!(
+                !ends(&store, store.capture_row_for_test("/project", &first)),
+                "{end}"
+            );
+            let times = HashMap::from([(first, 5), (second, 7)]);
+            assert_eq!(*store.said_times(), times, "{end}");
         }
     }
 
@@ -9690,12 +9729,7 @@ mod tests {
         queue("expiring");
         // A queue that nobody asked, a moment past its 30 days.
         let expired = store.with_fenced_conn_for_test(|tx| {
-            expire_unprepared_captures(
-                tx,
-                &Mutex::default(),
-                &BTreeMap::new(),
-                NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1,
-            )
+            expire_unprepared_captures(tx, &BTreeMap::new(), NOW + CAPTURE_UNASKED_MAX_AGE_MS + 1)
         });
         assert_eq!(expired.unwrap().len(), 1);
         assert_eq!(given_up(), count + 1);

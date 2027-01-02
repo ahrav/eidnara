@@ -219,6 +219,28 @@ pub enum ClaimsOutcome {
     },
 }
 
+/// Whether a group separator and a digit stand `beside` the `edge` of a value, which is a digit too.
+fn is_grouped(mut beside: impl Iterator<Item = char>, edge: Option<char>) -> bool {
+    let is_digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    is_digit(edge) && beside.next().is_some_and(|c| ",_'’".contains(c)) && is_digit(beside.next())
+}
+
+/// The places at which `text` states `value` by itself: not within a longer word or number, as `80` stands in `8080`, in
+/// `80.5` and in `80,000`. An empty value is stated nowhere.
+pub(crate) fn places_of(text: &str, value: &str) -> impl Iterator<Item = Range<usize>> {
+    let places = text.match_indices(value);
+    places.filter_map(|(at, _)| {
+        let end = at + value.len();
+        let behind = text[end..].trim_start_matches(['.', '-']);
+        let is_stated = !value.is_empty()
+            && !is_grouped(text[..at].chars().rev(), value.chars().next())
+            && !is_grouped(text[end..].chars(), value.chars().next_back())
+            && !text[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
+            && !behind.starts_with(char::is_alphanumeric);
+        is_stated.then_some(at..end)
+    })
+}
+
 /// The D-7 claim-key grammar `[a-z0-9_-]+(\.[a-z0-9_-]+)+` within the byte bound.
 pub(crate) fn is_claim_key(key: &str) -> bool {
     let part = |part: &str| {
@@ -319,14 +341,9 @@ pub fn check_claim_set(
         };
         let offered = candidate.anchor.as_deref();
         let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
-        // Within a longer word or number, as `80` in `8080` or in `80.5`, the value is not stated.
         let states_value = |line: &str| {
             !crate::history_open_items::is_lifted_line(line)
-                && line.match_indices(value).any(|(at, _)| {
-                    let behind = line[at + value.len()..].trim_start_matches(['.', '-']);
-                    !line[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
-                        && !behind.starts_with(char::is_alphanumeric)
-                })
+                && places_of(line, value).next().is_some()
         };
         let is_restated = || anchor.is_some() && p1.lines().any(states_value);
         let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);

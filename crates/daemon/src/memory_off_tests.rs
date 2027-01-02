@@ -2520,6 +2520,7 @@ async fn a_stored_block_is_served_behind_a_start_until_the_archive_is_known() {
         let loaded = store.load(session).unwrap();
         let mut meta = loaded.meta;
         meta.descent_completed = true;
+        meta.lineage_descent_materialized = true;
         store
             .commit(session, loaded.row_version, &loaded.core, &meta)
             .unwrap();

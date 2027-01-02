@@ -17,6 +17,7 @@ use context_core::decay::{Tier, compute_budget_pressure, rendered_tier};
 use context_core::redaction::{contains_redaction_token, redact_durable_text};
 use memory_store::{Claim, StoredHistorySegment};
 
+use crate::history_summarizer_citations::{CLAIMS_PER_SEGMENT, places_of};
 use crate::memory_capture::is_line_break;
 use crate::served_text::served;
 
@@ -69,11 +70,12 @@ pub struct DecayRenderHistorySegment {
     pub corrections: Vec<Correction>,
 }
 
-/// A superseded claim of a rendered row: the `p1` span that states it, its key, and the
-/// value and ordinal of the key's live claim. An empty `live_value` is a retraction.
+/// A superseded claim of a rendered row: the `p1` span that states it, the places of its value inside that span
+/// (`stated_places`), its key, and the value and ordinal of the key's live claim. An empty `live_value` is a retraction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Correction {
     pub anchor: Option<String>,
+    pub stated: Vec<Range<usize>>,
     pub key: String,
     pub live_value: String,
     pub live_ordinal: i64,
@@ -130,6 +132,8 @@ fn corrections_where(
             if !wanted(segment) {
                 return Vec::new();
             }
+            // A row shows no more markers than it can have claims, so a value that stands twice takes of what is left.
+            let mut left = CLAIMS_PER_SEGMENT.saturating_sub(segment.claims.len());
             segment
                 .claims
                 .iter()
@@ -141,12 +145,20 @@ fn corrections_where(
                     }
                     let splices = *splices
                         .entry(claim.key.as_str())
-                        .or_insert_with(|| splice_passes_scanner(&claim.key, current));
+                        .or_insert_with(|| splice_passes_scanner(&claim.key, current, &[""; 2]));
                     // Two spans can hide different secrets behind one mark, so a span with a mark is no place.
                     let is_place =
                         |anchor: &String| splices && !contains_redaction_token(&served(anchor));
+                    let anchor = claim.anchor.clone().filter(is_place);
+                    let mut stated = (anchor.as_deref())
+                        .map_or(vec![], |anchor| stated_places(anchor, claim, current));
+                    match left.checked_sub(stated.len().saturating_sub(1)) {
+                        Some(rest) => left = rest,
+                        None => stated.clear(),
+                    }
                     Some(Correction {
-                        anchor: claim.anchor.clone().filter(is_place),
+                        anchor,
+                        stated,
                         key: claim.key.clone(),
                         live_value: current.value.clone(),
                         live_ordinal: current.ordinal,
@@ -157,9 +169,38 @@ fn corrections_where(
         .collect()
 }
 
-fn splice_passes_scanner(key: &str, live: &Claim) -> bool {
+/// Every place of the value of `claim` in its `anchor`, where the anchor's other words can stay beside a marker in each. None
+/// where the anchor does not hold the value by itself, where those words state it in another case, quoting or spacing, or
+/// where they and the markers together read as a secret: the marker then takes the whole anchor.
+fn stated_places(anchor: &str, claim: &Claim, live: &Claim) -> Vec<Range<usize>> {
+    let places: Vec<_> = places_of(anchor, &claim.value).collect();
+    let starts = places.iter().map(|place| place.start);
+    let ends = places.iter().map(|place| place.end);
+    let words: Vec<&str> = std::iter::once(0)
+        .chain(ends)
+        .zip(starts.chain([anchor.len()]))
+        .map(|(from, to)| &anchor[from..to])
+        .collect();
+    let plain = |text: &str| {
+        let text = text.replace(['\\', '\'', '‘', '’'], "").to_lowercase();
+        let is_between = |c: char| c.is_whitespace() || "\"`“”".contains(c);
+        let words: Vec<_> = text
+            .split(is_between)
+            .filter(|word| !word.is_empty())
+            .collect();
+        words.join(" ")
+    };
+    let is_left = (places_of(&plain(&words.join("|")), &plain(&claim.value)).next()).is_some();
+    if is_left || !splice_passes_scanner(&claim.key, live, &words) {
+        return vec![];
+    }
+    places
+}
+
+/// Whether the scanner finds nothing in the marker between each two of the `words` around it.
+fn splice_passes_scanner(key: &str, live: &Claim, words: &[&str]) -> bool {
     let marker = correction_marker(MarkerForm::Splice, key, &live.value, live.ordinal);
-    redact_durable_text(&escape_xml_content(&marker))
+    redact_durable_text(&escape_xml_content(&words.join(&marker)))
         .detections
         .is_empty()
 }
@@ -266,8 +307,9 @@ pub(crate) fn corrections_line(entries: &[String]) -> String {
 /// marker, and the corrections that cannot splice listed on one footer line in their given order.
 ///
 /// Each anchor is located by its first occurrence in `body`; an absent anchor goes to the
-/// footer. A hit is spliced only when every hit it overlaps overlaps more hits than it does,
-/// so both hits of an overlapping or identical pair footer, the middle of a three-way chain
+/// footer. Where the anchor has places of the claim's value, the hit is these places alone, each with the marker, and the
+/// anchor's other words, which can state something else, stay. A hit is spliced only when every hit it overlaps overlaps
+/// more hits than it does, so both hits of an overlapping or identical pair footer, the middle of a three-way chain
 /// footers, and two spliced hits never overlap: each would need the greater degree. Splices
 /// run from the highest offset down, each at its offset in `body`. The footer renders even for
 /// an empty body, and with no corrections a `body` that holds no marker form is returned borrowed.
@@ -275,21 +317,30 @@ pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'
     if corrections.is_empty() {
         return without_marks(body);
     }
-    let hits: Vec<Option<Range<usize>>> = corrections
+    let hits: Vec<Vec<Range<usize>>> = corrections
         .iter()
         .map(|correction| {
-            let anchor = correction.anchor.as_deref().filter(|a| !a.is_empty())?;
+            let anchor = correction.anchor.as_deref().unwrap_or_default();
+            if anchor.is_empty() {
+                return vec![];
+            }
             #[cfg(any(test, feature = "test-support"))]
             ANCHOR_SEARCHES.with(|searches| searches.set(searches.get() + 1));
-            body.find(anchor).map(|start| start..start + anchor.len())
+            let Some(start) = body.find(anchor) else {
+                return vec![];
+            };
+            if correction.stated.is_empty() {
+                return std::iter::once(start..start + anchor.len()).collect();
+            }
+            let places = correction.stated.iter();
+            places
+                .map(|place| start + place.start..start + place.end)
+                .collect()
         })
         .collect();
     let overlap = |i: usize, j: usize| {
-        i != j
-            && hits[i]
-                .as_ref()
-                .zip(hits[j].as_ref())
-                .is_some_and(|(a, b)| a.start < b.end && b.start < a.end)
+        let meets = |a: &Range<usize>| (hits[j].iter()).any(|b| a.start < b.end && b.start < a.end);
+        i != j && hits[i].iter().any(meets)
     };
     let n = hits.len();
     let degree: Vec<usize> = (0..n)
@@ -297,7 +348,7 @@ pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'
         .collect();
     let spliced: Vec<bool> = (0..n)
         .map(|i| {
-            hits[i].is_some()
+            !hits[i].is_empty()
                 && (0..n)
                     .filter(|&j| overlap(i, j))
                     .all(|j| degree[j] > degree[i])
@@ -307,9 +358,8 @@ pub fn apply_corrections<'a>(body: &'a str, corrections: &[Correction]) -> Cow<'
         .iter()
         .zip(corrections)
         .zip(&spliced)
-        .filter_map(|((hit, correction), &spliced)| {
-            hit.clone().filter(|_| spliced).map(|hit| (hit, correction))
-        })
+        .filter(|(_, spliced)| **spliced)
+        .flat_map(|((hit, correction), _)| hit.iter().map(move |place| (place.clone(), correction)))
         .collect();
     kept.sort_by_key(|(hit, _)| std::cmp::Reverse(hit.start));
     let mut out = without_marks(body).into_owned();
@@ -1770,6 +1820,7 @@ mod tests {
                         .iter()
                         .map(|c| Correction {
                             anchor: c.anchor.clone(),
+                            stated: vec![],
                             key: c.key.clone(),
                             live_value: c.value.clone(),
                             live_ordinal: c.ordinal,
@@ -1959,9 +2010,88 @@ mod tests {
     fn fix(anchor: Option<&str>, key: &str, value: &str, ordinal: i64) -> Correction {
         Correction {
             anchor: anchor.map(Into::into),
+            stated: vec![],
             key: key.into(),
             live_value: value.into(),
             live_ordinal: ordinal,
+        }
+    }
+
+    /// A marker stands in each place of the stated value, where the anchor holds it by itself, and the other words of the
+    /// anchor stay. Two claims on one anchor so have a place each. The whole anchor goes where it holds the value within a
+    /// longer word alone or not at all, where the words that stay state it in another form or would make a secret of the
+    /// marker, and where the row would show more markers than it can have claims.
+    #[test]
+    fn a_correction_replaces_each_place_of_the_value_in_its_anchor_and_no_other_word() {
+        let new = |key: &str| format!("[corrected @9: {key} = new]");
+        let (day, mode) = (new("ci.day"), new("ci.mode"));
+        let monday = ("ci.day", "Monday");
+        for (anchor, claims, to) in [
+            (
+                "optional on Monday",
+                vec![monday],
+                format!("optional on {day}"),
+            ),
+            (
+                "optional on Monday",
+                vec![monday, ("ci.mode", "optional")],
+                format!("{mode} on {day}"),
+            ),
+            (
+                "Monday at 9, Monday at 5",
+                vec![monday],
+                format!("{day} at 9, {day} at 5"),
+            ),
+            (
+                "`Monday`, or 'Monday'",
+                vec![monday],
+                format!("`{day}`, or '{day}'"),
+            ),
+            (
+                "port 8080 or 80",
+                vec![("ci.day", "80")],
+                format!("port 8080 or {day}"),
+            ),
+            (
+                "1 retry for 1,000 requests, or 1, not 1_000",
+                vec![("ci.day", "1")],
+                format!("{day} retry for 1,000 requests, or {day}, not 1_000"),
+            ),
+            ("2,000 or 12,000", vec![("ci.day", "000")], day.clone()),
+            ("v1.5 is out", vec![("ci.day", "1.5")], day.clone()),
+            ("v1.5 is out", vec![("ci.day", "released")], day.clone()),
+            ("on Monday, and monday it is", vec![monday], day.clone()),
+            (
+                r#"says "it's on", or \"its  on\""#,
+                vec![("ci.day", "it's on")],
+                day.clone(),
+            ),
+            ("password = none", vec![("ci.day", "none")], day.clone()),
+            (
+                "x x x x x x x x",
+                vec![("ci.day", "x")],
+                [&*day; 8].join(" "),
+            ),
+            ("x x x x x x x x x", vec![("ci.day", "x")], day.clone()),
+            (
+                "x y x y x y x y",
+                vec![("ci.day", "x"), ("ci.mode", "y")],
+                vec![format!("{day} {mode}"); 4].join(" "),
+            ),
+            (
+                "x y x y x y x y x",
+                vec![("ci.day", "x"), ("ci.mode", "y")],
+                "x y x y x y x y x\n[corrections: ci.day = new @9; ci.mode = new @9]".to_owned(),
+            ),
+        ] {
+            let stated = claims.iter().map(|(key, value)| Claim {
+                anchor: Some(anchor.to_string()),
+                ..claim(key, value, 1)
+            });
+            let live = claims.iter().map(|(key, _)| claim(key, "new", 9));
+            let segments = [row(1, stated.collect()), row(2, live.collect())];
+            let shown = apply_corrections(anchor, &corrections_for(&segments)[0]);
+            assert_eq!(shown, to, "{anchor}");
         }
     }
 
@@ -2205,6 +2335,7 @@ mod tests {
         let corrections = corrections_for(&segments);
         let to = |key: &str, value: &str, ordinal: i64, from: &str| Correction {
             anchor: Some(format!("{key} is {from}")),
+            stated: std::iter::once(key.len() + 4..key.len() + 4 + from.len()).collect(),
             key: key.into(),
             live_value: value.into(),
             live_ordinal: ordinal,
@@ -2247,7 +2378,7 @@ mod tests {
         let rendered = render_history_segment_at_tier(&rows[0], 1);
         assert!(
             rendered.ends_with(
-                "\ntoken.ttl is 3600 and [corrected @4: db.port = 2]\n[corrections: token.ttl = 7200 @3]"
+                "\ntoken.ttl is 3600 and db.port is [corrected @4: db.port = 2]\n[corrections: token.ttl = 7200 @3]"
             ),
             "{rendered}"
         );
@@ -2386,6 +2517,10 @@ mod tests {
                                 .unwrap();
                             (*at != (s.sequence, i)).then(|| Correction {
                                 anchor: c.anchor.clone(),
+                                stated: (c.anchor.iter().zip([&c.value]))
+                                    .filter(|(_, value)| !value.is_empty())
+                                    .map(|(anchor, value)| anchor.len() - value.len()..anchor.len())
+                                    .collect(),
                                 key: c.key.clone(),
                                 live_value: live.value.clone(),
                                 live_ordinal: live.ordinal,
@@ -2541,7 +2676,7 @@ mod tests {
             .collect();
         assert_eq!(
             render_decayed_history_segments(&rows, 0.0, no_guard),
-            "## 1-2 · old\n[corrected @3: db.port = 6543] and mode is fast\n[corrections: ui.mode retracted @4]\n\n## 3-4 · new\nmoved to 6543; mode dropped"
+            "## 1-2 · old\nthe port is [corrected @3: db.port = 6543] and mode is fast\n[corrections: ui.mode retracted @4]\n\n## 3-4 · new\nmoved to 6543; mode dropped"
         );
     }
 }

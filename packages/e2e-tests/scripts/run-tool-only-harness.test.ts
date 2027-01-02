@@ -14,7 +14,10 @@ import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/path
 import {
     type Answers,
     checks,
+    difference,
     expectedAnswers,
+    givenFor,
+    nextCall,
     offeredRevision,
     output,
     passes,
@@ -23,6 +26,9 @@ import {
     roundTripCase,
     scriptedAnswer,
     shown,
+    tableRow,
+    textsOf,
+    writtenPair,
 } from "./run-tool-only-harness";
 
 const KEY = "mem_0123456789abcdef0123456789abcdef";
@@ -218,6 +224,101 @@ describe("the scripted answers", () => {
         expect(answer([FIND, READ], result("other", "text"))).toBe("Done.");
         expect(answer(["ToolSearch"], result("other", "text"))).toBe("Done.");
         expect(scriptedAnswer({}, roundTripCase().find).text).toBe("Done.");
+    });
+});
+
+describe("the table", () => {
+    /** The native host's line for the same Read, under an id of its own. */
+    const native = CONTENT.replace("call-2", "native");
+
+    it("names what stands beside an answer that the model was given whole", () => {
+        const steps = ["Use it.", "inferred: a\nclaim"];
+        const line = CONTENT.replace(/}$/, `,"next_steps":${JSON.stringify(steps)}}`);
+        const named = ["Use it.", "inferred: a claim"];
+        for (const given of [[line], [line, ...steps]])
+            expect(difference(native, given)).toEqual({ same: true, named });
+        expect(difference(native, [CONTENT])).toEqual({ same: true, named: [] });
+        // What the harness says beside the answer is a difference too.
+        const noted = textsOf([reply(result("read", [line, "cut"].map(text), true))], "read");
+        const beside = ["BESIDE IT: cut", "BESIDE IT: MARKED AS AN ERROR"];
+        expect(difference(native, noted)).toEqual({ same: true, named: [...named, ...beside] });
+        // A native host is given no such member.
+        expect(difference(line, [line]).same).toBe(false);
+    });
+
+    it.each([
+        ["a file's path in its place", ["Output saved to: /t/read.json"]],
+        ["an answer without its label", [CONTENT.replace('"label":"inferred",', "")]],
+        ["an answer behind another text", ["Use it.", CONTENT]],
+        ["no result", []],
+    ] as [string, string[]][])("says NOT GIVEN for %s", (_name, texts) => {
+        const { same, named } = difference(native, texts);
+        expect([same, named[0]]).toEqual([false, "NOT GIVEN"]);
+    });
+
+    it("holds a row by the word it begins with as well, so that two lost answers are no content", () => {
+        const lost = '{"request_id":"native","outcome":"unavailable"}';
+        expect(tableRow("content", lost, [lost]).held).toBe(false);
+        expect(tableRow("content", native, [lost]).held).toBe(false);
+        const line = "| unavailable: a | unavailable, 47 bytes | yes |  |";
+        expect(tableRow("unavailable: a", lost, [lost])).toEqual({ line, held: true });
+        const refused = '{"request_id":"native","refusal":"malformed_request"}';
+        const shown = "| content: a | malformed_request, 53 bytes | yes |  |";
+        expect(tableRow("content: a", refused, [refused])).toEqual({ line: shown, held: false });
+    });
+
+    it("holds a record to the text that was written, so that one cut on both sides is no whole one", () => {
+        const { content } = JSON.parse(CONTENT);
+        expect(tableRow("content", native, [CONTENT], content).held).toBe(true);
+        const longer = { ...content, rationale: `${content.rationale} in full` };
+        for (const written of [longer, undefined]) {
+            const { line, held } = tableRow("content", native, [CONTENT], written);
+            expect(held).toBe(false);
+            expect(line).toContain("| NO | NOT THE TEXT WRITTEN");
+        }
+    });
+
+    it("looks each call up in every request, as the first that holds its result gave it", () => {
+        const found = reply(result("find", FOUND));
+        const cleared = reply(result("find", "[cleared]"));
+        const requests = [[], [found], [found, reply(result("read", CONTENT))], [cleared]];
+        const given = ["find", "read", "missing"].map((id) => givenFor(id, requests));
+        expect(given).toEqual([[FOUND], [CONTENT], []]);
+    });
+
+    it("sends a write again as it was while the store opens, and no other answer", async () => {
+        const sent: string[] = [];
+        const answers = (...words: string[]) => {
+            sent.length = 0;
+            return async (operation: string, body: object) => {
+                sent.push(JSON.stringify([operation, body]));
+                return `{"outcome":"${words[sent.length - 1]}","key":"k","revision":3}`;
+            };
+        };
+        const form = { retire: { key: "k", revision: 2 } };
+        const pair = await writtenPair(answers("unavailable", "unavailable", "written"), form);
+        expect(pair).toEqual({ key: "k", revision: 3 });
+        expect([sent.length, new Set(sent).size]).toEqual([3, 1]);
+        await expect(writtenPair(answers("denied", "written"), form)).rejects.toThrow("denied");
+        expect(sent).toHaveLength(1);
+    });
+
+    it("makes each call once and in order, the loading call first where the names are held back", () => {
+        const made = (tools: string[], ...results: object[]) => {
+            const body = {
+                tools: tools.map((name) => ({ name })),
+                messages: [{ role: "user", content: results }],
+            };
+            return nextCall(body, [FIND_CALL, READ_CALL]).content?.[0];
+        };
+        const offered = ["ToolSearch", FIND, READ];
+        expect(made(["Bash", "ToolSearch", FIND])).toMatchObject(LOAD_CALL);
+        expect(made(["Bash", "ToolSearch"], LOADED)).toBeUndefined();
+        expect(made(offered, LOADED)).toMatchObject(FIND_CALL);
+        expect(made(offered, LOADED, result("find", FOUND))).toMatchObject(READ_CALL);
+        const both = [result("find", FOUND), result("read", CONTENT)];
+        expect(made(offered, LOADED, ...both)).toBeUndefined();
+        expect(made(["Bash"])).toBeUndefined();
     });
 });
 

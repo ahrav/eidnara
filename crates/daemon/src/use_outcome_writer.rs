@@ -93,7 +93,9 @@ const WRITES_IN_FLIGHT: usize = 4;
 pub(crate) const SERVED_ID_OVERHEAD_BYTES: u64 = 32;
 /// The ids' bytes: a job is handed off only after the pass's Memory Store commit, which stores the rendered block
 /// holding every served id in full as one durable string bounded by `memory_store::MAX_DURABLE_TEXT_BYTES`; a block past
-/// it fails the commit and no job is handed off. A numbered block writes no id, and its trim keeps the served ids, each
+/// it fails the commit and no job is handed off. An m0 that is composed for its answer alone meets no commit, so the transform
+/// asks the same bound of its ids. The ids of `NAMED_FILES` stand in no block; each is some bytes long. A numbered block writes
+/// no id, and its trim keeps the served ids, each
 /// with [`SERVED_ID_OVERHEAD_BYTES`], within the same bytes (`m0_compose::NUMBERED_SERVED_ID_BYTES`). The read bounds
 /// the id count by [`MAX_READ_ROWS`].
 const SERVED_IDS_BYTES_BOUND: u64 =
