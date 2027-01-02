@@ -766,3 +766,316 @@ function rest(marker: string, o: { into_rest_s: number; back_s: number }): Run {
 cases["g0-rest-no-step"] = { build: "shim", run: rest("g0restwort", { into_rest_s: 5 * 3_600, back_s: 0 }) };
 cases["g1-rest-back-1d-after-5h"] = { build: "shim", run: rest("g1restwort", { into_rest_s: 5 * 3_600, back_s: 86_400 }) };
 cases["g2-rest-back-1h-after-5h"] = { build: "shim", run: rest("g2restwort", { into_rest_s: 5 * 3_600, back_s: 3_600 }) };
+
+// ---- a source deletion between two steps, and a mismatched version (the other two events of the statement) ----
+function delete_memory(at: Case) {
+    const ran = at.host(["workspace", "delete-memory", "--workspace", "ws-h696", "--operator", "h696"]);
+    at.note(`operator: workspace delete-memory: exit ${ran.status}; stdout: ${ran.out.slice(0, 300)}; stderr: ${ran.err.slice(0, 200)}`);
+    return `exit ${ran.status} ${ran.out.slice(0, 80)}`;
+}
+cases["v1-delete-memory-between-work-and-result"] = { build: "plain", run: async (at) => {
+    const marker = "deletedwort";
+    const host = await evening(at);
+    await host.offer([part(marker)]);
+    const work = await host.work();
+    const deleted = delete_memory(at);
+    at.queue("queue behind the delete");
+    const late = await host.result(work.work_id, scripted(work));
+    const then = await morning(at, marker, "morning-behind-the-late-result");
+    const again = await host.offer([part(marker)]);
+    at.queue("queue behind the same offer again");
+    const more = await until_work(at, host, 12_000, 3_000);
+    const taken = more.work ? await more.gateway.result(more.work.work_id, scripted(more.work)) : null;
+    await more.gateway.close();
+    const held = await morning(at, marker);
+    return `delete-memory between work and result: ${deleted}; the result behind it: ${word(late)}; records then: ${then}; the same part handed in again: ${word(again)}; work: ${more.work ? `work (holds the words: ${holds(more.work, marker)}), result ${word(taken)}` : "idle"}; records: ${held}`;
+}};
+cases["v2-delete-memory-while-the-part-waits"] = { build: "plain", run: async (at) => {
+    const marker = "deletedwait";
+    const host = await evening(at);
+    await host.offer([part(marker)]);
+    const deleted = delete_memory(at);
+    at.queue("queue behind the delete");
+    const work = await host.work();
+    const again = await host.offer([part(marker)]);
+    const more = await until_work(at, host, 12_000, 3_000);
+    const taken = more.work ? await more.gateway.result(more.work.work_id, scripted(more.work)) : null;
+    await more.gateway.close();
+    const held = await morning(at, marker);
+    return `delete-memory while the part waits: ${deleted}; work behind it: ${word(work)}; the same part handed in again: ${word(again)}; work: ${more.work ? `work (holds the words: ${holds(more.work, marker)}), result ${word(taken)}` : "idle"}; records: ${held}`;
+}};
+cases["v3-mismatched-version"] = { build: "plain", run: async (at) => {
+    const marker = "versionwort";
+    const nine = new Gateway(at, "version-9");
+    const refused = await nine.ask({ bind: { request_id: nine.id(), versions: [9], workspace: "ws-h696", principal: "ada", host_session: SESSION, sources: ["memory"], operations: ["find", "read", "capture", "infer"] } });
+    const second = await nine.ask({ bind: { request_id: nine.id(), versions: [9, 2], workspace: "ws-h696", principal: "ada", host_session: SESSION, sources: ["memory"], operations: ["find", "read", "capture", "infer"] } });
+    await nine.close();
+    const one = new Gateway(at, "version-1");
+    const bound = await one.ask({ bind: { request_id: one.id(), versions: [1], workspace: "ws-h696", principal: "ada", host_session: SESSION, sources: ["memory"], operations: ["find", "read", "capture", "infer"] } });
+    one.handle = bound?.handle ?? "";
+    const offered = await one.offer([part(marker)]);
+    const asked = await one.work();
+    await one.close();
+    const held = await morning(at, marker);
+    return `Bind that lists version 9 alone: ${refused?.refusal ?? JSON.stringify(refused).slice(0, 120)}; a second Bind on that gateway with 9 and 2: ${second?.refusal ?? `bound under version ${second?.version}`}; Bind with version 1: bound under version ${bound?.version}; an offer on it: ${offered?.refusal ?? word(offered)}; a work on it: ${asked?.refusal ?? word(asked)}; records: ${held}`;
+}};
+
+// ---- another reader of one stamp: Find's expiry rule for a rejected approach (`Expires at`) ----
+const DAY_MS = 86_400_000;
+function approach(marker: string, expires_at_ms: number) {
+    return { category: "REJECTED_APPROACH", summary: `Trigger: flying the ${marker}\nRejected strategy: a steel frame\nRejection reason: it is too heavy\nExpires at: ${expires_at_ms}`, rationale: "" };
+}
+async function put(host: Gateway, content: object, write_id: string) {
+    return host.ask({ write: { request_id: host.id(), handle: host.handle, source: "memory", write_id, deadline_ms: 5_000, put: { content } } });
+}
+/** The expiry that the product's own memory tool gives a rejected approach that states none
+ *  (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts`: `Math.ceil((Date.now() + 90 days) / day) * day`),
+ *  by the clock of a writer that reads `offset_s` seconds off the worker's. */
+const tool_expiry = (offset_s: number) => Math.ceil((Date.now() + offset_s * 1_000 + 90 * DAY_MS) / DAY_MS) * DAY_MS;
+function expiry_case(marker: string, days_behind: number): Run {
+    return async (at) => {
+        const host = await evening(at);
+        const stamp = tool_expiry(-days_behind * DAY);
+        const written = await put(host, approach(marker, stamp), `w-${marker}`);
+        const under_the_writers_clock = await host.find(marker);
+        if (days_behind) at.setClock(0);
+        const found = await host.find(marker);
+        const key = under_the_writers_clock?.results?.[0]?.key ?? found?.results?.[0]?.key;
+        const read = key ? await host.read(key, 1) : null;
+        await host.close();
+        const in_days = ((stamp - Date.now()) / DAY_MS).toFixed(1);
+        return `a rejected approach written with the tool's own expiry (the writer's clock + 90 days, up to a day's end) while the clock is ${days_behind} days behind: ${word(written)}; Find under that clock: ${under_the_writers_clock?.results?.length} result(s); the stamp stands ${in_days} days from the right time; Find once the clock is right: ${found?.results?.length} result(s); Read of its key: ${word(read)}`;
+    };
+}
+cases["y0-expiry-clock-right"] = { build: "shim", run: expiry_case("y0kite", 0) };
+cases["y1-expiry-written-91d-behind"] = { build: "shim", before: behind(91), run: expiry_case("y1kite", 91) };
+cases["y2-expiry-written-31d-behind"] = { build: "shim", before: behind(31), run: expiry_case("y2kite", 31) };
+// Y3: an approach whose time ran out ten days ago, found again while the clock runs 31 days behind.
+cases["y3-expired-approach-under-a-clock-behind"] = { build: "shim", run: async (at) => {
+    const marker = "y3kite";
+    const host = await evening(at);
+    const written = await put(host, approach(marker, Date.now() - 10 * DAY_MS), `w-${marker}`);
+    const right = await host.find(marker);
+    at.setClock(-31 * DAY);
+    const behind_clock = await host.find(marker);
+    at.setClock(0);
+    const again = await host.find(marker);
+    await host.close();
+    return `an approach whose expiry lies 10 days back: ${word(written)}; Find with the clock right: ${right?.results?.length} result(s); Find while the clock reads 31 days behind: ${behind_clock?.results?.length} result(s); Find once it is right again: ${again?.results?.length} result(s)`;
+}};
+
+// ---- the date rule's stored stamp: a restore from an archive made while the clock ran ahead ----
+function operator(at: Case, act: string) {
+    const ran = at.host(["workspace", act, "--workspace", "ws-h696", "--operator", "h696"]);
+    at.note(`operator: workspace ${act}: exit ${ran.status}; stdout: ${ran.out.slice(0, 200)}; stderr: ${ran.err.slice(0, 200)}`);
+    return `exit ${ran.status}`;
+}
+function restored(marker: string, ahead_s: number): Run {
+    return async (at) => {
+        let host = await evening(at);
+        for (let tries = 0; tries < 30; tries += 1) {
+            const ready = await host.offer([{ id: "m-0", by: "user", text: "Use four spaces in this project, first reminder." }]);
+            if (ready?.outcome === "accepted") break;
+            await sleep(1_000);
+        }
+        const w0 = await host.work();
+        if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+        if (ahead_s) at.setClock(ahead_s);
+        const archived = operator(at, "archive");
+        const restore = operator(at, "restore");
+        if (ahead_s) at.setClock(0);
+        await host.close();
+        host = await evening(at, "host2");
+        const first = await host.offer([part(marker)]);
+        at.queue("queue behind the offer that follows the restore");
+        const idle = await host.work();
+        if (idle?.outcome === "work") await host.result(idle.work_id, scripted(idle));
+        const before = await morning(at, marker, "morning-before");
+        await host.close();
+        at.restart();
+        host = await evening(at, "host3");
+        const again = await host.offer([part(marker)]);
+        const still = await host.work();
+        if (still?.outcome === "work") await host.result(still.work_id, scripted(still));
+        const after_restart = await morning(at, marker, "morning-behind-the-restart");
+        if (ahead_s) at.setClock(ahead_s + 10);
+        const caught = await host.offer([part(marker)]);
+        const next = await until_work(at, host, 12_000, 3_000);
+        if (next.work) await next.gateway.result(next.work.work_id, scripted(next.work));
+        await next.gateway.close();
+        const held = await morning(at, marker);
+        return `archive ${archived}, restore ${restore}, made while the clock ran ${ahead_s} s ahead; the clock set right; a rule handed in then: ${word(first)}, work ${word(idle)}, records ${before}; behind a restart of the daemon the same part again: ${word(again)}, work ${word(still)}, records ${after_restart}; once the clock has passed the restore's stamp the same part again: ${word(caught)}, work ${word(next.work)}, records ${held}`;
+    };
+}
+cases["z0-restore-clock-right"] = { build: "shim", run: restored("z0restorewort", 0) };
+cases["z1-restore-made-1d-ahead"] = { build: "shim", run: restored("z1restorewort", DAY) };
+cases["z2-restore-made-31d-ahead"] = { build: "shim", run: restored("z2restorewort", 31 * DAY) };
+cases["z3-restore-made-8d-ahead"] = { build: "shim", run: restored("z3restorewort", 8 * DAY) };
+
+// Z4: the operator's cure for z2: a second archive and restore under the right clock.
+cases["z4-restore-made-31d-ahead-then-again"] = { build: "shim", run: async (at) => {
+    const marker = "z4restorewort";
+    let host = await evening(at);
+    for (let tries = 0; tries < 30; tries += 1) {
+        const ready = await host.offer([{ id: "m-0", by: "user", text: "Use four spaces in this project, first reminder." }]);
+        if (ready?.outcome === "accepted") break;
+        await sleep(1_000);
+    }
+    const w0 = await host.work();
+    if (w0?.outcome === "work") await host.result(w0.work_id, scripted(w0));
+    at.setClock(31 * DAY);
+    operator(at, "archive");
+    operator(at, "restore");
+    at.setClock(0);
+    await host.close();
+    host = await evening(at, "host2");
+    const first = await host.offer([part(marker)]);
+    const idle = await host.work();
+    const archived = operator(at, "archive");
+    const restore = operator(at, "restore");
+    await host.close();
+    await sleep(1_500);
+    host = await evening(at, "host3");
+    const again = await host.offer([part(marker)]);
+    const next = await until_work(at, host, 12_000, 3_000);
+    if (next.work) await next.gateway.result(next.work.work_id, scripted(next.work));
+    await next.gateway.close();
+    const held = await morning(at, marker);
+    return `restore made while the clock ran 31 days ahead; clock set right; a rule handed in: ${word(first)}, work ${word(idle)}; then archive ${archived} and restore ${restore} once more under the right clock; the same part again: ${word(again)}, work ${word(next.work)}; records: ${held}`;
+}};
+// Z5: capture turned off and on again in the user's file while the clock runs ahead; then the clock is set right.
+function switched(marker: string, ahead_s: number): Run {
+    return async (at) => {
+        const off = '{ "memory": { "auto_capture": false } }\n';
+        const on = '{ "memory": { "auto_capture": true } }\n';
+        let host = await evening(at);
+        if (ahead_s) at.setClock(ahead_s);
+        at.userFile(off);
+        await sleep(1_200);
+        await host.close();
+        host = await evening(at, "host-off");
+        const denied = await host.offer([{ id: "m-0", by: "user", text: "Said while capture is off." }]);
+        at.userFile(on);
+        await sleep(1_200);
+        await host.close();
+        host = await evening(at, "host-on");
+        const back_on = await host.offer([{ id: "m-9", by: "user", text: "Use four spaces in this project, said once capture is on again." }]);
+        const w9 = await host.work();
+        if (w9?.outcome === "work") await host.result(w9.work_id, scripted(w9));
+        if (ahead_s) at.setClock(0);
+        await host.close();
+        host = await evening(at, "host2");
+        const first = await host.offer([part(marker)]);
+        at.queue("queue behind the offer that follows the clock's correction");
+        const idle = await host.work();
+        if (idle?.outcome === "work") await host.result(idle.work_id, scripted(idle));
+        const before = await morning(at, marker, "morning-before");
+        await host.close();
+        at.restart();
+        host = await evening(at, "host3");
+        const again = await host.offer([part(marker)]);
+        const still = await host.work();
+        if (still?.outcome === "work") await host.result(still.work_id, scripted(still));
+        const after_restart = await morning(at, marker, "morning-behind-the-restart");
+        if (ahead_s) at.setClock(ahead_s + 30);
+        const caught = await host.offer([part(marker)]);
+        const next = await until_work(at, host, 12_000, 3_000);
+        if (next.work) await next.gateway.result(next.work.work_id, scripted(next.work));
+        await next.gateway.close();
+        const held = await morning(at, marker);
+        return `capture turned off in the user's file (an offer then: ${word(denied)}) and on again (an offer then: ${word(back_on)}) while the clock ran ${ahead_s} s ahead; the clock set right; a rule handed in then: ${word(first)}, work ${word(idle)}, records ${before}; behind a restart of the daemon the same part again: ${word(again)}, work ${word(still)}, records ${after_restart}; once the clock has passed that time the same part again: ${word(caught)}, work ${word(next.work)}, records ${held}`;
+    };
+}
+cases["z5-capture-on-again-clock-right"] = { build: "shim", run: switched("z5switchwort", 0) };
+cases["z6-capture-on-again-1d-ahead"] = { build: "shim", run: switched("z6switchwort", DAY) };
+cases["z7-capture-on-again-31d-ahead"] = { build: "shim", run: switched("z7switchwort", 31 * DAY) };
+
+// ---- the next morning: the daemon starts under a clock that is wrong (an empty battery clock, a long sleep) ----
+function morning_start(marker: string, offset_s: number): Run {
+    return async (at) => {
+        let host = await evening(at);
+        for (let tries = 0; tries < 30; tries += 1) {
+            const ready = await host.offer([part(marker, "m-1")]);
+            if (ready?.outcome === "accepted") break;
+            await sleep(1_000);
+        }
+        const w0 = await host.work();
+        const evening_result = w0?.outcome === "work" ? await host.result(w0.work_id, scripted(w0)) : null;
+        await host.close();
+        at.stop();
+        at.setClock(offset_s);
+        at.start();
+        const yesterday = await morning(at, marker, "morning-yesterdays-rule");
+        host = await evening(at, "host-morning");
+        const second = `${marker}two`;
+        let offered = null;
+        for (let tries = 0; tries < 30; tries += 1) {
+            offered = await host.offer([part(second, "m-2")]);
+            if (offered?.outcome === "accepted") break;
+            await sleep(1_000);
+        }
+        at.queue("queue behind the morning's offer");
+        const next = await until_work(at, host, 20_000, 2_000);
+        const taken = next.work ? await next.gateway.result(next.work.work_id, scripted(next.work)) : null;
+        await next.gateway.close();
+        const today = await morning(at, second, "morning-todays-rule");
+        at.setClock(0);
+        const after_yesterday = await morning(at, marker, "corrected-yesterdays-rule");
+        const after_today = await morning(at, second, "corrected-todays-rule");
+        return `evening: the rule stored (${word(evening_result)}); the daemon stopped; started under a clock ${offset_s} s off; the morning's Find of yesterday's rule: ${yesterday} record(s); a new rule: offer ${word(offered)}, work ${word(next.work)}, result ${word(taken)}, records ${today}; once the clock is right: yesterday's rule ${after_yesterday}, the morning's rule ${after_today}`;
+    };
+}
+cases["m0-morning-clock-right"] = { build: "shim", run: morning_start("m0dawn", 0) };
+cases["m1-morning-31d-behind"] = { build: "shim", run: morning_start("m1dawn", -31 * DAY) };
+cases["m2-morning-400d-behind"] = { build: "shim", run: morning_start("m2dawn", -400 * DAY) };
+cases["m3-morning-400d-ahead"] = { build: "shim", run: morning_start("m3dawn", 400 * DAY) };
+cases["m4-morning-8h-ahead"] = { build: "shim", run: morning_start("m4dawn", 8 * HOUR) };
+cases["m5-morning-20y-behind"] = { build: "shim", run: morning_start("m5dawn", -20 * 365 * DAY) };
+
+// ---- a waiting part that the operator's delete cleared, handed in again behind the hour ----
+/** A rule is handed in and waits; the operator deletes the workspace's memory, which clears the waiting text; the
+ *  clock (where it ran behind) is set right; an hour with an offer on each side; then the host hands the part in again. */
+function deleted_then_again(marker: string, o: { behind: number; hour: "real" | "played" | "none" }): Run {
+    return async (at) => {
+        let host = await evening(at);
+        let offered = null;
+        for (let tries = 0; tries < 30; tries += 1) {
+            offered = await host.offer([part(marker, "m-1")]);
+            if (offered?.outcome === "accepted") break;
+            await sleep(1_000);
+        }
+        const deleted = delete_memory(at);
+        at.queue("queue behind the delete");
+        if (o.behind) at.setClock(0);
+        const q1 = await host.offer([{ id: "m-2", by: "user", text: "Use four spaces in this project, first reminder." }]);
+        const w1 = await host.work();
+        if (w1?.outcome === "work") await host.result(w1.work_id, scripted(w1));
+        if (o.hour === "real") {
+            at.note("61.5 minutes pass by the worker's clock; nothing is touched meanwhile");
+            await host.close();
+            await sleep(61.5 * 60_000);
+            host = await evening(at, "host-later");
+        } else if (o.hour === "played") {
+            for (const step of [1_200, 1_200, 1_205]) at.setClock(at.offset + step);
+        }
+        const q2 = await host.offer([{ id: "m-3", by: "user", text: "Use four spaces in this project, second reminder." }]);
+        const w2 = await host.work();
+        if (w2?.outcome === "work") await host.result(w2.work_id, scripted(w2));
+        at.queue("queue ahead of the deleted part's second hand-in");
+        const again = await host.offer([part(marker, "m-1")]);
+        at.queue("queue behind the deleted part's second hand-in");
+        const next = await until_work(at, host, 12_000, 3_000);
+        host = next.gateway;
+        const in_piece = holds(next.work, marker);
+        const taken = next.work ? await host.result(next.work.work_id, scripted(next.work)) : null;
+        await host.close();
+        const held = await morning(at, marker);
+        return `a rule handed in (clock ${o.behind ? `${o.behind / DAY} days behind` : "right"}): ${word(offered)}; workspace delete-memory while it waits: ${deleted}; offers ahead of and behind the hour (${o.hour}): ${word(q1)}, ${word(q2)}; the deleted part handed in again unchanged: ${word(again)}; work behind it: ${next.work ? `work, holds the deleted words: ${in_piece}` : "idle"}; its result: ${word(taken)}; records of the deleted rule in a new session: ${held}`;
+    };
+}
+cases["vd0-deleted-waiting-part-clock-right-hour-played"] = { build: "shim", run: deleted_then_again("vd0gonewort", { behind: 0, hour: "played" }) };
+cases["vd1-deleted-waiting-part-31d-behind-hour-played"] = { build: "shim", before: behind(31), run: deleted_then_again("vd1gonewort", { behind: 31 * DAY, hour: "played" }) };
+cases["vd2-deleted-waiting-part-31d-behind-no-hour"] = { build: "shim", before: behind(31), run: deleted_then_again("vd2gonewort", { behind: 31 * DAY, hour: "none" }) };
+cases["vd3-deleted-waiting-part-29d-behind-hour-played"] = { build: "shim", before: behind(29), run: deleted_then_again("vd3gonewort", { behind: 29 * DAY, hour: "played" }) };
+cases["vd4-deleted-waiting-part-31d-behind-hour-real"] = { build: "shim", before: behind(31), run: deleted_then_again("vd4gonewort", { behind: 31 * DAY, hour: "real" }) };
+cases["vd5-deleted-waiting-part-clock-right-hour-real"] = { build: "shim", run: deleted_then_again("vd5gonewort", { behind: 0, hour: "real" }) };

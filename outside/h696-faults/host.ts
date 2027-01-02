@@ -248,3 +248,16 @@ export async function morning(at: Case, marker: string, label = "morning"): Prom
     await gateway.close();
     return held;
 }
+
+/** A case whose driver ended while its daemon runs on: the same directory and clock file, nothing removed. */
+export function attach(name: string, build: "plain" | "shim" | "slow" | "proto"): Case {
+    const made = Object.create(Case.prototype) as Case;
+    made.name = name;
+    made.build = build;
+    made.dir = `${S}/c/${name}`;
+    made.lines = [];
+    made.began = Date.now();
+    made.offset = 0;
+    made.note(`case ${name} taken up again: its driver was ended by the 3,600 s limit of the seat's own runner, 1.5 minutes short of the hour's end; the daemon ran on untouched; worker clock ${new Date().toISOString()}`);
+    return made;
+}
