@@ -675,7 +675,7 @@ mod tests {
     use std::task::{Context, Poll, Waker};
     use std::time::{Duration, Instant};
 
-    use portable_contract::{CLIENT_GRACE_MS, MAX_LINE_BYTES};
+    use portable_contract::{CLIENT_GRACE_MS, DEADLINE_MS, MAX_LINE_BYTES};
     use serde_json::{Value, json};
 
     use super::{Arrival, Ingress, Line, Served, next_line, serve, serve_arrivals};
@@ -1211,13 +1211,38 @@ mod tests {
         assert_eq!(format!("{one:#?}"), format!("{other:#?}"));
     }
 
+    /// The release 1 section states the grace of a shed line. The section on the default branch's build states that grace,
+    /// what the deadlines ahead of an `end` come to, and what the ingress holds.
     #[test]
-    fn the_contract_document_states_the_grace_a_shed_line_waited_past() {
+    fn the_contract_document_states_the_grace_of_a_shed_line_and_what_the_ingress_holds() {
         let document = include_str!("../../../docs/portable-contract.md");
-        let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let section = |heading: &str| {
+            let section = document.split("\n## ").find(|it| it.starts_with(heading));
+            let words = section.expect("the section stands").split_whitespace();
+            words.collect::<Vec<_>>().join(" ")
+        };
+        let grouped = |number: usize| format!("{},{:03}", number / 1000, number % 1000);
+        let (longest, mib) = (DEADLINE_MS.1, super::INGRESS_BYTES >> 20);
+        assert_eq!(mib << 20, super::INGRESS_BYTES);
+        let (waits, longest) = (2 * longest + CLIENT_GRACE_MS, grouped(longest as usize));
+        let (waits, lines) = (grouped(waits as usize), grouped(super::INGRESS_LINES));
+        let release_1 = section("What a build of release 1 serves");
         let stated =
             format!("waited since that read longer than its deadline and {CLIENT_GRACE_MS} ms");
-        assert!(joined.contains(&stated), "the document states {stated:?}");
+        assert!(
+            release_1.contains(&stated),
+            "the document states {stated:?}"
+        );
+        let build = section("What the default branch's build serves");
+        for stated in [
+            format!("its deadline and the client's grace of {CLIENT_GRACE_MS} milliseconds,"),
+            format!("{waits} milliseconds where each deadline is {longest}, "),
+            "the gateway's read of the `end`".to_owned(),
+            format!("at most {lines} lines ahead of its work."),
+            format!("count as {mib} MiB together at most,"),
+        ] {
+            assert!(build.contains(&stated), "the document states {stated:?}");
+        }
     }
 
     /// An input that fails behind an answered line ends `serve` with that error, the answer written and logged and
