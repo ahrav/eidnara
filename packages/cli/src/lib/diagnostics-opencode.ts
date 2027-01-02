@@ -36,7 +36,7 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { hasToken, isDevPathPluginEntry, sidebarOf } from "../adapters/opencode";
+import { expandTokens, hasToken, isDevPathPluginEntry, sidebarOf } from "../adapters/opencode";
 import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
@@ -246,17 +246,10 @@ export function describeProbeText(text: string): string {
  * directory (no home), only the layers that can be located count.
  */
 function registeredPlugins(cwd: string) {
+    const isRelative = (spec: string) => spec.startsWith(".") || hasToken(spec);
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
     return takenEntries(openCodePluginLists(cwd), "server").flatMap(({ root, spec, state }) =>
-        root === undefined
-            ? []
-            : [
-                  {
-                      root: realpathSync(root),
-                      relative: spec.startsWith(".") || hasToken(spec),
-                      state,
-                  },
-              ],
+        root === undefined ? [] : [{ root: realpathSync(root), relative: isRelative(spec), state }],
     );
 }
 
@@ -277,7 +270,7 @@ export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
 }
 
 function readConfigs(paths: string[], kind?: "tui") {
-    const parsed = paths.map(readConfig);
+    const parsed = paths.map((path) => readConfig(path, kind));
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
         hasPlugin: parsed.some(({ value }, at) =>
@@ -288,7 +281,10 @@ function readConfigs(paths: string[], kind?: "tui") {
 }
 
 /** A FIFO or directory at a config path is a parse error rather than a blocking read. */
-function readConfig(path: string): {
+function readConfig(
+    path: string,
+    kind?: "tui",
+): {
     value: Record<string, unknown> | null;
     error?: string;
 } {
@@ -301,6 +297,7 @@ function readConfig(path: string): {
         return { value: null, error: reason };
     }
     try {
+        if (kind === undefined) expandTokens(raw, dirname(path), "server");
         const value = parseJsonc(raw) as Record<string, unknown>;
         return { value };
     } catch (error) {

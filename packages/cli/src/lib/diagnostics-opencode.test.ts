@@ -745,7 +745,24 @@ describe("collectDiagnostics relative plugin entries", () => {
             expect(await found()).toEqual([isTaken, isTaken, isTaken]);
             expect(pluginRegisteredInLoadedLayers(cwd)).toBe(isTaken);
         }
-    });
+        process.env.EIDNARA_TEST_PLUGIN = join(userDir, "install");
+        try {
+            for (const more of [{}, { theme: "{file:./gone}" }]) {
+                const text = JSON.stringify({ plugin: ["{env:EIDNARA_TEST_PLUGIN}"], ...more });
+                for (const at of [userDir, ofProject])
+                    for (const name of ["opencode.json", "tui.json"])
+                        writeFileSync(join(at, name), text);
+                const isWhole = !("theme" in more);
+                expect(await found()).toEqual([isWhole, true, isWhole]);
+                const report = await collectDiagnostics(cwd);
+                const why = isWhole ? [] : ["A file that a token names cannot be read."];
+                expect(report.projectOpencodeConfig.parseErrors).toEqual(why);
+                expect(renderDiagnosticsMarkdown(report)).not.toContain(join(userDir, "install"));
+            }
+        } finally {
+            delete process.env.EIDNARA_TEST_PLUGIN;
+        }
+    }, 20_000);
 
     it("counts a relative entry as registered and does not say which copy it loads", () => {
         const { cwd } = isolatedRoot();

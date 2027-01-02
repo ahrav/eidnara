@@ -2811,6 +2811,11 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
                 unbuilt("sidebar"),
             ]);
 
+            process.env["EIDNARA_\u001b"] = join(hidden, "older");
+            const escaped = await run("{env:EIDNARA_\u001b}").finally(() => {
+                delete process.env["EIDNARA_\u001b"];
+            });
+            expect(escaped).toEqual({ code: 0, named: [] });
             const nested = { tui: { plugin: [PLUGIN_ENTRY] } };
             layPlugin(join(configDir, "other-context"), [], "another-plugin");
             const unnamed = { tui: { plugin: [PLUGIN_ENTRY, "./other-context"] } };

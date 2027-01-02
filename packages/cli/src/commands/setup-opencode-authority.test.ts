@@ -2019,14 +2019,24 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         const stood = "success:TUI sidebar plugin is registered in tui.jsonc already";
         process.env.EIDNARA_TEST_PLUGIN = hidden;
         try {
-            const entry = "file://{env:EIDNARA_TEST_PLUGIN}";
-            const list = { plugin: [entry] };
-            expect(await run(list, { tui: list })).toEqual({
-                code: 0,
-                files: [list, { tui: list }],
-                lines: [stood, kept(entry), kept(entry)],
-                wrote: true,
-            });
+            for (const entry of ["file://{env:EIDNARA_TEST_PLUGIN}", "{env:EIDNARA_TEST_PLUGIN}"]) {
+                const list = { plugin: [entry] };
+                expect(await run(list, { tui: list })).toEqual({
+                    code: 0,
+                    files: [list, { tui: list }],
+                    lines: [stood, kept(entry), kept(entry)],
+                    wrote: true,
+                });
+                const dry = new EnterPrompts();
+                expect(await runSetup(true, { io: dry })).toBe(0);
+                expect(dry.transcript()).not.toContain(hidden);
+            }
+            process.env.EIDNARA_TEST_PLUGIN = "@eidnara/opencode";
+            const byName = ["{env:EIDNARA_TEST_PLUGIN}"];
+            expect((await run({ plugin: byName }, { plugin: byName })).files).toEqual([
+                { plugin: [...byName, installed] },
+                { plugin: [...byName, installed] },
+            ]);
         } finally {
             delete process.env.EIDNARA_TEST_PLUGIN;
         }

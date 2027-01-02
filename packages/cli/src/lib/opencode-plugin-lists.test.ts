@@ -204,6 +204,7 @@ describe("openCodePluginLists", () => {
                     "{file:where}",
                     "{file:~/where}",
                     "{env:EIDNARA_TEST_UNSET}{file:./where}",
+                    "{env:EIDNARA_TEST_UNSET}{env:EIDNARA_TEST_PLUGIN}",
                 ])
                     expect(read(kind, JSON.stringify({ plugin: [spec] }))).toEqual(
                         taken({ spec, root: plugin, state: "loads" }),
@@ -218,9 +219,15 @@ describe("openCodePluginLists", () => {
                 expect(read(kind, `{\n  // {file:./gone}\n"plugin": [${ours}] }`)).toEqual(
                     taken(entry),
                 );
+                const gone = kind === "tui" ? taken(entry) : [{ fault: "text", entries: [] }];
+                for (const text of [
+                    `{ "plugin": [${ours}] } // {file:./gone}`,
+                    `// {file:./gone}\n{ "plugin": [${ours}], "theme": "{file:./gone}" }`,
+                ])
+                    expect(read(kind, text)).toEqual(gone);
                 for (const token of ["{file:./gone}", "{file:./a-directory}"])
                     expect(read(kind, `{ "plugin": [${ours}], "theme": "${token}" }`)).toEqual(
-                        kind === "tui" ? taken(entry) : [{ fault: "text", entries: [] }],
+                        gone,
                     );
             }
             expect(
@@ -233,11 +240,16 @@ describe("openCodePluginLists", () => {
             expect(openCodePluginLists(cwd)[0]?.entries[0]?.state).toBe("loads");
             expect(openCodePluginLists(home)).toMatchObject([{ entries: [{ state: "loads" }] }]);
 
+            process.env.OPENCODE_CONFIG_CONTENT = `{ "plugin": [], "theme": "{file:./gone}" }`;
+            expect(openCodePluginLists(cwd)).toMatchObject([{ fault: "text" }]);
             delete process.env.OPENCODE_CONFIG_CONTENT;
             const nested = { tui: { plugin: [plugin] } };
             const entry = { spec: plugin, root: plugin, state: "loads" };
             expect(read("tui", JSON.stringify(nested))).toEqual(taken(entry));
             expect(read("tui", JSON.stringify({ ...nested, plugin: [] }))).toEqual(taken());
+            expect(read("tui", JSON.stringify({ ...nested, plugin: null }))).toEqual([
+                { fault: "value", entries: [] },
+            ]);
             expect(read("tui", '{ "tui": { "plugin": 7 } }')).toEqual([
                 { fault: "value", entries: [] },
             ]);
