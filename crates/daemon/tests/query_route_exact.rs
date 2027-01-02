@@ -10,12 +10,12 @@ use daemon::query_route::{
     ExactAdmission, ExactCertification, ExactRoute, HybridCause, LaneStatus, LimitsRefusal, Phase,
     QueryFailure, QueryOutcome, Terminal, Uncertified,
 };
-use kernel::MAX_ELIGIBILITY_CANDIDATES;
+use kernel::{EligibilityVerdict, MAX_ELIGIBILITY_CANDIDATES};
 use retrieval::exact::{CertificateRefusal, Completion, Disqualification, ProofInvalidation};
 use retrieval::fusion::Lane;
 use serde_json::Value;
 use support::query_route::{
-    ALL_PHASES, Fixture, QUERY, entry_ids, fixed_epoch, grant, limits, request_budget,
+    ALL_PHASES, Fixture, NOW_MS, QUERY, entry_ids, fixed_epoch, grant, limits, request_budget,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -100,6 +100,31 @@ fn exact_fused(outcome: &QueryOutcome) -> BTreeSet<String> {
         .filter(|entry| entry.lane(Lane::Exact).is_some())
         .map(|entry| entry.occurrence().to_string())
         .collect()
+}
+
+/// A certified selector that names an approach which has expired at the request's instant finds its rows, judges them stale and proves nothing, so the answer holds no entry. It rejects a resolver that proves the rows and leaves the expiry to claim validation, and a projection that lacks them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_approach_is_resolved_and_not_proven() {
+    let text = format!(
+        "Trigger: a rewrite\nRejected strategy: by hand\nRejection reason: it drifts\nExpires at: {NOW_MS}"
+    );
+    let fixture = Fixture::build_with(&[("expired", "REJECTED_APPROACH", &text)]).await;
+    let certificate = fixture.certificate();
+    let admission = grant(CancellationToken::new());
+    let (_token, budget) = request_budget(10_000);
+    let certification = ExactCertification::for_test(certificate, &fixed_epoch, &admission);
+    let (limits, query) = (limits(), "id:expired");
+    let outcome = fixture.run_certified(&limits, budget.shared(), query, certification, |_| {});
+    let outcome = outcome.unwrap();
+    let [resolution] = outcome.exact.resolutions.as_slice() else {
+        panic!("{:?}", outcome.exact.resolutions);
+    };
+    assert_eq!(resolution.completion, Completion::Complete);
+    let stale = Disqualification::Verdict(EligibilityVerdict::Stale);
+    assert_eq!(resolution.disqualified, Some(stale));
+    assert!(resolution.proof.is_none());
+    assert_eq!(entry_ids(&outcome.body), Vec::<String>::new());
+    fixture.daemon.shutdown().await;
 }
 
 /// AC1: a healthy explicit proof skips lexical, dense, admission, fusion, and revalidation, and still validates every served claim against its canonical decision. A forced-hybrid execution of the same request passes the fusion phase, so an implementation that always routes through hybrid retrieval fails the phase assertion.

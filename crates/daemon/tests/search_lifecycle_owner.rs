@@ -8948,6 +8948,14 @@ fn a_family_asks_for_a_rebuild_once_an_ended_text_has_stood_for_its_time() {
     owner.set_ended_text_stands_for_test((NEVER, 0));
     corpus.retire(&gone);
     settle(&owner);
+    // Its time runs from the first slice that finds the end, whatever the later ones find.
+    let begun = Instant::now();
+    while !asks(Duration::from_millis(50), 0) {
+        assert!(begun.elapsed() < Duration::from_secs(60), "never due");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(tombstoned(&beside(&owner)).len(), 1, "the row stands");
+    owner.set_ended_text_stands_for_test((NEVER, 0));
     sweep_jobs(&owner, None);
     settle(&owner);
     let family = beside(&owner);

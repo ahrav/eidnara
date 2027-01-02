@@ -174,6 +174,7 @@ exact, lexical, f32, fusion, packing, and application path.
   `:381`, `:439`, `:467`) is called from `crates/daemon/src/memory_reviewer/broker.rs:1480`,
   `crates/daemon/src/memory_reviewer/selection.rs:155`, and
   `crates/retrieval/src/claims.rs:517`. Every one funnels into the private
-  `judge` (defined at `:198`, called at `:310`), so the verdict policy stays
-  single, but no check pins that funnel.
+  `judge` (`crates/kernel/src/eligibility.rs#judge`), and for a scope that asks
+  at an instant into `crates/kernel/src/eligibility.rs#has_expired` behind it, so
+  the verdict policy stays single, but no check pins that funnel.
 - No check drives a real host through lexical application (AC8).

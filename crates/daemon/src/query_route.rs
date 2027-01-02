@@ -1,4 +1,4 @@
-//! The projection's payload bytes are never read here; packing consumes the ranking and materializes payloads under its own bounds. Claim validation has the kernel read a claim's causal record and a rejected approach's text, each within a byte bound of its own.
+//! The projection's payload bytes are never read here; packing consumes the ranking and materializes payloads under its own bounds. Claim validation has the kernel read a claim's causal record and a rejected approach's text, each within a byte bound of its own, and each lane's admission that text and a claim's descriptor.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
