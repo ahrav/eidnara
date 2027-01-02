@@ -363,7 +363,11 @@ async fn route_of(client: &Client, root: &str) -> Result<(), String> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn one_holder_has_half_of_the_connections() {
     let _serial = serial_failure_test().await;
-    let host = TestHost::start_with(|config| config.limits.max_connections = 4).await;
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 4;
+        config.limits.command_connections = 1;
+    })
+    .await;
     let client = async || {
         let client = Client::connect(host.publication_path()).await;
         client.expect("a place among all")
