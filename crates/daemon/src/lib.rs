@@ -12738,15 +12738,22 @@ impl HandlerCore {
                 return outcome;
             }
         }
-        self.record_use_outcome(env, true);
-        let touch = pass.result.response.committed && self.touch_wanted(env);
-        // The block of an m0 that was composed for this answer alone is stored nowhere, so only the run that is answered counts.
-        // A record of it carries this pass's time, and a committed pass touches the others behind its answer.
-        if let Some(served) = pass.result.composed_serve.take() {
-            *env.composed.lock().expect("composed set mutex") = Some(served);
-            self.record_use_outcome(env, false);
+        // The block of an m0 that was composed for this answer alone is stored nowhere, so it counts once the answer that holds it
+        // is made, and in the place of what an earlier run of the pass froze. Where no answer is made, that one counts.
+        let composed = pass.result.composed_serve.take();
+        if composed.is_none() {
+            self.record_use_outcome(env, true);
         }
+        let mut touch = pass.result.response.committed && self.touch_wanted(env);
         let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
+        if let Some(served) = composed {
+            let is_made = matches!(outcome, PreparedOutcome::Response(_));
+            if is_made {
+                *env.composed.lock().expect("composed set mutex") = Some(served);
+            }
+            self.record_use_outcome(env, touch || !is_made);
+            touch &= self.touch_wanted(env);
+        }
         if matches!(outcome, PreparedOutcome::Response(_)) {
             self.after_pass(env, touch, Some(now_ms()));
         } else {

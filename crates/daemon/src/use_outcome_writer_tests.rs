@@ -1469,7 +1469,7 @@ async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
 async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set() {
     const SESSION: &str = "composed-for-a-second-root";
     let producer = Arc::new(ProducerState::default());
-    let (handler, store, dir, project) =
+    let (mut handler, store, dir, project) =
         handler_with_store_and_kernel(producer, default_test_config()).await;
     let other = dir.path().join("other");
     std::fs::create_dir(&other).unwrap();
@@ -1504,10 +1504,24 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
         served.unwrap().unwrap_or_default()
     };
     // A revert of a switched session defers the rebuild that the other root's rules ask for.
-    let reverted = || {
-        let window = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+    let reverted = |is_longer: bool| {
+        let mut window = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+        window.extend(is_longer.then(|| ck("t5", 3, "another")));
         asked(8, transform_request(window, 0, 200_000))
     };
+    let holds_b_alone = |answer: &Value, commits: bool| {
+        assert_eq!(answer["action"], "SOFT+", "{answer}");
+        assert_eq!(answer["committed"], json!(commits), "{answer}");
+        let shown = answer.to_string();
+        let held = ["Rule a.", "Rule b.", "Rule c."].map(|rule| shown.contains(rule));
+        assert_eq!(held, [false, true, true], "{answer}");
+    };
+
+    // With the writer down the answer goes out as it is, and commits.
+    *handler.use_outcome_fault.lock().unwrap() = Some(None);
+    let unrecorded = call_transform_request_on_channel(&handler, 8, reverted(false)).await;
+    holds_b_alone(&unrecorded, true);
+    assert_eq!(served(&other), []);
 
     // The boundary cannot be read behind the composition, so the answer fails and nobody received the block.
     let StorageBackend::Sqlite { path } =
@@ -1528,36 +1542,38 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
             rename(&at, "history_segments", "moved");
         },
     );
-    let failed = handler
-        .handle_transform_applied_for_test(test_route(8), reverted())
-        .await;
-    assert!(
-        matches!(failed, PreparedOutcome::Error { .. }),
-        "{failed:?}"
-    );
-    handler.use_outcome_writes.settled().await;
-    assert_eq!(served(&other), []);
-    rename(&path, "moved", "history_segments");
+    for fails_at in ["the boundary", "the response"] {
+        if fails_at == "the response" {
+            rename(&path, "moved", "history_segments");
+            let core = Arc::get_mut(&mut handler.core).unwrap();
+            core.output_revisions = edit_recipe::RevisionAllocator::starting_at("host", u64::MAX);
+        }
+        let failed = handler
+            .handle_transform_applied_for_test(test_route(8), reverted(false))
+            .await;
+        assert!(
+            matches!(failed, PreparedOutcome::Error { .. }),
+            "{failed:?}"
+        );
+        handler.use_outcome_writes.settled().await;
+        assert_eq!(served(&other), [], "{fails_at}");
+    }
+    Arc::get_mut(&mut handler.core).unwrap().output_revisions = Default::default();
 
+    // The record of a pass that commits has the time of that pass, and one that commits nothing leaves it.
     let mut recorded = Vec::new();
-    for (fails, records) in [(true, 0), (false, 1), (false, 1)] {
-        *handler.use_outcome_fault.lock().unwrap() = fails.then_some(None);
+    for commits in [true, false, false] {
         // A later clock makes a touch of this pass observable.
         tokio::time::sleep(Duration::from_millis(2)).await;
-        let answer = call_transform_request_on_channel(&handler, 8, reverted()).await;
+        let answer = call_transform_request_on_channel(&handler, 8, reverted(true)).await;
         handler.use_outcome_writes.settled().await;
-        assert_eq!(answer["action"], "SOFT+", "{answer}");
-        assert_eq!(answer["committed"], json!(false), "{answer}");
-        let shown = answer.to_string();
-        let held = ["Rule a.", "Rule b.", "Rule c."].map(|rule| shown.contains(rule));
-        assert_eq!(held, [false, true, true], "{answer}");
+        holds_b_alone(&answer, commits);
         let stands = served(&other);
-        assert_eq!(stands.len(), records);
-        for record in &stands {
-            assert_eq!(record.decision_object_ids, ["mem-b", "mem-c"]);
-        }
-        // The second time the set replays, and a pass that commits nothing touches no record.
-        if !recorded.is_empty() {
+        assert_eq!(stands.len(), 1);
+        assert_eq!(stands[0].decision_object_ids, ["mem-b", "mem-c"]);
+        let serve = &stands[0].serve;
+        assert_eq!(serve.last_transform_at, Some(serve.recorded_at));
+        if !commits {
             assert_eq!(stands, recorded);
         }
         recorded = stands;

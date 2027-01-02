@@ -6869,10 +6869,10 @@ fn apply_once(
         let mut folded = common.as_folded(ctx, req, &loaded.core, end);
         let m0 = compose_fold(store, &inputs, estimate_tokens, &common, &mut folded)?.m0_bytes;
         composed_for = Some(folded.project_memory_composition());
-        if let Some(CanonicalMemoryRead::Available(read)) = folded.injected_memory()
-            && m0.len() <= memory_store::MAX_DURABLE_TEXT_BYTES
-        {
-            composed_serve = Some(read.served_set());
+        if let Some(CanonicalMemoryRead::Available(read)) = folded.injected_memory() {
+            let served = read.served_set();
+            let kept: usize = served.ids().map(str::len).sum();
+            composed_serve = (kept <= memory_store::MAX_DURABLE_TEXT_BYTES).then_some(served);
         }
         // A pass that commits nothing meets no later reset of the session, whose history is read here.
         if store.load_fold_authority(&req.session_id)?.row_version != commit_expected {
