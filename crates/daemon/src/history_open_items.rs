@@ -1873,7 +1873,7 @@ mod tests {
                 Stored::Other => !is_ruled,
                 Stored::Lift | Stored::Said => true,
             };
-            let later = (at + 1..generated.len()).filter(counts);
+            let mut later = (at + 1..generated.len()).filter(counts);
             let (tiers, stored) = &generated[at];
             let has = |line: &Line, form| status(line) == Some(form);
             if (tiers.iter().flatten()).any(|line| has(line, Status::Constraint)) {
@@ -1887,7 +1887,7 @@ mod tests {
                 let rows = is_own.then_some(at).into_iter().chain(later);
                 out.extend(rows.map(|row| (name, row as i64)));
             } else if counts(&at) {
-                out.extend(later.last().map(|row| (name, row as i64)));
+                out.extend(later.next_back().map(|row| (name, row as i64)));
             }
         }
         out
