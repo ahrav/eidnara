@@ -132,9 +132,10 @@ pub fn bound_root(root: &Path) -> (PathBuf, Option<PathBuf>) {
     resolved(root).map_or_else(gone, |stands| (stands, None))
 }
 
-/// The deepest part above `root` that stands, resolved, with the names beneath it kept. A link there whose target is
-/// gone is followed to the name it gives, and a `..` that leads back out of what is gone to what stands is taken, with the
-/// links behind it followed, `links` times at the most in all. `root` itself is not looked up, since the caller has
+/// The deepest part above `root` that stands, resolved, with the names beneath it kept and no `..` or trailing slash,
+/// which a digest of the name would tell apart. A link there whose target is gone is followed to the name it gives, and
+/// a `..` takes back the name ahead of it. Where that leads back out of what is gone, the links behind it are followed,
+/// `links` times at the most in all. `root` itself is not looked up, since the caller has
 /// found it gone. `None` where it is a link, or where nothing above it has an answer.
 fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
     let stands = |above: &Path| Some((above.to_owned(), resolved(above).ok()?));
@@ -152,17 +153,18 @@ fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
         Ok(_) if names.clone().next().is_none() => None,
         Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
         Err(_) => {
-            let (mut gone, mut behind) = (1, names.clone());
-            while gone > 0
-                && let Some(name) = behind.next()
-            {
-                gone += if name == Component::ParentDir { -1 } else { 1 };
+            let mut gone = first;
+            while let Some(name) = names.next() {
+                if name == Component::ParentDir {
+                    gone.pop();
+                } else {
+                    gone.push(name);
+                }
+                if gone == real {
+                    return beneath_what_stands(&real.join(names), links.checked_sub(1)?);
+                }
             }
-            if behind.clone().next().is_some() {
-                return beneath_what_stands(&real.join(behind), links.checked_sub(1)?);
-            }
-            // Collected by its components: a digest of the name tells a trailing slash apart.
-            Some(first.join(names).components().collect())
+            Some(gone)
         }
     }
 }
@@ -9288,7 +9290,10 @@ impl MemoryStore {
             if row.contains(MARK) {
                 marks.push(row.into());
             } else if N > 0 && proven != Some(true) {
-                proven = Some(roots.contains(&resolve(Path::new(row))));
+                // An earlier build wrote a root that was gone with the `..` of its spelling.
+                let is_spelled =
+                    |row: &str| row.contains("/..") && roots.contains(&lineage_root(row));
+                proven = Some(roots.contains(&resolve(Path::new(row))) || is_spelled(row));
             }
         }
         Ok((proven.map(|is_root| is_root && is_bound), marks))
@@ -26311,9 +26316,10 @@ mod tests {
             assert_eq!(lineage_root(at(own)), at(own));
         }
         assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
-        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
+        for kept in ["loop-a", "loop-a/wt"] {
             assert_eq!(lineage_root(at(kept)), at(kept));
         }
+        assert_eq!(lineage_root(at("home/gone/..")), at("local/home"));
         assert_eq!(lineage_root("relative"), Path::new("relative"));
         assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
     }
@@ -26387,6 +26393,8 @@ mod tests {
             ("real/gone/deeper/../../own", Some("real/own")),
             ("real/gone/../../other", Some("other")),
             ("above/gone/../..", Some("")),
+            ("above/gone/..", Some("real")),
+            ("above/gone/deeper/../own", Some("real/gone/own")),
             ("file/../own", Some("own")),
             ("real/gone/../near/own", Some("far/own")),
             ("above/gone/../near/own", Some("far/own")),
@@ -26398,7 +26406,25 @@ mod tests {
         }
         let spelled = at("above/gone/../near/own");
         assert_eq!(lineage_root(&spelled), at("far/own"));
-        std::fs::create_dir(at("real/gone")).unwrap();
+
+        // A row that an earlier build wrote with the `..` proves the session while the directory is gone and behind it.
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit("ses", None, &core, &meta).unwrap();
+        insert_stored_roots(&store, &[&at("real/gone/../own").display().to_string()]);
+        let bound = at("above/gone/../own");
+        let proven = |named: &str| {
+            let said = store.session_lineage("ses", [&bound, &at(named)]);
+            said.unwrap().0
+        };
+        assert_eq!(
+            [proven("real/own"), proven("real/other")],
+            [Some(true), Some(false)]
+        );
+        for made in ["real/own", "real/gone"] {
+            std::fs::create_dir(at(made)).unwrap();
+            assert_eq!(proven("real/own"), Some(true), "{made}");
+        }
         assert_eq!(lineage_root(&spelled), at("far/own"));
     }
 

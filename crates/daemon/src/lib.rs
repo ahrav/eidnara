@@ -6396,7 +6396,7 @@ impl HandlerCore {
             drop(loads);
             let reads_from = Instant::now();
             let load = || loop {
-                // The binding resolves the root once, and the configuration is read through the root that it holds. Where that root has come to name another directory behind the reads, or came back, both are taken anew, so that they are of one project; that ends once the root stands still.
+                // The binding resolves the root once, and the configuration is read through the root that it holds. Where that root names another directory behind the reads than at the bind, or came back, both are taken anew, which ends once the root stands still. An exchange that is undone within the reads is not seen.
                 let project = kernel_routes::ProjectBinding::new(&root);
                 let config = load_config(project.root());
                 if memory_store::canonical_root(project.root()) == project.root() {

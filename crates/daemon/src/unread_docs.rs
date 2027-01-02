@@ -129,49 +129,45 @@ pub(crate) fn lines(
 /// recorder of named files or of the block's lines, also where it can be
 /// searched and not read. `None` where the root does not open, where the
 /// kernel's name for the opened directory cannot be read, which takes the root
-/// of a healthy project too, and where that name is not the binding's
-/// ([`open_own_root`]).
+/// of a healthy project too, and where the directory is not the binding's
+/// ([`is_own`]).
 pub(crate) fn open_root(project: &ProjectBinding) -> Option<OwnedFd> {
     open_own_root(project, open_dir)
 }
 
 /// The project's root as `open` gives it. `None` where the opened directory
-/// is not at the name noted for a root that was gone at the bind, or at the
-/// bound root where the bind noted none. The name is asked of the descriptor,
-/// behind the open, so no exchange of the path changes which directory the
-/// pass lists and samples.
-/// A root that was gone at the bind keeps each `..` of its spelling, and the
-/// kernel names a directory without one: a `..` is taken here against the
-/// name ahead of it, by the spelling alone, so a link that has come to stand
-/// in that name's place leads to a directory of another name. The noted name
-/// has every link that stood at the bind resolved; the bound spelling can
-/// hold one ahead of a `..`, so it is not compared where a name was noted.
+/// is not the binding's. The kernel's name is asked of the descriptor, behind
+/// the open, so no exchange of the path changes which directory the pass lists
+/// and samples.
 fn open_own_root(
     project: &ProjectBinding,
     open: impl FnOnce(&Path) -> Option<OwnedFd>,
 ) -> Option<OwnedFd> {
     let root = open(project.root())?;
     let name = std::fs::read_link(fd_link(root.as_fd())).ok()?;
-    let own = project.named.as_deref().unwrap_or(project).root();
-    let own = gix::path::normalize_saturating(own.into(), Path::new("/"));
-    (name == own || leads_to(&own, root.as_fd())).then_some(root)
+    is_own(project, &name, root.as_fd()).then_some(root)
 }
 
-/// Whether `own` leads through no link to the directory that `held` holds. The
-/// kernel can name that directory otherwise than `own`, as under a directory
-/// that folds the case of letters. `false` on a host that refuses `openat2`.
-fn leads_to(own: &Path, held: BorrowedFd<'_>) -> bool {
-    use rustix::fs::{CWD, ResolveFlags, fstat, openat2};
-    let at = openat2(
-        CWD,
-        own,
-        DIR_FLAGS,
-        Mode::empty(),
-        ResolveFlags::NO_SYMLINKS,
-    )
-    .and_then(fstat);
-    let at = at.map(|at| (at.st_dev, at.st_ino));
-    at.is_ok() && at == fstat(held).map(|held| (held.st_dev, held.st_ino))
+/// Whether the directory that `held` holds, which the kernel names `name`, is
+/// at the name noted for a root that was gone at the bind, or at the bound root
+/// where the bind noted none. The kernel can name it otherwise, as under a
+/// directory that folds the case of letters: it is the root's too where that
+/// path leads to it through no link, which a host that refuses `openat2` does
+/// not say.
+/// A root that was gone at the bind keeps each `..` of its spelling, and the
+/// kernel names a directory without one: a `..` is taken here against the
+/// name ahead of it, by the spelling alone, so a link that has come to stand
+/// in that name's place leads to a directory of another name. The noted name
+/// has every link that stood at the bind resolved; the bound spelling can
+/// hold one ahead of a `..`, so it is not compared where a name was noted.
+fn is_own(project: &ProjectBinding, name: &Path, held: BorrowedFd<'_>) -> bool {
+    use rustix::fs::{CWD, ResolveFlags, Stat, fstat, openat2};
+    let own = project.named.as_deref().unwrap_or(project).root();
+    let own = gix::path::normalize_saturating(own.into(), Path::new("/"));
+    let strict = ResolveFlags::NO_SYMLINKS;
+    let at = || openat2(CWD, &*own, DIR_FLAGS, Mode::empty(), strict).and_then(fstat);
+    let inode = |at: Stat| (at.st_dev, at.st_ino);
+    name == own || at().is_ok_and(|at| fstat(held).map(inode) == Ok(inode(at)))
 }
 
 /// Opens the directory at `root`, and no link that has taken its place. A
@@ -807,30 +803,35 @@ mod tests {
 
     /// A directory that folds the case of letters can give the root another name
     /// than it was bound by. The root is then told by the bound path, where that
-    /// leads through no link to the directory that is held. Rejects one that
-    /// takes another directory, and one that follows a link in the root's place
-    /// or above it.
+    /// leads through no link to the directory that is held. Rejects a comparison
+    /// of names alone, one that takes another directory, and one that follows a
+    /// link in the root's place or above it.
     #[test]
     fn a_root_under_another_name_is_told_by_the_bound_path() {
         let dir = tempfile::tempdir().unwrap();
         let at = |name: &str| dir.path().canonicalize().unwrap().join(name);
-        std::fs::create_dir_all(at("above/own")).unwrap();
+        std::fs::create_dir_all(at("above/own/docs")).unwrap();
         std::fs::create_dir_all(at("second/own")).unwrap();
         let [held, second] = ["above/own", "second/own"].map(|name| open_dir(&at(name)).unwrap());
-        if !leads_to(&at("above/own"), held.as_fd()) {
-            let strict = crate::confined_path::open_beneath(held.as_fd(), ".", DIR_FLAGS);
-            assert!(strict.is_err_and(crate::confined_path::openat2_refused));
+        let project = ProjectBinding::new(&at("above/own"));
+        let named = |name: &str, held: &OwnedFd| is_own(&project, &at(name), held.as_fd());
+        assert!(named("above/own", &held));
+        if !named("above/OWN", &held) {
+            let docs = crate::confined_path::open_beneath(held.as_fd(), "docs", DIR_FLAGS);
+            assert!(docs.is_err_and(crate::confined_path::openat2_refused));
             eprintln!("the host refuses openat2; nothing was shown");
             return;
         }
-        assert!(!leads_to(&at("above/own"), second.as_fd()));
+        assert!(!named("above/OWN", &second));
 
         std::fs::rename(at("above"), at("moved")).unwrap();
         symlink(at("second"), at("above")).unwrap();
-        assert!(!leads_to(&at("above/own"), second.as_fd()));
-        assert!(!leads_to(&at("above/own"), held.as_fd()));
-        symlink(at("second/own"), at("link")).unwrap();
-        assert!(!leads_to(&at("link"), second.as_fd()));
+        assert!(!named("second/own", &second), "a link above it");
+        assert!(!named("moved/own", &held));
+        std::fs::remove_file(at("above")).unwrap();
+        std::fs::create_dir(at("above")).unwrap();
+        symlink(at("second/own"), at("above/own")).unwrap();
+        assert!(!named("second/own", &second), "a link in its place");
     }
 
     /// A root that was gone at the bind and is spelled with `..` beneath what
