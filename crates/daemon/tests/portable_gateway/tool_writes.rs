@@ -365,13 +365,13 @@ const PROTECTED: &str = "Nothing was written. As a rule such a record rests on t
     captured from a session, and this tool then neither corrects nor retires it. Tell the user so. Where this server's \
     launch maps the user's project, two ways are open in a Pi or OpenCode session of it, one that names this launch's \
     `principal` where the record's `scope` is `principal`: state the new rule as a plain sentence, which normally replaces \
-    the old one while memory capture is on (a session that names a person keeps it for that person alone, and for \
-    everybody else the old one stands), or mark the old one stale. A `put` of the new fact is found by search and \
+    the old one while memory capture is on (a session that names a person keeps it for that person alone, and a \
+    rule of the workspace then stands for everybody else), or mark the old one stale. A `put` of the new fact is found by search and \
     does not take the rule's place.";
 
 /// What it says behind the row of `write_id_reused`: what became of this call, and when a new `write_id` is right.
-const REUSED: &str = "This call wrote nothing. Where the earlier write that holds this `write_id` was another than this \
-    one and you still want this one, send it under a fresh `write_id`.";
+const REUSED: &str = "This call wrote nothing. Where you still want this write and no earlier try of it under another \
+    `write_id` is open, send it under a fresh one; where one is, repeat that one.";
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence, less what it says of a reference and of an `end` and with what is still owed in the caller's terms, and
