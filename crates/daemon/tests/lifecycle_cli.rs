@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "dac0ddcbd8a1222339e422efb8e9719d2b8289c38972f4dbf09e64ae49430221";
+    "1351e6483750730579c583688f1ec484333ef7fc0c6b27af869f562b98789504";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "089482a603c22f115e5e95a00b4322259a9919aa4d4e0c66b8b165c2a56231df";
+    "671e7b63f730586653ccb171b6d16f0c4f916a7bea1adf066a524d2281a10945";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(supported_platform)]

@@ -375,6 +375,10 @@
   "model_lane": {
     "execution_provider": "cpu",
     "id": "gte-modernbert-base-f32",
+    "platforms": [
+      "linux-x64-gnu",
+      "linux-arm64-gnu"
+    ],
     "unsupported": {}
   },
   "packages": {
@@ -385,6 +389,10 @@
       "@eidnara/cli",
       "@eidnara/opencode",
       "@eidnara/pi"
+    ],
+    "payloads": [
+      "@eidnara/host-linux-x64-gnu",
+      "@eidnara/host-linux-arm64-gnu"
     ],
     "version": "0.1.0"
   },

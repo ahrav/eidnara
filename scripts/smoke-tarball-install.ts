@@ -176,9 +176,8 @@ const TARBALL_RULES: Record<string, TarballRule> = {
             "package/package.json",
             "package/index.js",
             "package/index.ts",
-            "package/platforms.ts",
         ],
-        ships: ["package/index.js", "package/index.ts", "package/platforms.ts", "package/package.json"],
+        ships: ["package/index.js", "package/index.ts", "package/package.json"],
         omits: [],
     },
 };

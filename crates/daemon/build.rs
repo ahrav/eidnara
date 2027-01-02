@@ -14,11 +14,12 @@ fn main() {
             let also = first["also_qualified"].as_array().into_iter().flatten();
             let own = &lock["platforms"][&target]["closures"][harness];
             for release in std::iter::once(first).chain(also) {
-                let version = release["version"].as_str().expect("the release's version");
-                let Some(digest) = own[version]["sha256"].as_str() else {
+                let closure = &own[release["version"].as_str().expect("the release's version")];
+                if closure["qualified"] != true {
                     continue;
-                };
-                let manifest = own[version]["manifest_path"].as_str();
+                }
+                let digest = closure["sha256"].as_str().expect("the closure's digest");
+                let manifest = closure["manifest_path"].as_str();
                 let manifest = manifest.and_then(|path| path.strip_prefix("release/"));
                 let path = platform_table::release_path(manifest.expect("a path in release/"));
                 closures += &format!("({harness:?}, {digest:?}, include_str!({path:?})),\n");

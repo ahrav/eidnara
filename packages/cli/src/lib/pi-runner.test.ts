@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { platformOf } from "@eidnara/opencode/shared/platform";
+import { ownPlatform } from "@eidnara/opencode/shared/platform";
 import { lockedHarnessClosures, unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { mountNotTold, mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
@@ -436,7 +436,7 @@ describe.if(process.platform !== "win32")("the fetch", () => {
     });
 });
 
-describe.if(platformOf() !== undefined)("where a fetch would go", () => {
+describe.if(ownPlatform() !== undefined)("where a fetch would go", () => {
     const before = process.env.XDG_DATA_HOME;
     beforeEach(() => {
         process.env.XDG_DATA_HOME = data;
@@ -493,7 +493,7 @@ describe.if(platformOf() !== undefined)("where a fetch would go", () => {
     });
 });
 
-describe.if(platformOf() !== undefined)("whether a Pi is there", () => {
+describe.if(ownPlatform() !== undefined)("whether a Pi is there", () => {
     const { source_path } = newest.closure.anchors["pi-install"];
     let node: string;
     let pi: { path: string; version: string };
@@ -596,7 +596,7 @@ describe.if(platformOf() !== undefined)("whether a Pi is there", () => {
     });
 });
 
-describe.if(platformOf() !== undefined)("the offer of a fetch", () => {
+describe.if(ownPlatform() !== undefined)("the offer of a fetch", () => {
     const NAMED = { history_summarizer: { model: "anthropic/m", disallowed_tools: [] } };
     const WITHOUT =
         "Without a Pi of its own Eidnara does not fold history or sort memories for your Pi sessions. Stored memories stay available.";

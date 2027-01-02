@@ -65,7 +65,7 @@ export function lockedHarnessClosures(harness: ClosureHarness): HarnessClosure[]
     const own = lockedPlatform()?.closures[harness] ?? {};
     return [locked, ...(locked.also_qualified ?? [])].flatMap(({ version, closure }) => {
         const pinned = own[version];
-        if (pinned === undefined) return [];
+        if (pinned?.qualified !== true) return [];
         const anchors: Record<string, HarnessClosure["anchors"][string]> = {};
         for (const [root, anchor] of Object.entries(closure.anchors)) {
             if (

@@ -27,8 +27,7 @@
   },
   "files": [
     "index.js",
-    "index.ts",
-    "platforms.ts"
+    "index.ts"
   ],
   "optionalDependencies": {
     "@eidnara/host-linux-x64-gnu": "0.1.0"
