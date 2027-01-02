@@ -51,12 +51,16 @@ impl SessionBinding {
         harness_session(&self.session).0
     }
 
-    /// Whether the two routes can be of one session, as far as their binds tell.
+    /// Whether the two routes can be of one session, as far as their binds tell. A route that names nobody is of the first
+    /// session of its id alone.
     pub(crate) fn can_share_session(&self, other: &Self) -> bool {
-        let names_two = self.principal.is_some() && other.principal.is_some();
+        let is_own = |bound: &Self| harness_session(&bound.session).1.is_some();
         self.harness == other.harness
             && self.harness_session() == other.harness_session()
-            && (!names_two || self.principal == other.principal)
+            && match (&self.principal, &other.principal) {
+                (Some(one), Some(other)) => one == other,
+                _ => !is_own(self) && !is_own(other),
+            }
     }
 }
 
@@ -135,7 +139,7 @@ impl HandlerCore {
     /// Binds the route of a named person to the session that answers it, and gives that session's name. The choice stands
     /// while this process holds the session proven on the route's root with that person's mark there, and is made anew
     /// ahead of each other request. Where another person's first pass overtakes the question it leaves the route as it is:
-    /// the handler asks the lineage rule again and refuses.
+    /// the handler asks the lineage rule again and refuses. A `session.delete` is refused here.
     pub(crate) async fn settle_session(
         &self,
         channel: RouteHandle,
@@ -156,7 +160,11 @@ impl HandlerCore {
             .session_of(binding.harness_session(), &reader, asks)
             .await
         {
-            Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved" => None,
+            Err(PreparedOutcome::Error { code, .. })
+                if code == "session_unresolved" && !matches!(asks, Asks::Delete) =>
+            {
+                None
+            }
             name => name?,
         };
         if let Some(name) = name.as_ref().filter(|name| **name != binding.session) {
@@ -247,13 +255,13 @@ impl HandlerCore {
             (Asks::Page, _) => None,
             _ => elsewhere.into_iter().next(),
         };
-        let has_own = stored.contains_key(&own);
-        let is_first = !has_own && (is_free || matches!(asks, Asks::Delete));
-        Ok(Some(goes_on_in.unwrap_or(if is_first {
-            first
-        } else {
-            own
-        })))
+        Ok(Some(match goes_on_in {
+            Some(name) => name,
+            None if stored.contains_key(&own) => own,
+            None if is_free => first,
+            None if matches!(asks, Asks::Delete) => return Err(crate::cross_root_lineage_error()),
+            None => own,
+        }))
     }
 
     /// Whether the window of `request` shows the conversation that `store` holds as the session `name`. `held` is what keeps

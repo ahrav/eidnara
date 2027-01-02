@@ -9358,8 +9358,11 @@ impl MemoryStore {
         })?;
         let mut sessions = BTreeMap::<_, Vec<PathBuf>>::new();
         for (name, root) in rows {
-            let marks = sessions.entry(name).or_default();
-            marks.extend(root.map(PathBuf::from));
+            // The range has the sessions of each longer id that goes on with the character too.
+            if harness_session(&name).0 == id {
+                let marks = sessions.entry(name).or_default();
+                marks.extend(root.map(PathBuf::from));
+            }
         }
         Ok(sessions)
     }

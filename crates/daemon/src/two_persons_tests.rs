@@ -137,12 +137,17 @@ async fn a_persons_own_session_follows_its_conversation_to_another_root() {
 /// Each person's delete takes that person's session alone, and one of bob's ahead of any session of his own is refused, so that
 /// his harness can send it again under the earlier name. Bob's stays his own once alice's is gone, also behind a restart
 /// and once a route that names nobody has made the plain one anew, and once both are gone he makes the next one under the
-/// plain name. Rejects a delete that is answered for a session that it did not reach, and a choice that goes by the plain
-/// name ahead of the person's own session.
+/// plain name. Rejects a delete that is answered for a session that it did not reach, one that leaves his route with
+/// alice's session behind its refusal, and a choice that goes by the plain name ahead of the person's own session.
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_of_one_session_leaves_the_other_to_its_person() {
     let (handler, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
     assert_refused_to(&handler, &store, HIS, delete_ses()).await;
+    assert_eq!(summaries_on(&handler, HIS).await, [""; 0]);
+    let own = name_on(&handler, HIS);
+    assert_ne!(own, "ses");
+    assert_refused_to(&handler, &store, HIS, delete_ses()).await;
+    assert_eq!(name_on(&handler, HIS), own);
     with_a_summary(&handler, &store, HIS, "his summary").await;
     let deleted = answer_on(&handler, HERS, delete_ses()).await;
     assert!(deleted.contains("\"ok\":true"), "{deleted}");
@@ -329,8 +334,9 @@ async fn a_route_of_another_person_is_no_sibling_ahead_of_its_first_request() {
 }
 
 /// Bob writes a note ahead of his first pass, in a session of his own. It stays his once alice's session is gone and the id
-/// is free, and a route of his with other keys than the daemon's takes no model call from hers. Rejects a choice that knows
-/// a session by its stored state alone, and a compare of two routes that goes by the harness's id alone.
+/// is free. Of it and the first session of the id neither takes a model call from the other by a route with other keys than
+/// the daemon's, whether the first one's route names alice or nobody. Rejects a choice that knows a session by its stored
+/// state alone, a compare of two routes that goes by the harness's id alone, and one that takes nobody for anybody.
 #[tokio::test(flavor = "current_thread")]
 async fn a_persons_note_and_keys_are_of_their_own_session_ahead_of_a_pass() {
     let (handler, _store, _dir, _root) = session_made_by(HERS, default_test_config()).await;
@@ -343,18 +349,54 @@ async fn a_persons_note_and_keys_are_of_their_own_session_ahead_of_a_pass() {
     let notes = answer_on(&handler, HIS, note(json!({ "action": "read" }))).await;
     assert!(notes.contains("his note"), "{notes}");
 
-    let calls_hers = || {
+    let calls = |channel| {
         let bindings = handler.bindings.lock().unwrap();
-        let hers = bindings.by_route[&test_route(HERS)].seq;
-        bindings.model_callers().any(|(seq, _)| seq == hers)
+        let route = bindings.by_route[&test_route(channel)].seq;
+        bindings.model_callers().any(|(seq, _)| seq == route)
     };
-    let with_other_keys = |channel| {
+    let binds = |channel, has_other_keys| {
         let bound = handler.facade_binding(test_route(channel)).unwrap();
         let mut bindings = handler.bindings.lock().unwrap();
-        bindings.insert_with_other_keys(test_route(channel), bound);
+        match has_other_keys {
+            true => bindings.insert_with_other_keys(test_route(channel), bound),
+            false => bindings.insert(test_route(channel), bound),
+        };
     };
-    with_other_keys(HIS);
-    assert!(calls_hers());
-    with_other_keys(HER_SECOND);
-    assert!(!calls_hers());
+    binds(NOBODYS, true);
+    assert_eq!([HIS, HERS].map(calls), [true, false]);
+    binds(NOBODYS, false);
+    binds(HIS, true);
+    assert_eq!([NOBODYS, HERS].map(calls), [true, true]);
+    binds(HER_SECOND, true);
+    assert!(!calls(HERS));
+}
+
+/// A route that names nobody has passed on an id that goes on behind `ses` with the character of the daemon's names, once as
+/// bob's own session of `ses` is named. Bob opens `ses`, and the first session of it is his. Rejects a look at the sessions
+/// of an id that takes each name which begins like one.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_of_a_longer_id_is_none_of_the_shorter_one() {
+    let config = default_test_config();
+    for spelled_like_his in [false, true] {
+        let (handler, store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        let reader = handler.facade_binding(test_route(HIS)).unwrap().reader();
+        let longer = match spelled_like_his {
+            true => memory_store::own_session("ses", &reader.reader_key()),
+            false => "ses\u{241E}longer".to_owned(),
+        };
+        // As a bind names it.
+        let name = memory_store::first_session(&longer);
+        let nobodys = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, &name);
+        handler.bind_route(test_route(31), nobodys);
+        let mut window = request(vec![ck("m1", 1, "of the longer id")]);
+        window["session_id"] = json!(longer);
+        accepted_pass(&handler, 31, window).await;
+        let of_the_shorter = store.sessions_of_id("ses").unwrap();
+        assert!(of_the_shorter.is_empty(), "{of_the_shorter:?}");
+        assert_eq!(store.sessions_of_id(&longer).unwrap().len(), 1);
+        says(&handler, HIS, &["his"]).await;
+        assert_eq!(name_on(&handler, HIS), "ses");
+    }
 }
