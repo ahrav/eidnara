@@ -1104,6 +1104,11 @@ describe("managed lifecycle owner", () => {
             "start",
             ["stopped", "startup_timeout", "inspect_daemon_process"],
         ],
+        [
+            "eidnara/model_execution/runs",
+            "start",
+            ["stopped", "startup_timeout", "inspect_daemon_process"],
+        ],
         ["eidnara/sqlite-tmp", "start", ["stopped", "startup_timeout", "inspect_daemon_process"]],
         ["eidnara/context", "status", ["stopped", "not_running", "run_daemon_start"]],
     ] as const)("a link at %s is named to a %s that is refused, and nothing is written behind it", async (place, command, answer) => {

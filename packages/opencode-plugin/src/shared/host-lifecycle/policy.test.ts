@@ -610,6 +610,20 @@ describe("native invocation mapping", () => {
         ["eidnara/context", "storage", "unavailable", "storage_unavailable", "inspect_storage"],
         ["eidnara/context/kernel", "kernel", "starting", "kernel_starting", "wait_and_retry"],
         [
+            "eidnara/context/kernel/artifacts/objects",
+            "kernel",
+            "starting",
+            "kernel_starting",
+            "wait_and_retry",
+        ],
+        [
+            "eidnara/context/kernel/artifacts/tmp",
+            "kernel",
+            "starting",
+            "kernel_starting",
+            "wait_and_retry",
+        ],
+        [
             "eidnara/context/kernel/artifacts",
             "kernel",
             "unavailable",

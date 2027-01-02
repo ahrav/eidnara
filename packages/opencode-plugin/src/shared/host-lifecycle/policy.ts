@@ -531,10 +531,13 @@ const OPENED_AS_OWN = [
     `${OWN}/lifecycle/generations`,
     `${OWN}/harness-closures`,
     `${OWN}/model_execution`,
+    `${OWN}/model_execution/runs`,
     `${OWN}/sqlite-tmp`,
     STORES,
     `${STORES}/kernel`,
     `${STORES}/kernel/artifacts`,
+    `${STORES}/kernel/artifacts/objects`,
+    `${STORES}/kernel/artifacts/tmp`,
 ];
 
 function isLink(at: string): boolean {

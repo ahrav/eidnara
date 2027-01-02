@@ -7187,9 +7187,9 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
 }
 
 /// A link at one place below a data root that no daemon has used, to an empty directory. The host refuses the start at
-/// eight of the lifecycle's thirteen places and leaves the directory empty. Behind the three of the stores the daemon
+/// nine of the lifecycle's sixteen places and leaves the directory empty. Behind the five of the stores the daemon
 /// runs and the store does not open: at `eidnara/context` a lease and an empty file can come behind the link ahead of the
-/// refusal, and at the Kernel's two nothing. The other two, `eidnara/host-bootstrap` and the release's directory in it,
+/// refusal, and at the Kernel's four nothing. The other two, `eidnara/host-bootstrap` and the release's directory in it,
 /// are the plugins' launcher's and no part of the host.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
@@ -7233,6 +7233,7 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
         ),
         ("eidnara/harness-closures", "stopped", "harness_unavailable"),
         ("eidnara/model_execution", "stopped", "startup_timeout"),
+        ("eidnara/model_execution/runs", "stopped", "startup_timeout"),
         ("eidnara/sqlite-tmp", "stopped", "startup_timeout"),
     ] {
         start_behind(place, &|_, disk, out| {
@@ -7255,6 +7256,14 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
         ),
         (
             "eidnara/context/kernel/artifacts",
+            "daemon: kernel store open attempt failed: ",
+        ),
+        (
+            "eidnara/context/kernel/artifacts/objects",
+            "daemon: kernel store open attempt failed: ",
+        ),
+        (
+            "eidnara/context/kernel/artifacts/tmp",
             "daemon: kernel store open attempt failed: ",
         ),
     ] {
