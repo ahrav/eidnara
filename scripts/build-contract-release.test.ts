@@ -117,7 +117,7 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
         tool(
             "cargo-zigbuild",
             `[ "$1" = --version ] && exec cat '${join(tmp, "cargo-zigbuild.version")}'
-out="$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/release"; mkdir -p "$out/examples"
+out="$CARGO_TARGET_DIR/${PAYLOAD_TARGET.rust_target}/release"; mkdir -p "$out/examples"
 printf '%s\\n' "$*" "$CARGO_ENCODED_RUSTFLAGS" "$SOURCE_DATE_EPOCH" "python=\${CARGO_ZIGBUILD_PYTHON_PATH-unset}." >> '${join(tmp, "cargo.log")}'
 for dir in "$CARGO_TARGET_DIR" "$XDG_CACHE_HOME"; do
   case "$dir" in "$TMPDIR"/*) ;; *) echo "not this build's own: $dir" >> '${join(tmp, "cargo.log")}' ;; esac
@@ -144,7 +144,7 @@ chmod 700 "$out/eidnara-host"`,
         expect(built.text).toMatch(/^[A-Z2-7]+$/);
 
         const calls = readFileSync(join(tmp, "cargo.log"), "utf8").trimEnd().split("\n");
-        const target = "zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.28";
+        const target = `zigbuild --release --locked --target ${PAYLOAD_TARGET.rust_target}.2.28`;
         const flags = [`--remap-path-prefix=${join(tmp, "a home", ".cargo")}=/cargo`, "0", "python=."];
         const one = [
             `${target} -p daemon --bin eidnara-host`,
@@ -292,7 +292,9 @@ chmod 700 "$out/eidnara-host"`,
         });
     });
 
-    test("the proof passes on the tracked build, which holds the packed entries alone in one line", () => {
+    // The contract's release pins one build for one platform, and another machine builds none of its name.
+    const pinned = JSON.parse(readFileSync(join(rootDir, RELEASE_MANIFEST), "utf8")).build.path;
+    test.skipIf(pinned !== BUILD_FILE)("the proof passes on the tracked build, which holds the packed entries alone in one line", () => {
         const tracked = join(rootDir, BUILD_FILE);
         expect(existsSync(tracked)).toBe(true);
         proveAgainstGates(rootDir, tracked);

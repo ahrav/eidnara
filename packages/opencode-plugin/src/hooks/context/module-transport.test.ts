@@ -56,7 +56,7 @@ import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
-import { platformOf } from "../../shared/platform";
+import { lockedPlatform, platformOf } from "../../shared/platform";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { CAPTURE_QUEUE } from "../../testing/capture-queue-block";
 import { answerOf } from "../../testing/command-answer";
@@ -83,6 +83,9 @@ import {
 import type { ModuleMethod } from "./module-wire";
 import { TransformCaptureAdmission } from "./transform-capture";
 import { createTransformSessionClient, type TransformPassSource } from "./transform-session-client";
+
+/** The Node.js that setup fetches on this machine. */
+const NODE_PACKAGE = lockedPlatform()?.node_package ?? "";
 
 const REPO_ROOT = join(import.meta.dir, "../../../../..");
 
@@ -6655,7 +6658,7 @@ describe("managed startup envelope harness closures", () => {
             const own = { "pi-install": join(data, "own"), runtime: "/opt/node/bin" };
             // Without its Node.js nothing is there to offer.
             expect(offered("22.19.0").withheld).toBeDefined();
-            lay("node_modules/node-linux-x64/bin/node");
+            lay(`node_modules/${NODE_PACKAGE}/bin/node`);
             expect(offered("22.19.0")).toEqual({
                 candidate: candidate(),
                 passedOver: `Node 22.19.0 is not the pinned Node ${pinned}`,
@@ -6695,13 +6698,13 @@ describe("managed startup envelope harness closures", () => {
             expect(offered().passedOver).toBe(passedOver);
             // What is gone or of a release that the lock names no more takes nothing from this Pi.
             expect(offered(pinned, [newer]).candidate?.source_roots).toEqual({});
-            rmSync(join(fetchedPiPath(data), "node_modules/node-linux-x64"), { recursive: true });
+            rmSync(join(fetchedPiPath(data), `node_modules/${NODE_PACKAGE}`), { recursive: true });
             expect(offered().candidate?.source_roots).toEqual(own);
         });
 
         test("is looked for below the data root, for Pi alone", () => {
             layPi();
-            lay("node_modules/node-linux-x64/bin/node");
+            lay(`node_modules/${NODE_PACKAGE}/bin/node`);
             expect(withheldRunner("pi")).toBeUndefined();
             const pi = buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node", "/opt/pi");
             expect(pi.pi).toEqual(candidate());
@@ -6719,7 +6722,7 @@ describe("managed startup envelope harness closures", () => {
                 const name = place.slice(place.lastIndexOf("node_modules/") + 13);
                 files[`${place}/package.json`] = JSON.stringify({ name, version });
             }
-            files["node_modules/node-linux-x64/bin/node"] = "";
+            files[`node_modules/${NODE_PACKAGE}/bin/node`] = "";
             for (const [path, text] of Object.entries(files)) {
                 mkdirSync(dirname(join(root, at, path)), { recursive: true });
                 writeFileSync(join(root, at, path), text);
