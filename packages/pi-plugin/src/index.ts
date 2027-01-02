@@ -1186,6 +1186,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return typing;
     }
+    function rememberTyped(typing: SessionTyping, text: string): void {
+        typing.typed = [...typing.typed.slice(1 - MAX_WAITING_INPUTS), text];
+    }
     /** Drops the waiting events `drops` names; each marked one counts one entry fewer. */
     function dropWaiting(typing: SessionTyping, drops: (input: TypingEvent) => boolean): void {
         const kept = typing.waiting.filter((input) => !drops(input));
@@ -1209,7 +1212,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { own } = typing;
             own.push({ text, given });
             if (own.length > MAX_OWN_SENDS)
-                typing.typed.push((own.shift() as { text: string }).text);
+                rememberTyped(typing, (own.shift() as { text: string }).text);
         },
         turnsOver.signal,
     );
@@ -1968,7 +1971,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 seq: typing.nextSeq++,
             });
             if (source) tellNewName(sessionId, ctx);
-            if (source) typing.typed = [...typing.typed.slice(1 - MAX_WAITING_INPUTS), event.text];
+            if (source) rememberTyped(typing, event.text);
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);
@@ -2111,6 +2114,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typing.spent.splice(typing.spent.indexOf(alike[0] as TypingEvent), 1);
             typing.spent.push(input);
         };
+        // The text of an extension's can be a template's too, so while a typed line waits, or where the bound has dropped one,
+        // the entry can be either's. So can one whose text was typed as well: the two can have taken each other's event.
+        const isNobodys = (text: string) =>
+            lost === undefined &&
+            typing.waiting.every((input) => input.givenBy) &&
+            !typing.typed.includes(text);
         for (const entry of users) {
             const text = storedText(entry);
             // An entry with no candidate looks for its text among the waiting events not later
@@ -2120,15 +2129,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const found = early.length > 0 ? early : candidates(entry, typing.waiting, Math.max);
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
-            // The text of an extension's can be a template's too, so while a typed line waits, or where the bound has dropped one,
-            // the entry can be either's. So can one whose text was typed as well: the two can have taken each other's event.
-            const isSure =
-                lost === undefined &&
-                typing.waiting.every((input) => input.givenBy) &&
-                !typing.typed.includes(text);
-            take(entry, same, isSure ? same.givenBy : undefined);
-            // A typed event with its own entry is the event of no later one.
-            const at = found.length === 1 && !same.givenBy ? typing.typed.lastIndexOf(text) : -1;
+            take(entry, same, isNobodys(text) ? same.givenBy : undefined);
+            // A typed event with its own entry is the event of no later one. Where a settle dropped an extension's event of this text,
+            // the entry can be that one's, and the typed one is still to come.
+            const isDropped = typing.sent.some((input) => input.text === text);
+            const isOwn = found.length === 1 && !same.givenBy && !isDropped;
+            const at = isOwn ? typing.typed.lastIndexOf(text) : -1;
             if (at >= 0) typing.typed.splice(at, 1);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
             if (found.length > 1 || found !== early || lost !== undefined) keep(same);
@@ -2148,11 +2154,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         release();
         for (const entry of users) {
             if (offers.has(entry)) continue;
-            // An entry whose event a settle dropped is another extension's, where no typed line had its text.
-            const late = typing.sent.findIndex(({ text }) => text === storedText(entry));
-            if (late >= 0 && !typing.typed.includes(storedText(entry))) {
-                typing.sent.splice(late, 1);
-                offers.set(entry, { text: null, givenBy: "extension" });
+            const text = storedText(entry);
+            // A read whose cursor the branch no longer holds meets entries that an earlier read
+            // paired: one with no candidate that the branch holds a record for is left unpaired
+            // whatever shadows it, also under a loss mark, and that record stands.
+            const recorded = rescan && branch.recorded(entry.id).length > 0;
+            // An entry whose event a settle dropped is another extension's in the same cases.
+            const late = candidates(entry, typing.sent, Math.max).find(
+                (input) => input.text === text,
+            );
+            if (late && !recorded && isNobodys(text)) {
+                typing.sent.splice(typing.sent.indexOf(late), 1);
+                offers.set(entry, { text: null, at: late.at, givenBy: "extension" });
                 continue;
             }
             const found = candidates(entry);
@@ -2160,7 +2173,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // been the entry's own: the adapter cannot tell, so the entry is offered nothing. So
             // is an entry with no candidate behind a kept event that was taken by age, or behind
             // an event that the count let go in this read.
-            const text = storedText(entry);
             const kept = candidates(entry, typing.spent);
             const aged = kept.some((input) => input.takenSeq === undefined);
             const takes = kept.flatMap((input) =>
@@ -2175,10 +2187,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 takes.length > 0 ||
                 candidates(entry, gone).length > 0 ||
                 candidates(entry, typing.waiting, Math.max).length > 0;
-            // A read whose cursor the branch no longer holds meets entries that an earlier read
-            // paired: one with no candidate that the branch holds a record for is left unpaired
-            // whatever shadows it, also under a loss mark, and that record stands.
-            const recorded = rescan && branch.recorded(entry.id).length > 0;
             if (found.length === 0 && (recorded || (lost === undefined && !shadowed))) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked && takes.length === 0) {
