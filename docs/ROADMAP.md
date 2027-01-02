@@ -384,7 +384,7 @@ under a heading that says that no model has sorted them yet and that they can ho
 ## What is asked for, and what stands
 
 The request behind the portable memory interface asks for results in six groups. For each group this says what a user
-has on `main` at d2301e208, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
+has on `main` at 451186dbc, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
 behind a gap was open then. The README has the limits in full.
 
 - **Product and contract.**
@@ -433,8 +433,7 @@ behind a gap was open then. The README has the limits in full.
     and read elsewhere. The README says how to turn Eidnara off, take it out, update it and go back.
   - Missing: the packages are not on the npm registry. A store that another build made may not open, and nothing
     converts it. A store that cannot be written is told as failed requests and not as a full disk (#2783). Behind a
-    daemon that runs and does not answer, a request can wait about two seconds again and again (#2818). The store keeps
-    a second copy of what each change held, which makes it larger (#2824).
+    daemon that runs and does not answer, a request can wait about two seconds again and again (#2818).
 - **Evaluation.**
   - Today: one command asks the same questions of a harness alone, with a plain keyed search and with Eidnara. The
     report of two runs of 42 questions is published. Eidnara gave 39 and then 38 right answers, the harness alone 27 and
@@ -450,8 +449,8 @@ behind a gap was open then. The README has the limits in full.
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
 versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-02 with
-`main` at d2301e208 (D24, D135, D136, D138, D140, D143, D145). The newest cycle of the campaign whose every ticket has
-landed was then 112.
+`main` at 451186dbc (D24, D135, D136, D138, D140, D141, D143, D145). The newest cycle of the campaign whose every ticket
+has landed was then 112.
 
 What stands:
 
@@ -633,6 +632,10 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - The example `resumed_task` sends again what met no ready daemon or store, and ends with the cause where its state
     file shows that the first start named another directory or data root (#2805). `reference_writer` says behind a
     `denied` that the write of an earlier start may stand (#2808).
+  - The contract's document says how long an `end` can wait on the deadlines of the lines ahead of it in this build, and
+    what has no bound (#2829).
+  - Where 437 to 512 people have records of their own in a project, the daemon no longer keeps a list of their scopes,
+    as the wire document says, and a request that needs them looks them up anew (#2828).
   - The check of the contract's release reads the checkout that it is run in, and names it (#2822).
 - Memory in Pi and OpenCode:
   - A rule typed right behind a file in Pi, as in `pi @notes.txt "..."`, reaches `eidnara_search` at most, as the README
@@ -652,12 +655,16 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - `eidnara doctor` and `eidnara setup` say where a harness loads Eidnara from another install (#2811).
   - `eidnara daemon restart` says where the terminal lacks the AWS keys that the old daemon had from its environment.
     The README says how to turn Eidnara on again (#2806).
+  - The README's install line puts Eidnara's directory last on the `PATH`, so the commands of other packages in it no
+    longer stand in the place of your own (#2830).
+  - A store grows more slowly: the Kernel's change log keeps no second copy of an ordinary change (#2824).
 - Retention:
   - Words that an erase or a delete took, or that a session let go with its next turn, leave the log of the store of the
     sessions at a later maintenance pass too, but for some writes that the pull request lists (#2804). A copy can still
     stand in a gap of the store's file, as `docs/portable-contract.md` says under "Deployment".
-  - `docs/promises.md` holds one promise of the README on a page of its own: which secrets are taken out of a text before
-    it is stored, and what the scan can miss (#2827). One known gap is open: a session id of a secret's shape (#2826).
+  - `docs/promises.md` holds one promise of the README on a page of its own: which secrets are taken out of a text
+    before it is stored, and what the scan can miss (#2827). One known gap is open: a session id of a secret's shape
+    (#2826).
 - Tests and tools:
   - In `@eidnara/fs-observer`, a commit is told once its history has been fetched, and a poll of tags ends with an error
     where Git's list is not whole (#2802).

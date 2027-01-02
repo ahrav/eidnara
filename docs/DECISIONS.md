@@ -3497,12 +3497,26 @@ serve versions 1 and 2 already.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
 
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
+
 ### D145. What the portable memory interface campaign decided behind D143, on 2 January 2027
 
-- State: in force. Written on 2027-01-02 with `main` at d2301e208, from the pull requests that landed since a5dcd7c42,
+- State: in force. Written on 2027-01-02 with `main` at 451186dbc, from the pull requests that landed since a5dcd7c42,
   where D143 was read. The campaign runs on. #2810 brought D84 and D115 up to date itself, on a daemon that gives no
-  answer, and is not repeated here. A sentence each of D140 (by #2815) and of two choices of D143 (by #2804 and #2812)
-  is turned in its place. The number is 145 since open pull requests write a D141 and a D144, and a branch a D142.
+  answer, and #2824 wrote D141. Neither is repeated here. A sentence each of D140 (by #2815) and of two choices of D143
+  (by #2804 and #2812) is turned in its place. The number is 145 since an open pull request writes a D144, and a branch
+  a D142.
 - Choice, each with its reason and its evidence:
   - **A rule typed right behind a file in Pi stays out of the project-memory block (#2821).** The README of the release
     `eidnara-2026.12.29` says that such a rule reaches `eidnara_search` at most, and whoever put one there to keep it
