@@ -91,3 +91,22 @@ export function summariesSince(m1: string): string | undefined {
     const inside = m1.slice(from + `<${tag}>\n`.length, end - `\n</${tag}>\n`.length);
     return areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
 }
+
+/**
+ * Whether the newest summary that m0 and m1 tell is one whose scan gave up, or is not told to its end: the last one of
+ * m1, or of m0 where m1 tells none since. An answer's boundary is the end of that summary, so a model that was not given
+ * it has not read what the boundary covers last, whatever older summaries it was given.
+ */
+export function lacksNewestSummary(m0: string, m1: string): boolean {
+    const since = summariesSince(m1);
+    if (since === undefined) return true;
+    const end = "\n</new-history_segments>\n</session-history-since>";
+    let told = since.slice(0, -end.length);
+    if (!since.endsWith(end)) {
+        const at = m0.lastIndexOf("<session-history>");
+        const close = at < 0 ? -1 : m0.indexOf("</session-history>", at);
+        if (close < 0) return at >= 0 || isPlaceholder(m0);
+        told = m0.slice(at, close).trimEnd();
+    }
+    return UNREAD_SUMMARY.test(told.slice(told.lastIndexOf("\n## ") + 1));
+}

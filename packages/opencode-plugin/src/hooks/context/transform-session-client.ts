@@ -28,6 +28,7 @@ import {
     endsInMemory,
     isPlaceholder,
     lacksHistory,
+    lacksNewestSummary,
     summariesSince,
     withoutMemoryBlock,
 } from "./history-blocks";
@@ -2592,6 +2593,8 @@ export function createTransformSessionClient(
         const unused = new Map<string, TransformBoundary>();
         /** The daemon has answered this attempt's request. */
         let isAnswered = false;
+        /** This attempt has walked the daemon's anchors. */
+        let hasWalked = false;
         /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
         let ended = rerun?.ended;
         try {
@@ -2625,6 +2628,7 @@ export function createTransformSessionClient(
             } else if (known === undefined || boundaryIndex < 0) {
                 const charged = lease.chargedBytes;
                 try {
+                    hasWalked = true;
                     const discovered = await discover(options.projectRoot ?? directory);
                     boundary = discovered.boundary;
                     boundaryIndex = discovered.index;
@@ -3005,6 +3009,7 @@ export function createTransformSessionClient(
                 if (previous) retainedOutputs.disown(sessionId, previous);
                 // Section 7.10.4: behind the first `boundary_unknown` a boundary is looked for anew, whether or not this
                 // attempt walked, and a request without one goes out again without one. The second declines.
+                if (rerun?.offered) state.unanswered = "walk";
                 if (rerun?.toEnd) {
                     // It had each message that there is, so another one without a boundary says no more.
                     if (boundary === null) state.unanswered = "walk";
@@ -3015,7 +3020,8 @@ export function createTransformSessionClient(
                 lease.refund();
                 return execute(sessionId, source, lease, {
                     ...rerun,
-                    // The pair that a walk offered is none to declare again: the rerun walks.
+                    // The pair that a walk offered is none to declare again: the rerun walks, also where the request
+                    // from the first message had no answer.
                     offered: undefined,
                     deliveries,
                     timings,
@@ -3312,7 +3318,10 @@ export function createTransformSessionClient(
                 // A refused retention keeps the pass; the next pass loses its verified prefix, or only its `previous` source.
                 retainedOutputs.retain(sessionId, record);
                 timings.retainedBytes = record.charge;
-                state.boundary = nextBoundary;
+                // The answer of a turn that was stopped goes into no request and puts no fold to use: the next request
+                // declares what this pass declared first.
+                const declared = rerun?.ahead ? rerun.ahead.published : boundary;
+                state.boundary = source.turn?.aborted ? declared : nextBoundary;
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;
@@ -3353,11 +3362,13 @@ export function createTransformSessionClient(
                 // The daemon is told that the answer is in use, so that a walk of the consumer's next process is given its
                 // boundary. The turn does not wait for the word, which goes out behind the receipts of the pass's notes,
                 // and where it is lost, the next request's declaration says the same. No word goes out for a turn that
-                // was stopped, whose answer went into no request, nor for an output that has a placeholder in the place
-                // of the history.
-                if (nextBoundary && !isDeclared && !isWithoutHistory && !source.turn?.aborted) {
+                // is stopped by then, whose answer went into no request, nor for an output that has a placeholder in the
+                // place of the history or of the newest summary in it, which the boundary ends.
+                const isTold = !isWithoutHistory && !lacksNewestSummary(m0, m1);
+                if (nextBoundary && !isDeclared && isTold) {
                     const named = nextBoundary;
                     deliveries.confirm = async () => {
+                        if (source.turn?.aborted) return;
                         try {
                             const answer = await options.moduleClient.call({
                                 sessionId,
@@ -3411,8 +3422,18 @@ export function createTransformSessionClient(
                     else if (isRefused) state.unanswered = "refused";
                 } else if (!isOver && !isAnswered && isTooLarge(caught)) {
                     // A window from the first message that is too large for a request needs a walk, also where the
-                    // client went by a boundary that it knew and did not ask whole.
+                    // client went by a boundary that it knew and did not ask whole. Where this attempt made none, the
+                    // walk comes in this same pass: an anchor that it lists can leave a window that fits.
                     state.unanswered = "walk";
+                    if (!hasWalked) {
+                        lease.refund();
+                        return execute(sessionId, source, lease, {
+                            ...rerun,
+                            deliveries,
+                            timings,
+                            startedAt: passStartedAt,
+                        });
+                    }
                 }
                 const isServable =
                     !(caught instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(caught.reason);

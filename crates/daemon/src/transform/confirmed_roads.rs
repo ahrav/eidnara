@@ -1037,25 +1037,31 @@ async fn a_consumer_whose_array_fits_no_request_begins_at_a_segment_that_is_not_
     assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
 }
 
-/// An end id without an index is no anchor. The page leaves such a row out, and a word that an answer which named
-/// it was applied is not recorded, also where the row stands below the segment in use.
+/// An end id without an index, or with one that is no number of the host's, is no anchor. The page leaves such a row
+/// out, and a word that an answer which named it was applied is not recorded, also where the row stands below the
+/// segment in use.
 #[tokio::test(flavor = "current_thread")]
 async fn a_row_whose_end_id_has_no_index_is_confirmed_by_no_word() {
-    let (handler, store, _dir) = handler_for("applied-no-index");
-    let without_index = StoredHistorySegment {
-        end_message_id: "m2#".to_string(),
-        ..fold(1)
-    };
-    store
-        .replace_history_segments(session(), &[without_index, fold(2)])
-        .unwrap();
-    let first = call(&handler, declaring(8, Value::Null, None)).await;
-    assert_eq!(short(&first["boundary"]), "m4/2", "{first}");
-    call(&handler, declaring(8, anchor("m4", 2), None)).await;
-    assert_eq!(marked(&handler).await, ["m4/2"]);
-    let written = durable(&store);
-    assert!(!confirm(&handler, &anchor("m2", 1)).await);
-    assert_eq!(durable(&store), written);
+    for (id, end) in [
+        ("applied-no-index", "m2#"),
+        ("applied-long-index", "m2#18446744073709551616"),
+    ] {
+        let (handler, store, _dir) = handler_for(id);
+        let without_index = StoredHistorySegment {
+            end_message_id: end.to_string(),
+            ..fold(1)
+        };
+        store
+            .replace_history_segments(session(), &[without_index, fold(2)])
+            .unwrap();
+        let first = call(&handler, declaring(8, Value::Null, None)).await;
+        assert_eq!(short(&first["boundary"]), "m4/2", "{first}");
+        call(&handler, declaring(8, anchor("m4", 2), None)).await;
+        assert_eq!(marked(&handler).await, ["m4/2"], "{end}");
+        let written = durable(&store);
+        assert!(!confirm(&handler, &anchor("m2", 1)).await, "{end}");
+        assert_eq!(durable(&store), written);
+    }
 }
 
 /// The word is written inside one transaction with a look at the store's count of first marks, as it stood ahead of

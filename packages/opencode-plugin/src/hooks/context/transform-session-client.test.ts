@@ -556,8 +556,8 @@ describe("transform session client over plain data", () => {
             expect(confirmations).toEqual([m7]);
         });
 
-        // Rejects a word for an answer that came behind the stop of its turn: no request of the model held its
-        // summary, and a process that starts behind it would begin there.
+        // Rejects a word for an answer that came behind the stop of its turn, and a next request that declares its
+        // boundary: no request of the model held its summary, and a process that starts behind it would begin there.
         it("goes out for no answer that came behind the stop of its turn", async () => {
             const turn = new AbortController();
             const { send, declared, confirmed, confirmations } = told({
@@ -573,10 +573,35 @@ describe("transform session client over plain data", () => {
             await send({ turn: turn.signal });
             expect(confirmations).toEqual([]);
             expect(confirmed).toEqual([]);
-            // The next request declares the boundary, as it did before there was a word.
+            // The answer went into no request, so the next request declares what the stopped one declared, and the
+            // daemon is told of the answer to that one.
             expect(await send()).toEqual({ kind: "applied", boundary: m7 });
-            expect(declared()).toEqual([null, m7]);
+            expect(declared()).toEqual([null, null]);
+            expect(confirmations).toEqual([m7]);
+            expect(confirmed).toEqual([m7]);
+        });
+
+        // Rejects a look at the stop where the answer is published alone: the word goes out behind the receipts of
+        // the answer's notes, and a turn that is stopped meanwhile sends no request either.
+        it("goes out for no answer whose turn was stopped while a note's receipt was outstanding", async () => {
+            const turn = new AbortController();
+            const noted: Reply = (body) => ({
+                ...(foldReply(m7)(body) as Record<string, unknown>),
+                note_deliveries: [{ transform_pass_id: "pass-1" }],
+            });
+            const { send, confirmed, confirmations } = told({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [noted],
+                "transform.ack": [
+                    () => {
+                        turn.abort();
+                        return { ok: true };
+                    },
+                ],
+            });
+            await send({ turn: turn.signal });
             expect(confirmations).toEqual([]);
+            expect(confirmed).toEqual([]);
         });
     });
 
@@ -879,14 +904,10 @@ describe("transform session client over plain data", () => {
             await Bun.sleep(0);
             expect(transport.confirmations).toEqual([]);
         }
-        // No place to begin at: an anchor that the array does not hold, which one walk tells, one beside an anchor that
-        // is in use, and a page whose `in_use` has another form than `false`.
+        // No place to begin at: an anchor that the array does not hold, which one walk tells, and one beside an anchor
+        // that is in use.
         const gone = { mid: "gone", sequence: 1 };
-        for (const anchors of [
-            [{ ...gone, in_use: false }],
-            [unused, gone],
-            [{ ...ENDS[0], in_use: "false" }],
-        ]) {
+        for (const anchors of [[{ ...gone, in_use: false }], [unused, gone]]) {
             const host = plainHost(6);
             (host.values[0] as { text: string }).text = long;
             const transport = fakeTransport({
@@ -898,6 +919,18 @@ describe("transform session client over plain data", () => {
             expect((await pass(client, admission, host)).kind).toBe("declined");
             const asked = transport.calls.map(({ method }) => method);
             expect(asked.filter((method) => method !== "transform.boundary")).toEqual([]);
+        }
+        // A page whose `in_use` has another form than `false` is no page: the pass ends at it, also where the array
+        // from the first message fits a request, which a client that left the anchor out would send.
+        {
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [{ ...ENDS[0], in_use: "false" }] })],
+                transform: [foldReply(null)],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes: 600_000 });
+            expect((await pass(client, admission, plainHost(6))).kind).toBe("declined");
+            expect(transport.calls.map(({ method }) => method)).toEqual(["transform.boundary"]);
         }
         // Of two anchors that are not in use, the newest that the array holds.
         const host = plainHost(6);
@@ -938,6 +971,29 @@ describe("transform session client over plain data", () => {
         expect((await pass(client, admission, host)).kind).toBe("applied");
         expect(requestsOf(transport.calls)).toMatchObject({
             boundaries: [ENDS[0], ENDS[1]],
+            walks: 3,
+        });
+    });
+
+    // Rejects a rerun behind `boundary_unknown` that asks from the first message because that request had no answer:
+    // the frame of that very request was refused, and the daemon holds another anchor by now.
+    it("walks anew behind `boundary_unknown` also where the frame from the first message was refused", async () => {
+        const oversized: Reply = () => {
+            throw new HostCallError("not_sent", "the frame is too long", "frame_body_too_large");
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [
+                () => ({ anchors: [{ ...ENDS[0], in_use: false }] }),
+                nothingFolded,
+                () => ({ anchors: [ENDS[1]] }),
+            ],
+            transform: [oversized, () => ({ status: "boundary_unknown" }), foldReply(ENDS[1])],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        const admission = new TransformCaptureAdmission({ maxPasses: 4, maxBytes: 600_000 });
+        expect((await pass(client, admission, plainHost(6))).kind).toBe("applied");
+        expect(requestsOf(transport.calls)).toMatchObject({
+            boundaries: [null, ENDS[0], ENDS[1]],
             walks: 3,
         });
     });
@@ -984,9 +1040,8 @@ describe("transform session client over plain data", () => {
         if (!("lease" in admitted)) throw new Error("admission declined");
         const sealed = { ...source(host), publicationRejection: () => "the array is sealed" };
         expect((await client.run("ses", admitted.lease, sealed)).kind).toBe("declined");
-        // The array grows past a request. The pass that finds it so owes a walk, and the next one begins at the fold.
+        // The array grows past a request. The pass that finds it so walks and begins at the fold.
         (host.values[0] as { text: string }).text = "word ".repeat(40_000);
-        expect((await pass(client, admission, host)).kind).toBe("declined");
         expect((await pass(client, admission, host)).kind).toBe("applied");
         expect(requestsOf(transport.calls)).toEqual({
             boundaries: [null, null, ENDS[0]],
@@ -4963,7 +5018,11 @@ describe("an answer with a placeholder in the place of the history", () => {
             }));
         };
         say(count);
-        const { client: moduleClient, calls } = fakeTransport({
+        const {
+            client: moduleClient,
+            calls,
+            confirmations,
+        } = fakeTransport({
             "transform.boundary": Array.from({ length: 9 }, () => () => ({ anchors: [] })),
             transform: answers,
             "transform.ack": Array.from({ length: 9 }, () => () => ({ ok: true })),
@@ -4973,6 +5032,8 @@ describe("an answer with a placeholder in the place of the history", () => {
         const admission = new TransformCaptureAdmission();
         return {
             say,
+            /** The boundary of each word that an answer was applied. */
+            confirmations,
             passes: () => calls.filter(({ method }) => method === "transform").length,
             /** What the daemon was told of its notes. */
             receipts: () =>
@@ -5250,6 +5311,27 @@ describe("an answer with a placeholder in the place of the history", () => {
             const told = talk(6, [unreadWith(notes, texts)]);
             await told.send(changes);
             expect([texts, told.receipts()]).toEqual([texts, receipts]);
+        }
+    });
+
+    // Rejects a word for an answer whose newest summary the model was not given: the boundary is that summary's end,
+    // and an older one that could be read tells nothing of it.
+    it("tells the daemon of no applied answer whose newest summary is a placeholder", async () => {
+        const row = (range: string, text: string) => `## ${range} · A title\n${text}`;
+        const block = (tag: string, rows: string[]) => `<${tag}>\n${rows.join("\n\n")}\n</${tag}>`;
+        const history = (...rows: string[]) => block("session-history", rows);
+        const since = (...rows: string[]) =>
+            block("session-history-since", [block("new-history_segments", rows)]);
+        for (const [texts, words] of [
+            [[history(row("1-2", "told"), row("3-4", ESCAPED))], 0],
+            [[history(row("1-2", ESCAPED), row("3-4", "told"))], 1],
+            [[history(row("1-2", "told")), since(row("3-4", "told"), row("5-6", ESCAPED))], 0],
+            [[history(row("1-2", "told"), row("3-4", ESCAPED)), since(row("5-6", "told"))], 1],
+        ] as [string[], number][]) {
+            const told = talk(6, [answer(texts)]);
+            expect(await told.send()).toEqual({ kind: "applied", boundary: AT });
+            await Bun.sleep(0);
+            expect([texts, told.confirmations]).toEqual([texts, Array(words).fill(AT)]);
         }
     });
 

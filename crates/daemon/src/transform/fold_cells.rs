@@ -653,6 +653,10 @@ async fn a_deferred_revert_names_only_the_boundary_that_still_stands() {
         let after_restart = durable(&store);
         let stale = call(&handler, body(&["m4", "m5"], declared(F2))).await;
         assert_eq!(stale["status"], "boundary_unknown", "{id}: {stale}");
+        // Nor is a word recorded that an answer which named it was applied, though it was in use ahead of the cut.
+        let (mid, sequence) = F2.unwrap();
+        let word = store.confirm_applied_boundary(session(), mid, sequence, None);
+        assert_eq!(word.unwrap(), Some(false), "{id}");
         assert_eq!(durable(&store), after_restart);
 
         let again = call(&handler, switched).await;

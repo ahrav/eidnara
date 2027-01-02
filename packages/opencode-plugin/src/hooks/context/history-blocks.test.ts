@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { lacksHistory, summariesSince, withoutMemoryBlock } from "./history-blocks";
+import {
+    lacksHistory,
+    lacksNewestSummary,
+    summariesSince,
+    withoutMemoryBlock,
+} from "./history-blocks";
 
 const PLACEHOLDER = "<REDACTED:secret>";
 const block = (tag: string, ...rows: string[]) => `<${tag}>\n${rows.join("\n\n")}\n</${tag}>`;
@@ -88,5 +93,31 @@ describe("the blocks that tell a session's history", () => {
             [since(UPDATES, newer(LOST, TOLD), NOTES), since(UPDATES, newer(LOST, TOLD))],
         ] as const)
             expect([text, summariesSince(text)]).toEqual([text, told]);
+    });
+
+    // Rejects a look at whether any summary can be read: the newest one is the one that an answer's boundary ends.
+    it("lack their newest summary where that one is a placeholder, in the message behind m0 first", () => {
+        for (const [first, second, lacks] of [
+            [m0(TOLD, LOST), "", true],
+            [m0(TOLD, CORRECTED), "", true],
+            [m0(LOST, TOLD), "", false],
+            [m0(LEFT_OUT, LOST, TOLD), "", false],
+            [`${AHEAD}\n\n${m0(TOLD, LOST)}${MEMORY}`, since(NOTES), true],
+            // The message behind m0 tells the newer ones.
+            [m0(TOLD, LOST), since(UPDATES, newer(LOST, TOLD), NOTES), false],
+            [m0(TOLD), since(newer(TOLD, LOST)), true],
+            [m0(TOLD), since(newer(LOST)), true],
+            [m0(TOLD), PLACEHOLDER, true],
+            // No summary yet, and none that a mask has cut.
+            ["", "", false],
+            ["<session-history></session-history>", "", false],
+            [PLACEHOLDER, "", true],
+            [`<session-history>\n${TOLD} [masked]`, "", true],
+        ] as const)
+            expect([first, second, lacksNewestSummary(first, second)]).toEqual([
+                first,
+                second,
+                lacks,
+            ]);
     });
 });

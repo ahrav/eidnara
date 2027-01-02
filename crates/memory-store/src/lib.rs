@@ -14417,15 +14417,16 @@ impl MemoryStore {
                 let index = row.end_message_id.strip_prefix(mid);
                 let index = index.and_then(|index| index.strip_prefix('#'));
                 let is_digits = |index: &str| index.bytes().all(|digit| digit.is_ascii_digit());
-                index.is_some_and(|index| !index.is_empty() && is_digits(index))
+                index.is_some_and(|index| is_digits(index) && index.parse::<usize>().is_ok())
             };
             let rendered = coverage.deferred_boundary.unwrap_or(coverage.rendered);
             let (Some(rendered), Some(named)) = (rendered, named.filter(ends_on_mid)) else {
                 return Ok(Some(false));
             };
-            // A session without a record has its rendered segment in use.
+            // A session without a record has its rendered segment in use. None above the rendered one is in use, also
+            // where the record still names one behind a revert that waits for its fold.
             let in_use = coverage.declared.unwrap_or(Some(rendered.sequence));
-            if in_use.is_some_and(|in_use| named.sequence <= in_use) {
+            if in_use.is_some_and(|in_use| named.sequence <= in_use.min(rendered.sequence)) {
                 return Ok(Some(true));
             }
             if named.sequence != rendered.sequence {
