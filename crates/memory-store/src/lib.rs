@@ -817,13 +817,12 @@ pub struct HistorySummarizerSelectedMessageIdentity {
 }
 
 impl HistorySummarizerSelectedMessageIdentity {
-    /// The identities `stored` of `mid` as a firing holds them. A block can have lost thousands of lines. A digest stands in the
-    /// place of where they stood, so that no message fills the bound of a firing by them.
+    /// The identities `stored` of `mid` as a firing holds them.
     pub fn of(mid: String, stored: &[BlockIdentity]) -> Self {
         let mut block_identities = stored.to_vec();
         for block in &mut block_identities {
-            if let Some(places) = block.byte_fingerprint.strip_prefix("transient-line:") {
-                block.byte_fingerprint = format!("transient-line:{:x}", Sha256::digest(places));
+            if let Cow::Owned(short) = in_a_firing(&block.byte_fingerprint) {
+                block.byte_fingerprint = short;
             }
         }
         Self {
@@ -834,7 +833,27 @@ impl HistorySummarizerSelectedMessageIdentity {
 
     /// Whether a firing that holds this was shown the message that is `stored` so.
     pub fn is_of(&self, stored: Option<&Vec<BlockIdentity>>) -> bool {
-        stored.is_some_and(|stored| Self::of(self.mid.clone(), stored) == *self)
+        let is_one = |(held, stored): (&BlockIdentity, &BlockIdentity)| {
+            held.kind_tag == stored.kind_tag
+                && held.unread_list == stored.unread_list
+                && held.byte_fingerprint == in_a_firing(&stored.byte_fingerprint)
+        };
+        stored.is_some_and(|stored| {
+            let mut both = self.block_identities.iter().zip(stored);
+            self.block_identities.len() == stored.len() && both.all(is_one)
+        })
+    }
+}
+
+/// `fingerprint` as a firing holds it. A block can have lost thousands of lines. A digest stands in the place of where they stood,
+/// and the whole is as long as any block's, so that no message fills the bound of a firing by them.
+fn in_a_firing(fingerprint: &str) -> Cow<'_, str> {
+    match fingerprint.strip_prefix("transient-line:") {
+        Some(places) => {
+            let digest = format!("{:x}", Sha256::digest(places));
+            Cow::Owned(format!("transient-line:{}", &digest[..49]))
+        }
+        None => Cow::Borrowed(fingerprint),
     }
 }
 
