@@ -586,7 +586,7 @@ fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
     let (late, keeps) = (format!("{malformed}; held=$line"), "/unsupported/d");
     let (both, one) = (ScriptedProvider::both_versions, ScriptedProvider::new);
     type Scripted = fn() -> ScriptedProvider;
-    let rows: [(Scripted, &str, &str, &str, Option<&str>); 9] = [
+    let rows: [(Scripted, &str, &str, &str, Option<&str>); 10] = [
         (both, HANDS_ON, "", "", Some("handle, of no byte")),
         (both, HANDS_ON, "", "program", Some("handle, of no byte")),
         (
@@ -608,6 +608,7 @@ fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
         (one, HANDS_ON, "", "", None),
         (one, HANDS_ON, "", "program", None),
         (one, &late, keeps, "", None),
+        (one, &late, keeps, "client", None),
     ];
     for (inner, at_2, answers, between, fault) in rows {
         let (scratch, program) = (
