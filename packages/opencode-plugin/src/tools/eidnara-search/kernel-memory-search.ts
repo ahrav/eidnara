@@ -26,6 +26,7 @@ import {
     antiMemoryExpired,
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { keptFor } from "../../shared/named-person";
 import { isRecord } from "../../shared/record-type-guard";
 import { EIDNARA_MEMORY_SOURCE_ID, FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
@@ -58,6 +59,8 @@ export interface MemorySearchResult {
     lanes?: readonly string[];
     /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
     sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
+    /** Present where the daemon keeps the row for the one person whose name the session's route names. */
+    keptForPerson?: true;
     policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
@@ -554,6 +557,7 @@ export function memoryResultFromRow(
         ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID
             ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
             : {}),
+        ...(keptFor(row) === "person" ? { keptForPerson: true as const } : {}),
         ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),

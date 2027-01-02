@@ -19,7 +19,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
-import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
+import { LABELED_ROW_NOTE, OWN_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -86,6 +86,8 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
             : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
+    // Behind the header's other words, as the block opens such a line with them.
+    const own = result.keptForPerson ? ` ${OWN_ROW_NOTE}` : "";
     const ended =
         result.work?.endedBy === undefined
             ? ""
@@ -95,7 +97,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}${own}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";

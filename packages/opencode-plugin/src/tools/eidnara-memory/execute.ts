@@ -99,6 +99,8 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         ...(antiMemory ? { antiMemory } : {}),
         ...(decision?.payload.rationale ? { rationale: decision.payload.rationale } : {}),
         labeled: row.labeled,
+        // The words of the block's mark for such a row, so that a `get` says of it what the block and a search say.
+        ...(keptFor(row) === "person" ? { keptFor: "this user alone" } : {}),
         sensitivity: row.object.sensitivity,
         knownAsOf: row.token.known_as_of,
     };
