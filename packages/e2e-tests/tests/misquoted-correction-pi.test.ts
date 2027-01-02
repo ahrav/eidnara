@@ -4,9 +4,11 @@
  * of cause". Here the reader of her messages answers each one well but the correction, which it gives back with one word
  * of its own ("temp" for her "temporary"), so the daemon refuses that answer for the correction and counts a failed try.
  *
- * A failing test of the outside seat h713 (use, usability; for the source's statement O5.5), on a branch of its own and
- * no part of a ticket: at the tip the daemon counts the failed try and Pi shows no notice; its status line reads
- * `Memory capture: pending`. The finding is the request `OUTSIDE-use-unusable-answer-rests-unsaid`.
+ * A test of the outside seat h713 (use, usability; for the source's statement O5.5), on a branch of its own and no part
+ * of a ticket. It fails at the default branch's tip, where the daemon counts the failed try and Pi shows no notice and
+ * its status line reads `Memory capture: pending`; it passes with the prototype that stands on this branch behind it,
+ * in which the daemon's answer counts the source that it could not read. The finding is the request
+ * `OUTSIDE-use-unusable-answer-rests-unsaid`.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -103,7 +105,7 @@ describe.skipIf(!active)("a correction that the reader misquotes, in Pi", () => 
             if (dir) rmSync(dir, { recursive: true, force: true });
     });
 
-    it("counts a failed try and leaves the first rule standing alone, which is what the run of the tip shows", () => {
+    it("counts a failed try and leaves the first rule standing alone", () => {
         expect(Number(queue.pending)).toBeGreaterThan(0);
         expect(rules).toEqual([stated(DECISION)]);
     });
