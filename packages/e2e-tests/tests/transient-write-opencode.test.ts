@@ -86,7 +86,7 @@ describe.skipIf(!prereqs.ok)(
                 await awaitStore(h.host, h.env.workdir);
                 const left = (await gone) ?? 0;
                 const away = performance.now() - left;
-                    await Bun.sleep(Math.min(away, LONGEST_CONNECT_BACKOFF_MS) + 1_500);
+                await Bun.sleep(Math.min(away, LONGEST_CONNECT_BACKOFF_MS) + 1_500);
             };
             h.resetMock();
             h.mock.addMatcher((body) => {
