@@ -326,11 +326,16 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
         ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS, READ_BY_EACH],
         ["a head that was retired", headRetired, MISS_ANSWERS, NO_HEAD],
         ["a head whose read fails", headReadFails, MISS_ANSWERS, READ_BY_EACH],
-        // The list, `show` and the `get` read once more behind such a change. The first two show nothing where that daemon goes as well.
+        // The list, `show` and the `get` read once more behind such a change. Where that daemon goes as well, the first two show nothing, and the `get` does not say that the id is missing.
         [
             "a daemon replaced behind the lookup",
             replacedBehindLookup,
-            { ...MISS_ANSWERS, list: DIVERGED, show: DIVERGED },
+            {
+                ...MISS_ANSWERS,
+                list: DIVERGED,
+                show: DIVERGED,
+                get: `{"action":"get","knownAsOf":3,"memories":[],"missingObjectIds":[],"truncated":true,"unresolvedObjectIds":["${EARLIER}"]}`,
+            },
             { ...each({ lookups: 2 }), mark: { lookups: 1 }, search: { lookups: 1 } },
         ],
         ["a daemon that is away", awayDaemon, AWAY_ANSWERS, each({ lookups: 0, headReads: 0 })],

@@ -2684,6 +2684,41 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(transport.methods().slice(changesAt)).toEqual(["kernel.read"]);
     });
 
+    // Rejects an id that is told as missing though nobody looked for its newest version, and a cancelled call that gives memories.
+    test.each([
+        ["gives an error", false],
+        ["is cancelled", true],
+    ])("where the connection changed behind the first read and the second look %s, the answer says no more than it knows", async (_what, cancels) => {
+        const { kernel, transport, client } = seeded(["c", false, "active"]);
+        const version = { decision_kind: "ARCHITECTURE", summary: "Text d." };
+        kernel.seedDecision({ ...version, object_id: id("a") });
+        kernel.seedCorrection(id("a"), { ...version, object_id: id("d") });
+        Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });
+        const controller = new AbortController();
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            const answer = await send(call);
+            if (transport.calls.length === 1) return answer;
+            if (cancels) {
+                controller.abort();
+                throw controller.signal.reason;
+            }
+            return { state: { kind: "unavailable", reason: "store_starting" } };
+        };
+        const args = { objectIds: [id("c"), id("a")] };
+        const text = await run(client, "get", args, "call-knows", controller.signal);
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.read"]);
+        if (cancels) {
+            expect(text).toBe("Error: The memory request was cancelled before it completed.");
+            return;
+        }
+        expect(JSON.parse(text)).toMatchObject({
+            memories: [{ objectId: id("c") }],
+            missingObjectIds: [],
+            unresolvedObjectIds: [id("a")],
+        });
+    });
+
     test("where both reads fail, the answer tells the failure of the daemon that is there now", async () => {
         const { kernel, transport, client } = seeded(["c", true, "stale"]);
         Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });

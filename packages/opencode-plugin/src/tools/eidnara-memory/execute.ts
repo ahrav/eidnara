@@ -633,7 +633,7 @@ const ROUTE_CHANGED =
  * throws at any other. At the end both are asked for once more, the project from the session's directory. Where one
  * differs no memory is given, since it can be one that is kept for another person or project. Where the connection alone
  * changed, the first look lacks what was not asked yet, so a second one is made over the new connection. Where that one
- * gives only an error, as while the store opens, the first stands, with its word on the marks that were not read.
+ * gives only an error, as while the store opens, the first stands, with its word on what was not read.
  */
 async function heldGet(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const { client, rootNow = () => client.projectRoot } = input;
@@ -649,7 +649,8 @@ async function heldGet(input: ExecuteEidnaraMemoryArgs): Promise<string> {
     const first = await look(start);
     if (first.current?.connection === start?.connection) return first.answer;
     const second = await look(first.current);
-    return second.isError && !first.isError ? first.answer : second.answer;
+    const isLost = second.isError && !first.isError && !input.signal?.aborted;
+    return isLost ? first.answer : second.answer;
 }
 
 /** The memories of a reply to a read of `objectIds`, each once. A row that the read did not ask for answers no id. Without ids every row was asked for. */
@@ -1151,6 +1152,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `get accepts at most ${GET_MAX_CLAIMS} objectIds; ${wanted.length} were given. Split the request.`,
             );
         }
+        const connection = client.connectionIdentity();
         const read = await readMemoryRows(client, signal, wanted);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
@@ -1164,7 +1166,9 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
         if (unread.length > 0 && signal?.aborted)
             return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
-        read.truncated ||= newest.truncated;
+        // Over a connection that changed, nobody looked for the newest version of an id, so the id is not told as missing.
+        const isCut = unread.length > 0 && client.connectionIdentity() !== connection;
+        read.truncated ||= newest.truncated || isCut;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
         const rows = [...read.rows, ...newest.rows].filter((row) =>
             isServedMemoryDecisionRow(row, Date.now()),
