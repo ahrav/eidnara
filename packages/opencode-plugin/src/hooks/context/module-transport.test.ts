@@ -599,7 +599,11 @@ describe("the connection of one process", () => {
                     [root, jose.name],
                     [root, jose.name],
                 ]);
+                const resolved = spyOn(opened, "canonicalRoot");
                 expect(opened.routeOf("named", link)).toBe(served[3] as string);
+                // One resolution names the folder and finds the name.
+                expect(resolved).toHaveBeenCalledTimes(1);
+                resolved.mockRestore();
                 opened.closeSession("named");
                 expect(persons()).toEqual([undefined, undefined]);
                 expect(opened.routeOf("named", link)).toBe(served[0] as string);

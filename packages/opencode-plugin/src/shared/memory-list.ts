@@ -694,7 +694,7 @@ async function renderPage(
         name === undefined
             ? "To have it back, state the rule again."
             : "To have it back, state the rule again in a session that is captured: it is then kept under that session's name, or for the project where it has none.";
-    const disputedLegend = `"disputed": the daemon holds it as disputed. ${wayBack}`;
+    const disputedWord = '"disputed": the daemon holds it as disputed.';
     const [word, ...more] = request.words;
     if (found.length === 0 && word !== undefined && more.length === 0) {
         const room = leftOut && { asOf: read.known_as_of, leftOut: withoutRoom };
@@ -705,7 +705,10 @@ async function renderPage(
                 newest.sentence,
                 withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
-                ...(newest.isDisputed ? [disputedLegend] : []),
+                // Where nothing that is typed is captured, a rule stated again is not stored.
+                ...(newest.isDisputed
+                    ? [input.offersCapture === false ? disputedWord : `${disputedWord} ${wayBack}`]
+                    : []),
                 ...(newest.unread ? [MARKS_UNREAD] : []),
                 ...(newest.isStale ? [] : laterLines([newest.result], name !== undefined)),
                 ...contestLegend([newest.result]),
@@ -851,7 +854,7 @@ async function renderPage(
                   `"stale": ${name === undefined ? "you marked it so" : "it was marked so"}. ${wayBack}`,
               ]
             : []),
-        ...(disputed.size > 0 ? [disputedLegend] : []),
+        ...(disputed.size > 0 ? [`${disputedWord} ${wayBack}`] : []),
         ...(stale === undefined ? [MARKS_UNREAD] : []),
         ...(keptForSearch.size > 0
             ? [

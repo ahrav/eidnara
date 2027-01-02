@@ -2394,9 +2394,9 @@ describe("executeEidnaraMemory get of an earlier version", () => {
 
     test.each([
         [1, [note("1", "2")], []],
-        // The lookup went to another daemon than the one that served the head, and so did the question for the marks.
-        [2, ["Which of these memories are marked stale or disputed could not be read."], [id("1")]],
-    ])("a connection that changes with reply %i decides whether a lookup counts", async (changesAt, notes, missing) => {
+        // The lookup went to another daemon than the one that served the head, so that one is asked for both.
+        [2, [note("1", "2")], []],
+    ])("a connection that changes with reply %i is the one that every answer comes over in the end", async (changesAt, notes, missing) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));
@@ -2623,49 +2623,46 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(transport.methods()).toEqual(["kernel.read"]);
     });
 
-    // Rejects a mark of the daemon that came behind on the text that the first one served.
+    // Rejects a text of the first daemon, or a mark that is not of the daemon that served the text.
     test.each([
-        ["under the first read", 1, ["kernel.read", "kernel.read", "kernel.chain"], "stale"],
-        ["under the first read and the second", 2, ["kernel.read", "kernel.read"], undefined],
-    ])("where the connection changed %s, a text has no mark of a daemon that did not serve it", async (_when, changes, methods, marked) => {
+        [1, "the read"],
+        [2, "the question for its mark"],
+    ])("where the connection changed at reply %i, for %s, the memory and its mark are both of the daemon behind it", async (changesAt) => {
         const { kernel, transport, client } = seeded(["c", true, "active"]);
-        let daemon = 0;
-        Object.assign(transport, { connectionIdentity: () => String(daemon) });
         const reply = kernel.reply.bind(kernel);
-        // Each daemon behind the first holds the memory as stale, under a text of its own.
         kernel.reply = (call) => {
             const answer = reply(call);
-            if (daemon === changes) return answer;
-            daemon += 1;
-            const row = kernel.objects.get(id("c"));
-            const payload = { summary: `Text of daemon ${daemon}.`, rationale: "" };
+            if (transport.calls.length !== changesAt) return answer;
+            Object.assign(transport, { connectionIdentity: () => "second" });
+            const payload = { summary: "Text of the second daemon.", rationale: "" };
             const decision = { decision_kind: "ARCHITECTURE", payload };
-            Object.assign(row ?? {}, { disposition: "stale", decision });
+            Object.assign(kernel.objects.get(id("c")) ?? {}, { disposition: "stale", decision });
             return answer;
         };
         const answer = JSON.parse(await run(client, "get", { objectIds: [id("c")] }, "call-moves"));
-        expect(transport.methods()).toEqual(methods);
         expect(answer.memories).toStrictEqual([
-            { ...view("c", true, marked), content: "Text of daemon 1." },
+            { ...view("c", true, "stale"), content: "Text of the second daemon." },
         ]);
-        expect(answer.notes).toEqual([marked ? MARKED : UNREAD]);
+        expect(answer.notes).toEqual([MARKED]);
     });
 
-    test("rows that were served stand, with no mark, where the connection changed and the read behind it fails", async () => {
+    test("no memory is given where the transport tells no route of its answers", async () => {
         const { kernel, transport, client } = seeded(["c", true, "stale"]);
-        Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });
-        const reply = kernel.reply.bind(kernel);
-        kernel.reply = (call) =>
-            transport.calls.length === 1
-                ? reply(call)
-                : { state: { kind: "unavailable", reason: "store_starting" } };
-        // The lookup of the id that no row answers is not sent to the daemon that came behind either.
-        const args = { objectIds: [id("c"), id("a")] };
-        const answer = JSON.parse(await run(client, "get", args, "call-gone"));
-        expect(answer.memories).toStrictEqual([view("c", true)]);
-        expect(answer.missingObjectIds).toEqual([id("a")]);
-        expect(answer.notes).toEqual([UNREAD]);
-        expect(transport.methods()).toEqual(["kernel.read", "kernel.read"]);
+        for (const [told, served] of [
+            [undefined, undefined],
+            ["a route", undefined],
+            [undefined, "a route"],
+        ]) {
+            transport.routeOf = () => told as string;
+            transport.call = async (args) => {
+                const answer = kernel.reply(args);
+                if (served) args.onServed?.(served);
+                return answer;
+            };
+            await expect(
+                run(client, "get", { objectIds: [id("c")] }, "call-untold"),
+            ).rejects.toThrow("so no memory is given. Send the call again.");
+        }
     });
 
     test("where both reads fail, the answer tells the failure of the daemon that is there now", async () => {
@@ -2813,6 +2810,14 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         ]);
         expect(alone).not.toHaveProperty("notes");
         expect(alone).not.toHaveProperty("elidedObjectIds");
+        // Where the mark could not be read, the text does not stand without the word on that.
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) =>
+            call.method === "kernel.chain"
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        const unread = JSON.parse(await run(client, "get", args, "call-get-fills"));
+        expect(unread).toMatchObject({ memories: [], elidedObjectIds: [id("c")] });
     });
 
     test("the word stands on a memory whose text is cut, and its note counts toward the response budget", async () => {

@@ -1481,14 +1481,19 @@ export class HostModuleTransport {
 
     /** The person that the session's route names, one that is being opened included; without one, the person that the next route names. */
     personOf(sessionId: string, projectRoot: string): NamedPerson | undefined {
-        const key = `${sessionId}\0${this.canonicalRoot(projectRoot)}`;
+        return this.personAt(sessionId, this.canonicalRoot(projectRoot));
+    }
+
+    private personAt(sessionId: string, canonicalRoot: string): NamedPerson | undefined {
+        const key = `${sessionId}\0${canonicalRoot}`;
         const route = this.routes.get(key) ?? this.routeOpenings.get(key);
         return route ? route.person : configuredPerson;
     }
 
-    /** Whose memories a request of the session is answered with: the project and the person of `personOf`, in one string that two routes share where both are the same. */
+    /** Whose memories a request of the session is answered with: the project and the person of `personOf`, in one string that two routes share where both are the same. `root` is resolved once for both. */
     routeOf(sessionId: string, root: string): string {
-        return routeIdentity(this.canonicalRoot(root), this.personOf(sessionId, root));
+        const projectRoot = this.canonicalRoot(root);
+        return routeIdentity(projectRoot, this.personAt(sessionId, projectRoot));
     }
 
     closeSession(sessionId: string): void {

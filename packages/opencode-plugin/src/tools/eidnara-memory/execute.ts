@@ -27,7 +27,6 @@ import {
     type SourceKind,
     sha256Hex,
     stateKey,
-    unavailable,
 } from "../../shared/kernel-client";
 import {
     ANTI_MEMORY_CATEGORY,
@@ -91,20 +90,17 @@ const MARKED_NOTE =
     "`marked` stale says that the memory is marked stale: it no longer holds, and it stands here as history; disputed says that the daemon holds it as disputed: check it before you rely on it.";
 const MARKS_UNREAD_NOTE = "Which of these memories are marked stale or disputed could not be read.";
 
-/** The mark of each of `rows` that the daemon holds as marked stale or disputed, by its id. A row says that it is labeled and not why, so the daemon is asked about the labeled ones, and where none is labeled nothing is asked. `undefined` where the daemon of `connection`, which served the rows, did not say it of all of them. */
+/** The mark of each of `rows` that the daemon holds as marked stale or disputed, by its id. A row says that it is labeled and not why, so the daemon is asked about the labeled ones, and where none is labeled nothing is asked. `undefined` where it did not say it of all of them. */
 async function readMarks(
     client: KernelClient,
     rows: readonly ReadRow[],
-    connection: string | undefined,
     signal: AbortSignal | undefined,
 ): Promise<ReadonlyMap<string, MemoryMark> | undefined> {
     const marks = new Map<string, MemoryMark>();
     if (!rows.some((row) => row.labeled)) return marks;
-    // Another daemon, or the same one for another reader, did not serve these rows, so it is not asked.
-    if (client.connectionIdentity() !== connection) return undefined;
     const disputed = new Set<string>();
     const stale = await readStaleMarks(client, rows, signal, undefined, disputed);
-    if (stale === undefined || client.connectionIdentity() !== connection) return undefined;
+    if (stale === undefined) return undefined;
     for (const id of disputed) marks.set(id, "disputed");
     for (const id of stale) marks.set(id, "stale");
     return marks;
@@ -620,6 +616,36 @@ export interface ExecuteEidnaraMemoryArgs {
     disputeAdmitted: boolean;
     /** Why capture is off by what the plugin knows, or `undefined` while it is on; the refusal of a revise or a merge alone asks. */
     captureOff?: () => string | undefined;
+    /** Resolves the session's directory, as the harness gives it, to the project's root anew. The client's own root where it is left out. */
+    rootNow?: () => string;
+    /** See `heldGet`, which alone sets it. */
+    isHeld?: true;
+}
+
+const ROUTE_CHANGED =
+    "The project of this session's directory, the name that it reads as, or its connection to the daemon changed while the call ran, so no memory is given. Send the call again.";
+
+/**
+ * A `get` whose every answer comes over the one route that the session had when the call began: for its person, in the
+ * project that its directory leads to, over one connection. The route is asked for once more at the end, from the
+ * directory. Where an answer or the end is of another, no memory is given, since it can be one that is kept for another
+ * person or project. Where the connection alone changed, the whole call is made once more.
+ */
+async function heldGet(input: ExecuteEidnaraMemoryArgs): Promise<string> {
+    const { client, rootNow = () => client.projectRoot } = input;
+    const changed = new MemoryInputError(ROUTE_CHANGED);
+    const readerOf = (route = "") => route.slice(route.indexOf(" "));
+    for (let isAgain = false; ; isAgain = true) {
+        const route = client.routeNow(rootNow());
+        const held = { ...input, client: client.heldTo(route, changed), isHeld: true } as const;
+        const answer = await executeEidnaraMemory(held).catch((error) => {
+            if (error !== changed) throw error;
+        });
+        const current = client.routeNow(rootNow());
+        // Without a route no answer passes, but for that of a plugin that reads memory as off, which sends nothing.
+        if (answer !== undefined && (!route || route === current)) return answer;
+        if (isAgain || route === current || readerOf(route) !== readerOf(current)) throw changed;
+    }
 }
 
 /** The memories of a reply to a read of `objectIds`, each once. A row that the read did not ask for answers no id. Without ids every row was asked for. */
@@ -1110,6 +1136,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             ...(signal ? { signal } : {}),
         });
     }
+    if (action === "get" && !input.isHeld) return heldGet(input);
     if (action === "get") {
         const wanted = uniqueIds(args.objectIds);
         if (wanted.length === 0) {
@@ -1120,34 +1147,25 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `get accepts at most ${GET_MAX_CLAIMS} objectIds; ${wanted.length} were given. Split the request.`,
             );
         }
-        const routes = new Set<string>();
-        const client = input.client.noting(routes);
-        let connection = client.connectionIdentity();
-        let read = await readMemoryRows(client, signal, wanted);
-        const current = client.connectionIdentity();
-        if (current !== connection) {
-            // Another daemon can have served these rows, so they are read once more, from the one that is there now. Where that gives none, the first ones stand. The lookup and the marks behind them count for the connection of the rows alone.
-            const again = await readMemoryRows(client, signal, wanted);
-            if (again.ok || !read.ok) [connection, read] = [current, again];
-        }
+        const read = await readMemoryRows(client, signal, wanted);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
         const unread = wanted.filter((id) => !returnedIds.has(id));
-        const sought = client.connectionIdentity() === connection ? unread : [];
-        let newest = await readNewestVersions(client, sought, returnedIds, read.knownAsOf, signal);
+        const newest = await readNewestVersions(
+            client,
+            unread,
+            returnedIds,
+            read.knownAsOf,
+            signal,
+        );
         if (unread.length > 0 && signal?.aborted)
             return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
-        if (client.connectionIdentity() !== connection)
-            newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
         const rows = [...read.rows, ...newest.rows].filter((row) =>
             isServedMemoryDecisionRow(row, Date.now()),
         );
-        const marks = await readMarks(client, rows, connection, signal);
-        // Each answer carries the project and the person of its route, and the memories are given to that person in that project alone: where one answer is of another than the session's route has now, the call gives none.
-        if (!client.isServedHere(routes))
-            return renderEidnaraMemoryStateText(unavailable("snapshot_diverged"), []);
+        const marks = await readMarks(client, rows, signal);
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
         const nowMs = Date.now();
         const found = rows
@@ -1167,8 +1185,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
         let packed = pack(found, firstNoted < 0 ? headNotes : [...headNotes, markNote]);
         if (packed.views.length <= firstNoted) {
-            // No row that the note speaks of found room beside it, so the rows ahead of the first one are packed without it, and none is cut for the note of a row that is elided. Where that one leads, it is given without the note, since asked for alone it would find no more room.
-            const ahead = Math.max(firstNoted, 1);
+            // No row that the note speaks of found room beside it, so the rows ahead of the first one are packed without it, and none is cut for the note of a row that is elided. Where that one leads and has its mark, it is given without the note, since asked for alone it would find no more room.
+            const ahead = Math.max(firstNoted, marks ? 1 : 0);
             packed = pack(found.slice(0, ahead), headNotes);
             packed.elidedRows.push(...found.slice(ahead));
         }

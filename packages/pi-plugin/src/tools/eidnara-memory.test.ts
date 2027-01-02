@@ -1246,11 +1246,22 @@ describe("Pi eidnara_memory create asked again under a new call", () => {
 const { OTHER_ROUTES } = await import("@eidnara/opencode/testing/other-route");
 
 describe("Pi eidnara_memory get over a route of another person or another project", () => {
-    // Rejects a look at the session's name or project at the start and the end alone.
+    // Rejects a look at the session's route at the start and the end alone, and one that leaves out the start, the end, or the directory that the harness gave.
     it.each(OTHER_ROUTES)("%s", async (_, run) => {
-        const { transport, execute } = harness();
-        const get = async (objectIds: string[]) =>
-            textOf(await execute({ action: "get", objectIds }, "call-other"));
+        const { transport, tool } = harness();
+        const get = async (objectIds: string[], cwd = CWD) => {
+            const context = { cwd, sessionManager: { getSessionId: () => SESSION } };
+            const args = { action: "get", objectIds };
+            return textOf(
+                await tool.execute(
+                    "call-other",
+                    args as never,
+                    undefined,
+                    undefined,
+                    context as never,
+                ),
+            );
+        };
         const [given, want] = await run({ transport, get });
         expect(given).toEqual(want);
     });

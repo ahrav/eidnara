@@ -2372,6 +2372,9 @@ describe("a rule marked stale", () => {
         const earlier = `${await h.list(`list ${id(4)}`)}\n`;
         expect(earlier).toContain(`- ${id(5)}\n  disputed, not in block`);
         expect(earlier).toContain(legend("To have it back, state the rule again."));
+        // What is typed while capture is off is not stored.
+        const off = await h.list(`list ${id(4)}`, undefined, { offersCapture: false });
+        expect(`${off}\n`).toContain('\n"disputed": the daemon holds it as disputed.\n');
         h.kernel.objects.delete(id(5));
         // The one that `show` and the question ahead of a mark print.
         expect(await listedMemory(h.client, id(1))).toBe(row);

@@ -326,12 +326,17 @@ export const EARLIER_ID_ROWS: [string, () => FakeKernelTransport, Answers, SentB
         ["a head that has expired", () => revisedOnce(EXPIRED), MISS_ANSWERS, READ_BY_EACH],
         ["a head that was retired", headRetired, MISS_ANSWERS, NO_HEAD],
         ["a head whose read fails", headReadFails, MISS_ANSWERS, READ_BY_EACH],
-        // The list and `show` read once more behind such a change, and show nothing where that daemon goes as well.
+        // The list, `show` and the `get` read once more behind such a change, and show nothing where that daemon goes as well.
         [
             "a daemon replaced behind the lookup",
             replacedBehindLookup,
-            { ...MISS_ANSWERS, list: DIVERGED, show: DIVERGED },
-            { ...each({ lookups: 1 }), list: { lookups: 2 }, show: { lookups: 2 } },
+            {
+                ...MISS_ANSWERS,
+                list: DIVERGED,
+                show: DIVERGED,
+                get: "Error: The project of this session's directory, the name that it reads as, or its connection to the daemon changed while the call ran, so no memory is given. Send the call again.",
+            },
+            { ...each({ lookups: 2 }), mark: { lookups: 1 }, search: { lookups: 1 } },
         ],
         ["a daemon that is away", awayDaemon, AWAY_ANSWERS, each({ lookups: 0, headReads: 0 })],
         [

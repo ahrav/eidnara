@@ -296,8 +296,8 @@ export interface KernelClientOptions {
     clock?: MonotonicClock;
     /** See `KernelClient.forUserList`, which alone sets it. */
     userList?: true;
-    /** See `KernelClient.noting`, which alone sets it. */
-    onServed?: (route: string) => void;
+    /** See `KernelClient.heldTo`, which alone sets it. */
+    held?: { route: string | undefined; changed: Error };
 }
 
 const DEFAULT_PRODUCER = "plugin";
@@ -527,6 +527,7 @@ export class KernelClient {
     ): Promise<Invoked> {
         const gated = this.gate(options);
         if (gated) return { ok: false, state: gated };
+        const { held } = this.options;
         let rebound = false;
         let reissued = false;
         // After a mutating call's ambiguous send, every later failure exit stays `outcome_unknown`: a reissue that is never sent, an unbound route, or a transport error cannot resolve whether the first attempt committed, and any definitive-looking failure invites a retry under a fresh identity.
@@ -557,6 +558,7 @@ export class KernelClient {
         for (;;) {
             if (options.deadline.isExpired()) return interrupted();
             try {
+                let served: string | undefined;
                 const raw = await this.transport.call({
                     sessionId: this.sessionId,
                     projectRoot: this.projectRoot,
@@ -565,8 +567,12 @@ export class KernelClient {
                     ...bounds(),
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
                     expectedPerson: options.expectedPerson,
-                    onServed: this.options.onServed,
+                    onServed: (route) => {
+                        served = route;
+                    },
                 });
+                // The transport sends over no other connection than `connectionIdentity`.
+                if (held && `${connectionIdentity} ${served}` !== held.route) throw held.changed;
                 return {
                     ok: true,
                     raw,
@@ -574,6 +580,7 @@ export class KernelClient {
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
                 };
             } catch (error) {
+                if (held && error === held.changed) throw error;
                 // A refused identity means that the tokens this body carried belong to a daemon that is gone, or that the route has another reader; they are dropped before any exit, including a cancellation, so the caller's next body is not built from them.
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
@@ -760,15 +767,17 @@ export class KernelClient {
         return this.transport.personOf?.(this.sessionId, this.projectRoot);
     }
 
-    /** This client, which adds to `routes` the identity of the route behind each answer that it gets. A caller that gives out rows of more than one request asks `isServedHere` behind the last one. */
-    noting(routes: Set<string>): KernelClient {
-        return new KernelClient({ ...this.options, onServed: (route) => routes.add(route) });
+    /** What the session's requests to `root` are answered over now: the connection, a blank, and the project and person of the route. The connection is asked first, which lets go of one that has ended and of its routes. `undefined` where the plugin reads memory as off, and where the transport tells no route. */
+    routeNow(root: string): string | undefined {
+        if (!this.enabled) return undefined;
+        const connection = this.transport.connectionIdentity?.();
+        const reader = this.transport.routeOf?.(this.sessionId, root);
+        return reader && `${connection} ${reader}`;
     }
 
-    /** Whether each of `routes` is of the project and the person that the session's route has now. */
-    isServedHere(routes: ReadonlySet<string>): boolean {
-        const current = this.transport.routeOf?.(this.sessionId, this.projectRoot);
-        return [...routes].every((route) => route === current);
+    /** This client, which throws `changed` in the place of an answer that did not come over `route`, and of one whose route the transport does not tell. */
+    heldTo(route: string | undefined, changed: Error): KernelClient {
+        return new KernelClient({ ...this.options, held: { route, changed } });
     }
 
     /** A budget on this client's clock, for calls that share it. */

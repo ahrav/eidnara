@@ -1166,35 +1166,54 @@ describe("shared-path connection identity", () => {
         }
     });
 
-    test("a client notes the route of each answer on the shared transport, and compares it with the one that its session has", async () => {
+    test("a held client takes the answers of one route on the shared transport, and throws in the place of any other", async () => {
         const config = { host: { connection_file: connectionFile } };
         const identity = { sessionId: SESSION, projectRoot: PROJECT, config };
         const lifetime = new AbortController().signal;
+        const changed = new Error("another route");
         for (const client of [
             createKernelClient(identity),
             createKernelClient({ ...identity, lifetime }),
         ]) {
             const module = sharedStateForTest(config)?.module as HostModuleTransport;
             const routeOf = spyOn(module, "routeOf").mockReturnValue("alice's");
+            let served = "alice's";
             const call = spyOn(module, "call").mockImplementation(async ({ onServed }) => {
-                onServed?.("alice's");
+                onServed?.(served);
                 return { state: { kind: "unavailable", reason: "store_busy" } };
             });
             try {
-                const routes = new Set<string>();
-                const noting = client.noting(routes);
-                expect(noting.isServedHere(routes)).toBe(true);
-                await noting.read({ surface: "explicit_search" });
-                expect([...routes]).toEqual(["alice's"]);
-                expect(noting.isServedHere(routes)).toBe(true);
-                expect(routeOf.mock.calls.at(-1)).toEqual([SESSION, client.projectRoot]);
-                routeOf.mockReturnValue("bob's");
-                expect(noting.isServedHere(routes)).toBe(false);
+                const route = client.routeNow("/asked/for");
+                expect(routeOf.mock.calls.at(-1)).toEqual([SESSION, "/asked/for"]);
+                const held = client.heldTo(route, changed);
+                const read = () => held.read({ surface: "explicit_search" });
+                expect((await read()).state).toMatchObject({ reason: "store_busy" });
+                served = "bob's";
+                await expect(read()).rejects.toBe(changed);
+                // The client that it was made of is held to none.
+                expect((await client.read({ surface: "explicit_search" })).state).toMatchObject({
+                    reason: "store_busy",
+                });
             } finally {
                 call.mockRestore();
                 routeOf.mockRestore();
             }
         }
+    });
+
+    test("a client tells its route behind the look that lets go of an ended connection, and none where memory is off", () => {
+        const asked: string[] = [];
+        const transport = {
+            connectionIdentity: () => String(asked.push("connection")),
+            routeOf: () => String(asked.push("route")),
+        } as unknown as KernelTransport;
+        const identity = { sessionId: SESSION, projectRoot: PROJECT, transport };
+        const client = createKernelClient({ ...identity, config: {} });
+        expect(client.routeNow(PROJECT)).toBe("1 2");
+        expect(asked).toEqual(["connection", "route"]);
+        const off = createKernelClient({ ...identity, config: { memory: { enabled: false } } });
+        expect(off.routeNow(PROJECT)).toBeUndefined();
+        expect(asked).toHaveLength(2);
     });
 
     test("a token write that names a superseded connection identity is dropped", () => {

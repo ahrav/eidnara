@@ -229,6 +229,7 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     actor: PI_EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: actions.includes("dispute"),
                     captureOff: () => deps.captureOff?.(projectRoot),
+                    rootNow: () => resolveProjectRootDirectory(ctx.cwd),
                     ...(signal ? { signal } : {}),
                 });
                 return text.startsWith("Error:") ? err(text) : ok(text);
