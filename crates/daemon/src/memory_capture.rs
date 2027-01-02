@@ -8463,9 +8463,8 @@ fn start_of(text: &str) -> Option<String> {
 
 /// How the text of `row`, a memory that a correction replaces, starts behind its label, masked as a read of it is.
 fn replaced_start(row: &kernel::DecisionRow) -> Option<String> {
-    start_of(unattributed(
-        &redact_durable_text(&row.payload.summary).text,
-    ))
+    let stored = redact_durable_text(&row.payload.summary).text;
+    start_of(unattributed(&stored))
 }
 
 /// How the quotation of `record`, the rationale of a capture row, starts in the store. The Kernel redacts the whole
