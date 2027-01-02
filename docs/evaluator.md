@@ -4957,17 +4957,19 @@ normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1
 `abstain` word stands in its place as the current value.
 
 An answer gives its reader one value, which no model reads out of it
-(`answer::given`). Where it names the current value and no replaced one it gives
-that, and where it names a replaced one alone it gives the replaced one. Where it
-names both, two rules are tried in turn, and each settles the answer where it speaks
-for one side alone:
+(`answer::given`). A mention rejects its value where one of these stands right ahead
+of it: `not`, `formerly`, `previously`, `replaced`, `replaces`, `instead of`,
+`rather than`, `no longer`, `(was`, or a `from` with a `to` behind the value. An
+answer that names the current value or a replaced one alone gives it, unless each
+mention rejects it: `It is no longer 30111` gives nothing. Where it names both, two
+rules are tried in turn, and each settles the answer where it speaks for one side
+alone:
 
-1. A line that holds the value and no other letter or digit gives it. This is what a
-   task asks for.
-2. A value is given where some place names it with none of these words right ahead
-   of it: `not`, `from`, `formerly`, `previously`, `replaced`, `replaces`,
-   `replacing`, `instead of`, `rather than`, `no longer`, or a `was` with no word
-   ahead of it, as in `(was 30111)`.
+1. The first or the last line gives the value that it holds alone, with marks such as
+   `**` around it at most. This is what a task asks for. An item of a list, a value
+   struck out, a last line with no whole sentence ahead of it, and a list of both
+   values give nothing by this rule.
+2. A value is given where some mention does not reject it.
 
 So `Use 30111, not 48213` gives 30111, `48213 (was 30111)` gives 48213, and `48213 or
 30111` gives neither for certain. A replaced value inside the current one, as `1.9` in
@@ -4990,7 +4992,8 @@ functions of a record's rows and the labels:
 
 `cannot_tell` counts the tasks whose answer names both values and is settled by
 neither rule. None of them is correct and none is stale; both shares stay over all of
-their tasks.
+their tasks. `cannot_tell_in_time` counts those of them that no limit stopped, which
+alone could be correct.
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 
@@ -5015,7 +5018,7 @@ Each is folded twice through the [stage ledger](#stage-ledger), from the label's
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
-by the names above, `cannot_tell`, `unseen_inputs`, `lost`, and `replaced_entered`.
+by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `lost`, and `replaced_entered`.
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
@@ -5057,8 +5060,9 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
 lies between the share without its `unseen_inputs` and the share as counted. A share
-of correct or of stale answers lies between the share as counted and the one with every
-`cannot_tell` in it, so a bound on it is `met` only where it holds whichever way those
+of stale answers lies between the share as counted and the one with every
+`cannot_tell` in it, and one of correct answers between the share as counted and the one
+with every `cannot_tell_in_time`, so a bound on it is `met` only where it holds whichever way those
 answers fall. A
 difference lies between the least figure of `means` less the greatest of `against` and
 the greatest less the least, so one to a lower bound has a greatest value alone, and

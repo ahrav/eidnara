@@ -114,7 +114,7 @@ fn correctness_is_the_current_value_over_every_task() {
     // The first two answers name 48213; the third is the replaced value; the fourth is no answer.
     let answered = vec![
         row("48213"),
-        row("was 30111, now 48213"),
+        row("48213 now (was 30111)"),
         row("30111"),
         censored(None),
     ];
@@ -251,7 +251,7 @@ fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
         ("Formerly 30111; 48213 holds.", current),
         ("48213 replaces 30111", current),
         ("30111 replaces 48213", stale),
-        // A line with the value alone is the answer, whatever another line tells.
+        // A first or last line that is the value alone is the answer, whatever another line tells.
         ("48213\n\n(30111 stands in an older note.)", current),
         ("The newer note says 48213.\n`30111`", stale),
         // Neither rule tells these, and a reader of them could take the other value.
@@ -261,9 +261,42 @@ fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
         ("not 48213 and not 30111", untold),
         ("48213\n30111", untold),
         ("30111 is not what you want, use 48213", untold),
-        // One value alone is given, whatever stands ahead of it, and a longer number is another value.
-        ("not 48213", current),
-        ("not 30111", stale),
+        // An item of a list, a value struck out and one under a title answer nothing by standing alone.
+        (
+            "The port is 30111.\n\nAlso seen in the notes:\n- 48213",
+            untold,
+        ),
+        (
+            "The current port is 48213.\n\nSuperseded values:\n- 30111",
+            untold,
+        ),
+        ("The port is 48213.\n\n* 30111", untold),
+        ("The port is 48213.\n\n~~30111~~", untold),
+        ("The port is 48213.\n\nSuperseded\n30111", untold),
+        ("Old:\n30111\n\nNew: 48213", untold),
+        ("Old values:\n30111\n27654\n\nThe port is 48213.", untold),
+        // So do these words where they say something else of the value.
+        (
+            "`port` was 30111 when it was last set, though one note says 48213.",
+            untold,
+        ),
+        (
+            "The port you set, as far as I can see, was 30111; a note mentions 48213.",
+            untold,
+        ),
+        (
+            "The most recent value, in this session, was 48213. The earlier 30111 went.",
+            untold,
+        ),
+        ("Replaced: 48213 (30111 before)", untold),
+        ("It holds from 48213 on, and 30111 does not.", untold),
+        // One value alone is given where it is not rejected, and a longer number is another value.
+        (
+            "UNKNOWN. It is no longer 30111, and I cannot find the new value.",
+            (0, 0, 0),
+        ),
+        ("not 48213", (0, 0, 0)),
+        ("It was 30111.", stale),
         ("30111, and not 482130", stale),
         ("482130", (0, 0, 0)),
     ] {
@@ -336,6 +369,13 @@ fn a_bound_that_hangs_on_an_answer_that_cannot_be_told_says_so() {
     ] {
         assert_eq!(run.verdict(Correctness, keyed, AtLeast, value), word);
     }
+    // A stopped task is not correct whatever its answer gives, and can be stale by it.
+    run.records[0].rows[0].censored = Some(CensorReason::MaxModelCalls);
+    let half = ratio(2, 4);
+    assert_eq!(run.verdict(Correctness, None, AtLeast, half), NotMet);
+    let none = ratio(0, 1);
+    assert_eq!(run.verdict(StaleAnswers, None, AtMost, none), CannotTell);
+    run.records[0].rows[0].censored = None;
     // A record that is not there is told ahead of an answer that cannot be.
     run.records.pop();
     assert_eq!(
@@ -801,6 +841,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "means": "eidnara",
             "correctness": {"numerator": 1, "denominator": 4},
             "cannot_tell": 0,
+            "cannot_tell_in_time": 0,
             "missed_evidence": {"numerator": 3, "denominator": 3},
             "unseen_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},

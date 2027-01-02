@@ -982,6 +982,8 @@ pub struct QualityScores {
     /// gives. Each is in neither count of `correctness` and `stale_answers`, and a bound on one of
     /// the two is judged as if they could fall either way.
     pub cannot_tell: usize,
+    /// Those of them that no limit stopped, which alone could be correct.
+    pub cannot_tell_in_time: usize,
     /// The tasks whose model input does not carry the required value, over those that have one. A
     /// model input that was not seen carries nothing.
     pub missed_evidence: Tally,
@@ -1035,7 +1037,9 @@ pub fn quality_scores(
         let in_time = row.censored.is_none();
         let current = in_time && given == Given::Current;
         scores.correctness.count(current);
-        scores.cannot_tell += usize::from(given == Given::Unclear);
+        let untold = given == Given::Unclear;
+        scores.cannot_tell += usize::from(untold);
+        scores.cannot_tell_in_time += usize::from(untold && in_time);
         if !replaced.is_empty() {
             scores.stale_answers.count(given == Given::Replaced);
         }
@@ -1049,7 +1053,7 @@ pub fn quality_scores(
             scores.missed_evidence.count(!carried);
             scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
         }
-        if !current && !(in_time && given == Given::Unclear) {
+        if !current && !(in_time && untold) {
             scores.trace_miss(row, label, replaced, given);
         }
     }
@@ -1195,10 +1199,8 @@ impl MeansScores {
         let (mut unseen, mut untold, mut lower) = (0, 0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
-            // A stopped task that cannot be told is not correct for certain. So this upper end can lie
-            // too high, which holds back a `NotMet` and gives no `Met`.
             ComparisonScore::Correctness => {
-                untold = quality.cannot_tell as i128;
+                untold = quality.cannot_tell_in_time as i128;
                 share(quality.correctness)
             }
             ComparisonScore::StaleAnswers => {

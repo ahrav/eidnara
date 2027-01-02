@@ -14,26 +14,25 @@ pub enum Given {
 }
 
 /// The words right ahead of a value that name it as one that does not hold.
-const REJECTS: [&str; 10] = [
+const REJECTS: [&str; 8] = [
     "not",
-    "from",
     "formerly",
     "previously",
     "replaced",
     "replaces",
-    "replacing",
     "instead of",
     "rather than",
     "no longer",
 ];
 
-/// The marks that can stand between such a word and the value: `(was: "48213")`, `not **48213**`.
-const BETWEEN: [char; 11] = [' ', '\t', '"', '\'', '`', '*', '_', '(', ':', '“', '‘'];
+/// The marks that can stand around a value: `not **48213**`.
+const MARKS: [char; 9] = ['"', '\'', '`', '*', '_', '“', '”', '‘', '’'];
 
-/// An answer with one of the values alone gives that one. In an answer with both, a line that holds a
-/// value alone, which is what a task asks for, is ahead of every other word; behind it, a value
-/// gives way where each place that names it says ahead of it that it does not hold. Either rule
-/// settles an answer only where it speaks for one side and not for the other.
+/// An answer with one of the values alone gives that one, unless each place that names it says ahead
+/// of it that it does not hold. In an answer with both, a first or last line that is a value alone, as
+/// a task asks for, is ahead of every other word; behind it, a value gives way where each place that
+/// names it is so rejected. Either rule settles an answer only where it speaks for one side and not
+/// for the other.
 pub fn given(answer: &str, current: &str, replaced: &[String]) -> Given {
     let (start, end) = (0, answer.len());
     let places = |value: &str| occurrences(answer, ServedSpan { start, end }, value);
@@ -45,22 +44,26 @@ pub fn given(answer: &str, current: &str, replaced: &[String]) -> Given {
     };
     let mut old: Vec<ServedSpan> = replaced.iter().flat_map(|value| places(value)).collect();
     old.retain(|at| !within(at));
-    if own.is_empty() || old.is_empty() {
-        return match (own.is_empty(), old.is_empty()) {
-            (true, true) => Given::Neither,
-            (true, false) => Given::Replaced,
-            _ => Given::Current,
-        };
+    let any = |of: &[ServedSpan], rule: fn(&str, &ServedSpan) -> bool| {
+        of.iter().any(|at| rule(answer, at))
+    };
+    let asserted = (any(&own, is_asserted), any(&old, is_asserted));
+    let is_one = own.is_empty() || old.is_empty();
+    // A list of both values gives neither.
+    let alone = |of: &[ServedSpan], other: &[ServedSpan]| any(of, answers) && !any(other, is_bare);
+    let alone = (alone(&own, &old), alone(&old, &own));
+    let rules = if is_one {
+        [asserted; 2]
+    } else {
+        [alone, asserted]
+    };
+    let settled = rules.into_iter().find(|(own, old)| own != old);
+    match settled {
+        Some((true, _)) => Given::Current,
+        Some(_) => Given::Replaced,
+        None if is_one => Given::Neither,
+        None => Given::Unclear,
     }
-    for holds in [stands_alone, is_asserted] {
-        let holds = |places: &[ServedSpan]| places.iter().any(|at| holds(answer, at));
-        match (holds(&own), holds(&old)) {
-            (true, false) => return Given::Current,
-            (false, true) => return Given::Replaced,
-            _ => {}
-        }
-    }
-    Given::Unclear
 }
 
 /// The line around `at`, ahead of it and behind it.
@@ -70,22 +73,36 @@ fn line<'a>(answer: &'a str, at: &ServedSpan) -> (&'a str, &'a str) {
     (ahead, behind.split('\n').next().unwrap_or_default())
 }
 
-/// Whether the line holds no letter and no digit beside the value.
-fn stands_alone(answer: &str, at: &ServedSpan) -> bool {
+/// Whether the line is the value and the marks around it: no item of a list and no value struck out.
+fn is_bare(answer: &str, at: &ServedSpan) -> bool {
     let (ahead, behind) = line(answer, at);
-    !ahead.contains(char::is_alphanumeric) && !behind.contains(char::is_alphanumeric)
+    let behind = behind.trim_end().trim_end_matches('.');
+    let mut around = ahead.trim_start().chars().chain(behind.chars());
+    around.all(|mark| MARKS.contains(&mark))
 }
 
-/// Whether no word of [`REJECTS`] stands right ahead of the value, nor a `was` with no subject: "(was
-/// 51877)" names what holds no more, and "the port was 51877" can tell what holds.
+/// Whether such a line opens the answer, or ends it behind a whole sentence: one behind a title or a
+/// colon is what these announce, as in "Superseded:".
+fn answers(answer: &str, at: &ServedSpan) -> bool {
+    let (ahead, behind) = line(answer, at);
+    let above = answer[..at.start - ahead.len()].trim_end();
+    let is_last = answer[at.end + behind.len()..].trim().is_empty();
+    let ends = is_last && above.ends_with(['.', '!', '?', ')']);
+    is_bare(answer, at) && (above.is_empty() || ends)
+}
+
+/// Whether the value is named with no word of [`REJECTS`] right ahead of it, not as in "(was 30111)",
+/// and not as the start of a way "from 30111 to 48213".
 fn is_asserted(answer: &str, at: &ServedSpan) -> bool {
-    let ahead = line(answer, at).0.trim_end_matches(BETWEEN).to_lowercase();
-    let ends_in_a_word = |text: &str| text.ends_with(char::is_alphanumeric);
-    let behind = |word: &str| {
-        ahead
-            .strip_suffix(word)
-            .filter(|rest| !ends_in_a_word(rest))
+    let (ahead, behind) = line(answer, at);
+    let is_space = |mark: char| mark == ' ' || MARKS.contains(&mark);
+    let ahead = ahead.trim_end_matches(is_space).to_lowercase();
+    let ends_in = |word: &str| {
+        let rest = ahead.strip_suffix(word);
+        rest.is_some_and(|rest| !rest.ends_with(char::is_alphanumeric))
     };
-    let was = behind("was").is_some_and(|rest| !ends_in_a_word(rest.trim_end()));
-    !was && !REJECTS.iter().any(|word| behind(word).is_some())
+    let aside = ahead.trim_end_matches(':');
+    let was = aside.ends_with("(was") || aside.ends_with("[was");
+    let left = ends_in("from") && behind.trim_start_matches(MARKS).starts_with(" to ");
+    !was && !left && !REJECTS.into_iter().any(ends_in)
 }
