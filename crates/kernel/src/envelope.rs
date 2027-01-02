@@ -2749,6 +2749,25 @@ fn operator_marker() -> Result<Vec<u8>, KernelError> {
     .map_err(|_| KernelError::InvalidInput)
 }
 
+/// The bytes of what an operator's rewrite stores.
+pub(super) fn marker_len() -> Result<u64, KernelError> {
+    operator_marker().map(|marker| marker.len() as u64)
+}
+
+/// Whether an operator's rewrite stands in the place of the text of the decision row that a statement names `row`: the
+/// row is retired now, whatever commit the statement reads at, and holds the marker. The marker alone does not say so,
+/// since a writer can store the same text. A `CASE` asks the length first, which SQLite tells without reading a long
+/// payload.
+pub(super) fn erased_sql(row: &str) -> Result<String, KernelError> {
+    let marker = operator_marker()?;
+    let bytes: String = marker.iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok(format!(
+        "(CASE WHEN length({row}.decision_payload)={} AND {row}.invalidated_commit_seq IS NOT NULL
+               THEN {row}.decision_payload=x'{bytes}' ELSE 0 END)",
+        marker.len()
+    ))
+}
+
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
 ///
 /// # Panics
@@ -3957,6 +3976,39 @@ mod tests {
             assert_eq!(refused.map(|_| ()), Err(crate::KernelError::Io));
             let noted = store.refused_commits().map(|run| run.cause);
             assert_eq!(noted, Some(StorageRefusal::IoError));
+        }
+    }
+
+    /// The erased test, asked as a column of a row, reads no payload of another length than the marker's: under a limit of
+    /// 4 KiB for a value it answers rows of 100,000 bytes, live and retired, where a read of either fails. Of the rows of
+    /// the marker's length it tells the one that is retired and holds the marker from a live one and from one with a text of
+    /// its own, whatever encoding the store keeps its texts in. It rejects the three facts joined by `AND`, of which SQLite
+    /// computes each one of a column, and a marker that is cast from a text.
+    #[test]
+    fn the_erased_test_reads_no_payload_of_another_length() {
+        let marker = br#"{"summary":"[redacted:operator]","rationale":""}"#;
+        for encoding in ["UTF-8", "UTF-16le"] {
+            let connection = rusqlite::Connection::open_in_memory().unwrap();
+            let table = format!(
+                "PRAGMA encoding='{encoding}';
+                 CREATE TABLE decisions(decision_payload BLOB NOT NULL,invalidated_commit_seq INTEGER) STRICT;"
+            );
+            connection.execute_batch(&table).unwrap();
+            let rows = "INSERT INTO decisions VALUES(zeroblob(100000),NULL),(zeroblob(100000),2),
+                     (?1,NULL),(?1,2),(zeroblob(length(?1)),2)";
+            connection.execute(rows, [marker.as_slice()]).unwrap();
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            connection.set_limit(limit, 4096).unwrap();
+            let asked = |column: &str| -> rusqlite::Result<Vec<bool>> {
+                let sql = format!("SELECT {column} FROM decisions d ORDER BY rowid");
+                let mut statement = connection.prepare(&sql)?;
+                let rows = statement.query_map([], |row| row.get(0))?;
+                rows.collect()
+            };
+            assert!(asked("d.decision_payload=x'00'").is_err());
+            let erased = asked(&super::erased_sql("d").unwrap());
+            let told = Ok(vec![false, false, false, true, false]);
+            assert_eq!(erased, told, "{encoding}");
         }
     }
 }

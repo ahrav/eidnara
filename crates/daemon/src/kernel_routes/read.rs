@@ -535,6 +535,9 @@ struct Page {
     /// Whether the read left rows out before the byte budget of the encoding applied. The encoder reads it for a plain
     /// page alone: a matching page is truncated where it answers a next position.
     truncated: bool,
+    /// On a matching page, how many of the decisions of its domain that its walk reached and the surface served at
+    /// `known_as_of` were erased since, and whose words the walk may have missed by that; 0 on every other page.
+    overtaken: usize,
 }
 
 impl From<ReadResponse> for Page {
@@ -552,6 +555,7 @@ impl From<ReadResponse> for Page {
             tip: response.tip,
             rows,
             truncated: response.truncated,
+            overtaken: 0,
         }
     }
 }
@@ -704,6 +708,7 @@ fn newest_page(
         tip,
         rows,
         truncated,
+        overtaken: 0,
     })
 }
 
@@ -1197,6 +1202,24 @@ fn matching_page(
             Some(lists),
         )
     };
+    // An erase behind the walk can only have taken a candidate's text from the reads by id. It moved the tip, so a store
+    // that stood still asks for nothing. The serving view says which of the erased ones this route was served, so a decision
+    // that is hidden from it is not counted.
+    let overtaken = |next: Option<&ReadCursor>| {
+        let mut ids = walk.marked.clone();
+        if store.snapshot_tip_within_budget(budget)? > walk.tip {
+            ids.extend(ids_of(&walk.candidates));
+        }
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let erased = store.erased_decisions(&ids, requested, Some(budget))?;
+        let erased: Vec<String> = erased.into_iter().collect();
+        let ends_at = next.map(ReadCursor::position);
+        let stood = visible(&erased)?.rows.into_iter();
+        let is_reached = |row: &VisibleRow| ends_at.is_none_or(|end| !end.precedes(&row.object));
+        Ok::<_, KernelError>(stood.filter(is_reached).count())
+    };
     let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
     if let Some((rows, count)) = ranked {
         let page = Page {
@@ -1204,6 +1227,7 @@ fn matching_page(
             tip: walk.tip,
             rows,
             truncated: walk_end.is_some(),
+            overtaken: overtaken(walk_end.as_ref())?,
         };
         return Ok((page, walk_end, Some(count)));
     }
@@ -1254,6 +1278,7 @@ fn matching_page(
         tip: walk.tip,
         rows,
         truncated: next.is_some(),
+        overtaken: overtaken(next.as_ref())?,
     };
     Ok((page, next, None))
 }
@@ -1502,6 +1527,10 @@ pub(crate) fn read_visible_page(
         .filter(|row| row.object.object_kind == "decision")
         .map(|row| row.object.object_id.clone())
         .collect();
+    #[cfg(test)]
+    if !retained_decision_ids.is_empty() {
+        canonical_memory::run_read_cut("texts");
+    }
     let decisions: HashMap<String, DecisionRow> = match budget {
         Some(budget) => store.decisions_for_objects_as_of_limited(
             &retained_decision_ids,
@@ -1893,6 +1922,9 @@ fn encode(
                     body.extend_from_slice(format!(",\"{member}\":{count}").as_bytes());
                 }
             }
+            if page.overtaken > 0 {
+                body.extend_from_slice(format!(",\"overtaken\":{}", page.overtaken).as_bytes());
+            }
             body.reserve(rows.len() + 128);
             body.extend_from_slice(b",\"rows\":[");
             body.extend_from_slice(&rows);
@@ -2011,6 +2043,7 @@ impl HandlerCore {
                 tip: 0,
                 rows: Vec::new(),
                 truncated: false,
+                overtaken: 0,
             };
             return page_outcome(encode_page(&page, parsed.gated));
         };
@@ -2296,6 +2329,7 @@ mod tests {
                 (row("decision", "memory-clean"), Some(stored(&clean))),
             ],
             truncated: false,
+            overtaken: 0,
         };
         let expected = encoded(&page(content(&masked)), false);
         for old in [stored(&old), content(&old), stored(&old)] {
@@ -2343,6 +2377,7 @@ mod tests {
             tip: 4,
             rows: rows.to_vec(),
             truncated: false,
+            overtaken: 0,
         };
         for pager in [
             Pager::plain(true),
@@ -3280,6 +3315,7 @@ mod tests {
                 (row("observation", "notes"), None),
             ],
             truncated: true,
+            overtaken: 0,
         };
         for (gated, truncated) in [(true, true), (false, false)] {
             page.truncated = truncated;
@@ -3335,6 +3371,7 @@ mod tests {
             tip: 7,
             rows,
             truncated: false,
+            overtaken: 0,
         }
     }
 
@@ -3945,6 +3982,7 @@ mod tests {
                 tip: 1,
                 rows: rows.into(),
                 truncated: false,
+                overtaken: 0,
             }
         };
         let body = |page: &Page, count| {
@@ -4829,5 +4867,140 @@ mod tests {
             assert_eq!(served, ["1-b"]);
             assert_eq!((next.is_none(), counted), (true, Some(count)));
         }
+    }
+
+    /// Commits the memory `id`, verified, so that each surface serves it, whose summary is `text` and whose rationale is
+    /// the empty string.
+    fn remember(store: &KernelStore, root: &std::path::Path, id: &str, text: &str) {
+        use crate::kernel_route_fixtures::{commit_verified_memory, ensure_route_scope, intent};
+
+        let mut scope = String::new();
+        let written = store.commit(intent(&format!("scope-{id}")), |envelope| {
+            scope = ensure_route_scope(envelope, root)?.1;
+            Ok(String::new())
+        });
+        written.unwrap();
+        commit_verified_memory(store, id, id, &scope, "PROJECT_RULES", text);
+    }
+
+    /// Erases each of the records `ids`, of one revision each, as an operator does: its text and then its retirement, in
+    /// one commit.
+    fn erase(store: &KernelStore, ids: &[&str]) {
+        for id in ids {
+            let intent = crate::kernel_route_fixtures::intent(&format!("erase-{id}"));
+            let erased = store.commit(intent, |envelope| {
+                let target = kernel::RemediationTarget::DecisionPayload {
+                    object_id: (*id).to_owned(),
+                };
+                envelope.remediate_text(target, "operator", 1)?;
+                envelope.retire_decision(id)?;
+                Ok(String::new())
+            });
+            erased.unwrap();
+        }
+    }
+
+    /// A matching page at an earlier commit counts the decisions whose text an erase took since: those that its walk came to
+    /// and that its surface served its project then, whatever word it asks for, ranked or not. It counts none at the tip,
+    /// none of another project, none that the surface hides, none for a live memory that stores the marker, and none for a
+    /// commit that erased nothing. An erase that lands between the walk and the reads of the texts is counted too. It rejects
+    /// a page that counts the rows that hold a word of the marker alone, one that counts for the store and not for the
+    /// route, and one that asks its walk alone.
+    #[test]
+    fn a_matching_page_counts_the_decisions_whose_text_was_lost_beneath_it() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_route_scope, intent, memory_decision_spec,
+        };
+        use kernel::{EventKind, SourceClass, TaintClass};
+
+        let directory = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let store = Arc::new(KernelStore::open(directory.path()).unwrap());
+        let project = ProjectBinding::new(directory.path());
+        let marker = "[redacted:operator]";
+        remember(&store, directory.path(), "gone", "pier");
+        let labeled = store.commit(intent("labeled"), |envelope| {
+            let (_, scope) = ensure_route_scope(envelope, directory.path())?;
+            let id = "gone-labeled";
+            envelope.insert_decision(memory_decision_spec(id, &scope, "PROJECT_RULES", "pier"))?;
+            let model = (SourceClass::ModelInference, TaintClass::AssistantInference);
+            envelope.record_admission(admission(id, EventKind::Other, None, model))?;
+            Ok(String::new())
+        });
+        labeled.unwrap();
+        remember(&store, elsewhere.path(), "gone-elsewhere", "harbor");
+        remember(&store, directory.path(), "marked", marker);
+        for id in ["one", "two", "three"] {
+            remember(&store, directory.path(), id, "harbor");
+        }
+        let noted = store.tip().unwrap();
+        let (search, inject) = (Surface::ExplicitSearch, Surface::AutoInject);
+        let read = |surface, as_of, before, query: &str, max_rows, top| {
+            let matching = Matching {
+                top,
+                ..Matching::new(query, MEMORY_DOMAIN, max_rows)
+            };
+            let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+            let at = Some(as_of);
+            let (page, next, _) = matching_page(
+                &store, &project, surface, at, before, &matching, &lists, &budget,
+            )
+            .unwrap();
+            let ids = page
+                .rows
+                .iter()
+                .map(|(row, _)| row.object.object_id.clone());
+            (ids.collect::<Vec<_>>(), page.overtaken, next)
+        };
+        let count = |surface, as_of, query: &str, top| {
+            read(surface, as_of, None, query, MAX_READ_ROWS, top).1
+        };
+        for query in ["harbor", "redacted", "pier"] {
+            assert_eq!(
+                count(search, noted, query, None),
+                0,
+                "{query} ahead of an erase"
+            );
+        }
+
+        erase(&store, &["gone", "gone-labeled", "gone-elsewhere"]);
+        for query in ["harbor", "redacted", "pier"] {
+            assert_eq!(count(search, noted, query, None), 2, "{query}");
+            assert_eq!(count(search, noted, query, Some(1)), 2, "{query}, ranked");
+            assert_eq!(
+                count(inject, noted, query, None),
+                1,
+                "{query}, its own surface's"
+            );
+            assert_eq!(
+                count(search, store.tip().unwrap(), query, None),
+                0,
+                "{query}, at the tip"
+            );
+        }
+        // A page that its rows end counts what it came to, and the one behind it the rest.
+        let (ids, lost, next) = read(search, noted, None, "harbor", 2, None);
+        assert_eq!((ids, lost), (vec!["three".to_owned(), "two".to_owned()], 0));
+        let (ids, lost, next) = read(search, noted, next, "harbor", 2, None);
+        assert_eq!(
+            (ids, lost, next.is_none()),
+            (vec!["one".to_owned()], 2, true)
+        );
+
+        // Between the walk and the reads by id.
+        for (top, id) in [(None, "three"), (Some(1), "two")] {
+            let writer = Arc::clone(&store);
+            canonical_memory::cut_read_for_test("texts", move || erase(&writer, &[id]));
+            let before = store.tip().unwrap();
+            assert_eq!(count(search, before, "harbor", top), 1, "{id}");
+            assert_eq!(store.tip().unwrap(), before + 1, "{id}");
+        }
+        let (writer, root) = (Arc::clone(&store), elsewhere.path().to_owned());
+        canonical_memory::cut_read_for_test("texts", move || {
+            remember(&writer, &root, "theirs", "harbor")
+        });
+        let before = store.tip().unwrap();
+        assert_eq!(count(search, before, "harbor", None), 0);
+        assert!(store.tip().unwrap() > before);
     }
 }

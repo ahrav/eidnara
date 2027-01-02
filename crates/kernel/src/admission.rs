@@ -247,6 +247,9 @@ pub struct MatchingDecisions {
     /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
     /// admission hides it on every surface.
     pub candidates: Vec<MatchingCandidate>,
+    /// The object ids of the decisions that the walk counted whose payload is as long as what an operator's rewrite stores,
+    /// whatever the test said of them: one that was erased ahead of the walk is among them ([`KernelStore::erased_decisions`]).
+    pub marked: Vec<String>,
     /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
     /// oldest; the walk counted every decision it would count of each newer commit it reached.
     pub cut: Option<i64>,
@@ -3897,8 +3900,12 @@ impl KernelStore {
             let MatchingWalk { listed, cut, .. } = walk;
             // Both forms close the commits newest first, each in the order of its ids: serving order.
             debug_assert!(listed.is_sorted_by(|newer, older| newer.created >= older.created));
-            let mut candidates = Vec::new();
+            let (mut candidates, mut marked) = (Vec::new(), Vec::new());
+            let marker_len = crate::envelope::marker_len()?;
             for row in listed {
+                if row.payload_bytes == marker_len {
+                    marked.push(row.object_id.clone());
+                }
                 if row.kept {
                     let (text_bytes, unserved_bytes, registry_commit_seq): (i64, i64, _) = tx
                         .query_row_cached(
@@ -3920,6 +3927,7 @@ impl KernelStore {
             Ok(MatchingDecisions {
                 tip,
                 candidates,
+                marked,
                 cut,
                 by_scope,
             })

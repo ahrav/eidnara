@@ -1,6 +1,7 @@
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use serde::Deserialize;
 
@@ -409,6 +410,36 @@ impl KernelStore {
             load_decision_payload_sizes(tx, requested, object_ids)
         })
         .map(|(_, sizes)| sizes)
+    }
+
+    /// Those of the decisions `object_ids`, live at `requested`, that are erased by now: the row is retired and its stored
+    /// payload is exactly what an operator's rewrite stores. It reads no payload of another length. Under a `budget` it reads
+    /// as [`Self::decisions_for_objects_as_of_limited`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::Deadline`] where the budget ends first, [`KernelError::FutureSnapshot`] where `requested` exceeds the
+    /// tip, and else the SQLite classification of a read that fails.
+    pub fn erased_decisions(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+        budget: Option<&crate::applicability::EvalBudget>,
+    ) -> Result<HashSet<String>, KernelError> {
+        use crate::envelope::SnapshotReader::{Limited, Pooled};
+        let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
+        let sql = format!(
+            "SELECT object_id FROM decisions
+             WHERE object_id IN (SELECT value FROM json_each(?1)) AND ?2<invalidated_commit_seq AND {}",
+            crate::envelope::erased_sql("decisions")?
+        );
+        self.read_snapshot_with(requested, budget.map_or(Pooled, Limited), |tx, _| {
+            let mut statement = tx.prepare_cached(&sql).map_err(crate::map_sqlite)?;
+            let rows = statement.query_map(rusqlite::params![ids, requested], |row| row.get(0));
+            let rows = rows.and_then(Iterator::collect);
+            rows.map_err(crate::map_sqlite)
+        })
+        .map(|(_, erased)| erased)
     }
 
     /// The decisions of `domain_id` under the scope `scope_id` that a commit after `after` and up to `through` created,

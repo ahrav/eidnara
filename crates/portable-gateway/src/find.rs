@@ -18,7 +18,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use context_core::redaction::first_redaction_token;
@@ -206,6 +206,10 @@ pub(crate) struct Page {
     /// scan's own arithmetic, and no answer is made from it.
     #[serde(default)]
     ranked_at_most: Option<u64>,
+    /// How many records that the surface served at the page's state lost their text since. Any of them can have held a term
+    /// of the query and ranked ahead of every row at hand.
+    #[serde(default)]
+    overtaken: u64,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -961,6 +965,8 @@ pub(crate) struct Budget<'a> {
     clock: &'a Clock,
     /// The gateway's marks of its daemon, which its calls set.
     met: &'a Met,
+    /// The records that the pages of a Find's scans told as [`Page::overtaken`].
+    overtaken: AtomicU64,
 }
 
 impl<'a> Budget<'a> {
@@ -978,6 +984,7 @@ impl<'a> Budget<'a> {
             deadline,
             clock,
             met,
+            overtaken: AtomicU64::new(0),
         })
     }
 
@@ -1079,6 +1086,8 @@ pub(crate) struct Searched {
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
     pub(crate) of_references: Coverage,
+    /// Whether a record lost its text beneath the state that was searched, with half the time left for another search.
+    is_overtaken: bool,
 }
 
 /// Searches `sources`, each a source of memory the binding reaches, for `query`, the candidates that the request carries
@@ -1123,7 +1132,41 @@ pub(crate) struct Searched {
 /// The references within the cut are held to the tip ahead of that ([`Referred::hold_to_the_tip`]), and the state of that
 /// read is one of those that the newest is taken from. A read at 0 behind references that were read above it says that the
 /// workspace was archived since, so the memories of every source are read once more.
+///
+/// A record of a searched state can lose its text before its page is read, and the page then tells so and not whether it
+/// held a term ([`Page::overtaken`]). The Find is then searched once more, at the newer state, where half its time is left.
+/// Where that search meets another such record, or the time was not left, its source reports `read_interrupted`, and a
+/// record is a result only where it is within the limit behind all that were lost: each can have stood ahead of it.
 pub(crate) async fn search<D: Daemon>(
+    daemon: &D,
+    sources: &[Source<'_, D::Route>],
+    references: Option<&Source<'_, D::Route>>,
+    clock: &Clock,
+    met: &Met,
+    query: &Query<'_>,
+    scan_bound: usize,
+) -> Searched {
+    let once = || search_once(daemon, sources, references, clock, met, query, scan_bound);
+    let first = once().await;
+    if !first.is_overtaken {
+        return first;
+    }
+    let mut again = once().await;
+    let until = query.received.at + Duration::from_millis(query.request.deadline_ms.into());
+    if clock() >= until && !met.lost.load(Ordering::Relaxed) {
+        // A source that this search did not come to was read by the one ahead of it.
+        let of_memory = again.coverages.iter_mut().zip(first.coverages);
+        for (now, ahead) in of_memory.chain([(&mut again.of_references, first.of_references)]) {
+            if *now == Coverage::Unavailable && ahead != Coverage::Unavailable {
+                *now = partial(Gap::Deadline);
+            }
+        }
+    }
+    again
+}
+
+/// One search of [`search`], at the state of the first page it uses.
+async fn search_once<D: Daemon>(
     daemon: &D,
     sources: &[Source<'_, D::Route>],
     references: Option<&Source<'_, D::Route>>,
@@ -1137,6 +1180,7 @@ pub(crate) async fn search<D: Daemon>(
         coverages: vec![Coverage::Unavailable; sources.len()],
         of_candidates: Coverage::Unavailable,
         of_references: Coverage::Unavailable,
+        is_overtaken: false,
     };
     let deadline_ms = query.request.deadline_ms;
     let Some(budget) = Budget::starting(query.received.at, deadline_ms, clock, met) else {
@@ -1176,7 +1220,12 @@ pub(crate) async fn search<D: Daemon>(
     };
     let mut waiting: Vec<Vec<(usize, Memory)>> = sources.iter().map(|_| Vec::new()).collect();
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
-    let (is_late, limit) = (budget.left().is_zero(), query.limit());
+    // None from below the limit takes the place of a record that was lost.
+    let lost = budget.overtaken.load(Ordering::Relaxed);
+    let limit = query
+        .limit()
+        .saturating_sub(usize::try_from(lost).unwrap_or(usize::MAX));
+    let is_late = budget.left().is_zero();
     let list = ranking(memories, hosted);
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
     let parted = match list.get(limit.saturating_sub(1)..=limit) {
@@ -1281,7 +1330,7 @@ pub(crate) async fn search<D: Daemon>(
                 *gap = gap.or(missed);
             }
         }
-        for keyed in keyed {
+        for keyed in keyed.into_iter().filter(|it| it.rank < limit) {
             places[keyed.rank] = Some(FindResult {
                 source: source.name.to_owned(),
                 key: keyed.first_id,
@@ -1300,6 +1349,7 @@ pub(crate) async fn search<D: Daemon>(
         results: places.into_iter().flatten().collect(),
         of_candidates,
         of_references: referred.coverage(),
+        is_overtaken: lost > 0 && budget.left() * 2 >= Duration::from_millis(deadline_ms.into()),
     }
 }
 
@@ -1511,7 +1561,7 @@ async fn scan<D: Daemon>(
         snapshot.get_or_insert(page.known_as_of);
         budget.met.has_commit.store(true, Ordering::Relaxed);
         let next = page.read_on_from(cursor.as_ref());
-        let misplaced = page.is_misplaced(next.as_ref());
+        let misplaced = page.is_misplaced(next.as_ref()) || page.overtaken > 0;
         let cut = page.cut(top);
         // The commit of the first row of the source's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
@@ -1568,6 +1618,7 @@ async fn scan<D: Daemon>(
             if misplaced {
                 // At the bound of a count that is not exact, the scan reads this page again.
                 if past_bound.is_none() || !pass.inexact {
+                    (budget.overtaken).fetch_add(page.overtaken, Ordering::Relaxed);
                     break Some(Gap::ReadInterrupted);
                 }
             } else if unranked_from
