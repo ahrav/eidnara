@@ -1,0 +1,11 @@
+H620 alias wiki: reach {"outcome":"reached"}
+H620 alias wiki: find {"results":[],"sources":[{"freshness":"current","outcome":"complete","source":"wiki"}]}
+H620 alias host_wiki: reach {"outcome":"denied"}
+H620 alias host_wiki: find {"results":[],"sources":[{"outcome":"denied","source":"host_wiki"}]}
+thread 'reach::h620_a_reach_of_an_alias_that_begins_host_is_answered_as_one_of_any_other_alias' (283369) panicked at crates/daemon/tests/portable_gateway/reach.rs:1944:5:
+assertion `left == right` failed
+  left: [Object {"outcome": String("reached")}, Object {"outcome": String("denied")}]
+ right: [Object {"outcome": String("reached")}, Object {"outcome": String("reached")}]
+test reach::h620_a_reach_of_an_alias_that_begins_host_is_answered_as_one_of_any_other_alias ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.00s
+exit 101

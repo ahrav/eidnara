@@ -76,3 +76,12 @@ git worktree add --detach <tree> contract-release-1
 H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<directory> \
   cargo test --locked -p portable-conformance --test h620_filed_client -- --nocapture
 ```
+
+## What the third commit added
+
+- `tariff.ts --report <commit>`: what a check on that one change would print, each filed sentence that it takes or
+  alters with the old words beside the new and an empty line for the author's reason.
+- `host-name/`: one test text, appended to `crates/daemon/tests/portable_gateway/reach.rs` at the tag
+  `eidnara-2026.12.29` (in a worktree) and at the tip (on this branch, at the file's end), and what each run printed.
+  An alias that begins `host_` is answered `reached` at the tag and `denied` at the tip; the test holds it to `reached`
+  and so fails on this branch.

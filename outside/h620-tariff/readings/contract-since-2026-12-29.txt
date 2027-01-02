@@ -67,9 +67,9 @@ E066 G
 E067 E
 E068 G
 E069 L the time of a write told nothing of what is written and can now depend on records the binding may not see
-E070 S
+E070 S the capability of memory now lists write
 E071 G
-E072 S
+E072 S the build now serves a write of memory
 E073 G version 1 stands as written; a put of version 2 is now served
 E074 G
 E075 G
@@ -78,20 +78,20 @@ E077 G
 E078 G
 E079 L a refused send took no effect, now except that a refused result can have ended its lease
 E080 G
-E081 S
+E081 S the capability of memory now lists capture
 E082 G
 E083 G
-E084 S
-E085 S
-E086 S
+E084 S the build now serves capture
+E085 S a capture is now served; the successor speaks of an archived workspace
+E086 S the build now knows a part that is handed in again
 E087 G
-E088 S
+E088 S one more condition before an erase answers done: this call emptied the write-ahead log of the Memory Store
 E089 L the list of what an erase does not take gains the memory of a daemon, a gateway or a harness that still runs
 E090 E
 E091 G
 E092 G
 E093 G
-E094 S
+E094 S the build now serves references outside the tool mode
 E095 S the limit on the crate is lifted
 E096 G
 E097 G

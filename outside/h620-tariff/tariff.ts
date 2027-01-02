@@ -478,6 +478,19 @@ function report(ledger: Entry[], events: Event[], rows: string[]): void {
   console.log(`units the commits put in ${sum("units_added")}, draft units they took away ${sum("draft_units_taken")}, filed units moved ${sum("filed_M")}`);
   console.log(`events on filed units ${events.length}: ${SYMBOLS.slice(1).map((symbol) => `${symbol} ${tally(symbol)}`).join(", ")}`);
   console.log(`events with a pin moved in the same commit: ${events.filter((event) => event.pinned > 0).length}`);
+  // `--report <commit>`: what a check on that one change would print, the filed sentences it takes or alters, the old
+  // words beside the new, for its author to put a line of reason beside each.
+  const wanted = process.argv.indexOf("--report") >= 0 ? process.argv[process.argv.indexOf("--report") + 1] : undefined;
+  if (wanted) {
+    const mine = events.filter((event) => wanted.startsWith(event.commit) || event.commit.startsWith(wanted));
+    console.log(`\n${page}: #${mine[0]?.pull ?? "?"} (${wanted}) changes ${mine.length} sentences of the sheet on file at ${filedRev}.`);
+    mine.forEach((event, at) => {
+      console.log(`\n${at + 1}. ${event.symbol}, section "${event.section}"`);
+      console.log(`   was: ${event.before}`);
+      console.log(`   now: ${event.after === "" ? "(nothing stands in its place)" : event.after}`);
+      console.log("   reason: ");
+    });
+  }
 }
 
 if (import.meta.main) walk();

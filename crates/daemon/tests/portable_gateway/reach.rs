@@ -1923,3 +1923,26 @@ async fn a_row_with_a_name_that_is_null_is_no_page() {
         assert_eq!(read, json!({"outcome": "unavailable"}), "{name}");
     }
 }
+
+/// Seat h620 (outside, explore, fields). The contract page of the release `eidnara-2026.12.29` said of version 2 that
+/// every source name in Bind's `sources` but `memory` and `host_records` is an alias, "a name the host chooses", and
+/// that "no build adds a further source by name". This test takes a host at that word: it names one alias `host_wiki`
+/// and one `wiki`, and each binding sends the one `reach` that maps its alias. It prints each answer and holds both to
+/// `reached`. The same text is appended to this file at the tag and at the tip.
+#[tokio::test]
+async fn h620_a_reach_of_an_alias_that_begins_host_is_answered_as_one_of_any_other_alias() {
+    let mut answers = Vec::new();
+    for alias in ["wiki", "host_wiki"] {
+        let double = Workspaces::default();
+        let mut bound = Bound::new(&double, &bind_of("ws-own", &[alias])).await;
+        let reached = bound.reach(&[(alias, "w-wiki")]).await;
+        let found = bound.find(&[alias], "anything", 4).await;
+        println!("H620 alias {alias}: reach {reached}");
+        println!("H620 alias {alias}: find {found}");
+        answers.push(reached);
+    }
+    assert_eq!(
+        answers,
+        [json!({"outcome": "reached"}), json!({"outcome": "reached"})]
+    );
+}
