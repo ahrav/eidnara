@@ -492,6 +492,9 @@ impl io::Write for OutputBuffer {
 /// ```
 pub struct RequestCtx {
     pub route: RouteHandle,
+    /// Who gave the command, as the host knows it from the kernel. A handler with commands of its own asks
+    /// [`Caller::may`](crate::person::Caller::may) for each.
+    pub caller: crate::person::Caller,
     /// `RequestBody` owns an opaque semantic body; `binary` selects binary or JSON encoding.
     /// Retaining the body retains its ingress byte charge.
     pub body: InputBuffer,
@@ -899,6 +902,7 @@ pub(crate) mod tests {
             crate::frame_channel::frame_sender(8, token.clone(), std::time::Duration::from_secs(1));
         let generation = std::sync::Arc::new(crate::connection::GenerationCore {
             id: 1,
+            caller: crate::person::Caller::Operator,
             token,
             read_cancel: CancellationToken::new(),
             read_tasks: tokio_util::task::TaskTracker::new(),
@@ -918,6 +922,7 @@ pub(crate) mod tests {
         };
         let cancel = CancellationToken::new();
         RequestCtx {
+            caller: crate::person::Caller::Operator,
             route,
             body: InputBuffer {
                 body: Vec::new(),

@@ -21,6 +21,7 @@ use crate::handler::{
     HostHandler, OutputBuffer, OutputParts, RequestCtx, RequestOutcome, RouteHandle, StreamClosed,
 };
 use crate::model_execution::backend::Harness;
+use crate::person::Caller;
 use crate::routing::{BindInstall, CloseDecision};
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags, response_flags};
@@ -1177,6 +1178,7 @@ pub async fn dispatch_request<H: HostHandler>(
         };
         let ctx = RequestCtx {
             route,
+            caller: gen_task.caller,
             // A handler that moves the body into a background task retains ingress accounting in that task.
             body: crate::handler::InputBuffer {
                 body: private.body,
@@ -1381,6 +1383,19 @@ pub async fn open_route<H: HostHandler>(
             FrameId::control(corr),
             crate::control::CODE_TARGET_UNAVAILABLE,
             "host is shutting down",
+        )
+        .await;
+        return;
+    }
+    if let (Caller::Person, Some(person)) = (generation.caller, &shared.person)
+        && !person.holds(&identity.project_root)
+    {
+        emit_error_terminal(
+            &shared.terminal_budget,
+            &generation,
+            FrameId::control(corr),
+            crate::person::OUTSIDE_HOME,
+            "the project lies in none of the folders that the daemon serves this person",
         )
         .await;
         return;

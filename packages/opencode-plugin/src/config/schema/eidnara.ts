@@ -658,7 +658,7 @@ export const EidnaraConfigSchema = z
                     .trim()
                     .regex(NON_BLANK_PATTERN)
                     .transform(expandConfigPath)
-                    .describe("Path to the owner-only host connection file."),
+                    .describe("Path to the connection file of the daemon to use. It is your own file or one of a daemon under a user of its own."),
             })
             .optional()
             .describe("User-only LocalEmbeddings daemon connection settings."),

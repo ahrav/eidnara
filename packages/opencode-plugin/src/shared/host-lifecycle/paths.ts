@@ -11,7 +11,7 @@ import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot, needsTestBackstop } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
-import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
+import { isDoor, isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import { shellQuote } from "../shell-quote";
 import type { StagingFault } from "./bootstrap";
 import type { FailingReason, Remediation } from "./contract-vocabulary";
@@ -543,12 +543,22 @@ function inspectSettledDirectory(
     return "directory";
 }
 
-/** Metadata for a publication whose pathname passes a no-follow walk; connection admission still authenticates it. */
-export function lstatConnectionPublication(connectionFile: string): Stats | null {
+/**
+ * Metadata for a publication whose pathname passes a no-follow walk; connection admission still authenticates it. The
+ * directory that holds it can be a door ({@link isDoor}).
+ */
+export function lstatConnectionPublication(
+    connectionFile: string,
+    inspect: DirectoryStat = lstatSync,
+): Stats | null {
     if (hasParentPathComponent(connectionFile)) return null;
     const absolute = path.resolve(connectionFile);
-    if (inspectSettledDirectory(path.dirname(absolute)) !== "directory") return null;
+    const holder = path.dirname(absolute);
     try {
+        const held = inspect(holder);
+        const atDoor = held.isDirectory() && isDoor(held, process.geteuid?.());
+        const walked = atDoor ? path.dirname(holder) : holder;
+        if (inspectSettledDirectory(walked, inspect) !== "directory") return null;
         const stat = lstatSync(absolute);
         return stat.isFile() ? stat : null;
     } catch {

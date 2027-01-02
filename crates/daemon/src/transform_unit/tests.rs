@@ -130,6 +130,7 @@ async fn metered_transform(
     }
     let probe = lane_probe(&body);
     let entry = PassEntry {
+        caller: host_runtime::person::Caller::Operator,
         core: &handler.core,
         route: test_route(7),
         probe: probe.as_ref(),
@@ -434,6 +435,7 @@ fn a_refused_pass_frees_its_window_ahead_of_its_hold() {
         let refused = scope.spawn(|| {
             let pool = TestPool::unbounded();
             let entry = PassEntry {
+                caller: host_runtime::person::Caller::Operator,
                 core: &handler.core,
                 route: test_route(8),
                 probe: None,

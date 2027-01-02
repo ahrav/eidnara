@@ -147,6 +147,7 @@ pub struct HostShared<H> {
     pub gen_counter: AtomicU64,
     pub connections: Mutex<HashMap<u64, Arc<GenerationCore>>>,
     pub auth_key: ConnectionKey,
+    pub person: Option<crate::person::Person>,
     pub daemon_id: [u8; 16],
     pub daemon_ver: String,
     pub wire_digest: Option<String>,
@@ -710,7 +711,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
     config.validate().map_err(HostError::Config)?;
     // Async waiting prevents an executor thread from blocking a predecessor drain that releases the lock.
     // Each retry waits `LOCK_RETRY_DELAY`; exhausting `LOCK_RETRY_ATTEMPTS` returns `AlreadyRunning`.
-    let guard = {
+    let mut guard = {
         let mut acquired = None;
         for attempt in 0..crate::instance::LOCK_RETRY_ATTEMPTS {
             match InstanceGuard::acquire(
@@ -734,6 +735,9 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             None => return Err(HostError::Instance(InstanceError::AlreadyRunning)),
         }
     };
+    if config.person.is_some() {
+        guard.go_without_a_key();
+    }
     guard
         .write_lifecycle_record(crate::lifecycle::LifecyclePhase::Starting)
         .map_err(HostError::Instance)?;
@@ -865,6 +869,17 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             .guard_mut()
             .publish(&setup_socket, &config.daemon_ver)
             .map_err(HostError::Instance)?;
+        let mut door = None;
+        if let Some(person) = &config.person {
+            let (opened, dialed) =
+                crate::person::Door::open(&person.door).map_err(HostError::Io)?;
+            let json = cleanup
+                .guard_mut()
+                .publication(&opened.socket, &config.daemon_ver)
+                .map_err(HostError::Instance)?;
+            opened.publish(&json).map_err(HostError::Io)?;
+            door = Some((opened, dialed));
+        }
         let mut last_err = None;
         for delay in RUNNING_RECORD_RETRY_DELAYS {
             match cleanup
@@ -884,10 +899,10 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         if let Some(err) = last_err {
             return Err(HostError::Instance(err));
         }
-        Ok(Some((listener, setup_socket)))
+        Ok(Some((listener, setup_socket, door)))
     }
     .await;
-    let (listener, setup_socket) = match setup {
+    let (listener, setup_socket, door) = match setup {
         Ok(Some(listener)) => listener,
         Ok(None) => {
             cleanup.finish().await;
@@ -967,6 +982,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         gen_counter: AtomicU64::new(1),
         connections: Mutex::new(HashMap::new()),
         auth_key,
+        person: config.person.clone(),
         daemon_id,
         daemon_ver: config.daemon_ver.clone(),
         wire_digest: config.published_wire_digest(),
@@ -977,7 +993,13 @@ pub async fn run_with_publish_hook<H: HostHandler>(
     };
     spawn_activation_task(&shared);
     spawn_health_task(&shared);
-    accept_loop(&shared, listener).await;
+    let (door, dialed) = door.unzip();
+    tokio::join!(accept_loop(&shared, listener), async {
+        if let Some(dialed) = dialed {
+            accept_loop(&shared, dialed).await;
+        }
+    });
+    drop(door);
     let _ = std::fs::remove_file(setup_socket);
     let graceful = shutdown_sequence(&shared, abandon_guard.guard_mut()).await;
     let guard = abandon_guard.disarm();
@@ -1350,6 +1372,7 @@ mod tests {
         (
             Arc::new(GenerationCore {
                 id,
+                caller: crate::person::Caller::Operator,
                 token: token.clone(),
                 read_cancel: token.child_token(),
                 read_tasks: TaskTracker::new(),

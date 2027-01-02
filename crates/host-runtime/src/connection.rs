@@ -22,6 +22,7 @@ use crate::dispatch::{
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
 use crate::panic_boundary::redact;
+use crate::person::Caller;
 use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
@@ -84,6 +85,7 @@ pub struct PendingEntry {
 /// Generation-owned state shared with the registry and dispatch tasks.
 pub struct GenerationCore {
     pub id: u64,
+    pub caller: Caller,
     /// Cancellation retires the generation: reads stop, admitted work settles as cancelled, and the generation emits fail closed.
     pub token: CancellationToken,
     /// `read_cancel` stops the read side and generation-local frame producers but leaves the writer running to flush already-started terminals.
@@ -125,6 +127,14 @@ pub async fn run_connection<H: HostHandler>(
 ) {
     // The wait for a place is spent from the client's own two seconds, which run while it signs in too.
     let place_deadline = Instant::now() + shared.timing.place_wait;
+    // Ahead of the handshake, which proves nothing to a host without a key.
+    let caller = match &shared.person {
+        None => Caller::Operator,
+        Some(person) => match person.caller_of(&stream) {
+            Some(caller) => caller,
+            None => return,
+        },
+    };
     let auth = crate::auth::authenticate_server(
         &mut stream,
         shared.auth_key.bytes(),
@@ -241,7 +251,7 @@ pub async fn run_connection<H: HostHandler>(
     shared.ring.record_activation();
 
     let io_task = AbortOnDropHandle::new(shared.tracker.spawn(io));
-    let generation = new_generation(&shared, root.clone(), read_cancel.clone(), sender);
+    let generation = new_generation(&shared, caller, root.clone(), read_cancel.clone(), sender);
     let peer_gen = Arc::clone(&generation);
     let peer_read_cancel = read_cancel.clone();
     let peer_ring = Arc::clone(&shared.ring);
@@ -286,12 +296,14 @@ fn activation_token_with(fill: impl FnOnce(&mut [u8; 32]) -> Result<(), ()>) -> 
 
 fn new_generation<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
+    caller: Caller,
     token: CancellationToken,
     read_cancel: CancellationToken,
     writer: FrameSender,
 ) -> Arc<GenerationCore> {
     Arc::new(GenerationCore {
         id: shared.gen_counter.fetch_add(1, Ordering::SeqCst),
+        caller,
         token,
         read_cancel,
         read_tasks: TaskTracker::new(),
@@ -624,6 +636,7 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
+    let action = action.given_by(generation.caller);
     // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
@@ -1111,6 +1124,7 @@ mod tests {
         let (writer, queue) = frame_sender(1, token.clone(), Duration::from_secs(1));
         let generation = GenerationCore {
             id: 1,
+            caller: Caller::Operator,
             token,
             read_cancel,
             read_tasks: TaskTracker::new(),

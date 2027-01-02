@@ -5645,6 +5645,7 @@ mod tests {
         assert!(!serialized.contains("source_roots"));
 
         let ready = serve::StartupEnvelope {
+            person: None,
             schema: serve::STARTUP_ENVELOPE_SCHEMA,
             data_dir: root.path().to_path_buf(),
             payload_manifest_digest: "cd".repeat(32),

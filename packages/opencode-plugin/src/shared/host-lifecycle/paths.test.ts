@@ -426,6 +426,28 @@ describe("a data root with a link on the way to it", () => {
         });
     });
 
+    test("publication metadata is read at the door of a daemon under another user", () => {
+        inEmptyDirectory((at) => {
+            const door = path.join(at, "eidnara", "run");
+            const file = path.join(door, "connection.json");
+            mkdirSync(door, { recursive: true });
+            writeFileSync(file, "fixture");
+            const other = (process.geteuid?.() ?? 0) + 1;
+            // The directory `named` belongs to the other user and has `mode`.
+            const size = (named: string, mode: number) =>
+                lstatConnectionPublication(file, (name) => {
+                    const stat = lstatSync(name);
+                    return name === named
+                        ? { isDirectory: () => stat.isDirectory(), uid: other, gid: other, mode }
+                        : stat;
+                })?.size;
+            expect(size(door, 0o40755)).toBe(7);
+            expect(size(door, 0o40775)).toBeUndefined();
+            expect(size(door, 0o40757)).toBeUndefined();
+            expect(size(path.dirname(door), 0o40755)).toBeUndefined();
+        });
+    });
+
     test("a refused root supplies no default connection file or fallback", () => {
         inEmptyDirectory((at) => {
             const holder = path.join(at, "shared");

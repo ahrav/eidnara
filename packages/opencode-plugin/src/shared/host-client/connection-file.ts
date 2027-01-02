@@ -19,7 +19,7 @@ import { type BigIntStats, constants as fsConstants } from "node:fs";
 import { type FileHandle, lstat, open } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { hasParentPathComponent } from "../path-spelling";
-import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
+import { isDoor, isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import type { Deadline } from "./deadline";
 
 /** The wire protocol caps snapshots at 65,536 bytes. */
@@ -216,12 +216,24 @@ interface OwnerModeStat {
 
 const ROOT_UID = 0;
 
-/** Owner-only means the current uid owns the entry and no group or other permission bit is set. */
-function requireOwnerOnly(stat: OwnerModeStat, uid: number, what: string): void {
-    if (Number(stat.uid) !== uid) {
+/**
+ * Whose directory holds the connection file. It is the current user's own and closed to everybody else, or it is the
+ * door of a daemon under another user, which everyone can read and that user alone can change. The file of a door holds
+ * no key.
+ */
+interface Holder {
+    uid: number;
+    door: boolean;
+}
+
+/**
+ * The entry belongs to its holder. Nobody else has a permission bit on it, and at a door nobody else can write it.
+ */
+function requireHeld(stat: OwnerModeStat, holder: Holder, what: string): void {
+    if (Number(stat.uid) !== holder.uid) {
         throw new ConnectionFileError(`${what} is not owned by the current user`, "foreign_owner");
     }
-    if ((Number(stat.mode) & 0o077) !== 0) {
+    if ((Number(stat.mode) & (holder.door ? 0o022 : 0o077)) !== 0) {
         throw new ConnectionFileError(
             `${what} has group or other permission bits; expected owner-only mode`,
             "insecure_permissions",
@@ -262,7 +274,7 @@ function requireSafeAncestor(
  */
 function validateOpenStat(
     stat: OwnerModeStat & { nlink: bigint; isFile(): boolean },
-    uid: number,
+    holder: Holder,
     what: string,
 ): void {
     if (!stat.isFile()) {
@@ -280,7 +292,7 @@ function validateOpenStat(
             "multiply_linked",
         );
     }
-    requireOwnerOnly(stat, uid, what);
+    requireHeld(stat, holder, what);
 }
 
 function ancestorsRootFirst(filePath: string): string[] {
@@ -300,9 +312,14 @@ function ancestorsRootFirst(filePath: string): string[] {
  * `lstat` on a symlinked component reports the link, which is not a directory.
  * The deadline is rechecked before each component so a deep path on a slow filesystem cannot keep issuing `lstat` calls after expiry.
  */
-async function validateAncestors(filePath: string, uid: number, deadline: Deadline): Promise<void> {
+async function validateAncestors(
+    filePath: string,
+    uid: number,
+    deadline: Deadline,
+): Promise<Holder> {
     const chain = ancestorsRootFirst(filePath);
     const parent = chain[chain.length - 1];
+    const own = { uid, door: false };
     for (const dirPath of chain) {
         checkDeadline(deadline);
         const stat = await lstat(dirPath, { bigint: true }).catch((error: unknown) => {
@@ -325,12 +342,17 @@ async function validateAncestors(filePath: string, uid: number, deadline: Deadli
                 "not_directory",
             );
         }
+        const owner = Number(stat.uid);
+        if (dirPath === parent && isDoor({ uid: owner, mode: Number(stat.mode) }, uid)) {
+            return { uid: owner, door: true };
+        }
         const strict = isHeldStrictly(dirPath);
         requireSafeAncestor(stat, uid, strict, `connection file ancestor ${dirPath}`);
         if (dirPath === parent) {
-            requireOwnerOnly(stat, uid, `connection file directory ${dirPath}`);
+            requireHeld(stat, own, `connection file directory ${dirPath}`);
         }
     }
+    return own;
 }
 
 /* */
@@ -340,9 +362,9 @@ async function snapshotDirect(
     uid: number,
     afterOpen?: () => void | Promise<void>,
     afterRead?: () => void | Promise<void>,
-): Promise<Uint8Array> {
+): Promise<{ bytes: Uint8Array; door: boolean }> {
     const what = `connection file ${filePath}`;
-    await validateAncestors(filePath, uid, deadline);
+    const holder = await validateAncestors(filePath, uid, deadline);
     checkDeadline(deadline);
     const before = await lstat(filePath, { bigint: true }).catch((error: unknown) => {
         if (statErrno(error) === "ENOENT") {
@@ -370,14 +392,14 @@ async function snapshotDirect(
                 "replaced_during_read",
             );
         }
-        validateOpenStat(during, uid, what);
+        validateOpenStat(during, holder, what);
         checkDeadline(deadline);
         const bytes = await readBounded(handle, deadline, what);
         await afterRead?.();
         checkDeadline(deadline);
         // The snapshot fails instead of restarting because a mode relaxed mid-read may expose key bytes already read.
         const after = await statDescriptor(handle, what);
-        validateOpenStat(after, uid, what);
+        validateOpenStat(after, holder, what);
         if (!sameSnapshot(during, after)) {
             throw new ConnectionFileError(
                 `${what} was rewritten during the snapshot`,
@@ -402,7 +424,7 @@ async function snapshotDirect(
             );
         }
         checkDeadline(deadline);
-        return bytes;
+        return { bytes, door: holder.door };
     } finally {
         await handle.close().catch(() => {});
     }
@@ -500,16 +522,23 @@ export async function readConnectionFile(
     const uid = options.uid ?? currentUid();
     // Relative paths are resolved before inspecting the ancestor chain.
     const resolvedPath = resolve(filePath);
-    const snapshot = (): Promise<Uint8Array> =>
+    const snapshot = () =>
         snapshotDirect(resolvedPath, options.deadline, uid, options.afterOpen, options.afterRead);
-    let bytes: Uint8Array;
+    let read: Awaited<ReturnType<typeof snapshot>>;
     try {
-        bytes = await snapshot();
+        read = await snapshot();
     } catch (error) {
         if (!(error instanceof ConnectionFileError) || error.code !== "replaced_during_read") {
             throw error;
         }
-        bytes = await snapshot();
+        read = await snapshot();
     }
-    return decodeAndValidate(bytes);
+    const found = decodeAndValidate(read.bytes);
+    if (read.door && found.key.some((byte) => byte !== 0)) {
+        throw new ConnectionFileError(
+            "connection file of another user holds a key that everyone can read",
+            "foreign_owner",
+        );
+    }
+    return found;
 }

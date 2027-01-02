@@ -474,6 +474,7 @@ mod tests {
             crate::frame_channel::frame_sender(8, token.clone(), std::time::Duration::from_secs(5));
         Arc::new(GenerationCore {
             id,
+            caller: crate::person::Caller::Operator,
             token,
             read_cancel: CancellationToken::new(),
             read_tasks: tokio_util::task::TaskTracker::new(),

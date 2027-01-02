@@ -39,9 +39,14 @@ const SURFACE: &str = "explicit_search";
 pub(crate) const INVALID_PARAMS: &str = "host.invalid_params";
 
 /// The host's error codes of a request that took no effect: two that the wire defines as answered before any
-/// dispatch, and the daemon's refusal of a `kernel.commit` it does not take, such as one over its cap of 1 MiB, which
-/// it answers ahead of the write.
-const NOT_DISPATCHED: [&str; 3] = ["host.server_busy", "host.unknown_channel", INVALID_PARAMS];
+/// dispatch, the refusal of an operator's command to a person, and the daemon's refusal of a `kernel.commit` it does not
+/// take, such as one over its cap of 1 MiB, which it answers ahead of the write.
+const NOT_DISPATCHED: [&str; 4] = [
+    "host.server_busy",
+    "host.unknown_channel",
+    "host.operator_only",
+    INVALID_PARAMS,
+];
 
 /// The route could not be opened. Each failed attempt is judged alone: a connect by the internal client's failure
 /// code, and a route's open by its failure and by what the daemon's `host.status` says of its build ahead of it.
@@ -885,8 +890,8 @@ impl Route {
     }
 }
 
-/// A request the client did not send, one the host refused before dispatching it, or one the daemon refused with
-/// `host.invalid_params` took no effect; every other failure may have.
+/// A request the client did not send, or one that the host or the daemon refused with a code of [`NOT_DISPATCHED`],
+/// took no effect; every other failure may have.
 fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
     if outcome == SendOutcome::NotSent || NOT_DISPATCHED.contains(&code) {
         Failure::NoEffect(code.to_owned())
@@ -987,6 +992,7 @@ mod tests {
             (SendOutcome::Terminal, "host.server_busy", true),
             (SendOutcome::Terminal, "host.unknown_channel", true),
             (SendOutcome::Terminal, "host.invalid_params", true),
+            (SendOutcome::Terminal, "host.operator_only", true),
             (SendOutcome::Terminal, "handler_failed", false),
             (SendOutcome::OutcomeUnknown, "connection_lost", false),
         ];

@@ -95,6 +95,7 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         gen_counter: AtomicU64::new(1),
         connections: Mutex::new(HashMap::new()),
         auth_key: ConnectionKey([0; 32]),
+        person: None,
         daemon_id: [0; 16],
         daemon_ver: "test".into(),
         wire_digest: None,
@@ -140,6 +141,7 @@ fn fixture_on(shared: Arc<HostShared<UnusedHandler>>, generation_id: u64) -> Clo
     let (writer, queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
     let generation = Arc::new(GenerationCore {
         id: generation_id,
+        caller: crate::person::Caller::Operator,
         token,
         read_cancel: CancellationToken::new(),
         read_tasks: TaskTracker::new(),
@@ -1338,6 +1340,7 @@ async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
         let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
         let generation = Arc::new(GenerationCore {
             id,
+            caller: crate::person::Caller::Operator,
             token,
             read_cancel: CancellationToken::new(),
             read_tasks: TaskTracker::new(),
@@ -1486,6 +1489,7 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
     let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
     let generation = Arc::new(GenerationCore {
         id: 1,
+        caller: crate::person::Caller::Operator,
         token,
         read_cancel: CancellationToken::new(),
         read_tasks: TaskTracker::new(),
@@ -1682,6 +1686,7 @@ async fn a_charge_waits_by_the_budgets_bound_and_its_frame_by_the_writers_own() 
     let (writer, mut queue) = frame_sender(1, token.clone(), Duration::from_secs(30));
     let generation = Arc::new(GenerationCore {
         id: 1,
+        caller: crate::person::Caller::Operator,
         token,
         read_cancel: CancellationToken::new(),
         read_tasks: TaskTracker::new(),

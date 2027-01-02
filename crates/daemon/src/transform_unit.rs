@@ -110,6 +110,7 @@ impl UnitRunner for DetachedRunner {
 pub(crate) struct PassEntry<'a> {
     pub(crate) core: &'a Arc<HandlerCore>,
     pub(crate) route: host_runtime::RouteHandle,
+    pub(crate) caller: host_runtime::person::Caller,
     pub(crate) probe: Option<&'a RequestEntryProbe>,
     pub(crate) meter: &'a ResidentMeter<'a>,
     pub(crate) runner: &'a dyn UnitRunner,

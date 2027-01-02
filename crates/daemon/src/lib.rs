@@ -4361,6 +4361,7 @@ impl Handler {
         let reserve = metered_decode::unbounded_reserve();
         let meter = ResidentMeter::new(&reserve);
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &self.core,
             route,
             probe: None,
@@ -4430,6 +4431,7 @@ impl Handler {
         }
         let probe = lane_probe(&body);
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &self.core,
             route,
             probe: probe.as_ref(),
@@ -16478,6 +16480,7 @@ impl CompositeComponent for Handler {
         let entry = PassEntry {
             core: &self.core,
             route: ctx.route,
+            caller: ctx.caller,
             probe: probe.as_ref(),
             meter: &meter,
             runner: &ctx,
@@ -17549,10 +17552,13 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
-        let method = request
-            .get("method")
-            .and_then(Value::as_str)
-            .or_else(|| request.get("kind").and_then(Value::as_str));
+        if let Some(command) = command_of_the_operator(entry.caller, &request) {
+            return PreparedOutcome::Error {
+                code: host_runtime::person::OPERATOR_ONLY.to_string(),
+                message: format!("{command} is the operator's"),
+            };
+        }
+        let method = method_of(&request);
         if let Some(method) = method {
             return match method {
                 "health" | "status" | "diagnostics" => {
@@ -17729,6 +17735,27 @@ fn transform_page_error(
         code: format!("authority_transform_page_{suffix}"),
         message: message.into(),
     }
+}
+
+fn method_of(request: &Value) -> Option<&str> {
+    let named = |key| request.get(key).and_then(Value::as_str);
+    named("method").or_else(|| named("kind"))
+}
+
+/// The first command of `request` that `caller` may not give: its method or its tool, and behind `kernel.commit` each
+/// operation of the commit.
+fn command_of_the_operator(caller: host_runtime::person::Caller, request: &Value) -> Option<&str> {
+    let command = method_of(request).or_else(|| request.get("name")?.as_str())?;
+    let operations = request.get("operations").and_then(Value::as_array);
+    let operations = operations.filter(|_| command == "kernel.commit");
+    std::iter::once(command)
+        .chain(
+            operations
+                .into_iter()
+                .flatten()
+                .filter_map(|operation| operation.get("op")?.as_str()),
+        )
+        .find(|command| !caller.may(command))
 }
 
 /// Distinct errors let clients distinguish an MCP `tools/call` misroute from a request with no recognized discriminator.
@@ -22474,6 +22501,8 @@ mod tests {
     mod memory_reviewer_switch_tests;
     #[path = "named_files_tests.rs"]
     mod named_files_tests;
+    #[path = "operator_tests.rs"]
+    mod operator_tests;
     #[path = "pasted_text_tests.rs"]
     mod pasted_text_tests;
     #[path = "pi_native_serving_tests.rs"]
@@ -26402,6 +26431,7 @@ mod tests {
             let runner = transform_unit::DetachedRunner::default();
             let probe = lane_probe(&body);
             let entry = PassEntry {
+                caller: host_runtime::person::Caller::Operator,
                 core: &direct.core,
                 route: test_route(7),
                 probe: probe.as_ref(),
@@ -26558,6 +26588,7 @@ mod tests {
             let runner = transform_unit::DetachedRunner::default();
             let probe = lane_probe(&body);
             let entry = PassEntry {
+                caller: host_runtime::person::Caller::Operator,
                 core: &direct.core,
                 route: test_route(7),
                 probe: probe.as_ref(),
@@ -26639,6 +26670,7 @@ mod tests {
                 .is_some_and(RequestEntryProbe::routes_to_unpaged_transform)
         );
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &handler.core,
             route: test_route(7),
             probe: probe.as_ref(),
@@ -26687,6 +26719,7 @@ mod tests {
             let runner = transform_unit::DetachedRunner::default();
             let probe = if direct { lane_probe(body) } else { None };
             let entry = PassEntry {
+                caller: host_runtime::person::Caller::Operator,
                 core: &handler.core,
                 route: test_route(7),
                 probe: probe.as_ref(),
@@ -26781,6 +26814,7 @@ mod tests {
                 let runner = transform_unit::DetachedRunner::default();
                 let probe = probe_request(&body);
                 let entry = PassEntry {
+                    caller: host_runtime::person::Caller::Operator,
                     core: &direct.core,
                     route: test_route(7),
                     probe: probe.as_ref(),
@@ -27283,6 +27317,7 @@ mod tests {
                 let runner = transform_unit::DetachedRunner::default();
                 let probe = lane_probe(body);
                 let entry = PassEntry {
+                    caller: host_runtime::person::Caller::Operator,
                     core: &handler.core,
                     route: test_route(7),
                     probe: probe.as_ref(),
@@ -27610,6 +27645,7 @@ mod tests {
             let runner = transform_unit::DetachedRunner::default();
             let probe = probe_request(&body);
             let entry = PassEntry {
+                caller: host_runtime::person::Caller::Operator,
                 core: &handler.core,
                 route: test_route(7),
                 probe: probe.as_ref(),
@@ -27683,6 +27719,7 @@ mod tests {
             let holder = pool.hold(pool.capacity() / 2);
             let meter = ResidentMeter::new(&pool);
             let entry = PassEntry {
+                caller: host_runtime::person::Caller::Operator,
                 core: &handler.core,
                 route: test_route(7),
                 probe: probe.as_ref(),
@@ -27703,6 +27740,7 @@ mod tests {
         let pool = TestPool::unbounded();
         let meter = ResidentMeter::new(&pool);
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &handler.core,
             route: test_route(7),
             probe: probe.as_ref(),
@@ -34907,6 +34945,7 @@ mod tests {
         let meter = ResidentMeter::new(&pool);
         let runner = transform_unit::DetachedRunner::default();
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &handler.core,
             route: test_route(7),
             probe: None,
@@ -34966,6 +35005,7 @@ mod tests {
         let received_at = Instant::now() - Duration::from_millis(40);
         let admitted_at = received_at + Duration::from_millis(15);
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &handler.core,
             route: test_route(7),
             probe: None,
@@ -35104,6 +35144,7 @@ mod tests {
         let runner = transform_unit::DetachedRunner::default();
         let probe = lane_probe(body);
         let entry = PassEntry {
+            caller: host_runtime::person::Caller::Operator,
             core: &handler.core,
             route: test_route(7),
             probe: probe.as_ref(),

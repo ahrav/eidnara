@@ -17,6 +17,7 @@ mod lifecycle_deadline;
 pub mod local_embeddings;
 pub mod model_execution;
 mod open_files;
+pub mod person;
 #[doc(hidden)]
 pub mod ring_transport;
 

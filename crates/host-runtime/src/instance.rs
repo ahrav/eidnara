@@ -334,6 +334,11 @@ impl InstanceGuard {
         &self.key
     }
 
+    /// Gives up the key that [`Self::acquire`] made, for a host that goes by the user of its caller.
+    pub(crate) fn go_without_a_key(&mut self) {
+        self.key = ConnectionKey(crate::person::NO_KEY);
+    }
+
     pub fn daemon_id(&self) -> &[u8; DAEMON_ID_LEN] {
         &self.daemon_id
     }
@@ -410,6 +415,20 @@ impl InstanceGuard {
     /// a relative or non-UTF-8 `setup_socket`, a `daemon_ver` that is empty, lacks the published prefix, or cannot fit the authentication frame, or a serialized file over `MAX_CONNECTION_FILE_LEN`.
     /// A file rejected by a conforming client must not be installed because publication would succeed but discovery would fail.
     pub fn publish(&mut self, setup_socket: &Path, daemon_ver: &str) -> Result<(), InstanceError> {
+        let json = self.publication(setup_socket, daemon_ver)?;
+        let stat = write_atomic_owner_only(&self.dir, &self.dir_path, CONNECTION_FILE_NAME, &json)?;
+        let (dev, ino) = stat_identity(&stat);
+        let identity = PublicationIdentity { dev, ino };
+        self.publication = Some(identity);
+        Ok(())
+    }
+
+    /// The connection file of this incarnation for the socket `setup_socket`, as [`Self::publish`] writes it.
+    pub(crate) fn publication(
+        &self,
+        setup_socket: &Path,
+        daemon_ver: &str,
+    ) -> Result<Vec<u8>, InstanceError> {
         if !setup_socket.is_absolute() {
             return Err(InstanceError::Insecure {
                 what: "relative setup socket path",
@@ -449,12 +468,7 @@ impl InstanceGuard {
                 path: self.dir_path.join(CONNECTION_FILE_NAME),
             });
         }
-
-        let stat = write_atomic_owner_only(&self.dir, &self.dir_path, CONNECTION_FILE_NAME, &json)?;
-        let (dev, ino) = stat_identity(&stat);
-        let identity = PublicationIdentity { dev, ino };
-        self.publication = Some(identity);
-        Ok(())
+        Ok(json)
     }
 
     /// Cleanup verifies the canonical publication's retained identity before attempting removal.

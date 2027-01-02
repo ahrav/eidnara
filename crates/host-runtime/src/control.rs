@@ -95,6 +95,27 @@ pub enum ControlAction {
     },
 }
 
+impl ControlAction {
+    /// The action, or its refusal where `caller` may not give it.
+    pub(crate) fn given_by(self, caller: crate::person::Caller) -> Self {
+        let (command, target) = match &self {
+            Self::CatalogList { .. } => (OP_CATALOG_LIST, None),
+            Self::RouteOpen { target, .. } => (OP_ROUTE_OPEN, Some(&*target.module_id)),
+            Self::HostShutdown => (OP_HOST_SHUTDOWN, None),
+            Self::HostStatus => (OP_HOST_STATUS, None),
+            Self::HostProjects => (OP_HOST_PROJECTS, None),
+            Self::Reject { .. } => return self,
+        };
+        if caller.may(command) && target.is_none_or(|target| caller.may(target)) {
+            return self;
+        }
+        Self::Reject {
+            code: crate::person::OPERATOR_ONLY,
+            message: format!("{} is the operator's", target.unwrap_or(command)),
+        }
+    }
+}
+
 fn invalid(message: &str) -> ControlAction {
     ControlAction::Reject {
         code: CODE_INVALID_CONTROL_REQUEST,

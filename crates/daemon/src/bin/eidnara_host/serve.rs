@@ -52,6 +52,7 @@ use host_runtime::model_execution::subprocess::{
     CREDENTIAL_VALUE_CAP_BYTES, CREDENTIAL_VARIABLES, CredentialMechanism, EnvSnapshot,
     credential_variable_mechanism,
 };
+use host_runtime::person::Person;
 use host_runtime::{
     CancellationToken, HostConfig, HostHandler, HostInit, RunnerQuestion, StaticComposite,
 };
@@ -104,6 +105,9 @@ pub struct StartupEnvelope {
     /// The user's network settings, as the launcher got them.
     #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
     pub network: NetworkSettings,
+    /// The person whom the daemon serves under a user of its own; see `HostConfig::person`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Person>,
 }
 
 /// The launcher receives parent input.
@@ -133,6 +137,9 @@ pub struct LauncherEnvelope {
     /// joins a running daemon changes none of the daemon's.
     #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
     pub network: NetworkSettings,
+    /// The person whom the daemon serves under a user of its own; see `HostConfig::person`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Person>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -253,6 +260,7 @@ pub struct PreparedLauncherEnvelope {
     credentials: BTreeMap<String, String>,
     bedrock: BedrockSettings,
     network: NetworkSettings,
+    person: Option<Person>,
     pub changed: bool,
     /// What the running daemon has got from joins with this one, where this one brings a harness and changes nothing else.
     joined: Option<JoinedHarnesses>,
@@ -287,6 +295,7 @@ impl PreparedLauncherEnvelope {
             aws_source: self.selection.aws_source.clone(),
             bedrock: self.bedrock.clone(),
             network: self.network.clone(),
+            person: self.person.clone(),
         }
     }
 
@@ -596,6 +605,7 @@ impl LauncherEnvelope {
             credentials: self.credentials,
             bedrock: self.bedrock,
             network: self.network,
+            person: self.person,
             changed: changed && !adds_harness,
             joined: brought,
             left_out,
@@ -1938,6 +1948,12 @@ pub fn run() -> Result<(), &'static str> {
     let envelope = read_envelope()
         .inspect_err(log_line)
         .map_err(|_| "start hands it that envelope; run: eidnara-host start")?;
+    if let Some(person) = &envelope.person {
+        person
+            .check()
+            .inspect_err(log_line)
+            .map_err(|_| "the start names a person whom it cannot serve")?;
+    }
     let root = envelope.data_dir.clone();
 
     let store = GenerationStore::open_probe(Some(&root))
@@ -2035,6 +2051,7 @@ pub fn run() -> Result<(), &'static str> {
         data_dir: Some(root),
         daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
         payload_manifest_digest: envelope.payload_manifest_digest.clone(),
+        person: envelope.person.clone(),
         init,
         limits: host_runtime::HostLimits {
             // The runtime deducts every linked component's declared retention from the resident budget, so the budget grows by the composite's own declarations; an unsupported or ORT-less local_embeddings declares zero.
@@ -3034,6 +3051,7 @@ mod tests {
             Some("active harness selection is a directory")
         );
         let envelope = LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,
@@ -3112,6 +3130,7 @@ mod tests {
         let named = network.without_room();
         assert!(named.validate().is_ok() && named.left_out.len() == 2);
         let with_key = |length: usize, network: &NetworkSettings| StartupEnvelope {
+            person: None,
             schema: STARTUP_ENVELOPE_SCHEMA,
             data_dir: PathBuf::from("/data"),
             payload_manifest_digest: "cd".repeat(32),
@@ -3219,6 +3238,7 @@ mod tests {
         let source = profile("corp", "/home/u/.aws/config");
         let conflicting = BTreeMap::from([("AWS_ACCESS_KEY_ID".to_owned(), "AKIA".to_owned())]);
         let launcher = |schema, credentials: BTreeMap<String, String>| LauncherEnvelope {
+            person: None,
             schema,
             opencode: None,
             pi: None,
@@ -3243,6 +3263,7 @@ mod tests {
             Some("unsupported launcher envelope schema")
         );
         let startup = |schema, credentials, aws_source| StartupEnvelope {
+            person: None,
             schema,
             data_dir: PathBuf::from("/data"),
             payload_manifest_digest: "cd".repeat(32),
@@ -3351,6 +3372,7 @@ mod tests {
         let root = tempfile::tempdir().expect("data root");
         let missing = root.path().join("missing").join("config");
         let envelope = LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,
@@ -3387,6 +3409,7 @@ mod tests {
             .expect("invalid selection mode");
         let missing = root.path().join("missing").join("config");
         let envelope = || LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,
@@ -3435,6 +3458,7 @@ mod tests {
         };
         write_selection(&closure_root, &running).expect("running selection");
         let envelope = || LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,
@@ -3705,6 +3729,7 @@ mod tests {
             .expect("the earlier daemon's selection");
         bring(&selection_root, OWN_DAEMON + 1, named[0], named[1]);
         let envelope = StartupEnvelope {
+            person: None,
             schema: STARTUP_ENVELOPE_SCHEMA,
             data_dir: root.path().to_path_buf(),
             payload_manifest_digest: "a".repeat(64),
@@ -3841,6 +3866,7 @@ mod tests {
             .create(&closure_root)
             .expect("closure root");
         let start = PreparedLauncherEnvelope {
+            person: None,
             data_dir: root.path().to_path_buf(),
             closure_root: closure_root.clone(),
             selection: HarnessSelection::default(),
@@ -4020,6 +4046,7 @@ mod tests {
             let row = |(name, value): (&String, &String)| (name.into(), value.into());
             let component = model_execution_component(
                 &StartupEnvelope {
+                    person: None,
                     schema: STARTUP_ENVELOPE_SCHEMA,
                     data_dir: root.path().to_path_buf(),
                     payload_manifest_digest: "cd".repeat(32),
@@ -4136,6 +4163,7 @@ mod tests {
         };
         let join = |joined, closure_root: &Path| {
             PreparedLauncherEnvelope {
+                person: None,
                 data_dir: root.path().to_path_buf(),
                 closure_root: closure_root.to_path_buf(),
                 selection: selection_of(None, Some("pi")),
@@ -4302,6 +4330,7 @@ mod tests {
             }
         };
         let envelope = |credentials: &BTreeMap<String, String>| LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: Some(candidate("opencode")),
             pi: Some(candidate("pi")),
@@ -4503,6 +4532,7 @@ mod tests {
         plant_stale_selection(&closure_root);
 
         let envelope = || LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,
@@ -4543,6 +4573,7 @@ mod tests {
         );
 
         let envelope = || LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,
@@ -4776,6 +4807,7 @@ mod tests {
         write_selection(&closure_root, &running).expect("running selection");
         let join = |digest: &str, case: &str| {
             let envelope = LauncherEnvelope {
+                person: None,
                 schema: LAUNCHER_ENVELOPE_SCHEMA,
                 opencode: Some(HarnessCandidate {
                     manifest_sha256: digest.to_owned(),
@@ -5142,6 +5174,7 @@ mod tests {
                 .expect("tree mode");
         }
         let envelope = LauncherEnvelope {
+            person: None,
             schema: LAUNCHER_ENVELOPE_SCHEMA,
             opencode: None,
             pi: None,

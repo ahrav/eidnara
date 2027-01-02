@@ -762,6 +762,16 @@ jobs:
             --all-features --locked ${{ matrix.targets }} \
             --run-ignored only -E 'binary(vector_staging_kernel_faults)'
 
+      - name: A host under a user of its own
+        if: matrix.shard == 2
+        # Root starts the host as one user and each of its callers as another.
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo
+        run: >
+          cargo +1.98 nextest run --profile ci --workspace
+          --all-features --locked ${{ matrix.targets }} --run-ignored only
+          -E 'binary(two_users) - test(=a_role)'
+
       - name: Doctests
         if: matrix.shard == 2
         # nextest does not run doctests.

@@ -598,6 +598,39 @@ at all: a launch whose data home is the
 other data home, named or taken from another `HOME`, neither writes nor reads it any more. Delete it, and an
 `eidnara.log.1` beside it, where those lines are to go: the plugins begin a new one.
 
+### A daemon under a user of its own
+
+The daemon that your harness starts runs as you, and so does each command that the agent runs. So what such a command can
+do hangs on the user that the daemon runs as:
+
+| The daemon runs as | A command that the agent runs |
+| --- | --- |
+| **you**, as each install of this page sets it up | can read the daemon's key and its store. With the key it can ask for and change every memory under that data home, whoever's it is, and stop the daemon. |
+| **a user of its own**, which serves you alone | can ask Eidnara what you can ask and nothing more: the daemon's store, the provider keys that it holds and every other person's memory belong to another user. |
+
+In the second setup the daemon has no key that could be read. It asks the kernel which user is at the other end of each
+connection. What you can ask there is what your sessions ask: a command of the agent can still read all of your own
+memory, write in your name and mark what is stored.
+
+**Root is above both.** A login that may use `sudo` with no password, or that is in the `docker` group, is root for the
+agent too, and then the sentence of the second row does not hold.
+
+No command of Eidnara sets up the second setup yet. An administrator can: the daemon's start takes your user number, the
+directory where you find the daemon, and your home, as [the wire document](docs/host-wire-protocol.md) gives it in its
+Sections 2 and 13.7. It needs Linux, and a second mount of your home that the daemon's user can read, that nobody can
+write through and that follows no link. What is different for you then:
+
+- Your sessions find the daemon by `host.connection_file` in your [configuration](#configuration), a gateway by
+  `XDG_DATA_HOME`.
+- Erasing, deleting, archiving, restoring and exporting a project's memory, the search index's repair, and the daemon's
+  start and stop are for the daemon's user and for root. To you such a command answers `operator_only` and changes
+  nothing.
+- A project outside the named folders is refused. A link in your home leads the daemon nowhere: a `.eidnara/eidnara.jsonc`
+  that is a link turns memory off for its project, also where the link leads to nothing, and your own settings file has
+  to be a file.
+- Long sessions get no summary: the copy of your harness and the provider keys that a summary needs reach such a daemon
+  by no road that this page gives.
+
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
@@ -1653,7 +1686,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 - **The launch.** `<bind>` is one JSON object on one line, with the fields of [Bind's request](docs/portable-contract.md#binds-request), `request_id` among them, and no other field, without the member `bind` around them. `--deadline-ms <ms>` sets the deadline of every call, from 1 to 5,000; without it the deadline is 5,000. `--scan-bound <rows>` sets the scan bound as for every gateway; both stand behind `<bind>`, in this order.
 - **Whose line it is.** The launch is the trusted host's statement: put the line in your own configuration of the harness. A configuration file that a repository ships is no trusted host, since it could bind another project's or another workspace's memory for whoever opens the repository. Map a directory only where the gateway and the daemon see one file system and where users you trust alone can change what its path leads to, as [Bind's request](docs/portable-contract.md#binds-request) gives it.
 - **Taking a person out.** No line of a host reaches a running server, and no tool ends its binding: the person who registered the server is its host. Remove the registration on that person's machine; until its harness ends it or the daemon is stopped, a server that runs reads the store as it is and, where its binding serves `write`, writes to it. Whoever can still run a process as the daemon's user can bind the workspace again, so take that access away as well.
-- **No boundary.** The three tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it.
+- **No boundary.** The three tools narrow what a tool call can ask. They are no boundary against the harness's other tools: every process that runs as the daemon's user can read the daemon's key, so an agent that runs commands as that user is kept from other workspaces by the deployment alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Where [the daemon runs under a user of its own](#a-daemon-under-a-user-of-its-own), the agent's commands run as another user than the daemon's.
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
 - **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
 - **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing, reads `missing` and answers a `write` `denied`, and only a new server follows a switch turned meanwhile. An archive of the workspace and its restore reach a running server at once. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1, or one under another name, then finds no rule that was captured under that name, as this section says.

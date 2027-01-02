@@ -3483,3 +3483,24 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+  - **A daemon can run under a user of its own and serve one person, and such a daemon has no key (#1324).** Under one
+    login the agent's shell runs as the daemon's user and can read the daemon's key, and no form under one user keeps it
+    from that shell without breaking ordinary work. With two users the kernel names the caller of each connection, so
+    the daemon asks it at both of its sockets and publishes 32 zero bytes where the key stands. One daemon serves one
+    person: a daemon for the whole machine would need a check of the person at each read and write, and one miss there
+    shows a person's memory to another. What a person may do is one list of what is open, so a new command is closed to
+    her until somebody opens it. The price is that she erases, archives and exports as the daemon's user, and that an
+    import, which writes as a session does, stays open to her. Evidence:
+    `crates/host-runtime/tests/person.rs#a_person_is_served_at_each_socket_and_gives_no_command_of_the_operator`,
+    `crates/host-runtime/tests/two_users.rs#each_socket_of_a_host_asks_the_kernel_who_dials` and
+    `crates/daemon/src/operator_tests.rs#a_person_gives_none_of_the_operators_commands_and_no_unknown_one`.
+  - **The daemon of such a setup starts only where each home of the person is mounted read-only and with
+    `nosymfollow` (#1324).** The daemon opens her files by their paths, at many places and through a Git library, and it
+    can read its own store, which she cannot. The kernel then refuses each link of hers, so no reader needs a rule of its
+    own, and a folder that she turns into a link behind the bind leads nowhere. The price is that the daemon reads nothing
+    that lies behind a link in her home, a settings file from a directory of dotfiles among it. Evidence:
+    `crates/host-runtime/tests/person.rs#a_home_whose_links_the_host_would_follow_is_refused`.
+  - **A client takes the shared memory of the user who made the doorbells that came with it (#1324).** It took its own
+    user's memory alone, so no client could attach to a daemon of another user. The memory reaches it over the connection
+    that the handshake or the kernel vouches for, and its seals, size and mode are checked as before. Evidence:
+    `crates/host-runtime/tests/two_users.rs#each_socket_of_a_host_asks_the_kernel_who_dials`.
