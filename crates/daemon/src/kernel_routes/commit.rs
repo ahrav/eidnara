@@ -1297,14 +1297,13 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
 }
 
 /// `refused` records why `apply` returns `KernelError::Conflict`, since the
-/// kernel raises that same error for storage constraints. `overwrote` is
-/// set where the text of a host's reference was overwritten, and by each erase of a record.
+/// kernel raises that same error for storage constraints.
 fn apply(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     plan: &CommitPlan,
     refused: &mut Option<CommitFailure>,
-    overwrote: &mut bool,
+    overwrote: &mut reference::Overwrote,
 ) -> Result<String, KernelError> {
     let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
@@ -1443,7 +1442,7 @@ fn apply(
                 operator_id,
             } => {
                 let retired = super::erase::erase(envelope, filter, object_id, operator_id)?;
-                *overwrote = true;
+                overwrote.now = true;
                 result.touched.extend(retired);
             }
             // Its rows are taken behind this commit, in commits of their own.
@@ -1508,17 +1507,20 @@ fn apply(
 }
 
 /// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
-/// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers: one that
-/// stands can answer an error, and its repeat runs none. The truncation is owed from the commit on, so that the store's
+/// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers. The
+/// truncation is owed from the commit on, so that the store's
 /// maintenance tries again where this one is held back or does not run: in each of its calls whose steps all answered
-/// and whose walk counted no failed candidate. Behind an erase it marks alone: the settlement has the tries.
+/// and whose walk counted no failed candidate. While it is owed, a commit that names a key of which a text was overwritten
+/// earlier tries too. Where a try leaves the log as it is, the answer is the store's failure, though the commit stands. A
+/// repeat that is answered from its receipt tries none and says nothing of the log. Behind an erase it marks alone: the
+/// settlement has the tries.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
     budget: &SharedBudget,
 ) -> Result<CommitReceipt, CommitFailure> {
     let mut entered = false;
-    let mut overwrote = false;
+    let mut overwrote = reference::Overwrote::default();
     let mut refused = None;
     let mut filter = ScopeFilter::new(&plan.project);
     let result = store.commit_with_cancellable_wait(
@@ -1543,19 +1545,30 @@ fn run(
             }
             let applied = apply(envelope, &mut filter, plan, &mut refused, &mut overwrote);
             // Nothing of a failed operation stands.
-            overwrote &= applied.is_ok();
+            overwrote.now &= applied.is_ok();
+            // Ahead of the writer's release, so a repeat that is judged behind this commit finds the truncation owed.
+            if overwrote.now {
+                store.owe_log_truncation();
+            }
             applied
         },
     );
-    if overwrote {
-        store.owe_log_truncation();
-    }
-    if overwrote && !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
-        // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
+    let is_of_reference = matches!(
+        plan.operations[..],
+        [Operation::ReferReference(_) | Operation::RetireReference(_)]
+    );
+    let is_behind_a_text = overwrote.now || overwrote.earlier;
+    if is_of_reference && is_behind_a_text && store.owes_log_truncation() {
+        // The request's deadline bounds the commit's admission, which is over.
         let until = budget
             .deadline()
             .max(Instant::now() + super::erase::READ_WAIT);
-        let _ = store.checkpoint_truncate(until);
+        let is_emptied = store.checkpoint_truncate(until);
+        // Another's checkpoint can have emptied the log while this one waited for the writer.
+        if result.is_ok() && is_emptied != Ok(true) && store.owes_log_truncation() {
+            let error = is_emptied.err().unwrap_or(KernelError::Busy);
+            return Err(CommitFailure::Kernel(behind_the_commit(error)));
+        }
     }
     match result {
         Ok(receipt) => Ok(receipt),

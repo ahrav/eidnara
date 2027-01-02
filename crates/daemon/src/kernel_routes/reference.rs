@@ -109,12 +109,30 @@ pub(super) enum Answer {
     Missing,
 }
 
+/// Which commits overwrote a text that the store's log can still hold.
+#[derive(Default)]
+pub(super) struct Overwrote {
+    /// This one, the text of a reference or of a record.
+    pub(super) now: bool,
+    /// One ahead of it, a text of the key that this one names.
+    pub(super) earlier: bool,
+}
+
 /// The newest stored revision of a row.
 struct Newest {
     number: u64,
     order: i64,
     /// The host's revision and the fields, while the reference stands.
     standing: Option<(i64, Vec<String>)>,
+    /// Whether its text is gone. A build that knows no reference can have retired it with its text.
+    is_overwritten: bool,
+}
+
+impl Newest {
+    /// Whether the key had a text that was overwritten: an earlier revision's, or that of this one.
+    fn is_behind_a_text(&self) -> bool {
+        self.number > 1 || self.is_overwritten
+    }
 }
 
 /// The row of a key for the route's principal, by the digest that its ids are made of. Its stored revisions are numbered
@@ -150,11 +168,12 @@ impl Row {
         if held.is_none_or(|held| held.scope_id.is_none() || held.object.source_kind != REFERENCE) {
             return Err(KernelError::Conflict);
         }
+        let payload = self.payload(envelope, number)?;
+        let text = StoredDecision::decode(&payload)
+            .and_then(|stored| serde_json::from_str(&stored.rationale));
+        let is_overwritten = text.is_err();
         let standing = if entry.invalidated_commit_seq.is_none() {
-            let payload = self.payload(envelope, number)?;
-            let standing = StoredDecision::decode(&payload)
-                .and_then(|stored| serde_json::from_str(&stored.rationale));
-            Some(standing.map_err(|_| KernelError::CorruptCanonicalRow)?)
+            Some(text.map_err(|_| KernelError::CorruptCanonicalRow)?)
         } else {
             None
         };
@@ -162,6 +181,7 @@ impl Row {
             number,
             order: entry.source_revision,
             standing,
+            is_overwritten,
         }))
     }
 
@@ -202,10 +222,11 @@ pub(super) fn refer(
     classes: (SourceClass, TaintClass),
     refer: &Refer,
     refused: &mut Option<CommitFailure>,
-    overwrote: &mut bool,
+    overwrote: &mut Overwrote,
 ) -> Result<Answer, KernelError> {
     let row = Row::of(project, &refer.key);
     let newest = row.newest(envelope)?;
+    overwrote.earlier = newest.as_ref().is_some_and(Newest::is_behind_a_text);
     let handed_in = Answer::Done {
         revision: Some(refer.revision),
         order: refer.order,
@@ -255,7 +276,7 @@ pub(super) fn refer(
     };
     // The row that stood ends and has no successor: the Kernel refuses one behind a mark that another build recorded.
     if let Some(newest) = &newest {
-        row.end(envelope, newest, overwrote)?;
+        row.end(envelope, newest, &mut overwrote.now)?;
     }
     envelope.insert_attributed_decision(spec, attribution)?;
     admit(envelope, &object_id, classes)?;
@@ -268,19 +289,20 @@ pub(super) fn retire(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
     retire: &Retire,
-    overwrote: &mut bool,
+    overwrote: &mut Overwrote,
 ) -> Result<Answer, KernelError> {
     let row = Row::of(project, &retire.key);
     let Some(newest) = row.newest(envelope)? else {
         return Ok(Answer::Missing);
     };
+    overwrote.earlier = newest.is_behind_a_text();
     let order = newest.order;
     if let Some((revision, _)) = newest.standing
         && order > retire.order
     {
         return Ok(Answer::Stands { revision, order });
     }
-    row.end(envelope, &newest, overwrote)?;
+    row.end(envelope, &newest, &mut overwrote.now)?;
     Ok(Answer::Done {
         revision: None,
         order,

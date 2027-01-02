@@ -816,9 +816,12 @@ has read from the state searched, whether or not the provider reads in pages of 
 `freshness` is `current` when the state that the word compares is not behind the source's records that are visible to
 the binding. It compares the state searched, and for a source served from derived state the whole derived state, with
 the records of it that were hidden from the binding before the Find began. A search of the records themselves, at the
-one state of the rule of one state, and a search of the supplied candidates are `current` for the state they searched.
+one state of the rule of one state, and a search of the supplied candidates are `current` for the state they searched,
+except a `reference` source, which reports `stale` wherever a term was searched, also where nothing in the store is
+behind, because the provider is not told what the host's records are.
 Derived state that a Find searched is `current` when it is not behind the records visible to the binding at the instant
-the provider makes the answer, that is when it has caught up, and `stale` when it is behind them; a Find in whose query
+the provider makes the answer, that is when it has caught up, and `stale` when it is behind them; a `reference` source
+reports `stale` in either case; a Find in whose query
 the provider finds no term searches no state, and the `current` that the rule "No term" gives it says nothing of whether
 derived state has caught up. The word is defined against the records visible to the binding alone: a change confined to
 records that are hidden from the binding in both states changes no word, and a record that becomes visible to the
@@ -911,7 +914,10 @@ source.
   several sources; an answer shows no rank, and a client relies on no order beyond the two guarantees.
   `complete` beside `stale` means
   complete over the derived state the provider serves, which is behind its records, less the records of it that were
-  hidden from the binding before the Find began. A source whose first page fails, or whose deadline ends before it
+  hidden from the binding before the Find began. For a `reference` source, `complete` beside `stale` means complete
+  over the references that stand for the binding's principal, not that they are behind the store, and it still says
+  nothing of the host's records.
+  A source whose first page fails, or whose deadline ends before it
   read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline, while
   the store still answers, answers `partial` with `read_interrupted`. A provider that sees its store lost at any point
   of a Find, before it makes the answer, answers no results, the candidates' among them, and `unavailable` for each
@@ -1190,8 +1196,10 @@ begun. So an `unavailable`, the provider's or the client's own, leaves open whet
 For `memory`, the same write, sent again in the same store and under the same workspace identity, principal and
 `write_id`, settles it with any answer but `unavailable` and `denied`. For `host_references`, a resend is judged as the
 section on references gives and does not settle whether the first send took effect. Behind a `refer` or a `retire` that
-overwrote an earlier hand-in a provider can work on past the deadline to clear the earlier text from its store: the
-answer is then `unavailable` though the reference stands, or is gone, as the request asked.
+overwrote an earlier hand-in a provider can work on past the deadline to clear the earlier text from its store, and a
+reader of the store can keep it from that for as long as it reads: the
+answer is then `unavailable` though the reference stands, or is gone, as the request asked. The same request sent again
+is answered by what stands once the store has emptied its log, and `unavailable` until then.
 
 ## Capture
 
@@ -1791,8 +1799,11 @@ time of the hand-in, and nothing made from the record. Behind a `retire` a provi
 the key or a digest of it, and the order of the last hand-in that took effect, for as long as the store stands. A
 `retire` that takes a reference out, and a newer `refer` that takes its place, overwrite or remove the fields of the earlier
 hand-in in every row and every index that the provider keeps; what it keeps of the key behind a `retire` is said above.
-Behind either it may also keep the place, the time, the revision and the order of each earlier hand-in and `retire`, and
-its store's file and log can still hold what was overwritten. A host hands in no field that holds content of the record
+Behind either it may also keep the place, the time, the revision and the order of each earlier hand-in and `retire`. For
+as long as its store's log keeps the earlier fields from being gone, the provider answers neither that `retire` or
+`refer` nor a later one of the same key with `written`, `changed` or `missing`, but with `unavailable`. A page of the
+store's file that an earlier build freed, and a gap that a moved row left in it, can still hold what was overwritten. A
+host hands in no field that holds content of the record
 or text made from it. The provider keeps a field as it was sent and cannot tell a name from content.
 Of a `transient` source it keeps no
 content and no digest of it, as the section on records the host owns gives for `host_records`. A retention class says
@@ -2219,8 +2230,10 @@ says so.
   the key for as long as the store stands, and a workspace's delete takes a reference as it takes a memory, and an
   archive withholds one as it withholds a memory. A `retire` overwrites the key and the fields, and a newer `refer` the
   fields of the one before it; the store's file or its log can hold the earlier text until the store next empties that
-  log, the answer does not say whether it does, and the overwrite reaches no copy that [Deployment](#deployment) says an
-  erase does not reach. It answers `denied` to a `refer` in whose key, in one of whose fields or in whose fields side by
+  log, and the answer is `unavailable` until it has. The build tries at each such request, for about five seconds where a
+  reader holds the log, and by itself about every 30 seconds. The overwrite reaches no copy that
+  [Deployment](#deployment) says an erase does not reach. It answers `denied` to a `refer` in whose key, in one of whose
+  fields or in whose fields side by
   side as it stores them its scanner reads a secret, as it can in a link that carries a password or a token, to one
   whose key holds a mark that its store puts in a secret's place, and to each `refer` that would write under a principal
   whose name it reads so, and keeps nothing of it. Its tool mode serves no `reference` source. For a candidate returned

@@ -836,19 +836,45 @@ impl Referred {
     }
 }
 
-/// Reads the references behind `source` whose stored text holds a term of `query`, newest first, and ranks them. The first
-/// page is read at the tip, and the ones behind it at its state.
+/// The query that finds, on a page of references, each one that holds a term of `terms` and each that the page withholds.
+/// Where the page does not take the whole words, each is cut to its first letters, two at least, since a text that holds a
+/// word holds its beginning. `None` where two of each are too many.
+///
+/// A page tests the JSON text of the fields, where the escape of a control character can end in a letter. Behind that letter
+/// a capital sigma with no letter after it lowers as a final one, and behind the control character itself it does not.
+/// Lowering reads the characters beside no other one. Of a term's sigmas the first alone can stand so, and only behind no
+/// letter of the term but those that lowering passes over, since each later one has the first ahead of it in both texts.
+fn references_query(terms: &str) -> Option<String> {
+    let mut words = query_terms(terms);
+    let spelled = words.iter().filter_map(|term| {
+        let term = term.replacen('σ', "Σ", 1);
+        let escaped = format!("n{term}").to_lowercase().split_off(1);
+        (escaped != term.to_lowercase()).then_some(escaped)
+    });
+    let spelled = Vec::from_iter(spelled);
+    words.extend(spelled.into_iter().chain([WITHHELD_TERM.to_owned()]));
+    let cut_to = |letters: usize| {
+        let cut = |word: &String| word.chars().take(letters).collect();
+        let cut: Vec<String> = words.iter().map(cut).collect();
+        query_terms(&cut.join(" ")).join(" ")
+    };
+    let mut queries = [usize::MAX, 16, 8, 6, 4, 3, 2].into_iter().map(cut_to);
+    queries.find(|query| query.len() <= MAX_QUERY_BYTES)
+}
+
+/// Reads the references behind `source` whose key, revision or fields hold a term of `query`, newest first, and ranks them.
+/// The first page is read at the tip, and the ones behind it at its state.
 ///
 /// A page is asked whole, without `top`: the daemon would rank its rows by their age, and references of equal count stand
-/// in the order of their keys. It finds a word of a key or a revision too, so [`candidates`] counts the terms in the fields
-/// alone. Each reference read counts toward `scan_bound`, and the read stops ahead of the next one.
+/// in the order of their keys. It finds others too ([`references_query`]), and [`candidates`] counts the terms in the fields
+/// alone. Each one that holds a term counts toward `scan_bound`, and the read stops ahead of the next such one.
 ///
 /// One that was retired or handed in again since the snapshot, also while the daemon made the page, has its text
 /// overwritten, and a page can mask the fields of one that stands. Nothing tells whether either held a term. So each page
-/// is asked for these rows too, and where it serves one, a reference can be missing and the report is `read_interrupted`. So
-/// it is for a query whose terms leave that word no room, more than 4,087 bytes of them, which is asked alone.
+/// is asked for these rows too, and where the read meets one, a reference can be missing and the report is `read_interrupted`.
 ///
-/// A first page that fails is `unavailable`. A later one that does ends the read with `read_interrupted` and the references
+/// A query that no page takes is `unavailable`, and so is
+/// a first page that fails. A later one that does ends the read with `read_interrupted` and the references
 /// of the pages ahead of it, and a budget that ends leaves none. The first page's state stands in `snapshot` also where the
 /// source is lost behind it.
 async fn read_references<D: Daemon>(
@@ -864,18 +890,19 @@ async fn read_references<D: Daemon>(
         return Ok(Referred::none(in_time.unwrap_or(Coverage::Unavailable)));
     }
     let (terms, matcher) = query.terms();
-    let marked = format!("{terms} {WITHHELD_TERM}");
-    let fits = marked.len() <= MAX_QUERY_BYTES;
+    let Some(asked) = references_query(terms) else {
+        return Ok(Referred::none(Coverage::Unavailable));
+    };
     let (mut ids, mut read) = (Vec::new(), Vec::new());
     let mut withheld = 0;
     let asked = Matching {
         decisions_of: REFERENCES_DOMAIN,
-        matching: if fits { &marked } else { terms },
+        matching: &asked,
         max_rows: PAGE_ROWS,
         best: None,
     };
     let mut cursor: Option<NextPage> = None;
-    let gap = loop {
+    let gap = 'pages: loop {
         let rows =
             (cursor.as_ref()).map_or(Rows::Tip(Some(asked)), |next| Rows::Next(next, Some(asked)));
         let page = page(daemon, source, budget, rows).await?;
@@ -892,21 +919,26 @@ async fn read_references<D: Daemon>(
         }
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
-        let is_asked = |row: &Row| {
-            withheld += usize::from(row.is_withheld());
-            let payload = row.decision.as_ref().map(|decision| &decision.payload);
-            payload.is_some_and(|it| matcher.matches(&it.summary) || matcher.matches(&it.rationale))
+        let holds_term = |(_, it): &(String, Candidate)| {
+            let fields = it.matched_text();
+            matcher.matches(&format!("{}\n{}\n{fields}", it.key, it.revision))
         };
-        let mut rows = (page.rows.into_iter().filter(is_asked)).filter_map(Row::reference);
-        for (id, reference) in rows.by_ref().take(scan_bound - read.len()) {
+        for row in page.rows {
+            if budget.left().is_zero() {
+                break 'pages Some(Gap::Deadline);
+            }
+            withheld += usize::from(row.is_withheld());
+            let Some((id, reference)) = row.reference().filter(holds_term) else {
+                continue;
+            };
+            if read.len() == scan_bound {
+                let late = (budget.gap() == Gap::Deadline).then_some(Gap::Deadline);
+                break 'pages late.or(Some(Gap::ScanBound));
+            }
             ids.push(id);
             read.push(reference);
         }
-        let is_past_bound = rows.next().is_some();
-        if is_past_bound && !budget.left().is_zero() {
-            break Some(Gap::ScanBound);
-        }
-        if is_past_bound || is_misplaced {
+        if is_misplaced {
             break Some(budget.gap());
         }
         if next.is_none() {
@@ -914,8 +946,7 @@ async fn read_references<D: Daemon>(
         }
         cursor = next;
     };
-    let is_short = withheld > 0 || !fits && snapshot.is_some();
-    let gap = is_short.then_some(Gap::ReadInterrupted).or(gap);
+    let gap = (withheld > 0).then_some(Gap::ReadInterrupted).or(gap);
     let ranked = candidates(query, budget, &read).filter(|_| gap != Some(Gap::Deadline));
     let gap = gap.or(ranked.is_none().then_some(Gap::Deadline));
     let keys = read.into_iter().map(|reference| reference.key);
@@ -2018,6 +2049,8 @@ async fn served<D: Daemon>(
 mod tests {
     use std::collections::BTreeSet;
 
+    use serde_json::json;
+
     use super::*;
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
@@ -2038,5 +2071,45 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// Whatever stands ahead of a letter in a field, a page asked for the terms that the field holds finds the JSON text of
+    /// it. Among the characters are each form of an escape that `serde_json` writes, two marks that lowering passes over and
+    /// each sigma; the last field and the last query hold two that lower each by its own place. So it is for the same query
+    /// behind a word that leaves the page no room for it whole. Rejects a page that is asked
+    /// with the query's terms alone, one that looks for another spelling of a term that begins with a sigma alone, one that is
+    /// asked for the other spelling in the place of the term, one whose other spelling makes every sigma final, and one that
+    /// leaves a term out where the query is long.
+    #[test]
+    fn a_page_of_references_is_asked_for_each_spelling_of_a_term() {
+        let letters = [
+            '\n', '\u{1f}', '"', '\\', '\'', 'ʰ', 'Σ', 'σ', 'ς', 'n', '2',
+        ];
+        let longer = |words: Vec<String>| -> Vec<String> {
+            let longer = |word: &String| letters.map(|letter| format!("{word}{letter}"));
+            words.iter().flat_map(longer).collect()
+        };
+        let pairs = longer(longer(vec![String::new()]));
+        let (field, query) = ("\nΣ2Σ", "σ2σ");
+        let queries = pairs.iter().map(String::as_str).chain([query]);
+        let asked = queries.flat_map(|query| {
+            ["", &"x".repeat(4_090)].map(|word| {
+                let asked = references_query(&scan_query(&format!("{query} {word}")));
+                let asked = asked.expect("a query of two terms has room");
+                assert!(asked.len() <= MAX_QUERY_BYTES);
+                (TermMatcher::new(query), TermMatcher::new(&asked))
+            })
+        });
+        let asked: Vec<_> = asked.collect();
+        let mut by_another_spelling = 0;
+        let fields = longer(pairs.clone()).into_iter();
+        for field in fields.chain([field.to_owned()]) {
+            let stored = json!([1, [field]]).to_string();
+            for (terms, asked) in asked.iter().filter(|(terms, _)| terms.matches(&field)) {
+                assert!(asked.matches(&stored), "{field:?} {terms:?}");
+                by_another_spelling += usize::from(!terms.matches(&stored));
+            }
+        }
+        assert!(by_another_spelling > 0);
     }
 }
