@@ -3272,7 +3272,9 @@ serve versions 1 and 2 already.
   - **The note of a file that a named person's message named follows the person (#2732).** It stands in her scope,
     with her name as its author, and a later session of hers alone lists the file. It was written for the whole
     project with no author, so the next session of another person was given her file as one that a message of the
-    user named. A message counts for the reader on whose route the daemon met it first. At first a session that a
+    user named. A message counts for the reader on whose route the daemon met it first, as far as the daemon knows: it
+    remembers 1,024 messages, in memory alone, and a message that the session holds and that it does not remember is
+    noted beside no other person. At first a session that a
     route of another person had served recorded no file at all, and each of the two lost the notes of their own
     messages. No stored row moves: a note of an earlier build stays the project's. By the count that #2732
     reports, over 37 recorded messages, a made-up file was listed to another person, and to a session that names
@@ -3431,7 +3433,8 @@ serve versions 1 and 2 already.
     note for the project, so one can be of another named person's message. #2782 left every note with no person out of a
     named person's list for it, and she lost the files of the project and of her own unnamed sessions. Now a note of the
     project is left out where the store knows its session as another person's, by a mark of its lineage or by the capture
-    queue. A session of the release that neither knows stays the project's. Evidence:
+    queue, also where it knows it as hers too, since no note tells who of the two named the file. A session of the release
+    that neither knows stays the project's. Evidence:
     `crates/daemon/src/named_files_tests.rs#a_persons_list_holds_her_own_files_and_the_projects_and_never_anothers`
     and `crates/daemon/src/named_files_tests.rs#a_record_from_before_stays_the_projects_beside_a_named_persons_own`.
   - **A lift of a constraint that the daemon refuses stays in the summary as `Unconfirmed lift (key): …`, and where the

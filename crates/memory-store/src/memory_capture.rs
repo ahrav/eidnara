@@ -2459,15 +2459,17 @@ impl MemoryStore {
         Ok(ended.len() as u64)
     }
 
-    /// Those of `sessions` that the store holds as another person's in the project of the queue `key`: a mark on its root,
-    /// or a row of one of its queues, names a person for the session, and none names the person of `key`.
+    /// Those of `sessions` that the store holds as another person's than the one of the queue `key` in the project of that
+    /// queue: a mark on its root, or a row of one of its queues, that of a deletion among them, names such a person. A
+    /// session that it holds as that of both is among them, since neither tells whose a note of it is.
     pub fn sessions_of_others(
         &self,
         sessions: &BTreeSet<&str>,
         key: &str,
     ) -> Result<BTreeSet<String>, MemoryStoreError> {
         let asked = serde_json::json!(sessions).to_string();
-        let mut of_others = BTreeMap::new();
+        let (project, person) = key.split_at(queue_project(key).len());
+        let mut of_others = BTreeSet::new();
         self.inner.with_conn(|conn| {
             let mut named = conn.prepare_cached(
                 "SELECT session_id,project_root FROM transform_session_roots
@@ -2478,21 +2480,21 @@ impl MemoryStore {
             let mut rows = named.query(params![asked, super::MARK.to_string()])?;
             while let Some(row) = rows.next()? {
                 let (session, value): (String, String) = (row.get(0)?, row.get(1)?);
-                let theirs = value
-                    .split_once(super::MARK)
-                    .map_or(value.clone(), |(root, who)| {
-                        format!("{:x}:{who}", Sha256::digest(root))
-                    });
-                if queue_project(&theirs) == queue_project(key) {
-                    *of_others.entry(session).or_insert(true) &= theirs != key;
+                let theirs = match value.split_once(super::MARK) {
+                    // A root that is no text has its bytes replaced in its mark, which then can be one of any project.
+                    Some((root, who)) if root.contains(char::REPLACEMENT_CHARACTER) => {
+                        format!("{project}:{who}")
+                    }
+                    Some((root, who)) => format!("{:x}:{who}", Sha256::digest(root)),
+                    None => value,
+                };
+                if queue_project(&theirs) == project && theirs[project.len()..] != *person {
+                    of_others.insert(session);
                 }
             }
             Ok(())
         })?;
-        let theirs = of_others
-            .into_iter()
-            .filter(|(_, is_anothers)| *is_anothers);
-        Ok(theirs.map(|(session, _)| session).collect())
+        Ok(of_others)
     }
 
     /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
@@ -8119,6 +8121,51 @@ mod tests {
         let sql: String = lineage.chain(rows).collect();
         store.execute_tag_sql_for_test(&sql).unwrap();
         (dir, store)
+    }
+
+    /// Whose the store holds a session to be beside alice, whose queue in the project asks: by a mark on the project's root,
+    /// or on one that is no text, and by a row of a queue, that of a deletion among them. Fails for a rule by which her own
+    /// mark or row outweighs his, and for one that reads the marks and the queues of other projects.
+    #[test]
+    fn a_session_is_anothers_once_the_store_holds_another_person_in_it() {
+        let of = |project: &str, name: &str| format!("{project}:principal:{name}");
+        let alice = of(ACME, "alice");
+        let (acme, lossy) = ("/acme", "/ac\u{FFFD}me");
+        for (marks, queues, is_anothers) in [
+            (&[][..], &[][..], false),
+            (&[], &[ACME.to_owned()], false),
+            (&[(acme, "alice")], std::slice::from_ref(&alice), false),
+            (&[(acme, "bob")], &[], true),
+            (&[], &[of(ACME, "bob")], true),
+            (&[(acme, "bob")], std::slice::from_ref(&alice), true),
+            (&[(acme, "alice")], &[of(ACME, "bob")], true),
+            (&[("/globex", "bob")], &[of(GLOBEX, "bob")], false),
+            (&[(lossy, "bob")], &[], true),
+            (&[(lossy, "alice")], &[], false),
+        ] {
+            let held: Vec<_> = queues.iter().map(|key| (&**key, false)).collect();
+            let (_dir, store) = session_of(&[acme], &held);
+            for (root, name) in marks {
+                let mark = format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                     VALUES ('session','{root}'||char(0)||'principal:{name}',0);"
+                );
+                store.execute_tag_sql_for_test(&mark).unwrap();
+            }
+            let asked = BTreeSet::from(["session", "unasked"]);
+            let of_others = store.sessions_of_others(&asked, &alice).unwrap();
+            let expected = is_anothers.then(|| "session".to_owned());
+            assert_eq!(
+                of_others,
+                BTreeSet::from_iter(expected),
+                "{marks:?}, {queues:?}"
+            );
+        }
+        let (_dir, store) = session_of(&[], &[]);
+        let bobs = [of(ACME, "bob")];
+        deletes(&store, &bobs, false, 2).unwrap();
+        let of_others = store.sessions_of_others(&BTreeSet::from(["session"]), &alice);
+        assert_eq!(of_others.unwrap().len(), 1, "the mark of his deletion");
     }
 
     /// What the stored lineage refuses, once for the read ahead of a deletion and once for the deletion itself, which then

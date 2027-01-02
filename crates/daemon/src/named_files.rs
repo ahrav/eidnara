@@ -30,7 +30,7 @@
 //! window alone, keeps no state of the turn, and records each such path once
 //! for the session when the path names a regular file of the project.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -119,6 +119,7 @@ const COMMIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// and [`MAX_PASS_FILES`] paths; and the memo of the files' last changes.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = (MEMO_SESSIONS as u64) * 4 * 1024
     + (WRITE_SLOTS as u64) * 16 * 1024
+    + (MAX_MET * (std::mem::size_of::<Met>() + PERSON_TERM_BYTES)) as u64
     + changes::RETAINED_BYTES_BOUND;
 
 /// The project's [`ProjectBinding::reader_key`] and the session's id.
@@ -136,7 +137,8 @@ struct NamedFileMemo {
     /// again after both store deletions succeed. A record of a pass observed
     /// before a deletion fails the writer's `deletes` check.
     deletes: u64,
-    /// The newest messages of the user that passes have shown, the one first shown longest ago first.
+    /// The newest messages of the user that passes have shown, the one first shown longest ago first. A deletion of their
+    /// session takes none: what it deletes can be shown again on another reader's route.
     met: VecDeque<Met>,
 }
 
@@ -157,11 +159,22 @@ impl FirstReader {
     }
 }
 
-/// A session's id, the id of a message of the user in it, and the message's first reader.
-type Met = (String, String, FirstReader);
+/// A message of the user.
+struct Met {
+    /// A digest of the session's id and the message's, and one of its text.
+    message: u64,
+    text: u64,
+    by: FirstReader,
+}
 
 /// How many messages a daemon remembers the first reader of.
 const MAX_MET: usize = 1_024;
+
+/// How many messages of one window a pass looks at for their first reader, the newest first.
+const MAX_MET_BY_PASS: usize = 64;
+
+/// The bytes of a person's term: `principal:` and a SHA-256 in hexadecimal digits.
+const PERSON_TERM_BYTES: usize = 74;
 
 impl NamedFileMemo {
     fn recorded(&self, owner: &Owner, path: &str) -> bool {
@@ -765,37 +778,54 @@ impl NamedFiles {
         (project.reader_key(), session.to_owned())
     }
 
-    /// The first reader of the message `mid` of `session`, which a pass of `reader` shows. Where no pass that this process
-    /// knows of has shown it, that is `reader`, unless the store `is_holding` it already.
+    /// The first reader of `message` of `session`, which a pass of `reader` shows, and whether that pass is the first with
+    /// it. Where no pass that this process knows of has shown it, its first reader is `reader`, unless the store
+    /// `is_holding` it already.
     fn first_reader(
         &self,
         session: &str,
-        mid: &str,
+        message: &crate::wire::IngressMessage,
         reader: &ProjectBinding,
         is_holding: impl FnOnce() -> bool,
-    ) -> FirstReader {
-        let known = |memo: &NamedFileMemo| {
-            let mut met = memo.met.iter().rev();
-            let met = met.find(|met| met.0 == session && met.1 == mid);
-            met.map(|(.., met_by)| met_by.clone())
+    ) -> (FirstReader, bool) {
+        let blocks = message.ck.content().iter();
+        let texts = blocks.filter_map(|block| match block.kind() {
+            BlockKind::Text { text } => Some(text.as_str()),
+            _ => None,
+        });
+        let text = short_digest(&digest(&Vec::from_iter(texts)));
+        let id = short_digest(&digest(&[session, &message.mid]));
+        let known = |memo: &mut NamedFileMemo| {
+            let mut met = memo.met.iter_mut().rev();
+            let met = met.find(|met| met.message == id)?;
+            // An edit keeps the id. The new words of nobody's message are of the reader who shows them first.
+            if met.text != text && met.by == FirstReader::Nobody {
+                (met.text, met.by) = (text, FirstReader::of(reader));
+            }
+            Some((met.by.clone(), false))
         };
-        if let Some(met_by) = known(&self.memo()) {
-            return met_by;
+        if let Some(known) = known(&mut self.memo()) {
+            return known;
         }
-        let met_by = match is_holding() {
-            true => FirstReader::Unknown,
-            false => FirstReader::of(reader),
+        let is_new = !is_holding();
+        let by = match is_new {
+            true => FirstReader::of(reader),
+            false => FirstReader::Unknown,
         };
         let mut memo = self.memo();
         // Another pass can have shown it since.
-        if let Some(met_by) = known(&memo) {
-            return met_by;
+        if let Some(known) = known(&mut memo) {
+            return known;
         }
         if memo.met.len() == MAX_MET {
             memo.met.pop_front();
         }
-        (memo.met).push_back((session.to_owned(), mid.to_owned(), met_by.clone()));
-        met_by
+        memo.met.push_back(Met {
+            message: id,
+            text,
+            by: by.clone(),
+        });
+        (by, is_new)
     }
 
     /// Writes the record that `session` used `path` as a row of another
@@ -950,29 +980,30 @@ impl HandlerCore {
         // Read before the window, so a deletion that lands while the pass
         // runs is seen when the record is taken and when it is written.
         let deletes = self.named_files.memo().deletes;
-        let opener = (0..request.messages.len()).rev().find(|index| {
+        let users = (0..request.messages.len()).rev().filter(|index| {
             let message = &request.messages[*index].ck;
             message.role == "user"
                 && message_member(&native[*index], "role").and_then(Value::as_str) == Some("user")
                 && !message.meta.synthetic
                 && !message.meta.summary
-        })?;
+        });
+        let mut users = users.take(MAX_MET_BY_PASS);
+        let opener = users.next()?;
         // Ahead of each return below: the pass that shows the message first shows no call behind it, and a message is its
         // first reader's also where that reader's own route records none.
         let (reader, session) = (binding.reader(), &binding.session);
-        let mid = &request.messages[opener].mid;
-        // In a session that no person has used as far as its lineage here tells, no message is a person's, and the store is
-        // not asked. One that does not say is no proof that the message is new.
-        let is_holding = || {
-            let is_nobodys = reader.principal().is_none()
-                && self.process_serves(session, &reader, true)
-                && self.process_marks(session).is_empty()
-                && !self.is_open_for_another(binding);
-            let held = || self.store()?.load_block_identities(session, &[mid]).ok();
-            !is_nobodys && held().is_none_or(|held| !held.is_empty())
+        let meets = |index: usize| {
+            let message = &request.messages[index];
+            // A store that does not say is no proof that the message is new.
+            let held = || (self.store()?.holds_message(session, &message.mid)).ok();
+            let is_holding = || held().unwrap_or(true);
+            (self.named_files).first_reader(session, message, &reader, is_holding)
         };
-        let files = &self.named_files;
-        let met_by = files.first_reader(session, mid, &reader, is_holding);
+        let (met_by, mut is_new) = meets(opener);
+        // A pass can show several new messages, and one that fails leaves the store none of them.
+        while is_new && let Some(earlier) = users.next() {
+            is_new = meets(earlier).1;
+        }
         let calls = &request.messages[opener + 1..];
         if calls.is_empty()
             || !crate::memory_capture::capture_enabled(binding)
@@ -1160,9 +1191,11 @@ pub(crate) fn delivered(
     }
     if project.principal().is_some() {
         let shared = uses.iter().filter(|(is_projects, ..)| *is_projects);
-        let asked = shared.map(|(.., used)| used.session.as_str()).collect();
-        let key = project.reader_key();
-        let others = sessions.and_then(|store| store.sessions_of_others(&asked, &key).ok());
+        let asked = BTreeSet::from_iter(shared.map(|(.., used)| used.session.as_str()));
+        let ask = |store: &memory_store::MemoryStore| {
+            store.sessions_of_others(&asked, &project.reader_key()).ok()
+        };
+        let others = (!asked.is_empty()).then(|| ask(sessions?)).flatten();
         uses.retain(|(is_projects, _, used)| {
             !is_projects || (others.as_ref()).is_some_and(|others| !others.contains(&used.session))
         });
@@ -2188,17 +2221,21 @@ mod bounds_tests {
         let (_dir, project) = project(&[]);
         let hers = project.clone().read_by(Some("alice"));
         let files = NamedFiles::default();
+        let meets = |session: &str, mid: &str, reader: &ProjectBinding, is_held: bool| {
+            let mut message = user("said");
+            message.mid = mid.to_owned();
+            files.first_reader(session, &message, reader, || is_held)
+        };
         let of_hers = FirstReader::of(&hers);
-        assert_eq!(files.first_reader("s", "m", &hers, || false), of_hers);
+        assert_eq!(meets("s", "m", &hers, false), (of_hers.clone(), true));
         for at in 1..MAX_MET {
-            files.first_reader("s", &at.to_string(), &project, || false);
+            meets("s", &at.to_string(), &project, false);
         }
-        assert_eq!(files.first_reader("s", "m", &project, || true), of_hers);
-        let held = files.first_reader("another", "m", &project, || true);
-        assert_eq!(held, FirstReader::Unknown);
+        assert_eq!(meets("s", "m", &project, true), (of_hers, false));
+        let unknown = (FirstReader::Unknown, false);
+        assert_eq!(meets("another", "m", &project, true), unknown);
         assert_eq!(files.memo().met.len(), MAX_MET);
-        let again = files.first_reader("s", "m", &project, || true);
-        assert_eq!(again, FirstReader::Unknown);
+        assert_eq!(meets("s", "m", &project, true), unknown);
     }
 
     /// Four passes' records are written at once. A pass that finds every

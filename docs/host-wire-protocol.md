@@ -3164,8 +3164,10 @@ that route names none. If it first met the message on a route of another princip
 that it first met on a route that named none and that a principal's route shows, and of one of which it does not know
 where it first met it, the pass records the uses unless a route naming another principal has served the session or is
 open for it. The daemon does not know that of a message that the session holds and that no pass has shown since the
-daemon's start, or since passes first showed 1,024 others. In a session that no principal's route has served by then,
-such a message counts as first met on a route that named none. A session records
+daemon's start, or since passes first showed 1,024 others. A message that the session does not hold, and that no pass
+has shown in that time, counts as first met on the route of the pass that shows it. Of one pass the daemon looks at the
+newest 64 messages of the user. Where a message that it first met on a route that named none is shown with another text,
+the message counts as first met there. A deletion of the session changes nothing of this. A session records
 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256 sessions that recorded a
 path last and until it restarts; a path the store already holds for the session then takes one of a pass's eight places
 once more, and its write replays. Routes of one session id can name different principals, or none. The daemon holds and
@@ -3196,12 +3198,13 @@ pass's element. The search projection publishes none of the records, so `eidnara
 page returns them with `domain_id` `named-files`. A pass reads the newest records that its route reads, the project's
 and, on a route that names a principal, those kept for that principal, under the read's row and byte bounds, counts the
 ones the recorder wrote, leaves out the reading session's own and, on a route that names a principal, each of the
-project's from a session that the memory store holds as another principal's and not as this one's, groups them by path,
-orders the paths by the
+project's from a session that the memory store holds as another principal's, also where it holds it as this one's too,
+groups them by path, orders the paths by the
 number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
 to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. The memory store holds a session as a principal's by the transform
-lineage of a route of the project that named the principal, or by a row of that principal's capture queue there. Where that read fails or no
+lineage of a route of the project that named the principal, or by a row of that principal's capture queue there, that
+of a deletion among them. Where that read fails or no
 memory store is open, a pass on a route that names a principal leaves out each of the project's records. A line is
 `<path> (the agent used it in <n> earlier session(s), last on <date>; last changed <time>)`, the date being the UTC day
 of `used_ms`; it carries no id, and the record's id is no handle of `eidnara_memory`. The clause after `; last changed`

@@ -2855,13 +2855,14 @@ async fn another_persons_record_takes_no_place_in_a_named_persons_read() {
     let files = ["docs/alice.md", "docs/bob.md"];
     let (handler, _dir, project) = project_with(&files.map(|path| (path, BODY))).await;
     let store = handler.kernel.kernel_store().unwrap();
+    let sessions = handler.store().unwrap();
     let [hers, his] =
         ["alice", "bob"].map(|who| persons_binding(&project, "pi", Some(who), "s1").reader());
     let listed = || {
         let wait = named_files::changes::PassWait::default();
         let tip = store.tip().unwrap();
         let (lines, _, cut_short) =
-            named_files::delivered(&store, None, &hers, "next", tip, &wait).unwrap();
+            named_files::delivered(&store, Some(&sessions), &hers, "next", tip, &wait).unwrap();
         let lines: Vec<String> = lines.into_iter().map(|line| line.content).collect();
         (paths_of(&lines), cut_short)
     };
@@ -2878,6 +2879,11 @@ async fn another_persons_record_takes_no_place_in_a_named_persons_read() {
         cap(caps);
         assert_eq!(listed(), (vec![files[0].to_owned()], false), "{caps:?}");
     }
+    // One of the project is a record that she reads, and takes a place by its time.
+    let projects = session_binding(&project, "s3").kernel_project;
+    named_files::record(&store, &projects, "s3", files[1], USED_MS + 2, by()).unwrap();
+    cap((1, 1 << 20));
+    assert_eq!(listed(), (vec![files[1].to_owned()], true));
 }
 
 /// Two people, and nobody, use one file under one session id: each has a record, and its commit, repeated as a restarted
@@ -2932,6 +2938,22 @@ async fn restarted_over(handler: Handler, dir: &tempfile::TempDir) -> Handler {
     handler
 }
 
+/// Serves `rows` as a pass of `session` on `channel`, and counts the notes behind it: alice's, and all others.
+async fn notes_behind(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    rows: &[Value],
+) -> (usize, usize) {
+    let served = serve_pi(handler, channel, session, rows).await.unwrap();
+    assert_eq!(served["status"], "ok", "{served}");
+    settle(handler).await;
+    let rows = decision_rows(handler);
+    let of_hers = rows.iter().filter(|row| row.1.ends_with(ALICES_TERM));
+    let hers = of_hers.count();
+    (hers, rows.len() - hers)
+}
+
 /// A message belongs to the reader on whose route the daemon met it first. In one session id that alice's routes and those
 /// that name nobody use by turns, a message that her route has shown first is no use on the other, and each message that
 /// the other has shown first is, also while her route is open and once her mark stands. A message of nobody's that her
@@ -2946,15 +2968,7 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
         let binding = persons_binding(&project, "pi", person, session);
         handler.bind_route(test_route(channel), binding);
     };
-    let sends = async |handler: &Handler, channel, session: &str, rows: &[Value]| {
-        let served = serve_pi(handler, channel, session, rows).await.unwrap();
-        assert_eq!(served["status"], "ok", "{served}");
-        settle(handler).await;
-        let of_whom = |row: &(String, String, String)| row.1.ends_with(ALICES_TERM);
-        let rows = decision_rows(handler);
-        let hers = rows.iter().filter(|row| of_whom(row)).count();
-        (hers, rows.len() - hers)
-    };
+    let sends = notes_behind;
     bind(&handler, WRITER, Some("alice"), "s1");
     bind(&handler, READER, None, "s1");
     let hers = turn_of("hers");
@@ -2973,6 +2987,8 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
     assert_eq!(sends(&handler, READER, "s3", &nobodys).await, (1, 2));
     assert_eq!(sends(&handler, WRITER, "s3", &nobodys).await, (2, 2));
 
+    let (older, last) = (turn_of("older"), turn_of("last"));
+    let behind_the_older = |turns: &[&[Value]]| [&older[..1], &turns.concat()].concat();
     for (session, channels) in [
         ("s4", [WRITER, READER]),
         ("s5", [READER, WRITER]),
@@ -2981,16 +2997,16 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
         bind(&handler, WRITER, Some("alice"), session);
         bind(&handler, READER, None, session);
         for channel in channels {
-            let met = sends(&handler, channel, session, &turn_of("last")[..1]).await;
+            let met = sends(&handler, channel, session, &behind_the_older(&[&last[..1]])).await;
             assert_eq!(met, (2, 2), "{session}");
         }
     }
     let handler = restarted_over(handler, &dir).await;
     for (session, recorded) in [("s4", 2), ("s5", 3)] {
         bind(&handler, READER, None, session);
-        let last = sends(&handler, READER, session, &turn_of("last")).await;
-        assert_eq!(last, (2, recorded), "{session}");
-        let next = [turn_of("last"), turn_of("next")].concat();
+        let shown = sends(&handler, READER, session, &behind_the_older(&[&last])).await;
+        assert_eq!(shown, (2, recorded), "{session}");
+        let next = behind_the_older(&[&last, &turn_of("next")]);
         let next = sends(&handler, READER, session, &next).await;
         assert_eq!(next, (2, recorded + 1), "{session}");
     }
@@ -2999,15 +3015,52 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
     std::fs::write(moved.join(NOTES), BODY).unwrap();
     let elsewhere = persons_binding(&moved, "pi", None, "s6");
     handler.bind_route(test_route(READER), elsewhere);
-    let last = sends(&handler, READER, "s6", &turn_of("last")).await;
-    assert_eq!(last, (2, 4));
+    // The second pass goes back to an older message: that the folder is proven by then tells nothing of its first reader.
+    for shown in [behind_the_older(&[&last]), older.clone()] {
+        assert_eq!(sends(&handler, READER, "s6", &shown).await, (2, 4));
+    }
+}
+
+/// An edit keeps the message's id. Alice's edit of a message of nobody's names a file: it is hers, and the route that names
+/// nobody records none for it. And a message that her route has shown stays hers behind the delete of her session. Rejects a
+/// first reader that goes by the message's id alone, and one that is forgotten with the session.
+#[tokio::test]
+async fn an_edit_is_its_first_readers_and_a_deleted_message_stays_hers() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    for session in ["s1", "s2"] {
+        for (channel, person) in [(WRITER, Some("alice")), (READER, None)] {
+            let binding = persons_binding(&project, "pi", person, session);
+            handler.bind_route(test_route(channel), binding);
+        }
+        let turn = turn_of(session);
+        if session == "s1" {
+            let mut unedited = turn[0].clone();
+            unedited["message"]["content"] = json!("Follow the release steps.");
+            assert_eq!(
+                notes_behind(&handler, READER, session, &[unedited]).await,
+                (0, 0)
+            );
+            assert_eq!(notes_behind(&handler, WRITER, session, &turn).await, (1, 0));
+        } else {
+            let asked = notes_behind(&handler, WRITER, session, &turn[..1]).await;
+            assert_eq!(asked, (1, 0));
+            let delete = json!({ "method": "session.delete", "session_id": session });
+            let deleted = handler.dispatch_value_for_test(test_route(WRITER), delete);
+            assert_eq!(tool_body(deleted.await)["ok"], true);
+        }
+        assert_eq!(
+            notes_behind(&handler, READER, session, &turn).await,
+            (1, 0),
+            "{session}"
+        );
+    }
 }
 
 /// A message that a pass of alice's has shown first is hers though nothing else says so: the pass fails, so the session has
 /// no mark of hers, and her route closes. That holds also where her route records no file, with her capture off or with the
-/// session below the project root. The route that names nobody records no file of it, and her own next route does. Rejects a
-/// recorder that goes by marks and open routes alone, and one that learns of a first reader only where it records for that
-/// reader.
+/// session below the project root, and where the failed pass shows a second message behind it. The route that names nobody
+/// records no file of it, and her own next route does. Rejects a recorder that goes by marks and open routes alone, one that
+/// learns of a first reader only where it records for that reader, and one that learns of a pass's last message alone.
 #[tokio::test]
 async fn a_message_is_its_first_readers_also_where_her_pass_fails_and_records_none() {
     for (capture, directory) in [(true, ""), (false, ""), (true, "docs")] {
@@ -3024,7 +3077,8 @@ async fn a_message_is_its_first_readers_also_where_her_pass_fails_and_records_no
         bind(WRITER, Some("alice"), capture);
         let members = json!({ "working_directory": directory });
         let shown = pi_turn(true);
-        let failed = serve_pi_with(&handler, WRITER, "s1", &shown, members).await;
+        let both = [&shown[..], &turn_of("next")[..1]].concat();
+        let failed = serve_pi_with(&handler, WRITER, "s1", &both, members).await;
         assert!(failed.is_err(), "{failed:?}");
         beside.execute_batch("DROP TRIGGER fails").unwrap();
         handler.unbind_route(test_route(WRITER));
@@ -3040,10 +3094,14 @@ async fn a_message_is_its_first_readers_also_where_her_pass_fails_and_records_no
 }
 
 /// A person's route goes on recording the files of her own messages while another person's route of the session id is open,
-/// and behind a mark of his on the session. Rejects the build that records nothing for her then.
+/// and behind a mark of his on the session. His route, which the two marks let in, records those of his own messages, and
+/// neither route one that the other has shown first. Rejects the build that records nothing for either then, and one that
+/// records for whoever shows a message.
 #[tokio::test]
-async fn a_person_records_her_files_beside_another_persons_route_and_mark() {
-    let files = ["docs/first.md", "docs/beside.md", "docs/marked.md"];
+async fn two_persons_of_one_session_id_each_record_the_files_of_their_own_messages() {
+    let names = ["first", "beside", "marked", "his", "last"];
+    let paths = names.map(|name| format!("docs/{name}.md"));
+    let files = paths.each_ref().map(String::as_str);
     let (handler, _dir, project) = project_with(&files.map(|path| (path, BODY))).await;
     for (channel, person) in [(WRITER, "alice"), (READER, "bob")] {
         let binding = persons_binding(&project, "pi", Some(person), "ses");
@@ -3059,12 +3117,26 @@ async fn a_person_records_her_files_beside_another_persons_route_and_mark() {
         assert_eq!(served.unwrap()["status"], "ok", "{turn}");
         settle(&handler).await;
     }
+    for (turn, path, first, other, notes) in [
+        ("d", files[3], READER, WRITER, [(3, 0), (3, 0), (3, 1)]),
+        ("e", files[4], WRITER, READER, [(3, 1), (3, 1), (4, 1)]),
+    ] {
+        let asked = shown.len() + 1;
+        shown.extend(turn_about(turn, path));
+        let passes = [(first, asked), (other, shown.len()), (first, shown.len())];
+        for ((channel, rows), notes) in passes.into_iter().zip(notes) {
+            let behind = notes_behind(&handler, channel, "ses", &shown[..rows]).await;
+            assert_eq!(behind, notes, "{turn} on {channel}");
+        }
+    }
     let of = |row: &(String, String, String)| {
         let payload: Value = serde_json::from_str(&row.2).unwrap();
         (payload["author"].clone(), payload["summary"].clone())
     };
     let notes: Vec<_> = decision_rows(&handler).iter().map(of).collect();
-    assert_eq!(notes, files.map(|path| (json!("alice"), json!(path))));
+    let authors = ["alice", "alice", "alice", "bob", "alice"];
+    let expected = std::iter::zip(authors, files).map(|(who, path)| (json!(who), json!(path)));
+    assert_eq!(notes, Vec::from_iter(expected));
 }
 
 /// Of a message whose first reader nobody knows, as of one that the session held ahead of the daemon's start, the marks are

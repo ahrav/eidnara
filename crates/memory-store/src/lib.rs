@@ -10474,6 +10474,15 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
+    /// Whether the store holds the identities of the message `mid` in the session.
+    pub fn holds_message(&self, session_id: &str, mid: &str) -> Result<bool, MemoryStoreError> {
+        let held =
+            "SELECT EXISTS(SELECT 1 FROM block_identities WHERE session_id = ?1 AND mid = ?2)";
+        Ok(self.inner.with_conn(|conn| {
+            conn.query_row_cached(held, params![session_id, mid], |row| row.get(0))
+        })?)
+    }
+
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
     /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
     /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
