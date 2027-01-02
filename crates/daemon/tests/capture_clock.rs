@@ -508,6 +508,17 @@ async fn a_restore_made_ahead_of_the_clock_holds_back_what_arrived_ahead_of_it_a
     let dated_ahead_of_it = ahead_of_it_by_the_fast_clock - 2 * HOUR_MS;
     let read = hand_in(&daemon, pi, "Pi's archive", dated_ahead_of_it).await;
     assert_eq!(read, 0, "said two hours ahead of the restore");
+
+    // Nor can anybody tell what was typed ahead of a delete from what is typed behind it.
+    kernel::test_clock::step(2 * HOUR_MS);
+    assert_eq!(hand_in(&daemon, pi, "Pi's next day", clock()).await, 1);
+    assert_eq!(passed_over_for(&daemon, pi).await, None);
+    kernel::test_clock::step(DAY_MS);
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    assert_eq!(daemon.call_on(pi, delete).await["ok"], true);
+    kernel::test_clock::step(-DAY_MS);
+    assert_eq!(hand_in(&daemon, pi, "Pi's delete", clock()).await, 0);
+    assert!((23 * HOUR_MS..=DAY_MS).contains(&passed_over_for(&daemon, pi).await.unwrap()));
     daemon.shutdown().await;
 }
 

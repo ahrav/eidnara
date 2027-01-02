@@ -567,7 +567,7 @@ export function captureStatusText(
     const { capture, passed_over_until_ms: until } = record(status) ?? {};
     // The moment is shown by its minute, so the next one is the first that is wholly behind it.
     if (capture === "on" && typeof until === "number")
-        return `Capture is on, but this computer's clock stands behind the last change of your settings file, the time capture came on again, or the restore of this project. So Eidnara takes in for memory what you say in this session from ${shownMoment(until + 60_000)} on, by that clock, and passes over what you say until then.`;
+        return `Capture is on, but this computer's clock stands behind the last change of your settings file, the time capture came on again, the restore of this project, or the delete of this session. So Eidnara takes in for memory what you say in this session from ${shownMoment(until + 60_000)} on, by that clock, and passes over what you say until then.`;
     if (capture === "on")
         return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")

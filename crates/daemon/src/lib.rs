@@ -9691,7 +9691,7 @@ impl HandlerCore {
                 response[name] = member;
             }
         }
-        let until_ms = self.passes_over_until(looked.as_ref(), &binding);
+        let until_ms = self.passes_over_until(looked.as_ref(), &store, &binding);
         if let Some(says) = self.capture_says(looked, &store, &binding).await {
             response["capture"] = json!(says);
             if let Some(until_ms) = until_ms.filter(|_| says == "on") {

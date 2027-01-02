@@ -907,9 +907,10 @@ can still expire (`memory.capture`, Section 7.9).
 
 `passed_over_until_ms`, an unsigned integer, can stand beside a `"capture": "on"`. It is the time up to which
 `memory.capture` passes over what is said in the session, by the rules of Section 7.9 on the last change of the user's
-file, the settled time and the project's last restore, where that is more than two seconds ahead of the daemon's clock:
-the clock was set back behind it, or the file system stamps by another one. A consumer that hands in what is said tells
-a user who asks from when on it is taken in. It is absent on an observational route, and where the look found no yes.
+file, the settled time, the project's last restore and the last deletion of the session, where that is more than two
+seconds ahead of the daemon's clock: the clock was set back behind it, or the file system stamps by another one. A
+consumer that hands in what is said tells a user who asks from when on it is taken in. It is absent on an observational
+route, and where the look found no yes.
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of

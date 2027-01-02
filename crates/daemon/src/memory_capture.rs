@@ -3227,18 +3227,21 @@ impl HandlerCore {
     }
 
     /// `passed_over_until_ms` of `session.status`, beside a yes that `looked` has found: the time up to which what is
-    /// said is passed over, where that is ahead of the clock. The time of a change is counted up to 1,020 ms behind its stamp, so an edit
+    /// said is passed over, the last delete of the session among them, where that is ahead of the clock. The time of a change is counted up to 1,020 ms behind its stamp, so an edit
     /// of a moment ago is none. `None` for a contract host, whose parts do not wait for the clock.
     pub(crate) fn passes_over_until(
         &self,
         looked: Option<&CaptureWord>,
+        store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<i64> {
         const OVER_WITHIN_MS: i64 = 2_000;
         let CaptureWord::Yes { read_from, .. } = looked? else {
             return None;
         };
-        let until_ms = (self.last_restore(binding).floor(*read_from)?).latest_ms()?;
+        let read_from = self.last_restore(binding).floor(*read_from)?;
+        let deleted = store.session_deleted_at(&binding.session, &capture_queues(binding));
+        let until_ms = read_from.latest_ms().max(deleted.ok().flatten())?;
         let is_ahead = until_ms > now_ms().saturating_add(OVER_WITHIN_MS);
         (is_ahead && !binding.is_observational()).then_some(until_ms)
     }
