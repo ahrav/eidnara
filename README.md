@@ -857,7 +857,9 @@ harness that it has run model calls with, until a release of Eidnara pins others
 files, counted on 27 December 2026 for one harness and for both; your memories come on top.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
-runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
+runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. Where a
+timer starts a task that reads the memory, its line starts the daemon ahead of the task, as
+[the example task](#the-contract-releases-pinned-build) says. A
 daemon started by hand, as `eidnara daemon start` starts one, holds no harness and makes no model calls. A later
 session of a harness the running daemon does not hold joins it if the start passes admission. It brings the harness
 where it shows each API key and the AWS profile that the daemon was started with: the start copies and verifies the
@@ -1415,7 +1417,15 @@ checkout's source; `cargo build -p portable-conformance --example reference_writ
 crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
 `eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's data root: `XDG_DATA_HOME`
 where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
-up to eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+up to eight times. Behind a restart of the machine no daemon runs until a harness is opened, and the task then ends with
+status 1 after about two seconds. So have that line run `eidnara daemon start` ahead of the task, with the `HOME`,
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, API keys, AWS variables and proxy and certificate variables that the harness has,
+and any variable that names an address of your provider. Without the keys the task reads the memory all the same, and the
+next session of a harness says what that daemon cannot do for it and names the three steps that help: close every harness,
+run `eidnara daemon stop`, and start again. Without the address that session also saves no memories by itself until then.
+A task or a host that saved a record's key goes on by that record until the rule is replaced, marked stale or rejected.
+So where your memory list shows a new rule of yours beside the old one, mark the old one stale: that brings the task to
+the new one. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
@@ -1677,7 +1687,7 @@ From the root of the `contract-release-1` checkout, not the second repository, r
 
 `eidnara-host gateway --tools '<bind>'` binds once, from its launch, and serves Find and Read as two tools, and `write` as a third where its binding serves it, on standard input and output, in revision `2025-11-25` of the Model Context Protocol. A build from this checkout's source has the mode; the pinned build of release 1 does not. The server keeps the binding's handle itself. What the contract says of a host's Bind, of a caller's handle and of the lines on standard input and output is said of a gateway without `--tools`. `eidnara-host` stands for `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, by its absolute path, since no install puts it on `PATH`. In the directory of your install, with npm's default layout, `realpath node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host` prints that path.
 
-**Before the first launch.** Install as [Install](#install) says. Where neither Pi nor OpenCode uses the data root, start the daemon with `eidnara daemon start`; where one of them does, let it make the first start. `eidnara daemon status` then says `running`. A `warn` with `no_required_consumer` is no fault and no sign of an update, and by itself it leaves the exit status at 0. `<data root>` is the `XDG_DATA_HOME` that the daemon was started with, where that is an absolute path, and else the absolute path of `~/.local/share`. `eidnara doctor` checks a Pi or an OpenCode install and, with no terminal, has one sentence for this one; the check is the launch, which ends with status 3 and names the refusal's word on standard error where it cannot bind.
+**Before the first launch.** Install as [Install](#install) says. Where neither Pi nor OpenCode uses the data root, start the daemon with `eidnara daemon start`; where one of them does, let it make the first start, or have a timer's line start the daemon as [the example task](#the-contract-releases-pinned-build) says. `eidnara daemon status` then says `running`. A `warn` with `no_required_consumer` is no fault and no sign of an update, and by itself it leaves the exit status at 0. `<data root>` is the `XDG_DATA_HOME` that the daemon was started with, where that is an absolute path, and else the absolute path of `~/.local/share`. `eidnara doctor` checks a Pi or an OpenCode install and, with no terminal, has one sentence for this one; the check is the launch, which ends with status 3 and names the refusal's word on standard error where it cannot bind.
 
 ```bash
 eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"]}'
