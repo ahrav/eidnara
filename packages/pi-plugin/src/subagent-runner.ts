@@ -5,6 +5,11 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import {
+    isBorneOut,
+    stripThinkingBlocks,
+} from "@eidnara/opencode/features/context/context-researcher/core";
 import { CLIP_READS, clip, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import {
     piModelRefToCanonical,
@@ -663,7 +668,9 @@ export class PiSubagentRunner implements SubagentRunner {
                 if (e.type === "agent_end" && Array.isArray(e.messages)) {
                     sawAgentEnd = true;
                     agentEndMessages = e.messages;
-                    accumulatedMessages.push(...e.messages);
+                    // The empty one takes back what stood ahead of the snapshot, which alone says how the run ended.
+                    const ended = { role: "assistant", content: [], stopReason: "stop" };
+                    accumulatedMessages.push(ended, ...e.messages);
                     const result = extractFinalAssistant(e.messages);
                     emitProgress({
                         type: "terminal",
@@ -1152,27 +1159,28 @@ export function extractFinalAssistant(messages: readonly unknown[]): {
     return { text: null, stopReason: null, errorMessage: null };
 }
 
-const isAnsweredSearch = (message: unknown): boolean => {
-    const result = message as { role?: string; toolName?: string; isError?: boolean } | null;
-    return result?.toolName === "eidnara_search" && result.role === "toolResult" && !result.isError;
+const searchOutputs = (message: unknown): string[] => {
+    const { role, toolName, isError, content } = (message ?? {}) as Partial<ToolResultMessage>;
+    if (role !== "toolResult" || toolName !== "eidnara_search" || isError) return [];
+    return (content ?? []).flatMap((part) => (part.type === "text" ? [part.text] : []));
 };
 type Answer = { said: string; refused?: FailedRunResult["reason"] };
 /**
  * The one place that says whether the last message of a run is the researcher's answer, which `said` then holds: whole, and
- * behind a search that gave one, since the block of `/eidnara-aug` names the memory as its source.
+ * borne out by a search of its own, since the block of `/eidnara-aug` names the memory as its source.
  */
 export function readAnswer(messages: readonly unknown[]): Answer {
     const { text, stopReason, errorMessage, callsTool } = extractFinalAssistant(messages);
-    if (text === null) return { refused: "no_assistant", said: "pi sent no assistant message" };
-    if (stopReason !== "stop" || callsTool) {
+    if (stopReason !== "stop" || callsTool || errorMessage) {
         const said = `pi assistant stopped with reason "${callsTool ? "toolUse" : stopReason}"`;
         const refused = stopReason === "length" ? "truncated" : "model_failed";
         return { refused, said: errorMessage ?? said };
     }
-    if (!text.trim()) return { refused: "no_assistant", said: "pi assistant produced empty text" };
-    if (!messages.some(isAnsweredSearch))
+    const said = stripThinkingBlocks(text ?? "");
+    if (!said) return { refused: "no_assistant", said: "pi assistant produced empty text" };
+    if (!isBorneOut(said, messages.flatMap(searchOutputs)))
         return { refused: "unsearched", said: "the researcher got no answer from the memory" };
-    return { said: text.trim() };
+    return { said };
 }
 
 /**

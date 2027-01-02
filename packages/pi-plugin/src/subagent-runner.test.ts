@@ -36,6 +36,7 @@ beforeEach(() => {
 
 type MockChild = ReturnType<typeof createMockChild>;
 
+type Child = ReturnType<typeof createMockChild>;
 function createMockChild({ stdout = true }: { stdout?: boolean } = {}) {
     const events = new EventEmitter();
     const stdinStream = new PassThrough();
@@ -751,10 +752,27 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             ["a call beside stop", calling, "model_failed", "toolUse"],
             ["a reason that is none yet", { stopReason: "pending" }, "model_failed", "pending"],
             ["its limit", { stopReason: "length" }, "truncated", "length"],
+            ["an error beside stop", { errorMessage: "cut" }, "model_failed", undefined],
         ])("refuses a last message with %s", (_what, more, refused, reason) => {
-            const said = `pi assistant stopped with reason "${reason === "undefined" ? null : reason}"`;
+            const said = reason
+                ? `pi assistant stopped with reason "${reason === "undefined" ? null : reason}"`
+                : "cut";
             const last = answered(PREAMBLE, more);
             expect(readAnswer([SEARCHED, answered("old"), last])).toEqual({ refused, said });
+        });
+
+        it("takes the reply that there is no memory behind a search that did not fail, and no finding", () => {
+            const text = 'No results found for "x" in the memories of /p.';
+            const empty = { ...SEARCHED, content: [{ type: "text", text }] };
+            const said = "No relevant memories found.";
+            expect(readAnswer([empty, answered(said)])).toEqual({ said });
+            expect(readAnswer([empty, answered("new")]).refused).toBe("unsearched");
+            expect(readAnswer([answered(said)]).refused).toBe("unsearched");
+        });
+
+        it("takes no answer that is thinking alone", () => {
+            const last = answered("<think>still looking</think>");
+            expect(readAnswer([SEARCHED, last]).refused).toBe("no_assistant");
         });
 
         it.each([
@@ -767,14 +785,20 @@ describe("PiSubagentRunner spawn lifecycle", () => {
     });
 
     it("takes back an answer behind which a message came that is none, and asks each further model", async () => {
-        const children = [createMockChild(), createMockChild(), createMockChild()] as const;
-        const [first, second, third] = children;
-        const { runner, spawnImpl } = runnerWith([...children]);
-        const fallbackModels = ["a/two", "a/three"];
+        const children = [1, 2, 3, 4].map(() => createMockChild());
+        const [first, fourth, second, third] = children as [Child, Child, Child, Child];
+        const { runner, spawnImpl } = runnerWith(children);
+        const fallbackModels = ["a/four", "a/two", "a/three"];
         const result = runner.run({ ...baseOptions, model: "a/one", fallbackModels });
         for (const message of [SEARCHED, answered("early"), answered(PREAMBLE, calling)])
             first.writeStdoutLine({ type: "message_end", message });
         first.emitClose(0);
+        await nextTick();
+        // The end of a run that says nothing takes back what came ahead of it.
+        for (const message of [SEARCHED, answered("early")])
+            fourth.writeStdoutLine({ type: "message_end", message });
+        fourth.writeStdoutLine({ type: "agent_end", messages: [] });
+        fourth.emitClose(0);
         await nextTick();
         // Without a search of its own, whatever the first child searched.
         second.writeStdoutLine({ type: "message_end", message: answered("unfounded") });
@@ -783,7 +807,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         third.writeStdoutLine(agentEnd([answered("late")]));
         third.emitClose(0);
         expect(await result).toMatchObject({ ok: true, assistantText: "late" });
-        expect(spawnImpl).toHaveBeenCalledTimes(3);
+        expect(spawnImpl).toHaveBeenCalledTimes(4);
     });
 
     it("returns truncated when the final assistant stopReason is length", async () => {
@@ -1052,7 +1076,7 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         expect(await resultPromise).toEqual({
             ok: false,
             reason: "no_assistant",
-            error: "pi sent no assistant message",
+            error: "pi assistant produced empty text",
             durationMs: expect.any(Number),
             meta: { stderr: undefined },
         });

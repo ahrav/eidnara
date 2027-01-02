@@ -3242,8 +3242,8 @@ serve versions 1 and 2 already.
     `/eidnara-aug` asks no further model of its list: in a run, OpenCode had carried out a cancel and the next model
     was asked behind it. Until #1324 what the researcher had written by then was taken for its answer. It is dropped
     since, as is each other answer of the researcher with an error, with a tool call or without the finish `stop`: a
-    fragment is no finding. So is one without a search of the memory that gave an answer, since the block names the
-    memory as its source. OpenCode also writes no summary of a researcher's session any more: its `compaction` agent can
+    fragment is no finding. So is one behind no search that gave a memory, since the block names the memory as its
+    source. OpenCode also writes no summary of a researcher's session any more: its `compaction` agent can
     have a model of its own, and in a run over OpenCode 1.19.6 what the user had typed went there. In another,
     "Temporary files take the pre", cut at the model's output limit, had gone to the agent as what the memory says. By
     their code, OpenCode 1.15.0 and 1.19.6 record `stop` for `end_turn`,

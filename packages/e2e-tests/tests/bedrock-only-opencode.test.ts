@@ -618,6 +618,9 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             const research = askedOf("context_researcher");
             // The search, and the answer behind it.
             expect(research.map((asked) => asked.modelId)).toEqual([MODEL, MODEL]);
+            expect(research[1]?.toolResults.map(({ text }) => text)).toEqual([
+                expect.stringContaining('No results found for "build port" in the memories of'),
+            ]);
             expect(research[0]?.toolNames).toContain("task");
         } finally {
             await other.kill();

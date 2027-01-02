@@ -37,6 +37,11 @@ export function isEmptyContextResearcherResult(text: string): boolean {
     return trimmed.length === 0 || trimmed === "no relevant memories found";
 }
 
+/** A finding needs a memory among the rows that the searches gave, and the reply that there is none a search that did not fail. */
+export function isBorneOut(text: string, searches: readonly string[]): boolean {
+    const needed = isEmptyContextResearcherResult(text) ? /^(?!Error:)/ : /^\[\d+\] \[memory\] /m;
+    return searches.some((output) => needed.test(output));
+}
 /** What the user is told where no search of the memory by the last model of the list gave an answer. */
 export const UNSEARCHED_NOTICE =
     "Nothing was found in the project's memory, since context_researcher ended without an answer from it. Your prompt went out without anything from it.";

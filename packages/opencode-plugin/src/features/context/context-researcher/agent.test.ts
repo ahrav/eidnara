@@ -2,6 +2,7 @@
 
 import { afterAll, afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import type { ContextResearcherConfig } from "../../../config/schema/eidnara";
+import { childSystemTexts } from "../../../hooks/context/child-session-spawn";
 import type { PluginContext } from "../../../plugin/types";
 import * as logger from "../../../shared/logger";
 import { researched } from "../../../testing/researched";
@@ -163,7 +164,7 @@ describe("runContextResearcher", () => {
                 const { role = "assistant", error, finish, parts } = answer as Answer;
                 const time = { created: Date.now() };
                 const info = { role, agent: "context-researcher", time, error, finish };
-                transcript?.push(...researched("").slice(0, 1), { info, parts });
+                transcript?.push(...researched("", time.created).slice(0, 1), { info, parts });
             }
         });
         const answer = await runContextResearcher({
@@ -243,15 +244,26 @@ describe("runContextResearcher", () => {
         });
         const searched = (state: object, tool = "eidnara_search") =>
             message({ finish: "tool-calls", time: { created: 1 } }, { type: "tool", tool, state });
-        const completed = { status: "completed", output: "No results found." };
+        const completed = { status: "completed", output: "[1] [memory] id=mem_1 Use Bun." };
+        const empty = { ...completed, output: 'No results found for "x" in the memories of /p.' };
 
-        it("takes the researcher's own whole last message behind a search that gave an answer", () => {
+        it("takes the researcher's own whole last message behind a search that gave a memory", () => {
             for (const search of [answeredSearch, searched(completed)])
                 expect(readAnswer([search, message({})])).toEqual({
                     text: "Temporary files take the pre",
                     refused: undefined,
                     isAborted: false,
                 });
+        });
+
+        it("takes the reply that there is no memory behind a search that did not fail", () => {
+            const none = [{ type: "text", text: "No relevant memories found." }];
+            const refusedBehind = (state?: object) =>
+                readAnswer([state && searched(state), { ...message({}), parts: none }]).refused;
+            expect([completed, empty].map(refusedBehind)).toEqual([undefined, undefined]);
+            const failed = { ...completed, output: "Error: off." };
+            const unborne = "got no answer from the memory";
+            expect([undefined, failed].map(refusedBehind)).toEqual([unborne, unborne]);
         });
 
         // Each row rejects a reading that leaves one condition out, or that knows bad finishes by a list. A provider that
@@ -275,7 +287,18 @@ describe("runContextResearcher", () => {
 
         it.each([
             ["none", undefined],
-            ["one that failed", searched({ status: "error", error: "down" })],
+            [
+                "one that failed, with what it had by then",
+                searched({ ...completed, status: "error" }),
+            ],
+            ["one that found nothing", searched(empty)],
+            [
+                "one of no source",
+                searched({
+                    ...completed,
+                    output: "No results found: no source was named, so nothing was searched.",
+                }),
+            ],
             ["one that never ended", searched({ status: "running" })],
             [
                 "one that gave an error as its text",
@@ -353,11 +376,18 @@ describe("runContextResearcher", () => {
     });
 
     it("names the configured model in the first request too, since another plugin can register the agent anew", async () => {
-        const client = createContextResearcherClient();
-        const config = { ...baseConfig, model: "custom/first" };
-        await runContextResearcher({ client, projectPath: "/p", userMessage: "x", config });
-        const [[{ body }]] = (client.session.prompt as ReturnType<typeof mock>).mock.calls;
-        expect(body.model).toEqual({ providerID: "custom", modelID: "first" });
+        for (const [model, providerID, modelID] of [
+            ["custom/first", "custom", "first"],
+            ["custom/of/a-vendor", "custom", "of/a-vendor"],
+            // OpenCode reads a name without a provider so, and has no such model.
+            ["first", "first", ""],
+        ]) {
+            const client = createContextResearcherClient();
+            const config = { ...baseConfig, model };
+            await runContextResearcher({ client, projectPath: "/p", userMessage: "x", config });
+            const [[{ body }]] = (client.session.prompt as ReturnType<typeof mock>).mock.calls;
+            expect(body.model).toEqual({ providerID, modelID });
+        }
     });
 
     // Rejects a retry of the prompt with the model that an error names, in each form in which a host can name one.
@@ -433,6 +463,8 @@ describe("runContextResearcher", () => {
         expect(ofSession.mock.calls).toEqual([
             ["ses_one", "failed to delete context_researcher child session:", failure],
         ]);
+        // It can still run, and its text keeps OpenCode's own and a summary by another model out.
+        expect(childSystemTexts.has("context_researcher-child")).toBe(true);
     });
 
     it("uses config system_prompt when provided", async () => {
