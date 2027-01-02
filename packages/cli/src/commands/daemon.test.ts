@@ -216,12 +216,22 @@ describe("daemon command contract", () => {
             result(command, { reason, versions: { ...result(command).versions, proof } });
         const started = {
             start: answer("start", "started", "current"),
-            restart: answer("restart", "started", "current"),
+            // No daemon ran, so this one stopped none.
+            restart: {
+                ...answer("restart", "started", "current"),
+                effects: { stop_committed: false, start_committed: true },
+            },
+        };
+        const stopped = {
+            ...answer("status", "not_running", null),
+            ok: false,
+            state: "stopped",
+            remediation: "run_daemon_start",
         };
         const launcher = join(scratch, "launcher.sh");
         writeFileSync(
             launcher,
-            `#!/bin/sh\ncase "$1" in\nprobe) echo '${JSON.stringify(answer("status", "healthy", null))}';;\n` +
+            `#!/bin/sh\ncase "$1" in\nprobe) echo '${JSON.stringify(stopped)}'; exit 1;;\n` +
                 `restart) echo '${JSON.stringify(started.restart)}';;\n*) echo '${JSON.stringify(started.start)}';;\nesac\n`,
             { mode: 0o700 },
         );

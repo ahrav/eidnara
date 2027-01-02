@@ -1,4 +1,4 @@
-import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
+import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import {
     chmodSync,
@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { everyLogCall } from "../../testing/every-log-call";
 import { waitFor } from "../../testing/rpc-websocket";
 import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
@@ -3795,15 +3796,29 @@ grep -q '"ok":true' answer.json`,
         onTestFinished(async () => {
             letGo();
             await ends();
-            if (existsSync(path.dirname(store))) chmodSync(path.dirname(store), 0o700);
             rmSync(scratch, { recursive: true, force: true });
         });
         return { policy, store, hold, letGo, ends, starts: () => invocations(at("calls")).length };
     }
 
+    /** Has each look for the file of `store` begin with `slip`, and counts them. Every other look is the disk's. */
+    function slipIntoLook(store: string, slip: () => void) {
+        const real = fs.lstatSync;
+        const looks: string[] = [];
+        const spy = spyOn(fs, "lstatSync").mockImplementation(((file, options) => {
+            if (file === path.join(store, "store.db")) {
+                looks.push(file);
+                slip();
+            }
+            return real(file, options);
+        }) as typeof fs.lstatSync);
+        onTestFinished(() => spy.mockRestore());
+        return looks;
+    }
+
     // Rejects a look behind the start, which finds the store that the daemon made, one for the directory, in which OpenCode
-    // has written by then, one that takes each failed look for a new store, a word on a start that made no daemon, and a
-    // member of the result.
+    // has written by then, one that takes each failed look for a new store, one through a link, behind which the daemon opens
+    // none, a word on a start that made no daemon, and a member of the result.
     test.each([
         ["start", "nothing", "started", true],
         ["restart", "nothing", "started", true],
@@ -3811,11 +3826,11 @@ grep -q '"ok":true' answer.json`,
         ["start", "a store", "started", false],
         ["start", "a directory that is closed", "started", false],
         ["start", "a file where a directory belongs", "started", false],
+        ["start", "a link to nothing", "started", false],
+        ["start", "a link to a directory", "started", false],
         ["start", "nothing", "already_running", false],
         ["start", "nothing", "harness_unavailable", false],
     ] as const)("%s over %s, answered with %s: %p", async (command, found, reason, isNew) => {
-        // A closed directory is open to root.
-        if (found === "a directory that is closed" && process.getuid?.() === 0) return;
         const answer =
             reason === "harness_unavailable"
                 ? harnessUnavailableResultJson()
@@ -3823,12 +3838,71 @@ grep -q '"ok":true' answer.json`,
         const { policy, store } = overNoStore(answer);
         if (found !== "nothing") mkdirSync(path.dirname(store), { recursive: true });
         if (found === "a file where a directory belongs") writeFileSync(store, "");
+        else if (found.startsWith("a link")) fs.symlinkSync("elsewhere", store);
         else if (found !== "nothing") mkdirSync(store);
+        if (found === "a link to a directory") mkdirSync(path.join(store, "../elsewhere"));
         if (found === "a store") writeFileSync(path.join(store, "store.db"), "");
-        if (found === "a directory that is closed") chmodSync(path.dirname(store), 0);
+        const looks = slipIntoLook(store, () => {
+            if (found === "a directory that is closed")
+                throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+        });
         const result = await policy[command]();
         expect(policy.newStore(result)).toBe(isNew ? store : undefined);
-        expect(JSON.stringify(result)).toBe(JSON.stringify(parseDaemonResult(answer)));
+        expect(JSON.parse(JSON.stringify(result))).toEqual(JSON.parse(answer));
+        if (found === "a directory that is closed") expect(looks).toHaveLength(1);
+    });
+
+    // Rejects a look whose time nobody counts: the launcher then begins behind the end of the command's time.
+    test.each([
+        "start",
+        "restart",
+    ] as const)("a %s whose time went into the look starts nothing", async (command) => {
+        const { policy, store, starts } = overNoStore(startResultJson(command));
+        const real = performance.now.bind(performance);
+        let ahead = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => real() + ahead);
+        onTestFinished(() => clock.mockRestore());
+        const looks = slipIntoLook(store, () => {
+            ahead = OUTER_AGGREGATE_MS;
+        });
+        const result = await policy[command]();
+        expect([result.reason, looks.length, starts()]).toEqual(["startup_timeout", 1, 0]);
+        expect(result.effects).toEqual(
+            command === "restart" ? { stop_committed: false, start_committed: false } : null,
+        );
+        expect(policy.newStore(result)).toBeUndefined();
+    });
+
+    // Rejects a callback whose failure nobody catches, which would end the harness.
+    const fail = (): never => {
+        throw new Error("/srv/data");
+    };
+    test.each([
+        ["throws", fail],
+        ["rejects", async () => fail()],
+    ])("costs its word alone where the callback %s", async (_how, fails) => {
+        const unhandled = mock(() => undefined);
+        process.on("unhandledRejection", unhandled);
+        onTestFinished(() => void process.off("unhandledRejection", unhandled));
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        onTestFinished(() => warned.mockRestore());
+        const onNewStore = mock(fails);
+        const { policy, store, hold, letGo, ends } = overNoStore(STARTED);
+        const asked = { ...demand, onNewStore };
+        const outcome = await policy.demandStart(asked);
+        expect(outcome).toMatchObject({ result: { reason: "started" }, storage: "ready" });
+        // Once more behind a caller that has left.
+        rmSync(store, { recursive: true });
+        hold();
+        const late = { cause_kind: "deadline" };
+        await expect(policy.demandStart({ ...asked, deadlineMs: 20 })).rejects.toMatchObject(late);
+        letGo();
+        await ends();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(onNewStore.mock.calls).toEqual([[store], [store]] as never);
+        expect(unhandled).not.toHaveBeenCalled();
+        const line = ["[managed-start] a new store was not told"];
+        expect(warned.mock.calls).toEqual([line, line]);
     });
 
     /** A session over `policy`: its demand start, each store that its callback hears of, and what the person is told. */
@@ -3837,6 +3911,8 @@ grep -q '"ok":true' answer.json`,
             policy,
         );
         onTestFinished(() => factory.mockRestore());
+        const logs = everyLogCall(spyOn);
+        onTestFinished(logs.restore);
         const heard: string[] = [];
         const told: unknown[] = [];
         const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
@@ -3850,7 +3926,7 @@ grep -q '"ok":true' answer.json`,
                 announcer.newStore(directory);
             },
         });
-        return { start, heard, told };
+        return { start, heard, told, logs };
     }
 
     /** The notice as it is shown and as it is logged. Eidnara is not off with it. */
@@ -3863,7 +3939,7 @@ grep -q '"ok":true' answer.json`,
     // Rejects a word to each demand that waits, and one at every start.
     test("tells ten demands of a session once, and a second start tells nothing", async () => {
         const { policy, store, hold, letGo, starts } = overNoStore(STARTED);
-        const { start, heard, told } = sessionOver(policy);
+        const { start, heard, told, logs } = sessionOver(policy);
         hold();
         const ten = Array.from({ length: 10 }, () => start(demand));
         letGo();
@@ -3873,6 +3949,7 @@ grep -q '"ok":true' answer.json`,
         expect(told).toEqual([noticeOf(store)]);
         await start(demand);
         expect([starts(), heard.length]).toEqual([2, 1]);
+        expect(logs.text()).not.toContain(store);
     });
 
     // Rejects a word that is made from the caller's outcome, since neither caller gets one.
@@ -3890,12 +3967,14 @@ grep -q '"ok":true' answer.json`,
 
     // Rejects one that is made from the start which a caller's error carries: behind the start's end it carries none.
     test("tells of it where the caller leaves while the new daemon is asked for its build", async () => {
-        const compatibilityProbe = () => new Promise<never>(() => {});
-        const { policy, store, ends } = overNoStore(STARTED, { compatibilityProbe });
+        const build = Promise.withResolvers<ReturnType<typeof compatibleObservation>>();
+        onTestFinished(() => build.resolve(compatibleObservation()));
+        const compatibilityProbe = mock(() => build.promise);
+        const { policy, store } = overNoStore(STARTED, { compatibilityProbe });
         const { start, told } = sessionOver(policy);
         const caller = new AbortController();
         const left = start({ ...demand, signal: caller.signal });
-        await ends();
+        await waitFor(() => compatibilityProbe.mock.calls.length === 1, "the look at the build");
         caller.abort();
         await expect(left).rejects.toMatchObject({ cause_kind: "aborted" });
         expect(told).toEqual([noticeOf(store)]);

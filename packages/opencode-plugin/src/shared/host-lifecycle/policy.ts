@@ -810,7 +810,11 @@ export class HostLifecyclePolicy {
                             rootResolution.ok ? rootResolution.root : undefined,
                         );
                     const store = this.newStore(settled);
-                    if (store !== undefined) request.onNewStore?.(store);
+                    // Nobody waits for this callback, so what it throws or rejects with is caught here.
+                    if (store !== undefined)
+                        void (async () => request.onNewStore?.(store))().catch(() =>
+                            log.warn("[managed-start] a new store was not told"),
+                        );
                 },
                 () => logFailedStart("internal_error"),
             );
@@ -1165,6 +1169,7 @@ export class HostLifecyclePolicy {
     ): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
+        const admittedAt = monotonicNow();
         if (this.currentTarget() === null) {
             const state = preNativeState(classifyPreNativeRoots(preflight.root));
             const reason = this.bootstrapFailure ?? "native_payload_missing";
@@ -1172,9 +1177,12 @@ export class HostLifecyclePolicy {
         }
         // Ahead of the launcher, whose daemon makes the file.
         const store = command === "stop" ? undefined : newStoreDirectory(preflight.root);
+        // The two looks since the preflight spend from the command's time as well. They hold the thread as its own looks at
+        // the same disk do, and nothing ends one that the disk does not answer.
+        const deadlineMs = preflight.deadlineMs - (monotonicNow() - admittedAt);
         const { result, daemonMayHaveChanged } = await this.invokeMutation(
             command,
-            preflight,
+            { root: preflight.root, deadlineMs },
             startupEnvelope,
         );
         if (daemonMayHaveChanged) this.lifecycleGeneration += 1;

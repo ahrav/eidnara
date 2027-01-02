@@ -253,11 +253,13 @@ function lookAt(entry: string): Stats | undefined {
 
 /**
  * The directory of the Memory Store under `dataRoot` where a start would begin a new one, since no store's file is there.
- * `undefined` where one is, and where the look failed for any reason but "no such file", which is no sign of a new store.
+ * `undefined` where one is, where the look failed for any reason but "no such file", which is no sign of a new store, and
+ * where a link or a file stands in the directory's place, since the daemon opens no store there.
  */
 export function newStoreDirectory(dataRoot: string): string | undefined {
     const directory = storageSubtreePath(dataRoot);
     try {
+        if (lookAt(directory)?.isDirectory() === false) return undefined;
         return lookAt(path.join(directory, "store.db")) === undefined ? directory : undefined;
     } catch {
         return undefined;
