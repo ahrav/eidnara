@@ -10648,6 +10648,16 @@ fn compute_active_overlay_decisions(
     let tag_mint_tokenized_bytes = tag_mint_work.tokenized_bytes;
     let tag_mints = tag_mint_rows(tag_rows, tag_mint_work.inputs, ctx.now_ms);
     let tag_mint_ms = elapsed_ms(tag_mint_started_at);
+    if !temporal_enabled {
+        // The frontier stays where it is, so that time markers turned on later find these prompts undecided.
+        return Ok(PendingOverlayDecisions {
+            tag_mints,
+            tag_mint_candidates,
+            tag_mint_tokenized_bytes,
+            tag_mint_ms,
+            ..Default::default()
+        });
+    }
     let temporal_started_at = Instant::now();
 
     let mint_by_block = tag_rows
@@ -10700,10 +10710,6 @@ fn compute_active_overlay_decisions(
             continue;
         }
 
-        if !temporal_enabled {
-            previous_new_user_mint = Some(current_mint);
-            continue;
-        }
         let marker_text = if authored_tail.is_some_and(|tail| tail.mid == message.mid) {
             // The gap spans the proxy's ingress and completion observations.
             // Using module-side `now_ms` would add queue and blocking-arm latency to every gap.
@@ -30750,6 +30756,29 @@ pub(crate) mod tests {
             disabled_request.request_observed_at_ms = Some(730_000);
             let disabled = transform(&s, &disabled_request, &temporal_disabled).unwrap();
             assert_eq!(tail_bytes(&disabled, "m3"), "question");
+        });
+    }
+
+    /// A session that ran with the time markers off has its tags, and its prompt gets a marker once they are on. Rejects a pass that leaves the tags out with the markers, and one that moves the frontier past a prompt it did not decide on.
+    #[test]
+    fn temporal_gap_turned_on_in_a_session_that_ran_without_it_marks_its_prompt() {
+        run_active_surface_test(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let messages = vec![wire_item("user", "m1", 1, &["question"])];
+            let mut request = active_cc_req("temporal-later", "cfg0", messages);
+            request.prev_response_completed_at_ms = Some(10_000);
+            request.request_observed_at_ms = Some(730_000);
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 730_000);
+            for (is_on, served) in [
+                (false, "§1§ question"),
+                (false, "§1§ question"),
+                (true, "<!-- +12m -->\n§1§ question"),
+            ] {
+                ctx.temporal_awareness = is_on;
+                let response = transform(&s, &request, &ctx).unwrap();
+                assert_eq!(tail_bytes(&response, "m1"), served);
+            }
         });
     }
 
