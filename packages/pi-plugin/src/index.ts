@@ -1451,8 +1451,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
-    /** Sessions whose latest pass got no answer from a daemon that is there, until their turn ends. */
-    const unansweredSessions = new Set<string>();
     const stateNoticed = new Set<string>();
     // A switch leaves them as they are: a session can go on behind one that was called off. The first two let a session go
     // once it was told of the outage's end.
@@ -1472,7 +1470,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
-        unansweredSessions.delete(sessionId);
         // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
         // it what it has not sent.
         offerTyped(sessionId, ctx);
@@ -1566,7 +1563,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            if (declined?.noAnswer === "silent") unansweredSessions.add(sessionId);
             const refused = outcome && refusedNotice(outcome, "pi");
             const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
@@ -1588,7 +1584,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 (m) =>
                     m.role === "compactionSummary" &&
                     typeof m.summary === "string" &&
-                    endsInMemory(m.summary),
+                    endsInMemory(m.summary.trimEnd()),
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
             const noAnswer = declined?.noAnswer;
@@ -2218,16 +2214,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // While no daemon serves the session each offer waits out its time, and a switch and the close
             // wait for them all. The turn's checkpoint reads the entries still on the branch.
             if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
-            // Behind a turn whose checkpoint is out the offers wait side by side, so that they end together, and take nothing
-            // that it has for an earlier project.
-            const turnsOut = handInsOf(sessionId).filter(({ isOffer }) => !isOffer);
-            const isMoved = turnsOut.some(({ root }) => root !== scope.projectRoot);
-            const own = { sessionId, root: scope.projectRoot, isOffer: true };
-            handIns.add(own);
             const offer = (async () => {
-                if (turnsOut.length === 0) await previous;
+                await previous;
                 try {
-                    await send([...(isMoved ? [] : earlier), ...added]).catch((error) => {
+                    await send([...earlier, ...added]).catch((error) => {
                         if (error?.code !== "invalid_params" || earlier.length === 0) throw error;
                         warnFailed(
                             sessionId,
@@ -2239,10 +2229,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 } catch (error) {
                     warnFailed(sessionId, "memory capture of typed input pending:", error);
                     logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
-                } finally {
-                    handIns.delete(own);
                 }
-                await previous;
             })();
             typedOffers.set(sessionId, offer);
             void offer.then(() => {
@@ -2625,53 +2612,28 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
-     * later turn takes the place of one that waits, unless `isKept` says that it was of another project, or on a branch
-     * that lacks the `leaf` of this one. A compaction can run its own checkpoint beside them.
+     * later turn takes the place of one that waits. A compaction can run its own checkpoint beside them.
      */
-    type TurnCheckpoint = {
-        root: string;
-        leaf?: string;
-        isKept: boolean;
-        settled: Promise<void>;
-    };
-    const turnCheckpoints = new Map<string, TurnCheckpoint>();
-    /** What is on its way to the daemon or waits for its turn there, with the project that it is for: early offers, and the
-     * checkpoints of turns. */
-    const handIns = new Set<{ sessionId: string; root: string; isOffer: boolean }>();
-    const handInsOf = (sessionId: string) =>
-        [...handIns].filter((handIn) => handIn.sessionId === sessionId);
+    const turnCheckpoints = new Map<string, Promise<void>>();
     /** Each session switch increments `switches` to signal earlier turn checkpoints to stop. */
     let switches = 0;
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
         // With no route on the present connection the daemon does not serve the session, as while it
-        // starts, and one that gave the turn's pass no answer can keep the route. The checkpoint can then
-        // take the time limits of two calls, for which Pi would hold what the user types, so it goes on
-        // behind the turn. Where something is out for the folder's earlier project, the turn waits all the same: a daemon
-        // that comes back and takes that refuses what is typed next for the new project.
-        const before = turnCheckpoints.get(sessionId);
-        const root = resolveProjectRootDirectory(ctx.cwd);
-        const isMoved = handInsOf(sessionId).some((handIn) => handIn.root !== root);
-        const isSilent = unansweredSessions.delete(sessionId) && !isMoved;
-        const isAwaited = !isSilent && moduleClient.hasSessionRoute?.(sessionId) !== false;
+        // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
+        // what the user types, so it goes on behind the turn.
+        const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
-        const own: TurnCheckpoint = { root, isKept: false, settled: Promise.resolve() };
-        const handIn = { sessionId, root, isOffer: false };
         const run = async () => {
             // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            // The pairing has synced the branch's index, and moved this mark to its leaf.
-            own.leaf = typingBySession.get(sessionId)?.readLeaf;
-            const isLeft = before?.leaf && branchOf(sessionId).indexOf(before.leaf) === undefined;
-            if (before && (before.root !== root || isLeft)) before.isKept = true;
-            const previous = before?.settled;
+            const previous = turnCheckpoints.get(sessionId);
             const isNext = async () => {
                 await previous;
                 await typedOffers.get(sessionId);
                 // A later turn's checkpoint reads the entries still on the branch.
-                return own.isKept || turnCheckpoints.get(sessionId) === own;
+                return turnCheckpoints.get(sessionId) === settled;
             };
-            handIns.add(handIn);
             try {
                 // Both waits come ahead of the call, so that one which has yet to call can give way.
                 if (!isAwaited) await checkpointAndDrainMemory(ctx, { stop, isNext });
@@ -2680,17 +2642,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Also a turn with nothing to send settles behind the one before it, which the next turn
                 // waits for through this one.
                 await previous;
-                handIns.delete(handIn);
                 // A refusal of the start that this checkpoint asked for is queued by now. If the session
                 // ends, the next session in the same module instance reports it.
                 if (!isEnding) showPendingStartNotices(ctx);
             }
         };
         const checkpoint = run();
-        own.settled = checkpoint.catch((error) =>
+        const settled = checkpoint.catch((error) =>
             warnFailed(sessionId, "memory checkpoint of a turn failed:", error),
         );
-        turnCheckpoints.set(sessionId, own);
+        turnCheckpoints.set(sessionId, settled);
         if (isAwaited) await checkpoint;
     }
     /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */
@@ -2821,10 +2782,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } catch (error) {
             warnFailed(ended, "session file not noted:", error);
         }
-        // While no daemon serves the session, or one gives no answer, its status would take the call's whole time, so the
-        // next end asks.
-        const isServed =
-            !unansweredSessions.has(ended) && moduleClient.hasSessionRoute?.(ended) !== false;
+        // While no daemon serves the session its status would take the call's whole time, so the next end asks.
+        const isServed = moduleClient.hasSessionRoute?.(ended) !== false;
         const turnsEnd = Promise.all([checkpointTurn(ended, ctx), isServed && bookSummaries(ctx)]);
         await untilOverdue(turnsEnd, ctx.signal);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
@@ -3149,7 +3108,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
-        unansweredSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
         unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);

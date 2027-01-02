@@ -1675,9 +1675,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         MAX_LIVE_USAGE_SESSIONS,
     );
     /** What each session was told last of a request without the project's memory, until it was told of one that has it again. */
-    const memoryNoticed = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
+    const memoryNoticed = new Map<string, string>();
     /** The same of a daemon that gave no answer, or was lost behind the request, until it was told of one that answers again. */
-    const answerNoticed = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
+    const answerNoticed = new Map<string, string>();
     /** Which words of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
     const ended = new BoundedSessionMap<string[]>(MAX_TRACKED_SESSIONS);
     const noticeOnce = (
@@ -1816,21 +1816,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** For words that say "this request", once for each outage that `noticed` holds of a session: the word on a declined
      * request, and behind it, where it `isReturn`, the one on an applied request. Behind that the next outage is told anew.
-     * At its turn the session's own terminals are told, and every terminal only where none of those took it, while the
-     * session's latest request has ended as this one. A session that OpenCode has not named as the user's own is told at a
-     * later request. */
+     * At its turn the session's own terminals are told, and every terminal only where none of Eidnara's is connected, while
+     * the session's latest request has ended as this one. A session that OpenCode has not named as the user's own is told at a
+     * later request, and the answer says whether it was named. */
     const noticeOwn = (
-        noticed: BoundedSessionMap<string>,
+        noticed: Map<string, string>,
         sessionId: string,
         message: string,
         isReturn = false,
-    ): void => {
+    ): boolean => {
         const isOwn = () =>
             ownSessionCreatedAt(sessionId) !== undefined && !subagentSessions.has(sessionId);
-        if (!isOwn()) return;
+        if (!isOwn()) return false;
         ended.set(sessionId, [...(ended.peek(sessionId) ?? []), message]);
         const holds = () => {
-            const last = noticed.peek(sessionId);
+            const last = noticed.get(sessionId);
             const isLess =
                 LAST_FORM_NOTICES.includes(last ?? "") && !LAST_FORM_NOTICES.includes(message);
             const isDue = isReturn ? last !== undefined : last === undefined || isLess;
@@ -1839,12 +1839,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
         const show = () =>
             (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
-            showHostToast(deps.client, toast);
+            (!isTuiConnected() && showHostToast(deps.client, toast));
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => {
             if (isTold && isReturn) noticed.delete(sessionId);
             else if (isTold) noticed.set(sessionId, message);
         });
+        return true;
     };
     /** Says once in a session which memory it has where its folder lies below a checkout's root, as soon as OpenCode has named
      * the folder. It reads nothing ahead of that: a read that fails would choose the session's root. */
@@ -2072,11 +2073,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const { enabled, auto_inject } = deps.config.memory ?? {};
         const hasMemory = enabled !== false && auto_inject?.enabled !== false;
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
-        const isLast = without?.servedLastApplied;
+        // A last form that holds no memory leaves the request without it.
+        const isLast = without?.servedLastApplied && without.hasMemoryBlock;
         const noAnswerNotice = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
         const notUpNotice = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
-        if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, noAnswerNotice);
-        else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, notUpNotice);
+        const isTold = without?.noAnswer
+            ? noticeOwn(answerNoticed, sessionId, noAnswerNotice)
+            : without?.isNotUp && noticeOwn(memoryNoticed, sessionId, notUpNotice);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
         if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
@@ -2099,9 +2102,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The status names the present cause, and the one before it no longer.
         if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
-        if (without?.noAnswer || without?.isNotUp) {
+        if (isTold) {
             // The word on the daemon stands in its place.
-            if (standingNotices.get(sessionId) === BARE_NOTICE) standingNotices.delete(sessionId);
+            standingNotices.delete(sessionId);
             return;
         }
         const tell = (
