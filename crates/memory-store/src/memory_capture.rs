@@ -120,7 +120,7 @@ const GIVEN_UP_ANSWERS: [u8; 2] = [2, 1];
 /// session or an operator's act on the project abandoned, and for the record of a message refused for its principal.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted','project_restored','refused_for_principal'))),0) FROM memory_capture_jobs WHERE project=?1";
 /// The queues of the project `?2` but `?1`: `?2` itself, and behind a `:`, which `;` follows in the order of the bytes, one
-/// for each principal.
+/// for each principal. The host's names of projects are digests of one length, so none of another project stands between.
 const OTHER_QUEUES_SQL: &str = "SELECT DISTINCT project FROM memory_capture_jobs WHERE project>=?2 AND project<?2||';' AND project<>?1";
 /// The act of an operator on a project that abandons sources of its queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2480,8 +2480,7 @@ impl MemoryStore {
                 .query_map([key, queue_project(key)], |row| row.get(0))?
                 .collect()
         })?;
-        let of_project = |other: &&String| queue_project(other) == queue_project(key);
-        for other in others.iter().filter(of_project) {
+        for other in &others {
             if self.memory_capture_status(other)? != CaptureQueueStatus::default() {
                 return Ok(true);
             }
