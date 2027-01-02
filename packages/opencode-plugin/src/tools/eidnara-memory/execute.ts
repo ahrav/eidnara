@@ -98,6 +98,8 @@ async function readMarks(
 ): Promise<ReadonlyMap<string, MemoryMark> | undefined> {
     const marks = new Map<string, MemoryMark>();
     if (!rows.some((row) => row.labeled)) return marks;
+    // Another daemon, or the same one for another reader, did not serve these rows, so it is not asked.
+    if (client.connectionIdentity() !== connection) return undefined;
     const disputed = new Set<string>();
     const stale = await readStaleMarks(client, rows, signal, undefined, disputed);
     if (stale === undefined || client.connectionIdentity() !== connection) return undefined;
@@ -960,10 +962,15 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `get accepts at most ${GET_MAX_CLAIMS} objectIds; ${wanted.length} were given. Split the request.`,
             );
         }
-        const read = await readMemoryRows(client, signal, wanted);
+        let connection = client.connectionIdentity();
+        let read = await readMemoryRows(client, signal, wanted);
+        const current = client.connectionIdentity();
+        if (current !== connection) {
+            // Another daemon can have served these rows, so they are read once more, from the one that is there now. Where that gives none, the first ones stand. The lookup and the marks behind them count for the connection of the rows alone.
+            const again = await readMemoryRows(client, signal, wanted);
+            if (again.ok) [connection, read] = [current, again];
+        }
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
-        // Behind the read, which is sent again by itself where the connection changed under it.
-        const connection = client.connectionIdentity();
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
         const unread = wanted.filter((id) => !returnedIds.has(id));
         let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
@@ -973,10 +980,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
-        const rows = [
-            ...read.rows.filter((row) => wanted.includes(row.object.object_id)),
-            ...newest.rows,
-        ];
+        // A row that neither read was asked for answers no id, one that both gave answers once, and one that has expired is asked about no more.
+        const asked = new Set([...wanted, ...newest.heads.map(([, head]) => head)]);
+        const askedAt = Date.now();
+        const rows = [...read.rows, ...newest.rows].filter(
+            (row) => asked.delete(row.object.object_id) && isServedMemoryDecisionRow(row, askedAt),
+        );
         const marks = await readMarks(client, rows, connection, signal);
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
         const nowMs = Date.now();
@@ -986,16 +995,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const foundIds = new Set(found.map((row) => row.object.object_id));
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
-        const notes = [
-            ...heads.map(([id, head]) => earlierVersionText(id, head)),
-            ...(found.some((row) => row.marked) ? [MARKED_NOTE] : []),
-            ...(!marks && found.some((row) => row.labeled) ? [MARKS_UNREAD_NOTE] : []),
-        ];
-        const budgetBytes =
-            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
-            (notes.length > 0 ? serializedBytes({ notes }) : 0);
+        const headNotes = heads.map(([id, head]) => earlierVersionText(id, head));
+        const markNote = marks ? MARKED_NOTE : MARKS_UNREAD_NOTE;
+        const firstNoted = found.findIndex((row) => (marks ? row.marked : row.labeled));
+        const pack = (rows: readonly MarkedRow[], notes: string[]) => {
+            const noteBytes = notes.length > 0 ? serializedBytes({ notes }) : 0;
+            const budgetBytes = EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES - noteBytes;
+            return { ...packMemoryViews(rows, memoryView, budgetBytes), notes, budgetBytes };
+        };
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView, budgetBytes);
+        let packed = pack(found, firstNoted < 0 ? headNotes : [...headNotes, markNote]);
+        if (found.length - packed.elidedRows.length <= firstNoted) {
+            // No row that the note speaks of found room beside it, so the rows ahead of the first one are packed without it, and none is cut for the note of a row that is elided.
+            packed = pack(found.slice(0, firstNoted), headNotes);
+            packed.elidedRows.push(...found.slice(firstNoted));
+        }
+        const { notes, budgetBytes } = packed;
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));

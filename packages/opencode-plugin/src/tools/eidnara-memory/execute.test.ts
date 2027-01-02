@@ -1713,9 +1713,15 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         transport.call = async (args) => reply(args).finally(() => controller.abort());
         const args = { objectIds: [id("1")] };
         const text = await run(client, "get", args, "call-get-served", controller.signal);
-        expect(idsOf(JSON.parse(text))).toEqual([id("1")]);
-        // The question for its mark is cancelled with the call.
+        const answer = JSON.parse(text);
+        expect(idsOf(answer)).toEqual([id("1")]);
+        // The question for its mark is cancelled with the call, and the answer says that it has none.
         expect(transport.methods()).toEqual(["kernel.read"]);
+        expect(answer.memories[0]).toMatchObject({ labeled: true });
+        expect(answer.memories[0]).not.toHaveProperty("marked");
+        expect(answer.notes).toEqual([
+            "Which of these memories are marked stale or disputed could not be read.",
+        ]);
     });
 
     test.each([2, 3])("a caller that cancels at reply %i is told so", async (endsAt) => {
@@ -1823,6 +1829,7 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         knownAsOf: expect.any(Number),
     });
 
+    // Rejects a `get` that says nothing of a mark, and one that marks every labeled memory.
     test("says which is marked stale and which is disputed, with one note, and nothing more of a labeled one", async () => {
         const { transport, get } = seeded(
             ["a", false, "active"],
@@ -1832,15 +1839,14 @@ describe("executeEidnaraMemory get of a marked memory", () => {
             ["e", false, "stale"],
         );
         const reply = await get();
-        expect(new Set(reply.memories)).toStrictEqual(
-            new Set([
-                view("a", false),
-                view("b", true),
-                view("c", true, "stale"),
-                view("d", true, "disputed"),
-                view("e", true, "stale"),
-            ]),
-        );
+        // The newest is served first.
+        expect(reply.memories).toStrictEqual([
+            view("e", true, "stale"),
+            view("d", true, "disputed"),
+            view("c", true, "stale"),
+            view("b", true),
+            view("a", false),
+        ]);
         expect(reply.notes).toEqual([MARKED]);
         // One question behind the read, and none about the memory that is not labeled.
         expect(transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
@@ -1848,6 +1854,7 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect([...ids].sort()).toEqual(["b", "c", "d", "e"].map(id));
     });
 
+    // Rejects a question for the marks on every `get`, and a note without a mark.
     test.each<[string, Seeded, string[]]>([
         ["labeled", ["b", true, "active"], ["kernel.read", "kernel.chain"]],
         ["not labeled", ["a", false, "active"], ["kernel.read"]],
@@ -1877,27 +1884,153 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         ]);
     });
 
+    // Rejects a memory that reads as unmarked where nobody said so.
     test("says that the marks could not be read, and marks no memory, where they got no answer", async () => {
-        const { kernel, client, get } = seeded(["c", true, "stale"], ["d", true, "disputed"]);
+        const { kernel, get } = seeded(["c", true, "stale"], ["d", true, "disputed"]);
         const reply = kernel.reply.bind(kernel);
         kernel.reply = (call) =>
             call.method === "kernel.chain"
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : reply(call);
         const { memories, notes } = await get();
-        expect(new Set(memories)).toStrictEqual(new Set([view("c", true), view("d", true)]));
+        expect(memories).toStrictEqual([view("d", true), view("c", true)]);
         expect(notes).toEqual([UNREAD]);
+    });
 
-        // One that has expired is not returned, so nothing is said of it.
+    // Rejects a question that names a memory which the answer does not return.
+    test("asks nothing about a memory that has expired, alone or beside one that is marked", async () => {
+        const { kernel, transport, client } = seeded(["c", true, "stale"]);
         kernel.seedDecision({
             object_id: id("f"),
             decision_kind: "REJECTED_APPROACH",
             summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 }),
+            disposition: "disputed",
         });
-        const args = { objectIds: [id("f")] };
-        const expired = JSON.parse(await run(client, "get", args, "call-get-expired"));
-        expect(expired).toMatchObject({ memories: [], missingObjectIds: args.objectIds });
-        expect(expired).not.toHaveProperty("notes");
+        const get = async (...objectIds: string[]) => {
+            transport.calls.length = 0;
+            return JSON.parse(await run(client, "get", { objectIds }, "call-get-expired"));
+        };
+        const both = await get(id("c"), id("f"));
+        expect(both.memories).toStrictEqual([view("c", true, "stale")]);
+        expect(both.missingObjectIds).toEqual([id("f")]);
+        expect(transport.calls[1]?.body).toMatchObject({ ids: [id("c")] });
+        const alone = await get(id("f"));
+        expect(alone).toMatchObject({ memories: [], missingObjectIds: [id("f")] });
+        expect(alone).not.toHaveProperty("notes");
+        expect(transport.methods()).toEqual(["kernel.read"]);
+    });
+
+    // Rejects a mark of the daemon that came behind on the text that the first one served.
+    test.each([
+        ["under the first read", 1, ["kernel.read", "kernel.read", "kernel.chain"], "stale"],
+        ["under the first read and the second", 2, ["kernel.read", "kernel.read"], undefined],
+    ])("where the connection changed %s, a text has no mark of a daemon that did not serve it", async (_when, changes, methods, marked) => {
+        const { kernel, transport, client } = seeded(["c", true, "active"]);
+        let daemon = 0;
+        Object.assign(transport, { connectionIdentity: () => String(daemon) });
+        const reply = kernel.reply.bind(kernel);
+        // Each daemon behind the first holds the memory as stale, under a text of its own.
+        kernel.reply = (call) => {
+            const answer = reply(call);
+            if (daemon === changes) return answer;
+            daemon += 1;
+            const row = kernel.objects.get(id("c"));
+            const payload = { summary: `Text of daemon ${daemon}.`, rationale: "" };
+            const decision = { decision_kind: "ARCHITECTURE", payload };
+            Object.assign(row ?? {}, { disposition: "stale", decision });
+            return answer;
+        };
+        const answer = JSON.parse(await run(client, "get", { objectIds: [id("c")] }, "call-moves"));
+        expect(transport.methods()).toEqual(methods);
+        expect(answer.memories).toStrictEqual([
+            { ...view("c", true, marked), content: "Text of daemon 1." },
+        ]);
+        expect(answer.notes).toEqual([marked ? MARKED : UNREAD]);
+    });
+
+    test("rows that were served stand, with no mark, where the connection changed and the read behind it fails", async () => {
+        const { kernel, transport, client } = seeded(["c", true, "stale"]);
+        Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) =>
+            transport.calls.length === 1
+                ? reply(call)
+                : { state: { kind: "unavailable", reason: "store_starting" } };
+        const answer = JSON.parse(await run(client, "get", { objectIds: [id("c")] }, "call-gone"));
+        expect(answer.memories).toStrictEqual([view("c", true)]);
+        expect(answer.notes).toEqual([UNREAD]);
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.read"]);
+    });
+
+    // Rejects a memory that nobody asked for, returned or named in the question for the marks, and one that is returned twice.
+    test("a row that the read of a newest version was not asked for is neither returned nor asked about", async () => {
+        const { kernel, transport, client } = harness();
+        const version = (letter: string) => ({
+            object_id: id(letter),
+            decision_kind: "ARCHITECTURE",
+            summary: `Text ${letter}.`,
+        });
+        kernel.seedDecision(version("a"));
+        kernel.seedCorrection(id("a"), { ...version("d"), disposition: "disputed" });
+        kernel.seedDecision({ ...version("e"), disposition: "stale" });
+        kernel.seedDecision(version("b"));
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            const body = call.body as { object_ids?: string[] };
+            if (!body.object_ids?.includes(id("d"))) return reply(call);
+            return reply({ ...call, body: { ...body, object_ids: ["b", "d", "e"].map(id) } });
+        };
+        const args = { objectIds: [id("a"), id("b")] };
+        const answer = JSON.parse(await run(client, "get", args, "call-get-extra"));
+        expect(answer.memories).toStrictEqual([view("b", true), view("d", true, "disputed")]);
+        expect(transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.chain",
+            "kernel.read",
+            "kernel.chain",
+        ]);
+        expect(transport.calls[3]?.body).toMatchObject({ ids: [id("b"), id("d")] });
+    });
+
+    // Rejects a note that is paid for out of the text of another memory, and one about a memory that is left out.
+    test.each([
+        ["the marks were read", true],
+        ["the marks got no answer", false],
+    ])("a memory keeps its whole text where the one that needs the note finds no room, and %s", async (_what, answers) => {
+        const { kernel, client } = harness();
+        const seed = (letter: string, summary: string, labeled: boolean) =>
+            kernel.seedDecision({
+                object_id: id(letter),
+                decision_kind: "ARCHITECTURE",
+                summary,
+                labeled,
+                disposition: labeled ? "disputed" : "active",
+            });
+        seed("c", "Short.", true);
+        const bytes = (value: object) => Buffer.byteLength(JSON.stringify(value), "utf8");
+        const get = async (...letters: string[]) => {
+            const args = { objectIds: letters.map(id) };
+            return JSON.parse(await run(client, "get", args, "call-get-room"));
+        };
+        seed("a", "", false);
+        const empty = bytes((await get("a")).memories[0]);
+        // The newest, so it is served first. It leaves 20 bytes of the budget.
+        const text = "x".repeat(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES - empty - 20);
+        seed("b", text, false);
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) =>
+            call.method === "kernel.chain" && !answers
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        const answer = await get("b", "c");
+        expect(answer.memories).toHaveLength(1);
+        expect(answer.memories[0].content).toBe(text);
+        expect(answer.elidedObjectIds).toEqual([id("c")]);
+        expect(answer).not.toHaveProperty("notes");
+        // Asked for again, the one that was left out has its word, or the note that it is not known.
+        const again = await get("c");
+        expect(again.memories[0].marked).toBe(answers ? "disputed" : undefined);
+        expect(again.notes).toEqual([answers ? MARKED : UNREAD]);
     });
 
     test("the word stands on a memory whose text is cut, and its note counts toward the response budget", async () => {
@@ -1915,13 +2048,19 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(cut.content).toEndWith("… [truncated]");
         expect(cut.marked).toBe("stale");
 
-        // Twenty views of this length fill the budget to its last 20 bytes, so with the note one of them finds no room.
+        // Twenty views of this length find room in the budget, and with the note one of them does not.
         const bytes = (value: object) => Buffer.byteLength(JSON.stringify(value), "utf8");
         const [empty] = (await get([seed(98, "")])).memories;
         const room = Math.floor(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES / 20) - bytes(empty) - 1;
         const reply = await get(Array.from({ length: 20 }, (_, n) => seed(n, "x".repeat(room))));
         expect(reply.memories).toHaveLength(19);
         expect(reply.elidedObjectIds).toHaveLength(1);
+        expect(reply.notes).toEqual([MARKED]);
+        const [elided] = (await get(reply.elidedObjectIds)).memories;
+        const views = [...reply.memories, elided].map(bytes).reduce((sum, one) => sum + one, 0);
+        expect(views).toBeLessThanOrEqual(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES);
+        const noted = views + bytes({ notes: [MARKED] });
+        expect(noted).toBeGreaterThan(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES);
     });
 });
 
