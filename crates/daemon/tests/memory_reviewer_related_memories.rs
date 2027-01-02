@@ -900,26 +900,18 @@ fn a_budget_spent_after_a_disclosure_ends_the_page_with_its_hits() {
     let fixture = Fixture::open();
     seed(&fixture, 8);
     let anchor = fixture.ingest("anchor", b"anchor", false);
-    let mut broker = fixture.broker(PROJECT, std::slice::from_ref(&anchor.0));
-    let mut discovery = RelatedMemoryDiscovery::new(SUBJECT);
     let budget = EvalBudget::unbounded();
-    let reads_before = fixture.store.verified_object_reads_for_test();
-    // Cancel the budget once the store has served the first disclosure's object read (the probe read it once, the disclosure a second time); the page is mid-way through its candidates.
-    let store = &fixture.store;
-    let page = std::thread::scope(|scope| {
-        let watcher = budget.clone();
-        scope.spawn(move || {
-            while store.verified_object_reads_for_test() < reads_before + 2 {
-                std::thread::yield_now();
-            }
-            watcher.cancel();
-        });
-        discovery.page(store, &mut broker, None, &budget, fixture.now)
-    });
+    let spent = budget.clone();
+    // The first disclosure cancels the budget behind its object read; the page is mid-way through its candidates.
+    let mut broker = fixture
+        .broker(PROJECT, std::slice::from_ref(&anchor.0))
+        .with_after_load_hook_for_test(Box::new(move |_| spent.cancel()));
+    let mut discovery = RelatedMemoryDiscovery::new(SUBJECT);
+    let page = discovery.page(&fixture.store, &mut broker, None, &budget, fixture.now);
     let disclosed = broker.ledger.disclosed().count();
-    assert!(
-        disclosed >= 1,
-        "at least one hit was disclosed before the budget went"
+    assert_eq!(
+        disclosed, 1,
+        "the page stops at the candidate behind the one that spent the budget"
     );
     let page = page.expect("a page that disclosed something is delivered, not refused");
     assert_eq!(page.completeness, Completeness::BudgetBound);

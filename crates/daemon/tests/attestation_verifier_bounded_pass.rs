@@ -1471,34 +1471,40 @@ async fn cancelling_an_in_flight_pass_returns_before_its_deadline() {
     let cancel = tokio_util::sync::CancellationToken::new();
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let entered_tx = Mutex::new(Some(entered_tx));
+    let (release, held) = mpsc::channel::<()>();
+    let held = Mutex::new(held);
     let project = repo.project();
-    let task = tokio::spawn(run(
+    let mut task = std::pin::pin!(run(
         Arc::clone(&counters),
         Arc::new(move || Some(Arc::clone(&kernel))),
         Arc::new(move || vec![project.clone()]),
-        Arc::new({
-            let cancel = cancel.clone();
-            move |_: &Path| {
-                if let Some(entered) = entered_tx.lock().unwrap().take() {
-                    entered.send(()).unwrap();
-                }
-                let stop = Instant::now() + Duration::from_secs(30);
-                while !cancel.is_cancelled() && Instant::now() < stop {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-                true
+        Arc::new(move |_: &Path| {
+            if let Some(entered) = entered_tx.lock().unwrap().take() {
+                entered.send(()).unwrap();
             }
+            // Nothing is sent. The wait ends when `release` is dropped, by a failed assertion as well.
+            let _ = held.lock().unwrap().recv();
+            true
         }),
         cancel.clone(),
     ));
-    entered_rx.await.unwrap();
-    let cancelled = Instant::now();
+    tokio::select! {
+        () = &mut task => panic!("the task ended ahead of its cancellation"),
+        entered = entered_rx => entered.unwrap(),
+    }
     cancel.cancel();
+    // The task raises the pass's budget when it is polled behind the cancellation, so the pass goes on behind that poll.
+    tokio::select! {
+        biased;
+        () = &mut task => panic!("the task joins the pass before it returns"),
+        () = std::future::ready(()) => {}
+    }
+    let released = Instant::now();
+    drop(release);
     tokio::time::timeout(Duration::from_secs(30), task)
         .await
-        .unwrap()
         .unwrap();
-    assert!(cancelled.elapsed() < PASS_DEADLINE / 2);
+    assert!(released.elapsed() < PASS_DEADLINE / 2);
     assert_eq!(counters.get("passes"), 1);
     assert_eq!(counters.get("considered"), 0);
     drop(root);

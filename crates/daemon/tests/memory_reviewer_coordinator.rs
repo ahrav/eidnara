@@ -2329,7 +2329,8 @@ async fn a_resumed_generation_with_a_cancelled_marker_completes_unknown_without_
     let cancel = CancellationToken::new();
     let run = fixture.run(&peer, Some(fixture.approval()), &cancel);
     let cancelling = async {
-        while peer.connections.load(Ordering::SeqCst) < 1 {
+        // The attempt is recorded behind the handshake, so the connection alone does not show that it began.
+        while fixture.attempts().is_empty() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
