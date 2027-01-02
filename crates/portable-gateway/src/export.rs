@@ -1,9 +1,9 @@
 //! The export of one archived workspace's memory for an operator: one `kernel.project.export` for the workspace or the
 //! existing project that a Bind names, and the file that holds its answer; behind `over`, or where the operator names
-//! persons, the pages of `kernel.project.export_page`, for each person too, and the files that hold them. It is no
-//! operation of the contract.
-//! `docs/host-wire-protocol.md` states the methods in Sections 7.23 and 7.25, and the module `memory_file` the file's
-//! form.
+//! persons, the pages of `kernel.project.export_page`, for each person too, and the files that hold them. An export of
+//! the whole workspace reads the pages of `host.project.export_page`. It is no operation of the contract.
+//! `docs/host-wire-protocol.md` states the three in Sections 7.23, 7.25 and 7.26, and the module `memory_file` the
+//! file's form.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File, OpenOptions, Permissions};
@@ -45,9 +45,10 @@ pub struct WorkspaceExport {
     /// The root of an existing project, which alone then names the project, held to what
     /// [`MemoryOrder::directory`](crate::MemoryOrder::directory) is.
     pub directory: Option<String>,
-    /// The persons whose own memories go into the file beside the workspace's. The daemon answers a memory that is kept for
-    /// one person on a route that names the person alone, so the file neither holds nor counts one of any other person.
-    pub principals: BTreeSet<String>,
+    /// The persons whose own memories go into the file beside the workspace's, and with `None` all whom the workspace
+    /// holds any for. The daemon answers a memory that is kept for one person on a route that names the person alone,
+    /// so a file for the persons named neither holds nor counts one of any other.
+    pub principals: Option<BTreeSet<String>>,
     /// The place of the file.
     pub to: PathBuf,
 }
@@ -87,6 +88,9 @@ pub struct Exported {
     retired: usize,
     kept_for_one_person: usize,
     left_out: LeftOut,
+    /// For how many persons the file holds a memory of their own, which the line does not say.
+    #[serde(skip)]
+    pub persons: usize,
     /// How many files stand beside the list, where the memory is more than one file holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     files: Option<usize>,
@@ -109,11 +113,12 @@ fn ended(word: &str, taken: bool) -> String {
 }
 
 impl WorkspaceExport {
-    /// Reads the workspace's memory over a route of its own and one for each person beside it, makes the file, readable by
-    /// its owner alone, and hands `tell` the operator's JSON line behind it. The error is the operator's line for every other
-    /// end, `tell`'s failure among them, and then this call takes its file back, or the line says that one may remain. The
-    /// connection is as a [`seed`](crate::seed) call's. A memory that one file does not hold is read in pages and written as files
-    /// of whole records at the place's name with `.1`, `.2` and so on behind it, and a list of them at the place, last.
+    /// Reads the workspace's memory over a route of its own and one for each person beside it, or whole, makes the
+    /// file, readable by its owner alone, and hands `tell` the operator's JSON line behind it. The error is the
+    /// operator's line for every other end, `tell`'s failure among them, and then this call takes its file back, or the
+    /// line says that one may remain. The connection is as a [`seed`](crate::seed) call's. A memory that one file does
+    /// not hold is read in pages and written as files of whole records at the place's name with `.1`, `.2` and so on
+    /// behind it, and a list of them at the place, last.
     ///
     /// # Panics
     ///
@@ -125,10 +130,10 @@ impl WorkspaceExport {
     ) -> Result<(), String> {
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
-        // The one answer that can hold the whole of it is of nobody's route.
-        let page = match self.principals.is_empty() {
-            true => Some(page_of(&route).await),
-            false => None,
+        // The one answer that can hold all of it is of nobody's route.
+        let page = match &self.principals {
+            Some(named) if named.is_empty() => Some(page_of(&route).await),
+            _ => None,
         };
         let workspace = shared_scope(route.project_root());
         let is_over = |page: &_| {
@@ -189,15 +194,19 @@ impl WorkspaceExport {
         tell(&line).map_err(|_| ended("line_not_printed", back(&placed)))
     }
 
-    /// The pages of `route`, which names nobody, as [`pages_of`] reads them, with the records of each person that the export
-    /// names among its own. Each person's pages are read on a route of its own, and the workspace may be restored meanwhile,
-    /// and an erase passes under an archive too: so the state of the first, its archive among it, is asked once more behind
-    /// the last. `None` where it is another one, or a person's pages hold the workspace's own records unlike.
+    /// The pages of the whole workspace, or those of `route`, which names nobody, as [`pages_of`] reads them, with the
+    /// records of each person that the export names among its own. Each person's pages are read on a route of its own,
+    /// and the workspace may be restored meanwhile, and an erase passes under an archive too: so the state of the
+    /// first, its archive among it, is asked once more behind the last. `None` where it is another one, or a person's
+    /// pages hold the workspace's own records unlike.
     async fn pages(&self, config: &GatewayConfig, route: &Route) -> Result<Option<Paged>, String> {
-        let Some(mut shared) = pages_of(route, |_| true, false).await? else {
+        let Some(principals) = &self.principals else {
+            return pages_of(route, Whose::Everyones, |_| true, false).await;
+        };
+        let Some(mut shared) = pages_of(route, Whose::Routes, |_| true, false).await? else {
             return Ok(None);
         };
-        if self.principals.is_empty() || !shared.is_archived {
+        if principals.is_empty() || !shared.is_archived {
             return Ok(Some(shared));
         }
         let bound = (WORDS.1, &*self.workspace, self.directory.as_deref());
@@ -206,9 +215,9 @@ impl WorkspaceExport {
             left_out: shared.left_out.clone(),
         };
         let mut states = Sha256::new_with_prefix(&shared.snapshot);
-        for name in &self.principals {
+        for name in principals {
             let named = open_named(config, route, bound, [&**name]).await?;
-            let theirs = pages_of(&named[&**name], |_| true, false).await;
+            let theirs = pages_of(&named[&**name], Whose::Routes, |_| true, false).await;
             close_named(config, named).await;
             let Some(theirs) = theirs? else {
                 return Ok(None);
@@ -218,7 +227,7 @@ impl WorkspaceExport {
                 return Ok(None);
             }
         }
-        if page_behind(route, "", "").await?.snapshot != shared.snapshot {
+        if page_behind(route, Whose::Routes, "", "").await?.snapshot != shared.snapshot {
             return Ok(None);
         }
         // The files are of all these states, and the list names them by one digest.
@@ -338,11 +347,12 @@ pub(crate) struct Page {
     pub held: Result<(Vec<Revision>, LeftOut), String>,
 }
 
-/// The `available` answer to `body` on `route` and whether it says that the workspace is archived, or the word for why
-/// there is none. The daemon judges the whole memory for each answer and gives that read an hour, and so does this.
-async fn answered(route: &Route, body: &Value) -> Result<(Value, bool), String> {
-    let hour = std::time::Duration::from_secs(60 * 60);
-    let answer = route.request_in(body, hour).await;
+/// The daemon judges the whole memory for each answer and gives that read an hour, and so does this.
+const HOUR: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// `answer` where it is `available`, and whether it says that the workspace is archived, or the word for why there is
+/// none.
+fn available(answer: Result<Value, Failure>) -> Result<(Value, bool), String> {
     let answer =
         answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| worded(&code))?;
     let state = &answer["state"];
@@ -358,7 +368,7 @@ async fn answered(route: &Route, body: &Value) -> Result<(Value, bool), String> 
 /// The page of `route`'s memory, or the word for why there is none.
 pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
     let body = route.body("kernel.project.export");
-    let (mut answer, is_archived) = answered(route, &body).await?;
+    let (mut answer, is_archived) = available(route.request_in(&body, HOUR).await)?;
     let [rows, mebibytes] = EXPORT_BOUNDS;
     let held = match answer["over"].as_str() {
         Some("rows") => Err(format!("{rows} revisions")),
@@ -385,12 +395,25 @@ pub(crate) struct Paged {
     snapshot: String,
 }
 
-/// The page of `route`'s memory behind the row `after` and of the state `of`, the first page where both are empty, or
-/// the word for why there is none.
-async fn page_behind(route: &Route, after: &str, of: &str) -> Result<Paged, String> {
-    let mut body = route.body("kernel.project.export_page");
-    (body["after"], body["snapshot"]) = (json!(after), json!(of));
-    let (mut answer, is_archived) = answered(route, &body).await?;
+/// Whose records a read of a route's project takes: those that the route reads, or every person's.
+#[derive(Clone, Copy)]
+pub(crate) enum Whose {
+    Routes,
+    Everyones,
+}
+
+/// The page of the memory of `route`'s project behind the row `after` and of the state `of`, the first page where both
+/// are empty, or the word for why there is none.
+async fn page_behind(route: &Route, whose: Whose, after: &str, of: &str) -> Result<Paged, String> {
+    let answer = match whose {
+        Whose::Everyones => route.whole_page_in(after, of, HOUR).await,
+        Whose::Routes => {
+            let mut body = route.body("kernel.project.export_page");
+            (body["after"], body["snapshot"]) = (json!(after), json!(of));
+            route.request_in(&body, HOUR).await
+        }
+    };
+    let (mut answer, is_archived) = available(answer)?;
     let rows: Result<Vec<Revision>, _> = serde_json::from_value(answer["rows"].take());
     let left_out = serde_json::from_value(answer["left_out"].take());
     let snapshot = answer["snapshot"].as_str().filter(|of| !of.is_empty());
@@ -417,17 +440,18 @@ async fn page_behind(route: &Route, after: &str, of: &str) -> Result<Paged, Stri
     })
 }
 
-/// The rows that `keeps` keeps of every page of `route`'s memory, each page asked behind the last row of the one ahead
-/// of it and under its `snapshot`, so all are of one state. Where the memory changes between two pages the read begins
-/// again; `None` says that it changed behind each beginning. A caller that lacks a page has no part of the others. A
-/// memory whose first page says that it is archived, or is not, as `until` has it, is read no further.
+/// The rows that `keeps` keeps of every page of the memory of `route`'s project, each page asked behind the last row of
+/// the one ahead of it and under its `snapshot`, so all are of one state. Where the memory changes between two pages
+/// the read begins again; `None` says that it changed behind each beginning. A caller that lacks a page has no part of
+/// the others. A memory whose first page says that it is archived, or is not, as `until` has it, is read no further.
 pub(crate) async fn pages_of(
     route: &Route,
+    whose: Whose,
     keeps: impl Fn(&Revision) -> bool,
     until: bool,
 ) -> Result<Option<Paged>, String> {
     'anew: for _ in 0..BEGINNINGS {
-        let mut page = page_behind(route, "", "").await?;
+        let mut page = page_behind(route, whose, "", "").await?;
         let (mut rows, mut seen) = (Vec::new(), HashSet::new());
         loop {
             // The rows carry no place in the export's order, so a row behind the pages ahead is one that none of them
@@ -440,7 +464,7 @@ pub(crate) async fn pages_of(
                 page.rows = rows;
                 return Ok(Some(page));
             };
-            page = match page_behind(route, &next, &page.snapshot).await {
+            page = match page_behind(route, whose, &next, &page.snapshot).await {
                 Err(word) if word == MOVED => continue 'anew,
                 page => page?,
             };
@@ -470,12 +494,14 @@ fn told(rows: &[Revision], left_out: LeftOut) -> Exported {
     let retired = rows
         .iter()
         .filter(|row| row.state == RevisionState::Retired);
+    let persons: HashSet<&String> = rows.iter().filter_map(|row| row.own.as_ref()).collect();
     Exported {
         records: firsts().count(),
         revisions: rows.len(),
         retired: retired.count(),
         kept_for_one_person: firsts().filter(|row| row.own.is_some()).count(),
         left_out,
+        persons: persons.len(),
         files: None,
         state: "written",
     }

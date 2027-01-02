@@ -58,5 +58,7 @@ mod route;
 mod scene;
 #[path = "workspace_lifecycle/show.rs"]
 mod show;
+#[path = "workspace_lifecycle/whole.rs"]
+mod whole;
 #[path = "workspace_lifecycle/workspaces.rs"]
 mod workspaces;

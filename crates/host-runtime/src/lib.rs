@@ -92,7 +92,7 @@ pub use lifecycle::{
     is_canonical_payload_digest, lifecycle_dir_path, probe_lifecycle,
 };
 pub use open_files::OpenFiles;
-pub use projects::{ProjectList, StoredProject};
+pub use projects::{ProjectList, ProjectPage, StoredProject};
 pub use runtime::{HostError, run, run_with_publish_hook};
 
 /// Writes one diagnostic line to the host's standard error through its bounded queue. A handler

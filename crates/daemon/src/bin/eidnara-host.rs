@@ -583,7 +583,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> and [--principal <name>]... or --no-principal, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> [[--principal <name>]... | --no-principal], or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -737,16 +737,16 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
     let export = portable_gateway::WorkspaceExport {
         workspace,
         directory,
-        principals,
+        principals: match (principals.is_empty(), names_nobody.is_empty()) {
+            (true, true) => None,
+            (false, false) => return Err("--no-principal stands beside no --principal".to_owned()),
+            _ => Some(principals),
+        },
         to: PathBuf::from(required(to, "--to")?),
     };
     check_workspace(&export.workspace, export.directory.as_deref())?;
     check_operator(&operator)?;
-    match (export.principals.is_empty(), names_nobody.is_empty()) {
-        (true, true) => Err("This workspace may hold memories that are kept for one person. Name each such person with `--principal <name>`, or say `--no-principal` to leave them out; nothing was written.".to_owned()),
-        (false, false) => Err("--no-principal stands beside no --principal".to_owned()),
-        _ => Ok(export),
-    }
+    Ok(export)
 }
 
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
@@ -1337,27 +1337,35 @@ const READ: &str = "read; nothing was written; a memory kept for one person is c
 /// can leave its temporary file, the whole file at its place, or both.
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
+    let persons = std::cell::Cell::new(0);
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let sent = export.send(&config, print_line);
+        let sent = export.send(&config, |line| {
+            persons.set(line.persons);
+            print_line(line)
+        });
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
         written
     })();
     let (status, line) = match done {
         Ok(()) => {
-            let whose = match export.principals.is_empty() {
-                true => "that are kept for one person",
-                false => "of anyone you did not name",
-            };
-            (
-                0,
+            let left_behind = |whose| {
                 format!(
-                    "{EXPORTED}. Memories {whose} are not in this file, and this command does not say whether there are any. Do not delete the workspace before you know."
+                    "Memories {whose} are not in this file, and this command does not say whether there are any. Do not delete the workspace before you know."
+                )
+            };
+            let whose = match (&export.principals, persons.get()) {
+                (None, 0) => "No memory in it is kept for one person.".to_owned(),
+                (None, persons) => format!(
+                    "Memories that are kept for one person are in it too, for {persons} in all, each under a digest of the name."
                 ),
-            )
+                (Some(named), _) if named.is_empty() => left_behind("that are kept for one person"),
+                (Some(_), _) => left_behind("of anyone you did not name"),
+            };
+            (0, format!("{EXPORTED}. {whose}"))
         }
         Err(line) => (1, line),
     };
@@ -1501,8 +1509,8 @@ usage: eidnara-host <command>
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
-      (takes what is kept for one person too, whoever that is, though show and export tell of it only where
-       a --principal names that person)
+      (takes what is kept for one person too, whoever that is, though show tells of it only where a
+       --principal names that person)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
   workspace show --workspace <id> [--directory <dir>] [--principal <name>]...
       (prints how many memories one workspace holds and how many of them are kept for one person; a memory
@@ -1515,10 +1523,10 @@ usage: eidnara-host <command>
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
   workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file>
-      [--principal <name>]... | --no-principal
-      (writes one archived workspace's memories to a file with their keys and revisions; a memory kept for
-       one person is carried only where a --principal names that person, and a delete takes it all the same;
-       an export that names nobody says --no-principal and leaves out what is kept for one person)
+      [[--principal <name>]... | --no-principal]
+      (writes one archived workspace's memories to a file with their keys and revisions, those that are kept
+       for one person among them, under a digest of the name; a --principal takes of these that person's
+       alone and --no-principal none, though a delete takes them all the same)
       (more than one file holds goes to <file>.1, <file>.2 and so on, with a list of them at <file>)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>

@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::config::HostInit;
-use crate::projects::ProjectList;
+use crate::projects::{ProjectList, ProjectPage};
 
 ///
 /// The host retains `provides` as raw JSON so `catalog.list` returns it without lossy rewriting.
@@ -557,6 +557,10 @@ pub struct CancelSignal {
 }
 
 impl CancelSignal {
+    pub(crate) fn of(token: CancellationToken) -> Self {
+        Self { token }
+    }
+
     /// A signal over `token`. The signal observes the token and cannot cancel it, so handing
     /// one out grants nothing beyond the read.
     #[cfg(feature = "test-support")]
@@ -871,6 +875,17 @@ pub trait HostHandler: Send + Sync + 'static {
         &self,
         _deadline: std::time::Instant,
     ) -> impl Future<Output = Option<ProjectList>> + Send {
+        async { None }
+    }
+
+    /// One page of all that a hand-over of a project carries, every person's own among it, as the JSON object that
+    /// `host.project.export_page` answers; `None` where the handler has none. The host waits for it until `cancel` is
+    /// raised, as where the connection ends, and for the handler's end behind that.
+    fn project_export_page(
+        &self,
+        _page: ProjectPage,
+        _cancel: CancelSignal,
+    ) -> impl Future<Output = Option<Vec<u8>>> + Send {
         async { None }
     }
 

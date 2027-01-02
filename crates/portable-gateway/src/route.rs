@@ -14,15 +14,15 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use host_runtime::{
-    CLIENT_ROUTE_OPEN_TIMEOUT, Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity,
-    RouteTarget, SendOutcome, TargetKind, is_own_wire,
+    CLIENT_ROUTE_OPEN_TIMEOUT, Client, ClientRoute, ConnectionInfo, ProjectPage, RequestOptions,
+    RouteIdentity, RouteTarget, SendOutcome, TargetKind, is_own_wire,
 };
 use portable_contract::Refusal;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::find::Met;
-use crate::identity::Identity;
+use crate::identity::{Identity, shared_scope};
 use crate::seed::{Intent, body_of};
 use crate::{AVAILABLE, GatewayConfig};
 
@@ -174,7 +174,7 @@ const ROUTE_ENDED: [&str; 5] = [
 /// client settles a connection's pending calls with when it retires or closes the connection (the codes its `retire` and
 /// `settle_all` are called with). A code that neither this list nor [`ROUTE_ENDED`] holds reads as a standing connection,
 /// so a test holds this list, and the codes of the other that the client makes, to the client's source.
-const CONNECTION_ENDED: [&str; 18] = [
+const CONNECTION_ENDED: [&str; 19] = [
     "connection_retired",
     "client_closed",
     "generation_retired",
@@ -192,6 +192,7 @@ const CONNECTION_ENDED: [&str; 18] = [
     "owner_close",
     "owner_close_dropped",
     "invalid_shutdown_response",
+    "invalid_export_page_response",
     "invalid_host_status_response",
 ];
 
@@ -907,6 +908,24 @@ impl Route {
     pub(crate) async fn request_in(&self, body: &Value, limit: Duration) -> Result<Value, Failure> {
         let body = self.send(body, limit).await?;
         serde_json::from_slice(&body).map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
+    }
+
+    /// A page of `host.project.export_page` for the route's project: it goes over the route's connection and on no
+    /// route, and holds what every person keeps there. `after` and `snapshot` are as for `kernel.project.export_page`.
+    pub(crate) async fn whole_page_in(
+        &self,
+        after: &str,
+        snapshot: &str,
+        limit: Duration,
+    ) -> Result<Value, Failure> {
+        let scope = shared_scope(&self.project_root);
+        let page = ProjectPage {
+            project: scope.trim_start_matches("project:").to_owned(),
+            after: after.to_owned(),
+            snapshot: snapshot.to_owned(),
+        };
+        let answer = self.client.project_export_page(&page, limit).await;
+        answer.map_err(|error| failure_of(error.outcome(), error.code()))
     }
 
     /// Ends the route's client, and with it every route of the connection.

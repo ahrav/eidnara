@@ -1764,6 +1764,7 @@ const PROTOCOL_HOST_OPS: readonly string[] = [
     "host.shutdown",
     "host.status",
     "host.projects",
+    "host.project.export_page",
 ];
 /** Wire doc 7.3: an unfiltered `catalog.list` returns exactly these modules in this order. */
 const PROTOCOL_MODULE_IDS: readonly string[] = ["context", "local_embeddings", "model_execution"];

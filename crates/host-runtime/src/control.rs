@@ -10,6 +10,7 @@ use crate::handler::{
     RouteIdentity, RouteTarget, TargetKind,
 };
 use crate::model_execution::{bedrock, network, provider_address, source_health};
+use crate::projects::ProjectPage;
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -25,6 +26,7 @@ pub const OP_CATALOG_LIST: &str = "catalog.list";
 pub const OP_HOST_SHUTDOWN: &str = "host.shutdown";
 pub const OP_HOST_STATUS: &str = "host.status";
 pub const OP_HOST_PROJECTS: &str = "host.projects";
+pub const OP_HOST_PROJECT_EXPORT_PAGE: &str = "host.project.export_page";
 
 /// `TargetIndex` restricts `route.open` targets to listed `(module, kind)`
 /// pairs.
@@ -88,6 +90,7 @@ pub enum ControlAction {
     HostShutdown,
     HostStatus,
     HostProjects,
+    HostProjectExportPage(ProjectPage),
     /// Semantic rejection with a trustworthy correlation; one terminal.
     Reject {
         code: &'static str,
@@ -143,6 +146,7 @@ pub fn parse_control(body: &[u8], binary: bool, targets: &TargetIndex) -> Contro
         OP_HOST_SHUTDOWN => ControlAction::HostShutdown,
         OP_HOST_STATUS => ControlAction::HostStatus,
         OP_HOST_PROJECTS => ControlAction::HostProjects,
+        OP_HOST_PROJECT_EXPORT_PAGE => parse_project_page(&fields),
         _ => ControlAction::Reject {
             code: CODE_UNSUPPORTED_OPERATION,
             message: "operation is not supported by this host".to_owned(),
@@ -164,6 +168,26 @@ fn parse_catalog_list(fields: &serde_json::Map<String, serde_json::Value>) -> Co
     ControlAction::CatalogList {
         module_id_filter: filter,
     }
+}
+
+fn parse_project_page(fields: &serde_json::Map<String, serde_json::Value>) -> ControlAction {
+    let text = |name: &str| Some(fields.get(name)?.as_str()?.to_owned());
+    let (Some(project), Some(after), Some(snapshot)) =
+        (text("project"), text("after"), text("snapshot"))
+    else {
+        return invalid("project, after and snapshot must be strings");
+    };
+    if !crate::is_canonical_payload_digest(&project) {
+        return invalid("project must be 64 lowercase hexadecimal digits");
+    }
+    if after.is_empty() != snapshot.is_empty() {
+        return invalid("after and snapshot are empty together");
+    }
+    ControlAction::HostProjectExportPage(ProjectPage {
+        project,
+        after,
+        snapshot,
+    })
 }
 
 fn parse_route_open(
@@ -491,7 +515,7 @@ fn serialize_catalog_response(
         op: &'static str,
         generation: u64,
         modules: &'a [CatalogModule<'a>],
-        host_ops: [&'static str; 5],
+        host_ops: [&'static str; 6],
     }
 
     let modules: Vec<CatalogModule<'_>> = manifests
@@ -519,6 +543,7 @@ fn serialize_catalog_response(
                 OP_HOST_SHUTDOWN,
                 OP_HOST_STATUS,
                 OP_HOST_PROJECTS,
+                OP_HOST_PROJECT_EXPORT_PAGE,
             ],
         },
     )
@@ -2426,7 +2451,8 @@ mod tests {
                 "catalog.list",
                 "host.shutdown",
                 "host.status",
-                "host.projects"
+                "host.projects",
+                "host.project.export_page"
             ])
         );
         // wake.create must stay absent until implemented (protocol AE10).

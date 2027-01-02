@@ -1,10 +1,11 @@
-//! The answer to `host.projects` (`docs/host-wire-protocol.md` Section 7.24).
+//! The answer to `host.projects`, and the request and the answer of `host.project.export_page`
+//! (`docs/host-wire-protocol.md` Sections 7.24 and 7.26).
 
 use std::collections::BTreeMap;
 
 use serde_json::json;
 
-use crate::control::OP_HOST_PROJECTS;
+use crate::control::{OP_HOST_PROJECT_EXPORT_PAGE, OP_HOST_PROJECTS};
 use crate::wire::MAX_CONTROL_BODY_LEN;
 
 /// A project of the list. The managed client refuses the whole answer where a digest or a count is of another form.
@@ -55,4 +56,26 @@ pub(crate) fn response_json(list: Option<ProjectList>) -> String {
         held += 1;
     }
     answer(&projects[..held])
+}
+
+/// What `host.project.export_page` asks for.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ProjectPage {
+    /// The digest of the project's root, as [`StoredProject::digest`] gives it.
+    pub project: String,
+    /// The object id of the row behind which the page begins and the `snapshot` of the answer that held it, or two
+    /// empty strings for the first page.
+    pub after: String,
+    pub snapshot: String,
+}
+
+/// `answer` is the JSON object of the handler. With none the answer says that the store is unavailable.
+pub(crate) fn page_json(answer: Option<Vec<u8>>) -> Vec<u8> {
+    let unavailable = || {
+        let state = json!({"kind": "unavailable", "reason": "store_unavailable"});
+        json!({ "state": state }).to_string().into_bytes()
+    };
+    let answer = answer.unwrap_or_else(unavailable);
+    let head = format!("{{\"op\":\"{OP_HOST_PROJECT_EXPORT_PAGE}\",\"answer\":");
+    [head.as_bytes(), &answer, b"}"].concat()
 }

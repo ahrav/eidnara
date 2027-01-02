@@ -836,6 +836,31 @@ pub(crate) async fn handle_control<H: HostHandler>(
                 }
             }));
         }
+        ControlAction::HostProjectExportPage(page) => {
+            // The handler judges the whole project, which can take long, so its bound is the end of the connection's
+            // reads.
+            let shared_task = Arc::clone(shared);
+            let gen_task = Arc::clone(generation);
+            shared.spawn_tracked(generation.read_tasks.track_future(async move {
+                let _pending_permit = pending_permit;
+                let cancel = crate::handler::CancelSignal::of(gen_task.read_cancel.clone());
+                let ask = || shared_task.handler.project_export_page(page, cancel);
+                let answer = redact(catch_child_panic(ask)).await;
+                let body = crate::projects::page_json(answer.ok().flatten());
+                if emit_catalog_response(
+                    &shared_task.egress_budget,
+                    &gen_task,
+                    FrameId::control(corr),
+                    &body,
+                    None,
+                )
+                .await
+                .is_err()
+                {
+                    gen_task.token.cancel();
+                }
+            }));
+        }
         ControlAction::RouteOpen { target, identity } => {
             // The read loop must not wait for bind callbacks because they may be slow.
             // The wrapper must be abort-exempt because it owns its route's cleanup.

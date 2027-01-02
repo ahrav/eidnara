@@ -76,6 +76,7 @@ describe("review over the host transport", () => {
                     "host.shutdown",
                     "host.status",
                     "host.projects",
+                    "host.project.export_page",
                 ],
                 modules: [
                     { module_id: "context", module_version: "1", roles: [], control_ops: [] },
@@ -145,6 +146,7 @@ describe("review over the host transport", () => {
                 "host.shutdown",
                 "host.status",
                 "host.projects",
+                "host.project.export_page",
             ],
             modules: [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },
@@ -229,6 +231,7 @@ describe("review over the host transport", () => {
                 "host.shutdown",
                 "host.status",
                 "host.projects",
+                "host.project.export_page",
             ],
             modules: [
                 { module_id: "context", module_version: "1", roles: [], control_ops: [] },

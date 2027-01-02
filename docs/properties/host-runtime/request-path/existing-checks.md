@@ -278,8 +278,8 @@ what makes the reservation a hard ceiling). Status unaudited.
 
 **Typed rejection guards.** This is where the real enforcement lives.
 `control.rs:13-20` mints eight channel-0 rejection codes as `pub const`, and
-`crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` mint
-the five operation names (`route.open`, `catalog.list`, `host.shutdown`, `host.status`, `host.projects`) as byte literals. `dispatch.rs:79-80` bounds
+`crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to `crates/host-runtime/src/control.rs#OP_HOST_PROJECT_EXPORT_PAGE` mint
+the six operation names (`route.open`, `catalog.list`, `host.shutdown`, `host.status`, `host.projects`, `host.project.export_page`) as byte literals. `dispatch.rs:79-80` bounds
 handler-authored diagnostics at `MAX_TERMINAL_CODE_LEN` = 128 and
 `MAX_TERMINAL_MESSAGE_LEN` = 4096 through `bounded_terminal_error` (`:82`), with
 a second hand-written copy at `:1211`. Status unaudited.
@@ -313,9 +313,9 @@ Six, each held by discipline rather than by a build step.
    bound by the same normative vocabulary and carries its own literals.
    `ci.yml:211`'s Bun suite tests the TypeScript client against its own
    constants, so nothing cross-checks the two spellings.
-4. **The five operation names are byte literals on both sides.**
+4. **The six operation names are byte literals on both sides.**
    `crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to
-   `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` against the document's Sections 7.2, 7.3, 7.6, 7.24, and the
+   `crates/host-runtime/src/control.rs#OP_HOST_PROJECT_EXPORT_PAGE` against the document's Sections 7.2, 7.3, 7.6, 7.24, 7.26, and the
    `host.shutdown` request and response examples at `:541` and `:545`. A rename
    on either side changes the wire and fails no build.
 5. **The `unreachable!` at `routing.rs:184` states a coupling nothing

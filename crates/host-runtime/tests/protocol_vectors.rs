@@ -10,8 +10,9 @@ mod support;
 use std::time::Duration;
 
 use host_runtime::{
-    BindOutcome, HealthReport, HostHandler, HostInit, InitError, ManifestSnapshot, ProjectList,
-    RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, StoredProject,
+    BindOutcome, Client, HealthReport, HostHandler, HostInit, InitError, ManifestSnapshot,
+    ProjectList, ProjectPage, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget,
+    StoredProject,
 };
 use support::raw_client::{
     self, CLIENT_DOMAIN, FLAGS_INTERACTIVE, FLAGS_PURE_HEADER, HEADER_LEN, RawClient,
@@ -19,7 +20,8 @@ use support::raw_client::{
     TY_RESPONSE, TY_STREAM_DATA, TY_STREAM_END,
 };
 use support::{
-    CompositeTestHost, LINKED_MODULE_ID, StubComponent, StubProjects, TestHandler, TestHost,
+    CompositeTestHost, LINKED_MODULE_ID, StubComponent, StubPage, StubProjects, TestHandler,
+    TestHost,
 };
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
@@ -882,7 +884,8 @@ async fn three_component_catalog_order_is_pinned() {
             "catalog.list",
             "host.shutdown",
             "host.status",
-            "host.projects"
+            "host.projects",
+            "host.project.export_page"
         ])
     );
 
@@ -1088,6 +1091,151 @@ async fn v57_a_path_counts_with_its_escapes() {
             assert_eq!(projects[0]["path"], path);
         }
         host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
+/// A host whose `context` answers `page`, and that component.
+async fn page_host(page: StubPage) -> (CompositeTestHost, StubComponent) {
+    let (context, local_embeddings, model_execution) = support::stub_trio();
+    let context = context.with_page(page);
+    let stub = context.clone();
+    let composite = host_runtime::StaticComposite::new(context, local_embeddings, model_execution)
+        .expect("distinct component ids");
+    (CompositeTestHost::start(composite, |_| {}).await, stub)
+}
+
+fn asked(after: &str, snapshot: &str) -> ProjectPage {
+    ProjectPage {
+        project: "0123456789abcdef".repeat(4),
+        after: after.to_owned(),
+        snapshot: snapshot.to_owned(),
+    }
+}
+
+/// V58: the handler's object is the `answer`, whatever its size, and the handler is told the project, the row and the
+/// state that were asked. The managed client takes an answer over 65,536 bytes, and the connection serves on behind it.
+/// No route is bound or dispatched to. A handler without a page, and one that panics, is answered once as
+/// `unavailable`.
+///
+/// Rejects a client that drops the connection at the cap of a channel-0 body, and a host that cuts the answer there.
+#[tokio::test]
+async fn v58_a_page_of_a_whole_project_is_answered_on_no_route() {
+    let unavailable =
+        serde_json::json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
+    for (bytes, panics) in [(10, false), (200_000, false), (0, true), (0, false)] {
+        let object =
+            serde_json::json!({"state": {"kind": "available"}, "rows": ["r".repeat(bytes)]});
+        let (page, expected) = match (bytes, panics) {
+            (0, true) => (StubPage::Panic, &unavailable),
+            (0, false) => (StubPage::Unavailable, &unavailable),
+            _ => (StubPage::Answer(object.to_string().into_bytes()), &object),
+        };
+        let (host, stub) = page_host(page).await;
+        let client = Client::connect(host.publication_path())
+            .await
+            .expect("connects");
+        for (after, snapshot) in [("", ""), ("row\"1", "state")] {
+            let page = asked(after, snapshot);
+            let answer = client
+                .project_export_page(&page, BUDGET)
+                .await
+                .expect("an answer");
+            assert_eq!(answer, *expected);
+            assert_eq!(stub.pages_asked().last(), Some(&page));
+        }
+        client
+            .host_status()
+            .await
+            .expect("the connection serves on");
+        client.close().await.expect("closes");
+        assert_eq!((stub.bind_count(), stub.dispatch_count()), (0, 0));
+
+        // The bytes of the request and of the answer as the document has them.
+        let mut raw = host.client().await;
+        let request = format!(
+            r#"{{"op":"host.project.export_page","project":"{}","after":"","snapshot":""}}"#,
+            "0123456789abcdef".repeat(4)
+        );
+        let corr = raw.next_corr();
+        raw.send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            0,
+            0,
+            corr,
+            request.as_bytes(),
+        )
+        .await
+        .expect("send");
+        let frame = raw.frame_within(BUDGET).await.expect("answer");
+        assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr));
+        let body = format!(r#"{{"op":"host.project.export_page","answer":{expected}}}"#);
+        assert!(frame.body == body.as_bytes(), "the answer differs");
+        assert_eq!(stub.pages_asked().len(), 3);
+        host.shutdown().await.expect("graceful shutdown");
+    }
+}
+
+/// V58: a request of another form is refused and reaches no handler.
+#[tokio::test]
+async fn v58_a_page_of_another_form_is_refused_ahead_of_the_handler() {
+    let (host, stub) = page_host(StubPage::Unavailable).await;
+    let mut client = host.client().await;
+    let digest = "0123456789abcdef".repeat(4);
+    for body in [
+        serde_json::json!({"after": "", "snapshot": ""}),
+        serde_json::json!({"project": digest, "after": ""}),
+        serde_json::json!({"project": digest, "snapshot": ""}),
+        serde_json::json!({"project": digest, "after": null, "snapshot": null}),
+        serde_json::json!({"project": digest, "after": "row", "snapshot": ""}),
+        serde_json::json!({"project": digest, "after": "", "snapshot": "state"}),
+        serde_json::json!({"project": digest.to_uppercase(), "after": "", "snapshot": ""}),
+        serde_json::json!({"project": digest[1..], "after": "", "snapshot": ""}),
+        serde_json::json!({"project": format!("project:{digest}"), "after": "", "snapshot": ""}),
+    ] {
+        let mut body = body;
+        body["op"] = "host.project.export_page".into();
+        let corr = client.control(&body).await.expect("send");
+        let frame = client.frame_within(BUDGET).await.expect("the refusal");
+        assert_eq!((frame.ty, frame.corr), (TY_ERROR, corr), "{body}");
+        assert_eq!(frame.json()["code"], "invalid_control_request", "{body}");
+    }
+    assert_eq!(stub.pages_asked(), []);
+    host.shutdown().await.expect("graceful shutdown");
+}
+
+/// V58: the read ends with its connection, and the host stops with one under way.
+///
+/// Rejects a read that only a bound of its own ends, which a stop of the host would wait for.
+#[tokio::test]
+async fn v58_a_page_under_way_ends_with_its_connection_and_with_the_host() {
+    let told = std::sync::Arc::new(tokio::sync::Notify::new());
+    let (host, stub) = page_host(StubPage::UntilCancelled(told.clone())).await;
+    let ask = serde_json::to_value(asked("", "")).expect("strings");
+    for is_last in [false, true] {
+        let mut client = host.client().await;
+        let mut body = ask.clone();
+        body["op"] = "host.project.export_page".into();
+        client.control(&body).await.expect("send");
+        let begun = async {
+            while stub.pages_asked().len() < 1 + usize::from(is_last) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(BUDGET, begun)
+            .await
+            .expect("the read begins");
+        if is_last {
+            host.shutdown().await.expect("graceful shutdown");
+            tokio::time::timeout(BUDGET, told.notified())
+                .await
+                .expect("the read ends");
+            return;
+        }
+        drop(client);
+        tokio::time::timeout(BUDGET, told.notified())
+            .await
+            .expect("the read ends");
     }
 }
 

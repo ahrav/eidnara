@@ -73,6 +73,26 @@ pub fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     ended_under(root, workspace_command(root, "export", &args))
 }
 
+/// Runs the command that hands the whole workspace over, as it names neither a person nor nobody.
+pub fn export_whole(root: &Path, named: &[&str], to: &Path) -> Ended {
+    let to = to.to_str().unwrap();
+    let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
+    ended_under(root, workspace_command(root, "export", &args))
+}
+
+/// The line behind a file of a whole workspace that holds memories of `persons` persons' own.
+pub fn written_whole(persons: usize) -> String {
+    let whose = match persons {
+        0 => "No memory in it is kept for one person.".to_owned(),
+        _ => format!(
+            "Memories that are kept for one person are in it too, for {persons} in all, each under a digest of the name."
+        ),
+    };
+    format!(
+        "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root. {whose}\n"
+    )
+}
+
 /// The persons for whom these tests keep memories, as the command takes them.
 pub const PERSONS: [&str; 6] = [
     "--principal",
@@ -142,7 +162,7 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     let export = |name: &str| portable_gateway::WorkspaceExport {
         workspace: SUBJECT.to_owned(),
         directory: None,
-        principals: BTreeSet::new(),
+        principals: Some(BTreeSet::new()),
         to: scratch.path().join(name),
     };
     let unprinted = || Err(std::io::Error::other("no reader"));
@@ -270,12 +290,13 @@ pub async fn lay_fifteen(daemon: &FixtureProcess) {
 /// Seven memories of the workspace, one of them corrected and one corrected and then retired, and four that each of two
 /// persons keeps, beside another workspace's. The printed line and the file are compared whole: for a run that names both
 /// persons, for one that names one of them, and for one that names nobody, whose file and counts are those of a workspace
-/// without their records.
+/// without their records. A run with no word of a person writes the file of the first, and says for how many it is.
 ///
 /// Rejects a copy through Find and Read, which has neither the retired record nor an earlier text and gives each record a
 /// new key at revision 1; a file that names a person; one that takes the rows of every workspace of the root; one that
-/// holds or counts a record of a person whom the run does not name; and one that holds the workspace's own records once for
-/// each person, or a person's behind them all.
+/// holds or counts a record of a person whom the run does not name; a run with no word that is refused, or that leaves
+/// out what two persons keep and says nothing of it; and one that holds the workspace's own records once for each
+/// person, or a person's behind them all.
 #[tokio::test]
 async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     let state = tempfile::tempdir().expect("a state root");
@@ -303,16 +324,23 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     archive(&root);
 
     let runs = [
-        (&["alice", "bob"][..], [15, 17, 8]),
-        (&["bob"], [11, 13, 4]),
-        (&[], [7, 9, 0]),
+        (false, &["alice", "bob"][..], [15, 17, 8]),
+        (true, &["alice", "bob"], [15, 17, 8]),
+        (false, &["bob"], [11, 13, 4]),
+        (false, &[], [7, 9, 0]),
     ];
-    for (persons, [records, revisions, kept]) in runs {
+    for (is_whole, persons, [records, revisions, kept]) in runs {
         let named = persons.iter().flat_map(|name| ["--principal", name]);
         let args: Vec<&str> = ["--workspace", SUBJECT].into_iter().chain(named).collect();
-        let (status, stdout, stderr) = export_of(&root, &args, &to);
-        let written = WRITTEN[usize::from(persons.is_empty())];
-        assert_eq!((status, stderr.as_str()), (0, written), "{stdout}");
+        let (status, stdout, stderr) = match is_whole {
+            true => export_whole(&root, &args[..2], &to),
+            false => export_of(&root, &args, &to),
+        };
+        let written = match is_whole {
+            true => written_whole(2),
+            false => WRITTEN[usize::from(persons.is_empty())].to_owned(),
+        };
+        assert_eq!((status, stderr), (0, written), "{stdout}");
         let told = format!(
             r#"{{"records":{records},"revisions":{revisions},"retired":1,"kept_for_one_person":{kept},"left_out":{{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0}},"state":"written"}}"#
         );
@@ -1668,11 +1696,7 @@ fn a_wrong_argument_of_export_is_a_usage_error() {
             &["--workspace", "zebrine", "--key", "zebrine"],
             "unknown workspace argument: --key",
         ),
-        // One that names nobody has to say so, and then it names nobody.
-        (
-            &named[..],
-            "This workspace may hold memories that are kept for one person. Name each such person with `--principal <name>`, or say `--no-principal` to leave them out; nothing was written.",
-        ),
+        // One that names nobody names nobody.
         (
             &[&named[..], &["--no-principal", "--principal", "zebrine"]].concat(),
             "--no-principal stands beside no --principal",

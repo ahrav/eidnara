@@ -58,7 +58,8 @@ async fn catalog_is_truthful_and_filters_exactly() {
             "catalog.list",
             "host.shutdown",
             "host.status",
-            "host.projects"
+            "host.projects",
+            "host.project.export_page"
         ])
     );
     assert!(

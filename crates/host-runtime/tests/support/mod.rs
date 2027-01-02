@@ -1005,9 +1005,22 @@ pub struct StubComponent {
     resources: ResourceDeclaration,
     dispatches: Arc<AtomicUsize>,
     projects: StubProjects,
+    page: StubPage,
+    pages_asked: Arc<Mutex<Vec<host_runtime::ProjectPage>>>,
     project_reads: Arc<AtomicUsize>,
     project_deadline: Arc<Mutex<Option<std::time::Instant>>>,
     binds: Arc<AtomicUsize>,
+}
+
+/// What a [`StubComponent`] does with `host.project.export_page`.
+#[derive(Clone, Default)]
+pub enum StubPage {
+    #[default]
+    Unavailable,
+    Answer(Vec<u8>),
+    Panic,
+    /// Waits for the host's cancellation, tells of it and then has no page.
+    UntilCancelled(Arc<tokio::sync::Notify>),
 }
 
 /// What a [`StubComponent`] does with `host.projects`.
@@ -1053,6 +1066,8 @@ impl StubComponent {
             resources: ResourceDeclaration::default(),
             dispatches: Arc::new(AtomicUsize::new(0)),
             projects: StubProjects::default(),
+            page: StubPage::default(),
+            pages_asked: Arc::default(),
             project_reads: Arc::new(AtomicUsize::new(0)),
             project_deadline: Arc::default(),
             binds: Arc::new(AtomicUsize::new(0)),
@@ -1071,6 +1086,16 @@ impl StubComponent {
     pub fn with_projects(mut self, projects: StubProjects) -> Self {
         self.projects = projects;
         self
+    }
+
+    pub fn with_page(mut self, page: StubPage) -> Self {
+        self.page = page;
+        self
+    }
+
+    /// Each page that the component was asked for.
+    pub fn pages_asked(&self) -> Vec<host_runtime::ProjectPage> {
+        self.pages_asked.lock().expect("pages lock").clone()
     }
 
     pub fn project_read_count(&self) -> usize {
@@ -1135,6 +1160,24 @@ impl PrimaryComponent for StubComponent {
         self.projects.answer().await
     }
 
+    async fn project_export_page(
+        &self,
+        page: host_runtime::ProjectPage,
+        cancel: host_runtime::CancelSignal,
+    ) -> Option<Vec<u8>> {
+        self.pages_asked.lock().expect("pages lock").push(page);
+        match &self.page {
+            StubPage::Unavailable => None,
+            StubPage::Answer(answer) => Some(answer.clone()),
+            StubPage::Panic => panic!("the stub's page panics"),
+            StubPage::UntilCancelled(told) => {
+                cancel.cancelled().await;
+                told.notify_one();
+                None
+            }
+        }
+    }
+
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
         Ok(())
     }
@@ -1161,7 +1204,7 @@ pub struct CompositeTestHost {
     pub info: Discovered,
     shutdown: CancellationToken,
     join: Option<tokio::task::JoinHandle<Result<(), HostError>>>,
-    _data_root: tempfile::TempDir,
+    data_root: tempfile::TempDir,
 }
 
 impl CompositeTestHost {
@@ -1221,7 +1264,7 @@ impl CompositeTestHost {
             info,
             shutdown,
             join: Some(join),
-            _data_root: data_root,
+            data_root,
         })
     }
 
@@ -1229,6 +1272,10 @@ impl CompositeTestHost {
         Self::try_start(handler, tweak)
             .await
             .expect("host must publish")
+    }
+
+    pub fn publication_path(&self) -> PathBuf {
+        connection_file(self.data_root.path())
     }
 
     pub async fn client(&self) -> raw_client::RawClient {

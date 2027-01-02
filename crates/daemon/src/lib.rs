@@ -16711,6 +16711,14 @@ impl PrimaryComponent for Handler {
         self.stored_projects(deadline).await
     }
 
+    async fn project_export_page(
+        &self,
+        page: host_runtime::ProjectPage,
+        cancel: host_runtime::CancelSignal,
+    ) -> Option<Vec<u8>> {
+        self.whole_export_page(page, cancel).await
+    }
+
     async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
         if let Some(message) = *self
             .connection_key_hook_failure

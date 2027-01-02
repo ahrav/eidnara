@@ -33,8 +33,9 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use crate::{
     auth::{AuthError, OwnHello, authenticate_client_as},
     connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
-    control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
+    control::{OP_HOST_PROJECT_EXPORT_PAGE, OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
+    projects::ProjectPage,
     ring_transport::{SendFailure, TrySend},
     wire::{
         AdmissionClass, EnvelopeHeader, Flags, FrameId, FrameType, HEADER_LEN, MAX_BODY_LEN,
@@ -831,6 +832,47 @@ impl Client {
         Ok(())
     }
 
+    /// The `answer` of `host.project.export_page`: one page of all that a hand-over of the project carries, every
+    /// person's own memories among it, or the state that says why there is none. It is read on no route. A connection
+    /// whose caller gives up the call is retired where the page arrives behind that.
+    pub async fn project_export_page(
+        &self,
+        page: &ProjectPage,
+        timeout: Duration,
+    ) -> Result<Value, CallError> {
+        #[derive(serde::Deserialize)]
+        struct Answered {
+            op: String,
+            answer: Value,
+        }
+        let control = RouteHandle {
+            channel: 0,
+            epoch: 0,
+        };
+        let mut body = serde_json::to_value(page).expect("strings serialize");
+        body["op"] = OP_HOST_PROJECT_EXPORT_PAGE.into();
+        let body = body.to_string().into_bytes();
+        let deadline = request_deadline(timeout)?;
+        let response = self
+            .inner
+            .unary_of(PendingKind::Page, control, body, false, deadline, None)
+            .await?;
+        recognized_keys_are_unique(&response.body, &["op", "answer"])
+            .then(|| serde_json::from_slice::<Answered>(&response.body).ok())
+            .flatten()
+            .filter(|body| body.op == OP_HOST_PROJECT_EXPORT_PAGE)
+            .map(|body| body.answer)
+            .filter(|answer| answer.is_object() && !exceeds_control_depth(answer))
+            .ok_or_else(|| {
+                self.inner.retire("invalid_export_page_response");
+                CallError::local(
+                    SendOutcome::Terminal,
+                    "invalid_export_page_response",
+                    "host.project.export_page response is malformed",
+                )
+            })
+    }
+
     /// Reads the host-owned readiness snapshot without opening a route or sending an application body.
     pub async fn host_status(&self) -> Result<HostStatusSnapshot, CallError> {
         if self.inner.closed.load(Ordering::Acquire) {
@@ -1229,6 +1271,8 @@ type UnaryTerminal = Result<RetainedResponse, CallError>;
 
 enum PendingKind {
     Unary(oneshot::Sender<UnaryTerminal>),
+    /// A `host.project.export_page`, whose answer alone may pass the cap of a channel-0 body.
+    Page(oneshot::Sender<UnaryTerminal>),
     Stream {
         /// `ResponseStream::next` reads the terminal once each clone of this sender is dropped.
         items: mpsc::Sender<ChargedItem>,
@@ -1297,6 +1341,20 @@ impl Inner {
         deadline: Instant,
         cancellation: Option<CancellationToken>,
     ) -> Result<Response, CallError> {
+        let kind = PendingKind::Unary;
+        self.unary_of(kind, route, body, binary, deadline, cancellation)
+            .await
+    }
+
+    async fn unary_of(
+        self: &Arc<Self>,
+        kind: fn(oneshot::Sender<UnaryTerminal>) -> PendingKind,
+        route: RouteHandle,
+        body: Vec<u8>,
+        binary: bool,
+        deadline: Instant,
+        cancellation: Option<CancellationToken>,
+    ) -> Result<Response, CallError> {
         // A token cancelled before the call must not enqueue anything.
         // Admission must reject pre-cancelled tokens because `select!` runs only after admission.
         // Once writer admission succeeds, the writer may claim the frame despite the biased cancellation `select!`.
@@ -1311,7 +1369,7 @@ impl Inner {
             ));
         }
         let (tx, rx) = oneshot::channel();
-        let (key, publish) = self.admit(route, body, binary, PendingKind::Unary(tx), deadline)?;
+        let (key, publish) = self.admit(route, body, binary, kind(tx), deadline)?;
         let mut guard = UnaryAdmissionGuard::new(Arc::clone(self), key, rx);
         let cancelled = cancellation.unwrap_or_default();
         // The stop branches borrow `rx` after `select!` because `dispatch` removes the pending entry before sending a terminal; a stop in that window must await the authoritative result.
@@ -1716,6 +1774,18 @@ impl Inner {
             .map_err(|_| ClientError::new("connection_retired", "connection retired"))
     }
 
+    /// Whether `header` opens the answer to a `host.project.export_page` that a caller waits for.
+    fn awaits_page(&self, header: &EnvelopeHeader) -> bool {
+        let key = PendingKey {
+            channel: header.channel,
+            epoch: header.epoch,
+            corr: header.corr,
+        };
+        let pending = lock_unpoisoned(&self.pending);
+        let kind = pending.get(&key).map(|state| &state.kind);
+        header.ty == FrameType::Response && matches!(kind, Some(PendingKind::Page(_)))
+    }
+
     fn dispatch(self: &Arc<Self>, header: EnvelopeHeader, body: Vec<u8>, charge: ByteCharge) {
         match header.ty {
             FrameType::Ping => {
@@ -1805,18 +1875,19 @@ impl Inner {
                     return;
                 };
                 match state.kind {
-                    PendingKind::Unary(tx) => {
+                    PendingKind::Unary(tx) | PendingKind::Page(tx) => {
                         let result = match header.ty {
                             FrameType::Response => {
                                 // A matched bind is checked against the route cache before it is
                                 // retained or released: §6.2 permits a channel to be reused only
                                 // after its prior route is cleaned up, so any live or in-flight
                                 // route on the same channel, at any epoch, is a protocol violation.
-                                let bound = if header.channel == 0 {
-                                    parse_route_open(&body).ok()
-                                } else {
-                                    None
-                                };
+                                let bound =
+                                    if header.channel == 0 && header.len <= MAX_CONTROL_BODY_LEN {
+                                        parse_route_open(&body).ok()
+                                    } else {
+                                        None
+                                    };
                                 if let Some(handle) = bound
                                     && {
                                         // `routes` before `binds`, matching `open_route`.
@@ -1928,7 +1999,7 @@ impl Inner {
                     return;
                 };
                 match &mut state.kind {
-                    PendingKind::Unary(_) => {
+                    PendingKind::Unary(_) | PendingKind::Page(_) => {
                         let state = pending.remove(&key).expect("entry exists");
                         drop(pending);
                         self.finish_pending(
@@ -2098,7 +2169,7 @@ impl Inner {
 
     fn finish_pending(&self, state: PendingState, error: CallError) {
         match state.kind {
-            PendingKind::Unary(tx) => {
+            PendingKind::Unary(tx) | PendingKind::Page(tx) => {
                 let _ = tx.send(Err(error));
             }
             PendingKind::Stream { terminal, .. } => {
@@ -3205,7 +3276,11 @@ async fn write_frames(
 
 async fn ring_reader_loop(inner: Arc<Inner>, mut read: RingFrameReceiver) {
     while let Some((header, body, charge)) = read.recv().await {
-        if validate_inbound(&header).is_err() || body.len() != header.len as usize {
+        let is_legal = match inner.awaits_page(&header) {
+            true => validate_within(&header, MAX_BODY_LEN),
+            false => validate_inbound(&header),
+        };
+        if is_legal.is_err() || body.len() != header.len as usize {
             inner.retire("protocol_violation");
             return;
         }
@@ -3230,11 +3305,16 @@ fn request_deadline(timeout: Duration) -> Result<Instant, CallError> {
 }
 
 fn validate_inbound(header: &EnvelopeHeader) -> Result<(), ()> {
+    // §7.1 caps channel-0 bodies at 65,536 bytes, but for the answer of §7.26.
+    validate_within(header, MAX_CONTROL_BODY_LEN)
+}
+
+/// [`validate_inbound`] with `cap` as the most bytes of a channel-0 body.
+fn validate_within(header: &EnvelopeHeader, cap: u32) -> Result<(), ()> {
     if header.len > MAX_BODY_LEN {
         return Err(());
     }
-    // §7.1 caps channel-0 bodies at 65,536 bytes.
-    if header.channel == 0 && header.len > MAX_CONTROL_BODY_LEN {
+    if header.channel == 0 && header.len > cap {
         return Err(());
     }
     match header.ty {
@@ -3889,7 +3969,7 @@ fn recognized_keys_are_unique(body: &[u8], recognized: &[&str]) -> bool {
 }
 
 /// Whether a decoded channel-0 body nests deeper than the §7.1 control bound. The walk is
-/// iterative; the body is already bounded by `MAX_CONTROL_BODY_LEN`, so its work is bounded.
+/// iterative; the body is already bounded, so its work is bounded.
 fn exceeds_control_depth(value: &Value) -> bool {
     !json_within_bounds(value, usize::MAX, crate::control::MAX_CONTROL_DEPTH)
 }
@@ -4190,6 +4270,42 @@ mod tests {
             let word = read.as_ref().map(|read| read.wire_digest.as_deref());
             assert_eq!(word, named, "{body}");
         }
+    }
+
+    /// The cap of a channel-0 body is lifted for the response to a page that a caller waits for, and for nothing else.
+    ///
+    /// Rejects a client that lifts it for every response on channel 0, for an error, or for a page that nobody waits
+    /// for.
+    #[test]
+    fn only_the_awaited_page_may_pass_the_cap_of_a_control_body() {
+        let (inner, _data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let control = RouteHandle {
+            channel: 0,
+            epoch: 0,
+        };
+        let admit = |kind| {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let admitted = inner.admit(control, Vec::new(), false, kind, deadline);
+            admitted.expect("admitted").0
+        };
+        let page = admit(PendingKind::Page(oneshot::channel().0));
+        let other = admit(PendingKind::Unary(oneshot::channel().0));
+        let header = |ty, key: PendingKey| EnvelopeHeader {
+            len: MAX_CONTROL_BODY_LEN + 1,
+            ty,
+            flags: response_flags(false, true),
+            channel: key.channel,
+            epoch: key.epoch,
+            corr: key.corr,
+        };
+        let answer = header(FrameType::Response, page);
+        assert!(inner.awaits_page(&answer));
+        assert!(validate_within(&answer, MAX_BODY_LEN).is_ok());
+        assert!(!inner.awaits_page(&header(FrameType::Error, page)));
+        assert!(!inner.awaits_page(&header(FrameType::Response, other)));
+        lock_unpoisoned(&inner.pending).remove(&page);
+        assert!(!inner.awaits_page(&answer));
+        inner.retire("test_done");
     }
 
     fn unary_sender() -> (PendingKind, oneshot::Receiver<UnaryTerminal>) {
@@ -6161,7 +6277,7 @@ mod tests {
             .remove(&key)
             .expect("entry exists");
         match state.kind {
-            PendingKind::Unary(tx) => tx
+            PendingKind::Unary(tx) | PendingKind::Page(tx) => tx
                 .send(Ok(retained_fixture(b"authoritative")))
                 .expect("terminal published"),
             PendingKind::Stream { .. } => unreachable!("admitted a unary request"),

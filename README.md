@@ -2320,9 +2320,9 @@ stored](#removing-what-eidnara-stored) says, removes these too.
 ### Handing one workspace's memory to another data root
 
 To hand one workspace's memory to another data root, archive the workspace and write it to a file: `eidnara-host
-workspace export --workspace <id> --operator <id> --to <file>`, and behind it `--principal <name>` for each person whose
-own memories go along, or `--no-principal`. Run it as [Erasing one memory](#erasing-one-memory) says. Not kept yet: that
-this command hands over the whole workspace without the names of its people. Read the workspace first with `eidnara-host workspace show`: an id under which nothing is stored is archived as
+workspace export --workspace <id> --operator <id> --to <file>`. Run it as [Erasing one memory](#erasing-one-memory) says.
+The file holds the memories of everyone there, those that are kept for one person among them. Read the workspace first
+with `eidnara-host workspace show`: an id under which nothing is stored is archived as
 well and then gives a file that holds no memory. For a project that a harness works in, give the
 archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
 place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
@@ -2339,11 +2339,12 @@ Where the workspace changes while the command
 reads for a set, as by an erase, it begins again, up to three times; if that happens once more, it ends with nothing
 written: run it again when the changes have stopped. Where the workspace is restored meanwhile, archive it and run the
 command again. It ends so at once where the workspace changes between the reads of two persons. A command that was killed can leave files of a set with no list, and a file `.eidnara-export-...`
-beside them; they hold memories, so delete them. A memory that is kept
-for one person is in the file only where a `--principal` names that person, by the name that the host gives in Bind or
-that the person set as `principal`. The command cannot say whether there are memories of anyone else, so it refuses a run
-that names no person and does not say `--no-principal`, and the line behind each file says whose memories are not in it.
-Do not delete the workspace before you know. The file holds
+beside them; they hold memories, so delete them. Behind the file the command says for how many persons it holds
+memories of their own, and no name. To hand over less, name with `--principal <name>` each person whose own memories go
+along, by the name that the host gives in Bind or that the person set as `principal`, or say `--no-principal`, which
+takes those of nobody. Such a file is read as each person reads, so the command cannot say then whether there are
+memories of anyone else, and the line behind the file says whose are not in it: do not delete the workspace before you
+know. The file holds
 each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is

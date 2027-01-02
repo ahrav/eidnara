@@ -17,11 +17,11 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::config::HostInit;
 use crate::handler::{
-    BindOutcome, HealthReport, HealthStatus, HostHandler, InitError, ManifestSnapshot, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteDifferences, RouteHandle, RouteIdentity, RouteTarget,
-    RunnerQuestion,
+    BindOutcome, CancelSignal, HealthReport, HealthStatus, HostHandler, InitError,
+    ManifestSnapshot, RequestCtx, RequestOutcome, ResourceDeclaration, RouteDifferences,
+    RouteHandle, RouteIdentity, RouteTarget, RunnerQuestion,
 };
-use crate::projects::ProjectList;
+use crate::projects::{ProjectList, ProjectPage};
 
 /// The composite reports a `ShutdownError` message's byte length, not its contents.
 /// Diagnostics report only the `ShutdownError` message's byte length under protocol V24.
@@ -103,6 +103,15 @@ pub trait PrimaryComponent: CompositeComponent {
         &self,
         _deadline: std::time::Instant,
     ) -> impl Future<Output = Option<ProjectList>> + Send {
+        async { None }
+    }
+
+    /// [`crate::handler::HostHandler::project_export_page`] by the one component that the composite asks.
+    fn project_export_page(
+        &self,
+        _page: ProjectPage,
+        _cancel: CancelSignal,
+    ) -> impl Future<Output = Option<Vec<u8>>> + Send {
         async { None }
     }
 }
@@ -400,6 +409,14 @@ impl<P: PrimaryComponent, S: SecondaryComponent, B: SecondaryComponent> HostHand
 
     async fn projects(&self, deadline: std::time::Instant) -> Option<ProjectList> {
         self.primary.projects(deadline).await
+    }
+
+    async fn project_export_page(
+        &self,
+        page: ProjectPage,
+        cancel: CancelSignal,
+    ) -> Option<Vec<u8>> {
+        self.primary.project_export_page(page, cancel).await
     }
 
     async fn health(&self) -> HealthReport {

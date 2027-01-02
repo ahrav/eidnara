@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::delete::{PRODUCER, Words, open_for, open_named, refused_with};
-use crate::export::{MOST_BYTES, MOST_FILES, numbered, pages_of};
+use crate::export::{MOST_BYTES, MOST_FILES, Whose, numbered, pages_of};
 use crate::find::said;
 use crate::identity::{principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{ANOTHER_FORM, Revision, RevisionState, list_of, read};
@@ -208,7 +208,7 @@ impl WorkspaceImport {
             let keeps = |row: &Revision| {
                 ids.contains(row.object_id.as_str()) && (row.own.is_some() || !is_persons)
             };
-            let shown = pages_of(route, keeps, true).await;
+            let shown = pages_of(route, Whose::Routes, keeps, true).await;
             let shown = shown.map_err(|word| refused(&word))?;
             let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
             let shown = shown.ok_or(changed)?;
