@@ -374,6 +374,7 @@ impl HandlerCore {
                     reportln!("daemon: memory capture could not read a deletion's mark; what a route holds waits for the next pass");
                     continue;
                 };
+                let mut is_full = false;
                 for fragment in shown {
                     let is_it = |held: &Arc<Offered>| Arc::ptr_eq(held, &fragment);
                     // An end of the route, an erase of the project or a task ahead of this one can have taken it.
@@ -384,11 +385,14 @@ impl HandlerCore {
                     let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
                     let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
                     let is_done = match is_read && !is_kept_out {
-                        true => match fragment.enqueue(&store) {
-                            // Another route's queue can have room where this one's has none.
-                            Ok(CaptureEnqueue::Full) => break,
-                            enqueued => enqueued.is_ok(),
-                        },
+                        // Another route's queue can have room where this one's has none, and what is behind the refused
+                        // fragment waits in its order.
+                        true if is_full => false,
+                        true => {
+                            let enqueued = fragment.enqueue(&store);
+                            is_full = matches!(enqueued, Ok(CaptureEnqueue::Full));
+                            enqueued.is_ok() && !is_full
+                        }
                         false => true,
                     };
                     if is_done {

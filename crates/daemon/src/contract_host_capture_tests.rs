@@ -1174,6 +1174,7 @@ async fn one_workspace_takes_half_of_the_leases_and_leaves_the_other_half() {
     for stated in [
         "at most eight of those sixteen for one workspace",
         "at most 4,096 of those 8,192 for one workspace",
+        "Past 3,072 parts of other principals of the workspace, counted in whole shares of 1,024, a further `offer` is `unavailable` and hands in none.",
     ] {
         assert!(page.contains(stated), "{stated}");
     }

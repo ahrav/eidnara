@@ -2988,42 +2988,79 @@ async fn a_fragment_is_on_its_way_until_its_write() {
     assert_eq!(queued(&dir), ["m0"]);
 }
 
-/// A pass keeps what the route of each of seven full projects holds, and the next one queues what a route of an eighth
-/// project, which has room, holds beside them. The rounds are three, since a pass asks the routes in no fixed order. Fails
-/// for a pass that ends at the first full queue, and for one that lets go of what a full queue refused.
+/// A pass asks the queue of each of seven full projects and keeps what their routes hold, and the next one queues what a
+/// route of an eighth project, which has room, holds beside them. Fails for a pass that ends at the first full queue, and
+/// for one that lets go of what a full queue refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_queue_keeps_its_own_fragment_and_no_other_projects() {
-    for round in 0..3 {
-        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-        let turn = [("u0", "ask"), ("m0", "step, say"), ("m1", "step, say")];
-        for route in 7..14 {
-            let root = dir.path().join(format!("project-{route}"));
-            let root = if route == 7 { &project } else { &root };
-            std::fs::create_dir_all(root).unwrap();
-            bind(&handler, route, root, "opencode", &[VAULT]);
-            let key = kernel_routes::ProjectBinding::new(root).reader_key();
-            let fill = format!(
-                "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<1024)
-                 INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
-                 SELECT '{key}-'||at,'{key}','opencode','another','f-'||at,'user','A fact.',{} FROM n;",
-                now_ms()
-            );
-            store.execute_tag_sql_for_test(&fill).unwrap();
-            offer_on(&handler, route, json!([assistant("m0", "say")])).await;
-        }
-        pass(&handler, shown_as("opencode", &turn[..2])).await;
-        for route in 7..14 {
-            assert_eq!(held(&handler, route), ["m0"], "{round}: {route}");
-        }
-        let root = dir.path().join("with-room");
-        std::fs::create_dir(&root).unwrap();
-        bind(&handler, 14, &root, "opencode", &[VAULT]);
-        offer_on(&handler, 14, json!([assistant("m1", "say")])).await;
-        assert_eq!(held(&handler, 14), ["m1"], "{round}");
-        pass(&handler, shown_as("opencode", &turn)).await;
-        assert_eq!(held(&handler, 14), [""; 0], "{round}");
-        assert!(queued(&dir).contains(&"m1".to_owned()), "{round}");
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let turn = [("u0", "ask"), ("m0", "step, say"), ("m1", "step, say")];
+    for route in 7..14 {
+        let root = dir.path().join(format!("project-{route}"));
+        let root = if route == 7 { &project } else { &root };
+        std::fs::create_dir_all(root).unwrap();
+        bind(&handler, route, root, "opencode", &[VAULT]);
+        fill_the_queue_of(&store, root);
+        offer_on(&handler, route, json!([assistant("m0", "say")])).await;
     }
+    let refused = || {
+        let overview = store.memory_capture_overview(now_ms(), &Default::default());
+        overview.unwrap().refused_since_open
+    };
+    let each_keeps_its_own = || {
+        for route in 7..14 {
+            assert_eq!(held(&handler, route), ["m0"], "{route}");
+        }
+    };
+    pass(&handler, shown_as("opencode", &turn[..2])).await;
+    assert_eq!(refused(), 7, "each full queue was asked");
+    each_keeps_its_own();
+    let root = dir.path().join("with-room");
+    std::fs::create_dir(&root).unwrap();
+    bind(&handler, 14, &root, "opencode", &[VAULT]);
+    offer_on(&handler, 14, json!([assistant("m1", "say")])).await;
+    assert_eq!(held(&handler, 14), ["m1"]);
+    pass(&handler, shown_as("opencode", &turn)).await;
+    assert_eq!(refused(), 14, "each full queue was asked again");
+    each_keeps_its_own();
+    assert_eq!(held(&handler, 14), [""; 0]);
+    assert!(queued(&dir).contains(&"m1".to_owned()));
+}
+
+/// Behind a fragment that a full queue refuses, one that the user's file leaves out by its date goes from the hold in the
+/// same pass, and one that is wanted stays in its order. Fails for a pass that leaves a hold at the first refusal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_queue_keeps_no_fragment_that_the_users_file_leaves_out() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let mut dated = assistant("m1", "say");
+    dated["created_at_ms"] = json!(now_ms());
+    let offered = json!([assistant("m0", "say"), dated, assistant("m2", "say")]);
+    assert_eq!(offer(&handler, offered).await, 0);
+    assert_eq!(held(&handler, 7), ["m0", "m1", "m2"]);
+    fill_the_queue_of(&store, &project);
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let changed_ms = handler.capture_changed_ms.clone();
+    changed_ms.store(now_ms(), Ordering::SeqCst);
+    let turn = [
+        ("u0", "ask"),
+        ("m0", "step, say"),
+        ("m1", "step, say"),
+        ("m2", "step, say"),
+    ];
+    pass(&handler, shown_as("opencode", &turn)).await;
+    assert_eq!(held(&handler, 7), ["m0", "m2"]);
+}
+
+/// Lays 1,024 waiting messages of another session in the queue of `root`, as many as it takes.
+fn fill_the_queue_of(store: &MemoryStore, root: &Path) {
+    let key = kernel_routes::ProjectBinding::new(root).reader_key();
+    let fill = format!(
+        "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<1024)
+         INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
+         SELECT '{key}-'||at,'{key}','opencode','another','f-'||at,'user','A fact.',{} FROM n;",
+        now_ms()
+    );
+    store.execute_tag_sql_for_test(&fill).unwrap();
 }
 
 /// All holds share one budget: what comes behind it is dropped, and a pass that finds no room in it shows nothing, so what

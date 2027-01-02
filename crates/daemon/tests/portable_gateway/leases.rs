@@ -2,6 +2,7 @@
 //! read from its files. A scripted stand-in plays the host's model in each test, so none shows that a host's meter, deadline
 //! or cancellation ran.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -480,19 +481,24 @@ fn make_room(root: &Path) {
 }
 
 /// Eight people of a workspace each hand a part in, are given it as work, and are told `idle` behind it, by the same answers
-/// but for the lease's own name whether another workspace asks for nothing or sixteen of its people asked ahead of them.
+/// but for the lease's own name, which no other lease has, whether another workspace asks for nothing or sixteen of its people asked ahead of them.
 /// Of the sixteen the first eight have work. Fails for a daemon whose sixteen leases go to whoever asks first.
 #[tokio::test]
 async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answers() {
     let mut told = Vec::new();
     for others in [0, 16] {
         let daemon = Daemon::start().await;
+        let mut names = HashSet::new();
         let mut theirs = Vec::new();
         for index in 0..others {
             let name = format!("p-{index}");
             let other = Host::bind(&daemon, ["ws-beta", &name, "s-1"]).await;
             assert_eq!(other.offer(&[("a-1", "user", LAMP)]).await, "accepted");
-            theirs.push(other.answer(work()).await["outcome"].clone());
+            let mut answer = other.answer(work()).await;
+            if let Some(name) = answer["work_id"].take().as_str() {
+                assert!(names.insert(name.to_owned()), "{name} twice");
+            }
+            theirs.push(answer["outcome"].take());
             other.gateway.close().await;
         }
         let (given, refused) = theirs.split_at(others / 2);
@@ -506,7 +512,8 @@ async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answer
             assert_eq!(host.offer(&[("a-1", "user", &part)]).await, "accepted");
             let mut piece = json!(host.work().await);
             assert!(piece["prompt"].as_str().unwrap().contains(&part));
-            assert!(piece["work_id"].take().is_string(), "{piece}");
+            let name = piece["work_id"].take();
+            assert!(names.insert(name.as_str().unwrap().to_owned()), "{name}");
             assert_eq!(host.word(work()).await, "idle");
             pieces.push(piece);
             host.gateway.close().await;
@@ -518,7 +525,7 @@ async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answer
 
 /// Where the other people of her workspace have 3,073 parts waiting, one under no name among them, an `offer` of two parts is
 /// `unavailable` and hands in none, though she has one herself and the workspace is under its 4,096. That one is `accepted`
-/// again, since it needs no place. With one fewer there, both of the two are handed in.
+/// again, since it needs no place. With one fewer there, which waited for another harness, both of the two are handed in.
 #[tokio::test]
 async fn an_offer_at_its_workspaces_bound_hands_in_all_or_nothing() {
     let daemon = Daemon::start().await;
@@ -534,7 +541,8 @@ async fn an_offer_at_its_workspaces_bound_hands_in_all_or_nothing() {
     fill(&root, 3_072, None);
     // The copies stand under four people of the workspace, one of them unnamed.
     let spread = "UPDATE memory_capture_jobs SET project = substr(project, 1, 64) || \
-        CASE rowid % 4 WHEN 0 THEN '' ELSE ':principal:' || (rowid % 4) END WHERE session_id = 'a-filler'";
+        CASE rowid % 4 WHEN 0 THEN '' ELSE ':principal:' || (rowid % 4) END, \
+        harness = CASE message_id WHEN 'filler-1' THEN 'pi' ELSE harness END WHERE session_id = 'a-filler'";
     assert_eq!(queue_of(&root).execute(spread, []).unwrap(), 3_072);
     let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
     let before = rows(&root);

@@ -270,10 +270,12 @@ fn pending_capture_counts(
     let mut statement = conn.prepare_cached(PENDING_COUNTS_SQL)?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
-        // A key that is no text is of no project, and its sources take their places all the same.
-        let of = row.get_ref(0)?.as_str().unwrap_or_default();
         let count: i64 = row.get(1)?;
         counts.total += count;
+        // A key that is no text is of no project, and its sources take their places all the same.
+        let Ok(of) = row.get_ref(0)?.as_str() else {
+            continue;
+        };
         if queue_project(of) == queue_project(key) {
             counts.of_project += count;
         }
@@ -9164,8 +9166,10 @@ mod tests {
                 let hers = queue_of(ACME, "alice");
                 lay_waiting(&store, &[(hers.clone(), held)]);
                 let case = format!("{beside} beside her, {held} of her own");
-                let offered = offer_to(&store, &hers, "the next");
-                assert_eq!(offered != CaptureEnqueue::Full, is_given, "{case}");
+                match offer_to(&store, &hers, "the next") {
+                    CaptureEnqueue::Full => assert!(!is_given, "{case}"),
+                    given => assert!(is_given && !is_replay(given), "{case}"),
+                }
                 if held > 0 {
                     assert_eq!(
                         offer_to(&store, &hers, "one over"),
@@ -9186,7 +9190,7 @@ mod tests {
     fn a_queue_that_is_over_its_half_loses_nothing_and_drains() {
         let (dir, store) = session_of(&[], &[]);
         let eight = ["a", "b", "c", "d", "e", "f", "g", "h"].map(|name| queue_of(ACME, name));
-        accepted(offer_to(&store, &eight[0], "handed in before"));
+        let before = accepted(offer_to(&store, &eight[0], "handed in before"));
         lay_waiting(&store, &[(eight[0].clone(), 1_023)]);
         for key in &eight[1..] {
             lay_waiting(&store, &[(key.clone(), 1_024)]);
@@ -9197,9 +9201,21 @@ mod tests {
         assert_eq!(overview.waiting, 8_192);
         for key in &eight {
             let window = store.pending_memory_captures(key, "pi", 2).unwrap();
-            assert_eq!(window.len(), 32, "{key}");
+            let window: Vec<_> = window
+                .into_iter()
+                .map(|job| (job.job_id, job.text))
+                .collect();
+            let laid = (1..).map(|at| (format!("{key}-{at}"), "A fact.".to_owned()));
+            let offered = "Run the linter before each commit.".to_owned();
+            let first = (*key == eight[0]).then(|| (before.clone(), offered));
+            let expected: Vec<_> = first.into_iter().chain(laid).take(32).collect();
+            assert_eq!(window, expected, "{key}");
         }
-        assert!(is_replay(offer_to(&store, &eight[0], "handed in before")));
+        let replay = CaptureEnqueue::Accepted {
+            job_id: before,
+            replayed: true,
+        };
+        assert_eq!(offer_to(&store, &eight[0], "handed in before"), replay);
         for key in [&eight[0], GLOBEX] {
             assert_eq!(offer_to(&store, key, "new"), CaptureEnqueue::Full);
         }
@@ -9219,7 +9235,8 @@ mod tests {
         assert_eq!(offer_to(&store, &eight[4], "another"), CaptureEnqueue::Full);
     }
 
-    /// A row whose key is no text takes a place of all projects and of none, and costs no other key its next source.
+    /// A waiting row whose key is no text takes a place of all projects and of none, also beside a key whose project has no
+    /// name, and the count ahead of an enqueue reads past it.
     #[test]
     fn a_waiting_row_whose_key_is_no_text_counts_for_no_project() {
         let (_dir, store) = session_of(&[], &[]);
@@ -9235,6 +9252,8 @@ mod tests {
             total: 3,
         };
         assert_eq!(counts.unwrap(), expected);
+        let nameless = store.with_conn_for_test(|conn| pending_capture_counts(conn, ":alice"));
+        assert_eq!((nameless.unwrap().of_project, expected.total), (0, 3));
         accepted(offer_to(&store, ACME, "the next"));
     }
 

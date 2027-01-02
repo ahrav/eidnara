@@ -2148,19 +2148,19 @@ says so.
   of those 8,192 for one workspace. Past 3,072 parts of other principals of the workspace, counted in whole shares of
   1,024, a further `offer` is `unavailable` and hands in none. Their parts are counted together, those that wait under
   no principal among them: with 3,072 waiting a principal can still have its whole 1,024 waiting, and with 3,073 none
-  more. An `offer` none of whose parts needs a place, since the build knows them, leaves them out or holds them back,
-  is `accepted` as before. A part that the build holds back stays held beside parts that get no place, too, and can be
-  queued later, though that `offer` is `unavailable`. A workspace is here the project that a Bind, or a session of the
-  product's integrations, resolves to, so the ids that map one project share one half with the sessions there.
+  more. An `offer` none of whose parts needs a place, since the build knows them or leaves them out, is `accepted` as
+  before. A workspace is here the project that a Bind, or a session of the product's integrations, resolves to, so the
+  ids that map one project share one half with the sessions there.
   So what is done under one workspace leaves half of the leases and of the places to the others. Where two have taken
-  their halves, a third gets nothing until a lease ends or a part has been read. A store that an earlier build left
-  with more than 4,096 parts for one workspace loses none of them, and the workspace hands in no further one until
-  enough of them have been read or have expired.
+  their halves, a third gets no lease until one ends, and no place until a part waits no longer. A store that an earlier
+  build left with more than 4,096 parts for one workspace loses none of them by the change, and the workspace hands in no
+  further one until enough of them wait no longer.
   This build does not keep every count from a host that compares its own answers. Near the bound for all workspaces it
   can tell how many parts the others have waiting together, and with several principals of one workspace how many
-  leases they hold together past the half. Of the other principals of its own workspace a host with several principals
-  there can tell how many leases they hold, and with two principals how many parts they have waiting. No answer holds
-  such a count, and none tells whose the parts are or what they say. A data root for each organization, which
+  leases they hold together past the half. Of the rest of its own workspace, the sessions that name no principal among
+  them, a host with several principals there can tell how many leases are held, and how many parts wait: two principals
+  are enough where those are more than 2,048 and at most 3,072, and up to four where fewer wait. No answer holds such a count, and
+  none tells whose the parts are or what they say. A data root for each organization, which
   [Deployment](#deployment) asks for, keeps this from another organization. The bounds hold back no host that invents
   workspaces and no process that holds the daemon's key, which can stop the daemon.
   The build gives a part up at the ninth counted extraction failure; an unusable
