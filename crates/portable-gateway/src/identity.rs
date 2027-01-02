@@ -15,8 +15,8 @@ use crate::GatewayConfig;
 pub struct OwnRoot(pub(crate) PathBuf);
 
 impl OwnRoot {
-    /// `None` where `named` is not the absolute path of a directory, where its real path is not UTF-8, and where it holds
-    /// a `..`, which a Bind takes off the spelling and the system follows behind a link.
+    /// `None` where `named` is no absolute path of a directory, where its real path is not UTF-8, and where it holds a
+    /// `..`, which a Bind takes off the spelling and the system follows behind a link.
     pub fn new(named: &str) -> Option<Self> {
         let is_plain = named.starts_with('/') && named.split('/').all(|part| part != "..");
         let real = std::fs::canonicalize(named).ok()?;

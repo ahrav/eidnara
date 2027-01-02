@@ -389,13 +389,9 @@ pub trait Daemon: Sync {
         async { Ok(()) }
     }
 
-    /// How many memories the project at `folder` holds, a directory below the root of `route`, where the daemon says so
-    /// soon enough for a Bind to wait for it. The default says nothing.
-    fn folder_memories(
-        &self,
-        _route: &Self::Route,
-        _folder: &Path,
-    ) -> impl Future<Output = Option<u64>> + Send {
+    /// How many memories a directory below the route's root has as a project by itself, where the daemon says so soon enough
+    /// for a Bind to wait for it. The default says nothing.
+    fn kept_in(&self, _: &Self::Route, _: &Path) -> impl Future<Output = Option<u64>> + Send {
         async { None }
     }
 
@@ -501,7 +497,7 @@ impl Daemon for Wire {
         opened.map_err(|failed| if is_live { failed } else { ended })
     }
 
-    async fn folder_memories(&self, route: &Route, folder: &Path) -> Option<u64> {
+    async fn kept_in(&self, route: &Route, folder: &Path) -> Option<u64> {
         let mut asked = route.body("kernel.project.show");
         asked["folder"] = (folder.strip_prefix(&route.project_root).ok()?.to_str()?).into();
         let shown = tokio::time::timeout(FOLDER_LIMIT, route.request(&asked)).await;

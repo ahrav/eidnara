@@ -22,8 +22,7 @@ struct ShowRequest {
 }
 
 impl HandlerCore {
-    /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds. Of a `folder` a route
-    /// whose memory is off is told nothing.
+    /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds, but for a `folder`.
     pub(crate) async fn handle_kernel_project_show(
         &self,
         entry: &PassEntry<'_>,

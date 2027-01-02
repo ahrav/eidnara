@@ -187,8 +187,7 @@
 //! each route's open the gateway sends one `kernel.project.show`, which the daemon answers with `project_mismatch`
 //! where the root it resolved is not, byte for byte, the root the gateway named, and the route is then closed and
 //! refused, with `directory_unresolved` for a mapped root and `reserved_path_present` for an unmapped one. Where Bind's
-//! directory lies below its root, a second one on the same route asks for the number of memories under the directory's own
-//! path, for the log alone; no failure of it changes the answer. The daemon
+//! directory lies below its root, a second one asks how many memories stand under its own path, for the log alone. The daemon
 //! holds its resolution since the open and resolves again for no request, so a route that passed is the named
 //! project's for every Find, Read, `write` and `capture` on it.
 //!
@@ -453,8 +452,7 @@ pub struct Binding<D: Daemon = Wire> {
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
     project_root: PathBuf,
-    /// How many memories stand under the path of Bind's directory itself, which the binding does not reach, until the log
-    /// has named them. `None` where there are none, where the directory is the root and where the daemon did not say.
+    /// How many memories stand under the path of Bind's own directory below the root, until the log has named them.
     folder_memories: Option<u64>,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -850,7 +848,7 @@ impl<D: Daemon> Gateway<D> {
         }
         let below = identity.below_root(&self.config);
         let folder_memories = match below.filter(|(_, root)| *root == project_root) {
-            Some((folder, _)) => self.daemon.folder_memories(&route, &folder).await,
+            Some((folder, _)) => self.daemon.kept_in(&route, &folder).await,
             None => None,
         };
         let lists = |word: &str| request.operations.iter().any(|listed| listed == word);

@@ -81,10 +81,9 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 ///
 /// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read, or `write`
 /// that reads its pair, whose request for a page the daemon does not take, `serve` logs one `another_build` event, whose
-/// `message` says what to do. It logs that event once. Behind the line of a bound Bind whose directory lies below its
-/// project's root and has memories stored under its own path, it logs one `folder_memory_not_served` event with their
-/// number as `memories` and a `message`, where the daemon gave that number in time. The count is taken ahead of the
-/// answer, inside the Bind's `duration_us`.
+/// `message` says what to do. It logs that event once. Behind the line of a bound Bind whose directory lies below its root
+/// and has memories under its own path, it logs one `folder_memory_not_served` with their number, `memories`, where the
+/// daemon gave that in time. The Bind asks for it ahead of its answer, so `duration_us` holds the time.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -205,8 +204,7 @@ pub(crate) fn note_another_build<D: Daemon>(gateway: &mut Gateway<D>, log: &mut 
     }
 }
 
-/// Writes the log's one `folder_memory_not_served` event behind the answer to a Bind whose directory has memories that the
-/// binding does not reach. It names no path.
+/// Writes the log's one `folder_memory_not_served` event, which names no path.
 pub(crate) fn note_folder_memories<D: Daemon>(gateway: &mut Gateway<D>, log: &mut impl Write) {
     if let Some(memories) = gateway.take_folder_memories() {
         let message = "The mapped directory lies below its project's root, and memories are stored under its own path that this binding does not reach. A gateway started with --own-root and that directory serves that project, as its own people, memory switch and archive allow.";
