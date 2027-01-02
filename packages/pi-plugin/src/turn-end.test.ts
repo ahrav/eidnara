@@ -142,7 +142,17 @@ async function openPi(settings: object = {}) {
         });
         const footer = () =>
             setStatus.mock.calls.filter(([key]) => key === "eidnara-capture").at(-1);
-        return { branch, commandHandlers, ctx, emit, footer, notify, root, sendUserMessage };
+        return {
+            api: pi,
+            branch,
+            commandHandlers,
+            ctx,
+            emit,
+            footer,
+            notify,
+            root,
+            sendUserMessage,
+        };
     };
     const { endWait } = module.__test;
     return { ...(await open(SESSION)), demandStart, endWait, open, refuseStart };
@@ -417,7 +427,8 @@ async function passes(pi: Awaited<ReturnType<typeof openPi>>, ends: unknown[]) {
 }
 const messagesOf = ({ branch }: { branch: Entry[] }) => branch.map(({ message }) => message);
 
-// Rejects a turn that waits for the checkpoint of a daemon that gives no answer, and one that drops the checkpoint.
+// Rejects a turn that waits for the checkpoint of a daemon that gives no answer, one that asks it for a status, and one that
+// drops the checkpoint.
 it.each([
     ["behind_the_sending", noAnswer()],
     [
@@ -427,6 +438,8 @@ it.each([
 ])("a_turn_whose_pass_got_no_answer_ends_ahead_of_its_checkpoint: %s", async (_when, end) => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(true);
+    // With this a turn's end asks the daemon what its summaries took.
+    Object.assign(pi.api, { appendUsage: () => "usage" });
     pi.branch.splice(0);
     await type(pi, "one", false);
     await passes(pi, [end]);
@@ -436,6 +449,8 @@ it.each([
     const waits = Bun.sleep(3_000).then(() => "waits for the checkpoint");
     expect(await Promise.race([ended, waits])).toBe("returned");
     expect(checkpoints).toHaveLength(1);
+    const { mock } = spyOn(moduleTransport.HostModuleTransport.prototype, "call");
+    expect(mock.calls.map(([{ method }]) => method)).not.toContain("session.status");
     checkpoints[0]?.end.reject(noAnswer());
     await eventually(() => checkpoints.length === 2);
     expect(checkpoints.map(({ ids }) => ids)).toEqual([["one"], ["one"]]);
@@ -499,25 +514,25 @@ it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in", async (
         mkdirSync(join(pi.ctx.cwd, ".git"));
         await type(pi, "two", false);
         await passes(pi, [noAnswer()]);
+        await eventually(() => checkpoints.length === 2);
+        checkpoints[1]?.end.resolve({ state: "accepted" });
         // This turn waits for what the one before it left to the earlier project.
         let ended: Promise<unknown> | undefined;
         if (end === "ahead of") ended = pi.emit("agent_end");
         checkpoints[0]?.end.reject(noAnswer());
-        await eventually(() => checkpoints.length === 2);
+        await eventually(() => checkpoints.length === 3);
         ended ??= pi.emit("agent_end");
         const waits = Bun.sleep(20).then(() => "waits");
         expect(await Promise.race([ended, waits])).toBe("waits");
-        checkpoints[1]?.end.resolve({ state: "accepted" });
-        await eventually(() => checkpoints.length === 3);
+        checkpoints[2]?.end.resolve({ state: "accepted" });
+        await ended;
         expect([end, checkpoints.slice(1).map(({ root, ids }) => [root, ids])]).toEqual([
             end,
             [
-                [outer, ["one"]],
                 [pi.ctx.cwd, ["two"]],
+                [outer, ["one"]],
             ],
         ]);
-        checkpoints[2]?.end.resolve({ state: "accepted" });
-        await ended;
         await Promise.all(
             closing
                 .splice(0)
@@ -529,7 +544,7 @@ it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in", async (
 });
 
 // Rejects a later turn that hides the hand-in of a silent one from the prompts behind it.
-it("the_hand_in_of_a_silent_turn_is_overtaken_by_no_prompt_of_another_project_behind_a_later_turn_that_was_answered", async () => {
+it("a_prompt_takes_nothing_that_a_silent_turn_left_to_another_project_also_behind_a_later_turn_that_was_answered", async () => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(true);
     const outer = pi.ctx.cwd;
@@ -549,15 +564,16 @@ it("the_hand_in_of_a_silent_turn_is_overtaken_by_no_prompt_of_another_project_be
     await pi.emit("agent_end");
     checkpoints.isServing = true;
     await type(pi, "three");
-    await Bun.sleep(5);
+    await eventually(() => checkpoints.length === 3);
     expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
         [outer, ["one"]],
         [outer, ["one"]],
+        [pi.ctx.cwd, ["three"]],
     ]);
 });
 
 // Rejects a hold that keeps back a prompt of the same project, which could lose its project by its turn's end.
-it("a_prompt_behind_a_silent_turn_is_offered_ahead_of_its_answer_and_holds_a_switch_for_one_call", async () => {
+it("prompts_behind_a_silent_turn_are_offered_ahead_of_their_answers_and_wait_side_by_side", async () => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(true);
     pi.branch.splice(0);
@@ -572,61 +588,74 @@ it("a_prompt_behind_a_silent_turn_is_offered_ahead_of_its_answer_and_holds_a_swi
     await eventually(() => checkpoints.length === 3);
     expect(checkpoints[2]).toMatchObject({ root: pi.ctx.cwd, ids: ["reply", "two"] });
     await type(pi, "three");
+    await eventually(() => checkpoints.length === 4);
+    expect(checkpoints[3]?.ids).toEqual(["reply", "two", "three"]);
     const switched = pi.emit("session_before_switch", { reason: "new" });
-    checkpoints[2]?.end.resolve({ state: "accepted" });
+    for (const { end } of checkpoints) end.resolve({ state: "accepted" });
     await switched;
-    expect(checkpoints).toHaveLength(3);
+    expect(checkpoints).toHaveLength(4);
 });
 
-// Rejects a hand-in that works out the project as the turn ends, for a prompt that was held back as it was typed.
-it("a_prompt_that_waits_behind_an_offer_with_no_answer_goes_to_the_project_that_its_turn_began_in", async () => {
-    for (const isServing of [true, false]) {
-        const pi = await openPi();
-        const checkpoints = heldCheckpoints(isServing);
-        const outer = pi.ctx.cwd;
-        pi.ctx.cwd = join(outer, "nested");
-        mkdirSync(join(outer, ".git"));
-        mkdirSync(pi.ctx.cwd);
-        pi.branch.splice(0);
-        const ask = async (id: string) => {
-            await type(pi, id, !isServing);
-            if (isServing) await passes(pi, [noAnswer()]);
-        };
-        await ask("one");
-        await pi.emit("agent_end");
-        await ask("two");
-        mkdirSync(join(pi.ctx.cwd, ".git"));
-        let isOver = false;
-        const ended = pi.emit("agent_end").then(() => {
-            isOver = true;
-        });
-        const answer = async (n: number) => {
-            await eventually(() => checkpoints.length > n);
-            checkpoints[n]?.end.resolve({ state: "accepted" });
-        };
-        // With a route the turn holds the next prompt, which is typed for the new project, until both are in.
-        if (isServing) {
-            await answer(0);
-            await eventually(() => checkpoints.length > 1);
-            expect(isOver).toBe(false);
-            await answer(1);
-        }
-        await ended;
-        expect(checkpoints).toHaveLength(isServing ? 2 : 1);
-        await ask("three");
-        await pi.emit("agent_end");
-        for (const n of [0, 1, 2]) await answer(n);
-        expect([isServing, checkpoints.map(({ root, ids }) => [root, ids])]).toEqual([
-            isServing,
-            [
-                [outer, ["one"]],
-                [outer, ["two"]],
-                [pi.ctx.cwd, ["three"]],
-            ],
-        ]);
-        for (const close of closing.splice(0).reverse()) await close();
-        for (const step of undo.splice(0).reverse()) step();
-    }
+it.each([
+    true,
+    false,
+])("each_prompt_behind_a_silent_turn_is_offered_for_the_project_it_was_typed_in, the new one is captured: %p", async (isCaptured) => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await type(pi, "two");
+    await eventually(() => checkpoints.length === 2);
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    mkdirSync(join(pi.ctx.cwd, ".eidnara"));
+    writeFileSync(
+        join(pi.ctx.cwd, ".eidnara", "eidnara.json"),
+        JSON.stringify({ memory: { auto_capture: isCaptured } }),
+    );
+    await type(pi, "three");
+    await Bun.sleep(20);
+    expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
+        [outer, ["one"]],
+        [outer, ["one", "two"]],
+        ...(isCaptured ? [[pi.ctx.cwd, ["three"]]] : []),
+    ]);
+    const ended = pi.emit("agent_end");
+    const taking = setInterval(() => {
+        for (const { end } of checkpoints) end.resolve({ state: "accepted" });
+    }, 1);
+    await ended;
+    clearInterval(taking);
+    const handedToOuter = checkpoints.filter(({ root }) => root === outer);
+    expect(handedToOuter.flatMap(({ ids }) => ids)).not.toContain("three");
+});
+
+it("a_turn_on_another_branch_does_not_take_the_place_of_a_silent_one_that_waits", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    await type(pi, "two", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 2);
+    // The user goes back to ahead of the second prompt, and types another one there.
+    pi.branch.pop();
+    await type(pi, "three", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 3);
+    for (const { end } of checkpoints.slice(0)) end.reject(noAnswer());
+    await eventually(() => checkpoints.length === 4);
+    expect(checkpoints[3]?.ids).toEqual(["one", "two"]);
 });
 
 // Rejects a silent turn that lets go of the next prompt while an offer for the folder's earlier project is out: a daemon
@@ -677,87 +706,6 @@ it("a_prompt_behind_a_silent_turn_in_which_the_folder_became_another_project_is_
         [pi.ctx.cwd, "two"],
     ]);
     expect(JSON.stringify(pi.notify.mock.calls)).not.toContain("for another folder");
-});
-
-// Rejects a wait that goes by what is out as the turn ends alone, and not by this turn's own hand-in.
-it("a_silent_turn_waits_for_the_hand_in_of_its_held_back_prompt_where_the_folder_became_another_project", async () => {
-    const pi = await openPi();
-    const checkpoints = heldCheckpoints(false);
-    const outer = pi.ctx.cwd;
-    pi.ctx.cwd = join(outer, "nested");
-    mkdirSync(join(outer, ".git"));
-    mkdirSync(pi.ctx.cwd);
-    pi.branch.splice(0);
-    await type(pi, "one", false);
-    await pi.emit("context", { type: "context", messages: messagesOf(pi) });
-    await type(pi, "two", false);
-    checkpoints.isServing = false;
-    await pi.emit("context", { type: "context", messages: messagesOf(pi) });
-    checkpoints[0]?.end.resolve({ state: "accepted" });
-    await Bun.sleep(5);
-    checkpoints.isServing = true;
-    await passes(pi, [noAnswer()]);
-    mkdirSync(join(pi.ctx.cwd, ".git"));
-    const ended = pi.emit("agent_end");
-    await eventually(() => checkpoints.length === 2);
-    const waits = Bun.sleep(20).then(() => "waits");
-    expect(await Promise.race([ended, waits])).toBe("waits");
-    expect(checkpoints[1]).toMatchObject({ root: outer, ids: ["two"] });
-    checkpoints[1]?.end.resolve({ state: "accepted" });
-    await ended;
-});
-
-// Rejects a project that a stopped turn leaves standing for the one behind it.
-it("a_stopped_turn_leaves_the_project_of_its_held_back_prompt_to_no_later_turn", async () => {
-    const pi = await openPi();
-    pi.endWait.forMs = 5;
-    const checkpoints = heldCheckpoints(true);
-    const outer = pi.ctx.cwd;
-    pi.ctx.cwd = join(outer, "nested");
-    mkdirSync(join(outer, ".git"));
-    mkdirSync(pi.ctx.cwd);
-    pi.branch.splice(0);
-    await type(pi, "one", false);
-    await passes(pi, [noAnswer()]);
-    await pi.emit("agent_end");
-    await type(pi, "two", false);
-    const stopped = { ...pi.ctx, signal: AbortSignal.abort() };
-    await pi.emit("context", { type: "context", messages: messagesOf(pi) }, stopped);
-    await pi.emit("agent_end", {}, stopped);
-    mkdirSync(join(pi.ctx.cwd, ".git"));
-    await type(pi, "three", false);
-    await passes(pi, [noAnswer()]);
-    const ended = pi.emit("agent_end");
-    for (let n = 0; n < 3; n += 1) {
-        await eventually(() => checkpoints.length > n);
-        checkpoints[n]?.end.resolve({ state: "accepted" });
-    }
-    await ended;
-    expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
-        [outer, ["one"]],
-        [outer, ["two"]],
-        [pi.ctx.cwd, ["three"]],
-    ]);
-});
-
-// Rejects a later prompt of the turn that takes the held-back one to its own project.
-it("two_prompts_of_one_turn_go_to_the_project_that_it_began_in_where_the_first_was_held_back", async () => {
-    const pi = await openPi();
-    const checkpoints = heldCheckpoints(false);
-    const outer = pi.ctx.cwd;
-    pi.ctx.cwd = join(outer, "nested");
-    mkdirSync(join(outer, ".git"));
-    mkdirSync(pi.ctx.cwd);
-    pi.branch.splice(0);
-    await type(pi, "one");
-    await pi.emit("agent_end");
-    await type(pi, "two");
-    mkdirSync(join(pi.ctx.cwd, ".git"));
-    await type(pi, "three");
-    await pi.emit("agent_end");
-    checkpoints[0]?.end.resolve({ state: "accepted" });
-    await eventually(() => checkpoints.length === 2);
-    expect(checkpoints[1]).toMatchObject({ root: outer, ids: ["two", "three"] });
 });
 
 // Rejects a prompt that is offered at its turn's end alone for good, once one turn was silent.
