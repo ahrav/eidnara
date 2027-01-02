@@ -507,7 +507,7 @@ fn refuse_citation_ends(daemon: &KernelDaemon) -> Connection {
 
 /// One pass of the maintenance loop. The daemon's own loop can make another at any time, so a test asserts that a file
 /// stands only where something keeps it.
-fn maintain(daemon: &KernelDaemon) {
+pub fn maintain(daemon: &KernelDaemon) {
     maintain_at(daemon, now_ms());
 }
 
