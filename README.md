@@ -2338,8 +2338,8 @@ them. It also drops what waits under their name to be read for memory, from a ho
 answer that comes later to what it dropped stores nothing. It takes nothing that is kept for another person or for the
 whole workspace. No command brings it back but an import of a file that holds it, as
 [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says: one that was written from this workspace
-brings it back in another workspace or under another data root alone. No file holds the references, the list of files
-or what waited.
+brings it back in another workspace or under another data root alone. An older copy of the store does too, if you put it
+back, and with it the references, the list of files and what waited, none of which an exported file holds.
 
 1. See how much is there: `eidnara-host workspace show` with the same `--workspace`, `--directory` and `--principal`
    writes nothing and prints, in its member `person`, how many memories are `kept` for that person alone, how many the

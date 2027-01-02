@@ -19120,13 +19120,25 @@ mod tests {
             state.forget_session(session, &["p".to_owned()].into());
             assert_eq!(state.unlinked.len(), left, "{session}");
         }
-        // The count of the persons is bounded: at the bound every earlier reading of it is out of date.
-        let read = state.erases_of(queues[1]);
-        for person in 0..200 {
+        // The counts of 64 persons are held, the one of the delete above among them. Up to there a delete leaves another
+        // queue's reading as it was, and so does a further delete of a person who is counted.
+        let read = [0, 1].map(|rowid| state.erases_of(queues[rowid]));
+        for person in 2..=64 {
             state.drop_starts(&format!("p:principal:{person}"), |_| true);
+            assert_eq!(state.persons_erases.len(), person);
+            assert_eq!(state.erases_of(queues[1]), read[1], "{person}");
         }
-        assert_ne!(state.erases_of(queues[1]), read);
+        state.drop_starts(queues[0], |_| true);
+        assert_eq!(state.persons_erases.len(), 64);
+        assert_eq!(state.erases_of(queues[1]), read[1]);
+        let again = state.erases_of(queues[0]);
+        assert_ne!(again, read[0]);
+        // One more person puts every earlier reading out of date, and no count comes back to one of them.
+        state.drop_starts("p:principal:65", |_| true);
         assert!(state.persons_erases.len() <= 64);
+        assert_ne!(state.erases_of(queues[1]), read[1]);
+        state.drop_starts(queues[0], |_| true);
+        assert!(![read[0], again].contains(&state.erases_of(queues[0])));
     }
 
     /// The records of one text are read in batches, so a rejected statement is

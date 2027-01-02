@@ -1176,7 +1176,9 @@ impl HostHandler for Scripted {
         let of_the_method = self.answers.lock().unwrap().get(method).cloned();
         let follows_an_open = {
             let mut unshown = self.unshown.lock().unwrap();
-            let follows = *unshown > 0 && method == "kernel.project.show";
+            // The read that the open itself sends counts nobody: a person's count in its place is recorded.
+            let follows =
+                *unshown > 0 && method == "kernel.project.show" && request.get("own").is_none();
             *unshown -= usize::from(follows);
             follows
         };

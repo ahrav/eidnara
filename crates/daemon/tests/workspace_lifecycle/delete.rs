@@ -2093,6 +2093,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         with(done(), "cause", json!("records")),
         with(done(), "found", json!("true")),
         with(pending("records"), "found", json!(false)),
+        with(pending("records"), "found", Value::Null),
         with(
             with(done(), "cause", json!("records")),
             "found",
@@ -2114,7 +2115,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         PENDING.trim_end()
     );
     let rebuild = format!(
-        "this command starts no rebuild of search: run `eidnara-host search rebuild`, and where it answers `recorded` wait until `eidnara-host search status` reads `admitted` and `current`; the README says what to do at another answer, as while search is turned off or is built behind a start; then run the same command again; {}",
+        "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again; where the rebuild is not recorded or the status does not get there, as while search is turned off or is built behind a start, the README says what to do; {}",
         PENDING.trim_end()
     );
     for (mut erase, found, status, said) in [
@@ -2137,10 +2138,11 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         );
     }
     let sent = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(sent.len(), 2 * (6 + 5), "a count and a delete for each run");
+    assert_eq!(sent.len(), 2 * (7 + 5), "a count and a delete for each run");
     let operation = json!([{"op": "erase_project", "operator_id": "o", "own": true}]);
     for run in sent.chunks(2) {
         assert!(is_count(&run[0]), "{}", run[0]);
+        assert_eq!(run[1]["method"], "kernel.commit");
         assert_eq!(run[1]["operations"], operation);
         assert_eq!(run[1]["intent"]["cause"], "workspace_delete_person");
     }

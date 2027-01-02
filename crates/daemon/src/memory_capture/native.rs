@@ -258,7 +258,8 @@ impl NativeCaptureState {
             // A held link does not say what project its quotation is of, so an erase takes them all.
             self.unlinked.clear();
         } else {
-            if self.persons_erases.len() == MAX_HELD_IDS {
+            let is_counted = self.persons_erases.contains_key(project);
+            if !is_counted && self.persons_erases.len() == MAX_HELD_IDS {
                 // Every publication under way then leaves its starts out, as behind the erase of a project.
                 self.persons_erases.clear();
                 self.erases += 1;

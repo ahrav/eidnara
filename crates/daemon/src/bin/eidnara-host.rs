@@ -1228,7 +1228,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
         }
         Some("records") => "run the same command again to take what is left",
         Some("search_projection") => {
-            "this command starts no rebuild of search: run `eidnara-host search rebuild`, and where it answers `recorded` wait until `eidnara-host search status` reads `admitted` and `current`; the README says what to do at another answer, as while search is turned off or is built behind a start; then run the same command again"
+            "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again; where the rebuild is not recorded or the status does not get there, as while search is turned off or is built behind a start, the README says what to do"
         }
         _ => "run the same command again",
     })
@@ -4209,7 +4209,7 @@ mod tests {
             ("records", "run the same command again to take what is left"),
             (
                 "search_projection",
-                "this command starts no rebuild of search: run `eidnara-host search rebuild`, and where it answers `recorded` wait until `eidnara-host search status` reads `admitted` and `current`; the README says what to do at another answer, as while search is turned off or is built behind a start; then run the same command again",
+                "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again; where the rebuild is not recorded or the status does not get there, as while search is turned off or is built behind a start, the README says what to do",
             ),
             ("a_later_cause", "run the same command again"),
         ] {

@@ -160,7 +160,8 @@ async fn cancelled_on(
         }
     })
     .await;
-    // The work waits for a reader by now; the wait polls each millisecond.
+    // Time for the work to come to its wait, which polls each millisecond. Nothing here shows that it got there: on a
+    // host that held it back for so long the cancel finds it ahead of the wait.
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(weak.strong_count() > idle, "the work owns the store");
     let cancelled = Instant::now();

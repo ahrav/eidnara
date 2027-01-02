@@ -7297,10 +7297,14 @@ mod tests {
             });
             holds.recv().unwrap();
             let deadline = Instant::now() + Duration::from_secs(600);
-            let asked = std::sync::atomic::AtomicUsize::new(0);
-            let stop = move || asked.fetch_add(1, Ordering::Relaxed) > 2;
+            let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let asks = std::sync::Arc::clone(&asked);
+            let stop = move || asks.fetch_add(1, Ordering::Relaxed) > 2;
             let counted = store.waiting_of_reader("/project", deadline, stop);
-            assert!(!holder.is_finished() && counted.is_err(), "{counted:?}");
+            assert!(!holder.is_finished(), "{counted:?}");
+            let is_stopped = matches!(counted, Err(MemoryStoreError::Store(StoreError::Deadline)));
+            assert!(is_stopped, "{counted:?}");
+            assert!(asked.load(Ordering::Relaxed) > 3, "no stop was answered");
             release.send(()).unwrap();
         });
     }

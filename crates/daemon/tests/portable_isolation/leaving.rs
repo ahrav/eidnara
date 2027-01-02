@@ -73,8 +73,10 @@ fn finds(host: &mut Capturing, text: &str) -> Vec<String> {
 }
 
 /// The operator's act for `name`, sent again as the README says until it says `done`: what was there of the person ahead
-/// of the first call, by its line and by `show`, and whether one of the calls found anything.
-async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (Value, bool) {
+/// of the first call, by its line and by `show`. Each answer says `found` where a record `is_kept` under the name, whose
+/// row stands behind the act, or where a message waited ahead of that very call, and a `pending` with `records` leaves the
+/// member out.
+async fn deletes_person(site: &Site, name: &str, is_kept: bool, directory: Option<&Path>) -> Value {
     let mut look = vec!["--principal", name, "--workspace", "ward"];
     let directory = directory.map(|path| path.to_str().expect("a UTF-8 path"));
     look.extend(directory.iter().flat_map(|path| ["--directory", path]));
@@ -82,7 +84,7 @@ async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (V
     site.settled(3).await;
     let (_, shown, _) = run(workspace_command(&site.root, "show", &look));
     let there = serde_json::from_str::<Value>(&shown).expect("a line")["person"].take();
-    let (mut first, mut found) = (None, false);
+    let mut first = None;
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         site.settled(3).await;
@@ -97,10 +99,13 @@ async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (V
             stderr.contains(&format!("; the person was {name:?} in ")),
             "{stderr}"
         );
-        found |= line["found"] == true;
+        let waited = line["person"]["waiting"].as_u64().expect("a count") > 0;
+        let is_cut = line["state"] == "pending" && line["cause"] == "records";
+        let found = (!is_cut).then(|| json!(is_kept || waited));
+        assert_eq!(line.get("found"), found.as_ref(), "{line}");
         if line["state"] == "done" {
             assert_eq!(status, 0, "{stderr}");
-            return (there, found);
+            return there;
         }
         assert!(Instant::now() < deadline, "{line}");
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -212,8 +217,8 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
     for name in ["Tovik", "tovik "] {
         let nothing = json!({"kept": 0, "written_for_all": 0, "waiting": 0});
         assert_eq!(
-            deletes_person(site, name, project).await,
-            (nothing, false),
+            deletes_person(site, name, false, project).await,
+            nothing,
             "{name:?}"
         );
         assert_eq!(
@@ -225,7 +230,7 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
 
     let (kept, waiting) = if project.is_some() { (2, 4) } else { (1, 2) };
     let there = json!({"kept": kept, "written_for_all": 1, "waiting": waiting});
-    assert_eq!(deletes_person(site, "tovik", project).await, (there, true));
+    assert_eq!(deletes_person(site, "tovik", true, project).await, there);
 
     let mut left = stand();
     for (one, next) in before.iter().zip(stays()) {
@@ -287,10 +292,7 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
     ended(orrin.process);
     for waiting in [1, 0] {
         let there = json!({"kept": 0, "written_for_all": 0, "waiting": waiting});
-        assert_eq!(
-            deletes_person(site, "orrin", project).await,
-            (there, waiting == 1)
-        );
+        assert_eq!(deletes_person(site, "orrin", false, project).await, there);
     }
     left
 }
