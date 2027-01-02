@@ -721,11 +721,14 @@ as the caller's action for `changed`, `denied` and `unavailable` gives; until th
 from the reader. The rule
 on what the host holds under an ended source does not reach the host's own list of the keys it handed in. Where
 a `refer` of its key has an unknown outcome, the [caller's action for `unavailable`](#the-callers-action-for-each-word)
-says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match and take
-a place at `limit`. Where its fetch took a result out and the host retired the reference for it, the host asks the same
-Find again once those `retire`s are settled, a bounded number of times of its own choosing, until a Find's results all
-pass or it returns none. Where a result of the last one does not pass either, or where a fetch got no usable answer, it
-tells its reader that the list may lack a match, and passes on no `complete` for that list. A reference is
+says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match. It is no
+result of the list that a reader is given, and it changes no count that she sees: the host retires each reference that it
+may retire for a result that its fetch refused, asks the same Find again once those `retire`s are settled, and goes on so
+for as long as each round retires at least one. That ends by itself, since a key that stands retired is in no later answer
+until it is handed in again; before that, only the end of the host's own deadline for the task stops it. There, and where
+a result did not pass and the host could retire nothing for it, as where a fetch got no usable answer, the host reads its
+records through its own access instead, or tells its reader that the list can lack matches and passes on no `complete` for
+that list. A reference is
 found under the principal it was handed in for, in that workspace, and under no
 other. A host may hand in a reference under a principal that names a group of readers, on a binding that lists
 `host_references` alone; it sends a reader's Find on such a binding only while its own check says that the reader
