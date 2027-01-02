@@ -103,11 +103,14 @@ function compactionRepairTarget(
     return layers.filter((layer) => layer.editable).at(-1) ?? null;
 }
 
-/** Whether a plugin that compacts by itself is loaded in `directory`, beside which Eidnara makes no summary. */
-export function hasCompactingPlugin(directory: string): boolean {
-    const { conflicts } = detectConflicts(directory, { compactionEnabled: true });
-    const { compactionAuto: _auto, compactionPrune: _prune, ...others } = conflicts;
-    return Object.values(others).some(Boolean);
+/**
+ * Whether Eidnara makes no summary in `directory`, whatever a file says of OpenCode's compaction: beside another plugin that
+ * compacts, or where a variable has OpenCode compact or prune.
+ */
+export function isKeptFromFolding(directory: string): boolean {
+    const { conflicts, unresolved } = detectConflicts(directory, { compactionEnabled: true });
+    const { compactionAuto: _auto, compactionPrune: _prune, ...plugins } = conflicts;
+    return unresolved.length > 0 || Object.values(plugins).some(Boolean);
 }
 
 /**
@@ -179,7 +182,7 @@ export function fixConflicts(
     }
 
     const turnsOff = patchKeys.some((key) => compactionPatch[key] === false);
-    if (patchKeys.length > 0 && !(turnsOff && hasCompactingPlugin(directory))) {
+    if (patchKeys.length > 0 && !(turnsOff && isKeptFromFolding(directory))) {
         const layers = readOpenCodeLayers(directory);
         const targets = patchKeys.flatMap((key) => {
             const value = compactionPatch[key] as boolean;

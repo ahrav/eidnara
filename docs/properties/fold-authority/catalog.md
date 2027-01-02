@@ -1572,8 +1572,8 @@ printed and the host patch applied equal `foldAuthorityOf` of the proposed
 document validated by `loadUserTierConfigText`; an unresolved proposal or
 project tier writes no host file; a declined repair writes no compaction
 key, warns that the conflicts and OpenCode's compaction settings stay as they
-are, and does not change the authority; while opencode-dcp or one of the three hooks of oh-my-opencode stays, no patch and no
-repair turns OpenCode's compaction off (`hasCompactingPlugin`, `conflict-fixer.ts`); "Written, restart required" appears
+are, and does not change the authority; while opencode-dcp, one of the three hooks of oh-my-opencode, or a `true` of a variable
+stays, no patch and no repair turns OpenCode's compaction off (`isKeptFromFolding`, `conflict-fixer.ts`); "Written, restart required" appears
 only when the read-back matches both files; doctor leaves host files unchanged for an unresolved configuration.
 `always-or-unreached` because the path runs only on an explicit command.
 Fault/timing angle: The window between the two file writes; a declined

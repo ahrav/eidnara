@@ -24,7 +24,7 @@ import {
 import {
     collectOmoConfigPaths,
     fixConflicts,
-    hasCompactingPlugin,
+    isKeptFromFolding,
 } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     appendJsoncArrayValues,
@@ -938,8 +938,8 @@ export async function runSetup(
                         log.success("Hooks disabled in oh-my-opencode config");
                     }
                 }
-                // While a plugin stays that compacts by itself, as one that no file edit takes out, Eidnara folds nothing.
-                if (eidnaraFolds && hasCompactingPlugin(process.cwd())) hostCompaction = {};
+                // While that stays which no file edit takes out, Eidnara folds nothing, and OpenCode's own compaction stays.
+                if (eidnaraFolds && isKeptFromFolding(process.cwd())) hostCompaction = {};
                 files.record(writeCompaction(paths.opencodeConfig, hostCompaction));
                 log.info(describeCompactionWrite(hostCompaction));
             };
