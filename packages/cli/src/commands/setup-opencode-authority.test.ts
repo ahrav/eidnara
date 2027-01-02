@@ -1817,33 +1817,49 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         const project = join(process.cwd(), ".opencode", "opencode.json");
         const lay = (directory: string) => {
             mkdirSync(join(directory, "dist"), { recursive: true });
-            writeFileSync(join(directory, "package.json"), '{ "name": "@eidnara/opencode" }');
-            writeFileSync(join(directory, "dist", "index.js"), "");
+            const exports = { ".": "./dist/index.js", "./tui": "./dist/sidebar.mjs" };
+            const manifest = { name: "@eidnara/opencode", main: "dist/index.js", exports };
+            writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
+            for (const module of ["index.js", "sidebar.mjs"])
+                writeFileSync(join(directory, "dist", module), "");
         };
         for (const directory of [join(configDir, "beside"), join(configDir, ".hidden"), "here"])
             lay(directory);
         lay(join(dirname(project), "own"));
-        symlinkSync(join(configDir, "beside", "dist", "index.js"), join(root, "plugin.js"));
-        const run = async (entry: string, ofProject: string | undefined) => {
+        mkdirSync(join(root, "linked"));
+        // A server plugin of its own, which OpenCode would load in place of a link, and no sidebar.
+        writeFileSync(join(root, "linked", "package.json"), '{ "main": "server.js" }');
+        const sidebarLink = join(root, "linked", "sidebar.mjs");
+        symlinkSync(join(configDir, "beside", "dist", "sidebar.mjs"), sidebarLink);
+        const serverLink = join(root, "plugin.js");
+        symlinkSync(join(configDir, "beside", "dist", "index.js"), serverLink);
+        let kept: string[] = [];
+        const run = async (entry: string, ofProject?: string, sidebar = entry) => {
             const plugin = ofProject === undefined ? [entry] : [];
             writeFileSync(opencodeConfig, JSON.stringify({ plugin }));
-            writeFileSync(tuiConfig, JSON.stringify({ plugin: [entry] }));
+            writeFileSync(tuiConfig, JSON.stringify({ plugin: [sidebar] }));
             if (ofProject === undefined) rmSync(project, { force: true });
             else writeFileSync(project, JSON.stringify({ plugin: [ofProject] }));
-            expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+            const prompts = new EnterPrompts();
+            expect(await runSetup(false, { io: prompts })).toBe(0);
+            kept = prompts.messages.filter((line) => line.includes("OpenCode keeps"));
             return [opencodeConfig, tuiConfig].map((file) => readJson(file).plugin as unknown);
         };
         const installed = opencodeAdapter.installedPluginEntry();
-        const linked = pathToFileURL(join(root, "plugin.js")).href;
 
-        for (const entry of ["./beside", ".hidden", linked])
-            expect(await run(entry, undefined)).toEqual([[entry], [entry]]);
-        expect(await run("./here", undefined)).toEqual([
-            ["./here", installed],
-            ["./here", installed],
-        ]);
+        for (const entry of ["./beside", ".hidden"])
+            expect(await run(entry)).toEqual([[entry], [entry]]);
+        const [server, sidebar] = [serverLink, sidebarLink].map((it) => pathToFileURL(it).href);
+        expect(await run(server, undefined, sidebar)).toEqual([[server], [sidebar]]);
+        expect(kept).toHaveLength(2);
+        mkdirSync(join(configDir, "beside", "empty"));
+        for (const entry of ["./here", "./beside/empty"])
+            expect(await run(entry)).toEqual([
+                [entry, installed],
+                [entry, installed],
+            ]);
         expect(await run("./beside", "./own")).toEqual([[], ["./beside"]]);
-        for (const dead of ["./here", "./beside"])
+        for (const dead of ["./here", "./beside", "@eidnara/opencode"])
             expect(await run("./beside", dead)).toEqual([[installed], ["./beside"]]);
     });
 

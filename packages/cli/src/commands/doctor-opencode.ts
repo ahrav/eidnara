@@ -48,6 +48,7 @@ import {
     isLocalPathPluginEntry,
     matchesPluginEntry,
     otherPluginInstalls,
+    type PluginKind,
 } from "../adapters/opencode";
 import {
     collectDiagnostics,
@@ -360,11 +361,15 @@ function pluginEntryName(entry: unknown): string {
     return "";
 }
 
-function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string): boolean {
+function isUnverifiableLocalPluginEntry(
+    entry: unknown,
+    baseDir: string,
+    kind: PluginKind,
+): boolean {
     return (
         isLocalPathPluginEntry(entry) &&
-        String(entry).includes("context") &&
-        !isDevPathPluginEntry(entry, baseDir)
+        pluginEntryName(entry).includes("context") &&
+        !isDevPathPluginEntry(entry, baseDir, kind)
     );
 }
 
@@ -433,7 +438,8 @@ export async function runDoctor(
         }
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
         const baseDir = dirname(configPath);
-        if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir))) {
+        const kind: PluginKind = what === "Plugin" ? "server" : "tui";
+        if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir, kind))) {
             warn(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
             );
@@ -441,7 +447,9 @@ export async function runDoctor(
         const packageNameEntry = rawPlugins.find((candidate) =>
             matchesPluginEntry(candidate, PLUGIN_NAME),
         );
-        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate, baseDir));
+        const localEntry = rawPlugins.find((candidate) =>
+            isDevPathPluginEntry(candidate, baseDir, kind),
+        );
         if (packageNameEntry === undefined && localEntry === undefined) return undefined;
         if (packageNameEntry !== undefined) {
             fail(
@@ -456,9 +464,9 @@ export async function runDoctor(
             return localEntry !== undefined || registeredInAnotherLayer;
         }
         // Such an entry loads, so it counts as registered; what it loads is not this CLI's install.
-        const others = otherPluginInstalls(rawPlugins, dirname(configPath));
+        const others = otherPluginInstalls(rawPlugins, baseDir, kind);
         const effect =
-            what === "Plugin"
+            kind === "server"
                 ? "its sessions run without memory and folds"
                 : "its sidebar is of the other build";
         for (const other of others)

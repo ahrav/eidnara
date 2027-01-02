@@ -37,7 +37,7 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { devPathPluginRoot, isDevPathPluginEntry } from "../adapters/opencode";
+import { devPathPluginRoot, isDevPathPluginEntry, pluginSpec } from "../adapters/opencode";
 import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
@@ -255,7 +255,7 @@ function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
     return entries.flatMap(({ entry, baseDir }) => {
         const root = devPathPluginRoot(entry, baseDir);
-        const relative = String(Array.isArray(entry) ? entry[0] : entry).startsWith(".");
+        const relative = pluginSpec(entry)?.startsWith(".") === true;
         return root === undefined ? [] : [{ root, relative }];
     });
 }
@@ -273,14 +273,19 @@ export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     return registeredPlugins(cwd).length > 0;
 }
 
-function readConfigs(paths: string[]): {
+function readConfigs(
+    paths: string[],
+    kind?: "tui",
+): {
     hasPlugin: boolean;
     error?: string;
 } {
     const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
-        hasPlugin: parsed.some(({ value }, at) => configHasPluginEntry(value, dirname(paths[at]))),
+        hasPlugin: parsed.some(({ value }, at) =>
+            configHasPluginEntry(value, dirname(paths[at]), kind),
+        ),
         ...(errors.length > 0 ? { error: errors.join("; ") } : {}),
     };
 }
@@ -319,10 +324,14 @@ function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): Eidn
     };
 }
 
-function configHasPluginEntry(config: Record<string, unknown> | null, baseDir: string): boolean {
+function configHasPluginEntry(
+    config: Record<string, unknown> | null,
+    baseDir: string,
+    kind?: "tui",
+): boolean {
     const plugins = Array.isArray(config?.plugin) ? config.plugin : [];
     // Setup registers a local entry for this package; a package-name entry loads nothing.
-    return plugins.some((entry) => isDevPathPluginEntry(entry, baseDir));
+    return plugins.some((entry) => isDevPathPluginEntry(entry, baseDir, kind));
 }
 
 /**
@@ -531,7 +540,10 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             ["opencode.json", "opencode.jsonc"].map((name) => join(configDir, name)),
         ),
     );
-    const tuiConfig = readConfigs(userConfigFiles("tui", userPaths).map((file) => file.path));
+    const tuiConfig = readConfigs(
+        userConfigFiles("tui", userPaths).map((file) => file.path),
+        "tui",
+    );
     const eidnaraConfig = readUserEidnaraConfigTier();
     const root = sessionConfigRoot(cwd);
     const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");

@@ -668,18 +668,27 @@ describe("collectDiagnostics relative plugin entries", () => {
         const userDir = join(configHome, "opencode");
         const ofProject = join(cwd, ".opencode");
         mkdirSync(ofProject);
-        for (const file of [
-            join(userDir, "opencode.json"),
-            join(userDir, "tui.json"),
-            join(ofProject, "opencode.json"),
-        ])
-            writeFileSync(file, JSON.stringify({ plugin: ["./plugin"] }));
-        const found = async (directories: string[]) => {
-            for (const directory of directories) {
-                mkdirSync(join(directory, "plugin"));
-                const manifest = JSON.stringify({ name: "@eidnara/opencode" });
-                writeFileSync(join(directory, "plugin", "package.json"), manifest);
-            }
+        const files = [
+            [userDir, "opencode.json", "server"],
+            [userDir, "tui.json", "sidebar"],
+            [ofProject, "opencode.json", "project"],
+        ] as const;
+        for (const [directory, file, name] of files)
+            writeFileSync(join(directory, file), JSON.stringify({ plugin: [`./${name}`] }));
+        // A package of each name lies where a look in the wrong directory finds it.
+        const wrong = {
+            server: [cwd, ofProject],
+            sidebar: [cwd, ofProject],
+            project: [cwd, userDir],
+        };
+        const lay = (directory: string) => {
+            mkdirSync(directory);
+            const manifest = JSON.stringify({ name: "@eidnara/opencode", main: "index.js" });
+            writeFileSync(join(directory, "package.json"), manifest);
+        };
+        for (const [name, directories] of Object.entries(wrong))
+            for (const directory of directories) lay(join(directory, name));
+        const found = async () => {
             const report = await collectDiagnostics(cwd);
             return [
                 report.opencodeConfigHasPlugin,
@@ -688,8 +697,28 @@ describe("collectDiagnostics relative plugin entries", () => {
             ];
         };
 
-        expect(await found([cwd])).toEqual([false, false, false]);
-        expect(await found([userDir, ofProject])).toEqual([true, true, true]);
+        expect(await found()).toEqual([false, false, false]);
+        for (const [at, [directory, , name]] of files.entries()) {
+            lay(join(directory, name));
+            expect(await found()).toEqual([at === 0, at === 1, at === 2]);
+            rmSync(join(directory, name), { recursive: true });
+        }
+        lay(join(userDir, "install"));
+        mkdirSync(join(userDir, "linked"));
+        writeFileSync(join(userDir, "linked", "package.json"), '{ "main": "server.js" }');
+        for (const name of ["server", "sidebar"]) {
+            writeFileSync(join(userDir, "install", `${name}.js`), "");
+            symlinkSync(
+                join(userDir, "install", `${name}.js`),
+                join(userDir, "linked", `${name}.js`),
+            );
+        }
+        for (const [file, name] of [
+            ["opencode.json", "server"],
+            ["tui.json", "sidebar"],
+        ] as const)
+            writeFileSync(join(userDir, file), JSON.stringify({ plugin: [`./linked/${name}.js`] }));
+        expect(await found()).toEqual([false, true, false]);
     });
 
     it("counts a relative entry as registered and does not say which copy it loads", () => {
@@ -707,6 +736,7 @@ describe("collectDiagnostics relative plugin entries", () => {
             [[relative], undefined],
             [[".vendor"], undefined],
             [[checkout, [relative, {}]], undefined],
+            [[{ toString: 1 }, [{ toString: 1 }, {}], checkout], checkout],
         ] as const) {
             writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin }));
             expect(registeredPluginRoot(cwd)).toBe(root);

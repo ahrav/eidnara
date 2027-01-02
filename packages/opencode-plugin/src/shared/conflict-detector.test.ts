@@ -1311,6 +1311,20 @@ describe("pluginEntriesOutside", () => {
             expect(entries).toContain("from-project");
             expect(entries).toContain("from-inline");
             expect(entries).not.toContain("from-target");
+            expect(pluginEntriesOutside(project, undefined, (it, at) => `${at}:${it}`)).toEqual([
+                `${user.configDir}:from-sibling`,
+                `${user.configDir}:from-target`,
+                `${root}:from-custom`,
+                `${join(project, ".opencode")}:from-project`,
+                `${project}:from-inline`,
+            ]);
+            // @ts-expect-error A caller that wants another type than unknown says how an entry becomes one.
+            pluginEntriesOutside<string>(project);
+
+            // More entries than one call takes as arguments.
+            const many = Array.from({ length: 2_000_000 }, () => "a");
+            writeFileSync(custom, JSON.stringify({ plugin: many }));
+            expect(pluginEntriesOutside(project, user.configJsonc)).toHaveLength(many.length + 3);
         } finally {
             if (savedConfig === undefined) delete process.env.OPENCODE_CONFIG;
             else process.env.OPENCODE_CONFIG = savedConfig;

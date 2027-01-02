@@ -462,17 +462,25 @@ export function projectPluginEntries(directory: string): unknown[] {
  * Raw `plugin` entries from every layer the host loads: the files of
  * `openCodeConfigLayerPaths` and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
  * file it is about to write as `excludePath` to see what is already registered elsewhere. `as` makes
- * of an entry what the caller needs, with the directory in which the host resolves a relative one.
+ * of an entry what the caller needs, with the directory in which the host resolves a relative one: that of
+ * the file, and for an inline entry the one that the host runs in, which is `directory` only where it was
+ * started there.
  */
-export function pluginEntriesOutside<T = unknown>(
+export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[];
+export function pluginEntriesOutside<T>(
+    directory: string,
+    excludePath: string | undefined,
+    as: (entry: unknown, baseDir: string) => T,
+): T[];
+export function pluginEntriesOutside(
     directory: string,
     excludePath?: string,
-    as = (entry: unknown, _baseDir: string) => entry as T,
-): T[] {
+    as: (entry: unknown, baseDir: string) => unknown = (entry) => entry,
+): unknown[] {
     const excluded = excludePath === undefined ? null : resolve(excludePath);
-    const entries: T[] = [];
+    const entries: unknown[] = [];
     const add = (plugins: unknown, baseDir: string) => {
-        if (Array.isArray(plugins)) entries.push(...plugins.map((entry) => as(entry, baseDir)));
+        for (const entry of Array.isArray(plugins) ? plugins : []) entries.push(as(entry, baseDir));
     };
     for (const configPath of openCodeConfigLayerPaths(directory)) {
         if (excluded !== null && resolve(configPath) === excluded) continue;
