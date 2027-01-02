@@ -146,9 +146,10 @@ const PIPED_FILE_KEPT =
     "`retention.transient_tools` does not name `read`, so it does not reach a file that you give beside piped input: Eidnara keeps the whole file. To keep a file out from now on, list `read` and start Pi again.";
 
 // Rejects a word under no list and under one that takes `read`, which keeps the file out, silence under another list, a word
-// for a file at the start of a message, which is no piped one, for an opening with no closing behind it, one in a session with an interface, where nothing is piped, a second one in a session, a mark of the
-// runtime in the place of the session's or one set ahead of a write that failed, a word on standard output, which carries
-// the run's answer, a handler that takes the prompt, and a word or a log line that quotes the message or what was thrown.
+// for a file at the start of a message, which is no piped one, for an opening with no closing behind it, one in a session
+// with an interface, where nothing is piped, a second one in a session, a mark of the runtime in the place of the session's
+// or one set ahead of a write that failed, a word on standard output, which carries the run's answer, a handler that takes
+// the prompt, and a word or a log line that quotes the message or what was thrown.
 for (const [when, transient_tools, told, home] of [
     ["a tool is listed", ["vault"], 1, false],
     ["the list takes `read`", ["vault", "rea*"], 0, false],
@@ -170,14 +171,28 @@ for (const [when, transient_tools, told, home] of [
         const { pi, allHandlers } = createCountingPi();
         await eidnaraPiExtension(pi);
         const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';
-        /** Gives `text` as Pi's `input` event, and holds each handler to leaving the prompt as it is. */
-        const give = (text: string, session: string, hasUI = false) => {
-            const ctx = { ...fakeContext(session, process.cwd()), hasUI };
-            const event = { type: "input", text, source: "interactive" };
-            for (const handler of allHandlers.get("input") ?? [])
-                expect(
-                    (handler as (event: object, ctx: object) => unknown)(event, ctx),
-                ).toBeUndefined();
+        /** Gives `text` as Pi does. First to the handlers of the input, each of which leaves the prompt as it is. A message
+         * that joins a run already going (`joins`) starts none and is told there. Of a prompt that starts a run the input
+         * says nothing, since another extension can still take it away: it goes to the handlers of the run's start. */
+        const give = async (text: string, session: string, hasUI = false, joins?: "steer") => {
+            const ui = { notify: () => undefined, setStatus: () => undefined };
+            const ctx = { ...fakeContext(session, process.cwd()), hasUI, ui };
+            // In the order of their registration, each behind the one before, as Pi calls them.
+            const call = async (name: string, event: object) => {
+                const answers: unknown[] = [];
+                for (const handler of allHandlers.get(name) ?? [])
+                    answers.push(
+                        await (handler as (event: object, ctx: object) => unknown)(event, ctx),
+                    );
+                return answers;
+            };
+            const ahead = said().length;
+            const input = { type: "input", text, source: "interactive", streamingBehavior: joins };
+            for (const answer of await call("input", input)) expect(answer).toBeUndefined();
+            if (joins) return;
+            expect(said()).toHaveLength(ahead);
+            const start = { messageType: "user", prompt: text, systemPromptOptions: {} };
+            await call("before_agent_start", start);
         };
         const errors = spyOn(console, "error");
         const logs = everyLogCall(spyOn);
@@ -185,17 +200,18 @@ for (const [when, transient_tools, told, home] of [
         const said = () => logs.calls.filter(([text]) => String(text).includes("does not reach"));
         const line = [`[eidnara] ${PIPED_FILE_KEPT}`];
         try {
-            give(given, "ses-a");
-            give(`piped words${given}`, "ses-a", true);
-            give(`piped words</file> and <file name="/notes.md"> is no file`, "ses-a");
+            await give(given, "ses-a");
+            await give(`piped words${given}`, "ses-a", true);
+            await give(`piped words</file> and <file name="/notes.md"> is no file`, "ses-a");
             expect(said()).toEqual([]);
-            for (const session of ["ses-a", "ses-a", "ses-b"]) give(`piped words${given}`, session);
+            for (const session of ["ses-a", "ses-a", "ses-b"])
+                await give(`piped words${given}`, session);
             expect(said()).toEqual(Array(2 * told).fill(line));
             // A write that fails tells nobody, so the next such message of the session is told, and the one behind it is not.
             errors.mockImplementationOnce(() => {
                 throw new Error("a lantern hums in /notes.md");
             });
-            for (const _again of [1, 2, 3]) give(`piped words${given}`, "ses-c");
+            for (const _again of [1, 2, 3]) await give(`piped words${given}`, "ses-c");
             expect(errors.mock.calls).toEqual(Array(4 * told).fill(line));
             expect(said()).toEqual(Array(3 * told).fill(line));
             const failed =
@@ -205,6 +221,9 @@ for (const [when, transient_tools, told, home] of [
             );
             for (const word of ["lantern", "notes.md", "piped words"])
                 expect(logs.text()).not.toContain(word);
+            // A message that joins a run already going is told as it comes in, since no run starts for it.
+            await give(`piped words${given}`, "ses-d", false, "steer");
+            expect(said()).toEqual(Array(4 * told).fill(line));
             expect(wordsIn(PIPED_FILE_KEPT)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
         } finally {
             logs.restore();
