@@ -2357,7 +2357,8 @@ kept, and takes nothing.
 Two answers to calls without `unattended` carry a count, since the terminal of the first can close before it shows it. One
 answer to an `unattended` call does, and none behind an answer to a call without it, since what a user was told needs no
 log. Each of the two audiences gets a count once in 24 hours at most, by an interval of its own, and a source that is given
-up later begins both anew. An error carries no count and takes none. A client that has shown a user `given_up` with one
+up later begins both anew. An error carries no count and takes none, and neither does an answer on an observational route
+(Section 8.2), whose client has nobody to tell. A client that has shown a user `given_up` with one
 `given_up_last_at_ms` passes over an answer where both are the same. The first and the last time are the smallest and the
 greatest that were counted, also where the clock was set back. A restart of the host forgets which answers carried a
 count. It reads the count and its two times from the rows of the queue that were given up in the last seven days, without

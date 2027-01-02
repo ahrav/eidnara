@@ -33713,6 +33713,17 @@ mod tests {
             .await;
         assert!(matches!(refused, PreparedOutcome::Error { .. }));
         let of = |answer: Value| (answer["state"].clone(), answer.get("given_up").cloned());
+        // The contract's gateway has nobody to tell, so a request of its takes the number from nobody.
+        handler.bind_route(
+            test_route(8),
+            capture_binding(&project, OBSERVATIONAL_HARNESS),
+        );
+        let mut of_a_host = next(json!("custom-native/model"));
+        of_a_host["unattended"] = json!(true);
+        let untold = handler
+            .handle_native_capture_next(test_route(8), &of_a_host)
+            .await;
+        assert_eq!(of(tool_body(untold)), (json!("ready"), None));
         // A log is told of it as well, once, and the user's terminal behind it still is.
         for (is_unattended, told) in [
             (true, Some(1)),

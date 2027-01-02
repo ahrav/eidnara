@@ -676,8 +676,19 @@ impl HandlerCore {
 
     /// `answer` with the count of messages given up and [`beside_given_up`]. The harness that asks for work or submits it is
     /// told, whatever its project, and once more a day later, since a terminal can close at the first answer. One that is
-    /// unattended by its `request` is told as well, and takes nothing from what the next one with a user is told.
-    fn telling_of_given_up(&self, answer: PreparedOutcome, request: &Value) -> PreparedOutcome {
+    /// unattended by its `request` is told as well, and takes nothing from what the next one with a user is told. An
+    /// observational route is told nothing and takes nothing, since the contract's gateway hands no such notice on.
+    fn telling_of_given_up(
+        &self,
+        channel: RouteHandle,
+        answer: PreparedOutcome,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let session = request["session_id"].as_str().unwrap_or_default();
+        let binding = self.resolve_binding(channel, session);
+        if binding.is_ok_and(|binding| binding.is_observational()) {
+            return answer;
+        }
         let is_unattended = is_unattended(request).unwrap_or_default();
         let mut told = ToldGivenUp::default();
         let mut answer = answer.with_member("given_up", || {
@@ -713,7 +724,7 @@ impl HandlerCore {
                 reportln!("daemon: native memory capture preparation failed: kernel_unavailable");
             }
         }
-        self.telling_of_given_up(answer, request)
+        self.telling_of_given_up(channel, answer, request)
     }
 
     /// Claims one bounded batch for a connected harness. Expired leases can be
@@ -1026,7 +1037,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let answer = self.settle_native_capture(channel, request).await;
-        self.telling_of_given_up(answer, request)
+        self.telling_of_given_up(channel, answer, request)
     }
 
     /// Accepts only a matching, unexpired lease from the same project, harness,
