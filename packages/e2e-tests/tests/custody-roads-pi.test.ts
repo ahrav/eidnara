@@ -243,6 +243,30 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                     };
                     seen.show = { mirel: await sources("first"), tovik: await sources("second") };
                 }
+                if (process.env.H699_DROP === "1") {
+                    // mirel drops what waits of the project in Pi: every event that the command brings within five seconds.
+                    const dropping = await begin("first");
+                    await shown(dropping.pi, "/eidnara-memory-mark list 1", 6_000);
+                    const events = async (line: string): Promise<string[]> => {
+                        const seenEvents: string[] = [];
+                        const all = dropping.pi.waitForEvent(
+                            (event) => {
+                                seenEvents.push(JSON.stringify(event).slice(0, 1_500));
+                                return false;
+                            },
+                            { timeoutMs: 5_000, label: line },
+                        );
+                        void dropping.pi
+                            .sendCommand("prompt", { message: line })
+                            .catch(() => undefined);
+                        await all.catch(() => undefined);
+                        return seenEvents;
+                    };
+                    seen.drop = [
+                        await events("/eidnara-memory-mark drop-waiting"),
+                        await events("/eidnara-memory-mark drop-waiting --yes"),
+                    ];
+                }
                 if (process.env.H699_NOBODY === "1")
                     seen.nobody = await (await begin("nobody")).handed(ids);
                 seen.mirel = await (await begin("first")).handed(ids);

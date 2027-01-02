@@ -47,4 +47,8 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `custody-opencode-seen2-tip.json`, `custody-opencode2-tip.log` | the same test with the four source files of the plugin as the default branch has them: 0 of 3 and 0 of 1 |
 | `run-j.ts`, `run-j.log` | what a `write_id` tells one person of another's write |
 | `run-k.ts`, `run-k.log` | a typed sentence that waits, and who is handed it as work |
+| `run-n.ts`, `run-n-offer*.log`, `run-n-work*.log`, `roads-phase10-drop.*`, `eidnara-projects-d2.txt` | a host's sentence that waits for mirel, her `drop-waiting` in Pi ("No message of this project in Pi … waits"), the host's work afterwards, and what `eidnara projects` prints of it: `waiting: 1 (cli)` |
+| `roads-phase8.*` | a reader who names nobody on the same daemon: none of the two people's own memories |
+| `roads-phase9-proto.*` | `show` with the second prototype built |
+| `run-m.ts`, `run-m.log`, `export-m.jsonl` | two sentences under one part id |
 | `roads-phase5.json`, `roads-phase6.json`, `roads-phase7.json` (with their logs), `run-l.ts`, `run-l.log`, `custody-pi-seen13-show.json`, `custody-pi13-show.log` | what `/eidnara-memory-mark show` says of a memory's source: a sentence that Pi captured, one that a host handed in through the gateway (as the user's, as another's words, as the assistant's), a note of the memory tool, a record that a gateway wrote or corrected, a seeded record of another lineage |

@@ -1,0 +1,7 @@
+mirel > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"principal":"mirel","host_session":"g-w","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+mirel < {"request_id":"b-1","version":2,"handle":"9d418f8fa6412127c07410fbdbe41c83ad32cd201195fd3783a26fee97ffa474","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"mirel"}}
+mirel > {"capture":{"request_id":"c-2","handle":"9d418f8fa6412127c07410fbdbe41c83ad32cd201195fd3783a26fee97ffa474","deadline_ms":5000,"offer":{"parts":[{"id":"p30","by":"user","text":"Prefer small commits over large ones cq13."}]}}}
+mirel < {"request_id":"c-2","outcome":"accepted"}
+mirel : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3968,"wait_us":22,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"c-2","outcome":"accepted","duration_us":4554,"wait_us":13}
+{"event":"input_ended"}

@@ -1,0 +1,2 @@
+/data/tsw/tmp/h699.wuYfzp/proj  directory: here  memories stored: 0  waiting: none
+/data/tsw/tmp/h699.wuYfzp/proj2  directory: here  memories stored: 11  waiting: 1 (cli)
