@@ -2212,8 +2212,10 @@ describe("doctor OpenCode read-only checks", () => {
                     "Leaving conflicts in place: Eidnara does not support this machine, so Eidnara may not run to replace native compaction.",
                 );
                 expect(parseJsonc(readFileSync(opencodeConfigPath, "utf-8"))).toEqual(config);
+                await runDoctor();
             }
             expect([...infos, ...errors].filter(namesSetup)).toEqual([]);
+            expect(infos.join("\n")).not.toContain("--force");
         } finally {
             undo();
             infoSpy.mockRestore();

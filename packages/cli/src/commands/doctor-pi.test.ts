@@ -512,6 +512,33 @@ describe("Pi doctor", () => {
         expect(run.code).toBe(1);
     });
 
+    // Rejects a repair that registers the package and writes settings where setup writes none.
+    it("repairs nothing on a machine that is not supported, and sends nobody to a repair", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        const settings = join(agentDir, "settings.json");
+        const text = JSON.stringify({ packages: [join(root, "gone", "@eidnara", "pi")] });
+        writeFileSync(settings, text);
+        const files = () => readdirSync(root, { recursive: true }).sort();
+        const before = files();
+        const run = (force: boolean) => {
+            const prompts = new MockPrompts();
+            return runCapturing({ ...baseOptions(root, cwd, prompts), prompts, force });
+        };
+        expect((await run(false)).output).toContain("doctor --harness pi --force");
+
+        const restore = asUnsupportedMachine();
+        const { code, output } = await run(true).finally(restore);
+        expect(code).toBe(1);
+        expect(output).toContain(
+            "Nothing was repaired: no repair makes Eidnara run on this machine.",
+        );
+        expect(output).not.toContain("--force");
+        expect(readFileSync(settings, "utf-8")).toBe(text);
+        expect(files()).toEqual(before);
+    });
+
     it("asks the plugin that --force registered for its daemon package", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

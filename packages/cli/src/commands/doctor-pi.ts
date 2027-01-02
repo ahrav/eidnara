@@ -319,7 +319,8 @@ function deadPackageEntryReason(entry: PiPackageEntry): string | null {
         entry.state === "gone"
             ? "which is not there, and Pi passes over it without a word"
             : "but this release is not published to the npm registry, so Pi does not load it";
-    return `packages[] names ${entry.where}, ${cause}. Run \`eidnara doctor --harness pi --force\` to register the installed package`;
+    const repair = ". Run `eidnara doctor --harness pi --force` to register the installed package";
+    return `packages[] names ${entry.where}, ${cause}${unsupportedMachine() === undefined ? repair : ""}`;
 }
 
 function describePackageEntry(entry: unknown): string {
@@ -912,7 +913,10 @@ export async function runDoctor(options: RunDoctorOptions = {}): Promise<number>
     console.log("");
     prompts.log.message(`Summary: PASS ${first.pass} / WARN ${first.warn} / FAIL ${first.fail}`);
 
-    if (options.force) {
+    const canRepair = unsupportedMachine() === undefined;
+    if (options.force && !canRepair)
+        prompts.log.message("Nothing was repaired: no repair makes Eidnara run on this machine.");
+    if (options.force && canRepair) {
         const repaired = repair(first.repairPlan, prompts);
         console.log("");
         prompts.log.message(

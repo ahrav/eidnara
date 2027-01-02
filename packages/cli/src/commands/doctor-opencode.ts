@@ -793,7 +793,7 @@ export async function runDoctor(
             for (const reason of [...remaining.reasons, ...remaining.unresolved]) {
                 warn(`Still unresolved after repair: ${reason}`);
             }
-        } else {
+        } else if (isMachineSupported || !disabling) {
             log.info("  Run 'doctor --force' to repair these conflicts");
         }
     } else if (!compactionEnabled) {
