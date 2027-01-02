@@ -71,7 +71,8 @@ References are verified at `0ff62b29a` unless another tree is named.
   refusal with a covered delta.
 - #906 (#858) changed `a_turn_the_host_refuses_is_returned_with_its_code`
   because ordinary growth no longer crosses the bound at about 2,000
-  messages; it now uses a secret-bearing session id.
+  messages; it then used a secret-bearing session id, and since #2826, which
+  serves such a session, a secret-bearing message id.
 - Corrections to the spec's citations at `265df096`: S`:427` (constant) is
   `:429`; S`:3998-4004` (guard) is `:4599-4605`; the growing fields
   S`:1668` (`baseline_parts`), `:1876` (`block_identity_by_mid`), and `:2014`

@@ -1165,14 +1165,18 @@ fn cache_state_redacts_payloads_preserves_existing_ids_and_rejects_integrity() {
         )
         .unwrap();
     drop(connection);
-    store
+    let error = store
         .commit(
             "password=legacy-session",
             Some(0),
             &CoreState::empty(),
             &ModuleMeta::default(),
         )
-        .unwrap();
+        .unwrap_err();
+    assert!(
+        matches!(error, memory_store::MemoryStoreError::Redaction(_)),
+        "a stored session id is refused too: {error:?}"
+    );
 
     let meta = ModuleMeta {
         tail_hygiene_baseline: Some(TailHygieneBaseline {

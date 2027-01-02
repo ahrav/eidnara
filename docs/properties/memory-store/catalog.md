@@ -2484,8 +2484,10 @@ distinction load-bearing, and the records below are about who is allowed to make
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - `lib.rs:17309` `cache_state_identity_decision_comes_from_the_write_transaction`
-covers both branches at the `commit_transform` site. The facade site is unexercised.
+Exercised: not yet - the facade site, the one that is left, is unexercised. Since #2826 a `session_id`
+with a detection is refused ahead of every transaction, whether a row holds it or not
+(`crates/memory-store/src/lib.rs#keep_scan`), so `commit_transform` decides nothing of it any more:
+`crates/memory-store/src/lib.rs#a_commit_refuses_a_secret_session_and_the_next_opening_keeps_its_row_under_its_key`.
 Guarantee: When a fenced write introduces a durable identity rather than replaying a
 row already stored under it, a scanner detection in that identity refuses the write.
 Whether the identity is new is determined by state the write transaction itself
@@ -2526,8 +2528,8 @@ Confidence: high - [evidence](evidence/durable-identity-decision-is-made-inside-
 `storage` connection model. The reachability argument above is the
 discriminating evidence that the pre-check form was exploitable only under
 `expected: None`.
-Existing check: `lib.rs:17309`. Status `audited` — both a never-reject mutation and
-an always-strict mutation fail it at the intended assertion.
+Existing check: none for the facade site. Of the other, ahead of #2826, `lib.rs:17309`: both a never-reject mutation and
+an always-strict mutation failed it at the intended assertion.
 Impact: the working-tree change deletes the classification decision rather than
 narrowing it, so the property now holds structurally at both sites and no longer
 rests on the `expected: None` reachability argument. That also removes one

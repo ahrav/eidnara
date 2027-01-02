@@ -181,7 +181,7 @@ use memory_store::{
     NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput, PendingAgentDrop,
     PendingAgentDropSeedRow, PendingCompactionMarkerState, RecordWrapupCommandOutcome,
     StoredHistorySegment, StoredNote, TodoStateSetOutcome, UserHintSeedRow, WrapupCommandRecord,
-    is_mark_on, lineage_root, marked_person, marked_root,
+    is_mark_on, lineage_root, marked_person, marked_root, session_key,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -5469,6 +5469,7 @@ impl HandlerCore {
             .lock()
             .expect("transform route channels mutex")
             .remove(&channel);
+        binding.session = session_key(&binding.session).into_owned();
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
             let archived = bindings.is_archived(binding.kernel_project.digest());
@@ -8413,6 +8414,7 @@ impl HandlerCore {
                 message: format!("{operation} requires a nonempty session_id"),
             });
         }
+        let session_id = &*session_key(session_id);
         let binding = match self.resolve_binding(channel, session_id) {
             Ok(binding) => binding,
             Err(BindingError::Unbound) => {
@@ -8961,11 +8963,11 @@ impl HandlerCore {
         }
     }
 
-    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. `ahead` runs ahead of each page and of the mark, and its failure ends the step as a store's, which no count of the Kernel's takes. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
+    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: for each of the session's `ids` it retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. `ahead` runs ahead of each page and of the mark, and its failure ends the step as a store's, which no count of the Kernel's takes. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
     fn delete_kernel_step(
         &self,
         binding: &SessionBinding,
-        session_id: &str,
+        ids: &[String],
         artifacts: &mut HashSet<String>,
         ahead: &mut dyn FnMut() -> Result<(), DeleteStepError>,
     ) -> Result<(), PreparedOutcome> {
@@ -8977,9 +8979,11 @@ impl HandlerCore {
             .kernel_store()
             .map_err(|state| DeleteStepError::Unavailable(state.state_key()))
             .and_then(|kernel| {
-                Self::retire_captured_sources(&kernel, binding, session_id, artifacts, ahead)?;
-                ahead()?;
-                self.mark_use_outcomes_deleted(&kernel, binding, session_id)
+                ids.iter().try_for_each(|id| {
+                    Self::retire_captured_sources(&kernel, binding, id, artifacts, ahead)?;
+                    ahead()?;
+                    self.mark_use_outcomes_deleted(&kernel, binding, id)
+                })
             });
         outcome.map_err(|error| {
             if matches!(error, DeleteStepError::Unavailable(_)) {
@@ -9072,13 +9076,16 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let store = self.store();
-        let (session_id, binding) =
-            match self.management_binding(channel, request, "session.delete") {
-                Ok(scope) => scope,
-                Err(outcome) => return outcome,
-            };
+        let (_, binding) = match self.management_binding(channel, request, "session.delete") {
+            Ok(scope) => scope,
+            Err(outcome) => return outcome,
+        };
+        let stated = request["session_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         let core = Arc::clone(self);
-        let deletion = async move { core.delete_bound_session(session_id, binding, store).await };
+        let deletion = async move { core.delete_bound_session(stated, binding, store).await };
         match self.admission().try_spawn(deletion) {
             Ok(task) => task.await.unwrap_or_else(|_| store_unavailable_error()),
             Err(deletion) => deletion.await,
@@ -9091,10 +9098,11 @@ impl HandlerCore {
     /// would answer that person. A wrap-up under way finds its window gone at its next look and ends there. The purge behind the gate takes the rest, and forgets once more that a run gave way, since one can until its cancel.
     async fn delete_bound_session(
         self: &Arc<Self>,
-        session_id: String,
+        stated: String,
         mut binding: SessionBinding,
         store: Option<Arc<MemoryStore>>,
     ) -> PreparedOutcome {
+        let session_id = binding.session.clone();
         let asked = Some(self.first_marks());
         let asked_behind = self.source_capture.epoch();
         let (is_proven, is_stored) = match self.ask_lineage(&session_id, &binding).await {
@@ -9179,11 +9187,14 @@ impl HandlerCore {
                     Ok(())
                 };
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
-                core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
+                // Rows that the Kernel took before the scan knew the id's shape stand under the id itself.
+                let mut ids = vec![session_id.clone(), stated];
+                ids.dedup();
+                core.delete_kernel_step(&binding, &ids, &mut ended.1, &mut ahead)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
                 if let Some(named) = binding.kernel_project.named.take() {
                     binding.kernel_project = *named;
-                    core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
+                    core.delete_kernel_step(&binding, &ids, &mut ended.1, &mut ahead)?;
                 }
                 #[cfg(test)]
                 if core
@@ -17544,10 +17555,16 @@ impl HandlerCore {
     async fn dispatch_value_with_inbound_bytes(
         &self,
         entry: &PassEntry<'_>,
-        request: Value,
+        mut request: Value,
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
+        // From here on the daemon knows the session by its key, as its route and its rows do. A deletion needs the id too.
+        if request["method"] != "session.delete"
+            && let Some(Value::String(session)) = request.get_mut("session_id")
+        {
+            *session = session_key(session).into_owned();
+        }
         let method = request
             .get("method")
             .and_then(Value::as_str)
@@ -17904,6 +17921,15 @@ fn message_tag_numbers(rows: Vec<TagNumberRow>) -> std::collections::BTreeMap<St
     by_message
 }
 
+/// The harness's own id of `session`: the one in its native messages that `session` is the key of, which it can differ from.
+fn stated_session<'a>(native: &'a [Arc<Value>], session: &'a str) -> &'a str {
+    (native
+        .iter()
+        .filter_map(|message| message["info"]["sessionID"].as_str()))
+    .find(|id| *id == session || session_key(id) == session)
+    .unwrap_or(session)
+}
+
 fn attach_native_messages_with_tags(
     response: &mut transform::TransformResponse,
     request: &TransformRequest,
@@ -17936,7 +17962,7 @@ fn attach_native_messages_with_tags(
             let mut native_messages = codec::opencode::encode_opencode_shared(
                 &served_messages,
                 &codec::opencode::decode_opencode_sidecar(native_input, &request.transient_tools),
-                Some(&request.session_id),
+                Some(stated_session(native_input, &request.session_id)),
                 &mutation_exempt_mids,
             );
             if let Some(profile) = profile {
@@ -22485,6 +22511,8 @@ mod tests {
     mod repository_identity_tests;
     #[path = "request_budget/host_tests.rs"]
     mod request_budget_host_tests;
+    #[path = "secret_session_tests.rs"]
+    mod secret_session_tests;
     #[path = "source_capture_tests.rs"]
     mod source_capture_tests;
     #[path = "source_corpus.rs"]
@@ -60024,9 +60052,10 @@ mod tests {
         )
     }
 
-    /// What `case` reports of the runs of `ses`. The case runs in a child process that holds the test `name` alone, so its
+    /// The lines of the log of `case`. The case runs in a child process that holds the test `name` of `module` alone, so its
     /// parent reads the log; the child itself gets `None`.
-    fn run_reports_of_a_child<F: Future<Output = ()>>(
+    fn log_of_a_child<F: Future<Output = ()>>(
+        module: &str,
         name: &str,
         case: impl FnOnce() -> F,
     ) -> Option<Vec<String>> {
@@ -60050,7 +60079,7 @@ mod tests {
             std::io::stdin().read_line(&mut String::new()).unwrap();
             return None;
         }
-        let (_, module) = module_path!().split_once("::").unwrap();
+        let (_, module) = module.split_once("::").unwrap();
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
             .env(CHILD, "1")
@@ -60071,6 +60100,15 @@ mod tests {
             child.status.success() && stdout.contains("1 passed"),
             "{stdout}\n{log:#?}"
         );
+        Some(log)
+    }
+
+    /// What `case` reports of the runs of `ses`, by [`log_of_a_child`].
+    fn run_reports_of_a_child<F: Future<Output = ()>>(
+        name: &str,
+        case: impl FnOnce() -> F,
+    ) -> Option<Vec<String>> {
+        let log = log_of_a_child(module_path!(), name, case)?;
         let of_a_run = ["cancel", "start", "firing", "close"];
         let reports = log
             .iter()

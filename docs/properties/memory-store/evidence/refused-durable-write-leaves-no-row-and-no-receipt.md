@@ -32,7 +32,8 @@ the admitted value unreachable rather than merely rare.
 `cache_state_identity_decision_comes_from_the_write_transaction`
 (`lib.rs:17309`) asserts the no-row half at the `commit_transform` site:
 `SELECT COUNT(*) FROM cache_state WHERE session_id = ?1` is 0 after the
-refusal.
+refusal. Since #2826 its name is
+`crates/memory-store/src/lib.rs#a_commit_refuses_a_secret_session_and_the_next_opening_keeps_its_row_under_its_key`.
 
 Nothing asserts the no-receipt half.
 

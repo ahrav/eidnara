@@ -364,13 +364,13 @@ fn the_user_hint_pass_leaves_the_wire_response_bytes_unchanged() {
 fn a_turn_the_host_refuses_is_returned_with_its_code() {
     block_on(async {
         let mut world = world(6);
-        world.session = "password=hunter2-secret-session".to_string();
+        world.messages[0].message["info"]["id"] = serde_json::json!("password=hunter2-secret-id");
         let root = tempfile::tempdir().unwrap();
         let fixture = FixtureProcess::start_folding_at(root.path().to_path_buf());
         let refused = try_pass(&fixture, &world, PROMPT, &Knobs::default())
             .await
             .err()
-            .expect("a secret-bearing session is refused");
+            .expect("a secret-bearing message id is refused");
         let _ = fixture.shutdown();
         assert_eq!(refused.turn, world.messages.len() + 1);
         assert!(refused.code.starts_with("host."), "{refused:?}");

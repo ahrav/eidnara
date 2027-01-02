@@ -27,7 +27,7 @@ use context_core::redaction::{
     DETECTOR_ID, Detection, Redaction, detector_revision, detector_semantic_digest,
     protected_json_key_label, qualified_secret_key_label, redact_durable_fragment,
     redact_durable_text, redact_transaction_durable_text, reject_secret_text,
-    reject_transaction_secret_text,
+    reject_transaction_secret_text, try_redact_durable_text,
 };
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use rusqlite::{OptionalExtension, functions::FunctionFlags, params, types::Value as SqlValue};
@@ -3566,27 +3566,6 @@ enum WriteDisposition<T> {
     Replay(T),
 }
 
-/// A pass breadcrumb must not be the write that introduces a detected (secret-shaped)
-/// `session_id`: one is accepted only when `cache_state` already holds the session.
-fn refuse_new_detected_trace_session(
-    coordinated: &ActiveWriteTransaction<'_>,
-    session_id: &str,
-) -> rusqlite::Result<()> {
-    let known: bool = coordinated.tx().query_row(
-        "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
-        params![session_id],
-        |row| row.get(0),
-    )?;
-    if !known {
-        coordinated
-            .prepared
-            .borrow()
-            .reject_recorded_identities(&["session_id"])
-            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-    }
-    Ok(())
-}
-
 struct ActiveWriteTransaction<'tx> {
     tx: &'tx GuardedConn<'tx>,
     prepared: std::cell::RefCell<PreparedWrite>,
@@ -3895,7 +3874,10 @@ impl PreparedWrite {
         policy: PreparedFieldPolicy,
     ) -> Result<String, MemoryStoreError> {
         let Redaction { text, detections } = redaction;
-        if matches!(policy, PreparedFieldPolicy::NewIdentity) && !detections.is_empty() {
+        // A session has its [`session_key`] in each row, so no write is handed an id that the scan detects.
+        let refuses =
+            matches!(policy, PreparedFieldPolicy::NewIdentity) || field_id == "session_id";
+        if refuses && !detections.is_empty() {
             return Err(MemoryStoreError::Redaction(
                 RedactionErrorKind::SecretDetected,
             ));
@@ -4539,6 +4521,16 @@ fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
     format!("{session_id}\0{caller_project}")
 }
 
+const SESSION_TABLES: &str = "SELECT name FROM sqlite_master AS held WHERE type = 'table'
+    AND EXISTS(SELECT 1 FROM pragma_table_info(held.name) WHERE name = 'session_id')";
+
+/// The first column of each row that `sql` finds.
+fn texts(conn: &GuardedConn<'_>, sql: &str, values: &[&str]) -> rusqlite::Result<Vec<String>> {
+    (conn.prepare_cached(sql)?)
+        .query_map(rusqlite::params_from_iter(values), |row| row.get(0))?
+        .collect()
+}
+
 /// Takes the rows of one scope of the ledger, and the scans that their commands alone own.
 fn drop_facade_rows(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
     retire_active_scan_scope(tx, "facade", scope)?;
@@ -4691,6 +4683,17 @@ pub(crate) fn active_scan_owner_key(parts: &[&str]) -> String {
         let _ = write!(key, "{}:{part}", part.len());
     }
     key
+}
+
+/// What the store and the daemon know a session by: its id, or a digest of an id that the secret scan detects, so that no
+/// row and no log line holds that id. A key is its own key. An id that cannot be scanned stays, and its writes are refused.
+pub fn session_key(session_id: &str) -> Cow<'_, str> {
+    let scanned = try_redact_durable_text(session_id);
+    if scanned.is_ok_and(|found| !found.detections.is_empty()) {
+        let digest = active_scan_private_key("session", session_id);
+        return format!("session-id-digest-{digest}").into();
+    }
+    session_id.into()
 }
 
 fn active_scan_private_key(kind: &str, value: &str) -> String {
@@ -9177,6 +9180,7 @@ impl MemoryStore {
             #[cfg(any(test, feature = "test-support"))]
             claim_expiry_read_hook: std::sync::Mutex::new(None),
         };
+        store.key_detected_sessions()?;
         store.transform_root_prune = store.prune_transform_session_roots(epoch_millis(
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH),
         ))?;
@@ -9184,6 +9188,59 @@ impl MemoryStore {
         store.ensure_memory_reviewer_store_identity(current_time_ms())?;
         store.resume_memory_capture_after_open(current_time_ms())?;
         Ok(store)
+    }
+
+    /// Moves each stored session whose id the scan detects to its [`session_key`], in every cell that names it, in one
+    /// transaction with its `cache_state` row: a start that is killed in it finds that row and begins again. Rows under the
+    /// key are of an opening behind which an earlier build ran, and give way to what that build stored.
+    fn key_detected_sessions(&self) -> Result<(), MemoryStoreError> {
+        let stored = "SELECT session_id FROM cache_state";
+        for id in &self.inner.with_conn(|conn| texts(conn, stored, &[]))? {
+            let key = &*session_key(id);
+            if key == id {
+                continue;
+            }
+            self.inner.with_conn_fenced(|tx| {
+                let projects = "SELECT DISTINCT project_path FROM notes WHERE session_id = ?1";
+                for project in texts(tx, projects, &[id])? {
+                    let _scope = FacadeNoteScopeGuard::install(&self.note_caller_project, project);
+                    let notes = "UPDATE notes SET session_id = ?2
+                                  WHERE session_id = ?1 AND project_path = note_caller_project()";
+                    tx.execute(notes, [id, key])?;
+                }
+                for table in texts(tx, SESSION_TABLES, &[])? {
+                    if !["notes", "memory_capture_jobs"].contains(&&*table) {
+                        tx.execute(&format!("DELETE FROM {table} WHERE session_id = ?1"), [key])?;
+                    }
+                    let rows = format!("UPDATE {table} SET session_id = ?2 WHERE session_id = ?1");
+                    tx.execute(&rows, [id, key])?;
+                }
+                let deliveries = "UPDATE note_deliveries
+                    SET delivery_id = replace(delivery_id, ?1, ?2) WHERE session_id = ?2";
+                tx.execute(deliveries, [id, key])?;
+                for (table, json) in [
+                    ("cache_state", "meta"),
+                    ("changefeed", "full_row_snapshot"),
+                    ("authority_seed_rows", "snapshot_json"),
+                ] {
+                    let named = format!(
+                        "UPDATE {table} SET {json} = replace({json}, ?1, ?2) WHERE instr({json}, ?1)"
+                    );
+                    tx.execute(&named, [id, key].map(|id| Value::from(id).to_string()))?;
+                }
+                let scans = "UPDATE OR REPLACE scan_owner_scopes SET scope_key = ?2
+                              WHERE scope_kind = 'session' AND scope_key = ?1";
+                tx.execute(scans, [id, key].map(|id| active_scan_private_key("session", id)))?;
+                let scopes = "SELECT DISTINCT identity_scope FROM facade_mutation_ledger
+                               WHERE instr(identity_scope, ?1) = 1";
+                for scope in texts(tx, scopes, &[id])? {
+                    drop_facade_rows(tx, &scope)?;
+                }
+                Ok(())
+            })?;
+            self.mark_text_cleared();
+        }
+        Ok(())
     }
 
     /// What opening this store did to `transform_session_roots`.
@@ -10179,51 +10236,20 @@ impl MemoryStore {
             memory_capture::delete_taken(tx, &taken)?;
             taken.projects.extend(ended_for);
             memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
-            let tables = {
-                // Backend infrastructure tables belong to the store crate; the callback scope
-                // refuses to touch them and they hold no session rows.
-                let mut stmt = tx.prepare_cached(
-                    "SELECT name FROM sqlite_master
-                      WHERE type = 'table'
-                        AND name NOT LIKE 'sqlite_%'",
-                )?;
-
-                stmt
-                    .query_map([], |row| row.get::<_, String>(0))?
-                    .filter(|name| {
-                        name.as_ref().is_ok_and(|name| {
-                            !storage::INFRASTRUCTURE_TABLES
-                                .iter()
-                                .any(|table| table.eq_ignore_ascii_case(name))
-                        })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?
-            };
             let mut deleted = taken.own;
             // What stands in the capture queue still is another route's or a mark, and stays.
-            for table in tables.iter().filter(|table| *table != "memory_capture_jobs") {
-                let quoted = format!("\"{}\"", table.replace('"', "\"\""));
-                // Not prepare_cached: the SQL text is one-shot per table.
-                let has_session_id: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name = 'session_id')",
-                    params![table],
-                    |row| row.get(0),
-                )?;
-                if has_session_id {
-                    deleted = deleted.saturating_add(if table == "notes" {
-                        tx.execute(
-                            &format!(
-                                "DELETE FROM {quoted} WHERE session_id = ?1 AND project_path = ?2 AND type = 'session'"
-                            ),
-                            params![session_id, project_path],
-                        )?
-                    } else {
-                        tx.execute(
-                            &format!("DELETE FROM {quoted} WHERE session_id = ?1"),
-                            params![session_id],
-                        )?
-                    });
-                }
+            for table in texts(tx, SESSION_TABLES, &[])? {
+                deleted = deleted.saturating_add(match table.as_str() {
+                    "memory_capture_jobs" => 0,
+                    "notes" => tx.execute(
+                        "DELETE FROM notes WHERE session_id = ?1 AND project_path = ?2 AND type = 'session'",
+                        params![session_id, project_path],
+                    )?,
+                    _ => tx.execute(
+                        &format!("DELETE FROM \"{table}\" WHERE session_id = ?1"),
+                        params![session_id],
+                    )?,
+                });
             }
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
@@ -10959,7 +10985,6 @@ impl MemoryStore {
         write.existing_identity("session_id", session_id)?;
         // Existing clean `session_id` values skip the audit.
         write.skip_audit_when_only_clean_identities();
-        let flagged = write.recorded_detections(&["session_id"]);
         #[cfg(any(test, feature = "test-support"))]
         let fail_upsert = self
             .pass_trace_receive_fail_once
@@ -10972,22 +10997,17 @@ impl MemoryStore {
                     MemoryStoreError::Serde("injected pass-trace receive failure".to_string()),
                 )));
             }
-            // Reject a detected `session_id` unless `cache_state` already contains it.
-            if flagged {
-                refuse_new_detected_trace_session(coordinated, session_id)?;
-            } else {
-                let known: bool = tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM pass_trace WHERE session_id = ?1)
-                         OR EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
-                    params![session_id],
-                    |row| row.get(0),
-                )?;
-                if !known {
-                    coordinated
-                        .prepared
-                        .borrow_mut()
-                        .skip_audit_when_only_clean_identities = false;
-                }
+            let known: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pass_trace WHERE session_id = ?1)
+                     OR EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)",
+                params![session_id],
+                |row| row.get(0),
+            )?;
+            if !known {
+                coordinated
+                    .prepared
+                    .borrow_mut()
+                    .skip_audit_when_only_clean_identities = false;
             }
             tx.prepare_cached(
                 "INSERT INTO pass_trace (
@@ -11058,16 +11078,9 @@ impl MemoryStore {
             session_id,
             CACHE_STATE_HISTORY_OWNER_KEY,
         );
-        let flagged = write.recorded_detections(&["session_id"]);
         let read_row_version = divergence.map(|divergence| divergence.read_row_version as i64);
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx();
-            // A clean identity skips this query, so the ordinary pass pays one UPSERT.
-            // A detected one is only tolerable when the session is already keyed by it;
-            // a trace breadcrumb must not be what introduces a secret-bearing session.
-            if flagged {
-                refuse_new_detected_trace_session(coordinated, session_id)?;
-            }
             let pass_id: Option<i64> = first_divergence
                 .is_some()
                 .then(|| {
@@ -11183,15 +11196,8 @@ impl MemoryStore {
         let mut write = PreparedWrite::new(DurableWriteFamily::TransformDiagnostics);
         write.domain_owner("session", session_id, "pass_trace");
         write.existing_identity("session_id", session_id)?;
-        let flagged = write.recorded_detections(&["session_id"]);
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx();
-            // A clean identity skips this query, so the ordinary pass pays one UPSERT.
-            // A detected one is only tolerable when the session is already keyed by it;
-            // a trace breadcrumb must not be what introduces a secret-bearing session.
-            if flagged {
-                refuse_new_detected_trace_session(coordinated, session_id)?;
-            }
             tx.execute(
                 "INSERT INTO pass_trace (
                      session_id,
@@ -11231,7 +11237,6 @@ impl MemoryStore {
         let mut write = PreparedWrite::new(DurableWriteFamily::TransformDiagnostics);
         write.domain_owner("session", session_id, "pass_trace");
         write.existing_identity("session_id", session_id)?;
-        let flagged = write.recorded_detections(&["session_id"]);
         #[cfg(any(test, feature = "test-support"))]
         let fail_upsert = self
             .pass_trace_receive_fail_once
@@ -11242,9 +11247,6 @@ impl MemoryStore {
                 return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(
                     MemoryStoreError::Serde("injected pass-trace receive failure".to_string()),
                 )));
-            }
-            if flagged {
-                refuse_new_detected_trace_session(coordinated, session_id)?;
             }
             let changed = coordinated
                 .tx()
@@ -11302,15 +11304,8 @@ impl MemoryStore {
         write.existing_identity("session_id", session_id)?;
         let error = write.content("last_reject_error", error)?;
         let error = capped_trace_error(&error);
-        let flagged = write.recorded_detections(&["session_id"]);
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx();
-            // A rejected pass is still a pass: the diagnostic must not be the write that
-            // introduces a secret-bearing session. A clean identity skips the query, so
-            // the ordinary reject path keeps costing one UPSERT.
-            if flagged {
-                refuse_new_detected_trace_session(coordinated, session_id)?;
-            }
             tx.execute(
                 "INSERT INTO pass_trace (
                      session_id,
@@ -12214,6 +12209,35 @@ impl MemoryStore {
         MemoryStore::open(&Self::test_descriptor(dir, module_id)).expect("open test store")
     }
 
+    /// Each `table.column` that holds `text` in a cell, whatever the cell's type, with the count of those cells.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn cells_holding_for_test(&self, text: &str) -> Vec<(String, i64)> {
+        let columns = "SELECT t.name, c.name FROM sqlite_master t, pragma_table_info(t.name) c
+            WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' ORDER BY 1, 2";
+        let found = self.with_conn_for_test(|conn| {
+            let columns = conn
+                .prepare(columns)?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+            let of_a_session = |(table, _): &(String, String)| {
+                !(storage::INFRASTRUCTURE_TABLES.iter()).any(|name| name == table)
+            };
+            let mut found = Vec::new();
+            for (table, column) in columns.into_iter().filter(of_a_session) {
+                let held = format!(
+                    "SELECT COUNT(*) FROM \"{table}\"
+                      WHERE instr(CAST(\"{column}\" AS BLOB), CAST(?1 AS BLOB))"
+                );
+                let cells: i64 = conn.query_row(&held, [text], |row| row.get(0))?;
+                if cells > 0 {
+                    found.push((format!("{table}.{column}"), cells));
+                }
+            }
+            Ok(found)
+        });
+        found.expect("every cell is read")
+    }
+
     /// Runs a read on the store's own connection, with the connection profile applied.
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_conn_for_test<T>(
@@ -12948,10 +12972,6 @@ impl MemoryStore {
                 MemoryStoreError::Serde("expected row_version exceeds i64".to_string())
             })?;
         write.domain_owner("session", session_id, CACHE_STATE_PASS_OWNER_KEY);
-        // Record the scan without deciding on it. Whether this `session_id` is a new
-        // identity is settled by the row this transaction actually finds, because a
-        // `delete_session` landing after an out-of-transaction existence read would leave a
-        // stale decision to preserve a detected secret on a genuine first insert.
         write.existing_identity("session_id", session_id)?;
         let TransformCommit {
             expected,
@@ -13169,15 +13189,6 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Replay(CommitOutcome::CasConflict(
                     current.max(0) as u64,
                 )));
-            }
-            if current == NO_ROW {
-                // No row to key, so this write introduces the identity rather than
-                // replaying one already stored under it.
-                coordinated
-                    .prepared
-                    .borrow()
-                    .reject_recorded_identities(&["session_id"])
-                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
             }
             if let Some(expected_seq) = history_segment_max_seq {
                 let current_seq: i64 = tx.query_row(
@@ -13525,7 +13536,6 @@ impl MemoryStore {
             strip_seeds,
             last_todo_state,
         } = prepare_state_sync(&mut write, &request)?;
-        let session_id_flagged = write.recorded_detections(&["session_id"]);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
             let row = tx
@@ -13556,15 +13566,6 @@ impl MemoryStore {
                 }
                 None => (NO_ROW, CoreState::empty(), ModuleMeta::default()),
             };
-            if session_id_flagged && current == NO_ROW {
-                // No `cache_state` row means this sync creates the session, so its ID is a
-                // new identity rather than one already keying durable rows.
-                coordinated
-                    .prepared
-                    .borrow()
-                    .reject_recorded_identities(&["session_id"])
-                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-            }
             let initialized_before_sync = meta.initialized;
             let native_authority = meta.eidnara_folds == Some(false);
             let history_segments: &[_] = if native_authority {
@@ -22696,10 +22697,10 @@ mod tests {
         }
     }
 
-    /// The transaction, not an earlier read, decides whether `session_id` is a new identity.
-    /// A first insert refuses a detected secret; a replay of a stored row keeps its bytes.
+    /// A commit refuses a `session_id` that the scan detects, whether a row holds it or not. The row of an earlier build is
+    /// not lost by that: the next opening moves it to its key, and a commit under the key goes on from its version.
     #[test]
-    fn cache_state_identity_decision_comes_from_the_write_transaction() {
+    fn a_commit_refuses_a_secret_session_and_the_next_opening_keeps_its_row_under_its_key() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         let core = CoreState::empty();
@@ -22729,106 +22730,102 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 0, "a refused write must leave no row");
 
-        // A release that predates the scanner could store this identity. Rejecting it now
-        // would orphan the row, so a replay preserves the stored bytes.
-        store
-            .inner
-            .with_conn_unfenced(|conn| {
-                conn.execute(
-                    "INSERT INTO cache_state
-                         (session_id, row_version, core_state, meta, last_activity_at)
-                     VALUES (?1, 1, '{}', '{}', 0)",
-                    params![secret_session],
-                )
-            })
-            .unwrap();
-        let version = store
+        store_under_a_secret_id(&store, secret_session);
+        let error = store
             .commit_transform(secret_session, base_commit(Some(1), &core, &meta))
-            .expect("a stored identity must replay rather than fail closed");
+            .expect_err("a stored id is no leave to write it again");
+        assert!(matches!(
+            error,
+            MemoryStoreError::Redaction(RedactionErrorKind::SecretDetected)
+        ));
+        drop(store);
+
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let key = session_key(secret_session);
+        let version = store
+            .commit_transform(&key, base_commit(Some(1), &core, &meta))
+            .expect("the row goes on under its key");
         assert_eq!(version, 2);
-        let stored: String = store
-            .inner
-            .with_conn(|conn| {
-                conn.query_row(
-                    "SELECT session_id FROM cache_state WHERE session_id = ?1",
-                    params![secret_session],
-                    |row| row.get(0),
-                )
-            })
-            .unwrap();
-        assert_eq!(
-            stored, secret_session,
-            "the stored identity must stay verbatim"
-        );
+        assert_eq!(store.cells_holding_for_test(secret_session), []);
     }
 
-    /// A pass-trace breadcrumb runs outside the cache transaction and before it, so it must
-    /// not be the write that introduces a secret-bearing session. A session already keyed by
-    /// such an identity still gets its breadcrumb.
     #[test]
-    fn pass_trace_refuses_a_new_secret_session_and_keeps_tracing_a_stored_one() {
+    fn a_session_key_is_the_id_itself_unless_the_scan_detects_it() {
+        for id in [
+            "ses_3f9a1c20bffeXk2mQ7aZ9pLrTu",
+            "019b2c6e-7a41-7c3e-9d55-0f6a2b8c4d1e",
+            "conversation:alpha:instance-a",
+            " ses ",
+            "",
+        ] {
+            assert_eq!(session_key(id), id);
+        }
+        // The digest is of sha256sum over the store's own prefix, the word "session", a NUL and the id.
+        let key = session_key("password=trace-secret");
+        assert_eq!(
+            key,
+            "session-id-digest-b16daa3cb825122d5799fd15315ad02c60d6fe58cc561ae6d7a7c8345248fc8d"
+        );
+        assert_eq!(session_key(&key), key, "a key is its own key");
+        assert_ne!(session_key("password=another-secret"), key);
+    }
+
+    /// The row that an earlier build stored of a session whose id its scan did not detect.
+    fn store_under_a_secret_id(store: &MemoryStore, session_id: &str) {
+        let row =
+            "INSERT INTO cache_state (session_id, row_version, core_state, meta, last_activity_at)
+            VALUES (?1, 1, ?2, ?3, 0)";
+        let core = serde_json::to_string(&CoreState::empty()).unwrap();
+        let meta = serde_json::to_string(&ModuleMeta::default()).unwrap();
+        let stored =
+            (store.inner).with_conn_unfenced(|conn| conn.execute(row, [session_id, &core, &meta]));
+        assert_eq!(stored.unwrap(), 1);
+    }
+
+    /// A pass's breadcrumb copies no id that the scan detects, also where `cache_state` holds it. The session's trace goes
+    /// on under its key, which the next opening gives the stored row.
+    #[test]
+    fn a_pass_trace_of_a_secret_session_stands_under_its_key_alone() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         let secret_session = "password=trace-secret";
 
-        for outcome in ["received", "completed", "rejected"] {
-            let error = match outcome {
-                "received" => store.trace_pass_received(secret_session, 10),
-                "completed" => store.trace_pass_completed(secret_session, 10),
-                // The reject breadcrumb runs after a transform has already failed, so it is
-                // the one trace write most likely to be reached by an unknown session.
-                _ => store.trace_pass_rejected(secret_session, "transform failed", 10),
+        for is_stored in [false, true] {
+            if is_stored {
+                store_under_a_secret_id(&store, secret_session);
             }
-            .expect_err("a trace write must not introduce a secret-bearing session");
-            assert!(
-                matches!(
-                    error,
-                    MemoryStoreError::Redaction(RedactionErrorKind::SecretDetected)
-                ),
-                "{outcome}: unexpected error {error:?}"
-            );
+            let copies = store.cells_holding_for_test(secret_session);
+            assert_eq!(copies.len(), usize::from(is_stored), "{copies:?}");
+            for outcome in ["received", "completed", "settled", "rejected"] {
+                let error = match outcome {
+                    "received" => store.trace_pass_received(secret_session, 10),
+                    "completed" => store.trace_pass_completed(secret_session, 10),
+                    "settled" => store.trace_pass_settled(secret_session, Some(10), Some(10)),
+                    _ => store.trace_pass_rejected(secret_session, "transform failed", 10),
+                }
+                .expect_err("a trace write takes no id that the scan detects");
+                assert!(
+                    matches!(
+                        error,
+                        MemoryStoreError::Redaction(RedactionErrorKind::SecretDetected)
+                    ),
+                    "{outcome}: unexpected error {error:?}"
+                );
+            }
+            assert_eq!(store.cells_holding_for_test(secret_session), copies);
         }
-        let traced: i64 = store
-            .inner
-            .with_conn(|conn| {
-                conn.query_row(
-                    "SELECT COUNT(*) FROM pass_trace WHERE session_id = ?1",
-                    params![secret_session],
-                    |row| row.get(0),
-                )
-            })
-            .unwrap();
-        assert_eq!(traced, 0, "a refused trace write must leave no row");
+        drop(store);
 
-        // Once the session is keyed by that identity, refusing its breadcrumb would strand
-        // the row without removing the identity from storage.
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let key = session_key(secret_session);
+        store.trace_pass_received(&key, 20).unwrap();
+        store.trace_pass_completed(&key, 21).unwrap();
         store
-            .inner
-            .with_conn_unfenced(|conn| {
-                conn.execute(
-                    "INSERT INTO cache_state
-                         (session_id, row_version, core_state, meta, last_activity_at)
-                     VALUES (?1, 1, '{}', '{}', 0)",
-                    params![secret_session],
-                )
-            })
+            .trace_pass_rejected(&key, "transform failed", 22)
             .unwrap();
-        store.trace_pass_received(secret_session, 20).unwrap();
-        store.trace_pass_completed(secret_session, 21).unwrap();
-        store
-            .trace_pass_rejected(secret_session, "transform failed", 22)
-            .unwrap();
-        let traced: i64 = store
-            .inner
-            .with_conn(|conn| {
-                conn.query_row(
-                    "SELECT receive_count FROM pass_trace WHERE session_id = ?1",
-                    params![secret_session],
-                    |row| row.get(0),
-                )
-            })
-            .unwrap();
-        assert_eq!(traced, 1, "a stored session must still be traced");
+        let trace = store.load_pass_trace(&key).unwrap().unwrap();
+        assert_eq!((trace.receive_count, trace.reject_count), (1, 1));
+        assert_eq!(store.cells_holding_for_test(secret_session), []);
 
         // A clean session is unaffected and pays no extra query.
         store.trace_pass_received("clean-session", 30).unwrap();
@@ -23223,7 +23220,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(received, 2);
-        // A detected identity on a known session is preserved and still audited.
+        // An id that the scan detects is refused ahead of the audit, also where a row holds it.
         let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
         raw.execute(
             "INSERT INTO cache_state (session_id, row_version, core_state, meta, last_activity_at) \
@@ -23235,11 +23232,8 @@ mod tests {
         )
         .unwrap();
         drop(raw);
-        store.trace_pass_received("password=legacy", 3).unwrap();
-        assert!(
-            scan_audit_rows(&store).0 > before.0,
-            "a detected identity keeps its audit row"
-        );
+        store.trace_pass_received("password=legacy", 3).unwrap_err();
+        assert_eq!(scan_audit_rows(&store), before);
     }
 
     /// The `(field_id, scan_id)` pairs the session scope holds for `field_ids`.
@@ -24175,7 +24169,7 @@ mod tests {
         (
             "memory_capture_jobs",
             "INSERT INTO memory_capture_jobs(job_id, project, harness, session_id, message_id, role, text, created_at_ms)
-             VALUES (?1 || '-capture', '/project', 'pi', ?1, 'native-1', 'user', 'pending fact', 1)",
+             VALUES (hex(?1), '/project', 'pi', ?1, 'native-1', 'user', 'pending fact', 1)",
         ),
         (
             "note_deliveries",
@@ -24238,6 +24232,146 @@ mod tests {
         ),
     ];
 
+    fn seed_session_tables(store: &MemoryStore, session_id: &str) {
+        for (table, sql) in SESSION_TABLE_SEEDS {
+            let seeded =
+                store.with_note_conn_fenced("/project", |tx| tx.execute(sql, [session_id]));
+            assert_eq!(seeded.unwrap(), 1, "{table} seed for {session_id}");
+        }
+    }
+
+    /// Every row of every table but the store's own two, each as its table's name and its cells.
+    fn every_row(store: &MemoryStore) -> Vec<String> {
+        let tables =
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
+        let read = store.inner.with_conn(|conn| {
+            let mut rows = Vec::new();
+            for table in texts(conn, tables, &[])? {
+                if storage::INFRASTRUCTURE_TABLES.contains(&table.as_str()) {
+                    continue;
+                }
+                let mut statement = conn.prepare(&format!("SELECT * FROM \"{table}\""))?;
+                let width = statement.column_count();
+                let mut found = statement.query([])?;
+                while let Some(row) = found.next()? {
+                    let cells: rusqlite::Result<Vec<SqlValue>> =
+                        (0..width).map(|at| row.get(at)).collect();
+                    rows.push(format!("{table} {:?}", cells?));
+                }
+            }
+            Ok(rows)
+        });
+        read.unwrap()
+    }
+
+    /// What an earlier build stored of a session before its scan knew the id's shape, in every table that can name it. An
+    /// opening that fails partway leaves every row as it was, and the next one moves them all. An ordinary session's rows
+    /// stand byte for byte behind both, and a delete under the key takes the moved ones.
+    #[test]
+    fn an_opening_moves_every_cell_of_a_secret_session_to_its_key() {
+        const SECRET: &str = "password=opening-secret";
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let key = session_key(SECRET);
+        for session_id in [SECRET, "ses_keep"] {
+            seed_session_tables(&store, session_id);
+        }
+        // What the store wrote under the key before an earlier build ran on it again: one summary more than that one.
+        let older = "INSERT INTO history_segments(session_id, sequence, start_message, end_message, title, content)
+            VALUES (?1, 1, 1, 2, 'older', 'older'), (?1, 2, 3, 4, 'older', 'older')";
+        let waiting =
+            (SESSION_TABLE_SEEDS.iter()).find(|(table, _)| *table == "memory_capture_jobs");
+        let meta = serde_json::json!({"lineage_descent_source_key": SECRET, "lineage_descent_target_key": "ses_keep"});
+        let seeded = store.with_note_conn_fenced("/elsewhere", |tx| {
+            tx.execute(older, [&key])?;
+            tx.execute(waiting.unwrap().1, [&key])?;
+            tx.execute(
+                "INSERT INTO notes(type, project_path, session_id, content) VALUES ('smart', '/elsewhere', ?1, 'n')",
+                [SECRET],
+            )?;
+            tx.execute("UPDATE cache_state SET meta = ?1 WHERE session_id = ?2", [&*meta.to_string(), SECRET])?;
+            tx.execute(
+                "INSERT INTO authority_seed_rows VALUES ('uuid', '/project', 'notes', 1, json_object('session_id', ?1))",
+                [SECRET],
+            )?;
+            for scope in [SECRET.to_owned(), facade_ledger_scope("/project", SECRET), facade_ledger_scope("/project", "ses_keep")] {
+                tx.execute("INSERT INTO facade_mutation_ledger VALUES (?1, 't', 'a', 'c', x'00', 1)", [scope])?;
+            }
+            tx.execute(
+                "INSERT INTO scan_owner_scopes VALUES ('00000000000000000000000000000001', 'session', ?1)",
+                [active_scan_private_key("session", SECRET)],
+            )
+        });
+        seeded.unwrap();
+        let ordinary = |rows: &[String]| {
+            let of_it =
+                |row: &&String| row.contains("ses_keep") && !row.contains("lineage_descent");
+            rows.iter().filter(of_it).cloned().collect::<Vec<_>>()
+        };
+        let stored = every_row(&store);
+        assert!(ordinary(&stored).len() > SESSION_TABLE_SEEDS.len());
+
+        // The last read of the move fails: this scope is no text.
+        let damage =
+            "INSERT INTO facade_mutation_ledger VALUES (CAST(?1 AS BLOB), 't', 'a', 'c', x'00', 1)";
+        (store.inner)
+            .with_conn_unfenced(|conn| conn.execute(damage, [SECRET]))
+            .unwrap();
+        drop(store);
+        assert!(MemoryStore::open(&descriptor(dir.path())).is_err());
+        let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+        let repair = "DELETE FROM facade_mutation_ledger WHERE typeof(identity_scope) = 'blob'";
+        assert_eq!(raw.execute(repair, []).unwrap(), 1);
+        let under_the_id = "SELECT COUNT(*) FROM cache_state WHERE session_id = ?1";
+        let rows: i64 = raw
+            .query_row(under_the_id, [SECRET], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 1, "the mark of the move that is owed");
+        drop(raw);
+
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        assert_eq!(store.cells_holding_for_test(SECRET), []);
+        let moved = every_row(&store);
+        assert_eq!(ordinary(&moved), ordinary(&stored));
+        let count = |store: &MemoryStore, table: &str| -> i64 {
+            let rows = format!("SELECT COUNT(*) FROM {table} WHERE session_id = ?1");
+            store
+                .with_conn_for_test(|conn| conn.query_row(&rows, [&key], |row| row.get(0)))
+                .unwrap()
+        };
+        for (table, _) in SESSION_TABLE_SEEDS {
+            // A note of each project, and the source that waited under the key beside the one under the id.
+            let both = ["memory_capture_jobs", "notes"].contains(table);
+            assert_eq!(count(&store, table), 1 + i64::from(both), "{table}");
+        }
+        assert_eq!(store.load_history_segments(&key).unwrap()[0].title, "t");
+        let source =
+            "SELECT meta ->> '$.lineage_descent_source_key' FROM cache_state WHERE session_id = ?1";
+        let source = store.with_conn_for_test(|conn| texts(conn, source, &[&key]));
+        assert_eq!(source.unwrap(), [&*key]);
+        let scans = store
+            .with_conn_for_test(|conn| texts(conn, "SELECT scope_key FROM scan_owner_scopes", &[]));
+        assert_eq!(scans.unwrap(), [active_scan_private_key("session", &key)]);
+        drop(store);
+
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        assert_eq!(
+            every_row(&store),
+            moved,
+            "a later opening finds nothing to move"
+        );
+        store.delete_session(&key, "/project").unwrap();
+        for (table, _) in SESSION_TABLE_SEEDS {
+            // The note of the other project, and the mark of the delete for each project that it was for.
+            let left = match *table {
+                "notes" => 1,
+                "memory_capture_jobs" => 2,
+                _ => 0,
+            };
+            assert_eq!(count(&store, table), left, "{table}");
+        }
+    }
+
     #[test]
     fn delete_session_sweeps_every_session_table_once_and_scopes_notes() {
         let dir = tempfile::tempdir().unwrap();
@@ -24292,19 +24426,7 @@ mod tests {
         };
 
         for session_id in ["ses_delete", "ses_keep"] {
-            for (table, sql) in SESSION_TABLE_SEEDS {
-                let seeded = if *table == "notes" {
-                    store.with_note_conn_fenced("/project", |tx| {
-                        tx.execute(sql, params![session_id])
-                    })
-                } else {
-                    store
-                        .inner
-                        .with_conn_fenced(|tx| tx.execute(sql, params![session_id]))
-                        .map_err(Into::into)
-                };
-                assert_eq!(seeded.unwrap(), 1, "{table} seed for {session_id}");
-            }
+            seed_session_tables(&store, session_id);
         }
         store
             .with_note_conn_fenced("/project", |tx| {

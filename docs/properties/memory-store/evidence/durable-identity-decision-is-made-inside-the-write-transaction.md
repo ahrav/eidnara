@@ -94,6 +94,11 @@ The property now holds structurally, so it no longer depends on the
 `expected: None` reachability argument. The `commit_transform` change also removes
 one connection acquisition.
 
+Since #2826 the `commit_transform` half is gone. A `session_id` with a detection is refused while the
+write is prepared, stored or not (`crates/memory-store/src/lib.rs#keep_scan`), and the store's opening
+moves a row that holds such an id to its digest (`crates/memory-store/src/lib.rs#key_detected_sessions`).
+What follows is of the trees before it.
+
 ## Oracle
 
 `cache_state_identity_decision_comes_from_the_write_transaction`
