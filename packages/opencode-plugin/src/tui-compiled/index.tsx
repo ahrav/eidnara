@@ -223,7 +223,7 @@ function showConflictDialog(api, directory, result, files, said) {
           },
           onConfirm: () => {
             showToast(api, {
-              message: disabled && current.length === 0 ? "Restart OpenCode to have Eidnara's summaries" : "Restart OpenCode to apply the fix",
+              message: disabled && mode.compactionEnabled && current.length === 0 ? "Restart OpenCode to have Eidnara's summaries" : "Restart OpenCode to apply the fix",
               variant: "warning",
               durationOverrideMs: 10_000
             });

@@ -10776,11 +10776,15 @@ describe("eidnara hook", () => {
                 isAutoUnset: true,
                 isUnserved: () => isUnserved,
             });
+            const named = "The model refused a recent request as too long";
             await unset.refuse("ses-refused-unserved", "m-1");
             expect(unset.toasts).not.toHaveBeenCalled();
+            expect(await unset.flush("ses-refused-unserved")).not.toContain(named);
+            unset.toasts.mockClear();
             isUnserved = false;
             await unset.refuse("ses-refused-served", "m-1");
             expect(unset.toasts.mock.calls).toEqual([[TOAST]]);
+            expect(await unset.flush("ses-refused-served")).toContain(named);
         });
 
         it("is named by /eidnara-flush until an answer or a compaction", async () => {

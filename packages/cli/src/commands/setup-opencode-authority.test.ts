@@ -1263,6 +1263,24 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         }
     });
 
+    it("says at the end that the fixes changed OpenCode's compaction, also beside an opencode-dcp that is kept", async () => {
+        const DCP = "@tarquinen/opencode-dcp";
+        writeFileSync(
+            opencodeConfig,
+            JSON.stringify({ plugin: [DCP], compaction: { auto: true } }),
+        );
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+        const prompts = new EnterPrompts();
+        prompts.confirm = async (question) => question.startsWith("Apply automatic conflict fixes");
+        await runSetup(false, { io: prompts });
+
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false });
+        expect(readJson(opencodeConfig).plugin).toContain(DCP);
+        expect(prompts.transcript()).toContain(
+            "Compaction: OpenCode compaction settings as the fixes above left them",
+        );
+    });
+
     it("Enter still settles a conflict that is OpenCode's own setting alone", async () => {
         const omo = join(root, ".config", "opencode", "oh-my-opencode.json");
         writeFileSync(omo, "{}");

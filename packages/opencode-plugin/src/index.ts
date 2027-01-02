@@ -319,10 +319,15 @@ const server: Plugin = async (ctx) => {
     };
     let isUnfoldedByRoute = false;
     let isUnserved = false;
-    liveSessionState.isUnserved = () => isUnserved;
+    liveSessionState.isUnserved = () => (isWithoutDaemon ? isUnfolded(pluginConfig) : isUnserved);
     const turns = createRunningTurns();
-    /** Looks once at what the plugins behind this one have made of OpenCode's compaction. */
+    /** Looks once at what the plugins behind this one have made of OpenCode's configuration: all have run by then. */
     let lookAgain: (() => void) | undefined;
+    const look = (): void => {
+        const then = lookAgain;
+        lookAgain = undefined;
+        then?.();
+    };
     // Where the last terminal has gone it took the notice along, so the next word is the toast's.
     liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
     liveSessionState.foldsNothing = () =>
@@ -361,10 +366,7 @@ const server: Plugin = async (ctx) => {
             tellRoutes(showLong);
         },
         addresses,
-        // Also where Eidnara's compaction is off by the files that this plugin reads, and the daemon can read others.
-        () =>
-            foldAuthority.conflict !== undefined ||
-            (foldAuthority.startup.kind === "native" && foldAuthority.nativeAuto === true),
+        () => foldAuthority.harnessCompacts === true,
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
@@ -445,6 +447,8 @@ const server: Plugin = async (ctx) => {
         addresses.ask();
     }
 
+    /** The warnings in Desktop's sessions, one behind the other: a second look can find what the first did not. */
+    let desktop = Promise.resolve<unknown>(undefined);
     /** Logs what was found in full, and tells the project's last active session in OpenCode Desktop what a person needs. */
     const tellDesktop = (found: ConflictResult): void => {
         // SAFETY: the conflict helpers read only `session.*` methods off the SDK client by name.
@@ -460,11 +464,15 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
             const reasons = message === undefined ? found.reasons : [message];
             const warned: ConflictResult = { ...found, disposition: "warn", reasons };
-            void sendConflictWarning(client, ctx.directory, warned, serverUrlStr);
+            desktop = desktop.then(() =>
+                sendConflictWarning(client, ctx.directory, warned, serverUrlStr),
+            );
         } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
             // Only here, since it then says that Eidnara is enabled.
-            void cleanupConflictWarnings(client, ctx.directory, serverUrlStr);
+            desktop = desktop.then(() =>
+                cleanupConflictWarnings(client, ctx.directory, serverUrlStr),
+            );
         }
     };
 
@@ -624,6 +632,10 @@ const server: Plugin = async (ctx) => {
         recordSession(deps, session.id, session);
         noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
     };
+    const transformMessages = createMessagesTransformHandler({
+        eidnara,
+        getEidnara: () => eidnara,
+    });
     return {
         tool: tools,
         dispose,
@@ -631,7 +643,7 @@ const server: Plugin = async (ctx) => {
             eidnara: {
                 event: async (input) => {
                     turns.observe(input.event);
-                    lookAgain?.();
+                    look();
                     if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
@@ -642,14 +654,15 @@ const server: Plugin = async (ctx) => {
             },
         }),
         // SAFETY: the wrapper matches the hook's runtime call shape; only its declared input type is narrower than the SDK's.
-        "experimental.chat.messages.transform": createMessagesTransformHandler({
-            eidnara,
-            getEidnara: () => eidnara,
-        }) as unknown as NonNullable<Hooks["experimental.chat.messages.transform"]>,
+        "experimental.chat.messages.transform": async (input, output) => {
+            turns.sends(output.messages[0]?.info.sessionID);
+            await transformMessages(input, output as never);
+        },
         "experimental.chat.system.transform": async (input, output) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);
         },
         "command.execute.before": async (input, output) => {
+            look();
             // An unregistered command is an ordinary prompt, so the words would reach the model.
             // The command stays registered and is answered here only while Eidnara is on and the
             // directory has no project. A plugin the user or a conflict switched off leaves a
@@ -678,6 +691,7 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
+            look();
             notifyHomeDirectory();
             notifySummarizerOff();
             notifyConflict();
@@ -704,54 +718,61 @@ const server: Plugin = async (ctx) => {
                 addresses.configuredBy(config);
                 // It holds every layer that OpenCode reads, and no value where nobody wrote one.
                 const handed = config as { compaction?: ResolvedCompaction; plugin?: unknown };
-                const own = { ...handed.compaction };
-                tellDesktop(foldAuthority.judge(own, handed.plugin));
-                const { kind, reason } = foldAuthority.startup;
-                if (eidnara && kind === "eidnara" && own.auto === undefined) {
-                    // OpenCode asks at each answer, so it compacts wherever Eidnara turns out to make no summary.
-                    const compaction = {
-                        ...own,
-                        get auto() {
-                            return own.auto ?? (turns.some(eidnara.summarizes) ? false : undefined);
-                        },
-                        // A plugin behind this one can set it, and is then the one who wrote it.
-                        set auto(said) {
-                            own.auto = said;
-                            liveSessionState.isAutoUnset = false;
-                            foldAuthority.judge(own, handed.plugin);
-                        },
+                let auto: boolean | undefined;
+                let ours: ResolvedCompaction | undefined;
+                let judged: string | undefined;
+                /** Decides who folds, by what OpenCode is left with. The plugins behind this one can change all of it. */
+                const decide = () => {
+                    const last = handed.compaction;
+                    if (last === undefined || last !== ours) auto = last?.auto;
+                    const said = { ...last, auto };
+                    const seen = JSON.stringify([auto, said.prune, handed.plugin]);
+                    if (seen === judged && last === ours) return;
+                    judged = seen;
+                    tellDesktop(foldAuthority.judge(said, handed.plugin));
+                    const { kind, reason } = foldAuthority.startup;
+                    const isLeft = eidnara != null && kind === "eidnara" && auto === undefined;
+                    liveSessionState.isAutoUnset = isLeft;
+                    if (isLeft) {
+                        // OpenCode asks at each answer, so it compacts wherever Eidnara turns out to make no summary.
+                        ours = {
+                            ...said,
+                            get auto() {
+                                const isOurs = liveSessionState.isAutoUnset && auto === undefined;
+                                return isOurs && turns.some(eidnara.summarizes) ? false : auto;
+                            },
+                            // A plugin behind this one can set it, and is then the one who wrote it.
+                            set auto(written) {
+                                auto = written;
+                                lookAgain = decide;
+                            },
+                        };
+                        handed.compaction = ours;
+                        const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;
+                        foldAuthority.startup = { kind, reason: why };
+                    }
+                    delete tools.eidnara_reduce;
+                    Object.assign(tools, createToolRegistry(registry));
+                    log(`[eidnara] ${foldAuthority.startup.reason}`);
+                    const builtins = getEidnaraBuiltinCommands(
+                        compactionOffText(foldAuthority.startup),
+                    );
+                    const commandConfig: NonNullable<typeof config.command> = {
+                        ...(config.command ?? {}),
+                        ...builtins,
+                        ...(pluginConfig.command ?? {}),
                     };
-                    handed.compaction = compaction;
-                    liveSessionState.isAutoUnset = true;
-                    lookAgain = () => {
-                        lookAgain = undefined;
-                        const { compaction: last, plugin } = handed;
-                        if (last === compaction) return;
-                        liveSessionState.isAutoUnset = false;
-                        foldAuthority.judge({ ...last, auto: last?.auto ?? true }, plugin);
-                    };
-                    const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;
-                    foldAuthority.startup = { kind, reason: why };
-                }
-                delete tools.eidnara_reduce;
-                Object.assign(tools, createToolRegistry(registry));
-                log(`[eidnara] ${foldAuthority.startup.reason}`);
-                const builtins = getEidnaraBuiltinCommands(
-                    compactionOffText(foldAuthority.startup),
-                );
-                const commandConfig: NonNullable<typeof config.command> = {
-                    ...(config.command ?? {}),
-                    ...builtins,
-                    ...(pluginConfig.command ?? {}),
-                };
-                // The user may give one of our commands another description, model or agent. Its
-                // template stays ours: OpenCode runs the shell lines of a template and of the
-                // arguments it appends to one, before the hook that answers the command sees them.
-                for (const [name, { template }] of Object.entries(builtins)) {
-                    commandConfig[name] = { ...commandConfig[name], template };
-                }
+                    // The user may give one of our commands another description, model or agent. Its
+                    // template stays ours: OpenCode runs the shell lines of a template and of the
+                    // arguments it appends to one, before the hook that answers the command sees them.
+                    for (const [name, { template }] of Object.entries(builtins)) {
+                        commandConfig[name] = { ...commandConfig[name], template };
+                    }
 
-                config.command = commandConfig;
+                    config.command = commandConfig;
+                };
+                decide();
+                lookAgain = decide;
                 // A refused home has no hook. Registering the commands above is the whole of
                 // what this directory gets: no agent is replaced and no Task permission is rewritten.
                 if (eidnara == null) return;

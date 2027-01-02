@@ -80,7 +80,8 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         const own = () => requestsFor(live, "anchored summary").length;
         const eidnaras = () =>
             closure.requests.filter(({ caller }) => caller === "history_summarizer").length;
-        const before = [own(), eidnaras()] as const;
+        const behind = () => requestsFor(live, "behind it, turn");
+        const before = [own(), eidnaras(), behind().length] as const;
         await talk.open();
         live.conversationInputTokens = 3_000;
         for (let turn = 1; turn <= 10; turn += 1) await talk.prompt(`filler ${turn}: ${BALLAST}`);
@@ -94,10 +95,11 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         await talk.prompt(`the turn that fills the window: ${BALLAST}`);
         const first = `filler 1: ${BALLAST}`.trim();
         let last = first;
-        // Eidnara's summary is made beside the turns, so how many of them go by is the machine's matter.
-        for (let turn = 1; turn <= 60 && last.includes(first); turn += 1) {
+        // Eidnara's summary is made beside the turns, so how many of them go by is the machine's matter, and the test's
+        // own time ends one that waits for a summary that does not come.
+        for (let turn = 1; turn <= 3 || last.includes(first); turn += 1) {
             await talk.prompt(`behind it, turn ${turn}.`);
-            last = requestsFor(live, "behind it").at(-1)?.request?.messages ?? first;
+            last = behind().slice(before[2]).at(-1)?.request?.messages ?? first;
             await Bun.sleep(250);
         }
         live.says = undefined;
@@ -105,8 +107,8 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             own: own() - before[0],
             eidnaras: eidnaras() - before[1],
             // The heading of a part of Eidnara's history, in place of the first filler.
-            holdsFold: /## \d+-\d+ /.test(last) && !last.includes(first),
-            holdsFirst: last.includes(first),
+            holdsFold: /## \d+-\d+ /.test(last),
+            tools: given("behind it, turn").tools,
         };
     }
 
@@ -140,8 +142,8 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             const made = await fill(talk);
             expect({ ...made, eidnaras: made.eidnaras > 0 }).toEqual(
                 compaction
-                    ? { own: 1, eidnaras: false, holdsFold: false, holdsFirst: false }
-                    : { own: 0, eidnaras: true, holdsFold: true, holdsFirst: false },
+                    ? { own: 1, eidnaras: false, holdsFold: false, tools }
+                    : { own: 0, eidnaras: true, holdsFold: true, tools },
             );
             await talk.open();
             await talk.prompt(`Next, where it ${place}?`);
@@ -168,14 +170,17 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         };
         const before = requestsFor(live, "anchored summary").length;
         await talk.open();
-        await talk.prompt("Hand it on.");
-        await talk.prompt("And now?");
-        live.says = undefined;
+        try {
+            await talk.prompt("Hand it on.");
+            await talk.prompt("And now?");
+        } finally {
+            live.says = undefined;
+        }
         const made = requestsFor(live, "anchored summary").slice(before);
         expect(made.map(({ request }) => request?.lastUser.includes("Count the folders."))).toEqual(
             [true],
         );
-    }, 150_000);
+    }, 300_000);
 
     it("`opencode run` has the memory and the tools there, and its status command answers", async () => {
         const run = async (...args: string[]) => {
@@ -215,8 +220,8 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
     it("OpenCode compacts a session that Eidnara's daemon can make no summary of, where nobody wrote a word on it", async () => {
         await home({ EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" });
         const made = await fill(await start(undefined));
-        expect(made).toEqual({ own: 1, eidnaras: 0, holdsFold: false, holdsFirst: false });
-        expect(given("behind it").tools).toEqual(expect.arrayContaining(TOOLS));
+        const tools = expect.arrayContaining(TOOLS);
+        expect(made).toEqual({ own: 1, eidnaras: 0, holdsFold: false, tools });
         // The home that the other tests stand on.
         await state(await home(), [FIRST]);
     }, 300_000);

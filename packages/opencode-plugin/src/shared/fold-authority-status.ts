@@ -54,6 +54,8 @@ export interface PluginFoldAuthority {
     judge: (resolvedCompaction?: ResolvedCompaction, resolvedPlugins?: unknown) => ConflictResult;
     /** Whether OpenCode compacts by itself, by that look. */
     nativeAuto?: boolean;
+    /** Whether OpenCode or another plugin in it compacts or prunes, as the routes state it to the daemon. */
+    harnessCompacts?: boolean;
     /** What the person is told where that look left the sessions without Eidnara's summaries. */
     conflict?: string;
     /** `isEditsAlone` of the configuration at the startup. */
@@ -102,15 +104,23 @@ export function pluginFoldAuthority(
     return {
         startup: authority,
         judge(resolvedCompaction, resolvedPlugins) {
-            const found = detectConflicts(directory, {
+            const given = {
                 compactionEnabled: isCompactionEnabled(asked),
                 offCause: compactionOffCause(asked),
                 authorityUnknown: startup.admission.status === "unresolved",
                 resolvedCompaction,
                 resolvedPlugins,
-            });
+            };
+            const found = detectConflicts(directory, given);
             this.nativeAuto = found.nativeCompaction.auto;
             const isOff = found.disposition === "disable";
+            // The daemon can read other files than this plugin, and fold where these have Eidnara make no summary.
+            this.harnessCompacts =
+                authority.kind === "native"
+                    ? this.nativeAuto ||
+                      detectConflicts(directory, { ...given, compactionEnabled: true })
+                          .disposition === "disable"
+                    : isOff;
             Object.assign(compaction, { enabled: isOff ? false : enabled });
             this.startup = besideConflict(authority, found);
             this.conflict = isOff ? noSummaryNotice(found) : undefined;

@@ -147,6 +147,8 @@ export function detectConflicts(
     if (dcpFound) {
         conflicts.dcpPlugin = true;
         reasons.push(DCP_CONFLICT_REASON);
+        if (!checkDcpPlugin(directory))
+            unresolved.push("opencode-dcp is loaded by a configuration that setup does not edit");
     }
 
     const omoResult: Partial<ReturnType<typeof checkOmoHooks>> =
@@ -296,7 +298,8 @@ export async function resolveCompactionForBoot(
             );
             return null;
         }
-        return { auto: compaction.auto, prune: compaction.prune };
+        const flag = (value: unknown) => (typeof value === "boolean" ? value : undefined);
+        return { auto: flag(compaction.auto), prune: flag(compaction.prune) };
     } catch {
         return null;
     } finally {
