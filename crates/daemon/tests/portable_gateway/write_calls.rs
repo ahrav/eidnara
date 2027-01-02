@@ -1057,6 +1057,16 @@ fn change_scope(daemon: &Daemon, object_id: &str, change: &str) {
     assert_eq!(store.execute(&sql, [object_id]), Ok(1), "{change}");
 }
 
+/// What `eidnara-host workspace show` tells an operator of the workspace: `read`, or the word that it is refused with.
+async fn shown(daemon: &Daemon) -> String {
+    let show = portable_gateway::WorkspaceShow {
+        workspace: WORKSPACE.to_owned(),
+        directory: None,
+    };
+    let shown = show.send(&daemon.config()).await;
+    shown.map_or_else(|word| word, |_| "read".to_owned())
+}
+
 /// Beside a scope that does not load, the keys that lead to no served record answer alike, a key never written among
 /// them: `unavailable`, each Read from its one lookup, where the route keeps its list of scopes and where it keeps
 /// none. A lookup that answered `missing` for the key never written there would tell it from the hidden key under
@@ -1064,7 +1074,8 @@ fn change_scope(daemon: &Daemon, object_id: &str, change: &str) {
 /// workspace's own. Where the damage leaves that principal's `entity` value readable, her scope is settled as another
 /// reader's and every such key answers `missing`, and so where the one set that is no JSON stands in another
 /// workspace's scope. A record that the binding reads is read beside the damage as before, by its lookup and the read
-/// of its head.
+/// of its head. In each of the three states the operator's `workspace show` of the workspace is refused, and it reads
+/// again once the scope is mended.
 #[tokio::test]
 async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_written() {
     let daemon = Daemon::start().await;
@@ -1107,6 +1118,7 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
             "set_values=NULL WHERE dimension='entity'",
             "missing",
             &shared,
+            "store_unsupported",
         ),
         (
             "her value",
@@ -1115,6 +1127,7 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
             no_text.1.as_str(),
             "unavailable",
             &shared,
+            "store_unavailable",
         ),
         (
             "our set",
@@ -1123,13 +1136,16 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
             "set_values=NULL WHERE dimension='project'",
             "unavailable",
             &mine,
+            "store_unsupported",
         ),
     ];
-    for (state, of, damage, mend, word, seen) in states {
+    for (state, of, damage, mend, word, seen, refusal) in states {
         change_scope(&daemon, of, damage);
+        assert_eq!(shown(&daemon).await, refusal, "{state}");
         alike(&daemon, &asker, &unseen, state, word).await;
         read(seen, state).await;
         change_scope(&daemon, of, mend);
+        assert_eq!(shown(&daemon).await, "read", "{state}");
     }
     // No list of scopes: the statement that lists them fails on this set of another workspace's scope, once the first
     // note of a further principal has the route list anew. That scope's project value settles it as another project's.
