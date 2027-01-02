@@ -213,6 +213,15 @@ export async function runDaemonDoctor(): Promise<DoctorReport> {
     return { ...result, obstacle: obstacleOf(policy, result) };
 }
 
+/**
+ * The advice of `unconfirmedDaemon`, and how the result's remediation stands to it: the release contract has one for each
+ * reason, and that one ends a damaged package, where a restart is enough behind an upgrade.
+ */
+function unconfirmedAdvice(state: string, reason: string): string | undefined {
+    const advice = unconfirmedDaemon(state, reason);
+    return advice && `${advice} The remediation is the next step, where that does not end it.`;
+}
+
 /** The line for a daemon of which there is no report: a failure where none can start. */
 function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
     const { state, reason, obstacle } = result;
@@ -235,7 +244,7 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
                 `The daemon's state could not be read (${reason}), as behind an upgrade. If Eidnara is off, close every harness. After an update of Eidnara alone with the daemon left running, run \`eidnara daemon restart\` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. In every other case, or where the restart answers \`harness_unavailable\`, run \`eidnara daemon stop\`. Then open the harness again.`,
         };
     const advice = remediation === null ? "" : `Remediation: ${remediation}.`;
-    const known = obstacle ?? unconfirmedDaemon(state, reason);
+    const known = obstacle ?? unconfirmedAdvice(state, reason);
     if (known === undefined && /^(native_payload_|unsupported_install_layout)/.test(reason))
         return {
             status: "warn",
@@ -358,7 +367,7 @@ export function renderDaemonHuman(
     // A restart with a damaged package gives the same state and reason, and leaves the running daemon in service.
     const unconfirmed =
         result.command !== "restart" && !result.ok
-            ? unconfirmedDaemon(result.state, result.reason)
+            ? unconfirmedAdvice(result.state, result.reason)
             : undefined;
     const known = obstacle ?? unconfirmed;
     if (known !== undefined) lines.push(known);

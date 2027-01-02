@@ -297,7 +297,9 @@ keys, AWS variables and proxy and certificate variables that the harness has; it
 keeps the harness release that the daemon was started with. After an update of Pi or
 OpenCode, or where the restart answers `harness_unavailable`, run
 `eidnara daemon stop` instead, with the same `HOME` and `XDG_DATA_HOME`. Then open
-the harness. The JSON object has the remediation `run_daemon_restart`.
+the harness. The remediation beside it, in the JSON object too, is the one that the
+reason always has, `reinstall_eidnara` or `align_versions`: the next step, where
+these commands do not end it.
 
 Where `@eidnara/cli` and the daemon's package in one install are of two builds, as
 where one of a release's five packages was left out of an update, each start brings
