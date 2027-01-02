@@ -18,7 +18,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CaptureExpect, Case, CaseReport, CaseResult, Lacked, Opened, Provider, ProviderError,
+    CaptureExpect, Case, CaseReport, CaseResult, Lacked, Opened, Provider, ProviderError, Report,
     ScriptedProvider, Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient,
     ThroughProgram, Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
@@ -488,41 +488,58 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
 }
 
 /// A program that fails at a Bind of version 2 fails its case, also where it has turned an earlier offer of both versions
-/// into version 1, which alone would read as a build that serves no version 2. Over a provider of version 1 alone the
-/// second case stays not served. Rejects a run that hears of the version only where the program's answer is taken.
+/// into version 1, which alone would read as a build that serves no version 2. The first program hands on a line that the
+/// contract has it discard, and the second writes a line of its own while its gateway still binds. Over a provider of
+/// version 1 alone the second case stays not served. Rejects a run that hears of the version only where the program's
+/// answer is taken, and a form that looks for it ahead of its far end's last answer.
 #[test]
 fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
     const LOWERS: &str = r#"sed -u 's/"versions":\[1,2\]/"versions":[1]/' | "$@""#;
-    let scratch = scratch("through-program-failed-bind");
-    let of = |versions: &[u32]| {
-        let [mut case] = <[Case; 1]>::try_from(bind_and_find(1000)).expect("one case");
-        case.name = format!("{versions:?}");
-        for step in &mut case.steps {
-            if let Step::Bind(bind) = step {
-                bind.versions = versions.to_vec();
+    const EARLY: &str = r#"exec 3>&1; sed -u 's/"versions":\[1,2\]/"versions":[1]/' | while IFS= read -r line; do
+        printf '%s\n' "$line"; case $line in *'"versions":[2]'*) sleep 0.1; echo early >&3 ;; esac; done | "$@""#;
+    fn ran(inner: impl Provider + Send + 'static, program: &str) -> Report {
+        let of = |versions: &[u32]| {
+            let [mut case] = <[Case; 1]>::try_from(bind_and_find(1000)).expect("one case");
+            case.name = format!("{versions:?}");
+            // The Bind alone, since the slow provider fails each Find.
+            case.steps.truncate(2);
+            if let Step::Bind(bind) = &mut case.steps[1] {
+                (bind.versions, bind.gateway) = (versions.to_vec(), HELD.to_owned());
             }
-        }
-        case
-    };
-    let ran = |inner: ScriptedProvider| {
-        let program = ["sh", "-c", LOWERS, "sh"].map(OsString::from).to_vec();
+            case
+        };
+        let scratch = scratch("through-program-failed-bind");
+        let program = ["sh", "-c", program, "sh"].map(OsString::from).to_vec();
         let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
         let mut provider = provider.varied(&[Variation::OutOfBounds]);
-        run(&mut provider, &[of(&[1, 2]), of(&[2])], HOST_REVISION)
-    };
-    let (both, one) = (
-        ran(ScriptedProvider::both_versions()),
-        ran(ScriptedProvider::new()),
-    );
-    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
-    for report in [&both, &one] {
+        let report = run(&mut provider, &[of(&[1, 2]), of(&[2])], HOST_REVISION);
+        drop(provider);
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
         assert_eq!(report.cases[0].result, CaseResult::Pass);
+        report
     }
-    let CaseResult::Fail { reason, .. } = &both.cases[1].result else {
-        panic!("{:?}", both.cases[1]);
-    };
-    assert!(reason.ends_with("handle, of no byte"), "{reason}");
-    assert!(!both.passed);
+    let slow = Duration::from_millis(500);
+    let slow = Failing(
+        ScriptedProvider::both_versions(),
+        slow * 20,
+        Vec::new(),
+        slow,
+        None,
+    );
+    for (report, fault) in [
+        (
+            ran(ScriptedProvider::both_versions(), LOWERS),
+            "handle, of no byte",
+        ),
+        (ran(slow, EARLY), "the program's answer does not decode"),
+    ] {
+        let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
+            panic!("{:?}", report.cases[1]);
+        };
+        assert!(reason.ends_with(fault), "{reason}");
+        assert!(!report.passed);
+    }
+    let one = ran(ScriptedProvider::new(), LOWERS);
     let capability = Lacked::Version { version: 2 };
     assert_eq!(one.cases[1].result, CaseResult::NotServed { capability });
     assert!(one.passed);

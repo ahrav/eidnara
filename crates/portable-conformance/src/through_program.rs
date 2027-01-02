@@ -476,12 +476,13 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let failure =
             (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
         let answer = failure.map_or(read, Err);
-        let bound = |running: &Running| running.seen.bound.load(Ordering::SeqCst);
-        let bound = self.running.get(gateway).map(bound);
-        self.bound = bound.filter(|version| *version > 0);
+        let seen = (self.running.get(gateway)).map(|running| Arc::clone(&running.seen));
         if answer.is_err() {
             self.running.remove(gateway);
         }
+        // Behind the removal, which waits for the far end: a program can fail ahead of its gateway's answer.
+        let bound = seen.map(|seen| seen.bound.load(Ordering::SeqCst));
+        self.bound = bound.filter(|version| *version > 0);
         answer
     }
 
