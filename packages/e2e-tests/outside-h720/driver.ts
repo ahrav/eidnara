@@ -72,7 +72,7 @@ async function runCell(cell: Cell): Promise<void> {
     mkdirSync(dataDir);
     // For the cells of the cut both the plugin and the daemon go by the same two settings, as in an install, where they
     // read one file: one newest output is protected, and every request counts as one behind a pause.
-    const cutConfig = { protected_tags: 1, cache_ttl: "0" };
+    const cutConfig = cell.shipped ? {} : { protected_tags: 1, cache_ttl: "0" };
     const stack = await HermeticHostStack.start({
         dataDir,
         fixtureBin,

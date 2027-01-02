@@ -54,3 +54,6 @@ end.
   repository's own folding test under the tip and each rule of that code.
 - `packages/e2e-tests/outside-h720/fallback.ts` lists the summaries that begin at Pi's row; `table.ts` also writes
   the rows of the cut's cells.
+- `judged/cut-shipped.md` and its archive: five cells of the cut under the shipped settings (`CS-*`). Their lines
+  carry the reading's mark for an output that stands beside its request; under these settings that is as the README
+  says until the first rewrite, so the cells are read by their sequence, as the request on the cut does.

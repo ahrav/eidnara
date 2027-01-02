@@ -163,7 +163,7 @@ function judgeCell(name: string): { rows: Judged[]; notes: string[]; steps: Json
         // The cut: the marked output stands in the request where her branch holds the read and no request of the
         // agent for its cut, and does not where her branch holds that request.
         let cut = "";
-        if (name.startsWith("C-")) {
+        if (name.startsWith("C")) {
             const path = pathTo(map, (event.branch as Json).leaf as string);
             const hasRead = path.some((entry) => entry.result?.startsWith("call-read-"));
             const hasAsk = path.some((entry) => entry.asks);
@@ -238,7 +238,7 @@ for (const name of names) {
     lines.push(`## ${name}: ${bad.length === 0 ? "held" : `NOT held in ${bad.length} of ${rows.length} requests`}${goneSteps.length ? `; rendered boundary off her branch at the end of ${goneSteps.length} turns` : ""}${notes.length ? `; ${notes.join("; ")}` : ""}`);
     for (const row of rows)
         lines.push(
-            `- ${row.who} step ${row.step} prompt ${row.n} (${row.how}): ${row.ok ? "ok" : "NOT"} · ${row.words}${row.lost.length ? ` · lost ${spans(row.lost)}` : ""}${row.twice.length ? ` · twice ${spans(row.twice)}` : ""}${row.tookBack.length ? ` · a summary stands for taken-back ${spans(row.tookBack)}` : ""}${row.stray.length ? ` · holds taken-back ${spans(row.stray)}` : ""}${row.disorder ? " · out of her order" : ""}${row.unknownRanges.length ? ` · ranges with no row ${row.unknownRanges.join(",")}` : ""}${row.unpaired.length ? ` · UNPAIRED ${row.unpaired.join(", ")}` : ""}${row.cut ? ` · ${row.cut}` : ""}${name.startsWith("C-") ? ` · output ${row.mark}` : ""}`,
+            `- ${row.who} step ${row.step} prompt ${row.n} (${row.how}): ${row.ok ? "ok" : "NOT"} · ${row.words}${row.lost.length ? ` · lost ${spans(row.lost)}` : ""}${row.twice.length ? ` · twice ${spans(row.twice)}` : ""}${row.tookBack.length ? ` · a summary stands for taken-back ${spans(row.tookBack)}` : ""}${row.stray.length ? ` · holds taken-back ${spans(row.stray)}` : ""}${row.disorder ? " · out of her order" : ""}${row.unknownRanges.length ? ` · ranges with no row ${row.unknownRanges.join(",")}` : ""}${row.unpaired.length ? ` · UNPAIRED ${row.unpaired.join(", ")}` : ""}${row.cut ? ` · ${row.cut}` : ""}${name.startsWith("C") ? ` · output ${row.mark}` : ""}`,
         );
     for (const step of steps)
         lines.push(

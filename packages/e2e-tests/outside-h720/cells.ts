@@ -13,6 +13,8 @@ export interface Cell {
     otherWindow?: number;
     /** Eidnara's edit is the cut of a tool's output that the agent asked for, in a session with the tools `read` and `eidnara_reduce`. */
     cut?: boolean;
+    /** The cut under the shipped settings: the twenty newest tagged texts are kept, and a rewrite comes with a summary. */
+    shipped?: boolean;
     steps: Step[];
 }
 
@@ -245,4 +247,20 @@ const cutCells: Cell[] = [
     }),
 ];
 
-export const CELLS: Cell[] = [...cuts, ...matrix, ...cutCells];
+/**
+ * The cut under the shipped settings. The model reads the marked file and asks for the cut; twelve quiet turns make
+ * the output older than the twenty newest tagged texts; then an answer says that the window is nearly full, a
+ * summary is made, and with it the rewrite in which a marked output leaves.
+ */
+const quietTurns = (from: number, count: number): Step[] => Array.from({ length: count }, (_, k) => T(from + 2 * k));
+const shippedLead: Step[] = [READ, ASK, ...quietTurns(85, 12), T(109, FULL), settle, T(111), settle, T(113), settle];
+const shippedCells: Cell[] = [
+    { name: "CS-base", stored: 20_000, cut: true, shipped: true, steps: [...shippedLead, T(115), T(117), reopen, T(119)] },
+    { name: "CS-tree-to-the-read-then-return", stored: 20_000, cut: true, shipped: true, steps: [...shippedLead, { op: "tree", n: 81 }, T(201), T(203), { op: "tree", n: 114 }, T(301, FULL), settle, T(303), settle, T(305), T(307), reopen, T(309)] },
+    { name: "CS-second-at-the-read", stored: 20_000, cut: true, shipped: true, steps: [...shippedLead, { op: "second", steps: [{ op: "tree", n: 81 }, T(401), T(403)] }, T(301, FULL), settle, T(303), settle, T(305), T(307), reopen, T(309)] },
+    // The same with a step back ahead of the summary's end, so that no summary survives on the other branch.
+    { name: "CS-tree-deep-then-return", stored: 20_000, cut: true, shipped: true, steps: [...shippedLead, { op: "tree", n: 41 }, T(201), T(203), { op: "tree", n: 114 }, T(301, FULL), settle, T(303), settle, T(305), T(307), reopen, T(309)] },
+    { name: "CS-second-deep", stored: 20_000, cut: true, shipped: true, steps: [...shippedLead, { op: "second", steps: [{ op: "tree", n: 41 }, T(401), T(403)] }, T(301, FULL), settle, T(303), settle, T(305), T(307), reopen, T(309)] },
+];
+
+export const CELLS: Cell[] = [...cuts, ...matrix, ...cutCells, ...shippedCells];

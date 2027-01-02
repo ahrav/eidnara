@@ -1,0 +1,296 @@
+## CS-base: NOT held in 15 of 22 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): NOT · 89 messages: H u? 1-81 a? t? 82-83 a? t? | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 2 prompt 85 (say): NOT · 91 messages: H u? 1-81 a? t? 82-83 a? t? 84-85 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 3 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 4 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 5 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 93 (say): NOT · 99 messages: H u? 1-81 a? t? 82-83 a? t? 84-93 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 7 prompt 95 (say): NOT · 101 messages: H u? 1-81 a? t? 82-83 a? t? 84-95 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 97 (say): NOT · 103 messages: H u? 1-81 a? t? 82-83 a? t? 84-97 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 9 prompt 99 (say): NOT · 105 messages: H u? 1-81 a? t? 82-83 a? t? 84-99 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 10 prompt 101 (say): NOT · 107 messages: H u? 1-81 a? t? 82-83 a? t? 84-101 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 11 prompt 103 (say): NOT · 109 messages: H u? 1-81 a? t? 82-83 a? t? 84-103 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 12 prompt 105 (say): NOT · 111 messages: H u? 1-81 a? t? 82-83 a? t? 84-105 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 13 prompt 107 (say): NOT · 113 messages: H u? 1-81 a? t? 82-83 a? t? 84-107 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 14 prompt 109 (say): NOT · 115 messages: H u? 1-81 a? t? 82-83 a? t? 84-109 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 16 prompt 111 (say): NOT · 117 messages: H u? 1-81 a? t? 82-83 a? t? 84-111 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 18 prompt 113 (say): ok · 41 messages: H u? 78-81 a? 82-83 a? t? 84-113 | summaries 1-77 · output not shown
+- main step 20 prompt 115 (say): ok · 43 messages: H u? 78-81 a? 82-83 a? t? 84-115 | summaries 1-77 · output not shown
+- main step 21 prompt 117 (say): ok · 45 messages: H u? 78-81 a? 82-83 a? t? 84-117 | summaries 1-77 · output not shown
+- main step 23 prompt 119 (say): ok · 47 messages: H u? 78-81 a? 82-83 a? t? 84-119 | summaries 1-77 · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 93: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 95: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 97: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 99: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 101: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 103: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 105: rendered none; segments none; rows in her branch none
+  - end of main step 13 turn 107: rendered none; segments none; rows in her branch none
+  - end of main step 14 turn 109: rendered none; segments none; rows in her branch none
+  - end of main step 15 settle: rendered none; segments none; rows in her branch none
+  - end of main step 16 turn 111: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 17 settle: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 18 turn 113: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 19 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 20 turn 115: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 21 turn 117: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 22 reopen: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 23 turn 119: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - cost: 1 calls of the summarizer's model; 22 requests of 1976 messages in all, the largest 117; 3983460 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
+## CS-second-at-the-read: NOT held in 15 of 26 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): NOT · 89 messages: H u? 1-81 a? t? 82-83 a? t? | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 2 prompt 85 (say): NOT · 91 messages: H u? 1-81 a? t? 82-83 a? t? 84-85 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 3 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 4 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 5 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 93 (say): NOT · 99 messages: H u? 1-81 a? t? 82-83 a? t? 84-93 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 7 prompt 95 (say): NOT · 101 messages: H u? 1-81 a? t? 82-83 a? t? 84-95 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 97 (say): NOT · 103 messages: H u? 1-81 a? t? 82-83 a? t? 84-97 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 9 prompt 99 (say): NOT · 105 messages: H u? 1-81 a? t? 82-83 a? t? 84-99 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 10 prompt 101 (say): NOT · 107 messages: H u? 1-81 a? t? 82-83 a? t? 84-101 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 11 prompt 103 (say): NOT · 109 messages: H u? 1-81 a? t? 82-83 a? t? 84-103 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 12 prompt 105 (say): NOT · 111 messages: H u? 1-81 a? t? 82-83 a? t? 84-105 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 13 prompt 107 (say): NOT · 113 messages: H u? 1-81 a? t? 82-83 a? t? 84-107 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 14 prompt 109 (say): NOT · 115 messages: H u? 1-81 a? t? 82-83 a? t? 84-109 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 16 prompt 111 (say): NOT · 117 messages: H u? 1-81 a? t? 82-83 a? t? 84-111 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 18 prompt 113 (say): ok · 41 messages: H u? 78-81 a? 82-83 a? t? 84-113 | summaries 1-77 · output not shown
+- second step 1 prompt 401 (say): ok · 6 messages: H u? 78-80 401 | summaries 1-77 · output not shown
+- second step 2 prompt 403 (say): ok · 8 messages: H u? 78-80 401-403 | summaries 1-77 · output not shown
+- main step 21 prompt 301 (say): ok · 43 messages: H u? 78-81 a? 82-83 a? t? 84-114 301 | summaries 1-77 · output not shown
+- main step 23 prompt 303 (say): ok · 45 messages: H u? 78-81 a? 82-83 a? t? 84-114 301-303 | summaries 1-77 · output not shown
+- main step 25 prompt 305 (say): ok · 47 messages: H u? 78-81 a? 82-83 a? t? 84-114 301-305 | summaries 1-77 · output not shown
+- main step 26 prompt 307 (say): ok · 49 messages: H u? 78-81 a? 82-83 a? t? 84-114 301-307 | summaries 1-77 · output not shown
+- main step 28 prompt 309 (say): ok · 33 messages: H u? 93-114 301-309 | summaries 1-77,78-96 · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 93: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 95: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 97: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 99: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 101: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 103: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 105: rendered none; segments none; rows in her branch none
+  - end of main step 13 turn 107: rendered none; segments none; rows in her branch none
+  - end of main step 14 turn 109: rendered none; segments none; rows in her branch none
+  - end of main step 15 settle: rendered none; segments none; rows in her branch none
+  - end of main step 16 turn 111: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 17 settle: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 18 turn 113: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 19 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of second step 0 tree 81: rendered 1@m77; segments 1:1-77@m77; rows in her branch none
+  - end of second step 1 turn 401: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of second step 2 turn 403: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 20 second: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 21 turn 301: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 22 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 23 turn 303: rendered 1@m77; segments 1:1-77@m77 2:78-96@ad42e13e; rows in her branch 1>m77[1-77]
+  - end of main step 24 settle: rendered 1@m77; segments 1:1-77@m77 2:78-96@ad42e13e; rows in her branch 1>m77[1-77]
+  - end of main step 25 turn 305: rendered 1@m77; segments 1:1-77@m77 2:78-96@ad42e13e; rows in her branch 1>m77[1-77]
+  - end of main step 26 turn 307: rendered 1@m77; segments 1:1-77@m77 2:78-96@ad42e13e; rows in her branch 1>m77[1-77]
+  - end of main step 27 reopen: rendered 1@m77; segments 1:1-77@m77 2:78-96@ad42e13e; rows in her branch 1>m77[1-77]
+  - end of main step 28 turn 309: rendered 2@ad42e13e; segments 1:1-77@m77 2:78-96@ad42e13e; rows in her branch 1>m77[1-77] 2>ad42e13e[1-77,78-96]
+  - second tree: {"step":0,"to":"f71e00d3","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":20,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 26 requests of 2072 messages in all, the largest 117; 4152081 bytes of text; 1 keys named to the daemon; 3 asks for the anchors
+## CS-second-deep: NOT held in 17 of 26 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): NOT · 89 messages: H u? 1-81 a? t? 82-83 a? t? | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 2 prompt 85 (say): NOT · 91 messages: H u? 1-81 a? t? 82-83 a? t? 84-85 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 3 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 4 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 5 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 93 (say): NOT · 99 messages: H u? 1-81 a? t? 82-83 a? t? 84-93 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 7 prompt 95 (say): NOT · 101 messages: H u? 1-81 a? t? 82-83 a? t? 84-95 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 97 (say): NOT · 103 messages: H u? 1-81 a? t? 82-83 a? t? 84-97 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 9 prompt 99 (say): NOT · 105 messages: H u? 1-81 a? t? 82-83 a? t? 84-99 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 10 prompt 101 (say): NOT · 107 messages: H u? 1-81 a? t? 82-83 a? t? 84-101 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 11 prompt 103 (say): NOT · 109 messages: H u? 1-81 a? t? 82-83 a? t? 84-103 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 12 prompt 105 (say): NOT · 111 messages: H u? 1-81 a? t? 82-83 a? t? 84-105 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 13 prompt 107 (say): NOT · 113 messages: H u? 1-81 a? t? 82-83 a? t? 84-107 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 14 prompt 109 (say): NOT · 115 messages: H u? 1-81 a? t? 82-83 a? t? 84-109 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 16 prompt 111 (say): NOT · 117 messages: H u? 1-81 a? t? 82-83 a? t? 84-111 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 18 prompt 113 (say): ok · 41 messages: H u? 78-81 a? 82-83 a? t? 84-113 | summaries 1-77 · output not shown
+- second step 1 prompt 401 (say): ok · 43 messages: H u? 1-40 401 | no summary · output not shown
+- second step 2 prompt 403 (say): ok · 45 messages: H u? 1-40 401-403 | no summary · output not shown
+- main step 21 prompt 301 (say): NOT · 46 messages: H u? H 77-81 a? t? 82-83 a? t? 84-114 301 | summaries 1-77 · twice 77 · the output stands though her branch holds the request for its cut · output shown
+- main step 23 prompt 303 (say): NOT · 48 messages: H u? H 77-81 a? t? 82-83 a? t? 84-114 301-303 | summaries 1-77 · twice 77 · the output stands though her branch holds the request for its cut · output shown
+- main step 25 prompt 305 (say): ok · 29 messages: H u? 93-114 301-305 | summaries 1-21 · output not shown
+- main step 26 prompt 307 (say): ok · 31 messages: H u? 93-114 301-307 | summaries 1-21 · output not shown
+- main step 28 prompt 309 (say): ok · 33 messages: H u? 93-114 301-309 | summaries 1-21 · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 93: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 95: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 97: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 99: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 101: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 103: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 105: rendered none; segments none; rows in her branch none
+  - end of main step 13 turn 107: rendered none; segments none; rows in her branch none
+  - end of main step 14 turn 109: rendered none; segments none; rows in her branch none
+  - end of main step 15 settle: rendered none; segments none; rows in her branch none
+  - end of main step 16 turn 111: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 17 settle: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 18 turn 113: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 19 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of second step 0 tree 41: rendered 1@m77 (OFF her branch); segments 1:1-77@m77; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
+  - end of second step 2 turn 403: rendered none; segments none; rows in her branch none
+  - end of main step 20 second: rendered none; segments none; rows in her branch 1>m77[1-77]
+  - end of main step 21 turn 301: rendered none; segments none; rows in her branch 1>m77[1-77]
+  - end of main step 22 settle: rendered none; segments none; rows in her branch 1>m77[1-77]
+  - end of main step 23 turn 303: rendered none; segments 1:1-21@f0ad5600; rows in her branch 1>m77[1-77]
+  - end of main step 24 settle: rendered none; segments 1:1-21@f0ad5600; rows in her branch 1>m77[1-77]
+  - end of main step 25 turn 305: rendered 1@f0ad5600; segments 1:1-21@f0ad5600; rows in her branch 1>m77[1-77] 1>f0ad5600[1-21]
+  - end of main step 26 turn 307: rendered 1@f0ad5600; segments 1:1-21@f0ad5600; rows in her branch 1>m77[1-77] 1>f0ad5600[1-21]
+  - end of main step 27 reopen: rendered 1@f0ad5600; segments 1:1-21@f0ad5600; rows in her branch 1>m77[1-77] 1>f0ad5600[1-21]
+  - end of main step 28 turn 309: rendered 1@f0ad5600; segments 1:1-21@f0ad5600; rows in her branch 1>m77[1-77] 1>f0ad5600[1-21]
+  - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":20,"answer":{"exit":0}}
+  - cost: 2 calls of the summarizer's model; 26 requests of 2116 messages in all, the largest 117; 4280050 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+## CS-tree-deep-then-return: NOT held in 20 of 26 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): NOT · 89 messages: H u? 1-81 a? t? 82-83 a? t? | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 2 prompt 85 (say): NOT · 91 messages: H u? 1-81 a? t? 82-83 a? t? 84-85 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 3 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 4 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 5 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 93 (say): NOT · 99 messages: H u? 1-81 a? t? 82-83 a? t? 84-93 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 7 prompt 95 (say): NOT · 101 messages: H u? 1-81 a? t? 82-83 a? t? 84-95 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 97 (say): NOT · 103 messages: H u? 1-81 a? t? 82-83 a? t? 84-97 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 9 prompt 99 (say): NOT · 105 messages: H u? 1-81 a? t? 82-83 a? t? 84-99 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 10 prompt 101 (say): NOT · 107 messages: H u? 1-81 a? t? 82-83 a? t? 84-101 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 11 prompt 103 (say): NOT · 109 messages: H u? 1-81 a? t? 82-83 a? t? 84-103 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 12 prompt 105 (say): NOT · 111 messages: H u? 1-81 a? t? 82-83 a? t? 84-105 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 13 prompt 107 (say): NOT · 113 messages: H u? 1-81 a? t? 82-83 a? t? 84-107 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 14 prompt 109 (say): NOT · 115 messages: H u? 1-81 a? t? 82-83 a? t? 84-109 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 16 prompt 111 (say): NOT · 117 messages: H u? 1-81 a? t? 82-83 a? t? 84-111 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 18 prompt 113 (say): ok · 41 messages: H u? 78-81 a? 82-83 a? t? 84-113 | summaries 1-77 · output not shown
+- main step 21 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary · output not shown
+- main step 22 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary · output not shown
+- main step 24 prompt 301 (say): NOT · 121 messages: H u? 1-81 a? t? 82-83 a? t? 84-114 301 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 26 prompt 303 (say): NOT · 123 messages: H u? 1-81 a? t? 82-83 a? t? 84-114 301-303 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 28 prompt 305 (say): NOT · 48 messages: H u? 78-81 a? t? 82-83 a? t? 84-114 301-305 | summaries 1-77 · the output stands though her branch holds the request for its cut · output shown
+- main step 29 prompt 307 (say): NOT · 50 messages: H u? 78-81 a? t? 82-83 a? t? 84-114 301-307 | summaries 1-77 · the output stands though her branch holds the request for its cut · output shown
+- main step 31 prompt 309 (say): NOT · 52 messages: H u? 78-81 a? t? 82-83 a? t? 84-114 301-309 | summaries 1-77 · the output stands though her branch holds the request for its cut · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 93: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 95: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 97: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 99: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 101: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 103: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 105: rendered none; segments none; rows in her branch none
+  - end of main step 13 turn 107: rendered none; segments none; rows in her branch none
+  - end of main step 14 turn 109: rendered none; segments none; rows in her branch none
+  - end of main step 15 settle: rendered none; segments none; rows in her branch none
+  - end of main step 16 turn 111: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 17 settle: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 18 turn 113: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 19 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 20 tree 41: rendered 1@m77 (OFF her branch); segments 1:1-77@m77; rows in her branch none
+  - end of main step 21 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 22 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 23 tree 114: rendered none; segments none; rows in her branch none
+  - end of main step 24 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 25 settle: rendered none; segments none; rows in her branch none
+  - end of main step 26 turn 303: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 27 settle: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 28 turn 305: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 29 turn 307: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 30 reopen: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 31 turn 309: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - main tree: {"step":20,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":23,"to":"b091d693","n":114,"result":"{\"cancelled\":false}"}
+  - cost: 2 calls of the summarizer's model; 26 requests of 2323 messages in all, the largest 123; 4724703 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## CS-tree-to-the-read-then-return: NOT held in 15 of 26 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): NOT · 89 messages: H u? 1-81 a? t? 82-83 a? t? | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 2 prompt 85 (say): NOT · 91 messages: H u? 1-81 a? t? 82-83 a? t? 84-85 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 3 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 4 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 5 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 93 (say): NOT · 99 messages: H u? 1-81 a? t? 82-83 a? t? 84-93 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 7 prompt 95 (say): NOT · 101 messages: H u? 1-81 a? t? 82-83 a? t? 84-95 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 97 (say): NOT · 103 messages: H u? 1-81 a? t? 82-83 a? t? 84-97 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 9 prompt 99 (say): NOT · 105 messages: H u? 1-81 a? t? 82-83 a? t? 84-99 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 10 prompt 101 (say): NOT · 107 messages: H u? 1-81 a? t? 82-83 a? t? 84-101 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 11 prompt 103 (say): NOT · 109 messages: H u? 1-81 a? t? 82-83 a? t? 84-103 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 12 prompt 105 (say): NOT · 111 messages: H u? 1-81 a? t? 82-83 a? t? 84-105 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 13 prompt 107 (say): NOT · 113 messages: H u? 1-81 a? t? 82-83 a? t? 84-107 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 14 prompt 109 (say): NOT · 115 messages: H u? 1-81 a? t? 82-83 a? t? 84-109 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 16 prompt 111 (say): NOT · 117 messages: H u? 1-81 a? t? 82-83 a? t? 84-111 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 18 prompt 113 (say): ok · 41 messages: H u? 78-81 a? 82-83 a? t? 84-113 | summaries 1-77 · output not shown
+- main step 21 prompt 201 (say): ok · 6 messages: H u? 78-80 201 | summaries 1-77 · output not shown
+- main step 22 prompt 203 (say): ok · 8 messages: H u? 78-80 201-203 | summaries 1-77 · output not shown
+- main step 24 prompt 301 (say): ok · 43 messages: H u? 78-81 a? 82-83 a? t? 84-114 301 | summaries 1-77 · output not shown
+- main step 26 prompt 303 (say): ok · 45 messages: H u? 78-81 a? 82-83 a? t? 84-114 301-303 | summaries 1-77 · output not shown
+- main step 28 prompt 305 (say): ok · 47 messages: H u? 78-81 a? 82-83 a? t? 84-114 301-305 | summaries 1-77 · output not shown
+- main step 29 prompt 307 (say): ok · 49 messages: H u? 78-81 a? 82-83 a? t? 84-114 301-307 | summaries 1-77 · output not shown
+- main step 31 prompt 309 (say): ok · 33 messages: H u? 93-114 301-309 | summaries 1-77,78-96 · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 93: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 95: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 97: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 99: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 101: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 103: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 105: rendered none; segments none; rows in her branch none
+  - end of main step 13 turn 107: rendered none; segments none; rows in her branch none
+  - end of main step 14 turn 109: rendered none; segments none; rows in her branch none
+  - end of main step 15 settle: rendered none; segments none; rows in her branch none
+  - end of main step 16 turn 111: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 17 settle: rendered none; segments 1:1-77@m77; rows in her branch none
+  - end of main step 18 turn 113: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 19 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 20 tree 81: rendered 1@m77; segments 1:1-77@m77; rows in her branch none
+  - end of main step 21 turn 201: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 22 turn 203: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 23 tree 114: rendered 1@m77; segments 1:1-77@m77; rows in her branch none
+  - end of main step 24 turn 301: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 25 settle: rendered 1@m77; segments 1:1-77@m77; rows in her branch 1>m77[1-77]
+  - end of main step 26 turn 303: rendered 1@m77; segments 1:1-77@m77 2:78-96@7fb3e82c; rows in her branch 1>m77[1-77]
+  - end of main step 27 settle: rendered 1@m77; segments 1:1-77@m77 2:78-96@7fb3e82c; rows in her branch 1>m77[1-77]
+  - end of main step 28 turn 305: rendered 1@m77; segments 1:1-77@m77 2:78-96@7fb3e82c; rows in her branch 1>m77[1-77]
+  - end of main step 29 turn 307: rendered 1@m77; segments 1:1-77@m77 2:78-96@7fb3e82c; rows in her branch 1>m77[1-77]
+  - end of main step 30 reopen: rendered 1@m77; segments 1:1-77@m77 2:78-96@7fb3e82c; rows in her branch 1>m77[1-77]
+  - end of main step 31 turn 309: rendered 2@7fb3e82c; segments 1:1-77@m77 2:78-96@7fb3e82c; rows in her branch 1>m77[1-77] 2>7fb3e82c[1-77,78-96]
+  - main tree: {"step":20,"to":"c1166a45","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":23,"to":"b962de26","n":114,"result":"{\"cancelled\":false}"}
+  - cost: 2 calls of the summarizer's model; 26 requests of 2072 messages in all, the largest 117; 4152081 bytes of text; 1 keys named to the daemon; 2 asks for the anchors
