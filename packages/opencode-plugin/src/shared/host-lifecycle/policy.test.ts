@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { mountNotTold, mountTable, noProgramRuns } from "../../testing/mount-table";
 import { waitFor } from "../../testing/rpc-websocket";
 import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
@@ -3757,12 +3758,8 @@ describe("the zone handed to the daemon", () => {
 });
 
 describe("a data root on which no program may run", () => {
-    /** What the user reads for the root at `root`, by hand from the words that were ruled for it. */
-    const saidOf = (root: string) =>
-        `Eidnara's daemon cannot run from its data root '${root}': the file system there lets no program run, or is ` +
-        "not one that Eidnara supports. Set XDG_DATA_HOME to a directory on a local disk, wherever the harness and `eidnara` start.";
-    const NOEXEC = (root: string) =>
-        `/dev/root / ext4 rw 0 0\n/dev/data ${root} ext4 rw,noexec 0 0\n`;
+    const saidOf = (root: string) => noProgramRuns(shellQuote(root));
+    const NOEXEC = (root: string) => mountTable(root, "rw,noexec");
 
     /** Runs `body` with a data root, and a launcher below it whose file has `mode`. */
     async function withRoot(
@@ -3832,6 +3829,32 @@ describe("a data root on which no program may run", () => {
                 expect((await demand()).result.ok).toBe(true);
                 expect(invocations(invocationLog)).toEqual(["start"]);
             }
+        });
+    });
+
+    // Rejects a text that blames the file system where nothing told of it, and one that has the user move the data root.
+    test.each([
+        [
+            "cannot be read",
+            () => {
+                throw new Error("EACCES");
+            },
+        ],
+        ["holds no mount of the data root", () => "proc /proc proc rw 0 0\n"],
+    ] as const)("a table of mounts that %s has a text of its own", async (_, readMounts) => {
+        await withRoot(0o700, async (root, { binary, invocationLog }) => {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                admissionIo: { platform: "linux", readMounts },
+            });
+            for (const command of ["start", "doctor"] as const) {
+                const result = await policy[command]();
+                expect(result.reason).toBe("unsupported_filesystem");
+                expect(policy.obstacle(result)).toBe(mountNotTold(shellQuote(root)));
+                expect(JSON.stringify(result)).not.toContain(root);
+            }
+            expect(invocations(invocationLog)).toEqual([]);
         });
     });
 

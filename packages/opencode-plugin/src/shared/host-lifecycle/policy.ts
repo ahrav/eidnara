@@ -538,10 +538,10 @@ export function startObstacle(
             "`eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then."
         );
     if (reason === "unsupported_filesystem")
-        return (
-            `Eidnara's daemon cannot run from its data root ${shellQuote(dataRoot)}: the file system there lets no program run, or is ` +
-            "not one that Eidnara supports. Set XDG_DATA_HOME to a directory on a local disk, wherever the harness and `eidnara` start."
-        );
+        // The path can be long, and a toast shows the beginning alone. A fault of the root itself is the mount check's.
+        return staging?.directory === dataRoot
+            ? `Eidnara starts no daemon on its data root: the table of mounts, /proc/self/mounts, did not tell what file system it is on. Where this process cannot read that table, another data root does not help. Data root: ${shellQuote(dataRoot)}.`
+            : `Eidnara's daemon cannot run from its data root: its file system runs no program or is unsupported. Set XDG_DATA_HOME, for the harness and \`eidnara\`, to a local-disk directory where programs run. First copy what the old one holds, or memories and OpenCode's sessions stay behind (README: "Another \`XDG_DATA_HOME\`"). Data root: ${shellQuote(dataRoot)}.`;
     if (reason === "data_dir_insecure" && refusedAt !== undefined) {
         const { directory, fault } = refusedAt;
         const command = cureOf(refusedAt);
@@ -1113,7 +1113,8 @@ export class HostLifecyclePolicy {
                 fixedStateForReason(admission.reason) ??
                 preNativeState(classifyPreNativeRoots(root));
             const result = localResult(command, false, state, admission.reason);
-            if ("refused" in admission) this.rootFaults.set(result, admission.refused);
+            if ("refused" in admission && admission.refused)
+                this.rootFaults.set(result, admission.refused);
             return { ok: false, result };
         }
         const platform = this.platformGate();

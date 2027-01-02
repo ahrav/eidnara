@@ -11,6 +11,8 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -647,7 +649,6 @@ describe("daemon command contract", () => {
         onTestFinished(() => rmSync(root, { recursive: true, force: true }));
         const launcher = join(root, "launcher");
         writeFileSync(launcher, "#!/bin/sh\nexit 1\n", { mode });
-        const mounts = `/dev/root / ext4 rw 0 0\n/dev/data ${root} ext4 ${options} 0 0\n`;
         const policy = new HostLifecyclePolicy({
             env: { XDG_DATA_HOME: root },
             platformReaders: {
@@ -658,11 +659,9 @@ describe("daemon command contract", () => {
                 procSelfFdUsable: () => true,
             },
             launchTarget: { kind: "test-binary", path: launcher },
-            admissionIo: { platform: "linux", readMounts: () => mounts },
+            admissionIo: { platform: "linux", readMounts: () => mountTable(root, options) },
         });
-        const said =
-            `Eidnara's daemon cannot run from its data root '${root}': the file system there lets no program run, or is ` +
-            "not one that Eidnara supports. Set XDG_DATA_HOME to a directory on a local disk, wherever the harness and `eidnara` start.";
+        const said = noProgramRuns(shellQuote(root));
         const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
             policy as never,
         );

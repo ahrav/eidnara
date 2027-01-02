@@ -18,6 +18,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { mountNotTold, mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import npmPackage from "../../../../release/pi-runner/package.json";
 import npmLock from "../../../../release/pi-runner/package-lock.json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -423,17 +425,14 @@ describe.if(process.platform === "linux" && process.arch === "x64")(
             const mounted = spyOn(fs, "readFileSync").mockImplementation(((...of) =>
                 of[0] === "/proc/self/mounts" ? mounts : read(...of)) as typeof read);
             try {
-                const said =
-                    `Eidnara's daemon cannot run from its data root '${data}': the file system there lets no program run, or is ` +
-                    "not one that Eidnara supports. Set XDG_DATA_HOME to a directory on a local disk, wherever the harness and `eidnara` start.";
-                for (const [table, detail] of [
-                    [`/dev/data ${data} ext4 rw,noexec 0 0\n`, "data root mount is noexec"],
-                    ["host:/x / nfs4 rw 0 0\n", "unsupported filesystem type nfs4"],
-                    ["", "no mount contains the data root"],
+                for (const [table, detail, said] of [
+                    [mountTable(data, "rw,noexec"), "data root mount is noexec", noProgramRuns],
+                    ["host:/x / nfs4 rw 0 0\n", "unsupported filesystem type nfs4", noProgramRuns],
+                    ["", "no mount contains the data root", mountNotTold],
                 ] as const) {
                     mounts = table;
                     expect(runnerRoot()).toEqual({
-                        refused: `${said} The data root cannot be used: ${detail}.`,
+                        refused: `${said(shellQuote(data))} The data root cannot be used: ${detail}.`,
                     });
                 }
                 chmodSync(data, 0o777);
