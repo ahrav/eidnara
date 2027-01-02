@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, mock, spyOn } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { HostCallError } from "../../shared/host-client";
@@ -2306,9 +2306,27 @@ describe("a request that would pass the model's limit", () => {
         };
         const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
         const { send, told, turn, asked } = edge(host, [whole(TAKEN_UP)], [stopping], long);
-        expect((await send()).kind).toBe("declined");
+        // Nothing is there to send, so the harness is not asked either, and no later pass stands behind its answer.
+        const endsBehindStop = mock(async () => false);
+        expect((await send({ endsBehindStop })).kind).toBe("declined");
         expect(asked()).toEqual(["pass", "look"]);
         expect(told).toEqual(["begins"]);
+        expect(endsBehindStop).not.toHaveBeenCalled();
+    });
+
+    // The daemon names its live run in each look. Where the run that the pass named has ended and another has the
+    // session's place, the request goes on waiting, for that one. It rejects a stop by the name of the pass's answer,
+    // which would end nothing while the request's wait was ended.
+    it("stops the run that has the session's place, where that is another one since the last look", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const replaced: Reply = () => {
+            setTimeout(() => turn.abort(), 0);
+            return { ok: true, history_summarizer: { run_alive: true, run: "run-9" } };
+        };
+        const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
+        const { send, turn, asked } = edge(host, [whole(BUSY)], [replaced], long);
+        expect((await send()).kind).toBe("declined");
+        expect(asked()).toEqual(["pass", "look", "stop ses run-9"]);
     });
 
     it("sends no stop for a subagent's request that the user stops, since that waits for no run", async () => {

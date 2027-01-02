@@ -59,7 +59,11 @@ import {
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { isBehindUpdate, isCaptureNotUp } from "@eidnara/opencode/hooks/context/not-up";
-import { isInVain, SUMMARY_WAIT_NOTICES } from "@eidnara/opencode/hooks/context/request-ahead";
+import {
+    isInVain,
+    pause,
+    SUMMARY_WAIT_NOTICES,
+} from "@eidnara/opencode/hooks/context/request-ahead";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
@@ -1498,9 +1502,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 routed: model !== undefined && isVirtualModel(model),
                 model,
                 turn: ctx.signal,
-                // A quit has Pi stop the run first and end the session right behind it: that stop is the quit's.
+                // A quit has Pi stop the run first and end the session right behind the wait of that run's `agent_end`,
+                // which a checkpoint can hold: that stop is the quit's. The answer is timed from the end of that wait.
                 endsBehindStop: () =>
-                    new Promise((resolve) => setTimeout(() => resolve(isEnding), STOP_TO_END_MS)),
+                    pause(endWait.forMs, stopWaited.signal)
+                        .then(() => pause(STOP_TO_END_MS, turnsOver.signal))
+                        .then(() => isEnding),
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -2622,6 +2629,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */
     let stopWait: { began: number; ended: number } | undefined;
+    /** Aborted as that wait ends, and made anew: a stop that asks whether the session ends behind it waits for that. */
+    let stopWaited = new AbortController();
     /** Waits for `checkpoint`, once the run is stopped for `endWait.forMs` at most. The checkpoint goes on by itself. */
     async function untilOverdue(checkpoint: Promise<unknown>, run?: AbortSignal): Promise<void> {
         const wait = { began: 0, ended: 0 };
@@ -2639,7 +2648,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             run?.removeEventListener("abort", begin);
             clearTimeout(timer);
             wait.ended = performance.now();
-            if (run?.aborted) stopWait = wait;
+            if (run?.aborted) {
+                stopWait = wait;
+                stopWaited.abort();
+                stopWaited = new AbortController();
+            }
         }
     }
 

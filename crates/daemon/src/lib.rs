@@ -3656,9 +3656,8 @@ type LiveHistorySummarizerCompletionWait = Pin<Box<dyn Future<Output = ()> + Sen
 
 #[derive(Clone)]
 struct LiveHistorySummarizerSession {
-    token: Arc<()>,
-    /// What a pass's answer gives for the run and `session.summary.cancel` gives back: no other run has it.
-    name: Arc<str>,
+    /// The run's own, and its name: what a pass's answer gives for the run and `session.summary.cancel` gives back.
+    token: Arc<str>,
     completion: Arc<Notify>,
     /// Cancelled by `session.delete` and by an archive of the session's window, so the firing ends its run at the
     /// producer instead of finishing a model chain whose summary can be stored nowhere.
@@ -3678,19 +3677,18 @@ struct LiveHistorySummarizerSession {
     waited_for: bool,
 }
 
-/// A name that no other run of a summary has, of this or of an earlier process: the process, its first run's instant, a count.
+/// A name that no other run of a summary has, of this or of any other process of the daemon: sixteen bytes of entropy.
 fn run_name() -> Arc<str> {
-    static STARTED: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
-    static RUNS: AtomicU64 = AtomicU64::new(0);
-    let run = RUNS.fetch_add(1, Ordering::Relaxed);
-    let (process, started) = (std::process::id(), STARTED.get_or_init(now_ms));
-    format!("{process:x}-{started:x}-{run:x}").into()
+    let mut name = [0u8; 16];
+    getrandom::getrandom(&mut name).expect("OS entropy for the name of a run");
+    let name: String = name.iter().map(|byte| format!("{byte:02x}")).collect();
+    name.into()
 }
 
 struct SessionSetGuard {
     sessions: Arc<Mutex<HashMap<String, LiveHistorySummarizerSession>>>,
     session_id: String,
-    token: Arc<()>,
+    token: Arc<str>,
     completion: Arc<Notify>,
     cancel: CancellationToken,
     retired: CancellationToken,
@@ -3712,7 +3710,7 @@ impl Drop for SessionSetGuard {
 
 enum LiveHistorySummarizerSessionClaim {
     Acquired(SessionSetGuard),
-    Busy(Arc<()>, LiveHistorySummarizerCompletionWait),
+    Busy(Arc<str>, LiveHistorySummarizerCompletionWait),
 }
 
 struct PreparedHistorySummarizerFiring {
@@ -3725,7 +3723,7 @@ enum PreparedHistorySummarizerAction {
     Busy {
         diagnostics: HistorySummarizerDiagnostics,
         /// The token of the run that `completion` ends with.
-        token: Arc<()>,
+        token: Arc<str>,
         completion: LiveHistorySummarizerCompletionWait,
     },
     FireReady(Box<PreparedHistorySummarizerFiring>),
@@ -6581,18 +6579,18 @@ impl HandlerCore {
             .map(|(_, completion)| completion)
     }
 
-    /// The name of the session's live run, for the answer of the pass that began it or met it.
+    /// The name of the session's live run, for `session.status`.
     fn live_run_name(&self, session_id: &str) -> Option<String> {
         let live = self.live_history_summarizer_sessions.lock();
         let live = live.expect("live history_summarizer mutex");
-        live.get(session_id).map(|run| run.name.to_string())
+        live.get(session_id).map(|run| run.token.to_string())
     }
 
     /// The token of the session's live run and the wait for its end, both of one run.
     fn live_history_summarizer_run(
         &self,
         session_id: &str,
-    ) -> Option<(Arc<()>, LiveHistorySummarizerCompletionWait)> {
+    ) -> Option<(Arc<str>, LiveHistorySummarizerCompletionWait)> {
         let live = self
             .live_history_summarizer_sessions
             .lock()
@@ -6607,7 +6605,7 @@ impl HandlerCore {
     /// Marks the run of `token` as waited for, and says whether a request has waited for it before. A run that has ended
     /// has no entry to mark, and the wait for it ends at once. The stop of a run takes its mark away once
     /// (`handle_summary_cancel`), so one pass behind the stop waits for the run's end and can begin the next run.
-    fn mark_history_summarizer_run_waited_for(&self, session_id: &str, token: &Arc<()>) -> bool {
+    fn mark_history_summarizer_run_waited_for(&self, session_id: &str, token: &Arc<str>) -> bool {
         let mut live = self
             .live_history_summarizer_sessions
             .lock()
@@ -6632,7 +6630,7 @@ impl HandlerCore {
                 Box::pin(entry.completion.clone().notified_owned()),
             );
         }
-        let token = Arc::new(());
+        let token = run_name();
         let completion = Arc::new(Notify::new());
         let cancel = CancellationToken::new();
         let stopped = CancellationToken::new();
@@ -6641,7 +6639,6 @@ impl HandlerCore {
             session_id.to_string(),
             LiveHistorySummarizerSession {
                 token: Arc::clone(&token),
-                name: run_name(),
                 completion: Arc::clone(&completion),
                 cancel: cancel.clone(),
                 wrapup_generation,
@@ -7234,11 +7231,10 @@ impl HandlerCore {
         if let Some(((token, completion), is_retired)) = live_run {
             blocked("busy");
             let no_fire = if is_retired { "superseded" } else { "busy" };
-            let run = self.live_run_name(&parsed.session_id);
             return PreparedHistorySummarizerAction::Busy {
                 diagnostics: HistorySummarizerDiagnostics {
                     no_fire: Some(no_fire.to_string()),
-                    run: run.filter(|_| !is_retired),
+                    run: (!is_retired).then(|| token.to_string()),
                     ..not_fired
                 },
                 token,
@@ -7660,7 +7656,7 @@ impl HandlerCore {
                         diagnostics: HistorySummarizerDiagnostics {
                             reason: diagnostics.reason,
                             no_fire: Some("busy".to_string()),
-                            run: self.live_run_name(&parsed.session_id),
+                            run: Some(token.to_string()),
                             ..not_fired
                         },
                         token,
@@ -7668,7 +7664,7 @@ impl HandlerCore {
                     };
                 }
             };
-        diagnostics.run = self.live_run_name(&parsed.session_id);
+        diagnostics.run = Some(live_guard.token.to_string());
         let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
         PreparedHistorySummarizerAction::FireReady(Box::new(PreparedHistorySummarizerFiring {
             diagnostics,
@@ -8873,7 +8869,7 @@ impl HandlerCore {
         let ended = live
             .expect("live history_summarizer mutex")
             .get_mut(&session_id)
-            .filter(|run| named == Some(&*run.name))
+            .filter(|run| named == Some(&*run.token))
             .map(|run| {
                 run.waited_for &= run.stopped.is_cancelled();
                 run.stopped.cancel();
@@ -9693,6 +9689,8 @@ impl HandlerCore {
                 "pending_eligibility": loaded.meta.history_summarizer.pending_eligibility,
                 // The stored phase stands behind a crash too, so it does not say this. A run of a session with no stored row is one that a delete has overtaken: its summary can be stored nowhere.
                 "run_alive": loaded.row_version.is_some() && self.follows_history_summarizer_run(&session_id),
+                // For a request that waits from one of these answers to the next: the run that its stop is to name.
+                "run": self.live_run_name(&session_id),
             },
             // `last_divergence` distinguishes a fresh bust from stable status reads.
             "pass_trace": pass_trace,
@@ -60529,7 +60527,10 @@ mod tests {
             assert_eq!(fired["history_summarizer"]["fired"], json!(true), "{held}");
             let named = &fired["history_summarizer"]["run"];
             assert!(named.is_string(), "{held}: {fired}");
-            assert_eq!(*named, json!(handler.live_run_name("ses")), "{held}");
+            // `session.status` names the run too while it is alive, for a request that waits from one look to the next.
+            let status = json!({ "method": "session.status", "session_id": "ses" });
+            let looked = tool_body(handler.dispatch_value(test_route(7), status.clone()).await);
+            assert_eq!(looked["history_summarizer"]["run"], *named, "{held}");
             let reached = if in_start {
                 &producer.starts
             } else {
@@ -60554,6 +60555,8 @@ mod tests {
             live.lock().unwrap().insert("other".into(), beside.clone());
             let stopped = stopped_ses_while(&handler, &producer, &producer.block_start).await;
             assert_eq!(stopped, json!({ "ok": true, "cancelled": true }), "{held}");
+            let looked = tool_body(handler.dispatch_value(test_route(7), status).await);
+            assert_eq!(looked["history_summarizer"]["run"], json!(null), "{held}");
             let told = [&beside.stopped, &beside.retired, &beside.cancel];
             assert!(told.iter().all(|token| !token.is_cancelled()), "{held}");
             assert_eq!(
@@ -61136,9 +61139,11 @@ mod tests {
     }
 
     /// The runner refuses the cancel of a run that a stop ends, so its model can still be at work. As behind the bound, the
-    /// row keeps naming the run, and the next pass follows it again and begins no second one. The run of a wrapup is kept
-    /// the same way, and the wrapup is told that the cancel was not confirmed. It rejects a stop that frees the row behind
-    /// a cancel that nobody confirmed, and one that tells the wrapup's caller of a run that has stopped.
+    /// row keeps naming the run, and the next pass follows it again and begins no second one. The run of a wrapup is let
+    /// go instead, as behind a later pass: nothing of it is stored, and the wrapup and the row are told that the cancel
+    /// was not confirmed. It rejects a stop that frees the row of a run with no fence behind a cancel that nobody
+    /// confirmed, one that tells of a run that has stopped, and one that keeps the row of a wrapup's run, which a later
+    /// pass would follow again with no fence and store.
     #[tokio::test(flavor = "current_thread")]
     async fn a_stopped_run_whose_cancel_the_runner_refuses_is_followed_again() {
         let refused = || HistorySummarizerProducerError::Protocol("no room".to_string());
@@ -61163,9 +61168,13 @@ mod tests {
         let told = tool_body(told.expect("the wrapup ends with its wait").unwrap());
         let said = told["summary"].as_str().unwrap_or_default();
         assert!(said.contains("did not confirm the cancel"), "{told}");
-        let kept = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(kept.state, HistorySummarizerPhase::AwaitingProducer);
-        assert_eq!(kept.counters.invalidated, 0);
+        let left = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(left.state, HistorySummarizerPhase::Idle);
+        let recorded = left.last_failure.unwrap_or_default();
+        assert!(recorded.contains("did not confirm"), "{recorded}");
+        let next = call_transform(&handler, big_messages()).await;
+        let follows = &next["history_summarizer"]["no_fire"];
+        assert_ne!(follows, "reattaching", "{next}");
     }
 
     /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
@@ -63178,13 +63187,12 @@ mod tests {
     #[test]
     fn stale_live_history_summarizer_cleanup_cannot_delete_the_next_run_entry() {
         let sessions = Arc::new(Mutex::new(HashMap::new()));
-        let old_token = Arc::new(());
+        let old_token = run_name();
         let old_completion = Arc::new(Notify::new());
         sessions.lock().unwrap().insert(
             "ses".to_string(),
             LiveHistorySummarizerSession {
                 token: Arc::clone(&old_token),
-                name: run_name(),
                 completion: Arc::clone(&old_completion),
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
@@ -63204,13 +63212,12 @@ mod tests {
             stopped: CancellationToken::new(),
         };
 
-        let new_token = Arc::new(());
+        let new_token = run_name();
         let new_completion = Arc::new(Notify::new());
         sessions.lock().unwrap().insert(
             "ses".to_string(),
             LiveHistorySummarizerSession {
                 token: Arc::clone(&new_token),
-                name: run_name(),
                 completion: Arc::clone(&new_completion),
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,

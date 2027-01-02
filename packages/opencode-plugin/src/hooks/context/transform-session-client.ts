@@ -1591,7 +1591,7 @@ export function createTransformSessionClient(
                 readonly hasWaited: boolean;
                 /** The user was told of a wait for a run. */
                 readonly isTold: boolean;
-                /** The name of the run that the request waits for or has waited for, as the pass's answer gave it. */
+                /** The name of the run that the request waits for or has waited for, as the daemon gave it last. */
                 readonly run: string | undefined;
                 /** What the answer before this attempt was folded up to. */
                 readonly from: TransformBoundary | null;
@@ -2306,6 +2306,11 @@ export function createTransformSessionClient(
                     const isAlive = isSummaryRunAlive(status);
                     if (isAlive === undefined) return "unknown";
                     if (!isAlive) return "ended";
+                    // Another run can have the session's place since the last look. The request goes on waiting, for that
+                    // one, and so its stop names that one.
+                    const { run } = (status as { history_summarizer: { run?: unknown } })
+                        .history_summarizer;
+                    if (typeof run === "string") awaited = run;
                     await pause(summaryWait.everyMs, wait);
                 }
             } catch (error) {
@@ -2316,7 +2321,7 @@ export function createTransformSessionClient(
         };
         /**
          * Has the daemon end the run that the request was held back for and that its user stopped, by the name that the
-         * pass's answer gave it; a run that the daemon follows again has none. The call stands in the session's lane ahead
+         * daemon gave it last; a run that the daemon follows again has none. The call stands in the session's lane ahead
          * of any later pass, and nobody waits for it. One that fails is not sent again.
          */
         const stopRun = (run: string | undefined): void => {
@@ -3376,14 +3381,15 @@ export function createTransformSessionClient(
             const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             // From the notice of the wait until its last pass ends, a stop by the user ends the run as well, unless the
-            // harness ends behind it. The harness is asked first, and the stop keeps its place ahead of the next pass.
+            // harness ends behind it. The harness is asked first, where the run has a name to end it by, and the stop
+            // keeps its place ahead of the next pass.
             const isStopped = source.turn?.aborted && source.turn.reason !== HARNESS_ENDS;
             if (hasBegun && hasTold !== "without" && isStopped && states.get(sessionId) === state) {
                 const stop = (ends: boolean): void => {
                     state.stopping = undefined;
                     if (!ends && states.get(sessionId) === state) stopRun(awaited);
                 };
-                const ends = source.endsBehindStop?.();
+                const ends = awaited && source.endsBehindStop?.();
                 if (ends) state.stopping = ends.then(stop, () => undefined);
                 else stop(false);
             }

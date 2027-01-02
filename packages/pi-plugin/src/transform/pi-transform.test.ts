@@ -1770,7 +1770,9 @@ describe("a Pi request that would pass the limit of the model", () => {
         // One stop, which names the session of the request that waited and its run, and nothing behind it.
         const stop = { method: "session.summary.cancel", session_id: "ses", run: "run-1" };
         const stops = ends ? [] : [stop.method];
-        expect(transport.calls.slice(2).map(({ method }) => method)).toEqual([
+        expect(transport.calls.map(({ method }) => method)).toEqual([
+            "transform.boundary",
+            "transform",
             "session.status",
             ...stops,
         ]);

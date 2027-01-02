@@ -3024,9 +3024,9 @@ serve versions 1 and 2 already.
   a harness waits for the daemon at most, and a call with nobody there then holds a provider for two minutes and no
   longer for the eleven of the run's own limit. How soon a harness that was started again, or whose connection was
   lost, asks the daemon again was not measured. Its sentence that Escape, closing the session and quitting the harness
-  end the wait alone is replaced with #1324. A stop of a request that waits for a summary asks the daemon to end that
-  summary's run (`session.summary.cancel`; Section 7.10.5 of `docs/host-wire-protocol.md` says which runs go on all the
-  same).
+  end the wait alone stands for the close and the quit. For Escape it is replaced with #1324: a stop of a request that
+  waits for a summary asks the daemon to end that summary's run (`session.summary.cancel`; Section 7.10.5 of
+  `docs/host-wire-protocol.md` says which runs go on all the same).
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more

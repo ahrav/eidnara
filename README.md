@@ -274,7 +274,7 @@ sessions, and a long session keeps working inside its context window where the h
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so. Escape ends the wait and asks the daemon to end the call that makes that summary:
   the tokens that the call has taken are spent, no part of a summary that is not finished is kept, and the next request
-  that needs it has it made anew. A summary that the model has already answered is kept. One that no request waits for
+  that needs it has it made anew. A summary that the daemon has already received is kept. One that no request waits for
   goes on when you press Escape, until it is answered or its time limit ends, and so does one that the daemon began
   before its last start, and one whose call could not be ended. When you quit the harness or it is killed, or you leave
   the session in Pi with `/new`, `/resume` or `/reload`, the call has two minutes more at the most. If the session has

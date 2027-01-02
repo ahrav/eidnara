@@ -281,8 +281,7 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
 /// A run of `ses` that is live, as its firing holds it, and a stop that names it.
 fn a_live_run(handler: &Handler) -> (LiveHistorySummarizerSession, Value) {
     let run = LiveHistorySummarizerSession {
-        token: Arc::new(()),
-        name: run_name(),
+        token: run_name(),
         completion: Arc::new(Notify::new()),
         cancel: CancellationToken::new(),
         wrapup_generation: None,
@@ -294,7 +293,7 @@ fn a_live_run(handler: &Handler) -> (LiveHistorySummarizerSession, Value) {
     let live = &handler.live_history_summarizer_sessions;
     live.lock().unwrap().insert("ses".to_owned(), run.clone());
     let mut stop = status_of("session.summary.cancel", json!("ses"));
-    stop["run"] = json!(&*run.name);
+    stop["run"] = json!(&*run.token);
     (run, stop)
 }
 
