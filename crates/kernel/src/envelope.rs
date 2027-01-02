@@ -353,11 +353,18 @@ pub(super) struct PendingChange {
 
 impl PendingChange {
     /// Whether the change log keeps this payload too, which the outbox loses with its prune: that of each event with an
-    /// `audit`, but for an admission whose cited and supporting approval are one, or both absent. Its own row says it all.
+    /// `audit`, but for an admission whose own row tells what it rests on. That row names neither a cited approval that
+    /// is not the supporting one nor an observation that was cited and gave nothing.
     fn stays_in_the_log(&self) -> bool {
         self.audit.as_ref().is_some_and(|audit| {
-            self.object.object_kind != "admission_decision"
-                || audit["cited_approval_object_id"] != audit["approval_object_id"]
+            // An admission alone has this member. Its object's kind tells nothing: an artifact can be given any kind.
+            audit.get("cited_approval_object_id").is_none_or(|cited| {
+                let event = audit["event_kind"].as_str().unwrap_or_default();
+                *cited != audit["approval_object_id"]
+                    || event.ends_with("_observed")
+                        && !audit["trigger_object_id"].is_null()
+                        && !matches!(self.kind, "admit" | "promote")
+            })
         })
     }
 }

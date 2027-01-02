@@ -1193,6 +1193,11 @@ fn purge_audit_fields_are_redacted_in_every_durable_sink_and_recorded_in_the_led
             "a change's payload retained the raw credential"
         );
     }
+    let told = "SELECT COUNT(*) FROM change_event e JOIN outbox o USING(commit_seq,ordinal)
+                WHERE e.change_kind='artifact_deletion' AND e.payload=o.payload
+                  AND CAST(e.payload AS TEXT) ->> '$.audit.operator_id'=?1";
+    let told = connection.query_row(told, [&operator_id], |row| row.get(0));
+    assert_eq!(told, Ok(4), "the log tells each target of the purge");
 
     let recorded: i64 = connection
         .query_row(

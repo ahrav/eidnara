@@ -3349,11 +3349,10 @@ serve versions 1 and 2 already.
 
 - State: in force (#1324). Written on 2027-01-02.
 - Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
-  bytes of its outbox row, but for an admission whose cited and supporting approval are one, or both absent. Rows that
-  stand keep what they hold.
+  bytes of its outbox row, but for an admission whose cited and supporting approval are one, or both absent, and which
+  cited no observation that gave nothing. Rows that stand keep what they hold.
 - Reason: no code reads the copy of an ordinary event, and each start reads it and each backup copies it. Behind the
-  outbox's prune, the log alone tells who erased a memory's text and that a cited approval gave nothing. The loss: an
+  outbox's prune, the log alone tells who erased a memory's text, and which cited approval or observation gave nothing.
+  What a source's or a classification's admission names as its trigger, that source's own rows name too. The loss: an
   operator who reads an ordinary event with `sqlite3` finds its kind and its object and no longer the object's row at
-  that time.
-- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs#an_ordinary_change_has_its_payload_in_the_outbox_alone` and
-  `crates/kernel/tests/kernel_proofs/change_log.rs#the_log_keeps_an_earlier_builds_payloads_and_that_of_each_act`.
+  that time. Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.

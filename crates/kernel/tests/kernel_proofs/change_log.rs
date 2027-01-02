@@ -30,12 +30,12 @@ fn an_ordinary_change_has_its_payload_in_the_outbox_alone() {
     let kinds = "insert- insert- decision_insert- observation_insert- deny-";
     assert_eq!(logged(&proof), kinds);
     let whole = r#"{"change_kind":"decision_insert","object":{"object_id":"decision-object-1","object_kind":"decision","domain_id":"domain","source_kind":"fixture","source_id":"decision-lineage","source_revision":1,"created_commit_seq":1,"invalidated_commit_seq":null,"superseded_by":null,"sensitivity":"normal"},"replaced_object_id":null}"#;
-    let same = format!("outbox WHERE CAST(payload AS TEXT)='{whole}'");
+    let same = format!("outbox WHERE object_kind='decision' AND CAST(payload AS TEXT)='{whole}'");
     assert_eq!(proof.count_table(&same), 1);
 }
 
 /// The log of an earlier build holds each payload. This build keeps those, and behind them that of each act on what is
-/// stored, so that the log tells of it behind the prune.
+/// stored, and the log tells of both once the outbox is empty and the store is opened anew.
 #[test]
 fn the_log_keeps_an_earlier_builds_payloads_and_that_of_each_act() {
     let mut proof = Proof::open();
@@ -48,11 +48,16 @@ fn the_log_keeps_an_earlier_builds_payloads_and_that_of_each_act() {
         envelope.register_outbox_consumer("retired", 1)?;
         Ok(String::new())
     });
-    let earlier = "UPDATE change_event SET payload=o.payload FROM outbox o WHERE o.ordinal=change_event.ordinal";
+    let earlier = "UPDATE change_event AS e SET payload=o.payload FROM outbox o
+                   WHERE (o.commit_seq,o.ordinal)=(e.commit_seq,e.ordinal)";
     assert_eq!(proof.db().execute(earlier, []), Ok(4));
     proof.restart();
-    let [first, _] = [Sensitivity::Normal, Sensitivity::Secret]
-        .map(|class| proof.store().ingest_artifact(ingest("one", b"one", class)));
+    // Whoever hands in an artifact names the kind of its object, and may name that of an admission.
+    let [first, _] = [Sensitivity::Normal, Sensitivity::Secret].map(|class| {
+        let mut evidence = ingest("one", b"one", class);
+        evidence.object_kind = "admission_decision".to_string();
+        proof.store().ingest_artifact(evidence)
+    });
     proof.commit(intent("acts"), |envelope| {
         let object_id = "decision-object-1".to_string();
         envelope.revoke_approval(&object_id, "withdrawn")?;
@@ -74,6 +79,29 @@ fn the_log_keeps_an_earlier_builds_payloads_and_that_of_each_act() {
                  operator_remediation= consumer_deregister= consumer_abandon= artifact_deletion= artifact_deletion= \
                  artifact_deletion= artifact_deletion=";
     assert_eq!(logged(&proof), kinds);
-    let live = proof.store().known_as_of(proof.tip()).unwrap().objects;
-    assert_eq!(live.len(), 1, "the domain alone: {live:?}");
+    let tip = proof.tip();
+    let live = proof.store().known_as_of(tip).unwrap().objects;
+    let live: Vec<_> = live.iter().map(|object| &object.object_id).collect();
+    assert_eq!(live, [DOMAIN_OBJECT]);
+
+    let log = format!(
+        "SELECT json_group_array(json_array(commit_seq,ordinal,hex(payload))) FROM change_event
+         WHERE commit_seq<={tip}"
+    );
+    let log = |proof: &Proof| {
+        proof
+            .db()
+            .query_row(&log, [], |row| row.get::<_, String>(0))
+    };
+    let before = log(&proof);
+    proof.commit(intent("reader"), |envelope| {
+        envelope.register_outbox_consumer("reader", 42)?;
+        Ok(String::new())
+    });
+    let store = proof.store();
+    store.acknowledge_outbox("reader", tip + 1, 42).unwrap();
+    store.prune_outbox().unwrap();
+    assert_eq!(proof.count_table("outbox"), 0);
+    proof.restart();
+    assert_eq!(log(&proof), before);
 }
