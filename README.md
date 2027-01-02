@@ -19,8 +19,7 @@ sessions, and a long session keeps working inside its context window where the h
   `read` or named in a `bash` command: paths of at most 256 bytes of
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
-  files, in a `<project-memory>` block of at most 4,000 tokens by default, and at most 8 short lines more where rules
-  that the session itself stated have changed. Where the harness manages the context
+  files, in a `<project-memory>` block of at most 4,000 tokens by default. Where the harness manages the context
   window itself and `compaction.edits` is not set, an open session keeps its block while every line in it still
   stands: what another session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
@@ -28,7 +27,7 @@ sessions, and a long session keeps working inside its context window where the h
   that name files and changed documents, not your rules), then the
   lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
   among them, and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it
-  leaves out a standing rule or open work and room remains for a notice, it holds a notice that `eidnara_search`
+  leaves out a standing rule or open work and room remains for a notice, it ends with a notice that `eidnara_search`
   returns the entries left out. Dropped file and document lines raise no notice, and neither do rules that you stated in
   this session and that find no room in its share, and a budget too small for the notice
   beside one entry gives none, so a block without the notice can still leave entries out.
@@ -63,7 +62,8 @@ sessions, and a long session keeps working inside its context window where the h
   conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. If it
   was a correction, the rule that it replaced does not come back with that: state that rule again. A summary
   of the session in which you stated a rule can still state it after you changed it, also from another session. Where
-  that session's memory block had taken the rule back, it can then say what became of it.
+  that session's memory block had taken the rule back, it can then say what became of it, by the rule's id, in the room
+  that such rules have in the block.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A session's project is the Git worktree root of its
   working directory, or that directory outside a repository, in Pi and in OpenCode. A folder below
@@ -108,8 +108,6 @@ sessions, and a long session keeps working inside its context window where the h
   unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is
   kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
-  block of the session in which you stated the stale rule had taken it back, that block can still quote it in the line that
-  says so. Where the
   value is one that must not be sent again, reject or erase the rule that holds it and do not mark it stale: a reject
   keeps the text, and [Erasing one memory](#erasing-one-memory) gives the order, which a reject needs as well: the
   sessions that hold the value, the messages that wait, and a rule of its own that a session review replaced. Nothing

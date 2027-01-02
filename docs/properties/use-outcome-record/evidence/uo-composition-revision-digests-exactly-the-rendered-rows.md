@@ -10,10 +10,11 @@ re-verified at the trees the Evidence trail names.
 ## Evidence trail
 
 A later change adds the `CHANGED_SINCE_STATED` element, whose lines tell what
-became of rules that the block's own session stated. They enter behind the trim
+became of rules that the block's own session stated. They are charged to the
+budget ahead of the trim and enter its rows behind it
 (`crates/daemon/src/canonical_memory.rs#telling`), which computes the revision
 over the rows with them, and `crates/daemon/src/memory_render.rs#SECTIONS_AFTER_FACTS`
-places them last in the digest's order. The passages on that element were read
+places them ahead of the `ALSO_IN_MEMORY` lines, the last of the digest's order. The passages on that element were read
 at the change that adds them, and the numbered evidence stays at its heads.
 
 References are verified at the #1157 branch tip, the commit that carries this
@@ -43,8 +44,8 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   supplied order, each line up to its last-change clause
   (`named_files::revised_part`), the positive-category rows in object-id
   order across their categories, rows of one id in category order, then the
-  `CURRENT_WORK` rows, the lines of the `ALSO_IN_MEMORY` element, and those of
-  the `CHANGED_SINCE_STATED` element, each in the supplied order (`crates/daemon/src/canonical_memory.rs#with_row_handle`).
+  `CURRENT_WORK` rows, the lines of the `CHANGED_SINCE_STATED` element, and those of
+  the `ALSO_IN_MEMORY` element, each in the supplied order (`crates/daemon/src/canonical_memory.rs#with_row_handle`).
 - The rows other than those of the `CHANGED_SINCE_STATED` element come from the
   injectable snapshot, trimmed to the memory budget before rendering (`injectable_snapshot_with`
   (`crates/daemon/src/canonical_memory.rs#injectable_snapshot_with`)).
@@ -56,13 +57,13 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   element, which enter the revision and name no served object.
 
 - Guarantee under test: The composition revision is a digest over the
-  rendered rows, which are those the token-budget trim kept and behind them the
+  rendered rows, which are those the token-budget trim kept and the
   lines of the `CHANGED_SINCE_STATED` element, in the digest's own order: the
   `NAMED_FILES` rows in the supplied order, each line up to its last-change
   clause, the positive-category rows sorted by object id across their
   categories, rows of one id in category order, then the `CURRENT_WORK` rows
-  in the supplied order, then the lines of the `ALSO_IN_MEMORY` element and
-  those of the `CHANGED_SINCE_STATED` element, each in the supplied order. The last-change clause of a `NAMED_FILES` line reads
+  in the supplied order, then the lines of the `CHANGED_SINCE_STATED` element and
+  those of the `ALSO_IN_MEMORY` element, each in the supplied order. The last-change clause of a `NAMED_FILES` line reads
   the work tree when the block is composed and is no input of the digest.
 - Existing check: `revision_changes_only_when_the_rendered_inputs_change`
   (`crates/daemon/src/canonical_memory.rs#revision_changes_only_when_the_rendered_inputs_change`);

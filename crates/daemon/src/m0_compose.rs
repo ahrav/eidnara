@@ -288,6 +288,23 @@ fn section_prefix(
     (kept, room - left)
 }
 
+/// [`section_prefix`] of rows that no handle opens.
+pub(crate) fn section_within(
+    rows: &[CanonicalMemory],
+    section: &str,
+    room: f64,
+    estimate_tokens: impl Fn(&str) -> usize + Copy,
+) -> (Vec<CanonicalMemory>, u64) {
+    let charge = HandleCharge::new(RowHandle::ObjectId);
+    section_prefix(
+        rows,
+        section,
+        room.max(0.0) as u64,
+        estimate_tokens,
+        &charge,
+    )
+}
+
 /// The tokens the opening tag of `section`, with its note, and its closing
 /// tag cost, each with its line break.
 fn section_tags_cost(section: &str, estimate_tokens: impl Fn(&str) -> usize) -> u64 {
@@ -349,7 +366,7 @@ pub(crate) fn trim_block_to_budget_with(
         named_files,
         lasting,
         current_work,
-        budget_tokens,
+        (budget_tokens, 0.0),
         estimate_tokens,
         handle,
     )
@@ -357,20 +374,22 @@ pub(crate) fn trim_block_to_budget_with(
 
 /// [`trim_block_to_budget_with`], with `unread_docs` paid for first out of
 /// the named-file share. An empty `unread_docs` leaves that share to the
-/// named files.
+/// named files. Of the budget `reserved` tokens are spent on other lines
+/// already; the shares are those of the whole budget.
 pub(crate) fn trim_block_charging(
     unread_docs: &[CanonicalMemory],
     named_files: &[CanonicalMemory],
     lasting: &[CanonicalMemory],
     current_work: &[CanonicalMemory],
-    budget_tokens: f64,
+    (budget_tokens, reserved): (f64, f64),
     estimate_tokens: impl Fn(&str) -> usize + Copy,
     handle: RowHandle,
 ) -> Vec<CanonicalMemory> {
     let charge = HandleCharge::new(handle);
     let budget = budget_tokens.max(1.0);
     let wrapper = estimate_tokens(charge.frame()) as f64;
-    let files_room = ((budget * NAMED_FILES_BUDGET_SHARE).floor()).min((budget - wrapper).floor());
+    let files_room =
+        ((budget * NAMED_FILES_BUDGET_SHARE).floor()).min((budget - wrapper - reserved).floor());
     let files_room = files_room.max(0.0) as u64;
     let (mut kept, unread_cost) = if files_room >= 1 && !unread_docs.is_empty() {
         section_prefix(
@@ -399,7 +418,7 @@ pub(crate) fn trim_block_charging(
     let files_cost = unread_cost + files_cost;
     let (lasting, unspent) = trim_memories_to_budget_charged(
         lasting,
-        budget_tokens - files_cost as f64,
+        budget_tokens - reserved - files_cost as f64,
         estimate_tokens,
         &charge,
     );

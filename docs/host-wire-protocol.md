@@ -2913,24 +2913,24 @@ hold are fitted, whatever else the session recorded for the search alone, and th
 these facts. Where the fold changes which of the session's own facts the block holds, it composes m0 anew for that,
 with the `materialize_reason` `coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
-and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, outside
+and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, inside
 the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
 replaced, marked stale, disputed or taken out; a pass tells of them in the order of their ids kept beside m0, not in the
-order the store changed them. When capture writes the same statement again under a new id and the block serves that row
-as the same statement, the rewrite gives no change line, and a fact that the lookup finds stale or disputed gives none
-while the store serves its text for quotation and the block holds that text, byte for byte, as another fact. A line
-gives the fact's id and what became of it: for a replaced fact it also names the replacement's id and can quote its text
-unless the block serves it as the session's own statement, it is work in progress or of a category that is not positive,
-such as `REJECTED_APPROACH`, or the store holds it with the caution `inferred`, `outdated` or `disputed`; for a stale or
-a disputed fact it can quote that fact's own text. A fresh quote is made only where the store serves the text for
-quotation to the session's reader; a fact found to have been taken out gives only `taken out: <id>`, a fact absent to
-that reader gives no line, and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id
-but adds none for it. The line reads `<id>: replaced by <id>` with `; the new rule: <excerpt>` when quoted, `<id>:
-marked stale` or `<id>: disputed` with `: <excerpt>` when quoted, or `taken out: <id>`; it uses the id and excerpt forms
-of a contest and is escaped as block text. Where a session review found a replacement, the line names the later sentence
-recorded by the review, not the copy the review left; if that sentence was itself superseded with a live successor it is
-still named by its recorded id, without text, but if the lookup finds it retired, erased, outside the reader's scope or
-made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
+order the store changed them. Its tags and lines are charged as the selection charges them (below), to the quarter of
+these facts and ahead of them, so these facts take what it leaves, and the rest of the block is selected against the
+budget less that charge, the eighth and the quarter of the other elements (below) taken of the whole. The first line that
+finds no room in the quarter is left out with each one behind it, and their ids stay. When capture writes the same statement
+again under a new id and the block serves that row as the same statement, the rewrite gives no change line, and a fact
+that the lookup finds stale or disputed gives none while the store serves its text for quotation and the block holds
+that text, byte for byte, as another fact. A line
+gives the fact's id and what became of it, for a replaced fact with the replacement's id, and quotes no text of a fact.
+A fact found to have been taken out gives only `taken out: <id>`, a fact absent to the session's reader gives no line,
+and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id, but for one in which an
+earlier build quoted a text, and adds none for it. The line reads `<id>: replaced by <id>`, `<id>: marked stale`,
+`<id>: disputed` or `taken out: <id>`; it uses the id form of a contest and is escaped as block text. Where a session
+review found a replacement, the line names the later sentence recorded by the review, not the copy the review left; if
+that sentence was itself superseded with a live successor it is still named by its recorded id, but if the lookup finds
+it retired, erased, outside the reader's scope or made moot by a later review, the line reads `taken out: <old id>`. The ids kept for changes stay beside m0 behind the
 other ids kept for the session's own statements. At the head of a pass and each time the pass asks which statements can
 join m0 behind a summary, if there are ids to check for changes, it asks what became of the first 8 together by one
 lookup of their chains. The element's `note` says that these are rules stated in this session that changed since, and
@@ -3302,9 +3302,8 @@ however little else the block holds: a half would let it reach 2,000 tokens of e
 selection that leaves out one of the other facts or live work in progress is made again against the budget less the
 charge of one more element, `<ALSO_IN_MEMORY note="...">`: its tags and both of its lines, each charged as the selection
 charges a line. The files, the other facts, and the work in progress are selected against that smaller budget by the
-rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block
-but for `CHANGED_SINCE_STATED`, so the element is paid for inside `memory.injection_budget_tokens`. Its `note` states
-that the memory holds entries the
+rules above, the eighth and the quarter taken of it, and the element follows them as the last element of the block, so
+the element is paid for inside `memory.injection_budget_tokens`. Its `note` states that the memory holds entries the
 block leaves out for room and that `eidnara_search` returns them. The element holds the line
 `further statements of the user` when the second selection left out one of the other facts and the line
 `further work the user left open` when it left out work in progress, in that order. A line of it carries no id: it names
@@ -3700,9 +3699,7 @@ session's observation of the newer value can leave its conversation at a
 fold while the statement stays in its block. The session whose message made
 the statement gets the statement and its visible contest together where its
 block admits the statement by the rule above, also where the answer serves that
-message beside a segment. A line of `CHANGED_SINCE_STATED` can quote the statement
-before that, and never its contest, where the statement replaced a fact of the
-session's own.
+message beside a segment.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form

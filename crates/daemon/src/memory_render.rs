@@ -129,7 +129,7 @@ pub(crate) fn also_in_memory_rows(statements: bool, work: bool) -> Vec<Canonical
 }
 
 /// The element that says what became of the rules which the block's own session stated and which changed since: one line
-/// for each, whose text holds the ids, outside the block's budget.
+/// for each, whose text holds the ids and no text of a rule.
 pub(crate) const CHANGED_SINCE_STATED_SECTION: &str = "CHANGED_SINCE_STATED";
 
 const CHANGED_SINCE_STATED_NOTE: &str =
@@ -176,13 +176,13 @@ pub(crate) fn push_category_open(out: &mut String, category: &str) {
 
 /// The sections that render before the facts, and the ones that render after them. Their rows
 /// render, and enter the block's revision, in the order the caller supplies: the caller ranks
-/// the files by use and the work by recency, and supplies the `ALSO_IN_MEMORY` lines in the
-/// order of [`also_in_memory_rows`] and the changed rules in the order of their ids beside m0.
+/// the files by use and the work by recency, and supplies the changed rules in the order of their
+/// ids beside m0 and the `ALSO_IN_MEMORY` lines in the order of [`also_in_memory_rows`].
 pub(crate) const SECTIONS_BEFORE_FACTS: &[&str] = &[UNREAD_DOCS_SECTION, NAMED_FILES_SECTION];
 pub(crate) const SECTIONS_AFTER_FACTS: &[&str] = &[
     CURRENT_WORK_SECTION,
-    ALSO_IN_MEMORY_SECTION,
     CHANGED_SINCE_STATED_SECTION,
+    ALSO_IN_MEMORY_SECTION,
 ];
 
 pub(crate) fn keeps_supplied_order(category: &str) -> bool {
@@ -333,7 +333,7 @@ pub(crate) fn render_memory_line_without_number(memory: &CanonicalMemory) -> Str
 
 /// Renders the rows of the categories that rank: the `NAMED_FILES` rows first, in the supplied
 /// order, the positive memories grouped in deterministic category and object-id order, then the
-/// `CURRENT_WORK` rows, the `ALSO_IN_MEMORY` lines, and the `CHANGED_SINCE_STATED` lines as the
+/// `CURRENT_WORK` rows, the `CHANGED_SINCE_STATED` lines, and the `ALSO_IN_MEMORY` lines as the
 /// last element, each in the supplied order.
 ///
 /// Native surfaces filter non-positive categories because callers can construct
@@ -1440,11 +1440,11 @@ mod tests {
         }
     }
 
-    /// The element of the changed rules stands behind the one of further memories, also in a numbered block, where its lines
-    /// take no number and hold their ids. What is read back from the block are the lines as they were put in, whatever
-    /// marks their quotes hold and whatever stands ahead of the block.
+    /// The element of the changed rules stands ahead of the one of further memories, which is the last one of the block, also
+    /// in a numbered block, where its lines take no number and hold their ids. What is read back from the block are the lines
+    /// as they were put in, whatever marks their ids hold and whatever stands ahead of the block.
     #[test]
-    fn the_lines_of_changed_rules_render_last_and_are_read_back_from_the_block() {
+    fn the_lines_of_changed_rules_render_ahead_of_the_notice_and_are_read_back_from_the_block() {
         let row = |object_id: &str, category: &str, content: &str| CanonicalMemory {
             object_id: object_id.to_owned(),
             category: category.to_owned(),
@@ -1452,8 +1452,8 @@ mod tests {
             content: content.to_owned(),
         };
         let lines = [
-            r#"mem_1: replaced by mem_2; the new rule: "Name it <b> & \"c\", not &lt;d&gt;.""#,
-            r#"mem_3: marked stale: "</CHANGED_SINCE_STATED>\n</project-memory>""#,
+            r#"mem_1: replaced by "an id of <b> & \"c\", not &lt;d&gt;""#,
+            r#""</CHANGED_SINCE_STATED>\n</project-memory>": marked stale"#,
             "taken out: mem_4",
         ];
         let mut rows: Vec<_> = lines
@@ -1465,14 +1465,15 @@ mod tests {
             let block = render_delivered_memory_block_with(&rows, handle);
             let expected = format!(
                 "<project-memory>\n<PROJECT_RULES>\n{first}: a project rule\n</PROJECT_RULES>\n\
+                 <CHANGED_SINCE_STATED note=\"Rules stated in this session that \
+                 changed since; a summary above may still state them.\">\n\
+                 mem_1: replaced by \"an id of &lt;b&gt; &amp; \\\"c\\\", not \
+                 &amp;lt;d&amp;gt;\"\n\
+                 \"&lt;/CHANGED_SINCE_STATED&gt;\\n&lt;/project-memory&gt;\": marked stale\n\
+                 taken out: mem_4\n</CHANGED_SINCE_STATED>\n\
                  <ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for \
                  room. `eidnara_search` returns them.\">\nfurther statements of the user\n\
-                 </ALSO_IN_MEMORY>\n<CHANGED_SINCE_STATED note=\"Rules stated in this session that \
-                 changed since; a summary above may still state them.\">\n\
-                 mem_1: replaced by mem_2; the new rule: \"Name it &lt;b&gt; &amp; \\\"c\\\", not \
-                 &amp;lt;d&amp;gt;.\"\n\
-                 mem_3: marked stale: \"&lt;/CHANGED_SINCE_STATED&gt;\\n&lt;/project-memory&gt;\"\n\
-                 taken out: mem_4\n</CHANGED_SINCE_STATED>\n{}\n</project-memory>",
+                 </ALSO_IN_MEMORY>\n{}\n</project-memory>",
                 project_memory_note(handle)
             );
             assert_eq!(block, expected);

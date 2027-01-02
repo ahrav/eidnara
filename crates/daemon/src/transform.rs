@@ -27547,7 +27547,7 @@ pub(crate) mod tests {
         let [look_fails, question_fails] = [false; 2].map(Cell::new);
         let recorded: Cell<&[&str]> = Cell::new(&["own_a"]);
         let lines_that_stood = std::cell::RefCell::new(Vec::new());
-        let told = "gone: marked stale: \"a < b\"";
+        let told = "\"a < b\": marked stale";
         let found = Cell::new(told);
         let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
             lines_that_stood.borrow_mut().push(stood.lines.clone());

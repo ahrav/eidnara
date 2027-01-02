@@ -339,7 +339,7 @@ pub(crate) fn crowds(
             &[],
             &rows,
             &[],
-            budget * JUDGED_ABOVE,
+            (budget * JUDGED_ABOVE, 0.0),
             estimate,
             *handle,
         );

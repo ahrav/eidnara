@@ -167,13 +167,13 @@ Status: active
 Exercised: yes - ten unit tests in `canonical_memory.rs` vary each rendered
 input and each non-input
 Guarantee: The composition revision is a digest over the rendered rows, which
-are those the token-budget trim kept and behind them the lines of the
+are those the token-budget trim kept and the lines of the
 `CHANGED_SINCE_STATED` element, in the digest's own order: the `NAMED_FILES` rows in
 the supplied order, each line up to its last-change clause, the
 positive-category rows sorted by object id across their categories, rows of
 one id in category order, then the `CURRENT_WORK` rows in the supplied
-order, then the lines of the `ALSO_IN_MEMORY` element and those of the
-`CHANGED_SINCE_STATED` element, each in the supplied order. The block groups the positive-category rows by category, and the
+order, then the lines of the `CHANGED_SINCE_STATED` element and those of the
+`ALSO_IN_MEMORY` element, each in the supplied order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest. Under
 the numbered handle (`RowHandle::Number`, which a Pi or OpenCode session takes

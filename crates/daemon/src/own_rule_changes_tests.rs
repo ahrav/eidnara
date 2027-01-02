@@ -22,14 +22,9 @@ fn told(pass: &Value) -> (Vec<String>, Vec<String>, String) {
     let mut lines: Vec<String> = block.lines().map(str::to_owned).collect();
     let mut changes = Vec::new();
     if let Some(open) = lines.iter().position(|line| line == OPEN) {
-        let element = lines.split_off(open);
-        // The element is the last one, and the note of the block stands behind it.
-        let [_, told @ .., close, note] = &element[..] else {
-            panic!("{element:?}");
-        };
-        assert_eq!(close, CLOSE);
-        changes = told.to_vec();
-        lines.push(note.clone());
+        let close = lines.iter().position(|line| line == CLOSE).unwrap();
+        let element: Vec<String> = lines.drain(open..=close).collect();
+        changes = element[1..element.len() - 1].to_vec();
     }
     assert!(!lines.concat().contains("CHANGED_SINCE_STATED"), "{lead}");
     (lines, changes, ahead.to_owned())
@@ -59,7 +54,7 @@ fn stored(turn: usize) -> String {
 
 /// The line that tells that the rule of turn `turn` was marked stale.
 fn stale(turn: usize) -> String {
-    format!("mem-own-{turn}: marked stale: \"{}\"", stored(turn))
+    format!("mem-own-{turn}: marked stale")
 }
 
 fn elsewhere() -> Value {
@@ -248,23 +243,17 @@ impl OwnSession {
 }
 
 /// The rule of turn 1 changes outside the session, or its message is sent again by a step back. The next request holds the
-/// summary's line with the old rule still, and one line that says what became of it, and the two requests behind it are
-/// the same. What the store serves no more is told by no word of it. The other lines of the block stand. Where the message
+/// summary's line with the old rule still, and one line that says what became of it by its id, and the two requests behind it are
+/// the same. No line has a word of the rule or of a new one. The other lines of the block stand. Where the message
 /// is sent again, the summary is gone and nothing is said.
 #[tokio::test(flavor = "current_thread")]
 async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
     let id = OwnSession::id(1);
     let cases = [
-        (
-            "corrected",
-            format!(
-                "{id}: replaced by mem-own-9; the new rule: \"{}\"",
-                stored(9)
-            ),
-        ),
+        ("corrected", format!("{id}: replaced by mem-own-9")),
         ("rejected", format!("taken out: {id}")),
-        ("stale", format!("{id}: marked stale: \"{}\"", stored(1))),
-        ("disputed", format!("{id}: disputed: \"{}\"", stored(1))),
+        ("stale", format!("{id}: marked stale")),
+        ("disputed", format!("{id}: disputed")),
         ("erased", format!("taken out: {id}")),
         ("sent again", String::new()),
     ];
@@ -323,10 +312,20 @@ async fn a_rule_that_the_block_had_not_taken_back_is_not_told_of() {
     }
 }
 
-/// Eight rules of the session change under a block that is at its budget. The rules of other sessions take the room that
-/// they leave, to the line, and the eight lines stand behind the notice of what found no room, outside the budget.
+/// What stands in the block of the memory of `pass`, with its tags.
+fn block_of(pass: &Value) -> String {
+    let [lead, _] = OwnSession::parts(pass);
+    let (_, block) = lead.split_once("<project-memory>").expect("the block");
+    let (block, _) = block.split_once("</project-memory>").unwrap();
+    format!("<project-memory>{block}</project-memory>")
+}
+
+/// Eight rules of the session change under a block that is at its budget. The eight lines are paid for inside the budget, as
+/// the README and the wire document have it: the block with them and with its tags has no token more, and the notice of what
+/// found no room is its last element still. What gives way is the session's own share: the lines and the rules of the
+/// session take a quarter at most together, so the rules of other sessions keep the lines that they had beside a full share.
 #[tokio::test(flavor = "current_thread")]
-async fn the_lines_of_changed_rules_take_no_room_of_the_block() {
+async fn the_lines_of_changed_rules_are_paid_for_inside_the_budget() {
     let mut s = OwnSession::new().await;
     for turn in 1..=4 {
         s.turn(turn, false).await;
@@ -334,27 +333,197 @@ async fn the_lines_of_changed_rules_take_no_room_of_the_block() {
     for n in 201..=400 {
         s.state(n, elsewhere());
     }
-    let (full, none, _) = told(&s.pass().await);
-    assert_eq!(none, Vec::<String>::new());
-    let own = 501..=508;
+    let own = 501..=560;
     own.clone().for_each(|n| s.state(n, OwnSession::said_in(1)));
     s.summarize(1, (1, 4));
-    let (lines, ..) = told(&s.flushed().await);
-    assert!(own.clone().all(|n| lines.contains(&line(n))), "{lines:?}");
-    // One pass finds them all, and tells of the one that was stated last first.
-    let order = [504, 508, 501, 507, 502, 506, 503, 505];
-    order.iter().for_each(|n| s.mark(*n, MarkStale));
+    let full = s.flushed().await;
+    let tokens = |text: &str| crate::token_cache::cached_estimate_tokens(text) as f64;
+    let budget = s.0.bound.config.memory_budget_tokens;
+    let of = |lines: &[String], ns: std::ops::RangeInclusive<usize>| {
+        ns.filter(|n| lines.contains(&line(*n))).collect::<Vec<_>>()
+    };
+    let (lines, ..) = told(&full);
+    let (mine, others) = (of(&lines, own.clone()), of(&lines, 201..=400));
+    assert!(mine.len() > 20 && mine.contains(&560), "{mine:?}");
+    (553..=560).for_each(|n| s.mark(n, MarkStale));
     let next = s.pass().await;
     let (lines, changes, _) = told(&next);
-    assert_eq!(lines, full);
-    assert_eq!(changes, own.rev().map(stale).collect::<Vec<_>>());
-    let [lead, _] = OwnSession::parts(&next);
-    let notice = lead.find("</ALSO_IN_MEMORY>").expect("the notice");
-    assert_eq!(lead[notice..].lines().nth(1), Some(OPEN));
-    let tokens = |lines: &[String]| crate::token_cache::cached_estimate_tokens(&lines.join("\n"));
-    let budget = s.0.bound.config.memory_budget_tokens;
-    assert!(tokens(&lines) as f64 <= budget);
-    assert!((tokens(&lines) + tokens(&changes)) as f64 > budget);
+    assert_eq!(changes, (553..=560).rev().map(stale).collect::<Vec<_>>());
+    let block = block_of(&next);
+    assert!(tokens(&block) <= budget, "{} of {budget}", tokens(&block));
+    assert!(
+        tokens(&block) > budget - 60.0,
+        "{} of {budget}",
+        tokens(&block)
+    );
+    let (_, behind) = block.split_once("</ALSO_IN_MEMORY>").expect("the notice");
+    assert_eq!(
+        behind.matches('<').count(),
+        1,
+        "the closing tag alone: {behind}"
+    );
+    let kept = of(&lines, 201..=400);
+    assert!(
+        others.iter().all(|n| kept.contains(n)),
+        "{others:?}, {kept:?}"
+    );
+    let share: f64 = of(&lines, own).iter().map(|n| tokens(&line(*n))).sum();
+    let told: f64 = changes.iter().map(|line| tokens(line)).sum();
+    assert!(share + told <= budget / 4.0, "{share} and {told}");
+    assert_stands(&s, &next).await;
+}
+
+/// Two rules of the session are marked stale, and another session has stated the first one's words in the oldest rule of the
+/// block. At each budget the block with its tags is within it, and it has those words or tells that the rule was marked:
+/// where the second line takes the room of the oldest rule, the first one is told of as well. Rejects a line that is charged
+/// to nothing, and one that is decided by the block as it was ahead of the charge. A budget too small for a line keeps the ids.
+#[tokio::test(flavor = "current_thread")]
+async fn a_changed_rule_is_told_of_where_its_line_takes_the_room_of_its_own_words() {
+    let s = OwnSession::new().await;
+    s.store("mem-again", 1, elsewhere(), &OwnSession::rule(1));
+    (201..=220).for_each(|n| s.state(n, elsewhere()));
+    let ids = [2, 1].map(OwnSession::id);
+    (1..=2).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    s.mark(1, MarkStale);
+    s.mark(2, MarkStale);
+    let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
+    let (mut seen, mut small) = (std::collections::BTreeSet::new(), 0);
+    for budget in (150..=1_100).step_by(5) {
+        let read = canonical_memory::read_project_memory(kernel, project, "ses", budget as f64);
+        let canonical_memory::CanonicalMemoryRead::Available(common) = read else {
+            panic!("the common read is withheld");
+        };
+        let block = |ids: &[String]| {
+            let stood = canonical_memory::Stood {
+                ids: ids.to_vec(),
+                lines: Vec::new(),
+            };
+            let of = (kernel, project, "ses", budget as f64);
+            canonical_memory::with_own_statements(of.0, of.1, of.2, of.3, &common, &stood, None)
+                .unwrap()
+        };
+        let [alone, both] = [&ids[1..], &ids[..]].map(block);
+        let has_words = |read: &canonical_memory::CanonicalMemorySnapshot| {
+            read.served_ids().contains(&"mem-again")
+        };
+        for read in [&alone, &both] {
+            let of = |read| memory_render::render_delivered_memory_block(read);
+            let text = of(read.rows());
+            let tokens = crate::token_cache::cached_estimate_tokens(&text);
+            assert!(tokens <= budget, "{tokens} of {budget}: {text}");
+            assert!(!text.contains("T002"), "{text}");
+        }
+        assert_eq!(both.inventory().own, ["", "mem-own-2", "mem-own-1"]);
+        let told = lines_of(&both);
+        let expected: Vec<String> = match has_words(&both) {
+            true => vec![stale(2)],
+            false => vec![stale(2), stale(1)],
+        };
+        if budget < 500 && told.len() < expected.len() {
+            // The share has no room for each line.
+            assert_eq!(told, expected[..told.len()], "{budget}");
+            small += 1;
+            continue;
+        }
+        assert_eq!(told, expected, "{budget}");
+        seen.insert((has_words(&alone), has_words(&both)));
+    }
+    assert!(small > 0);
+    let all = [(false, false), (true, false), (true, true)];
+    assert_eq!(seen.into_iter().collect::<Vec<_>>(), all);
+}
+
+/// The files that a block names keep the lines that they had in their eighth of the budget where a line on a changed rule is
+/// paid for beside them, at each budget of a range in which one more of their lines fits some of the time. Rejects an eighth
+/// of what that line leaves.
+#[tokio::test(flavor = "current_thread")]
+async fn the_files_keep_their_share_beside_a_line_on_a_changed_rule() {
+    let s = OwnSession::new().await;
+    (201..=330).for_each(|n| s.state(n, elsewhere()));
+    for n in 1..=12 {
+        s.0.use_file("writer", &format!("docs/page-{n}.md"), 1_000 + n);
+    }
+    s.state(1, OwnSession::said_in(1));
+    s.mark(1, MarkStale);
+    let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
+    let mut counts = std::collections::BTreeSet::new();
+    for budget in (2_400..=3_600).step_by(20).map(f64::from) {
+        let read = canonical_memory::read_project_memory(kernel, project, "ses", budget);
+        let canonical_memory::CanonicalMemoryRead::Available(common) = read else {
+            panic!("the common read is withheld");
+        };
+        let stood = canonical_memory::Stood {
+            ids: vec![OwnSession::id(1)],
+            lines: Vec::new(),
+        };
+        let told = canonical_memory::with_own_statements(
+            kernel, project, "ses", budget, &common, &stood, None,
+        );
+        let told = told.unwrap();
+        assert_eq!(lines_of(&told), [stale(1)]);
+        let files = |read: &canonical_memory::CanonicalMemorySnapshot| {
+            let rows = read.rows().iter();
+            let files = rows.filter(|row| row.category == memory_render::NAMED_FILES_SECTION);
+            files.map(|row| row.content.clone()).collect::<Vec<_>>()
+        };
+        // Each of the two leaves rules out, so both are fitted beside the notice.
+        assert_eq!(files(&told), files(&common), "{budget}");
+        counts.insert(files(&told).len());
+    }
+    assert!(counts.len() > 2, "{counts:?}");
+}
+
+/// The smallest budget that the setting takes has room for the line of a corrected rule with ids as capture makes them.
+#[tokio::test(flavor = "current_thread")]
+async fn the_smallest_budget_has_room_for_the_line_of_a_corrected_rule() {
+    let mut s = OwnSession::with_budget(500.0).await;
+    let [old, new] = [
+        "b2254ee7833f850ac4f03be84adc84f0",
+        "94e448905674d1f7e628e15c4ee79b19",
+    ]
+    .map(|id| format!("mem_{id}"));
+    for turn in 1..=4 {
+        s.turn(turn, false).await;
+    }
+    (201..=230).for_each(|n| s.state(n, elsewhere()));
+    s.approve((&old, 1_001), &stored(1), &OwnSession::said_in(1), None);
+    s.summarize(1, (1, 4));
+    assert!(block_of(&s.flushed().await).contains("T001"));
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("correct", |envelope| {
+        let mut spec = statement(&scope, &new, 1_002);
+        spec.payload.summary = stored(9);
+        spec.payload.rationale = elsewhere().to_string();
+        envelope.supersede_decision(&old, spec)?;
+        verify_on(envelope, &new, ("assistant", "memory_capture", 1_002))
+    });
+    let next = s.pass().await;
+    assert_eq!(changes(&next), [format!("{old}: replaced by {new}")]);
+    let block = block_of(&next);
+    assert!(block.contains(&format!("{new}: {}", stored(9))), "{block}");
+    assert!(
+        crate::token_cache::cached_estimate_tokens(&block) <= 500,
+        "{block}"
+    );
+}
+
+/// The README's way to take a value out of the block: the user marks the rule that holds it stale and states the rule without
+/// the value. The session in which she stated the first rule had its line, and its block is told that the rule was marked
+/// stale, by its id. No line of that block has the value any more, and so it is where the rule was marked as disputed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_value_that_went_with_its_rule_stands_in_no_line_of_the_block() {
+    for (event, word) in [(MarkStale, "marked stale"), (MarkDisputed, "disputed")] {
+        let (s, before) = OwnSession::summarized().await;
+        assert!(block_of(&before).contains("T001"), "{before}");
+        s.mark(1, event);
+        let without = "Every file that turn 1 begins carries the tag of its turn.";
+        s.state_words(9, elsewhere(), without);
+        let next = s.pass().await;
+        let block = block_of(&next);
+        assert!(block.contains(without), "{block}");
+        assert!(!block.contains("T001"), "{event:?}: {block}");
+        assert_eq!(changes(&next), [format!("mem-own-1: {word}")]);
+    }
 }
 
 /// A later statement contests a rule, and capture writes the rule again under a new id: it did not change, and it has its
@@ -385,8 +554,9 @@ async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
     s.turn(5, false).await;
     s.correct(1, 5, &OwnSession::said_in(5));
     let replaced = format!("{}: replaced by mem-own-5", OwnSession::id(1));
-    let quoted = format!("{replaced}; the new rule: \"{}\"", stored(5));
-    assert_eq!(self::changes(&s.pass().await), [quoted]);
+    let next = s.pass().await;
+    assert_eq!(self::changes(&next), [replaced.as_str()]);
+    assert!(!block_of(&next).contains("T005"), "{next}");
     s.turn(6, false).await;
     s.summarize(2, (5, 10));
     let (lines, changes, _) = told(&s.flushed().await);
@@ -405,27 +575,16 @@ async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
 }
 
 /// A session review that finds a rule changed writes a copy of it, which no block holds, and the copy names the later
-/// sentence. The line names that sentence's memory as well, and quotes it while the store serves it with no caution.
+/// sentence. The line names that sentence's memory, whatever caution it carries since.
 #[tokio::test(flavor = "current_thread")]
 async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     let id = OwnSession::id(1);
-    let quoted = format!(
-        "{id}: replaced by mem-own-9; the new rule: \"{}\"",
-        stored(9)
-    );
+    let replaced = format!("{id}: replaced by mem-own-9");
     let gone = format!("taken out: {id}");
     for (effect, then, expected) in [
-        ("replaced", None, &quoted),
-        (
-            "replaced",
-            Some(MarkStale),
-            &format!("{id}: replaced by mem-own-9"),
-        ),
-        (
-            "replaced",
-            Some(ExplicitReject),
-            &format!("{id}: replaced by mem-own-9"),
-        ),
+        ("replaced", None, &replaced),
+        ("replaced", Some(MarkStale), &replaced),
+        ("replaced", Some(ExplicitReject), &replaced),
         ("moot", None, &gone),
     ] {
         let (s, _) = OwnSession::summarized().await;
@@ -441,7 +600,7 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     let (s, _) = OwnSession::summarized().await;
     s.state(9, elsewhere());
     s.review(1, "replaced", 9);
-    assert_eq!(changes(&s.pass().await), [quoted.as_str()]);
+    assert_eq!(changes(&s.pass().await), [replaced.as_str()]);
     s.erase(9).await;
     assert_eq!(changes(&s.pass().await), [gone.as_str()]);
 
@@ -476,12 +635,11 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_later_sentence_is_named_until_it_is_moot_or_out_of_reach() {
     let named = ["mem-own-1: replaced by mem-own-9"];
-    let quoted = format!("{}; the new rule: \"{}\"", named[0], stored(9));
     let gone = "taken out: mem-own-1".to_owned();
     let (s, _) = OwnSession::summarized().await;
     s.approved(9, &elsewhere(), None);
     s.review(1, "replaced", 9);
-    assert_eq!(changes(&s.pass().await), [quoted.as_str()]);
+    assert_eq!(changes(&s.pass().await), named);
     let mut again = OwnSession::id(9);
     for times in 0..18 {
         again = s.contest(&again, [20, 2][times % 2]);
@@ -521,37 +679,34 @@ async fn a_later_sentence_that_changes_itself_is_named_by_its_recorded_id() {
     });
     assert_eq!(changes(&s.pass().await), ["taken out: mem-own-1"]);
 
-    // The later sentence was typed in this session and is still sent. It is quoted, and its contest never is.
+    // The later sentence was typed in this session and is still sent, so the block has neither it nor its contest.
     let (mut s, _) = OwnSession::summarized().await;
     s.turn(5, false).await;
     s.approved(5, &OwnSession::said_in(5), None);
     s.review(1, "replaced", 5);
-    let own = format!(
-        "mem-own-1: replaced by mem-own-5; the new rule: \"{}\"",
-        stored(5)
-    );
-    assert_eq!(changes(&s.pass().await), [own]);
+    let named = ["mem-own-1: replaced by mem-own-5"];
+    assert_eq!(changes(&s.pass().await), named);
     s.contest(&OwnSession::id(5), 20);
-    assert_eq!(
-        changes(&s.pass().await),
-        ["mem-own-1: replaced by mem-own-5"]
-    );
+    let next = s.pass().await;
+    assert_eq!(changes(&next), named);
+    assert!(!block_of(&next).contains("T005"), "{next}");
 }
 
-/// A new rule is quoted while the store serves it. One that was rejected is named alone, one that carries a caution too, and
-/// once it is erased the old rule is one that was taken out.
+/// A new rule has its own line in the block, and the line of the old one names it. Once the new rule is rejected or marked,
+/// the block has no word of either, and the line names it still. Once it is erased the old rule is one that was taken out.
 #[tokio::test(flavor = "current_thread")]
-async fn a_new_rule_is_quoted_while_the_store_serves_it() {
+async fn a_new_rule_is_named_until_it_is_erased() {
     let replaced = format!("{}: replaced by mem-own-9", OwnSession::id(1));
     for event in [ExplicitReject, MarkStale, MarkDisputed] {
         let (s, _) = OwnSession::summarized().await;
         s.correct(1, 9, &elsewhere());
-        let quoted = format!("{replaced}; the new rule: \"{}\"", stored(9));
-        assert_eq!(changes(&s.pass().await), [quoted]);
+        let next = s.pass().await;
+        assert_eq!(changes(&next), [replaced.as_str()]);
+        assert_eq!(block_of(&next).matches("T009").count(), 1, "{next}");
         s.mark(9, event);
         let next = s.pass().await;
         assert_eq!(changes(&next), [replaced.as_str()], "{event:?}");
-        assert!(!OwnSession::parts(&next)[0].contains(&OwnSession::rule(9)));
+        assert!(!block_of(&next).contains("T009"), "{event:?}: {next}");
         s.erase(9).await;
         let next = s.pass().await;
         assert_eq!(
@@ -561,7 +716,7 @@ async fn a_new_rule_is_quoted_while_the_store_serves_it() {
     }
 }
 
-/// A rule that is kept for one person. When it is marked stale, her session is told so, in the words that are stored, and
+/// A rule that is kept for one person. When it is marked stale, her session is told so, and
 /// the same session under no name is told nothing: for its reader there is no such record. A route of another person's name is
 /// refused ahead of its pass.
 #[tokio::test(flavor = "current_thread")]
@@ -582,7 +737,7 @@ async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
     let folded = s.flushed().await;
     assert!(told(&folded).0.contains(&hers), "{folded}");
     s.mark(1, MarkStale);
-    let stale = [format!("mem-own-1: marked stale: \"{}\"", stored(1))];
+    let stale = [stale(1)];
     assert_eq!(changes(&s.pass().await), stale);
     bind(&mut s, None);
     for _ in 0..2 {
@@ -627,9 +782,9 @@ async fn a_ninth_change_pushes_the_first_one_out() {
     assert!(!s.kept().contains(&OwnSession::id(4)));
 }
 
-/// An agent revises the copy that a session review left of a rule. Nobody approved its words, so they are not quoted.
+/// An agent revises the copy that a session review left of a rule. Nobody approved its words, so the block has none of them.
 #[tokio::test(flavor = "current_thread")]
-async fn a_new_rule_that_nobody_approved_is_not_quoted() {
+async fn a_new_rule_that_nobody_approved_is_named_alone() {
     let (s, _) = OwnSession::summarized().await;
     s.approved(9, &elsewhere(), None);
     let copy = s.review(1, "moot", 9);
@@ -687,7 +842,7 @@ async fn changed_rules_are_told_in_the_order_of_their_ids() {
     [1, 4].into_iter().for_each(|n| s.mark(n, MarkStale));
     s.mark(2, MarkDisputed);
     let next = s.pass().await;
-    let disputed = format!("mem-own-2: disputed: \"{}\"", stored(2));
+    let disputed = "mem-own-2: disputed".to_owned();
     assert_eq!(changes(&next), [stale(4), stale(1), stale(5), disputed]);
     let ids = [
         "mem-own-6",
@@ -702,9 +857,10 @@ async fn changed_rules_are_told_in_the_order_of_their_ids() {
     assert_stands(&s, &next).await;
 }
 
-/// A stale rule is quoted as the session's reader is served it. One whose text is restricted since is named alone.
+/// A stale rule that the user stated again is told of by no line while her reader is served its text. Where that is
+/// restricted since, nothing tells that the two are one, and the line stands.
 #[tokio::test(flavor = "current_thread")]
-async fn a_stale_rule_whose_text_is_restricted_is_not_quoted() {
+async fn a_stale_rule_whose_text_is_restricted_is_told_of_beside_its_words() {
     let s = OwnSession::new().await;
     ingest_evidence(&s.0.kernel, "ev", CITED, kernel::Sensitivity::Normal);
     let scope = s.0.bound.kernel_project.scope_id();
@@ -724,26 +880,13 @@ async fn a_stale_rule_whose_text_is_restricted_is_not_quoted() {
     let read = look(&s, &ids, &[]);
     assert!(read.served_ids().contains(&"mem-longer"));
     assert_eq!(lines_of(&read), [stale(1)]);
-    ingest_evidence(&s.0.kernel, "ev-2", CITED, kernel::Sensitivity::Sensitive);
-    assert_eq!(lines_of(&look(&s, &ids, &[])), ["mem-own-1: marked stale"]);
-    // The user stated it again since. The text that would tell that is not served.
+    // The user stated it again since.
     s.store("mem-again", 2, elsewhere(), &OwnSession::rule(1));
+    assert_eq!(lines_of(&look(&s, &ids, &[])), [""; 0]);
+    ingest_evidence(&s.0.kernel, "ev-2", CITED, kernel::Sensitivity::Sensitive);
     let read = look(&s, &ids, &[]);
     assert!(read.served_ids().contains(&"mem-again"));
-    assert_eq!(lines_of(&read), ["mem-own-1: marked stale"]);
-}
-
-/// A quoted text is cut to 240 characters, as the excerpt of a contest is.
-#[tokio::test(flavor = "current_thread")]
-async fn a_long_rule_is_quoted_in_part() {
-    let s = OwnSession::new().await;
-    s.store("mem-long", 1, OwnSession::said_in(1), &"ab ".repeat(200));
-    s.mark_as("mem-long", MarkStale);
-    let told = format!(
-        "mem-long: marked stale: \"User stated: {}ab\u{2026}\"",
-        "ab ".repeat(75)
-    );
-    assert_eq!(lines_of(&look(&s, &["mem-long".to_owned()], &[])), [told]);
+    assert_eq!(lines_of(&read), [stale(1)]);
 }
 
 /// The session's only rule changes, and later m1 grows until a pass composes m0 anew for that alone. The block has no
@@ -783,8 +926,10 @@ fn look(
         panic!("the common read is withheld");
     };
     let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
-    let (ids, lines) = (ids.to_vec(), changes.to_vec());
-    let stood = &canonical_memory::Stood { ids, lines };
+    let stood = &canonical_memory::Stood {
+        ids: ids.to_vec(),
+        lines: changes.to_vec(),
+    };
     canonical_memory::with_own_statements(kernel, project, "ses", 4_000.0, &common, stood, None)
         .unwrap()
 }
@@ -820,70 +965,63 @@ async fn a_session_with_no_changed_rule_looks_no_chain_up() {
 }
 
 /// The look at the chains has no time. That proves nothing: the lines that stood go on, no new
-/// one comes, no id goes, and the rule that stands is served. A rule that was erased meanwhile goes on with its quote for that
-/// long, and the next look that answers takes it out.
+/// one comes, no id goes, and the rule that stands is served. A line that quotes a rule, as a build ahead of this one wrote it,
+/// does not go on. The next look that answers tells of each.
 #[tokio::test(flavor = "current_thread")]
 async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
     let s = OwnSession::new().await;
-    (1..=4).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
-    (1..=3).for_each(|turn| s.mark(turn, MarkStale));
-    let ids = [4, 3, 2, 1].map(OwnSession::id);
-    let stood = [
-        "mem-own-2: disputed: \"as it stood\"".to_owned(),
-        "taken out: mem-own-1".to_owned(),
-    ];
+    (1..=5).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    [1, 2, 3, 5]
+        .into_iter()
+        .for_each(|turn| s.mark(turn, MarkStale));
+    let ids = [4, 5, 3, 2, 1].map(OwnSession::id);
+    let stood = ["mem-own-2: disputed", "taken out: mem-own-1"].map(str::to_owned);
+    let quoting = format!("mem-own-5: marked stale: \"{}\"", stored(5));
+    let before = [&[quoting], &stood[..]].concat();
     s.erase(2).await;
     let ids = [&ids[..1], &[String::new()], &ids[1..]].concat();
     s.time_looks(Some(Duration::ZERO));
-    let read = look(&s, &ids, &stood);
+    let read = look(&s, &ids, &before);
     s.time_looks(None);
     assert_eq!(lines_of(&read), stood);
     assert_eq!(read.inventory().own, ids);
     assert!(read.served_ids().contains(&"mem-own-4"));
-    let found = look(&s, &ids, &stood);
+    let found = look(&s, &ids, &before);
     assert_eq!(
         lines_of(&found),
-        [&stale(3), "taken out: mem-own-2", &stale(1)]
+        [&stale(5), &stale(3), "taken out: mem-own-2", &stale(1)]
     );
 }
 
-/// The chains are read in time and the texts are not. The line that quotes goes on as it stood, and a rule that was found
-/// taken out is told as that, with no word of it.
+/// The chains are read in time and the texts are not, so nothing tells whether a marked rule was stated again. Its line goes
+/// on as it stood, and a rule that was found taken out is told as that.
 #[tokio::test(flavor = "current_thread")]
 async fn texts_that_are_not_read_bring_back_no_rule_that_was_taken_out() {
     let s = OwnSession::new().await;
     (1..=2).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
     s.mark(1, MarkStale);
     s.mark(2, ExplicitReject);
-    let stood = [1, 2].map(|n| format!("mem-own-{n}: marked stale: \"as it stood\""));
+    let stood = [1, 2].map(|n| format!("mem-own-{n}: disputed"));
     let project = s.0.bound.kernel_project.clone();
-    canonical_memory::cut_read_for_test("quotes", move || {
+    canonical_memory::cut_read_for_test("texts", move || {
         canonical_memory::set_look_time_for_test(&project, Some(Duration::ZERO));
     });
     let read = look(&s, &[1, 2].map(OwnSession::id), &stood);
     assert_eq!(lines_of(&read), [&stood[0], "taken out: mem-own-2"]);
 }
 
-/// What the line of a new rule says by what its row records: the first span of a statement of two is quoted with it, work in
-/// progress is no rule, and a review's record counts with one of its two effects, also where it names no later sentence.
+/// What the line of a new rule says by what its row records: work in progress took the rule's place as any memory does, and a
+/// review's record counts with one of its two effects, also where it names no later sentence.
 #[tokio::test(flavor = "current_thread")]
 async fn a_new_rule_is_told_by_what_its_row_records() {
     let change = |effect: &str| json!({ "effect": effect, "session": "another", "message": "m2" });
-    let quoted = format!(
-        "mem-own-1: replaced by mem-own-9; the new rule: \"{}\"",
-        stored(9)
-    );
-    let staged = quoted.replace("stated: ", "stated: On staging: [\u{2026}] ");
+    let replaced = "mem-own-1: replaced by mem-own-9";
     for (field, value, expected) in [
-        ("lead", json!("On staging:"), &*staged),
-        (
-            "lifetime",
-            json!("current_work"),
-            "mem-own-1: replaced by mem-own-9",
-        ),
+        ("lead", json!("On staging:"), replaced),
+        ("lifetime", json!("current_work"), replaced),
         ("changed_by", change("moot"), "taken out: mem-own-1"),
         ("changed_by", change("replaced"), "taken out: mem-own-1"),
-        ("changed_by", change("settled"), &*quoted),
+        ("changed_by", change("settled"), replaced),
     ] {
         let s = OwnSession::new().await;
         s.approved(1, &OwnSession::said_in(1), None);
@@ -898,10 +1036,9 @@ async fn a_new_rule_is_told_by_what_its_row_records() {
     }
 }
 
-/// What took the rule's place is a memory for search alone, which the store serves with no caution. It is named, and not
-/// quoted as a rule.
+/// What took the rule's place is a memory for search alone, which the store serves with no caution. It is named.
 #[tokio::test(flavor = "current_thread")]
-async fn a_memory_for_search_alone_is_not_quoted_as_the_new_rule() {
+async fn a_memory_for_search_alone_is_named_in_the_rules_place() {
     let s = OwnSession::new().await;
     s.state(1, OwnSession::said_in(1));
     let scope = s.0.bound.kernel_project.scope_id();
@@ -973,7 +1110,7 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         s.summarize(1, (1, 4));
         s.flushed().await;
         s.mark(1, event);
-        let marked = [format!("mem-own-1: {word}: \"{}\"", stored(1))];
+        let marked = [format!("mem-own-1: {word}")];
         assert_eq!(changes(&s.pass().await), marked, "{beside}");
         let mut source = elsewhere();
         if beside == "days" {

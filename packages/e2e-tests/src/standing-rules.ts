@@ -259,7 +259,7 @@ export function correctionLine(folded: CapturedBedrockRequest, told: CapturedBed
             .find((line) => line.endsWith(`: ${shownAs(rule)}`))
             ?.split(":")[0];
     const [old, by] = [id(folded, CORRECTED), id(told, CORRECTION)];
-    return `${old}: replaced by ${by}; the new rule: "${shownAs(CORRECTION)}"`;
+    return `${old}: replaced by ${by}`;
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */
