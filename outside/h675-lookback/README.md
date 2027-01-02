@@ -40,8 +40,9 @@ A release build of `origin/main` at `5636505c33`, x86_64, two data roots a set, 
 of each (a quote, the same in capitals, its first eight words, the same wrapped over two lines, a pool of two rules, a
 restatement that keeps only the made-up word, a paraphrase that keeps none) and two that are made of none; the
 workspace is exported and imported under the same id and under another; each rule is corrected and then erased.
-Ground truth comes from the generator's manifest and byte-equal texts. One run of each; the counts are exact counts
-of places and no timing.
+Ground truth comes from the generator's manifest and byte-equal texts. Two runs of each set, the second from nothing
+in a room of its own (`run/mock-recall.sh`): the counts below are the same in both. They are exact counts of places
+and no timing.
 
 | what names the places, ahead of the erase (672 places) | right | missed | wrong |
 | --- | --- | --- | --- |
@@ -72,7 +73,8 @@ has made the file anew, and `done` then.
 `run/` holds the programs: `host.sh` (a data root, a configuration directory and a home of its own for each daemon),
 `make-payload.ts` (a payload directory of the launcher and its manifest, as the contract release's build has),
 `gw.ts` (the host at a gateway's pipes), `model.ts` (the scripted model), `scenario.ts` (one sentence, given out and
-taken back), `mock-texts.ts`, `mock-setup.ts`, `baseline.ts` and `mock-score.ts` (the mock recall and its count),
+taken back), `mock-recall.sh` with `mock-texts.ts`, `mock-setup.ts`, `baseline.ts` and `mock-score.ts` (the mock recall
+from nothing and its count; `H675_ROOM=<a new short directory> run/mock-recall.sh <checkout>`),
 `chart.ts`, `also.ts` and `reoffer.ts` (side runs), `scan.sh`, `tables.sh` and `scan-dir.sh` (the byte scans),
 `pi-road.ts`, `pi-score.ts` and `pi-check.ts` (Pi's road), `pi-road-search.ts` (the same with ranked search over a
 built payload), `oc-road.ts` and `oc-score.ts` (OpenCode's road); these run from `packages/e2e-tests` with `TMPDIR`
