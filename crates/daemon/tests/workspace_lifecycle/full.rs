@@ -415,6 +415,20 @@ async fn a_connection_that_says_it_is_a_command_has_no_session() {
             "{body}"
         );
     }
+    // A whole pass is decoded on a way of its own, ahead of the tree in which every other body's method is looked up.
+    let message = json!({"mid": "m1", "ordinal": 1, "ck": {"role": "user",
+        "content": [{"kind": {"type": "text", "text": "a made-up message"}}],
+        "meta": {"harness_id": "m1"}}});
+    let pass = json!({
+        "method": "transform", "kind": "transform", "boundary": null, "base_revision": "r1",
+        "serializer_profile": "owned-llmrunner", "session_id": "session-1", "render_config": "made-up",
+        "usage": {"current_total_input_tokens": 10, "context_limit_tokens": 100_000},
+        "messages": [message],
+    });
+    let pass = pass.to_string().into_bytes();
+    assert_eq!(answer(&command, "cli", pass.clone()).await, refusal());
+    let passed = answer(&client, "cli", pass).await.expect("a client's pass");
+    assert_eq!(passed["committed"], true, "{passed}");
     for method in ["kernel.project.show", "kernel.project.export"] {
         let served = answer(&command, "cli", asked(method)).await.expect(method);
         assert_eq!(served["state"]["kind"], "available", "{method}: {served}");
