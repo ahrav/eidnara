@@ -2680,50 +2680,6 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(reasons).toEqual([]);
     });
 
-    // Rejects a memory of the person whom the route named when the call began, given to the one whom it names at the end.
-    const BOB = { ...ALICE, name: "bob" };
-    test.each([
-        ["the first read", 1, 1, BOB],
-        ["the first read", 1, 1, undefined],
-        ["the lookup of a newer version", 2, 3, BOB],
-        ["the second read", 3, 3, BOB],
-        ["the question for the marks", 4, 4, BOB],
-        ["the whole call", 5, 4, BOB],
-    ])("a memory that is kept for one person is given to no other whom the route names behind %s", async (_what, changesAt, sent, next) => {
-        const { kernel, transport, client } = harness();
-        const version = (letter: string) => ({
-            object_id: id(letter),
-            decision_kind: "ARCHITECTURE",
-            summary: `Kept for alice: ${letter}.`,
-        });
-        kernel.seedDecision(version("a"));
-        kernel.seedCorrection(id("a"), version("d"));
-        kernel.seedDecision(version("c"));
-        transport.person = ALICE;
-        // The name changes with the connection, as where a daemon ends and the route is opened anew. Alice's memories are served to her alone.
-        Object.assign(transport, {
-            connectionIdentity: () => String(transport.calls.length >= changesAt),
-        });
-        const reply = kernel.reply.bind(kernel);
-        kernel.reply = (call) => {
-            const isHers = transport.person === ALICE;
-            const body = { ...(call.body as object), object_ids: [id("9")] };
-            const answer = reply(
-                call.method === "kernel.read" && !isHers ? { ...call, body } : call,
-            );
-            if (transport.calls.length === changesAt) transport.person = next;
-            return answer;
-        };
-        const args = { objectIds: [id("c"), id("a")] };
-        const text = await run(client, "get", args, "call-reader");
-        if (changesAt < 5)
-            expect(text).toBe(
-                "Error: Memory is unavailable because the known snapshot is ahead of the store; cached tokens were dropped.",
-            );
-        else expect(text).toContain("Kept for alice: c.");
-        expect(transport.calls).toHaveLength(sent);
-    });
-
     // Rejects a memory that nobody asked for, returned or named in the question for the marks, and one that is returned twice.
     test("a row that neither read was asked for is neither returned nor asked about", async () => {
         const { kernel, transport, client } = harness();
@@ -2838,6 +2794,25 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         const again = await get("c");
         expect(again.memories[0].marked).toBe(answers ? "disputed" : undefined);
         expect(again.notes).toEqual([answers ? MARKED : UNREAD]);
+    });
+
+    // Rejects a memory that no call can read again, because its note would take the last of the room.
+    test("a memory that fills the budget alone is given with its word, and without the note that finds no room", async () => {
+        const { kernel, client } = harness();
+        // The category is no text that can be cut.
+        kernel.seedDecision({
+            object_id: id("c"),
+            decision_kind: "K".repeat(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES - 200),
+            summary: "x",
+            disposition: "stale",
+        });
+        const args = { objectIds: [id("c")] };
+        const alone = JSON.parse(await run(client, "get", args, "call-get-fills"));
+        expect(alone.memories).toMatchObject([
+            { objectId: id("c"), content: "x", marked: "stale" },
+        ]);
+        expect(alone).not.toHaveProperty("notes");
+        expect(alone).not.toHaveProperty("elidedObjectIds");
     });
 
     test("the word stands on a memory whose text is cut, and its note counts toward the response budget", async () => {

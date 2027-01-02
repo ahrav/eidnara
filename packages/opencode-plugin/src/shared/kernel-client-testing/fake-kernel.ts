@@ -1179,6 +1179,8 @@ export class FakeKernelTransport implements KernelTransport {
     failWith: Error | null = null;
     /** The person whose name each route was opened with. */
     person: NamedPerson | undefined;
+    /** What the session's root resolves to, where that is another folder than its path names. */
+    resolvedRoot: string | undefined;
 
     constructor(readonly kernel: FakeKernel = new FakeKernel()) {}
 
@@ -1189,11 +1191,19 @@ export class FakeKernelTransport implements KernelTransport {
     async call(args: KernelTransportCall): Promise<unknown> {
         this.calls.push(args);
         if (this.failWith) throw this.failWith;
-        return this.kernel.reply(args);
+        // A test that acts within `reply` acts behind the request, so the route is the one that the request went over.
+        const route = this.routeOf(args.sessionId, args.projectRoot);
+        const answer = this.kernel.reply(args);
+        args.onServed?.(route);
+        return answer;
     }
 
     personOf(): NamedPerson | undefined {
         return this.person;
+    }
+
+    routeOf(_sessionId: string, projectRoot: string): string {
+        return JSON.stringify([this.resolvedRoot ?? projectRoot, this.person?.name]);
     }
 
     async ensureRoute(): Promise<void> {

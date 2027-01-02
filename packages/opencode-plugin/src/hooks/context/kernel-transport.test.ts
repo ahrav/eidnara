@@ -1166,6 +1166,37 @@ describe("shared-path connection identity", () => {
         }
     });
 
+    test("a client notes the route of each answer on the shared transport, and compares it with the one that its session has", async () => {
+        const config = { host: { connection_file: connectionFile } };
+        const identity = { sessionId: SESSION, projectRoot: PROJECT, config };
+        const lifetime = new AbortController().signal;
+        for (const client of [
+            createKernelClient(identity),
+            createKernelClient({ ...identity, lifetime }),
+        ]) {
+            const module = sharedStateForTest(config)?.module as HostModuleTransport;
+            const routeOf = spyOn(module, "routeOf").mockReturnValue("alice's");
+            const call = spyOn(module, "call").mockImplementation(async ({ onServed }) => {
+                onServed?.("alice's");
+                return { state: { kind: "unavailable", reason: "store_busy" } };
+            });
+            try {
+                const routes = new Set<string>();
+                const noting = client.noting(routes);
+                expect(noting.isServedHere(routes)).toBe(true);
+                await noting.read({ surface: "explicit_search" });
+                expect([...routes]).toEqual(["alice's"]);
+                expect(noting.isServedHere(routes)).toBe(true);
+                expect(routeOf.mock.calls.at(-1)).toEqual([SESSION, client.projectRoot]);
+                routeOf.mockReturnValue("bob's");
+                expect(noting.isServedHere(routes)).toBe(false);
+            } finally {
+                call.mockRestore();
+                routeOf.mockRestore();
+            }
+        }
+    });
+
     test("a token write that names a superseded connection identity is dropped", () => {
         const config = { host: { connection_file: connectionFile } };
         const kernel = createKernelClient({ sessionId: SESSION, projectRoot: PROJECT, config });

@@ -571,12 +571,14 @@ describe("the connection of one process", () => {
             });
             bring(asClient(client));
             const opened = transport(startCheck().demandStart);
+            const served: string[] = [];
             const call = (sessionId: string) =>
                 opened.call({
                     sessionId,
                     projectRoot: root,
                     method: "session.status",
                     body: { method: "session.status", session_id: sessionId },
+                    onServed: (route) => served.push(route),
                 });
             const persons = () => ["plain", "named"].map((id) => opened.personOf(id, link));
             try {
@@ -590,8 +592,21 @@ describe("the connection of one process", () => {
                 expect(persons()).toEqual([undefined, jose]);
                 await call("named");
                 expect(persons()).toEqual([undefined, jose]);
+                // Each answer is told the folder and the name of its own route, by whatever path the folder is named.
+                expect(served.map((route) => JSON.parse(route))).toEqual([
+                    [root, null],
+                    [root, null],
+                    [root, jose.name],
+                    [root, jose.name],
+                ]);
+                expect(opened.routeOf("named", link)).toBe(served[3] as string);
                 opened.closeSession("named");
                 expect(persons()).toEqual([undefined, undefined]);
+                expect(opened.routeOf("named", link)).toBe(served[0] as string);
+                // The same path leads to another folder now.
+                rmSync(link);
+                symlinkSync(tmpdir(), link);
+                expect(opened.routeOf("plain", link)).not.toBe(served[0] as string);
             } finally {
                 configurePrincipal(undefined);
                 rmSync(link);

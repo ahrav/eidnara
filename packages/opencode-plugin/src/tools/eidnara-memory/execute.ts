@@ -1120,13 +1120,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 `get accepts at most ${GET_MAX_CLAIMS} objectIds; ${wanted.length} were given. Split the request.`,
             );
         }
+        const routes = new Set<string>();
+        const client = input.client.noting(routes);
         let connection = client.connectionIdentity();
-        // A memory that is kept for one reader is given to no other: where the session's route names another one behind a read than it did ahead of it, the call answers no memory. A name that changes and changes back between two looks is not seen. The connection is asked first, since that lets go of a route that has ended.
-        const reader = client.person()?.name;
-        const isOtherReader = () => client.person()?.name !== reader;
-        const diverged = renderEidnaraMemoryStateText(unavailable("snapshot_diverged"), []);
         let read = await readMemoryRows(client, signal, wanted);
-        if (isOtherReader()) return diverged;
         const current = client.connectionIdentity();
         if (current !== connection) {
             // Another daemon can have served these rows, so they are read once more, from the one that is there now. Where that gives none, the first ones stand. The lookup and the marks behind them count for the connection of the rows alone.
@@ -1148,7 +1145,9 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             isServedMemoryDecisionRow(row, Date.now()),
         );
         const marks = await readMarks(client, rows, connection, signal);
-        if (isOtherReader()) return diverged;
+        // Each answer carries the project and the person of its route, and the memories are given to that person in that project alone: where one answer is of another than the session's route has now, the call gives none.
+        if (!client.isServedHere(routes))
+            return renderEidnaraMemoryStateText(unavailable("snapshot_diverged"), []);
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
         const nowMs = Date.now();
         const found = rows
@@ -1168,9 +1167,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
         let packed = pack(found, firstNoted < 0 ? headNotes : [...headNotes, markNote]);
         if (packed.views.length <= firstNoted) {
-            // No row that the note speaks of found room beside it, so the rows ahead of the first one are packed without it, and none is cut for the note of a row that is elided.
-            packed = pack(found.slice(0, firstNoted), headNotes);
-            packed.elidedRows.push(...found.slice(firstNoted));
+            // No row that the note speaks of found room beside it, so the rows ahead of the first one are packed without it, and none is cut for the note of a row that is elided. Where that one leads, it is given without the note, since asked for alone it would find no more room.
+            const ahead = Math.max(firstNoted, 1);
+            packed = pack(found.slice(0, ahead), headNotes);
+            packed.elidedRows.push(...found.slice(ahead));
         }
         const { notes, budgetBytes } = packed;
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);

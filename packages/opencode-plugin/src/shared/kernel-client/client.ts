@@ -61,6 +61,8 @@ export interface KernelTransportCall {
     connectionIdentity?: string;
     /** The name that the route has to be opened with. Without this member no name is asked for, and `{ name: undefined }` asks for a route that names nobody. A transport refuses to send the body over a route of another name, as for a moved identity. */
     expectedPerson?: { name: string | undefined };
+    /** Told for each answer, ahead of it: the `KernelTransport.routeOf` of the route that the request went over. */
+    onServed?: (route: string) => void;
 }
 
 /** The bounds a rebind runs under: the same signal and remaining budget the failed request carried. */
@@ -74,6 +76,8 @@ export interface KernelTransport {
     connectionIdentity?(): string;
     /** The person whose name the session's route to `projectRoot` was opened with; without a route, the one whom the next route names. */
     personOf?(sessionId: string, projectRoot: string): NamedPerson | undefined;
+    /** Names the project and the person of the session's route, or of the next one where it has none. Two routes of one project and one person have one identity, also over two connections. */
+    routeOf?(sessionId: string, projectRoot: string): string | undefined;
     /** Resolves the daemon's raw response. Rejects with `StoreLifecycleError` when the daemon is reachable but its store is not ready to serve, with `ConnectionIdentityChangedError` when the body's `connectionIdentity` or `expectedPerson` does not match and nothing was sent, with `LaneFullError` when the call found no place to wait and nothing was sent; any other rejection is a transport failure. */
     call(args: KernelTransportCall): Promise<unknown>;
     /** Rebinds the session route after the daemon reports `route_unbound`. The transport settles within `timeoutMs` and on `signal` exactly as `call` does, so a stalled rebind cannot hold a read or commit past the caller's deadline. */
@@ -292,6 +296,8 @@ export interface KernelClientOptions {
     clock?: MonotonicClock;
     /** See `KernelClient.forUserList`, which alone sets it. */
     userList?: true;
+    /** See `KernelClient.noting`, which alone sets it. */
+    onServed?: (route: string) => void;
 }
 
 const DEFAULT_PRODUCER = "plugin";
@@ -559,6 +565,7 @@ export class KernelClient {
                     ...bounds(),
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
                     expectedPerson: options.expectedPerson,
+                    onServed: this.options.onServed,
                 });
                 return {
                     ok: true,
@@ -751,6 +758,17 @@ export class KernelClient {
     /** The person whose name this session's route was opened with; without a route, the one whom the next route names. `undefined` where that is nobody. */
     person(): NamedPerson | undefined {
         return this.transport.personOf?.(this.sessionId, this.projectRoot);
+    }
+
+    /** This client, which adds to `routes` the identity of the route behind each answer that it gets. A caller that gives out rows of more than one request asks `isServedHere` behind the last one. */
+    noting(routes: Set<string>): KernelClient {
+        return new KernelClient({ ...this.options, onServed: (route) => routes.add(route) });
+    }
+
+    /** Whether each of `routes` is of the project and the person that the session's route has now. */
+    isServedHere(routes: ReadonlySet<string>): boolean {
+        const current = this.transport.routeOf?.(this.sessionId, this.projectRoot);
+        return [...routes].every((route) => route === current);
     }
 
     /** A budget on this client's clock, for calls that share it. */

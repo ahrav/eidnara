@@ -68,6 +68,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
         },
         connectionIdentity,
         personOf: (...session) => transport.personOf(...session),
+        routeOf: (...session) => transport.routeOf(...session),
         async call(args: KernelTransportCall): Promise<unknown> {
             if (!isKernelMethod(args.method)) {
                 throw new Error(`kernel transport refuses non-kernel method ${args.method}`);
@@ -94,6 +95,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
                     generationSensitive: true,
                     expectedGeneration,
                     expectedPerson: args.expectedPerson,
+                    onServed: args.onServed,
                     ...(args.signal ? { signal: args.signal } : {}),
                     ...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
                 });
@@ -202,6 +204,7 @@ function liveTransport(connectionFile: string | undefined): KernelTransport {
         connectionFileExists: () => liveState(connectionFile).adapter.connectionFileExists(),
         connectionIdentity: () => viewIdentity(liveState(connectionFile)),
         personOf: (...session) => liveState(connectionFile).adapter.personOf?.(...session),
+        routeOf: (...session) => liveState(connectionFile).adapter.routeOf?.(...session),
         async call(args) {
             // The view's identity wraps the adapter's; the adapter compares against its own, so the wrapper is checked here and stripped before delegation.
             const state = liveState(connectionFile);
@@ -364,6 +367,7 @@ function within(lifetime: AbortSignal, transport: KernelTransport): KernelTransp
             connectionIdentity: () => (lifetime.aborted ? "ended" : connectionIdentity()),
         }),
         personOf: (...of) => (lifetime.aborted ? undefined : transport.personOf?.(...of)),
+        routeOf: (...of) => (lifetime.aborted ? undefined : transport.routeOf?.(...of)),
         call: (args) => run((bounded) => transport.call(bounded), args),
         ensureRoute: (args) => run((bounded) => transport.ensureRoute(bounded), args),
     };

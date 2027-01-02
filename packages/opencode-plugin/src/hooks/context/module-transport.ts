@@ -1174,6 +1174,8 @@ export class HostModuleTransport {
         timeoutMs?: number;
         /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
         mayGo?: () => boolean;
+        /** Told for an answer, ahead of it: the identity (`routeOf`) of the route that the request went over. */
+        onServed?: (route: string) => void;
     }): Promise<unknown> {
         // Deadline and wrapup policy key off `args.method`; a facade's body uses name/arguments instead of a method discriminator.
         if (!isModuleCallBodyValid(args.method, args.body)) {
@@ -1318,6 +1320,7 @@ export class HostModuleTransport {
                             "connection_changed",
                         );
                     }
+                    args.onServed?.(routeIdentity(ensuredRoute.projectRoot, person));
                     return response;
                 } catch (error) {
                     const callerAborted = args.signal?.aborted === true;
@@ -1481,6 +1484,11 @@ export class HostModuleTransport {
         const key = `${sessionId}\0${this.canonicalRoot(projectRoot)}`;
         const route = this.routes.get(key) ?? this.routeOpenings.get(key);
         return route ? route.person : configuredPerson;
+    }
+
+    /** Whose memories a request of the session is answered with: the project and the person of `personOf`, in one string that two routes share where both are the same. */
+    routeOf(sessionId: string, root: string): string {
+        return routeIdentity(this.canonicalRoot(root), this.personOf(sessionId, root));
     }
 
     closeSession(sessionId: string): void {
@@ -2466,4 +2474,8 @@ export interface HostModuleClient extends RustModeModuleClient {
     disconnect(): void;
     /** Ends the client with its instance. No later call begins. */
     end(): void;
+}
+
+function routeIdentity(projectRoot: string, person: NamedPerson | undefined): string {
+    return JSON.stringify([projectRoot, person?.name]);
 }

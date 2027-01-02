@@ -3462,3 +3462,16 @@ describe("eidnara_memory create asked again under a new call", () => {
         expect(got).toEqual(want);
     });
 });
+
+// Imported here, so that no line of this file that a document cites moves.
+const { OTHER_ROUTES } = await import("../../testing/other-route");
+
+describe("eidnara_memory get over a route of another person or another project", () => {
+    // Rejects a look at the session's name or project at the start and the end alone.
+    test.each(OTHER_ROUTES)("%s", async (_, run) => {
+        const { transport, execute } = harness();
+        const get = (objectIds: string[]) => execute({ action: "get", objectIds }, "call-other");
+        const [given, want] = await run({ transport, get });
+        expect(given).toEqual(want);
+    });
+});
