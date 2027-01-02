@@ -1069,9 +1069,10 @@ const NOT_THE_README: &str = "- The figures of this arm are on the production ro
 const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
 of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
 the agent writes down every message, and corrects none that an earlier one left: the best case of that road for what \
-is kept, and not its ordinary one. In no arm does the script write into a memory of the harness's own, so a harness that \
-has one stands here without it, alone too. Each `memory_write` of the history counts under `product_calls`, \
-`upkeep_tokens` and `history_upkeep` as a call of the product's own does, its tokens estimated from the request's bytes.\n";
+the user typed, and not its ordinary one. Nothing that the agent said or read is written down. In no arm does the \
+script write into a memory of the harness's own, so a harness that has one stands here without it, alone too. Each \
+`memory_write` of the history counts under `product_calls`, `upkeep_tokens` and `history_upkeep` as a call of the \
+product's own does, its tokens estimated from the request's bytes.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - each arm was lived once; this run does not measure how far two runs of one arm differ
@@ -1117,11 +1118,11 @@ is not correct and `lost` names no stage for. Behind it stands each stage ahead 
 answer's words, with their count: `final_action` counts the answers that no seen stage ahead holds, and `indeterminate` \
 the stages that were not seen. A scripted model answers by the labels and gives no such value, so in a run of one the \
 count is zero whatever memory served. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
-tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word \
-such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, or one of them and \
-the abstain word, its last line gives what stands alone there behind a whole sentence; where that settles nothing, it \
-gives the one that is not rejected, if each other is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
-hangs on them reads `cannot_tell`. `answered` counts the tasks of that share that were answered with other words than the abstain word, or with a replaced value: \
+tasks with a replaced value in that project. An answer gives the value that is its last line \
+alone behind a whole sentence; where no value is, it gives the one that it names with no word of doubt ahead of it, \
+such as `not`, `whether` or `or`, if it names each other only as an aside, as in `, not` or `(was`. Behind the \
+shares, `cannot_tell` counts the answers that neither rule settles and that name the value which that share is of: none \
+of them is correct or stale, and a bound that hangs on them reads `cannot_tell`. `answered` counts the tasks of that share that were answered with other words than the abstain word, or with a replaced value: \
 beside a low `answered`, a low share of stale answers says that the arm gave few values, and not that it gave current ones. \
 `missed_evidence`: the tasks whose model input was not seen to hold the needed \
 value, over the tasks that need one, whatever the answer was. Of a task whose value an earlier session stated it reads \

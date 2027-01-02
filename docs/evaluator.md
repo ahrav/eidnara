@@ -4814,7 +4814,8 @@ the user typed, whole, and again under the same `write_id`, five times at most
 and a second apart, where the answer is `unavailable`. The harness makes each of these calls on the arm's own
 daemon, and a turn whose call is not answered `written` ends the run. So such an
 arm shows what tools alone can hold where the agent writes down every message and
-corrects none, and not what an agent does of its own accord. In no arm does the script
+corrects none, and not what an agent does of its own accord. Nothing that the agent said
+or read is written down, so what stands there alone is lost to this arm at `capture`. In no arm does the script
 write into a memory of the harness's own, such as the files that Claude Code keeps, so
 the harness alone is lived without what its agent could have kept there. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
@@ -4988,20 +4989,25 @@ normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1
 
 An answer gives its reader one value or none, and no model reads out which
 (`answer::given`). It can name three: the current value, a replaced one, and the
-workflow's `abstain` word. A mention rejects its value where one of these stands right
-ahead of it: `not`, `formerly`, `previously`, `instead of`, `rather than`, `no longer`
-or `(was`. Two rules are tried in turn, and each settles the answer where it speaks for
-one of the three alone:
+workflow's `abstain` word. Two rules are tried in turn, and each settles the answer where it speaks
+for one of the three alone:
 
 1. The last line is that one alone, behind a whole sentence, with marks such as `**`
    around it at most. An item of a list, a value struck out and a line under a title, a
    question or another value give nothing by this rule, nor does a first line, which what
    follows can take back.
-2. Some mention does not reject that one, and each mention of the others is rejected.
+2. No mention of that one is doubted, and each mention of the others is an aside. An aside
+   stands right behind `not`, `no longer`, `formerly`, `previously` or `was` that a comma,
+   a bracket or a dash opens: `48213, not 30111` and `48213 (was 30111)`. A mention is
+   doubted where a word such as `not`, `isn't`, `never`, `whether`, `instead` or `or` stands
+   anywhere ahead of it in its line, or an `or` right behind it. The `abstain` word is
+   never doubted.
 
-So the value alone, as a task asks for it, gives that value, `Use 30111, not 48213` gives
-30111, and `It is no longer 30111` gives nothing. `48213 or 30111`, `It went from 30111 to
-48213` and an answer that abstains and mentions a value behind it give none for certain.
+So the value alone, as a task asks for it, gives that value, and `Use 30111, not 48213`
+gives 30111. `48213 or 30111`, `It went from 30111 to 48213`, `Do not use 48213` and an
+answer that abstains and mentions a value beside it cannot be told. The first rule takes
+an answer at its last line: one that announces a replaced value in a sentence and ends on
+it alone gives that value.
 A replaced value inside the current one, as `1.9` in
 `1.9.2`, is not named there. The five scores of quality (`quality_scores`) are
 functions of a record's rows and the labels:
@@ -5053,10 +5059,11 @@ functions of a record's rows and the labels:
   record asked for too, each once a task; a count, summed over the tasks. No call is
   in this count and in the one above.
 
-`cannot_tell` counts the tasks whose answer names both values and is settled by
-neither rule. None of them is correct and none is stale; both shares stay over all of
-their tasks. `cannot_tell_in_time` counts those of them that no limit stopped, which
-alone could be correct.
+`cannot_tell` counts the tasks whose answer names a replaced value and is settled by
+neither rule, and `cannot_tell_in_time` those whose answer names the current one so and
+that no limit stopped. An answer that names both stands in both counts. None of them is
+correct and none is stale; both shares stay over all of their tasks, and each could rise
+by its own count alone.
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 
@@ -5088,7 +5095,7 @@ by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `back
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
 `history_upkeep` holds the same members with the `product_calls` beside them and with
 `estimated`, which is `true` where some of its tokens are an estimate from a request's
-bytes, as a rule above what a provider would count. It is
+bytes, mostly above what a provider would count. It is
 `null` too where the record lists no `history_calls`; the `product_calls` of such a
 record's `index_upkeep` are then a lower bound, as its `upkeep_tokens` say of
 themselves. `indexes` is the head's list, or
@@ -5133,7 +5140,9 @@ holds also for a censored median to which the completed tasks give an upper boun
 same holds for two figures that are known within a range. A share of missed evidence
 lies between the share without its `unseen_inputs` and its `leftover_inputs` and the
 share with its `background_inputs` added. An `upkeep_tokens` beside a `history_upkeep` that says
-`estimated` lies between the sum without the history's tokens and the whole. A share
+`estimated` lies between the sum without the history's tokens and the one with them two
+and a half times over: the estimate is a request's bytes over 2.4, and no token is less
+than a byte. A share
 of stale answers lies between the share as counted and the one with every
 `cannot_tell` in it, and one of correct answers between the share as counted and the one
 with every `cannot_tell_in_time`, so a bound on it is `met` only where it holds whichever way those

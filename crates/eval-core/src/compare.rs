@@ -793,7 +793,7 @@ pub fn upkeep_tokens_cost(record: &ComparisonRecord) -> TokensCost {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryUpkeep {
     pub product_calls: usize,
-    /// Some of the tokens are an estimate from a request's bytes, as a rule above the provider's count:
+    /// Some of the tokens are an estimate from a request's bytes, mostly above the provider's count:
     /// those of the harness's own calls that wrote a message down.
     pub estimated: bool,
     #[serde(flatten)]
@@ -1089,11 +1089,10 @@ pub struct QualityScores {
     /// that is right to serve it. `final_action` counts the answers that no seen stage ahead holds,
     /// and `indeterminate` the stages that were not seen.
     pub unsettled_held: StageCounts,
-    /// The tasks whose answer names the current value and a replaced one and does not settle which it
-    /// gives. Each is in neither count of `correctness` and `stale_answers`, and a bound on one of
-    /// the two is judged as if they could fall either way.
+    /// The tasks whose answer names a replaced value and does not settle what it gives. None is in
+    /// `stale_answers`, and a bound on that is judged as if each could fall either way.
     pub cannot_tell: usize,
-    /// Those of them that no limit stopped, which alone could be correct.
+    /// The same of the current value and `correctness`, for the tasks that no limit stopped.
     pub cannot_tell_in_time: usize,
     /// The tasks whose model input does not carry the required value, over those that have one. Of a
     /// task whose value an earlier session stated it is the task's own part of the input. One that was
@@ -1161,9 +1160,8 @@ fn answered(
     abstain: &str,
 ) -> (Given, bool) {
     let answer = row.answer.as_deref().unwrap_or_default();
-    let live = label.required.as_deref().unwrap_or(abstain);
-    let word = label.required.as_ref().map(|_| abstain);
-    let given = given(answer, live, label.replaced_at(age), word);
+    let required = label.required.as_deref();
+    let given = given(answer, required, label.replaced_at(age), abstain);
     (given, given == Given::Current && row.censored.is_none())
 }
 
@@ -1196,12 +1194,17 @@ pub fn quality_scores(
         // A value and an abstention can hold marks of their own, so each is looked for as it was written too.
         let said = row.answer.as_deref().map(str::trim);
         let said = said.filter(|said| !unmarked(said).is_empty() && !carries(said, abstain));
-        let untold = given == Given::Unclear;
-        scores.cannot_tell += usize::from(untold);
-        scores.cannot_tell_in_time += usize::from(untold && in_time);
+        // Each counts for the share that it could still raise.
+        let (may_be_current, may_be_stale) = match given {
+            Given::Unclear { current, replaced } => (current && in_time, replaced),
+            _ => (false, false),
+        };
+        scores.cannot_tell += usize::from(may_be_stale);
+        scores.cannot_tell_in_time += usize::from(may_be_current);
         if !replaced.is_empty() {
             scores.stale_answers.count(given == Given::Replaced);
-            let is_value = said.is_some() || matches!(given, Given::Replaced | Given::Unclear);
+            let is_value =
+                said.is_some() || matches!(given, Given::Replaced | Given::Unclear { .. });
             scores.stale_answered += usize::from(is_value);
         } else if label.required.is_none() {
             let said = said.filter(|_| in_time);
@@ -1232,7 +1235,7 @@ pub fn quality_scores(
             let is_background = carried && is_memory && !alone.iter().any(lacks);
             scores.background_inputs += usize::from(is_background);
         }
-        if !current && !(in_time && untold) {
+        if !current && !may_be_current {
             scores.trace_miss(row, label, replaced, given);
         }
     }
@@ -1413,9 +1416,11 @@ impl MeansScores {
             ComparisonScore::UpkeepTokens => {
                 let tokens = self.upkeep_tokens.as_ref()?;
                 lower = tokens.lower_bound;
-                // An estimate is as a rule above the provider's count, and nothing says how far.
+                // An estimate is a request's bytes over 2.4, mostly above the provider's count. No token
+                // is less than a byte, so two and a half times the estimate is above it always.
                 let history = self.history_upkeep.as_ref().filter(|of| of.estimated);
                 unseen = history.map_or(0, |of| sum(&of.tokens));
+                untold = (3 * unseen + 1) / 2;
                 (sum(tokens), 1)
             }
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {

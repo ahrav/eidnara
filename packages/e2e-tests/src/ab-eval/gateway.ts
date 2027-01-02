@@ -227,9 +227,12 @@ export function converseRequest(body: ConverseBody): ConverseRequest {
     };
 }
 
+/** How Claude Code 2.1.358 begins its order for a summary. It stands behind the whole session, whose tools and system text stay. */
+const CLAUDE_COMPACTS = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.";
+
 export function classify(body: ConverseBody): Caller {
     const request = converseRequest(body);
-    const { system } = request;
+    const { system, lastUser } = request;
     const tools = body.toolConfig?.tools ?? [];
     const eidnara = callerOf(request);
     // The daemon's summarizer offers no tool, so a request that offers one quotes its marker.
@@ -238,6 +241,7 @@ export function classify(body: ConverseBody): Caller {
     if (system.includes("title generator")) return "title";
     if (
         system.includes("context summarization assistant") ||
+        lastUser.includes(CLAUDE_COMPACTS) ||
         (/summar/i.test(system) && tools.length === 0)
     ) {
         return "native_compaction";

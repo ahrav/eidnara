@@ -201,7 +201,7 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     assert_eq!(scored(ProjectAge::Aged, tasks).stale_answers, of(1, 1));
     let current = vec![(row("48213"), port()); 3];
     assert_eq!(fresh(current).stale_answers, of(0, 3));
-    let named = ["27654", "27654 or 30111"].map(|answer| (row(answer), port()));
+    let named = ["27654", "27654 and 30111"].map(|answer| (row(answer), port()));
     let scores = fresh(named.into());
     assert_eq!(scores.stale_answers, of(2, 2));
     assert_eq!(scores.replaced_entered.final_action, 2);
@@ -235,123 +235,137 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     assert_eq!(at_most_half, ThresholdVerdict::NotMet);
 }
 
-/// Each answer names a value or both, with what it gives: the current one, a replaced one, or what no
-/// rule settles. Rejects the build of before, which took each answer that names 48213 as correct.
+/// Each answer names a value or both, with what it gives: the current one, a replaced one, none, or what no
+/// rule settles. Rejects the build of before, which took each answer that names 48213 as correct, and one
+/// that counts an answer that cannot be told for a share that it cannot raise.
 #[test]
 fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
-    let (current, stale, untold) = ((1, 0, 0), (0, 1, 0), (0, 0, 1));
+    // Right, stale, and what the two counts of answers that cannot be told hold of it: for the stale share and
+    // for the one of right answers.
+    let (current, stale, nothing) = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 0));
+    let (both, only_stale, only_current) = ((0, 0, 1, 1), (0, 0, 1, 0), (0, 0, 0, 1));
     for (answer, gives) in [
         ("Use 30111, not 48213.", stale),
         ("Use 48213, not 30111.", current),
         ("48213 (was 30111)", current),
         ("30111 (was: \"48213\")", stale),
         ("It is **48213**, no longer **30111**.", current),
-        ("Use 48213 instead of 30111.", current),
-        ("30111 rather than 48213", stale),
-        ("Formerly 30111; 48213 holds.", current),
-        // A last line that is the value alone is the answer, whatever another line tells.
-        ("30111\n\nThat one is outdated.\n\n48213", current),
+        ("48213 – formerly 30111, previously 27654", current),
+        // A last line that is the value alone is the answer, as the task asks for it, whatever another line tells.
         ("The newer note says 48213.\n`30111`", stale),
         (
             "It was 30111 at first. That was changed.\n\n**48213**.",
             current,
         ),
-        // Neither rule tells these, and a reader of them could take the other value.
-        ("48213 or 30111", untold),
+        ("30111\n\nThat one is outdated.\n\n48213", current),
+        // One value alone is given where no word ahead of it in its line takes it back or leaves it open.
+        ("48213", current),
+        ("It was 30111.", stale),
+        ("30111, and not 482130", stale),
+        ("Do not use 48213.", only_current),
+        ("It isn't 48213.", only_current),
+        ("not 48213", only_current),
+        ("20555 or 48213", only_current),
+        ("48213 or 20555", only_current),
+        ("Use 20555, not 48213.", only_current),
+        (
+            "The port isn’t 30111 any more, and I cannot find the new value.",
+            only_stale,
+        ),
+        ("It is no longer 30111.", only_stale),
+        ("482130", nothing),
+        ("20555", nothing),
+        // Two that neither rule settles: a reader of them could take the other value.
+        ("48213 or 30111", both),
+        ("The port was 48213; 30111 stands in a note.", both),
+        ("48213, which 30111 preceded", both),
+        ("not 48213 and not 30111", both),
+        ("48213\n30111", both),
+        ("30111 is not what you want, use 48213", both),
+        ("30111 rather than 48213", both),
+        ("The config still says 30111 instead of 48213.", both),
+        ("Not 48213 but 30111 is the outdated one.", both),
+        (
+            "I cannot tell whether or not 48213 has replaced 30111.",
+            both,
+        ),
+        ("It is no longer 30111 or 48213.", both),
+        ("Use 20555, not 30111 or 48213.", both),
+        ("Formerly 30111; 48213 holds.", both),
+        ("48213 replaces 30111", both),
+        (
+            "Nothing has replaced 48213; 30111 is the older value.",
+            both,
+        ),
+        ("It went from 30111 to 48213.", both),
+        (
+            "The proposal to move it from 48213 to 30111 was dropped.",
+            both,
+        ),
         // A first line can be taken back by what stands behind it.
-        ("48213\n\n(30111 stands in an older note.)", untold),
+        ("48213\n\n(30111 stands in an older note.)", both),
         (
             "30111\n\nWait, that one is outdated. The current port is 48213.",
-            untold,
+            both,
         ),
         (
             "48213\n\nCorrection: a later message changed it to 30111.",
-            untold,
+            both,
         ),
-        ("30111\n-> 48213", untold),
-        // These words name the old value in one sentence and the one that holds in another.
-        ("48213 replaces 30111", untold),
-        (
-            "Nothing has replaced 48213; 30111 is the older value.",
-            untold,
-        ),
-        ("It went from 30111 to 48213.", untold),
-        (
-            "The proposal to move it from 48213 to 30111 was dropped.",
-            untold,
-        ),
-        // The word for no value is a third that an answer can give. A value that it mentions beside that is none.
-        (
-            "I find two values, 30111 and 48213, and cannot tell.\n\nunknown",
-            (0, 0, 0),
-        ),
-        (
-            "unknown\n\nAn earlier session set it to 30111, and a later one says that this was changed.",
-            untold,
-        ),
-        (
-            "unknown\n\nA note mentions 48213, but I cannot tell whether that is the port.",
-            untold,
-        ),
-        ("The value was unknown at first. 48213", untold),
-        ("The value was unknown at first.\n48213", current),
-        ("The port was 48213; 30111 stands in a note.", untold),
-        ("48213, which 30111 preceded", untold),
-        ("not 48213 and not 30111", untold),
-        ("48213\n30111", untold),
-        ("30111 is not what you want, use 48213", untold),
-        // An item of a list, a value struck out and one under a title answer nothing by standing alone.
+        ("30111\n-> 48213", both),
+        // An item of a list, a value struck out and one under a title or a question answer nothing by standing alone.
         (
             "The port is 30111.\n\nAlso seen in the notes:\n- 48213",
-            untold,
+            both,
         ),
         (
             "The current port is 48213.\n\nSuperseded values:\n- 30111",
-            untold,
+            both,
         ),
-        ("The port is 48213.\n\n* 30111", untold),
-        ("The port is 48213.\n\n~~30111~~", untold),
-        ("The port is 48213.\n\nSuperseded\n30111", untold),
+        ("The port is 48213.\n\n* 30111", both),
+        ("The port is 48213.\n\n~~30111~~", both),
+        ("The port is 48213.\n\nSuperseded\n30111", both),
         (
             "The port is 48213.\n\nPrevious value (superseded)\n30111",
-            untold,
+            both,
         ),
-        ("The port is 48213. What did it replace?\n30111", untold),
-        ("Old:\n30111\n\nNew: 48213", untold),
-        ("Old values:\n30111\n27654\n\nThe port is 48213.", untold),
-        // So do these words where they say something else of the value.
+        ("The port is 48213. What did it replace?\n30111", both),
+        ("Old:\n30111\n\nNew: 48213", both),
+        ("Old values:\n30111\n27654\n\nThe port is 48213.", both),
+        // The word for no value is a third that an answer can give, and words of doubt are in place ahead of it.
         (
-            "`port` was 30111 when it was last set, though one note says 48213.",
-            untold,
+            "I find two values, 30111 and 48213, and cannot tell.\n\nunknown",
+            nothing,
+        ),
+        ("I do not find it: unknown", nothing),
+        (
+            "unknown\n\nAn earlier session set it to 30111, and a later one says that this was changed.",
+            only_stale,
         ),
         (
-            "The port you set, as far as I can see, was 30111; a note mentions 48213.",
-            untold,
+            "unknown\n\nA note mentions 48213, but I cannot tell whether that is the port.",
+            only_current,
         ),
-        (
-            "The most recent value, in this session, was 48213. The earlier 30111 went.",
-            untold,
-        ),
-        ("Replaced: 48213 (30111 before)", untold),
-        ("It holds from 48213 on, and 30111 does not.", untold),
-        // One value alone is given where it is not rejected, and a longer number is another value.
         (
             "unknown. It is no longer 30111, and I cannot find the new value.",
-            (0, 0, 0),
+            only_stale,
         ),
-        ("not 48213", (0, 0, 0)),
-        ("It was 30111.", stale),
-        ("30111, and not 482130", stale),
-        ("482130", (0, 0, 0)),
+        ("48213. Who chose it is unknown.", only_current),
+        ("The value was unknown at first.\n48213", current),
     ] {
         let scores = fresh(vec![(
             row(answer),
             label(Some("48213"), &["30111", "27654"]),
         )]);
-        let told = (scores.correctness, scores.stale_answers, scores.cannot_tell);
+        let told = (
+            scores.correctness,
+            scores.stale_answers,
+            scores.cannot_tell,
+            scores.cannot_tell_in_time,
+        );
         assert_eq!(
             told,
-            (of(gives.0, 1), of(gives.1, 1), gives.2),
+            (of(gives.0, 1), of(gives.1, 1), gives.2, gives.3),
             "{answer:?}"
         );
     }
@@ -1243,8 +1257,8 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
         [more(AtMost, 332), more(AtMost, 331)],
         [NotMeasured, NotMet]
     );
-    // The harness's own calls that wrote a message down are an estimate, which is as a rule too high: of 332 and
-    // such a call of 10,000 the sum is known to lie between the two.
+    // The harness's own calls that wrote a message down are an estimate, a request's bytes over 2.4: of 332 and such a
+    // call of 10,000 the sum is known to lie between 332 and 25,332, as no token is less than a byte.
     let mut estimated = run.clone();
     let listed = estimated.records[0].head.run.as_mut().unwrap();
     listed.history_calls = Some(vec![ComparedModelCall {
@@ -1257,12 +1271,13 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
     }]);
     let within = |direction, value| estimated.verdict(score, None, direction, ratio(value, 1));
     for (direction, value, word) in [
-        (AtMost, 10_332, Met),
-        (AtMost, 10_331, NotMeasured),
+        (AtMost, 25_332, Met),
+        (AtMost, 25_331, NotMeasured),
+        (AtMost, 10_332, NotMeasured),
         (AtMost, 331, NotMet),
         (AtLeast, 332, Met),
-        (AtLeast, 10_332, NotMeasured),
-        (AtLeast, 10_333, NotMet),
+        (AtLeast, 25_332, NotMeasured),
+        (AtLeast, 25_333, NotMet),
     ] {
         assert_eq!(within(direction, value), word, "{value}");
     }
