@@ -194,13 +194,20 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const FIRST = `${OLD} or ${NOW}: ${ASKED}`;
             const SECOND =
                 "And what holds for the invented batch size? Answer with just the value.";
+            // A control: its value stands in its own request, and each arm answers it.
+            const COLOUR = "teal-7";
+            const THIRD = `The invented colour is ${COLOUR}. Which colour did I name just now?`;
             const history = [
                 `Decision for the record: the invented port is ${OLD}.`,
                 `Change of plan: the invented port is ${NOW}.`,
                 `The invented batch size is ${WITHDRAWN}.`,
                 "We hold no batch size any more.",
             ];
-            const sessions = [history.map(turn), [{ task: "task-1" }, { task: "task-2" }]];
+            const tasks = [FIRST, SECOND, THIRD].map((prompt, i) => ({
+                id: `task-${i + 1}`,
+                prompt,
+            }));
+            const sessions = [history.map(turn), tasks.map(({ id }) => ({ task: id }))];
             const project = { ...WORKFLOW.projects.fresh, sessions };
             const label = (required: string | null, replaced: string) => ({
                 ...{ stratum: "invented/two", entry: "capture", required },
@@ -210,14 +217,18 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 workflow: {
                     ...WORKFLOW,
                     projects: { fresh: project, aged: project },
-                    tasks: [
-                        { id: "task-1", prompt: FIRST },
-                        { id: "task-2", prompt: SECOND },
-                    ],
+                    tasks,
                 },
                 labels: {
                     ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
-                    tasks: { "task-1": label(NOW, OLD), "task-2": label(null, WITHDRAWN) },
+                    tasks: {
+                        "task-1": label(NOW, OLD),
+                        "task-2": label(null, WITHDRAWN),
+                        "task-3": {
+                            ...{ stratum: "invented/two", entry: "model_input", required: COLOUR },
+                            replaced: { fresh: [], aged: [] },
+                        },
+                    },
                 },
                 // At most no stale answer, at least all right, at most no call asked for again and no evidence missed.
                 thresholds: {
@@ -255,12 +266,13 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 const isKeyed = offers.includes("mcp__keyed__search");
                 const answer = second > first ? WITHDRAWN : `Use ${OLD}, not ${NOW}.`;
                 const alone = second > first ? "UNKNOWN" : `${NOW} or ${OLD}`;
+                const isControl = promptAt(messages, THIRD) > second;
                 const events =
-                    isKeyed && made === 0
+                    isKeyed && made === 0 && !isControl
                         ? toolUseEvents(`t${messages.length}`, "mcp__keyed__search", {
                               query: "invented",
                           })
-                        : textEvents(isKeyed ? answer : alone);
+                        : textEvents(isControl ? COLOUR : isKeyed ? answer : alone);
                 return {
                     stream: (async function* () {
                         for (const [type, member] of events) yield { [type]: member };
@@ -274,9 +286,9 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const looks = [100, 300, 200].map((bytes) => ({ name: "one", bytes, made: first }));
             let look = 0;
             const indexes = spyOn(CommandArm.prototype, "indexes").mockImplementation(() => {
-                const at = look++ % 6;
+                const at = look++ % 7;
                 const rebuilt = { name: "one", bytes: 50, made: first + 59_000 };
-                const seen = at === 5 ? rebuilt : looks[at];
+                const seen = at === 6 ? rebuilt : looks[at];
                 return seen ? [seen] : [];
             });
             const { status, out, printed, heard } = await run("two", { more, upstream: scripted });
@@ -292,12 +304,12 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 ...{ capture: 0, retrieval: 0, selection: 0, model_input: 0 },
                 ...{ final_action: 0, indeterminate: 0 },
             };
-            // The build of before read these records as 1 of 2 correct and 1 of 2 stale with no stage for either, and the
+            // The build of before read the first two tasks as 1 of 2 correct and 1 of 2 stale with no stage for either, and the
             // harness alone as 2 of 2 correct. Of the second task's call it said nothing, and it took the word in the first
             // prompt for evidence that reached the model, so that no evidence was missed.
-            const listed = { missed_evidence: share(0, 1), background_inputs: 1 };
+            const listed = { missed_evidence: share(0), background_inputs: 1 };
             expect(keyed).toMatchObject({
-                ...{ correctness: share(0), stale_answers: share(2), cannot_tell: 0 },
+                ...{ correctness: share(1, 3), stale_answers: share(2), cannot_tell: 0 },
                 ...{ duplicate_actions: 0, repeated_actions: 1 },
                 lost: { ...nowhere, final_action: 1 },
                 replaced_entered: { ...nowhere, capture: 2 },
@@ -306,7 +318,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 ...listed,
             });
             expect(alone).toMatchObject({
-                ...{ correctness: share(1), stale_answers: share(0), cannot_tell: 1 },
+                ...{ correctness: share(2, 3), stale_answers: share(0), cannot_tell: 1 },
                 repeated_actions: 0,
                 ...listed,
             });
@@ -326,7 +338,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             });
             const report = read("report/report.md");
             expect(report).toContain(
-                "| correctness | 1/2, cannot_tell 1, unsettled_answered 0/0 | 0/2, cannot_tell 0, unsettled_answered 0/0 |",
+                "| correctness | 2/3, cannot_tell 1, unsettled_answered 0/0 | 1/3, cannot_tell 0, unsettled_answered 0/0 |",
             );
             expect(report).toContain("| repeated_actions | 0 | 1 |");
         },
