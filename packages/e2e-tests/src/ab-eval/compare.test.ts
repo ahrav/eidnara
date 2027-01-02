@@ -124,6 +124,8 @@ describe("recordText", () => {
             // One of the held was read, and the own one waits beside the other.
             [5, 2, read("0:1"), false],
             [5, 2, [...read("0:1"), refused], false],
+            // Another went without a read, and which one of the two that were left waits is not told.
+            [6, 1, read("0:1"), false],
             [6, 1, read("0:1", undefined), true],
             [6, 0, read("0:1", "0:1", undefined), true],
             [7, 0, read("0:1"), true],
