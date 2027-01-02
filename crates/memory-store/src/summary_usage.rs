@@ -57,7 +57,7 @@ impl MemoryStore {
         scope: &SummaryScope,
     ) -> Result<Vec<SummaryCount<Row>>, MemoryStoreError> {
         let counts = self.inner.with_conn(|conn| held(conn, scope))?;
-        let counts = counts.map(|counts| serde_json::from_str::<Counts<Row>>(&counts));
+        let counts = counts.map(|counts| serde_json::from_slice::<Counts<Row>>(&counts));
         match counts.transpose() {
             Ok(counts) => Ok(counts.map_or_else(Vec::new, |counts| counts.counts)),
             Err(error) => Err(MemoryStoreError::Serde(error.to_string())),
@@ -76,7 +76,7 @@ impl MemoryStore {
     ) -> Result<T, MemoryStoreError> {
         Ok(self.inner.with_conn_fenced(|tx| {
             let counts = held(tx, scope)?;
-            let counts = counts.map(|counts| serde_json::from_str::<Counts<Row>>(&counts));
+            let counts = counts.map(|counts| serde_json::from_slice::<Counts<Row>>(&counts));
             let mut counts = match counts.transpose() {
                 Ok(counts) => counts.map_or_else(Vec::new, |counts| counts.counts),
                 Err(error) => {
@@ -84,10 +84,11 @@ impl MemoryStore {
                     Vec::new()
                 }
             };
+            // The cast makes a number of whatever a damaged row holds.
             let latest: Option<i64> = tx
                 .prepare_cached(
-                    "SELECT MAX(json_extract(iif(json_valid(meta), meta, '{}'), '$.latest_ms')) FROM cache_state
-                      WHERE session_id >= ?1 AND session_id < ?2",
+                    "SELECT MAX(CAST(json_extract(iif(json_valid(meta), meta, '{}'), '$.latest_ms') AS INTEGER))
+                       FROM cache_state WHERE session_id >= ?1 AND session_id < ?2",
                 )?
                 .query_row(keys_of(&[&scope.session]), |row| row.get(0))?;
             let changed = change(&mut counts, latest.map_or(0, |latest| latest + 1));
@@ -105,8 +106,9 @@ impl MemoryStore {
     }
 }
 
-fn held(conn: &GuardedConn<'_>, scope: &SummaryScope) -> rusqlite::Result<Option<String>> {
-    conn.prepare_cached("SELECT meta FROM cache_state WHERE session_id = ?1")?
+/// The row's bytes as they stand, so that one that is no text is counts that cannot be read, and no failure of the store.
+fn held(conn: &GuardedConn<'_>, scope: &SummaryScope) -> rusqlite::Result<Option<Vec<u8>>> {
+    conn.prepare_cached("SELECT CAST(meta AS BLOB) FROM cache_state WHERE session_id = ?1")?
         .query_row([scope.key()], |row| row.get(0))
         .optional()
 }

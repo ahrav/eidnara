@@ -1081,10 +1081,15 @@ async fn a_run_that_settles_as_its_session_is_deleted_writes_no_count() {
         let (late, started) = (late.lock().unwrap().take(), Arc::clone(&started));
         storage::after_commit_for_test(move |_| {
             let late = late.expect("one deletion");
-            *started.lock().unwrap() =
-                Some(std::thread::spawn(move || late.observe(None).is_some()));
-            // Time for it to come as far as it can.
-            std::thread::sleep(Duration::from_millis(200));
+            let (says, said) = std::sync::mpsc::channel();
+            *started.lock().unwrap() = Some(std::thread::spawn(move || {
+                says.send("settles").unwrap();
+                let counted = late.observe(None).is_some();
+                let _ = says.send("has settled");
+                counted
+            }));
+            assert_eq!(said.recv(), Ok("settles"));
+            assert!(said.recv_timeout(Duration::from_secs(1)).is_err());
         });
     }));
     delete_session(&handler, DELETING, ID).await;
