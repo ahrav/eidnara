@@ -925,8 +925,10 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AcceptsARefusedOffer(2), "capture-by-no-author", 5),
         (Fault::AcceptsARefusedOffer(3), "capture-by-no-author", 6),
         (Fault::AcceptsARefusedOffer(4), "capture-by-no-author", 7),
-        (Fault::StoresTheParts(1, 0), "capture-by-no-author", 8),
-        (Fault::StoresTheParts(4, 0), "capture-by-no-author", 8),
+        (Fault::AcceptsARefusedOffer(5), "capture-by-no-author", 8),
+        (Fault::StoresTheParts(1, 0), "capture-by-no-author", 10),
+        (Fault::StoresTheParts(4, 0), "capture-by-no-author", 10),
+        (Fault::LeasesEachOfferedText, "capture-by-no-author", 12),
         (Fault::AcceptsARefusedOffer(1), NO_TIME, 4),
         (Fault::AcceptsARefusedOffer(2), NO_TIME, 5),
         (Fault::AcceptsARefusedOffer(3), NO_TIME, 6),
@@ -934,7 +936,9 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AcceptsARefusedOffer(5), NO_TIME, 8),
         (Fault::AcceptsARefusedOffer(6), NO_TIME, 9),
         (Fault::AcceptsARefusedOffer(7), NO_TIME, 10),
-        (Fault::StoresTheParts(7, 0), NO_TIME, 12),
+        (Fault::AcceptsARefusedOffer(8), NO_TIME, 11),
+        (Fault::StoresTheParts(7, 0), NO_TIME, 13),
+        (Fault::LeasesEachOfferedText, NO_TIME, 15),
         (Fault::DeniesAPartAgain, "capture-offer-twice", 5),
         (Fault::StoresTheParts(1, 0), "capture-offer-twice", 6),
         (Fault::StoresTheParts(2, 0), "capture-offer-twice", 6),
@@ -1970,17 +1974,21 @@ fn a_wrong_answer_to_a_capture_fails_its_case_at_that_step() {
 }
 
 /// A `capture` that its binding allows needs `capture` on `memory`: a provider that lists none leaves the case unserved,
-/// and one that lists it is held to another word than `denied`, whatever the case expects.
+/// and one that lists it is held to the word that the case expects. That is `denied` too, which the user's settings can have
+/// an `offer` answered, and never another word on a binding that does not allow one.
 #[test]
-fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not_denied() {
+fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_answers_the_cases_word()
+{
     let capability = Needed {
         source: "memory".into(),
         operation: Operation::Capture,
     };
-    let result = |provider: &mut dyn Provider, versions| {
-        let case = case_of_a_capture(versions, "accepted");
+    let of_the_word = |provider: &mut dyn Provider, versions, word: &str| {
+        let case = case_of_a_capture(versions, word);
         run(provider, &[case], "t").cases.remove(0).result
     };
+    let result =
+        |provider: &mut dyn Provider, versions| of_the_word(provider, versions, "accepted");
     let unserved = result(&mut ScriptedProvider::both_versions(), json!([2]));
     assert_eq!(
         unserved,
@@ -2003,7 +2011,7 @@ fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_n
             version_1,
             json!([1, 2]),
             CaptureOutcome::Accepted,
-            "exactly where its binding does not allow it",
+            "denied where its binding does not allow it",
         ),
     ] {
         let mut provider = Faulty::new(fault);
@@ -2013,6 +2021,15 @@ fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_n
             matches!(&result, CaseResult::Fail { step: Some(2), reason } if reason.contains(words)),
             "{result:?}"
         );
+    }
+    for (outcome, passes) in [
+        (CaptureOutcome::Denied, true),
+        (CaptureOutcome::Accepted, false),
+    ] {
+        let mut provider = Faulty::new(None);
+        provider.planted_capture = Some((true, CaptureBody::Answered(outcome)));
+        let result = of_the_word(&mut provider, json!([2]), "denied");
+        assert_eq!(result == CaseResult::Pass, passes, "{result:?}");
     }
 }
 

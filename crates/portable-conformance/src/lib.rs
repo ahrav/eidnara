@@ -40,7 +40,9 @@
 //! answers of it, which the provider's own stand-in writes ([`Provider::infer`]), or the word of an outcome in its place; a
 //! `lapse` ends the lease of a named piece ([`Provider::lapse`]); and a Find counts the statements that
 //! read as the user's own ([`FindExpect::user_stated`]). Each part that a case expects taken in was said at the end of the
-//! range that the contract gives `said_at_ms`, so it is behind each change of the settings that a provider runs under. A build lists its capabilities for each version alone, so the
+//! range that the contract gives `said_at_ms`, so it is dated by its arrival. No statement changes the user's settings, so no
+//! case here holds what an `offer` is answered for the time of a part or beside a listed tool. A case of a caller's own can
+//! expect either word, and the gateway's own tests hold both against a fixture daemon. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:

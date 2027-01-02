@@ -342,8 +342,7 @@ struct CaseState {
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
     /// The text of each part that an `offer` of the case held, with the names of its gateway's binding, or with three empty
-    /// ones where the `offer` was denied or refused with `unsupported_use`, which are no binding's. The parts of one answered
-    /// `malformed_request` are not kept.
+    /// ones where the `offer` was denied or refused, which are no binding's.
     offered: Vec<([String; 3], String)>,
     /// Each quotation of a `result` that was `taken`, with the workspace whose memory may hold it since.
     quoted: Vec<(String, String)>,
@@ -1300,6 +1299,20 @@ impl Run<'_> {
                 capture.expect
             ));
         }
+        let names = state.grants.get(gateway).map(Grant::names);
+        let names = names.unwrap_or_default();
+        if let CaptureCallForm::Offer { parts } = &capture.form {
+            // No piece may hold the parts of an `offer` that was denied or refused, so they stand under no binding's names.
+            let is_kept = matches!(&answer.body, CaptureBody::Answered(outcome) if *outcome != CaptureOutcome::Denied);
+            let of = if is_kept {
+                names.clone()
+            } else {
+                <[String; 3]>::default()
+            };
+            let texts = parts.iter().filter_map(|part| part.get("text")?.as_str());
+            let texts = texts.map(|text| (of.clone(), text.to_owned()));
+            state.offered.extend(texts);
+        }
         if malformed {
             return Ok(());
         }
@@ -1307,28 +1320,15 @@ impl Run<'_> {
         let unkept = grant.and_then(|grant| grant.unkept(&capture.form));
         let is_denied = unkept == Some(CaptureExpect::Denied)
             || !state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture);
-        if is_denied != (answered == CaptureExpect::Denied) {
+        // The user's own settings can have another `offer` denied, which the case expects then.
+        if is_denied && answered != CaptureExpect::Denied {
             return Err(
-                "a `capture` answers denied exactly where its binding does not allow it, or the source of a part"
+                "a `capture` answers denied where its binding does not allow it, or the source of a part"
                     .into(),
             );
         }
         state.shows_version(CONTRACT_VERSION_2, true)?;
-        let names = state.grants.get(gateway).map(Grant::names);
-        let names = names.unwrap_or_default();
         match (&capture.form, answer.body) {
-            (CaptureCallForm::Offer { parts }, body) => {
-                // No piece may hold the parts of an `offer` that was denied or refused, so they stand under no binding's names.
-                let is_kept = matches!(body, CaptureBody::Answered(outcome) if outcome != CaptureOutcome::Denied);
-                let of = if is_kept {
-                    names
-                } else {
-                    <[String; 3]>::default()
-                };
-                let texts = parts.iter().filter_map(|part| part.get("text")?.as_str());
-                let texts = texts.map(|text| (of.clone(), text.to_owned()));
-                state.offered.extend(texts);
-            }
             (
                 CaptureCallForm::Work { piece },
                 CaptureBody::Answered(CaptureOutcome::Work(work)),

@@ -1633,8 +1633,9 @@ fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
     }
 }
 
-/// What an `offer` may expect follows from its binding and the sources of its parts alone, behind the loss of the store
+/// What an `offer` may expect follows from its binding and the sources of its parts, behind the loss of the store
 /// too: an alias, or a source that Bind did not list, is `denied`, and else `host_records` or `host_references` is refused.
+/// One that neither keeps out can be `denied` all the same for the user's settings, which no case states.
 /// Each case that loads passes on the scripted provider, and a build that lists no such source is not served the one that
 /// expects the refusal.
 #[test]
@@ -1690,8 +1691,8 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
             let lost = is_lost.then(|| lost.clone());
             let case = case([vec![bind], Vec::from_iter(lost), vec![offer]].concat());
             let at = format!("{listed}, {words}, {sources}, {is_lost}, {word}");
-            // Ahead of the loss `unavailable` loads wherever the word turns on the store.
-            let is_open = *word == unavailable && *answer == accepted;
+            // Ahead of the loss `unavailable` loads wherever the word turns on the store, and `denied` with it.
+            let is_open = [&unavailable, &denied].contains(&word) && *answer == accepted;
             assert_eq!(case.check().is_ok(), word == answer || is_open, "{at}");
             if word != answer {
                 continue;
@@ -2053,8 +2054,9 @@ fn user_stated_stands_where_each_result_can_be_read() {
 }
 
 /// Each row is the steps ahead of an `offer`, whether its part states its author, and the words that some build may answer
-/// it with. The loader takes those and refuses every other: `denied` alone where the binding does not allow it, and never
-/// there where it does. The scripted provider that serves `capture` answers each word that the row's store leaves it.
+/// it with. The loader takes those and refuses every other: `denied` alone where the binding does not allow it, and there
+/// where it does for the user's settings. The scripted provider that serves `capture` and has no settings answers each word
+/// but those that the row's store leaves it.
 #[test]
 fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
     let on = |versions: &[u32], operations: &str| {
@@ -2070,7 +2072,7 @@ fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
     let mut lacking = on(&[2], "find capture");
     lacking[0]["bind"]["expect"]["bound"] =
         json!({"unsupported": [{"operation": "capture", "reason": "needs_inference"}]});
-    let taken = "accepted unavailable";
+    let taken = "accepted denied unavailable";
     let rows = [
         (captures.clone(), true, taken),
         (behind(&[offer(json!("accepted"))]), true, taken),
@@ -2118,11 +2120,28 @@ fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
             let is_met = answers.split(' ').any(|answer| answer == *word);
             assert_eq!(loads, is_met, "row {number}, {word}");
             // It cuts no work at a deadline, so it answers `unavailable` behind the loss of the store alone.
-            if loads && (*word != "unavailable" || loses) {
+            let is_by_settings = *word == "denied" && answers == taken;
+            if loads && !is_by_settings && (*word != "unavailable" || loses) {
                 let passed = passes(ScriptedProvider::optional_operations(), case);
                 assert!(passed, "row {number}, {word}");
             }
         }
+    }
+    // The settings go by a part of more than white space that the provider would keep, and refuse one of `assistant` alone.
+    for (by, text, may_be) in [
+        ("user", "delta", [true, false]),
+        ("assistant", "delta", [true, true]),
+        ("assistant", " ", [false, false]),
+        ("tool", "delta", [false, false]),
+    ] {
+        let words = [json!("denied"), json!({"refused": "unsupported_use"})];
+        let loads = words.map(|word| {
+            let mut offer = offer(word);
+            let part = &mut offer["capture"]["form"]["offer"]["parts"][0];
+            (part["by"], part["text"]) = (json!(by), json!(text));
+            case(behind(&[offer])).check().is_ok()
+        });
+        assert_eq!(loads, may_be, "{by}, {text:?}");
     }
     // Under another gateway's handle it is denied though both bindings allow it, and that gateway is one of the case's.
     let mut elsewhere = offer(json!("denied"));

@@ -3546,6 +3546,17 @@ impl CaptureCallForm {
         };
         matches!(self, Self::Offer { parts } if parts.iter().any(is_silent))
     }
+
+    /// Whether an `offer` holds a part of one of `authors` with more than white space. The user's own settings can have
+    /// such an `offer` `denied` for the time of a part, and refused for one of `assistant`, on a binding that allows it.
+    fn holds_text_by(&self, authors: &[&str]) -> bool {
+        let member = |part: &Map<String, Value>, name| part.get(name)?.as_str().map(str::to_owned);
+        let is_it = |part: &Map<String, Value>| {
+            member(part, "by").is_some_and(|by| authors.contains(&by.as_str()))
+                && member(part, "text").is_some_and(|text| !text.trim().is_empty())
+        };
+        matches!(self, Self::Offer { parts } if parts.iter().any(is_it))
+    }
 }
 
 impl CaptureCall {
@@ -3591,9 +3602,13 @@ impl CaptureCall {
         let met = match (self.expect, &self.form) {
             // Decided ahead of the store, and so also behind its loss.
             (expect, _) if unkept.is_some() => unkept == Some(expect),
-            (CaptureExpect::Denied, _) => !allowed,
+            (CaptureExpect::Denied, _) if !allowed => true,
             (CaptureExpect::Unavailable, _) => allowed,
             _ if !allowed || declared.unavailable => false,
+            (CaptureExpect::Denied, form) => form.holds_text_by(&["user", "assistant"]),
+            (CaptureExpect::Refused(Refusal::UnsupportedUse), form) => {
+                form.holds_text_by(&["assistant"])
+            }
             (CaptureExpect::Accepted, CaptureCallForm::Offer { .. })
             | (CaptureExpect::Idle, CaptureCallForm::Work { piece: None })
             | (CaptureExpect::Work, CaptureCallForm::Work { .. }) => true,
