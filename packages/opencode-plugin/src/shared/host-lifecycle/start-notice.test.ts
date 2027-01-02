@@ -639,10 +639,7 @@ describe("managed start notice", () => {
         announcer.kernelRefused("store_unavailable");
         announcer.kernelRefused("store_unsupported");
         // The path is escaped as it is shown, so no command stands beside it.
-        const link = linkedSentence(at.replace("\u00a0", "\\u00a0")).replace(
-            /`namei.*$/,
-            "A path in question holds characters that cannot be shown, so no command stands here.",
-        );
+        const link = linkedSentence(at.replace("\u00a0", "\\u00a0"), false);
         expect(seen).toEqual([
             "Eidnara is off in this process: its daemon is running, but its memory store did not open " +
                 `(storage_unavailable). ${link} Then open the harness again.`,

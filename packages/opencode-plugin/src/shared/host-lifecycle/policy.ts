@@ -544,6 +544,15 @@ function isLink(at: string): boolean {
 }
 
 /**
+ * A stop of the daemon of `root`, which it meets from any shell. Where the root does not stand in a command as it is shown,
+ * the harness's variables are named.
+ */
+export const stopOf = (root: string): string =>
+    DISPLAY_UNSAFE.test(root) || root.includes("'")
+        ? "`eidnara daemon stop` with its HOME and XDG_DATA_HOME"
+        : `\`XDG_DATA_HOME=${shellQuote(root)} eidnara daemon stop\``;
+
+/**
  * Names the first of Eidnara's own directories below `dataRoot` that is a link, for a result that is not ok: what refuses
  * the link says that it is no directory, or nothing of it. No link is followed and nothing is written. A directory that a
  * part of Eidnara makes by its path, as the Kernel's leases, works through a link and is not looked at.
@@ -556,13 +565,11 @@ export function linkObstacle(dataRoot: string): string | undefined {
     const look = DISPLAY_UNSAFE.test(link)
         ? NO_COMMAND
         : `\`namei -l ${shellQuote(link)}\` shows the link.`;
-    return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run \`eidnara daemon stop\`${aside}, then remove the link and move the directory back to this place. ${look}`;
+    return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run ${stopOf(dataRoot)}${aside}, then remove the link and move the directory back. ${look}`;
 }
 
 /** Whether `obstacle` is what {@link linkObstacle} says, as it stands or escaped for a screen. */
-export function namesLink(obstacle: string | undefined): boolean {
-    return obstacle?.includes(LINKED) === true;
-}
+export const namesLink = (obstacle?: string): boolean => obstacle?.includes(LINKED) === true;
 
 /**
  * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a

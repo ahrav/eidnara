@@ -5,13 +5,24 @@ import { dirname } from "node:path";
 const REFUSED_TO_A_STOP =
     /\/(\.eidnara-coordination|eidnara|eidnara\/host-bootstrap|eidnara\/run)$/;
 
-/** What is said of a link at `at`. Written by hand, so that no test takes it from the module that says it. */
-export const linkedSentence = (at: string): string =>
-    `Eidnara cannot use '${at}': it is a symbolic link, and Eidnara needs the directory itself here. ` +
-    (REFUSED_TO_A_STOP.test(at)
-        ? "Close every harness, run `eidnara daemon stop` (where a link stops that too, go on), then remove the link and move the directory back to this place. "
-        : "Close every harness, run `eidnara daemon stop`, then remove the link and move the directory back to this place. ") +
-    `\`namei -l '${at}'\` shows the link.`;
+/**
+ * What is said of a link at `at`. Where `isShown` is false, `at` holds a character that is not shown as it is spelled, so no
+ * command names it. Written by hand, so that no test takes it from the module that says it.
+ */
+export function linkedSentence(at: string, isShown = true): string {
+    const root = at.replace(/\/(\.eidnara-coordination|eidnara(\/.*)?)$/, "");
+    return (
+        `Eidnara cannot use '${at}': it is a symbolic link, and Eidnara needs the directory itself here. Close every harness, run ` +
+        (isShown
+            ? `\`XDG_DATA_HOME='${root}' eidnara daemon stop\``
+            : "`eidnara daemon stop` with its HOME and XDG_DATA_HOME") +
+        (REFUSED_TO_A_STOP.test(at) ? " (where a link stops that too, go on)" : "") +
+        ", then remove the link and move the directory back. " +
+        (isShown
+            ? `\`namei -l '${at}'\` shows the link.`
+            : "A path in question holds characters that cannot be shown, so no command stands here.")
+    );
+}
 
 /** Leaves at `at` a link to `moved`, an empty directory of mode 0700, as a person does who moved the directory to another disk. */
 export function leaveLink(at: string, moved: string): void {

@@ -1153,12 +1153,7 @@ describe("managed lifecycle owner", () => {
         // A command with a path that is not shown as it is spelled would name another one.
         const unshown = join(f.root, "da\u00a0ta");
         leaveLink(join(unshown, "eidnara"), moved);
-        expect(await told(unshown)).toBe(
-            linkedSentence(join(unshown, "eidnara")).replace(
-                /`namei.*$/,
-                "A path in question holds characters that cannot be shown, so no command stands here.",
-            ),
-        );
+        expect(await told(unshown)).toBe(linkedSentence(join(unshown, "eidnara"), false));
         expect(readdirSync(moved)).toEqual([]);
     });
 
