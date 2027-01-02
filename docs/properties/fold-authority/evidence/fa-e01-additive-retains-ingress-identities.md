@@ -1,5 +1,7 @@
 # fa-e01-additive-retains-ingress-identities
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Existing-behavior record FA-E01 of specification #834 (first comment),

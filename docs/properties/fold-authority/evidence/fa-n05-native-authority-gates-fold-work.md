@@ -1,5 +1,7 @@
 # fa-n05-native-authority-gates-fold-work
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Proposed record FA-N05 of #834 (D3a: one gate in the shared preparation
