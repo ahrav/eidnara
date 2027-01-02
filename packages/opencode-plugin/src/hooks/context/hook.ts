@@ -79,6 +79,7 @@ import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import { isFolderOf } from "../../shared/provider-address";
+import { callsAhead, forgetRequest, holdsAStep } from "../../shared/request-answers";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -1194,6 +1195,24 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
+    /** The newest `limit` messages of the session as OpenCode has stored them, or all. */
+    const readMessages = async (id: string, limit?: number, directory?: string) =>
+        normalizeSDKResponse(
+            await withTimeout(
+                Promise.resolve(
+                    deps.client.session.messages({
+                        path: { id },
+                        query: { directory, limit },
+                    } as never),
+                ),
+                HOST_SDK_READ_TIMEOUT_MS,
+                "memory capture transcript read timed out",
+            ),
+            [] as unknown[],
+            { preferResponseOnMissingData: true },
+        );
+    /** Ends once each to-do list so far has been read for what it answers, so that they are sent in their order. */
+    let listsRead: Promise<unknown> = Promise.resolve();
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
         // A close makes attempts of its own, which are further checkpoints.
@@ -1242,36 +1261,33 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // What was typed by now is acknowledged first, so the transcript read does not resend it.
             await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             if (guard.stop()) return;
-            const readTranscript = async (limit?: number): Promise<unknown[]> =>
-                normalizeSDKResponse(
-                    await withTimeout(
-                        Promise.resolve(
-                            deps.client.session.messages({
-                                path: { id: sessionId },
-                                query: { directory, limit },
-                            } as never),
-                        ),
-                        HOST_SDK_READ_TIMEOUT_MS,
-                        "memory capture transcript read timed out",
-                    ),
-                    [] as unknown[],
-                    { preferResponseOnMissingData: true },
-                );
+            const readTranscript = (limit?: number) => readMessages(sessionId, limit, directory);
             // The first checkpoint offers the whole recent transcript; later ones read only the
             // tail past the last final message this process already offered.
             const watermark = captureWatermark.get(sessionId);
             const since = watermark?.since;
             // Taken ahead of the read, which need not hold an answer that is refused during it.
             const again = readAgainFrom.get(sessionId);
-            const stored =
-                since === undefined || (again !== undefined && again.messageId === undefined)
-                    ? await readTranscript()
-                    : (openCodeMessagesSince(
-                          await readTranscript(CAPTURE_TAIL_MESSAGES),
-                          since,
-                          CAPTURE_TAIL_MESSAGES,
-                          again?.messageId,
-                      ) ?? (await readTranscript()));
+            let transcript: unknown[] = [];
+            let behind: unknown[] | undefined;
+            if (since !== undefined && (again === undefined || again.messageId !== undefined)) {
+                transcript = await readTranscript(CAPTURE_TAIL_MESSAGES);
+                const limit = CAPTURE_TAIL_MESSAGES;
+                behind = openCodeMessagesSince(transcript, since, limit, again?.messageId);
+            }
+            if (behind === undefined) transcript = await readTranscript();
+            let stored = behind ?? transcript;
+            const aheadOf = (rows: unknown[]) =>
+                transcript.slice(0, transcript.length - rows.length);
+            const isCut = behind !== undefined && transcript.length === CAPTURE_TAIL_MESSAGES;
+            // What the first of them answers can stand further back than the tail goes.
+            if (since && isCut && !holdsAStep(aheadOf(stored)) && holdsAStep(stored)) {
+                transcript = await readTranscript();
+                stored =
+                    openCodeMessagesSince(transcript, since, Infinity, again?.messageId) ??
+                    transcript;
+            }
+            const ahead = aheadOf(stored);
             // An offer in hand brings the whole text of its message, while the store can hold that
             // without all of its parts, or not yet. So what is in hand and what follows it are left to
             // their own offers and to the next read.
@@ -1300,6 +1316,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
                     notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
+                    ahead,
                     ...captureSources(),
                     unknown: (id, name) => {
                         unknownCommands.set(id, name);
@@ -1598,6 +1615,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             limit,
             offset,
             noteId,
+            answers,
         }) => {
             const projectRoot = await projectRootForLiveSession(sessionId);
             const memoryProject = resolveProjectIdentityForSession(
@@ -1624,6 +1642,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
+                    answers,
                 },
             });
         },
@@ -2195,6 +2214,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             markCheckpointsDeleted(sessionId);
             if (directory) namedDirectoryBySession.set(sessionId, directory);
             rustTransform.clearSession(sessionId);
+            forgetRequest(sessionId);
             foreignWarned.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
@@ -2386,7 +2406,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "tool.execute.after": createToolExecuteAfterHook({
             subagentSessions,
             client: deps.client,
-            todoStateSet: async ({ sessionId, stateJson, ownerMessageId }) => {
+            todoStateSet: async ({ sessionId, stateJson, ownerMessageId, callId }) => {
+                const readCalls = async () => {
+                    if (!callId) return [];
+                    const directory = await sessionDirectoryFor(sessionId);
+                    const read = (limit?: number) => readMessages(sessionId, limit, directory);
+                    const tail = await read(CAPTURE_TAIL_MESSAGES);
+                    const { calls, isWhole } = callsAhead(tail, callId);
+                    if (isWhole || tail.length < CAPTURE_TAIL_MESSAGES) return calls;
+                    return callsAhead(await read(), callId).calls;
+                };
+                // What cannot be read names nothing, and the list is stored.
+                const inOrder = Promise.all([readCalls().catch(() => []), listsRead]);
+                listsRead = inOrder.then(() => undefined);
+                const [calls] = await inOrder;
                 await meetSession(sessionId);
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;
@@ -2409,6 +2442,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         session_id: sessionId,
                         state_json: stateJson,
                         owner_message_id: ownerMessageId,
+                        ...(calls.length > 0 ? { answered_calls: calls } : {}),
                     },
                 });
             },

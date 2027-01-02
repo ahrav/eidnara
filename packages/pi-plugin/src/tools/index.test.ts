@@ -31,7 +31,7 @@ import eidnara, { __test } from "../index";
 import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
-const baseOptions = { kernelClient, rustToolBackends: {} };
+const baseOptions = { kernelClient, rustToolBackends: {}, withholdsResults: () => false };
 
 describe("registerEidnaraTools", () => {
     it("registers exactly the tool and command set each registration option selects", () => {
@@ -319,6 +319,7 @@ describe("registerEidnaraTools", () => {
 
         registerEidnaraTools(pi, {
             kernelClient,
+            withholdsResults: (projectRoot) => projectRoot === "/tmp/project-b",
             rustToolBackends: {
                 note: async (request) => {
                     requests.push(request);
@@ -331,6 +332,14 @@ describe("registerEidnaraTools", () => {
 
         const noteTool = registered.get("eidnara_note");
         expect(noteTool).toBeDefined();
+        // The session of a listed tool's project, of which no request went out.
+        const content = [{ type: "toolCall", id: "call-1", name: "eidnara_note", arguments: {} }];
+        const shown = { role: "toolResult", toolCallId: "call-0", toolName: "vault" };
+        const branch = [
+            { type: "message", id: "e1", message: shown },
+            { type: "custom", id: "e2" },
+            { type: "message", id: "e3", message: { role: "assistant", content } },
+        ];
         const result = await noteTool?.execute(
             "call-1" as never,
             { action: "write", content: "Project B note" } as never,
@@ -338,7 +347,10 @@ describe("registerEidnaraTools", () => {
             undefined as never,
             {
                 cwd: "/tmp/project-b",
-                sessionManager: { getSessionId: () => "ses-tool-cd" },
+                sessionManager: {
+                    getSessionId: () => "ses-tool-cd",
+                    getBranch: () => branch,
+                },
             } as never,
         );
 
@@ -347,6 +359,7 @@ describe("registerEidnaraTools", () => {
             expect.objectContaining({
                 memoryProject: "git:project-b",
                 projectRoot: "/tmp/project-b",
+                answers: { results: ["e1#0"], tools: ["vault"], sessions: [] },
             }),
         ]);
     });

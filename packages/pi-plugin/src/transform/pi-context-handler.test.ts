@@ -9,10 +9,15 @@ import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
-import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import {
+    HostModuleTransport,
+    isModuleCallBodyValid,
+} from "@eidnara/opencode/hooks/context/module-transport";
+import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
 import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
+import { fakeKernelResolver } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { observePiSystemPrompt, piSystemPromptStateFor } from "../system-prompt";
@@ -753,6 +758,109 @@ describe("Pi context handler under createAgentSession", () => {
             const ids = (sent.native_messages as { id: string }[]).map((row) => row.id);
             expect(ids).toEqual(expect.arrayContaining(custom));
             expect(transforms).toHaveLength(2);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects a handler that reads no request or loses the list on the way, a door that says nothing, and a plugin whose
+    // own check of the note's body refuses the member.
+    it.each([
+        ["a tool is listed", ["vault"], true],
+        ["the list cannot be read", "vault", true],
+        ["none is listed", [], false],
+    ])("a memory and a note of Pi's model say which results their step answers while %s", async (_when, transient_tools, names) => {
+        const settings = {
+            history_summarizer: { model: "fixture/deterministic" },
+            retention: { transient_tools },
+        };
+        writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
+        const { kernel } = fakeKernelResolver();
+        const written: unknown[] = [];
+        const sent: string[][] = [];
+        let live: Json[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) => {
+                const body = input.body as Json;
+                if (input.method === "transform.boundary") return { anchors: [] };
+                if (input.method === "transform") {
+                    const rows = body.native_messages as { id: string }[];
+                    sent.push(rows.map((row) => row.id));
+                    if (sent.length === 2) {
+                        // Another extension changes the result in its place, and the daemon is away for this pass.
+                        const calls = [{ name: "ledger" }];
+                        Object.assign(live.at(-1) as Json, {
+                            nestedCalls: { calls, complete: true },
+                        });
+                        throw new Error("no daemon");
+                    }
+                    return keepWindow(body);
+                }
+                if (input.method === "kernel.commit" || input.method === "eidnara_note") {
+                    expect(isModuleCallBodyValid(input.method, body)).toBe(true);
+                    // As the wire has it, where a member without a value is none and `null` is one.
+                    const wire = JSON.parse(JSON.stringify(body));
+                    written.push("answers" in wire ? wire.answers : "nothing");
+                }
+                if (input.method === "eidnara_note")
+                    return { content: [{ type: "text", text: "Noted." }] };
+                return kernel.reply(input as KernelTransportCall);
+            },
+        );
+        const addsVault = (pi: { registerTool: (tool: object) => void }) =>
+            pi.registerTool({
+                name: "vault",
+                label: "vault",
+                description: "made",
+                parameters: Type.Object({}),
+                execute: async () => ({ content: [{ type: "text", text: "a lantern hums" }] }),
+            });
+        // A file that another extension puts into the third request, which the daemon gets no row of.
+        const file = { role: "user", content: '<file name="/made/a">\nten\n</file>', timestamp: 1 };
+        const addsFile = (pi: { on: (event: "context", run: (event: Json) => object) => void }) =>
+            pi.on("context", ({ messages }) => {
+                const rows = messages as Json[];
+                live = rows;
+                return {
+                    messages: rows.at(-1)?.toolName === "eidnara_note" ? [...rows, file] : rows,
+                };
+            });
+        // The same words again are no second memory, and then no commit.
+        const memory = { action: "create", category: "CONSTRAINTS" };
+        const writes = (content: string) =>
+            fauxAssistantMessage(
+                [
+                    fauxToolCall("eidnara_memory", { ...memory, content }),
+                    fauxToolCall("eidnara_note", { action: "write", content: "made" }),
+                ],
+                { stopReason: "toolUse" },
+            );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools: ["vault", "eidnara_memory", "eidnara_note"],
+                extensionFactories: [addsVault as never, addsFile as never, eidnaraPiExtension],
+            });
+            harness.respond([
+                fauxAssistantMessage(fauxToolCall("vault", {}), { stopReason: "toolUse" }),
+                writes("Keep it lit."),
+                writes("Keep it dry."),
+                fauxAssistantMessage("done"),
+            ]);
+            await harness.session.prompt("look");
+            // No pass has shown the first of these, and the daemon was back for the second.
+            const unshown = {
+                results: sent[1]?.slice(-1).map((id) => `${id}#0`),
+                tools: ["vault", "ledger"],
+                sessions: [],
+            };
+            const whole = {
+                results: sent[2]?.slice(-2).map((id) => `${id}#0`),
+                tools: ["eidnara_memory", "eidnara_note", "read"],
+                sessions: [],
+            };
+            const named = [unshown, unshown, whole, whole];
+            expect(written).toEqual(names ? named : named.map(() => "nothing"));
         } finally {
             call.mockRestore();
         }

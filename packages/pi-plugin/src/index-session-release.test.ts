@@ -56,6 +56,7 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
+import { answersAt, forgetRequest, noteRequest } from "@eidnara/opencode/shared/request-answers";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
@@ -196,6 +197,44 @@ describe("Pi fork token caches across session lifecycle events", () => {
         await beforeSwitch({ reason: "resume" }, contextFor("ses-fork"));
 
         expect(piSessionTokenCacheForTest("ses-fork")).toBeDefined();
+    });
+});
+
+describe("what the newest request leaves for a session's writes, across its lifecycle events", () => {
+    const given = { role: "user", content: '<file name="/made/a">\nten\n</file>' };
+    /** What a write says whose session's messages cannot be read, so that the request tells alone. */
+    const told = async () => (await answersAt("ses-names", "c1", () => undefined)).tools;
+
+    it.each([
+        "reload",
+        "quit",
+        "new",
+        "resume",
+        "fork",
+    ])("is released at a shutdown for %s", async (reason) => {
+        const { shutdown } = await registeredHandlers();
+        noteRequest("ses-names")([given]);
+        expect(await told()).toEqual(["read"]);
+        await shutdown({ reason }, contextFor("ses-names"));
+        expect(await told()).toEqual(["tool"]);
+    });
+
+    it("is of the request that goes out as it is where the project's configuration cannot be resolved", async () => {
+        const { registrations } = await registeredHandlers();
+        const send = registrations.handlers.get("context") as (
+            event: object,
+            ctx: object,
+        ) => Promise<unknown>;
+        try {
+            // Without a directory there is no project.
+            noteRequest("ses-names")([given]);
+            await send({ messages: [] }, contextFor("ses-names"));
+            expect(await told()).toEqual([]);
+            await send({ messages: [given] }, contextFor("ses-names"));
+            expect(await told()).toEqual(["read"]);
+        } finally {
+            forgetRequest("ses-names");
+        }
     });
 });
 
@@ -7236,6 +7275,46 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(read.size).toBe(33);
             await handlerOf(registrations, "session_shutdown")({ reason: "quit" }, ctx);
             expect(read.size).toBe(80);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("names the call of a result that an earlier checkpoint has read", async () => {
+        const offered: { id: string; answered_calls?: unknown }[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, body }) => {
+                const isOffer = method === "memory.capture";
+                if (isOffer) offered.push(...(body as { messages: typeof offered }).messages);
+                return { state: isOffer ? "accepted" : "ready" };
+            },
+        );
+        try {
+            const entry = (id: string, message: object) => {
+                const timestamp = Date.now();
+                const time = new Date(timestamp).toISOString();
+                return { type: "message", id, timestamp: time, message: { ...message, timestamp } };
+            };
+            const says = (text: string, stopReason: string) => ({
+                role: "assistant",
+                stopReason,
+                content: [{ type: "text", text }],
+            });
+            const result = { role: "toolResult", toolCallId: "c1", toolName: "vault", content: [] };
+            const branch: unknown[] = [
+                entry("looks", says("I look.", "toolUse")),
+                entry("result", result),
+                entry("aborted", says("half", "aborted")),
+            ];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            branch.push(userEntry("asks", "Go on."), entry("answers", says("Seven.", "stop")));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            const named = new Map(offered.map(({ id, answered_calls: calls }) => [id, calls]));
+            expect(named.get("looks")).toBeUndefined();
+            expect(named.get("asks")).toBeUndefined();
+            expect(named.get("answers")).toEqual([{ id: "c1", tool: "vault" }]);
         } finally {
             call.mockRestore();
         }

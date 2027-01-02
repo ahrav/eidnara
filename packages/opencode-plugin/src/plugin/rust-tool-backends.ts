@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Answers } from "../shared/request-answers";
 import type { SummarySearch } from "../tools/eidnara-search/session-summaries";
 
 export interface RustNoteToolRequest {
@@ -15,6 +16,8 @@ export interface RustNoteToolRequest {
     limit?: number;
     offset?: number;
     noteId?: number;
+    /** Taken as the tool's call begins: in a wait the user can stop the turn and send the next request. */
+    answers?: Answers | undefined;
 }
 
 export function toolCallIdFromContext(context: unknown): string | undefined {

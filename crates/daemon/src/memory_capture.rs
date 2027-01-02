@@ -184,6 +184,8 @@ struct OfferedMessage {
     tail: String,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
+    #[serde(default, deserialize_with = "crate::transient::read_answered")]
+    answered_calls: BTreeSet<String>,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -191,6 +193,8 @@ struct OfferedBeside {
     lead: String,
     tail: String,
     said_at_ms: Option<i64>,
+    /// The calls whose results the message answers, by their digests.
+    answers: BTreeSet<String>,
 }
 
 impl OfferedMessage {
@@ -203,7 +207,24 @@ impl OfferedMessage {
             .flat_map(|members| members.values())
             .filter_map(Value::as_str);
         let bytes: usize = strings.map(str::len).sum();
-        2 * (entries.len() * std::mem::size_of::<Self>() + bytes)
+        let members = entries.iter().filter_map(Value::as_object);
+        let calls = members
+            .flat_map(|members| members.values())
+            .filter_map(Value::as_array)
+            .flatten();
+        // Each call is read into a map of its two strings, and then into the 64 digits of its digest.
+        let call = crate::retained_size::btree_map_allocation_bytes::<String, String>(2)
+            + 64
+            + std::mem::size_of::<(BTreeMap<String, String>, String)>();
+        let calls: usize = calls
+            .map(|named| {
+                let strings = named.as_object().into_iter().flatten();
+                let strings =
+                    strings.map(|(name, value)| name.len() + value.as_str().map_or(0, str::len));
+                call + strings.sum::<usize>()
+            })
+            .sum();
+        2 * (entries.len() * std::mem::size_of::<Self>() + bytes + calls)
     }
 
     fn split(self) -> (CaptureMessage, OfferedBeside) {
@@ -217,6 +238,7 @@ impl OfferedMessage {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
+            answers: self.answered_calls,
         };
         (message, beside)
     }
@@ -2999,6 +3021,20 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            // An answer to a result that a pass has withheld is passed over, whatever the list names now and whether or not a pass has shown the answer.
+            let answers =
+                (offered.iter()).flat_map(|offered| offered.beside.answers.iter().cloned());
+            let keys = crate::transient::keeper_keys(&reader);
+            let Ok(withheld) = store.withheld_among(&keys, None, &answers.collect()) else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
+            let is_one = |call: &String| withheld.get(call) == Some(&false);
+            // What waits for a pass below is not asked for them again.
+            offered.retain_mut(|offered| {
+                !std::mem::take(&mut offered.beside.answers)
+                    .iter()
+                    .any(is_one)
+            });
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {

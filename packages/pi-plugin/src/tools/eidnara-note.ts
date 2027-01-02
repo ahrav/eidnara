@@ -7,7 +7,7 @@ import { EIDNARA_NOTE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-note/c
 import type { EidnaraNoteArgs } from "@eidnara/opencode/tools/eidnara-note/types";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
-import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
+import type { PiRustNoteToolRequest, PiRustToolBackends, StepAnswers } from "../rust-tool-backends";
 import { boundedCommandId } from "./command-id";
 
 const ACTION_VALUES = ["write", "read", "dismiss", "update"] as const;
@@ -83,6 +83,7 @@ export interface EidnaraNoteToolDeps {
      */
     resolveProjectPath?: (directory: string) => string | undefined;
     rustToolBackends: PiRustToolBackends;
+    answersAt?: StepAnswers;
 }
 
 function noteAuthorityRefusal(
@@ -175,6 +176,8 @@ export function createEidnaraNoteTool(
                 );
             }
             const commandId = callId ? boundedCommandId(callId) : undefined;
+            const answers =
+                action === "read" ? undefined : await deps.answersAt?.(ctx, projectRoot, callId);
             const wakePlaneActive =
                 (action === "write" || action === "update") &&
                 Boolean(args.surface_condition?.trim()) &&
@@ -209,6 +212,7 @@ export function createEidnaraNoteTool(
                 limit: args.limit,
                 offset: args.offset,
                 noteId: args.note_id,
+                answers,
                 ...(signal ? { signal } : {}),
             };
             try {

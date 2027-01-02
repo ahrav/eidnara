@@ -10,6 +10,7 @@ import { captureNoStands, captureOffCause, memoryToolLeftOut } from "../shared/m
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
+import { answersAt } from "../shared/request-answers";
 import { createEidnaraMemoryTools, eidnaraMemoryActions } from "../tools/eidnara-memory";
 import { createEidnaraNoteTools } from "../tools/eidnara-note";
 import { withoutMemoryTool } from "../tools/eidnara-note/constants";
@@ -40,8 +41,10 @@ export function createToolRegistry(args: {
     resolveSessionDirectory?: SessionDirectoryResolver;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     registrationPromptSurface?: PromptSurfaceConfig;
-    /** The loader's member, for `eidnara_search`. */
+    /** The loader's member, for `eidnara_search`, and for what a write says. */
     withholdsResults: boolean;
+    /** The messages of a session as OpenCode has stored them. */
+    messagesOf?: (sessionId: string) => Promise<unknown>;
 }): Record<string, ToolDefinition> {
     const { pluginConfig, rustToolBackends } = args;
 
@@ -56,9 +59,13 @@ export function createToolRegistry(args: {
 
     // Registration does not depend on daemon state; each call resolves its own client.
     const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);
+    const answers = args.withholdsResults
+        ? (session: string, call: string | undefined) =>
+              answersAt(session, call, () => args.messagesOf?.(session))
+        : undefined;
     const allTools: Record<string, ToolDefinition> = {
         ...(isReduceOffered(pluginConfig) ? createEidnaraReduceTools({ rustToolBackends }) : {}),
-        ...createEidnaraNoteTools({ rustToolBackends }),
+        ...createEidnaraNoteTools({ rustToolBackends, answersAt: answers }),
         ...createEidnaraSearchTools({
             kernelClient,
             resolveProjectPath,
@@ -83,6 +90,7 @@ export function createToolRegistry(args: {
                     captureOffCause(pluginConfig)) ||
                 (projectConfigDisabled() ? "OPENCODE_DISABLE_PROJECT_CONFIG is set" : undefined),
             namesPerson: pluginConfig.principal !== undefined,
+            answersAt: answers,
         }),
     };
     const memoryLeftOut = memoryToolLeftOut(pluginConfig);

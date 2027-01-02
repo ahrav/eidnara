@@ -2378,9 +2378,10 @@ says so.
   of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
   a log or into a temporary file; it can keep the answer's size and which tools it called. The exception is a memory or
   note write that a call of the answer makes where Section 7.21 of the host wire protocol does not have the daemon
-  refuse it, as while no committed pass has shown the daemon the result, or behind a committed window that later
-  messages followed: the daemon can take that write, and it then stores what the call wrote, and of a memory write a
-  digest too, as it does for any such write. An answer that first reaches the daemon in a window that no longer holds
+  refuse it, as for a write that carries no `answers` while no committed pass has shown the daemon the result, or
+  behind a committed window that later messages followed: the daemon can take that write, and it then stores what the
+  call wrote, and of a memory write a digest too, as it does for any such write. An answer that first reaches the daemon
+  in a window that no longer holds
   the result can be kept as any message is. A later message or a later tool call that repeats the content is kept as any
   text is if it is not itself withheld, but for the result of a to-do call in the transient answer or of its call of a
   tool named `question`: such a result can repeat what the call was given, and it is withheld with the answer. While a

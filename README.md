@@ -2609,12 +2609,12 @@ OpenCode's prompt or in the text of one of its slash commands or give with `open
 a URI alone in brackets. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
-memory or a note that the model writes inside that answer is refused, and in Pi a script can call neither
-`eidnara_memory` nor `eidnara_note`, but Eidnara can take one where it has not seen
-the result yet or where later messages already followed it. The model's answer to a
-message with such a file is such an answer too. If you want the model to remember something that you said there, ask for it in your next message, and leave out what the file says. Eidnara keeps the call with its arguments as it keeps any call,
-unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
-summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
+memory or a note that the model writes inside that answer is refused, also where Eidnara was not shown that request. In Pi
+a script can call neither `eidnara_memory` nor `eidnara_note`. The model's answer to a message with such a file is such an
+answer too. If you want the model to remember something that you said there, ask for it in your next message, and leave out what the file says. Eidnara keeps
+the call with its arguments as it keeps any call, unless the call is part of such an answer, whether the call failed, and
+how long the result and the answer were, and a summary can say that much. The summarizer is told to say that the output
+was withheld; a search cannot recover it from
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
 what it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of
 your model received both. While a tool is listed, and in a session where this version of Eidnara has withheld something, an answer of the model is offered for memory only when a later
@@ -2623,7 +2623,7 @@ type into OpenCode's question tool is part of its result: Eidnara keeps it nowhe
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
 again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before;
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says how to remove that.
-What Eidnara has withheld in a session stays withheld there when you take its tool off the list, once this version has withheld something in that session. Where your harness makes the session's summaries itself, a result that only an earlier version withheld can be kept again once you take its tool off the list. In a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, a file that you give with a message, and what you type into OpenCode's question tool, go by the list alone.
+What Eidnara has withheld in a session stays withheld there when you take its tool off the list, once this version has withheld something in that session, and in a fork of it in the same project and under the same name, where you have set one, that shows the tool's result when you first go on in it, unless every session that withheld it was deleted before Eidnara first saw the result there. Where your harness makes the session's summaries itself, a result that only an earlier version withheld can be kept again once you take its tool off the list. The output of a command that you run with `!` in Pi, a file that you give with a message, and what you type into OpenCode's question tool, go by the list alone.
 Where
 Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Behind the repair it takes up again the results that this version withheld only because it could not read the list, but for those of the tools that the repaired list names. It takes up the answer to such a result only where the conversation still shows that result.
 Pi, where it
@@ -2639,7 +2639,10 @@ output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
-An answer that Eidnara first sees when its result has left the conversation can be kept as well.
+An answer that Eidnara first sees when its result has left the conversation can be kept as well. So is a
+memory or a note of a result that the provider itself brought within the same answer. So is one of a result
+that another plugin puts into the request behind Eidnara. To be sure, ask for a memory or a note in a later message, and
+leave out what the result says.
 Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type right behind a file reaches `eidnara_search` at most: state it in a message of its own.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.

@@ -3219,6 +3219,56 @@ serve versions 1 and 2 already.
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
   `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.
 
+### D139. A memory or note write says which results its step answers, and is refused for a listed one that the daemon was not shown
+
+- State: in force with the pull request that adds this entry. The member is described in Section 7.21 of
+  `docs/host-wire-protocol.md`.
+- Choice: on a route whose user lists a transient tool, both plugins say with each memory and note write which results
+  the writing step answers: those ahead of it, behind the last step that ended. The daemon refuses the write where one
+  of them is a listed tool's, was withheld by a pass under the list of its day, or is the report of a subagent that
+  waits for the answer to one, whether or not a pass has shown it the request. It takes every other write that it took
+  before, but for one: that of which the plugin cannot tell what its step answers.
+- Reason: the daemon knew the step by the newest window that a pass had shown it. In every history of three requests
+  with a pass that commits, fails or is cut, 96 beginnings end in a transient answer, and 60 of those writes were taken.
+  Now none is.
+- Cost: none of the 218 other writes of these histories is refused for a request that the daemon was not shown. The 4
+  that are refused were refused before, each for a result that waits in the newest window that a pass has shown. What a
+  write says lets none in, so they stay.
+- Rejected: a member that says what the daemon was shown, the end of its newest window and the tools behind that. It
+  refused 18 of the 218, since an unseen request counted against the write, and it hung on what became of each pass.
+  Rejected too: to ask what was withheld by the message alone. OpenCode can put several steps into one message, and a
+  pass withholds more than listed results, such as the person's answer to a question that a transient answer asked; the
+  innocent write behind either was refused. So a result is asked by its place, and one that repeats its call is left
+  out.
+- The plugins look at the write and not at the request: the call knows its session, and the harness's own messages hold
+  its step and all that stands ahead of it. So no write hangs on another session's request, on one that could not be
+  read, or on the branch of the session that an earlier request was of. It costs one read of the session's messages for
+  each write, where the user lists a tool.
+- The array of the request counts beside them, as it goes out behind the pass: another plugin can put a file into one
+  request, or change a message in it, and the harness's messages then lack that. It counts for the writes of the request
+  that began last, whichever goes out last. On both harnesses each of the two was enough for the end-to-end tests by
+  itself.
+- Where neither can be read, the messages on a second try either, the plugin says that it cannot tell, by the one name
+  that counts as listed on each route with a list, and the write is refused. Nobody can tell in that moment whether the
+  write stands in the answer or in a later step. The README says that a write in a later step is kept, and here alone
+  that is not so: what is stored cannot be taken back, and a refused write can be made again. A write that says nothing
+  is another client's, and is judged as before.
+- The member is the client's own word, as the transcript is. A client that leaves a listed tool out of it gains nothing
+  that a write without the member does not have.
+- A read of a saved result brings what that result says: its tool, its place, and the session that it reported for. A
+  tool can print any count of Pi's notices, so the plugin looks at 4,096 files of a session, and a call behind more
+  counts as one of a listed tool.
+- The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
+  sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
+- Not kept: a result is not seen that another plugin puts into the request behind Eidnara, or that the provider brought
+  inside the step. A subagent that began a further turn between its report and the next step of its parent is judged by
+  the further turn. Refused though the model was not shown the result: a write behind a listed result that another
+  plugin took out of the request, since the harness's messages still hold it.
+- Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_says_what_it_answers` and the six tests behind
+  it in `crates/daemon/src/transient_write_tests.rs`, of which the last reads the same rows as
+  `packages/opencode-plugin/src/shared/request-answers.test.ts`, and `transient-write-pi.test.ts` and
+  `transient-write-opencode.test.ts` in `packages/e2e-tests/tests`.
+
 ### D140. What the portable memory interface campaign decided since the close of its cycle 93
 
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 116 on the same day, the newest of the

@@ -24,6 +24,7 @@ import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
+import { type AnsweredCall, answerReader } from "./request-answers";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -43,6 +44,8 @@ export interface CaptureMessage {
      * said ahead of the delete.
      */
     created_at_ms?: number;
+    /** The calls whose results the model answers in it. The daemon keeps no answer to one that a pass has withheld. */
+    answered_calls?: readonly AnsweredCall[];
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -788,6 +791,18 @@ export function isSummarizerTurnedOff(config: SummarizerConfig): boolean {
 export interface CaptureSourceOptions {
     /** Epoch milliseconds; messages created before this are skipped. Undated messages stay. */
     notBefore?: number;
+    /** What stands ahead of the first message read, back to the last step of the model: the next one can answer a result there. */
+    ahead?: readonly unknown[];
+}
+
+/** What the daemon is told of the results that each message answers, read in their order behind `ahead`. */
+function callsReader(ahead: readonly unknown[] = []) {
+    const answeredIn = answerReader();
+    for (const row of ahead) answeredIn(row);
+    return (row: unknown) => {
+        const calls = answeredIn(row);
+        return calls.length > 0 ? { answered_calls: calls } : {};
+    };
 }
 
 export interface PiCaptureSourceOptions extends CaptureSourceOptions {
@@ -859,9 +874,11 @@ export function* piCaptureMessages(
 ): Generator<CaptureMessage> {
     const read = [...entries];
     const records = piTypedRecords(read);
+    const callsIn = callsReader(options.ahead?.map(piMessage));
     for (const value of read) {
         const entry = record(value);
         const message = record(entry?.message);
+        const calls = callsIn(piMessage(value));
         if (entry?.type !== "message" || typeof entry.id !== "string" || !message) continue;
         if (message.role !== "user" && message.role !== "assistant") continue;
         if (
@@ -883,8 +900,14 @@ export function* piCaptureMessages(
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...calls };
     }
+}
+
+/** The message of Pi's `entry`, where it is one. */
+function piMessage(entry: unknown): unknown {
+    const { type, message } = record(entry) ?? {};
+    return type === "message" ? message : undefined;
 }
 
 /** OpenCode records creation time under `time.created`, `time_created`, or `timeCreated`. */
@@ -909,13 +932,16 @@ export function* openCodeCaptureMessages(
         sessionId?: string;
     } = {},
 ): Generator<CaptureMessage> {
+    const callsIn = callsReader(options.ahead);
     for (const value of messages) {
         const message = record(value);
+        const calls = callsIn(value);
         const info = record(message?.info);
         if (!info || typeof info.id !== "string" || !Array.isArray(message?.parts)) continue;
         if (info.role !== "user" && info.role !== "assistant") continue;
         if (info.summary === true) continue;
-        yield* openCodeOwnMessages(info.id, info.role, info, message.parts, options);
+        for (const own of openCodeOwnMessages(info.id, info.role, info, message.parts, options))
+            yield { ...own, ...calls };
         if (info.role !== "assistant") continue;
         const sessionId = options.sessionId ?? info.sessionID;
         for (const part of message.parts)
@@ -2201,7 +2227,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         }
         for (const message of input.messages) {
             for (const fragment of captureFragments(message)) {
-                const { text, lead = "", tail = "" } = fragment;
+                const { text, lead = "", tail = "", answered_calls: calls } = fragment;
                 const key = `${prefix}${fragment.id}`;
                 const digest = createHash("sha256")
                     .update(fragment.role)
@@ -2209,7 +2235,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                     .update(JSON.stringify([text, lead, tail]))
                     .digest("hex");
                 if (acknowledged.get(key) === digest) continue;
-                const size = Buffer.byteLength(text) + Buffer.byteLength(lead + tail);
+                const beside = lead + tail + (calls ? JSON.stringify(calls) : "");
+                const size = Buffer.byteLength(text) + Buffer.byteLength(beside);
                 if (batch.length >= BATCH_MESSAGES || bytes + size > BATCH_BYTES) await send();
                 // The daemon's `disabled` is terminal for this checkpoint; later batches would repeat it.
                 if (disabled) return "disabled";

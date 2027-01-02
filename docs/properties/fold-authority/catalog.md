@@ -1437,7 +1437,12 @@ read and that withholds nothing of its message deletes it. So the table is sure 
 had a transient block for another reason (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`). A reset of the folds
 keeps the rows that hold the word or the mark, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
-reads the rows. Where no pass had a transient block the guarantee stands as written, and so
+reads the rows.
+Since #2424 a pass of either authority also writes, for each tool's result that it withholds for good, one row under a key that
+is no session's, with a digest of the call (`crates/memory-store/src/lib.rs#keep_withheld_calls`). By it a fork withholds the
+same result. A reset leaves that row, and the `session.delete` of the session that wrote it takes it
+(`crates/daemon/src/transient_tests.rs#what_a_fork_goes_by_ends_with_each_session_that_withheld_it`).
+Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.

@@ -3,7 +3,8 @@
 
 use super::transient_tests::{
     AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
-    found_below, hex, keeping, listed, opencode_row, pi_row, settled, store_file,
+    found_below, hex, keeping, listed, opencode_row, opencode_turn, pass_of, pi_row, settled,
+    store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -1009,6 +1010,47 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         };
         let answers = TransientAnswers::of(&messages, &rows, &listed(&[]), &known, last);
         assert_eq!(withheld(&answers, &messages), ["m5#0"], "{id:?}");
+    }
+    // The same step has lost the result of one call alone, and both calls stand. A call of a step that broke off ahead of any
+    // result has lost none, so the answer behind it comes back.
+    for (shown, is_withheld) in [
+        ("call crane, call lathe | result lathe | say", true),
+        ("call lathe, call crane | result lathe | say", true),
+        ("ask | result lathe | call crane | say", false),
+        ("call crane | ask | call lathe | result lathe | say", false),
+    ] {
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window("pi", 3, &shown);
+        let broken = native.iter().zip(&shown).map(|(row, shown)| {
+            let mut row = row.clone();
+            if shown.starts_with("call") {
+                Arc::make_mut(&mut row)["message"]["stopReason"] = json!("aborted");
+            }
+            row
+        });
+        let native: Vec<_> = broken.collect();
+        let newest = messages.last().unwrap().mid.clone();
+        let known = stored(&[
+            [
+                &*format!(
+                    "m{}",
+                    3 + shown
+                        .iter()
+                        .position(|it| it.starts_with("result"))
+                        .unwrap()
+                ),
+                "tool_result",
+                "transient, unread",
+            ],
+            [&newest, "text", "transient, unread"],
+        ]);
+        let begins = id_digest("m3");
+        let last = LastWindow {
+            first: Some(&begins),
+            ..LastWindow::default()
+        };
+        let answers = TransientAnswers::of(&messages, &native, &listed(&[]), &known, last);
+        assert_eq!(answers.include(&newest), is_withheld, "{shown:?}");
     }
     // A window that is empty, or that holds the summary of Pi's own compaction alone, leaves the answer to come.
     let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
@@ -3762,6 +3804,19 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
     assert_eq!(commit("behind", &refer(4)).await["reference"], stands);
 }
 
+/// The operation by which the memory tool makes a memory.
+fn create(id: &str, summary: &str) -> Value {
+    json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{id}"), "object_id": format!("mem-{id}"),
+        "domain_id": "memory", "decision_kind": "CONSTRAINTS", "payload": { "summary": summary, "rationale": "" },
+        "source_id": "eidnara_memory", "source_revision": 1 } })
+}
+
+/// What the note tool answers to a write beside a waiting result.
+fn refused_note() -> Value {
+    let said = "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
+    json!({ "content": [{ "type": "text", "text": said }], "isError": true })
+}
+
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
 /// refused in the same bytes for any content, also for one that no check would pass, and when sent again, also one that
 /// was applied earlier. Nothing is written. The user's own mark, an erase and a read pass. A step that the provider
@@ -3780,11 +3835,6 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     };
     let commit = async |key: &str, kind: &str, operation: Value| {
         commit_of(route, SESSION, key, kind, operation).await
-    };
-    let create = |id: &str, summary: &str| {
-        json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{id}"), "object_id": format!("mem-{id}"),
-            "domain_id": "memory", "decision_kind": "CONSTRAINTS", "payload": { "summary": summary, "rationale": "" },
-            "source_id": "eidnara_memory", "source_revision": 1 } })
     };
     let mark =
         |event: &str| json!({ "op": "disposition", "object_id": "mem-kept", "event": event });
@@ -3826,7 +3876,8 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             "tokens": [], "operations": operations, "source_kind": kind, "preview": is_preview });
         tool_body(Box::pin(handler.dispatch_value(route, request)).await)
     };
-    let said = "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
+    let refused = refused_note();
+    let said = refused["content"][0]["text"].as_str().unwrap();
     let read = note(json!({ "action": "read" })).await;
     for shown in [&shown[..3], &shown[..4], &shown[..5]] {
         pass(&handler, window(shown)).await;
@@ -4516,6 +4567,400 @@ async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
     }
 }
 
+/// A pass of the session "first" of `project` over `rows`, where [`VAULT`] is listed and `also`. Then the route is that of
+/// [`SESSION`], a fork of it behind an emptied list.
+async fn withheld_first(handler: &Handler, project: &Path, also: &[&str], rows: &[Value]) {
+    let tools = listed(&[&[VAULT], also].concat());
+    let of = (project, "first");
+    pass_of(handler, &opencode_turn(), of, (tools, false), (rows, false)).await;
+    bind(handler, 7, project, "opencode", &[]);
+}
+
+fn rows_as(shown: &[(&str, &str)]) -> Vec<Value> {
+    let rows = shown.iter().map(|(id, shown)| row("opencode", id, shown));
+    rows.collect()
+}
+
+/// Whether each block that [`SESSION`] has stored of the message `mid` has the word.
+fn words_of(store: &MemoryStore, mid: &str) -> Vec<bool> {
+    let stored = store.all_block_identities_for_test(SESSION);
+    let words = stored[mid]
+        .iter()
+        .map(|block| block.byte_fingerprint == TRANSIENT_DIGEST);
+    words.collect()
+}
+
+/// What a harness hands over of a fork says which results it answers. An answer to one that the first session withheld is not
+/// queued, and its to-do list not stored, by either call that brings one, ahead of any pass and behind a window that is cut ahead of the answer. Each other one
+/// is taken at once: an answer to another call, or to the same call of another tool, and one that names nothing. It rejects a
+/// door that goes by what a pass has shown, and one that holds a new session's words back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
+    let shown = [("m0", "ask"), ("m1", "step, call vault")];
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    let rows = rows_as(&shown);
+    withheld_first(&handler, &project, &[], &rows).await;
+    let call = |id: &Value, tool: &str| json!([{ "id": id, "tool": tool }]);
+    let id = &rows[1]["parts"][1]["callID"];
+    let task = json!([{ "content": TODO, "status": "in_progress", "priority": "high" }]);
+    for is_cut in [false, true] {
+        if is_cut {
+            let mut cut = shown_as("opencode", &shown[..1]);
+            cut["suffix_follows"] = json!(true);
+            pass(&handler, cut).await;
+        }
+        let offers = [
+            ("withheld", Some(call(id, VAULT))),
+            ("another tool's", Some(call(id, "other"))),
+            ("another call's", Some(call(&json!("c-other"), VAULT))),
+            ("unnamed", None),
+        ];
+        for (name, answers) in offers {
+            let case = format!("{name}, {is_cut}");
+            let mut message = assistant(&case, "what it said");
+            let set = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": case,
+                "state_json": task.to_string() });
+            let sync = json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0,
+                "last_todo_state": task.to_string() });
+            let mut lists = [set, sync];
+            if let Some(answers) = answers {
+                message["answered_calls"] = answers.clone();
+                lists[0]["answered_calls"] = answers.clone();
+                lists[1]["answered_calls"] = answers;
+            }
+            let is_taken = name != "withheld";
+            assert_eq!(
+                offer(&handler, json!([message])).await,
+                usize::from(is_taken),
+                "{case}"
+            );
+            for mut list in lists {
+                store.set_todo_state(SESSION, "[]", "none", "none").unwrap();
+                let seq = store.load(SESSION).unwrap().meta.shadow_seq;
+                list["expected_shadow_seq"] = json!(seq);
+                let set = handler.dispatch_value(test_route(7), list).await;
+                assert_eq!(tool_body(set)["ok"], true, "{case}");
+                let kept = store.load(SESSION).unwrap().meta.last_todo_state;
+                let kept: Value = serde_json::from_str(&kept.unwrap()).unwrap();
+                let expected = if is_taken { task.clone() } else { json!([]) };
+                assert_eq!(kept, expected, "{case}");
+            }
+        }
+    }
+    assert_eq!(queued(&dir).len(), 6);
+    for answers in [
+        json!({}),
+        json!([{ "id": "c" }]),
+        json!([["c", VAULT]]),
+        json!([{ "id": "c".repeat(257), "tool": VAULT }]),
+    ] {
+        let mut message = assistant("malformed", "what it said");
+        message["answered_calls"] = answers.clone();
+        let request =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [message] });
+        let refused = handler.handle_memory_capture(test_route(7), &request).await;
+        assert_eq!(error_code(refused), "invalid_params", "{answers}");
+    }
+}
+
+/// What one person withheld changes nothing for another of the same project, in the window and at the hand-in, and what a route
+/// that names nobody withheld holds for both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_one_person_withheld_holds_for_no_other() {
+    for (first, later, is_withheld) in [
+        (Some("her"), Some("her"), true),
+        (Some("her"), Some("him"), false),
+        (Some("her"), None, false),
+        (None, Some("him"), true),
+    ] {
+        let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+        let rows = rows_as(&[
+            ("m0", "ask"),
+            ("m1", "step, call vault"),
+            ("m2", "step, say"),
+        ]);
+        let bind = |session: &str, person: Option<&str>, tools: &[&str]| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+            bound.config = keeping(listed(tools));
+            bound.principal = person.map(Into::into);
+            handler.bind_route(test_route(7), bound);
+        };
+        bind("first", first, &[VAULT]);
+        let mut request = request("opencode", &rows, 0, 1_000);
+        request["session_id"] = json!("first");
+        pass(&handler, request.clone()).await;
+        bind(SESSION, later, &[]);
+        let case = format!("{first:?}, {later:?}");
+        let mut message = assistant("said", "what it said");
+        message["answered_calls"] = json!([{ "id": rows[1]["parts"][1]["callID"], "tool": VAULT }]);
+        assert_eq!(
+            offer(&handler, json!([message])).await,
+            usize::from(!is_withheld),
+            "{case}"
+        );
+        request["session_id"] = json!(SESSION);
+        pass(&handler, request).await;
+        assert_eq!(words_of(&store, "m1").last(), Some(&is_withheld), "{case}");
+        assert_eq!(queued(&dir).is_empty(), is_withheld, "{case}");
+    }
+}
+
+/// An answer to a question or a to-do list that the answer to a listed result made is withheld for good where the list named that
+/// tool as well, and else kept: also where it is made anew once the list is empty, in a session that has seen its end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_to_a_call_of_an_answer_goes_by_the_list_when_it_is_made_anew() {
+    for (tool, is_listed) in ["question", "todowrite"]
+        .into_iter()
+        .flat_map(|tool| [(tool, false), (tool, true)])
+    {
+        let called = format!("step, call {tool}");
+        let tools = if is_listed {
+            &[VAULT, tool][..]
+        } else {
+            &[VAULT]
+        };
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", tools).await;
+        let window = |answer: &str| {
+            let first = [("m0", "ask"), ("m1", "step, call vault"), ("m2", &called)];
+            shown_as("opencode", &[&first[..], &[(answer, "step, say")]].concat())
+        };
+        pass(&handler, window("m3")).await;
+        bind(&handler, 7, &project, "opencode", &[]);
+        for answer in ["m3", "n3"] {
+            pass(&handler, window(answer)).await;
+            let word = words_of(&store, answer);
+            assert_eq!(word.last(), Some(&is_listed), "{tool}, {answer}");
+        }
+    }
+}
+
+/// A fork that took a question of an answer for one that only repeats its call goes by the list of a session that withheld it
+/// since, as each fork does that is made then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cause_of_its_own_goes_ahead_of_a_repeated_call_between_two_windows() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    let called = [
+        ("m0", "ask"),
+        ("m1", "step, call vault"),
+        ("m2", "step, call question"),
+    ];
+    let shown = [&called[..], &[("m3", "step, say")]].concat();
+    let rows = rows_as(&called);
+    withheld_first(&handler, &project, &[], &rows).await;
+    let mut cut = shown_as("opencode", &called);
+    cut["suffix_follows"] = json!(true);
+    pass(&handler, cut).await;
+    let listed = (listed(&[VAULT, "question"]), false);
+    pass_of(
+        &handler,
+        &opencode_turn(),
+        (&project, "another"),
+        listed,
+        (&rows, false),
+    )
+    .await;
+    bind(&handler, 7, &project, "opencode", &[]);
+    pass(&handler, shown_as("opencode", &shown)).await;
+    assert_eq!(words_of(&store, "m3").last(), Some(&true));
+}
+
+/// An answer that the person has made anew, by taking a turn back behind an emptied list, answers a listed result all the same:
+/// where the result was of a question or a to-do list, where a broken file stood between the two lists, and where the window
+/// begins with the call. No window begins with the result alone: such a pass is refused, so nothing is stored of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_made_anew_stays_withheld() {
+    let broken = transient::TransientTools::every;
+    for (harness, tool, is_broken_between) in ["pi", "opencode"].into_iter().flat_map(|harness| {
+        let tools = [VAULT, "todowrite", "question"].into_iter();
+        tools.flat_map(move |tool| [false, true].map(|between| (harness, tool, between)))
+    }) {
+        let case = format!("{harness}, {tool}, {is_broken_between}");
+        let (handler, store, _dir, project) = bound(Arc::default(), harness, &[tool]).await;
+        let [called, brought] = [format!("step, call {tool}"), format!("result {tool}")];
+        let shown = match harness {
+            "pi" => vec!["ask", &called["step, ".len()..], &brought, "say"],
+            _ => vec!["ask", &called, "step, say"],
+        };
+        let rows = |begins: usize, answer: &str| -> Vec<Value> {
+            let last = shown.len() - 1;
+            let id = |at| {
+                if at == last {
+                    answer.to_owned()
+                } else {
+                    format!("m{at}")
+                }
+            };
+            let rows = shown.iter().enumerate().skip(begins);
+            rows.map(|(at, shown)| row(harness, &id(at), shown))
+                .collect()
+        };
+        pass(&handler, request(harness, &rows(0, "m8"), 0, 1_000)).await;
+        for tools in is_broken_between
+            .then(broken)
+            .into_iter()
+            .chain([listed(&[])])
+        {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, SESSION);
+            bound.config = keeping(tools);
+            handler.bind_route(test_route(7), bound);
+            pass(&handler, request(harness, &rows(0, "m8"), 0, 1_000)).await;
+        }
+        for (begins, answer) in [(0, "m9"), (1, "n9")] {
+            pass(&handler, request(harness, &rows(begins, answer), 0, 1_000)).await;
+            assert_eq!(
+                words_of(&store, answer).last(),
+                Some(&true),
+                "{case}, {answer}"
+            );
+        }
+        if harness == "pi" {
+            let alone = request(harness, &rows(2, "o9"), 0, 1_000);
+            let refused = handler
+                .handle_transform_for_test(test_route(7), alone)
+                .await;
+            assert_eq!(error_code(refused), "transform_failed", "{case}");
+            assert!(
+                !store
+                    .all_block_identities_for_test(SESSION)
+                    .contains_key("o9")
+            );
+        }
+    }
+}
+
+/// A listed question that the model asks in its answer to a listed result is a transient result by itself, so a fork withholds
+/// the answer to it as the first session does. A to-do list there is withheld for nothing but that its result repeats the call:
+/// the fork withholds that too, and keeps the next answer, which the first session kept, also where the harness hands it in. It
+/// rejects a fork that takes each result it finds for a part of the first answer, and one that takes each for a listed one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_knows_a_result_that_only_repeats_an_answers_call() {
+    for (tool, listed_too, is_withheld) in [
+        ("question", &["question"][..], true),
+        ("todowrite", &[], false),
+        ("todowrite", &["todowrite"], true),
+        ("todowrite, listed later", &["todowrite"], true),
+    ] {
+        let (tool, is_later) = (tool.split(',').next().unwrap(), tool.contains(','));
+        let called = format!("step, call {tool}");
+        let shown = [
+            ("m0", "ask"),
+            ("m1", "step, call vault"),
+            ("m2", &*called),
+            ("m3", "step, say"),
+            ("m4", "step, say"),
+        ];
+        let case = format!("{tool}, {listed_too:?}");
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+        let rows = rows_as(&shown);
+        if is_later {
+            withheld_first(&handler, &project, &[], &rows).await;
+        }
+        withheld_first(&handler, &project, listed_too, &rows).await;
+        let mut message = assistant("m3", "say");
+        message["answered_calls"] = json!([{ "id": rows[2]["parts"][1]["callID"], "tool": tool }]);
+        let offered = offer(&handler, json!([message])).await;
+        assert_eq!(offered, usize::from(!is_withheld), "{case}");
+        // A fork that begins under a list that cannot be read says the same of it.
+        let broken = (transient::TransientTools::every(), false);
+        let (another, rows) = ((&*project, "another"), (&*rows, false));
+        pass_of(&handler, &opencode_turn(), another, broken, rows).await;
+        bind(&handler, 7, &project, "opencode", &[]);
+        message["id"] = json!("m3 again");
+        let offered = offer(&handler, json!([message])).await;
+        assert_eq!(offered, usize::from(!is_withheld), "{case}");
+        // The cut window ends behind the result, so the answer comes in another one.
+        for shown in [&shown[..3], &shown] {
+            let mut window = shown_as("opencode", shown);
+            window["suffix_follows"] = json!(shown.len() == 3);
+            pass(&handler, window).await;
+        }
+        for (mid, is_withheld) in [("m2", true), ("m3", is_withheld), ("m4", false)] {
+            assert_eq!(
+                words_of(&store, mid).last(),
+                Some(&is_withheld),
+                "{case}, {mid}"
+            );
+        }
+    }
+}
+
+/// A call that another session withheld says nothing of a subagent's report beside it. The parent kept the report, since its
+/// subagent had gone on, and the fork keeps it too, though the subagent waits again by then. A daemon that asks for the
+/// subagent's wait in each window that holds such a call withholds it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_keeps_a_report_that_its_first_session_kept() {
+    let (handler, store, dir) = with_a_child(false).await;
+    let rows = [&reported("task", Some(CHILD))[..], &rows_as(&WAITING[1..])].concat();
+    child_pass(&handler, GONE_ON).await;
+    withheld_first(&handler, &dir.path().join("project"), &[], &rows).await;
+    child_pass(&handler, &[GONE_ON, &[("c3", "step, call vault")]].concat()).await;
+    assert!(store.load_transient_wait(CHILD).unwrap());
+    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+    assert_eq!(words_of(&store, "m1").last(), Some(&false));
+    assert_eq!(words_of(&store, "c1").last(), Some(&true));
+}
+
+/// A call that makes the session's state ahead of any pass has shown nothing of it, so the fork's first pass asks all the same.
+/// A daemon that takes each stored state for a session that it knows keeps the result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_asks_behind_a_call_that_made_its_state() {
+    for call in [
+        json!({ "method": "session.flush", "session_id": SESSION }),
+        json!({ "method": "todo_state.set", "session_id": SESSION, "state_json": "[]", "owner_message_id": "c9" }),
+        json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 0 }),
+    ] {
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+        withheld_first(&handler, &project, &[], &rows_as(WAITING)).await;
+        let made = handler.dispatch_value(test_route(7), call.clone()).await;
+        assert_eq!(tool_body(made)["ok"], true, "{call}");
+        assert!(store.has_cache_state(SESSION).unwrap(), "{call}");
+        pass(&handler, shown_as("opencode", WAITING)).await;
+        assert_eq!(words_of(&store, "c1").last(), Some(&true), "{call}");
+    }
+}
+
+/// An answer whose digest stood when the list could not be read is known by the mark beside that, also once the harness has
+/// compacted its result away. What the model says on in it stays out, and so does the answer once the repaired list names the
+/// tool: no window shows any more whose answer it is. A daemon that knows an answer by the word alone stores the digest of what
+/// came behind, and lets go of both at the repair.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_is_known_by_the_mark_beside_its_digest() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    let whole = [
+        ("m0", "ask"),
+        ("m1", "step, call vault"),
+        ("m2", "step, say"),
+    ];
+    let compacted = [
+        ("c0", "compacted"),
+        ("c1", "summary"),
+        ("m2", "step, say, more"),
+    ];
+    let every = TransientTools::every();
+    for (tools, shown, expected) in [
+        (listed(&[]), &whole, vec![(false, false)]),
+        (every.clone(), &whole, vec![(false, true)]),
+        (every, &compacted, vec![(false, true), (true, true)]),
+        (
+            listed(&[VAULT]),
+            &compacted,
+            vec![(false, true), (true, true)],
+        ),
+    ] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(tools.clone());
+        handler.bind_route(test_route(7), bound);
+        pass(&handler, shown_as("opencode", shown)).await;
+        let stored = store.all_block_identities_for_test(SESSION);
+        let texts = stored["m2"].iter().filter(|block| block.kind_tag == "text");
+        let texts = texts.map(|block| {
+            let is_the_word = block.byte_fingerprint == TRANSIENT_DIGEST;
+            (is_the_word, block.unread_list)
+        });
+        assert_eq!(texts.collect::<Vec<_>>(), expected, "{tools:?}, {shown:?}");
+    }
+}
+
 /// A file that the person gave with a message of Pi stands in the text that the plugin offers for memory. Where the list
 /// takes `read`, the queue holds the size of what was read of it and none of it, and what was typed: ahead of a pass and
 /// behind one, and behind a restart that offers it again, also where the plugin offers the message in parts, of which one
@@ -4637,3 +5082,6 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
         }
     }
 }
+
+#[path = "transient_write_tests.rs"]
+mod transient_write_tests;

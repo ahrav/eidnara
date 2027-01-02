@@ -59,7 +59,9 @@ use crate::tail_hygiene::{
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
 use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
-use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
+use crate::transient::{
+    TRANSIENT_DIGEST, TransientAnswers, TransientTools, keeper_key, withheld_calls,
+};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
@@ -1745,7 +1747,7 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
+/// route names, and for a descent), the session lane wait, the question which results of the window an earlier session of the project withheld, where no window of this one has reached the end of the array, the walk of the transient answers where the route lists a tool, the session has withheld something or that question found a result (which reads the window's
 /// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
 /// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
@@ -4530,6 +4532,8 @@ fn apply_additive_only(
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
     let identities = new_answer_identities(store, req, &meta, &projection)?;
+    let withheld_calls = withheld_calls(&projection, req);
+    let keeper = keeper_key(ctx.memory_project, ctx.memory_reader.as_deref());
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -4550,6 +4554,7 @@ fn apply_additive_only(
                 overlays: TransformOverlayBatch {
                     identities: Some(&identities),
                     clear_identities,
+                    withheld_calls: Some((&keeper, &withheld_calls)),
                     ..TransformOverlayBatch::default()
                 },
             },
@@ -7260,6 +7265,8 @@ fn apply_once(
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
+    let withheld_calls = withheld_calls(&projection, req);
+    let keeper = keeper_key(ctx.memory_project, ctx.memory_reader.as_deref());
     let commit_required = state_changed || consumes;
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
     let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
@@ -7305,6 +7312,7 @@ fn apply_once(
                     channel1_append: pending_overlays.channel1_append.as_ref(),
                     identities: Some(&window_identities.delta),
                     clear_identities: false,
+                    withheld_calls: Some((&keeper, &withheld_calls)),
                     covered_systems: Some(&covered_system_delta),
                     created_at_ms: ctx.now_ms,
                 },
@@ -7858,6 +7866,12 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
+    meta.end_unseen = meta.asks_what_was_withheld() && req.suffix_follows;
+    let calls = withheld_calls(projection, req);
+    if !calls.is_empty() {
+        let calls = serde_json::to_string(&calls).expect("digests are serializable");
+        meta.keeps_calls = Some(wire::fingerprint(&calls));
+    }
     // A run that a harness's limit ended says nothing of the chunk under another limit of that provider, since it can end otherwise there: such runs are forgotten. The runs that ended at the daemon's own limit stay, and so do the failures. This commit stands ahead of every read of the count in its pass.
     (meta.history_summarizer.chunk_retry).take_if(|counted| {
         let held = counted.held_short.iter_mut().flatten();

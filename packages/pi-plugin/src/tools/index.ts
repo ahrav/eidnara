@@ -12,11 +12,12 @@ import type { KernelClientResolver } from "@eidnara/opencode/shared/kernel-clien
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { answersAt } from "@eidnara/opencode/shared/request-answers";
 import type { EidnaraMemoryAction } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { withoutMemoryTool } from "@eidnara/opencode/tools/eidnara-note/constants";
 import type { SummarySearch } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { untilAPause } from "@eidnara/opencode/tools/light-descriptions";
-import type { PiRustToolBackends } from "../rust-tool-backends";
+import type { PiRustToolBackends, StepAnswers } from "../rust-tool-backends";
 import { createEidnaraMemoryTool, type EidnaraMemoryToolDeps } from "./eidnara-memory";
 import { createEidnaraNoteTool } from "./eidnara-note";
 import { createEidnaraReduceTool } from "./eidnara-reduce";
@@ -64,7 +65,7 @@ export interface RegisterToolsOptions {
     /** Whether the user's file names a person, which eidnara_memory's description and schema show. */
     namesPerson?: boolean;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
-    /** The loader's member of a project, for `eidnara_search`. */
+    /** The loader's member of a project, for `eidnara_search`, and for what a write says. */
     withholdsResults: (projectRoot: string) => boolean;
 }
 
@@ -115,6 +116,15 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         ),
     );
 
+    const answers: StepAnswers = async ({ sessionManager }, projectRoot, callId) =>
+        opts.withholdsResults(projectRoot)
+            ? answersAt(sessionManager.getSessionId(), callId, () =>
+                  // The daemon knows a message by its entry.
+                  sessionManager
+                      .getBranch()
+                      .map((one) => ({ ...(one.type === "message" && one.message), id: one.id })),
+              )
+            : undefined;
     if (opts.memoryToolEnabled === false) withoutOwnMemory.add(pi);
     if (opts.memoryToolEnabled !== false) {
         pi.registerTool(
@@ -125,6 +135,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                     allowedActions: opts.memoryActions,
                     captureOff: opts.captureOff,
                     namesPerson: opts.namesPerson,
+                    answersAt: answers,
                 }),
             ),
         );
@@ -137,6 +148,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                 createEidnaraNoteTool({
                     resolveProjectPath,
                     rustToolBackends: opts.rustToolBackends,
+                    answersAt: answers,
                 }),
             ),
         );

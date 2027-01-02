@@ -1155,7 +1155,7 @@ A checkpoint is:
 ```
 
 `messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`, and
-optional `lead`, `tail` and `created_at_ms`.
+optional `lead`, `tail`, `created_at_ms` and `answered_calls`.
 IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
 characters. Role is `user` or `assistant`. Text is nonblank, as Rust's `str::trim`
 reads it, and its aggregate size is at most 65,536 bytes. Clients split larger
@@ -1193,6 +1193,18 @@ not read to its end, with its line at the latest.
 A part that comes without `lead` and `tail` is scanned alone, and a credential across its cut can
 then be stored in pieces. A daemon that does not know the members refuses the whole
 checkpoint with `invalid_params` and stores none of it.
+
+`answered_calls` says which tool results the model answers in the message: for each of its steps that ended, those behind
+the last step ahead of it that ended, and those that the provider itself brought within the step, ahead of something that
+the model said in it. It is an array of at most
+1,024 objects with exactly the members `id`, the id of the result's call, and `tool`, the name of its tool, both as the
+harness gives them on the result and each a string of at most 256 bytes; any other value is refused with `invalid_params`. A
+message that names a withheld result is skipped as a transient fragment is, whatever the route's list names and whether or
+not a pass has shown the message. A result counts here where a pass has withheld it in a session of the route's project, on
+a route of the same principal or of none, and not only because it repeats the call of a transient answer (below). A client
+leaves out a result whose id it cannot read, names `tool` for one that gives no tool's name, and leaves the member out where
+it knows of none. Of more than 1,024 it names the newest. What the member does not name is taken as it is without the member.
+Each part of a split message carries what the whole message answers.
 
 `created_at_ms` is when the message was said, by its harness, or, for a part that the portable contract's gateway hands
 in, when the line of its `offer` arrived, in milliseconds: an integer from 0 to 2^53 - 1, and any other value, `null`
@@ -3389,7 +3401,7 @@ absent the list is empty. A tool that the list names is a transient tool of the 
 the result itself, not the name on the call it answers. On a route that lists any tool, the daemon also checks
 `nestedCalls` when a Pi result carries it. If `complete` is not `true`, `calls` is not an array, or any entry lacks a
 string `name`, has the name `""` or `"tool"`, or names a tool the list matches, the result is transient as if the list
-named the tool on this result. Where the `native_messages` row of a transient result in the window names an absolute path as that of the result's whole output, the result of a later call in that window is a transient result too if a string value at any depth of the call's arguments contains that path byte for byte. While the route lists any tool, or once a pass of this build has withheld something in the session, a result of OpenCode's `task` of which the daemon holds no stored row is a transient result too if the session that the result names still waits for the first answer to a transient result, or if that session's stored state cannot be read. A tool result that a pass has stored as a transient result stays withheld at each later pass that recognizes it, whatever the route's list names then, also where it names nothing. Under an empty list a pass recognizes such a result only if a pass of this build has withheld something under the same `session_id`, or under a `session_id` whose state an earlier pass of this session took over. The exception is a result that this build stored so only because the list could not be read; one that another rule of this paragraph withheld as well is no exception. A committed pass that shows it under a readable list takes it up again, unless it is a transient result under that list; then it is stored as any other is. Its answer is taken up with it where the same pass shows both and shows that the answer answers no other transient result. At a pass whose window does not show its result, an answer that was stored as withheld stays withheld. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone; the result of that `question` call does not. A Pi `bashExecution` row for a shell line the
+named the tool on this result. Where the `native_messages` row of a transient result in the window names an absolute path as that of the result's whole output, the result of a later call in that window is a transient result too if a string value at any depth of the call's arguments contains that path byte for byte. While the route lists any tool, or once a pass of this build has withheld something in the session, a result of OpenCode's `task` of which the daemon holds no stored row is a transient result too if the session that the result names still waits for the first answer to a transient result, or if that session's stored state cannot be read. A tool result that a pass has stored as a transient result stays withheld at each later pass that recognizes it, whatever the route's list names then, also where it names nothing. The exception is a result that this build stored so only because the list could not be read; one that another rule of this paragraph withheld as well is no exception. A committed pass that shows it under a readable list takes it up again, unless it is a transient result under that list; then it is stored as any other is. Its answer is taken up with it where the same pass shows both and shows that the answer answers no other transient result. At a pass whose window does not show its result, an answer that was stored as withheld stays withheld. Under an empty list a pass recognizes a result that was stored as transient only if a pass of this build has withheld something under the same `session_id`, or under a `session_id` whose state an earlier pass of this session took over, or by a digest as the next sentences give. When a pass of this build withholds a tool result for another cause than an unreadable list alone, it stores for its session a digest of the call's id and of the tool's name on the result, and of nothing that the result said. Where the store holds no state of a session, as also behind its `session.delete`, the pass looks the results of its window up by that digest, in the route's project alone, among those that a route of the same principal or of none stored, and whatever the route's list names, and so does each later pass until a window of the session has reached the end of the array; a result that it finds is a transient result, as in a fork that keeps the call's id, but for one that was withheld only because it repeats the call of a transient answer, which is withheld and leaves the next answer as it is. Two calls with the same id and the same tool's name in one project are one call here. Each session that withholds the result stores a digest of its own, which its own `session.delete` alone takes away. The output of a `bashExecution` row and what the user types into OpenCode's `question` tool go by the list alone; the result of that `question` call does not. A Pi `bashExecution` row for a shell line the
 user runs with `!` names no tool; unless `excludeFromContext` is `true`, the daemon takes its output for a result of
 `bash` when applying the route's transient-tool list.
 What was read of a file that the user gave with a message is taken for a result of `read` in the same way, by the list
@@ -5212,16 +5224,43 @@ For a
 given path and answer form, the refusal bytes are the same regardless of the content and on a repeat under the same
 condition; they include no byte, length or digest of that content. The refusal comes ahead of the look-up of a receipt,
 so a write sent again is refused in the same bytes, also one that was applied earlier, and the answer does not tell that
-it was applied. A result that no committed pass has shown the daemon refuses nothing. A transient result in a committed
-window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
-those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
-a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. On a route with a transient tool, or in a session in
+it was applied. A result that no committed pass has shown the daemon refuses nothing by itself; what refuses a write for
+one is the client's own word that the step answers it. A transient result in a committed window that later messages
+followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not those messages include its
+answer. The daemon does not see whether one of those messages answers the result, so it takes a write there also where
+none does and the step under way is the transient answer, unless the client says so. A client tells the agent to make
+the write in a later turn and without what the result said.
+
+A `kernel.commit` can carry the member `answers` beside `operations`, and a facade call of `eidnara_note` beside `name`
+and `arguments`. It says which results the step answers that makes the write: those ahead of it in the client's own
+request, behind the last step of the model that ended, and each whose saved output one of them brought back. It is an
+object of three arrays of strings, all required. `results` says where each stands, as `<message id>#<place>` with its
+place among the tool results of that message, counted from 0; the result of a to-do call or of a question repeats its
+call and is left out there. `tools` holds the tool of each, and each tool that it called; `tool` stands for one that the
+client cannot tell. `sessions` holds the session of each subagent whose report is among them. An array holds at most
+1,024 strings of at most 256 bytes each; a member beyond these bounds or of another shape makes the body malformed: the
+answer is `invalid_params`, where Section 7.12 does not answer first. A client that can read neither its request nor its
+session's messages names `tool` alone, so its write is refused there, and can be made in a later step. A client that
+does not know the member sends none, and its write is judged as it would be if no client sent it: the daemon can take it
+where it is the transient answer and no pass has shown the result. The daemon takes the client's word on the member as
+it does on the transcript: a client that leaves a transient result out of it lets in no write that would be refused
+without the member.
+
+On a route with a transient tool this section refuses a write whose `tools` name a transient one, one of whose `results`
+a pass has withheld under the list of its day, or one of whose `sessions` waits for the answer to a transient result,
+whether or not a pass has shown the daemon the request. A session that Section 7.2 refuses on the route counts for
+nothing. The refusal is the one above, in the same bytes and at the same place in the order of checks; the user's own
+mark and an erase are not refused. The member refuses nothing else, and lets no write in that would be refused without
+it. On a route without a transient tool it is held to its shape and changes nothing else.
+
+On a route with a transient tool, or in a session in
 which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
-stored the list, since the list can be an argument of a transient answer that no pass has shown. When the route's tool
+stored the list, since the list can be an argument of a transient answer that no pass has shown. So it does on every route where
+the request's optional `answered_calls` names a withheld result, both as Section 7.9 has them for a message: here it names those that the step answers which made the list. When the route's tool
 list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
-the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
+the anchor from its `todo_synthetic_anchor`. So it does on every route where its optional `answered_calls` for the step that made
+that list names a withheld result. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
 newest to-do call that stands behind the last rendered segment and in no transient answer.
 

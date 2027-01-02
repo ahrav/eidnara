@@ -66,6 +66,7 @@ import {
     type Turn,
 } from "../../shared/notice-turn";
 import { requestTimeouts } from "../../shared/provider-address";
+import { answersAt, noteRequest } from "../../shared/request-answers";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -8485,6 +8486,73 @@ describe("eidnara hook", () => {
             ]);
             expect(limits).toEqual([undefined, 32, 32]);
         });
+
+        it("names the call of a result ahead of 32 messages that answer nothing", async () => {
+            useTempDataHome("capture-answered-far-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const start = { type: "step-start" };
+            const state = { status: "completed", input: {}, output: "made" };
+            const part = { type: "tool", callID: "call-1", tool: "vault", state };
+            const transcript = [assistantMessage("looks", [start, part])];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            client.session.messages = mock(async ({ query }: { query?: { limit?: number } }) => ({
+                data: transcript.slice(-(query?.limit ?? transcript.length)),
+            })) as never;
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            for (let at = 0; at < 40; at++) {
+                const broken = assistantMessage(`broken-${at}`, [start]);
+                Object.assign(broken.info as object, { error: { name: "MessageAbortedError" } });
+                transcript.push(broken);
+            }
+            await hook.event(idle);
+            const todo = { ...part, callID: "todo-1", tool: "todowrite" };
+            const said = { type: "text", text: "Seven." };
+            transcript.push(assistantMessage("answers", [start, said, todo]));
+            await hook.event(idle);
+            const args = { todos: [{ status: "pending", priority: "high", content: "Keep it" }] };
+            const call = { tool: "todowrite", sessionID: SESSION, callID: "todo-1", args };
+            await hook["tool.execute.after"](call);
+            await hook.memoryCaptureDrain.settle();
+            await Bun.sleep(0);
+            const calls = [{ id: "call-1", tool: "vault" }];
+            const bodies = fake.calls.map(({ method, body }) => ({ method, ...(body as object) }));
+            const offers = bodies.flatMap((body) =>
+                body.method === "memory.capture"
+                    ? (body as unknown as { messages: CaptureMessage[] }).messages
+                    : body.method === "todo_state.set"
+                      ? [body as unknown as CaptureMessage]
+                      : [],
+            );
+            expect(offers.map(({ answered_calls: of }) => of)).toEqual([calls, calls]);
+        });
+
+        it("names the call of a result that an earlier checkpoint has read", async () => {
+            useTempDataHome("capture-answered-call-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const start = { type: "step-start" };
+            const state = { status: "completed", input: {}, output: "made" };
+            const part = { type: "tool", callID: "call-1", tool: "vault", state };
+            const transcript = [assistantMessage("looks", [start, part])];
+            const { hook } = createCaptureHook(fake, transcript);
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            transcript.push(assistantMessage("answers", [start, { type: "text", text: "Seven." }]));
+            await hook.event(idle);
+            await hook.memoryCaptureDrain.settle();
+            const offers = fake.calls.filter(({ method }) => method === "memory.capture");
+            const offered = offers.flatMap(
+                ({ body }) => (body as { messages: CaptureMessage[] }).messages,
+            );
+            const calls = [{ id: "call-1", tool: "vault" }];
+            expect(offered.map(({ id, answered_calls: of }) => [id, of])).toEqual([
+                ["answers", calls],
+            ]);
+        });
     });
 
     for (const entry of ["hook", "wrapper"] as const) {
@@ -11883,6 +11951,54 @@ describe("eidnara hook", () => {
                     owner_message_id: "msg-owner",
                 },
             },
+        ]);
+    });
+
+    it("names the calls that the step of a todowrite answers, and sends the lists in their order", async () => {
+        useTempDataHome("hook-todo-answers-");
+        const fake = createFakeModuleClient();
+        const client = createClientMock();
+        const sessionID = "ses-todo-answers";
+        const row = (id: string, parts: object[], completed?: number) => ({
+            info: { id, role: "assistant", sessionID, time: { created: 1, completed } },
+            parts: [{ type: "step-start" }, ...parts],
+        });
+        const tool = (callID: string, name: string, status: string) => {
+            return { type: "tool", callID, tool: name, state: { status, input: {} } };
+        };
+        const ahead = [
+            row("m0", [tool("call-0", "vault", "completed")], 2),
+            row("m1", [tool("call-1", "ledger", "completed")], 2),
+        ];
+        const beside = tool("call-2", "vault", "completed");
+        const first = [...ahead, row("m2", [beside, tool("todo-1", "todowrite", "running")])];
+        const reads = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+        let begun = 0;
+        client.session.messages = mock(() => reads[begun++]?.promise) as never;
+        const deps = createDeps({ client, rustModeModuleClient: fake.client });
+        const hook = requireHook(createEidnaraHook(deps));
+        for (const callID of ["todo-1", "todo-2", "todo-3"]) {
+            const args = { todos: [{ status: "pending", priority: "high", content: callID }] };
+            await hook["tool.execute.after"]({ tool: "todowrite", sessionID, callID, args });
+        }
+        const ended = row("m2", [beside, tool("todo-1", "todowrite", "running")], 2);
+        const second = [...ahead, ended, row("m3", [tool("todo-2", "todowrite", "running")])];
+        reads[2]?.reject(new Error("made"));
+        reads[1]?.resolve({ data: second });
+        await Bun.sleep(0);
+        const sent = () =>
+            fake.calls
+                .filter(({ method }) => method === "todo_state.set")
+                .map(({ body }) => body as Record<string, unknown>)
+                .map(({ owner_message_id: id, answered_calls: calls }) => [id, calls]);
+        expect(sent()).toEqual([]);
+        reads[0]?.resolve({ data: first });
+        await Bun.sleep(0);
+        // The result beside the first list is one that the next step answers. The third list could not be read for it.
+        expect(sent()).toEqual([
+            ["todo-1", [{ id: "call-1", tool: "ledger" }]],
+            ["todo-2", [{ id: "call-2", tool: "vault" }]],
+            ["todo-3", undefined],
         ]);
     });
 
@@ -16432,6 +16548,16 @@ describe("rust-mode guidance fetch", () => {
                 expect(asked[0]).toBe("session.delete ses-gone");
                 expect(asked).toContain("memory.capture.next ses-next");
                 expect(noted()).toBe(0);
+            });
+
+            it("lets go of what the newest request held as its session is deleted", async () => {
+                const { hook } = laterProcess();
+                const told = async () => (await answersAt(BACK, "c1", () => undefined)).tools;
+                noteRequest(BACK)([{ role: "toolResult", toolName: "vault" }]);
+                expect(await told()).toEqual(["vault"]);
+                const properties = { info: { id: BACK } };
+                await hook.event({ event: { type: "session.deleted", properties } });
+                expect(await told()).toEqual(["tool"]);
             });
 
             // Rejects a queued drain that asks for no deletion at its turn, and one that takes its session's opening with it.

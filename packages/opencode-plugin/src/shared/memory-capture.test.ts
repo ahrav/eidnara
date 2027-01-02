@@ -42,6 +42,7 @@ import {
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
 } from "./memory-capture";
+import { callsAhead } from "./request-answers";
 import { FAILURE_CAUSES } from "./summarizer-failure";
 
 const message: CaptureMessage = {
@@ -1376,6 +1377,115 @@ describe("capture native source adapters", () => {
             { id: "u", role: "user", text: "Project fact" },
             { id: "a", role: "assistant", text: "A decision" },
         ]);
+    });
+
+    it("names in each answer the calls whose results it answers", () => {
+        const pi = (id: string, message: object) => ({ type: "message", id, message });
+        const says = (text: string, stopReason = "stop") => ({
+            role: "assistant",
+            stopReason,
+            content: [{ type: "text", text }],
+        });
+        const result = (id: unknown, tool: unknown) => ({
+            role: "toolResult",
+            toolCallId: id,
+            toolName: tool,
+            content: [{ type: "text", text: "made" }],
+        });
+        const named = (messages: Iterable<CaptureMessage>) =>
+            [...messages].map(({ id, answered_calls: calls }) => [
+                id,
+                calls?.map(({ id, tool }) => `${id} ${tool}`),
+            ]);
+        const entries = [
+            pi("call", says("I look.", "toolUse")),
+            pi("r1", result("c1|item", "vault")),
+            pi("r2", result("c2", "ledger")),
+            { type: "compaction", id: "between" },
+            pi("aborted", says("half", "aborted")),
+            pi("asks", { role: "user", content: "go on" }),
+            pi("answers", says("It holds seven maps.")),
+            pi("later", says("Nothing more.")),
+            pi("r3", result(undefined, "vault")),
+            pi("r4", result("c4", null)),
+            pi("unread", says("I cannot tell.")),
+        ];
+        const both = ["c1|item vault", "c2 ledger"];
+        expect(named(piCaptureMessages(entries))).toEqual([
+            ["call", undefined],
+            ["asks", undefined],
+            ["answers", both],
+            ["later", undefined],
+            // The daemon has this name for a result that gives none.
+            ["unread", ["c4 tool"]],
+        ]);
+        // What was offered before stands ahead.
+        const ahead = entries.slice(0, 5);
+        expect(named(piCaptureMessages(entries.slice(5, 7), { ahead }))).toEqual([
+            ["asks", undefined],
+            ["answers", both],
+        ]);
+
+        const row = (id: string, parts: object[]) => ({
+            info: { id, role: "assistant", sessionID: "s", time: { created: 1, completed: 2 } },
+            parts,
+        });
+        const text = (words: string) => ({ type: "text", text: words });
+        const tool = (callID: string, name: string, status = "completed") => ({
+            type: "tool",
+            callID,
+            tool: name,
+            state: { status, input: {} },
+        });
+        const start = { type: "step-start" };
+        const rows = [
+            row("m1", [start, tool("c1", "vault"), tool("c2", "ledger", "error")]),
+            row("m2", [start, text("Seven."), tool("c3", "vault"), start, text("And two more.")]),
+            row("m3", [start, text("Nothing more."), tool("c4", "vault", "running")]),
+            row("m4", [start, text("Still nothing.")]),
+            // What the provider ran is answered by what the same step says behind it.
+            row("m5", [
+                start,
+                { ...tool("c5", "search"), metadata: { providerExecuted: true } },
+                text("Two hits."),
+            ]),
+            row("m6", [start, tool("c6", "vault")]),
+            // The line that the person ran answers nothing, and a text with no mark of a step is an answer.
+            row("m7", [tool("c7", "bash")]),
+            row("m8", [text("Six and seven.")]),
+            row("m9", [start, text("Nothing again.")]),
+        ];
+        const each = [
+            ["m2", ["c1 vault", "c2 ledger", "c3 vault"]],
+            ["m3", undefined],
+            ["m4", undefined],
+            ["m5", ["c5 search"]],
+            ["m8", ["c6 vault", "c7 bash"]],
+            ["m9", undefined],
+        ];
+        expect(named(openCodeCaptureMessages(rows))).toEqual(each as never);
+        const behind = openCodeCaptureMessages(rows.slice(1), { ahead: rows.slice(0, 1) });
+        expect(named(behind)).toEqual(each as never);
+        // Of two calls under one id, the last one is the one that is under way.
+        const twice = [
+            row("n1", [start, tool("c1", "vault")]),
+            row("n2", [start, tool("todo", "todowrite")]),
+            row("n3", [start, tool("c3", "ledger")]),
+            row("n4", [start, tool("todo", "todowrite")]),
+        ];
+        const last = { calls: [{ id: "c3", tool: "ledger" }], isWhole: true };
+        expect(callsAhead(twice, "todo")).toEqual(last);
+        // The step that makes it has not ended, and can follow what the provider ran within it.
+        const ran = { ...tool("c4", "search"), metadata: { providerExecuted: true } };
+        const live = row("n4", [start, ran, tool("todo", "todowrite", "running")]);
+        const time = { created: 1 };
+        const going = [...twice.slice(0, 3), { ...live, info: { ...live.info, time } }];
+        expect(callsAhead(going, "todo").calls.map(({ id }) => id)).toEqual(["c3", "c4"]);
+        // Each part of a split message says it.
+        const long = { id: "long", role: "assistant" as const, text: "x".repeat(40_000) };
+        const calls = [{ id: "c1", tool: "vault" }];
+        const parts = [...captureFragments({ ...long, answered_calls: calls })];
+        expect(parts.map((part) => part.answered_calls)).toEqual([calls, calls, calls]);
     });
 
     it("takes complete OpenCode text without mutating signed reasoning", () => {

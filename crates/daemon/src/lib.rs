@@ -1175,7 +1175,7 @@ const STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS: [&str; 5] = [
 ];
 /// Assembly reads these from the final batch alone, so an earlier batch that holds the key of one, a `null` among them, is
 /// refused and its seed discarded.
-const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 16] = [
+const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 17] = [
     "seed_boundary_id",
     "workspace",
     "last_todo_state",
@@ -1186,6 +1186,7 @@ const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 16] = [
     "auto_search_hint_skipped",
     "user_hints_replace_session",
     "todo_synthetic_anchor",
+    "answered_calls",
     "emergency_latches",
     "pending_compaction_marker",
     "deferred_execute_state",
@@ -1292,6 +1293,9 @@ struct ModuleStateSyncWire {
     /// None means omitted; Some(None) is an explicit anchor clear.
     #[serde(default, deserialize_with = "deserialize_nullable")]
     todo_synthetic_anchor: Option<Option<TodoSyntheticAnchorSeedWire>>,
+    /// The calls whose results the step answered that made the to-do list, by their digests.
+    #[serde(default, deserialize_with = "transient::read_answered")]
+    answered_calls: BTreeSet<String>,
     #[serde(default)]
     emergency_latches: Option<EmergencyLatchSeedWire>,
     /// None means omitted; Some(None) is an explicit clear.
@@ -3983,7 +3987,7 @@ fn is_passed_through(response: &transform::TransformResponse) -> bool {
     response.action == memory_store::PassAction::Passthrough.as_str()
 }
 
-/// What capture takes of a pass on a route with a transient tool, or of a session that has withheld something, once it has committed.
+/// What capture takes of a pass on a route with a transient tool, or over a window in which something can be withheld, once it has committed.
 struct AfterCommit {
     checkpoint: Option<memory_capture::CaptureCheckpoint>,
     shown: memory_capture::Shown,
@@ -8713,13 +8717,10 @@ impl HandlerCore {
             return false;
         };
         let (session, store) = (binding.session.clone(), self.store());
-        if binding.config.transient_tools.is_empty() {
-            let is_told = self.wait_is_told(&session);
-            if !is_told
-                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
-            {
-                return false;
-            }
+        if binding.config.transient_tools.is_empty()
+            && (!self.wait_is_told(&session) || self.is_anothers(&session, &binding).await)
+        {
+            return false;
         }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
@@ -8733,6 +8734,41 @@ impl HandlerCore {
                 true
             }
         }
+    }
+
+    /// Whether a memory or note write in the session of `channel` is refused: where `transient_result_waits`, and on a
+    /// route that lists a tool where the write says that it `answers` a result that is kept out.
+    pub(crate) async fn refuses_a_write(
+        &self,
+        channel: RouteHandle,
+        answers: Option<transient::Answers>,
+    ) -> bool {
+        if self.transient_result_waits(channel).await {
+            return true;
+        }
+        let (Some(answers), Ok(binding)) = (answers, self.facade_binding(channel)) else {
+            return false;
+        };
+        let tools = &binding.config.transient_tools;
+        if tools.is_empty() || answers.tools.iter().any(|tool| tools.matches(tool)) {
+            return !tools.is_empty();
+        }
+        let (store, session) = (self.store(), binding.session.clone());
+        let read = move || store.and_then(|store| answers.waiting(&store, &session));
+        let Ok(Some(waiting)) = kernel_routes::blocking(read).await else {
+            return true;
+        };
+        for session in waiting {
+            if !self.is_anothers(&session, &binding).await {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether the route of `binding` is refused `session`, as one of another root or person.
+    async fn is_anothers(&self, session: &str, binding: &SessionBinding) -> bool {
+        matches!(self.ask_lineage(session, binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
     }
 
     async fn handle_todo_state_set_value(
@@ -8762,6 +8798,11 @@ impl HandlerCore {
         let Some(normalized) = crate::injection::normalize_todo_state_json(state_json) else {
             return invalid_params_error("state_json must be a JSON todo array");
         };
+        let answers =
+            (request.get("answered_calls")).map_or(Ok(BTreeSet::new()), transient::read_answered);
+        let Ok(answers) = answers else {
+            return invalid_params_error("todo_state.set carries malformed answered_calls");
+        };
         let state_hash = sha256_hex(normalized.as_bytes());
         let store = match store {
             Some(store) => store,
@@ -8774,13 +8815,18 @@ impl HandlerCore {
         if !binding.config.transient_tools.is_empty() {
             return respond(json!({ "ok": true }));
         }
-        match store.set_todo_state_by_route(
-            &session_id,
-            &normalized,
-            owner_message_id,
-            &state_hash,
-            route_lineage(&binding.reader()),
-        ) {
+        // So is one that the call says to answer a result which a pass has withheld.
+        let withheld = transient::answers_withheld(&store, &binding.reader(), &answers);
+        match withheld.and_then(|is_withheld| match is_withheld {
+            true => Ok(TodoStateSetOutcome::Noop),
+            false => store.set_todo_state_by_route(
+                &session_id,
+                &normalized,
+                owner_message_id,
+                &state_hash,
+                route_lineage(&binding.reader()),
+            ),
+        }) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
             }
@@ -11509,25 +11555,43 @@ impl HandlerCore {
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
+        let refused = |message: String| PreparedOutcome::Error {
+            code: "transform_failed".to_owned(),
+            message,
+        };
+        // A descent that this pass is to make shows another array, and sets the mark for the later ones alone. None comes where the harness folds, into a session that has folds of its own, or behind an edge that was answered for good.
+        let descends = |meta: &ModuleMeta| {
+            parsed.lineage_switched
+                && (binding.config.eidnara_folds() || meta.eidnara_folds == Some(true))
+                && meta.coverage_ordinal.is_none()
+                && (meta.lineage_descent_disposition.is_empty()
+                    || meta.lineage_descent_target_key != parsed.session_id)
+        };
+        let asks =
+            (pass_load.as_ref()).is_ok_and(|meta| meta.asks_what_was_withheld() || descends(meta));
+        let keys = transient::keeper_keys(&binding.reader());
+        let asked =
+            asks.then(|| transient::withheld_ahead(&store, &keys, None, parsed.messages.iter()));
+        let ahead = match asked.transpose() {
+            Ok(ahead) => ahead.unwrap_or_default(),
+            Err(error) => return refused(error.to_string()),
+        };
         let withholds = !parsed.transient_tools.is_empty()
+            || !ahead.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
+        let native = transient::native_rows(&parsed, serializer_profile == SerializerProfile::Pi);
         // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
         let is_unknown = parsed.transient_tools.is_empty()
             && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                TransientAnswers::in_window(&store, &parsed, meta)
+                TransientAnswers::in_window(&store, &parsed, meta, (&keys, ahead), &native)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {
                 Ok(answers) => answers,
-                Err(message) => {
-                    return PreparedOutcome::Error {
-                        code: "transform_failed".to_owned(),
-                        message,
-                    };
-                }
+                Err(message) => return refused(message),
             };
         }
         let permit = match self.acquire_unit_permit().await {
@@ -11547,7 +11611,7 @@ impl HandlerCore {
             parsed.messages.len(),
             entry.meter.reserve(),
         );
-        // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
+        // On a route with a transient tool, and where this session or an earlier one of the project has withheld something of the window, no message is a source until a pass that holds it has committed.
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
         let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
@@ -11584,7 +11648,7 @@ impl HandlerCore {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),
             project: binding.kernel_project.clone(),
-            window: parsed.native_messages.clone().unwrap_or_default(),
+            window: native,
             epoch: self.source_capture.epoch(),
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,
@@ -13595,7 +13659,7 @@ impl HandlerCore {
                 })
                 .collect::<Vec<_>>()
         });
-        let mut todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
+        let todo_synthetic_anchor_present = parsed.todo_synthetic_anchor.is_some();
         // Only an explicit JSON `null` clears the anchor. A non-null seed that does not rebuild
         // to its own `call_id` is malformed and must not be read as a clear.
         let todo_synthetic_anchor = match parsed.todo_synthetic_anchor.flatten() {
@@ -13616,17 +13680,23 @@ impl HandlerCore {
             }
         };
         // As `todo_state.set` stores none there: what is stored stays. The store sees to a session that has withheld something.
-        if !binding.config.transient_tools.is_empty() {
-            todo_synthetic_anchor_present = false;
-            parsed.last_todo_state = match store.load_meta(&binding.session) {
-                Ok(meta) => meta.last_todo_state,
-                Err(error) => {
-                    return PreparedOutcome::Error {
-                        code: "store_load_failed".to_string(),
-                        message: error.to_string(),
-                    };
-                }
-            };
+        let answers = transient::answers_withheld(store, &binding.reader(), &parsed.answered_calls);
+        let stored = answers.and_then(|is_withheld| {
+            let keeps = is_withheld || !binding.config.transient_tools.is_empty();
+            keeps.then(|| store.load_meta(&binding.session)).transpose()
+        });
+        let stored = match stored {
+            Ok(stored) => stored,
+            Err(error) => {
+                return PreparedOutcome::Error {
+                    code: "store_load_failed".to_string(),
+                    message: error.to_string(),
+                };
+            }
+        };
+        let keeps_todo = stored.is_some();
+        if let Some(meta) = stored {
+            parsed.last_todo_state = meta.last_todo_state;
         }
         let emergency_latches = parsed.emergency_latches.map(|seed| {
             (
@@ -13728,7 +13798,7 @@ impl HandlerCore {
             project_memory_epoch: parsed.project_memory_epoch,
             acked_watermarks,
         };
-        match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader())) {
+        match store.apply_state_sync_by_route(sync, keeps_todo, route_lineage(&binding.reader())) {
             Ok(result) => {
                 self.set_note_evaluation_capability(
                     binding.kernel_project.root(),
@@ -15983,6 +16053,10 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
+        let said = request.get("answers");
+        let Ok(answers) = said.map_or(Ok(None), transient::read_answers) else {
+            return invalid_params_error("eidnara_note carries malformed answers");
+        };
         // Ahead of the look for a waiting step: a first pass behind that can leave one.
         let looked = Some(self.first_marks());
         // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing. A route that lists no tool asks it where the session's wait is told: what a pass withheld stays withheld behind an emptied list.
@@ -15990,7 +16064,7 @@ impl HandlerCore {
             && let Ok(binding) = self.facade_binding(channel)
             && (!binding.config.transient_tools.is_empty() || self.wait_is_told(&binding.session))
             && let lineage = self.ask_lineage(&binding.session, &binding).await
-            && self.transient_result_waits(channel).await
+            && self.refuses_a_write(channel, answers).await
         {
             #[cfg(test)]
             self.at_step(&format!("transient_looked:{}", binding.session));
@@ -19707,6 +19781,7 @@ fn assemble_state_sync_seed(
         auto_search_hint_skipped: final_batch.auto_search_hint_skipped,
         user_hints_replace_session: final_batch.user_hints_replace_session,
         todo_synthetic_anchor: final_batch.todo_synthetic_anchor,
+        answered_calls: final_batch.answered_calls,
         emergency_latches: final_batch.emergency_latches,
         pending_compaction_marker: final_batch.pending_compaction_marker,
         deferred_execute_state: final_batch.deferred_execute_state,
@@ -49134,6 +49209,7 @@ mod tests {
             ("auto_search_hint_skipped", &count),
             ("user_hints_replace_session", &json!(false)),
             ("todo_synthetic_anchor", &Value::Null),
+            ("answered_calls", &json!([])),
             ("emergency_latches", &Value::Null),
             ("pending_compaction_marker", &Value::Null),
             ("deferred_execute_state", &Value::Null),

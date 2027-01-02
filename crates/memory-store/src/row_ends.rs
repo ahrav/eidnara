@@ -61,7 +61,8 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and empties the answers of
+/// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and by the key of a withheld call those that the
+/// session wrote, and empties the answers of
 /// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
 /// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
@@ -89,7 +90,19 @@ const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
 /// The result of a tool that the user lists as transient, and what the model answers to it, has a fixed word here in the
 /// place of its digest.
-const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
+const IDENTITIES: FamilyRows = Kind(
+    "block_identities",
+    "a session's",
+    Digest("identities"),
+    PASS_ENDS,
+);
+/// By these a fork withholds what the session that it came from has withheld. A reset and a descent leave them.
+const WITHHELD_CALLS: FamilyRows = Kind(
+    "block_identities",
+    "a call whose result a session withheld",
+    Neither,
+    &[DELETE],
+);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
 /// The row of a result of a tool that the user lists as transient, or of what the model answers to it, holds none of its
 /// words.
@@ -242,6 +255,7 @@ impl DurableWriteFamily {
                 PASS_TRACE,
                 SESSION_ROOTS,
                 IDENTITIES,
+                WITHHELD_CALLS,
                 All("covered_system_messages", Words, PASS_ENDS),
                 FRONTIERS,
                 TAGS,
@@ -788,7 +802,11 @@ mod tests {
         ];
         let of_themselves: &[&str] =
             &["that some call retires", "of an owner that nothing retires"];
-        let expected: [(&str, &[&str]); 12] = [
+        let expected: [(&str, &[&str]); 13] = [
+            (
+                "block_identities",
+                &["a session's", "a call whose result a session withheld"],
+            ),
             ("cache_state", &["a session's", "the switch of capture"]),
             ("candidates", &["an accepted proposal", "any other"]),
             (

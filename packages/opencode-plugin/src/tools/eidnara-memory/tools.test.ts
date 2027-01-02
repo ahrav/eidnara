@@ -3180,6 +3180,31 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         return { execute, asked, sentWhileOpen, roots, transport, kernel };
     }
 
+    // Rejects a tool that asks behind the look for the session's directory or behind the question: the user can stop the
+    // turn and send the next request in either.
+    test("asks what its step answers ahead of each other wait, for a write alone", async () => {
+        const order: string[] = [];
+        const answers = { results: [], tools: ["vault"], sessions: [] };
+        const answersAt = async (...call: unknown[]) => {
+            order.push(call.join(" "));
+            return answers;
+        };
+        const looks = async () => {
+            order.push("directory");
+            return ROOT;
+        };
+        const { execute, transport } = asking(() => order.push("question"), looks, { answersAt });
+        expect(await execute(createArgs("Keep it lit."), "call-names")).toContain("applied");
+        expect(order.slice(0, 3)).toEqual([`${SESSION} call-names`, "directory", "question"]);
+        const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+        expect(commits.map(({ body }) => (body as Record<string, unknown>).answers)).toEqual([
+            answers,
+        ]);
+        order.length = 0;
+        await execute({ action: "get", objectIds: ["mem_a"] }, "call-list");
+        expect(order).toEqual(["directory"]);
+    });
+
     function question(action: EidnaraMemoryAction, ids = {}) {
         const metadata = { action, ...ids };
         return { permission: "eidnara_memory", patterns: [action], always: [action], metadata };

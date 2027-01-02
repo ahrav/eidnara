@@ -168,6 +168,9 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 }
                 const action = rawAction as EidnaraMemoryAction;
                 args.action = action;
+                const asks = isEidnaraMemoryMutation(action) ? deps.answersAt : undefined;
+                const callId = toolCallIdFromContext(toolContext);
+                const answers = await asks?.(toolContext.sessionID, callId);
                 assertEidnaraMemoryWriteShape(args);
                 const directory = deps.resolveSessionDirectory
                     ? await deps.resolveSessionDirectory(
@@ -214,6 +217,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     sessionId: toolContext.sessionID,
                     projectRoot,
                 });
+                client.answers = answers;
                 return await executeEidnaraMemory({
                     client,
                     args,

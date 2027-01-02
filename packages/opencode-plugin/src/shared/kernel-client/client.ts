@@ -12,6 +12,7 @@ import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } fr
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
+import type { Answers } from "../request-answers";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -436,6 +437,11 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 
 export class KernelClient {
     private readonly options: KernelClientOptions;
+    /**
+     * What each commit and preview says of the results that its step answers, set by the tool whose call made the client.
+     * No two calls share a client.
+     */
+    answers: Answers | undefined;
     private readonly transport: KernelTransport;
     /** Whether memory is on for the session's project. */
     readonly enabled: boolean;
@@ -861,6 +867,7 @@ export class KernelClient {
             operations: args.operations,
             source_kind: sourceKind,
             ...(preview ? { preview: true } : {}),
+            answers: this.answers,
             ...(args.assertedSourceClass === undefined
                 ? {}
                 : { asserted_source_class: args.assertedSourceClass }),

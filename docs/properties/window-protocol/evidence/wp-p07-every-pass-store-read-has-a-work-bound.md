@@ -61,6 +61,15 @@ moved by line diff; each cited test name found there.
   (`crates/daemon/src/transform_read_bound.rs:103`, since #874); #833 prunes to
   window mids in the meta CAS (`prune_block_identities`,
   `crates/daemon/src/transform.rs:5260`): O(W).
+- What earlier sessions withheld (#2424): the handler asks ahead of the pass
+  of a session that the store does not know, and of each later one until a
+  window has reached the array's end
+  (`crates/memory-store/src/lib.rs#withheld_among`). At most three key seeks
+  for each result of the window, and as many more where the route names a
+  person. The inventory drives no handler, so
+  `crates/daemon/src/transient_tests.rs#a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end`
+  counts it with each other statement over the table: the same rows and VM
+  steps over 5,000 more calls of the project and 5,000 more rows of one call.
 - #833 D15 run (`cf89a9c2`, Rust 1.98.1, release test build, W = 300, 30
   samples per point, active summarizer, overlays over the whole session), N =
   1M / H = 50k rows / VM steps: HARD coverage snapshot 1,222 / 6,530, tags 320

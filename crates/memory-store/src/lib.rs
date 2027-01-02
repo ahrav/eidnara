@@ -599,7 +599,8 @@ pub const PASS_SCHEDULER_TELEMETRY_MAX_BYTES: usize =
 /// What a deletion of a session took from the store.
 pub struct DeletedSession {
     /// The rows it deleted, and of the capture queue's those of the route's own queues and of the same project that name
-    /// nobody: what it took of another person or project is not told.
+    /// nobody: what it took of another person or project is not told. Those of the calls whose results the session withheld,
+    /// which stand under each project, are not counted either.
     pub rows: usize,
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
     /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
@@ -2738,6 +2739,14 @@ pub struct ModuleMeta {
     /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_withheld: bool,
+    /// Set while each window that the store has seen of the session was cut ahead of the end of the array. Until then a window can show what came into the session with its very first pass, so each pass asks
+    /// what an earlier session of the project withheld ([`MemoryStore::withheld_among`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub end_unseen: bool,
+    /// A digest of the calls that the newest pass over a withheld result stored ([`TransformOverlayBatch::withheld_calls`]).
+    /// By it a pass with other ones is stored, also where nothing else changes. `None` until a pass of this build stored some.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps_calls: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -2936,10 +2945,25 @@ const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
 const CAPTURE_MARK_SELECT: &str =
     "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
 
+/// Begins the key under which `block_identities` holds the calls whose results a project's sessions have withheld. The digest
+/// of the project's root stands behind it. A row's `mid` is the digest of a call, a colon and the session that withheld its
+/// result, or a semicolon for the colon where it did only because the result repeats an answer's call. No session has such a key, as none has [`CAPTURE_MARK_ROW`], and a build that knows nothing of these rows reads
+/// each session's as before.
+const WITHHELD_CALLS: &str = "eidnara\0withheld-call:";
+/// The first key behind all that [`WITHHELD_CALLS`] begins.
+const BEHIND_WITHHELD_CALLS: &str = "eidnara\0withheld-call;";
+
 /// Maximum disjoint runs of certified history identities kept in one session's metadata.
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
 
 impl ModuleMeta {
+    /// Whether a pass has to ask what an earlier session of the project withheld: until the store has seen a window of the
+    /// session that reached the end of the array ([`Self::end_unseen`]). A row that another call made ahead of each pass has
+    /// seen none, whichever build made it, and a reset of the folds leaves what was seen.
+    pub fn asks_what_was_withheld(&self) -> bool {
+        self.end_unseen || (self.last_committed_pass_at_ms == 0 && self.last_recut.is_none())
+    }
+
     fn record_history_identity_run(&mut self, first: i64, last: i64) {
         if let Some(tail) = self.history_identity_runs.last_mut()
             && tail.1.checked_add(1) == Some(first)
@@ -3106,6 +3130,10 @@ pub struct TransformOverlayBatch<'a> {
     /// of that stay, without their receipts. Native adoption sets it: a legacy compaction-off row
     /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
+    /// The project, by the digest of its root, and the digests of the calls whose results the pass withholds for a cause that
+    /// stays. By them a session that the store does not know withholds the same results ([`MemoryStore::withheld_among`]). What
+    /// a digest is of is the caller's to say, and it holds no colon. These alone are no reason to commit.
+    pub withheld_calls: Option<(&'a str, &'a BTreeMap<String, bool>)>,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
     pub created_at_ms: i64,
 }
@@ -5935,6 +5963,30 @@ fn apply_block_identity_delta(
         }
     }
     BLOCK_IDENTITY_ROWS.retire_owners(tx, session_id, unreferenced)
+}
+
+/// Stores that `session_id` has withheld the results of `calls`. As the copy of a descent does, a row names no scanned
+/// document: it holds digests and the session's id alone.
+fn keep_withheld_calls(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    project: &str,
+    calls: &BTreeMap<String, bool>,
+) -> rusqlite::Result<()> {
+    if calls.is_empty() {
+        return Ok(());
+    }
+    let calls = serde_json::to_string(calls).map_err(stored_row_serde_error)?;
+    tx.prepare_cached(
+        "INSERT OR IGNORE INTO block_identities (session_id, mid, identities)
+         SELECT ?1, key || iif(value, ';', ':') || ?2, '[]' FROM json_each(?3)",
+    )?
+    .execute(params![
+        format!("{WITHHELD_CALLS}{project}"),
+        session_id,
+        calls
+    ])?;
+    Ok(())
 }
 
 fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
@@ -10148,7 +10200,8 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Delete the session's rows: those of each table with a column `session_id`. Of `notes` it takes the type `session`
+    /// Delete the session's rows: those of each table with a column `session_id`, and those of the calls that it withheld,
+    /// under each project. Of `notes` it takes the type `session`
     /// under `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the
     /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
     /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
@@ -10164,7 +10217,7 @@ impl MemoryStore {
     /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
     /// as a secret gets none. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
-    /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
+    /// person or project queued and those of the calls that the session withheld ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's last text also in a row of `changefeed` and, for a note that an
@@ -10257,6 +10310,12 @@ impl MemoryStore {
                     });
                 }
             }
+            // The session stands behind the 64 digits of the digest and one sign.
+            tx.execute(
+                "DELETE FROM block_identities
+                  WHERE session_id >= ?1 AND session_id < ?2 AND substr(mid, 66) = ?3",
+                params![WITHHELD_CALLS, BEHIND_WITHHELD_CALLS, session_id],
+            )?;
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
             // Each takes the time of the delete, less a millisecond for each later one, so the cap goes on by their order.
@@ -10522,6 +10581,45 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
+    /// Which of `calls` some session under one of `keys` has withheld the results of, or `by` has where it names one
+    /// ([`TransformOverlayBatch::withheld_calls`]), and whether each did only because the result repeats an answer's call. At
+    /// most three seeks for each under each key.
+    pub fn withheld_among(
+        &self,
+        keys: &[String],
+        by: Option<&str>,
+        calls: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, bool>, MemoryStoreError> {
+        if calls.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let keys: Vec<_> = (keys.iter())
+            .map(|key| format!("{WITHHELD_CALLS}{key}"))
+            .collect();
+        let asked = [serde_json::to_string(&keys), serde_json::to_string(calls)];
+        let [keys, asked] =
+            asked.map(|list| list.map_err(|error| MemoryStoreError::Serde(error.to_string())));
+        let (keys, asked) = (keys?, asked?);
+        // One seek for each sign. All that one sign begins stands ahead of the next one.
+        let has = |sign: char, next: char| {
+            format!(
+                "EXISTS(SELECT 1 FROM block_identities WHERE session_id IN (SELECT value FROM json_each(?1))
+                 AND mid >= asked.value || '{sign}' || ifnull(?3, '')
+                 AND mid < iif(?3 IS NULL, asked.value || '{next}', asked.value || '{sign}' || ?3 || char(0)))"
+            )
+        };
+        let (own, repeats) = (has(':', ';'), has(';', '<'));
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(&format!(
+                "SELECT value, NOT {own} FROM json_each(?2) AS asked WHERE {own} OR {repeats}"
+            ))?
+            .query_map(params![keys, asked, by], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect()
+        })?)
+    }
+
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
     /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
     /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
@@ -10575,7 +10673,7 @@ impl MemoryStore {
             .expect("covered system messages read")
     }
 
-    /// Returns default metadata for an absent row; invalid `meta` JSON returns
+    /// Returns for an absent row the metadata of a session of which the store holds nothing; invalid `meta` JSON returns
     /// [`MemoryStoreError::Serde`]. `core_state` is neither read nor validated, so a row
     /// whose core is corrupt still answers here where [`Self::load`] fails.
     pub fn load_meta(&self, session_id: &str) -> Result<ModuleMeta, MemoryStoreError> {
@@ -13025,6 +13123,7 @@ impl MemoryStore {
             channel1_append,
             identities,
             clear_identities,
+            withheld_calls,
             covered_systems,
             created_at_ms,
         } = overlays;
@@ -13290,6 +13389,9 @@ impl MemoryStore {
             }
             if let Some(identities) = identities {
                 apply_block_identity_delta(coordinated, session_id, next as i64, identities)?;
+            }
+            if let Some((project, calls)) = withheld_calls {
+                keep_withheld_calls(tx, session_id, project, calls)?;
             }
             if let Some(covered_systems) = covered_systems {
                 apply_covered_system_message_delta(
@@ -13557,15 +13659,16 @@ impl MemoryStore {
         &self,
         request: ModuleStateSyncRequest<'_>,
     ) -> Result<ModuleStateSyncResult, ModuleStateSyncError> {
-        self.apply_state_sync_by_route(request, None)
+        self.apply_state_sync_by_route(request, false, None)
     }
 
-    /// Apply an authority state update atomically after validating its sequence. A session that has withheld something keeps
-    /// its to-do list and its anchor, since those of the request can be what a transient answer said. `made_by` is as for
-    /// [`Self::set_todo_state_by_route`].
+    /// Apply an authority state update atomically after validating its sequence. With `keeps_todo`, and in a session that has
+    /// withheld something, the to-do list and its anchor stay as they are stored by then, since those of the request can be
+    /// what a transient answer said. `made_by` is as for [`Self::set_todo_state_by_route`].
     pub fn apply_state_sync_by_route(
         &self,
         request: ModuleStateSyncRequest<'_>,
+        keeps_todo: bool,
         made_by: Option<RouteLineage<'_>>,
     ) -> Result<ModuleStateSyncResult, ModuleStateSyncError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::AuthoritySeedRows);
@@ -13791,11 +13894,12 @@ impl MemoryStore {
                     anchors.len()
                 })
                 .unwrap_or(0);
-            let last_todo_state = match meta.has_withheld {
+            let keeps_todo = keeps_todo || meta.has_withheld;
+            let last_todo_state = match keeps_todo {
                 true => meta.last_todo_state.clone(),
                 false => last_todo_state.clone(),
             };
-            let takes_anchor = request.todo_synthetic_anchor_present && !meta.has_withheld;
+            let takes_anchor = request.todo_synthetic_anchor_present && !keeps_todo;
             let todo_synthetic_anchor_seeded = if takes_anchor {
                 meta.synthetic_todo = request.todo_synthetic_anchor.cloned();
                 true
@@ -15133,6 +15237,8 @@ impl MemoryStore {
             target_core.boundary_id = anchor.block_id.clone();
             target_core.reconcile_pending = false;
             target_meta = source_meta;
+            // No window of what the descendant shows from here on has reached the end yet, whatever its source or it has seen.
+            target_meta.end_unseen = true;
             // A descent imports the folds, not a complete identity inventory for their members.
             target_meta.history_identity_runs.clear();
             target_meta.deferred_coverage_cut = None;
@@ -15735,6 +15841,7 @@ impl MemoryStore {
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 has_withheld: prior_meta.has_withheld,
+                end_unseen: prior_meta.asks_what_was_withheld(),
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();
@@ -25576,7 +25683,7 @@ mod tests {
                     session_id,
                     ..history_segment_sync(nth, &[])
                 };
-                let synced = store.apply_state_sync_by_route(request, Some(route));
+                let synced = store.apply_state_sync_by_route(request, false, Some(route));
                 synced.map(drop).map_err(|error| error.to_string())
             }),
         ];
@@ -25903,7 +26010,7 @@ mod tests {
                 ..history_segment_sync(0, &[])
             };
             store
-                .apply_state_sync_by_route(request, by(person))
+                .apply_state_sync_by_route(request, false, by(person))
                 .unwrap();
         };
         for (session, person) in [
@@ -26012,7 +26119,9 @@ mod tests {
                 session_id: "another",
                 ..history_segment_sync(0, &[])
             };
-            store.apply_state_sync_by_route(request, nobodys).unwrap();
+            store
+                .apply_state_sync_by_route(request, false, nobodys)
+                .unwrap();
         };
         let mark = |store: &MemoryStore| {
             let marked = store.mark_transform_session_root("marked", "/root-a", HERS, 6);
@@ -26814,6 +26923,7 @@ mod tests {
                         channel1_append: Some(&channel1),
                         identities: None,
                         clear_identities: false,
+                        withheld_calls: None,
                         covered_systems: None,
                         created_at_ms: 10,
                     },
@@ -26891,6 +27001,7 @@ mod tests {
                         channel1_append: Some(&channel1),
                         identities: None,
                         clear_identities: false,
+                        withheld_calls: None,
                         covered_systems: None,
                         created_at_ms: 1,
                     },
@@ -27713,14 +27824,17 @@ mod tests {
     }
 
     /// A state sync that brings another list names no message for it, so the owner of the list before goes. The same list,
-    /// and a sync without one, leave the owner as it is.
+    /// and a sync without one, leave the owner as it is. Where the caller keeps the to-do list, the one that the store holds by
+    /// then stands with its owner, whatever the request brings.
     #[test]
     fn a_synced_list_has_no_owner_and_the_same_one_keeps_its_own() {
         let list = |task: &str| format!(r#"[{{"content":"{task}","status":"pending"}}]"#);
-        for (synced, keeps_owner) in [
-            (Some(list("two")), false),
-            (Some(list("one")), true),
-            (None, true),
+        for (synced, keeps_todo, keeps_owner) in [
+            (Some(list("two")), false, false),
+            (Some(list("one")), false, true),
+            (None, false, true),
+            (Some(list("two")), true, true),
+            (None, true, true),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
@@ -27728,14 +27842,15 @@ mod tests {
                 .set_todo_state("ses", &list("one"), "call-1", "hash-1")
                 .unwrap();
             let seq = store.load("ses").unwrap().meta.shadow_seq;
-            store
-                .apply_authority_state_sync(ModuleStateSyncRequest {
-                    last_todo_state: synced.clone(),
-                    ..history_segment_sync(seq, &[])
-                })
-                .unwrap();
+            let request = ModuleStateSyncRequest {
+                last_todo_state: synced.clone(),
+                ..history_segment_sync(seq, &[])
+            };
+            let applied = store.apply_state_sync_by_route(request, keeps_todo, None);
+            applied.unwrap();
             let meta = store.load("ses").unwrap().meta;
-            assert_eq!(meta.last_todo_state, synced);
+            let kept = keeps_todo.then(|| list("one"));
+            assert_eq!(meta.last_todo_state, kept.or(synced.clone()));
             let owner = meta.last_todo_state_owner_message_id.is_some();
             let hash = meta.last_todo_state_hash.is_some();
             assert_eq!((owner, hash), (keeps_owner, keeps_owner), "{synced:?}");

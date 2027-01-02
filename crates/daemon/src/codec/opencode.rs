@@ -175,10 +175,17 @@ pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow
                     kept["parts"] = Value::Null;
                 }
                 let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
-                Cow::Owned(format!("opencode-hash-{hash}"))
+                Cow::Owned(format!("{HASHED_KEY}{hash}"))
             },
             Cow::Borrowed,
         )
+}
+
+const HASHED_KEY: &str = "opencode-hash-";
+
+/// Whether `id` is the [`message_key`] of a message that has no id of its own.
+pub(crate) fn is_hashed_key(id: &str) -> bool {
+    id.starts_with(HASHED_KEY)
 }
 
 /// The role of `message`. A host's own summary is no word of the user's, whatever role its row names.
