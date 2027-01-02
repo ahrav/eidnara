@@ -24971,16 +24971,17 @@ mod tests {
     }
 
     /// SQLite says of a malformed store what it says behind some failed reads of a whole one, so an open that meets the
-    /// words is tried again until its window ends. The log tells of the first attempt that met them, and the last line
-    /// has the engine's words, the file, the likely cause and the remedy. Where they come while such an open tries
-    /// again for another cause, here a lock that another connection holds, they are told once as well, and the store
-    /// opens once it reads as whole and the lock is gone.
+    /// words is tried again until its window ends, and its last line has the engine's words, the file, the likely cause
+    /// and the remedy. Where they come while an open tries again for another cause, here a lock that another connection
+    /// holds, the log tells of them once as well, and the store opens once it reads as whole and the lock is gone. A
+    /// window as short as the first one here can end inside its first attempt, which then has no line of its own; that
+    /// a first attempt at such a store has one is held over the shipped host, in `lifecycle_cli`.
     ///
     /// Fails an open that ends at those words, one that tells of its first failed attempt alone, one that tells of each,
     /// and one that takes every error of the engine's for final.
     #[tokio::test]
-    async fn a_malformed_store_is_told_at_its_first_attempt_and_refused_with_the_remedy_at_the_window()
-     {
+    async fn a_malformed_store_is_refused_with_the_remedy_at_the_window_and_told_once_ahead_of_it()
+    {
         let dir = tempfile::tempdir().unwrap();
         let (descriptor, context) = store_directory(dir.path());
         let store = context.join("store.db");
@@ -24999,10 +25000,10 @@ mod tests {
             handler.begin_store_open(descriptor.clone()).unwrap();
             handler
         };
-        // Whole lines but for the window, which name no store.
-        let attempt = |cause: &str, window: u64| {
+        // The whole line, which names no store.
+        let attempt = |cause: &str| {
             format!(
-                "daemon: store open attempt failed: store: storage backend: {cause}; trying again for up to {window}s"
+                "daemon: store open attempt failed: store: storage backend: {cause}; trying again for up to 30s"
             )
         };
         let damaged = "database disk image is malformed";
@@ -25024,7 +25025,6 @@ mod tests {
                  whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
             )
         );
-        assert_eq!(standard_error.lines(1, &attempt(damaged, 1)).await.len(), 1);
         wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
         assert_eq!(storage_state(&handler).await, "unavailable");
         assert_eq!(std::fs::read(&store).unwrap(), malformed);
@@ -25034,7 +25034,7 @@ mod tests {
         holder.execute_batch("BEGIN IMMEDIATE").unwrap();
         let handler = open(30);
         standard_error
-            .lines(1, &attempt("database is locked", 30))
+            .lines(1, &attempt("database is locked"))
             .await;
         // The same bytes as above, written in place so that no attempt meets an empty file.
         let in_place = std::fs::File::options().write(true).open(&store).unwrap();
@@ -25042,17 +25042,14 @@ mod tests {
             std::os::unix::fs::FileExt::write_all_at(&in_place, bytes, 100).unwrap();
         };
         write(&malformed[100..200]);
-        standard_error.lines(1, &attempt(damaged, 30)).await;
+        standard_error.lines(1, &attempt(damaged)).await;
         assert_eq!(storage_state(&handler).await, "starting");
         write(&whole[100..200]);
         holder.execute_batch("ROLLBACK").unwrap();
         wait_for_store_open(&handler).await;
         assert_eq!(storage_state(&handler).await, "ready");
         // The log holds its lines in the order they were told in: a second one of the damage would stand here.
-        assert_eq!(
-            standard_error.lines(1, &attempt(damaged, 30)).await.len(),
-            1
-        );
+        assert_eq!(standard_error.lines(1, &attempt(damaged)).await.len(), 1);
     }
 
     /// The error of a first try that is tried again can quote a path, and a path can hold a line break or an escape.
