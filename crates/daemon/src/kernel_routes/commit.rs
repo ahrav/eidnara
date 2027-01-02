@@ -1511,7 +1511,7 @@ fn apply(
 /// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers: one that
 /// stands can answer an error, and its repeat runs none. The truncation is owed from the commit on, so that the store's
 /// maintenance tries again where this one is held back or does not run: in each of its calls whose steps all answered
-/// and whose walk counted no failed candidate. Behind an erase it marks alone: the settlement has the tries.
+/// and whose walk counted no failed candidate. Behind an erase it runs none: the settlement has the tries.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
@@ -1547,9 +1547,6 @@ fn run(
             applied
         },
     );
-    if overwrote {
-        store.owe_log_truncation();
-    }
     if overwrote && !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
         // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
         let until = budget
@@ -1607,12 +1604,7 @@ fn run_and_settle(
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
     }
-    let receipt = run(store, &plan, budget);
-    // Whatever the commit answers: one that stands can answer an error. An archive's own write marks what it clears.
-    if let (Order::EraseRecord(_) | Order::EraseProject, Some(memory)) = (&order, &waiting.store) {
-        memory.mark_text_cleared();
-    }
-    let receipt = receipt?;
+    let receipt = run(store, &plan, budget)?;
     let project = &plan.project;
     let settled = match order {
         // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for

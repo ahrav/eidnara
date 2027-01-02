@@ -633,6 +633,8 @@ fn a_truncation_that_could_not_be_shown_stays_owed() {
         let parent = tempfile::tempdir().unwrap();
         let (root, aside) = (parent.path().join("store"), parent.path().join("aside"));
         let store = KernelStore::open(&root).unwrap();
+        // What the store owes from its open on is paid, so the truncation below has to owe anew.
+        assert_eq!(store.checkpoint_truncate(later()), Ok(true));
         commit_domain(&store, "a").unwrap();
         assert!(fs::metadata(wal_path(&root)).unwrap().len() > 0);
         let (from, to) = match replaced_root {

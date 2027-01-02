@@ -26,7 +26,7 @@ use kernel::{
 };
 use serde_json::{Value, json};
 
-use super::delete::{MEMORY_STORE, bind_as, delete};
+use super::delete::{bind_as, delete};
 use super::scene::*;
 use super::support::data_files::holding;
 use super::support::kernel_daemon::{
@@ -1155,18 +1155,10 @@ async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_erased_memory
     a_pass_takes_what_the_reader_held_back(memory(), erase("note")).await;
 }
 
-/// Whether the Memory Store owes a truncation of its log. This leaves no time to try one. A pass of the daemon's own can
-/// pay ahead of the look, unless a reader holds the log.
-pub fn memory_store_owes(daemon: &KernelDaemon) -> bool {
-    let memory = daemon.memory_store().unwrap();
-    !matches!(memory.truncate_cleared_captures(Duration::ZERO), Ok(false))
-}
-
 /// An erase that stands can end ahead of its own checkpoint. Here the record of the answered commits refuses a write, or
 /// the record cannot be read behind the commit: the store's readers are held from the commit's wait for the writer on,
 /// until the settlement has waited in vain. The answer is `unavailable`, the words stand, and the maintenance takes them
-/// with no repeat. The Memory Store owes a truncation of its log too. Rejects a mark that the settlement sets, and one
-/// behind a commit that answered alone.
+/// with no repeat. Rejects a truncation that waits for the settlement, or for a commit that answered, to ask for it.
 #[tokio::test]
 async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_checkpoint() {
     for (is_settling, reason) in [(false, "store_unavailable"), (true, "store_busy")] {
@@ -1175,10 +1167,6 @@ async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_c
         let words = ["lanternquay", "cobaltmooring"];
         pay(&store, 0);
         send(&daemon, alice, "first", memory()).await;
-        assert!(!memory_store_owes(&daemon));
-        let reader = rusqlite::Connection::open(root.join(MEMORY_STORE)).unwrap();
-        let snapshot = "BEGIN; SELECT COUNT(*) FROM cache_state";
-        reader.execute_batch(snapshot).unwrap();
         let (hold, ended) = std::sync::mpsc::channel::<()>();
         let holder = is_settling.then(|| {
             let writer = rusqlite::Connection::open(root.join(KERNEL_STORE)).unwrap();
@@ -1208,21 +1196,7 @@ async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_c
         assert_stands(root, &words);
         pay(&store, 0);
         assert_eq!(places(root, &words), BTreeSet::new(), "{reason}");
-        assert!(memory_store_owes(&daemon), "{reason}");
     }
-}
-
-/// A delete that finds nothing to overwrite owes nothing, also where its own checkpoint fails. Rejects a mark at each
-/// delete.
-#[tokio::test]
-async fn a_delete_that_overwrites_nothing_owes_no_truncation() {
-    let daemon = KernelDaemon::start().await;
-    let (store, alice) = (daemon.store(), alice(&daemon).await);
-    pay(&store, 0);
-    count_tries(&daemon, true);
-    let deleted = send(&daemon, alice, "delete", delete()).await;
-    assert_eq!(erased(&deleted), &pending("write_ahead_log"));
-    assert!(!store.owes_log_truncation());
 }
 
 /// A pass whose truncation a reader holds back, and one whose checkpoint cannot run, fail nothing. Either leaves the
@@ -1306,13 +1280,11 @@ async fn a_store_that_opens_behind_an_unpaid_truncation_pays_it() {
     assert_eq!(places(root, &words), BTreeSet::new());
 }
 
-/// Where nothing is owed a pass runs no checkpoint: the store's maintenance pays what it owes from its open on, a hand-in
-/// that overwrote nothing owes none, and a request whose own checkpoint emptied the log leaves nothing owed, an erase and a
-/// delete that are `done` among them, in the Memory Store neither, and nothing is owed there behind an archive. Rejects a
-/// pass that runs a checkpoint each time, a mark at every commit, and a debt that the request's own checkpoint does not
-/// clear. A mark at an archive it rejects only where no pass of the daemon's own paid it ahead of the look.
+/// A pass runs a checkpoint where something was written since the last one, here a hand-in that overwrote nothing, and none
+/// behind a request whose own checkpoint emptied the log. Rejects a pass that runs a checkpoint each time, one that leaves
+/// it to a write that overwrote, and a debt that the request's own checkpoint does not clear.
 #[tokio::test]
-async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
+async fn a_pass_over_an_empty_log_runs_no_checkpoint() {
     let daemon = KernelDaemon::start().await;
     let (store, alice) = (daemon.store(), alice(&daemon).await);
     pay(&store, 0);
@@ -1321,25 +1293,13 @@ async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
     assert_eq!(checkpoints.load(SeqCst), 0);
     let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
     told(&daemon, alice, "refer", first).await;
-    store.run_staging_maintenance(0).unwrap();
-    assert_eq!(checkpoints.load(SeqCst), 0, "nothing was overwritten");
+    pay(&store, 0);
+    let paid = checkpoints.load(SeqCst);
+    assert!(paid > 0, "the hand-in was written");
     told(&daemon, alice, "retire", retire("lanternquay", 3, 7)).await;
-    assert_eq!(checkpoints.load(SeqCst), 1, "the request's own");
+    assert_eq!(checkpoints.load(SeqCst), paid + 1, "the request's own");
     store.run_staging_maintenance(0).unwrap();
-    assert_eq!(checkpoints.load(SeqCst), 1);
-    for id in ["note", "other"] {
-        send(&daemon, alice, id, insert(id, id)).await;
-    }
-    for (key, operation) in [("erase", erase("note")), ("delete", delete())] {
-        let answer = send(&daemon, alice, key, operation).await;
-        assert_eq!(erased(&answer), &done());
-        assert!(!store.owes_log_truncation(), "{key}");
-        assert!(!memory_store_owes(&daemon), "{key}");
-    }
-    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
-    let archived = send(&daemon, alice, "archive", archive).await;
-    assert_eq!(state_kind(&archived), "available", "{archived}");
-    assert!(!memory_store_owes(&daemon));
+    assert_eq!(checkpoints.load(SeqCst), paid + 1);
 }
 
 /// A principal's name in which the store's scan finds a secret is refused as an author, so a hand-in on its route is

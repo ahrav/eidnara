@@ -2549,11 +2549,11 @@ const DROP_WAITS: Duration = Duration::from_secs(10);
 /// half a second.
 pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
 
-/// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
+/// Takes the texts that a write took from a row out of the store's database file and its log. A failure, as behind a
 /// reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries
 /// again.
-pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
-    if let Err(error) = store.truncate_cleared_captures(within) {
+pub(crate) fn truncate_written_log(store: &MemoryStore, within: Duration) {
+    if let Err(error) = store.truncate_written_log(within) {
         reportln!(
             "daemon: the store's log could not be written back: {error}; the next pass tries again"
         );
@@ -3150,7 +3150,7 @@ impl HandlerCore {
                     // The rows are cleared whatever comes of this, so the answer is the same.
                     if dropped.count > 0 {
                         let left = DROP_WAITS.saturating_sub(began.elapsed());
-                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT.min(left));
+                        truncate_written_log(&store, DROP_TRUNCATION_WAIT.min(left));
                     }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})

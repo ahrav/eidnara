@@ -2177,7 +2177,7 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
 /// of the same project and harness. While the Kernel is starting the delete is refused, and all four wait as they were. With it open the delete
 /// stops behind its Kernel step: the other session is handed its own message alone. The delete sent again answers `ok`,
 /// and each message counts as ended once. Between the two deletes the session's message offered again is answered with its
-/// job and stays unread, the ended ones count as neither failed nor given up, and the mark of a cleared text stands. The session has no captured source and
+/// job and stays unread, the ended ones count as neither failed nor given up. The session has no captured source and
 /// no use record. It rejects a delete with
 /// no such write, a write ahead of the Kernel's answer, one that a page of the sources alone makes, one for the whole
 /// project, one that passes over a prepared answer, and one that the repeat trips over or counts again.
@@ -2231,11 +2231,6 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
         let status = tool_body(handler.handle_memory_capture_status(test_route(8), &status));
         ["pending", "prepared", "completed", "failed"].map(|count| status[count].as_u64().unwrap())
     };
-    let clears = || {
-        store
-            .truncate_cleared_captures(Duration::from_secs(5))
-            .unwrap()
-    };
 
     let refused = delete_session(&handler, SESSION).await;
     assert_eq!(refused["error"], "kernel_unavailable", "{refused}");
@@ -2244,11 +2239,6 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
     );
     assert_eq!(messages(), whole);
     assert_eq!((counts(), ended()), ([4, 1, 0, 1], (0, 0)));
-    clears();
-    assert!(
-        !clears(),
-        "no mark of a cleared text stands ahead of the cut"
-    );
 
     let root = dir.path().join("kernel");
     handler
@@ -2261,7 +2251,6 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
         .store(true, std::sync::atomic::Ordering::Release);
     let stopped = delete_session(&handler, SESSION).await;
     assert_eq!(stopped["error"], "injected_stop", "{stopped}");
-    assert!(clears(), "the write set the mark of a cleared text");
     let again = json!({"method": "memory.capture", "session_id": SESSION,
         "messages": [{"id": "typed", "role": "user", "text": "Staging listens on port 4321."}]});
     let replayed = tool_body(handler.handle_memory_capture(test_route(7), &again).await);

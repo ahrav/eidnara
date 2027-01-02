@@ -284,7 +284,8 @@ fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers()
     drop(reader);
     store.run_staging_maintenance(0).unwrap();
     assert_eq!((log(), writers()), (0, 60_000));
-    store.owe_log_truncation();
+    let written = "CREATE TABLE written(at)";
+    store.writer.lock().unwrap().execute_batch(written).unwrap();
     let denied = Arc::new(AtomicBool::new(false));
     let observed = Arc::clone(&denied);
     let writer = store.writer.lock().unwrap();
@@ -305,8 +306,8 @@ fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers()
 }
 
 /// The truncation that the store owes is cleared while the writer is held: at the step behind the clearing the writer
-/// is not free and nothing is owed, so a commit that overwrites behind the truncation marks behind the clearing too.
-/// Rejects a clearing behind the writer's release, which could take such a commit's mark with it.
+/// is not free and nothing is owed. Rejects a clearing behind the writer's release, which could take the debt of a later
+/// try with it, whose log could not be shown empty.
 #[cfg(feature = "test-support")]
 #[test]
 fn the_owed_truncation_is_cleared_while_the_writer_is_held() {

@@ -42,7 +42,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
 };
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use storage::GuardedConn;
 use storage::{SqliteStore, open_sqlite_by_header};
 pub use task_lease::TaskLeaseKind;
@@ -8622,6 +8622,8 @@ pub struct MemoryStore {
     log: std::path::PathBuf,
     /// The file that stood there behind the open, which the connection holds from then on.
     log_file: Option<storage::FileIdentity>,
+    /// Whether the log was truncated and could not be shown synced and empty then. Written under the store's connection.
+    log_unsynced: std::sync::atomic::AtomicBool,
     connection_profile: ConnectionProfile,
     // Distinguishes independent stores in the process-local tail hygiene memo. Production
     // opens one store for the module lifetime; tests and embedded callers may open several.
@@ -8656,11 +8658,6 @@ pub struct MemoryStore {
     pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
-    /// Whether the store's files can hold a text that a write or an erase cleared: one did since the write-ahead log
-    /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
-    /// connection and a synced truncation takes it there, so one that takes it stands behind the write that set it. A
-    /// write that is rolled back leaves it set, which costs one truncation.
-    pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
     first_marks: AtomicU64,
@@ -9034,7 +9031,6 @@ impl MemoryStore {
             storage::StorageBackend::Sqlite { path } => format!("{path}-wal"),
             storage::StorageBackend::Postgres { .. } => String::new(), // The open refuses it.
         };
-        let inherits_a_log = std::fs::metadata(&log).is_ok_and(|log| log.len() > 0);
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
@@ -9127,6 +9123,7 @@ impl MemoryStore {
             inner,
             log_file: storage::FileIdentity::of_path(log.as_ref()).ok(),
             log: log.into(),
+            log_unsynced: std::sync::atomic::AtomicBool::new(false),
             connection_profile,
             tag_cache_namespace: NEXT_TAG_CACHE_NAMESPACE.fetch_add(1, Ordering::Relaxed),
             note_caller_project,
@@ -9142,7 +9139,6 @@ impl MemoryStore {
             memory_capture_plan_counts: Mutex::default(),
             memory_capture_said_at: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
-            memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
             first_marks: AtomicU64::new(0),
             #[cfg(any(test, feature = "test-support"))]
@@ -10240,7 +10236,6 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            self.mark_text_cleared();
             Ok(Some((deleted, taken, self.said_times())))
         })?;
         let Some((deleted, taken, mut times)) = deletion else {
@@ -10301,9 +10296,8 @@ impl MemoryStore {
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
     /// truncation, so the call does, and a power cut behind it brings no frame back. The call drops the connection's cached
-    /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
-    /// capture queue is one, as a deleted session's is, and a pass runs it only where the mark of one stands
-    /// ([`Self::truncate_cleared_captures`]).
+    /// statements, as each maintenance call does: it belongs behind a deletion, and in the daemon's pass
+    /// ([`Self::truncate_written_log`]).
     ///
     /// # Errors
     ///
@@ -10312,7 +10306,7 @@ impl MemoryStore {
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
     /// keeps its frames until a later call that nothing holds off. It fails too where the log's file
     /// could not be opened or synced behind the truncation, is not empty then, or is not the one that the store opened:
-    /// the mark stays.
+    /// the next pass tries again.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
         self.truncate_log(None)
     }
@@ -10333,12 +10327,12 @@ impl MemoryStore {
                 let is_held = Some(storage::FileIdentity::of_file(&log)?) == self.log_file;
                 Ok((is_held, log.metadata()?.len()))
             });
-            if !matches!(left, Ok((true, 0))) {
+            let is_shown = matches!(left, Ok((true, 0)));
+            self.log_unsynced.store(!is_shown, Ordering::Relaxed);
+            if !is_shown {
                 let unproven = "the truncated write-ahead log is not synced and empty";
                 return Err(failed(format!("{unproven}: {left:?}")));
             }
-            self.memory_capture_text_cleared
-                .store(false, Ordering::Relaxed);
             Ok(())
         };
         match deadline {
@@ -10346,6 +10340,25 @@ impl MemoryStore {
             None => self.inner.with_conn_unfenced(truncate),
         }
         .map_err(Into::into)
+    }
+
+    /// [`Self::truncate_log`] within `within`, where the log holds anything or was not synced, and whether it ran. Each
+    /// write lengthens the log, so none has to say that it took a text: until this goes through, the log or an older
+    /// version of a row's page in the database file can hold what the row no longer does. The copies that outlast it stand
+    /// at `secure_delete` in the comment of `ConnectionProfile::apply`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::truncate_log`].
+    pub fn truncate_written_log(&self, within: Duration) -> Result<bool, MemoryStoreError> {
+        let is_held = storage::FileIdentity::of_path(&self.log).ok() == self.log_file;
+        let log = std::fs::symlink_metadata(&self.log);
+        let is_empty = is_held && log.is_ok_and(|log| log.len() == 0);
+        let is_written = !is_empty || self.log_unsynced.load(Ordering::Relaxed);
+        if is_written {
+            self.truncate_log(Some(Instant::now() + within))?;
+        }
+        Ok(is_written)
     }
 
     /// Returns an empty core and default metadata when the session has never been
@@ -13204,11 +13217,6 @@ impl MemoryStore {
                     DurableWriteFamily::CacheState.owner_kind(),
                     CACHE_STATE_PASS_OWNER_KEY,
                 )?;
-            }
-            // The state that this one replaces can hold words that it lets go, as of a memory that was erased meanwhile.
-            let another = "SELECT 1 FROM cache_state WHERE session_id = ?1 AND core_state <> ?2";
-            if (tx.prepare_cached(another)?).exists(params![session_id, core_json])? {
-                self.mark_text_cleared();
             }
             // INSERT-or-UPDATE in the same fenced txn (bootstrap has no row to UPDATE).
             tx.prepare_cached(
@@ -17347,11 +17355,6 @@ impl MemoryStore {
                       WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
                     params![OLD_TEXTS_AT_A_TIME],
                 )
-                .inspect(|deleted| {
-                    if *deleted > 0 {
-                        self.mark_text_cleared();
-                    }
-                })
             })
             .map_err(Into::into)
     }

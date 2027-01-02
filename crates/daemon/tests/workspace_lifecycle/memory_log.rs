@@ -20,7 +20,6 @@ use super::delete::{MEMORY_STORE, bind_as, capture, delete};
 use super::evidence::maintain;
 use super::export::{CAPTURED, WAITING, capture_one_and_leave_one};
 use super::files::send_on;
-use super::references::memory_store_owes;
 use super::route::{write, write_within};
 use super::scene::*;
 use super::support::applied::applied_messages;
@@ -267,10 +266,13 @@ fn reader(root: &Path, store: &str) -> Connection {
 /// Passes of the daemon's maintenance until neither store owes a truncation, for a minute at most: one pass makes one try
 /// at each log, whose wait a loaded machine can miss.
 fn maintain_until_paid(daemon: &KernelDaemon) {
+    let memory = daemon.memory_store().unwrap();
     let until = Instant::now() + Duration::from_secs(60);
     loop {
         maintain(daemon);
-        if !memory_store_owes(daemon) && !daemon.store().owes_log_truncation() {
+        // No time to truncate it here: this asks alone whether the next pass has to.
+        let is_empty = matches!(memory.truncate_written_log(Duration::ZERO), Ok(false));
+        if is_empty && !daemon.store().owes_log_truncation() {
             return;
         }
         assert!(Instant::now() < until, "a truncation stayed owed");
@@ -327,7 +329,6 @@ async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
         if let Some(operation) = operation {
             let held = write_within(&daemon, "over", operation, 30_000).await;
             assert_eq!(held["erase"], pending("write_ahead_log"));
-            assert!(memory_store_owes(&daemon), "by the command alone");
             assert!(!served(&daemon, route, "second").await.contains(NEEDLE));
         } else {
             let request = json!({"method": "session.delete", "session_id": "served"});
@@ -344,8 +345,8 @@ async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
 }
 
 /// An erase that nothing holds back is `done` while the stored state of an open session still holds the words. The
-/// session's next turn lets go of them, and the maintenance behind it leaves them in no file. A turn that stores the same state
-/// again owes nothing. Rejects a turn that leaves the replaced state to the log, and a mark at each turn.
+/// session's next turn lets go of them, and the maintenance behind it leaves them in no file. Rejects a turn that leaves
+/// the replaced state to the log.
 #[tokio::test]
 async fn a_pass_leaves_no_word_that_an_open_session_let_go_behind_a_done_erase() {
     let daemon = start().await;
@@ -357,13 +358,31 @@ async fn a_pass_leaves_no_word_that_an_open_session_let_go_behind_a_done_erase()
     assert!(!served(&daemon, route, "second").await.contains(NEEDLE));
     maintain_until_paid(&daemon);
     assert_eq!(scan(root, NEEDLE, &[]), [""; 0]);
-    // One more message is written beside the same state. The reader keeps each pass from what that owes.
-    let _reader = reader(root, MEMORY_STORE);
-    let mut further = turn("second");
-    let mut message = further["messages"][0].clone();
-    (message["mid"], message["ordinal"]) = (json!("m2"), json!(2));
-    message["ck"]["meta"]["harness_id"] = json!("m2");
-    further["messages"].as_array_mut().unwrap().push(message);
-    daemon.call_on(route, further).await;
-    assert!(!memory_store_owes(&daemon));
+}
+
+/// A task list that another takes the place of leaves no word behind the maintenance, though its write deletes no row and
+/// leaves the session's stored state as it is. Rejects a truncation that a writer has to ask for.
+#[tokio::test]
+async fn a_pass_leaves_no_word_of_a_task_list_that_was_replaced() {
+    let daemon = start().await;
+    let root = daemon.data_home();
+    let route = bind_as(&daemon, 8, daemon.project(), "pi", "served", None).await;
+    served(&daemon, route, "first").await;
+    let list = async |words: &str| {
+        let tasks =
+            json!([{"id": "1", "content": words, "status": "in_progress", "priority": "high"}]);
+        let set = json!({"method": "todo_state.set", "session_id": "served", "owner_message_id": "m1", "state_json": tasks.to_string()});
+        let answer = daemon.call_on(route, set).await;
+        assert_eq!(answer["ok"], true, "{answer}");
+    };
+    list(CAPTURED).await;
+    let memory = daemon.memory_store().unwrap();
+    memory.truncate_write_ahead_log().unwrap();
+    // It keeps the daemon's own passes from the log until the look.
+    let reader = reader(root, MEMORY_STORE);
+    list("The skiff leaves at nine.").await;
+    assert_ne!(scan(root, NEEDLE, &[]), [""; 0]);
+    drop(reader);
+    maintain_until_paid(&daemon);
+    assert_eq!(scan(root, NEEDLE, &[]), [""; 0]);
 }

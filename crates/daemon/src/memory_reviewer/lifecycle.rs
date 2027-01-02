@@ -14,7 +14,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::kernel_routes::{KernelOpenCoordinator, KernelState, erase};
-use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_cleared_captures};
+use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_written_log};
 use crate::source_capture;
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
@@ -496,7 +496,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where the mark of a cleared text stands, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step, but for the one page of the commit log that the asked reclaim reads; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where it holds anything, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step, but for the one page of the commit log that the asked reclaim reads; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -519,7 +519,7 @@ pub fn sweep_and_sample(
         Err(error) => {
             reportln!("daemon: memory_reviewer expiry sweep failed: {error}");
             if !cancelled() {
-                truncate_cleared_captures(store, PASS_TRUNCATION_WAIT);
+                truncate_written_log(store, PASS_TRUNCATION_WAIT);
             }
             return Some(unavailable(false));
         }
@@ -555,7 +555,7 @@ pub fn sweep_and_sample(
     if cancelled() {
         return None;
     }
-    truncate_cleared_captures(store, PASS_TRUNCATION_WAIT);
+    truncate_written_log(store, PASS_TRUNCATION_WAIT);
     if let Some(kernel) = kernel {
         if cancelled() {
             return None;
@@ -1434,8 +1434,7 @@ mod tests {
 
     /// A queue is a project, a principal of it or none, and a harness. Those that a harness has asked for an hour expire at
     /// seven days, and the others at 30. A queue that is asked for less than an hour is at work all the same, so its loss is
-    /// none of elsewhere. The pass that expires a text truncates the store's log
-    /// behind it, and one that expires none leaves the log as it is.
+    /// none of elsewhere. The pass that expires a text truncates the store's log behind it.
     #[test]
     fn a_pass_keeps_each_queue_to_its_own_age() {
         let dir = tempfile::tempdir().unwrap();
@@ -1463,7 +1462,6 @@ mod tests {
         ask(("/asked:alice", "pi"), eight_days - HOUR_MS);
         ask(("/other", "opencode"), eight_days - HOUR_MS);
         assert_eq!(pass(eight_days - HOUR_MS).1.len(), 6);
-        assert!(log_bytes.get() > 0);
         ask(("/asked:alice", "opencode"), eight_days - HOUR_MS + 1);
         let unasked = ["bob", "harness", "nobody", "project"]
             .map(str::to_owned)

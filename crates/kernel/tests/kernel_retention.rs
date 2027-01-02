@@ -119,9 +119,10 @@ fn first_day_31_sweep_abandons_incomplete_run_without_deleting_it() {
 }
 
 /// The maintenance leaves the text of a run in the store's files for as long as the run stands. The call that deletes the
-/// run owes the truncation, and that call or a later one pays it. Rejects a deletion that leaves the text in the log.
+/// run owes the truncation, and that call or a later one pays it. So it is for a name that a caller's own commit
+/// overwrote. Rejects a truncation that a writer has to ask for.
 #[test]
-fn a_deleted_runs_text_leaves_the_stores_files() {
+fn a_text_that_is_deleted_or_overwritten_leaves_the_stores_files() {
     const WORD: &str = "lanternquay";
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
@@ -149,6 +150,29 @@ fn a_deleted_runs_text_leaves_the_stores_files() {
         .unwrap();
     assert_eq!(maintain(ended + STAGING_RETENTION_MS - 1), (0, true));
     assert_eq!(maintain(ended + STAGING_RETENTION_MS), (1, false));
+
+    let named = store.commit(intent("name"), |envelope| {
+        envelope.insert_domain(DomainSpec {
+            domain_id: "domain".to_string(),
+            object_id: "object".to_string(),
+            name: WORD.to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: "source".to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Sensitive,
+        })?;
+        Ok(String::new())
+    });
+    named.unwrap();
+    assert_eq!(maintain(ended), (0, true));
+    let overwritten = store.commit(intent("overwrite"), |envelope| {
+        let object_id = "object".to_string();
+        let target = RemediationTarget::CanonicalDomainName { object_id };
+        envelope.remediate_text(target, "operator", ended)?;
+        Ok(String::new())
+    });
+    overwritten.unwrap();
+    assert_eq!(maintain(ended), (0, false));
 }
 
 #[test]

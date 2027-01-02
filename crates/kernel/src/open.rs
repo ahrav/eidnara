@@ -234,8 +234,8 @@ pub struct KernelStore {
     /// Advances when a restore installs a different database under this handle, so a
     /// `CommitReadRequest` captured against the displaced history is refused.
     pub(super) restore_generation: AtomicU64,
-    /// Whether a truncation of the log is owed: from the open on, since the build before this one can have ended with
-    /// one unpaid, and from each [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty.
+    /// Whether a truncation is owed of a log that may be empty: from the open on, since the build before this one can have
+    /// ended with one unpaid, and from a checkpoint whose log was not shown synced and empty, until one leaves it so.
     truncation_owed: AtomicBool,
     /// Outbox payload rows selected by this store's `read_complete_commits` calls.
     #[cfg(feature = "test-support")]
@@ -907,23 +907,23 @@ impl KernelStore {
         self.truncate_log(deadline, None)
     }
 
-    /// Marks a truncation of the log as owed, for the caller whose commit overwrote text that the log or the store's
-    /// file can still hold. A store owes one from its open on as well. [`Self::run_staging_maintenance`] says when it
-    /// is tried, until a truncating checkpoint leaves the log empty.
-    pub fn owe_log_truncation(&self) {
-        self.truncation_owed.store(true, Ordering::Release);
+    /// Whether a truncation of the log is owed. Each commit lengthens the log, so none has to say that it overwrote a text,
+    /// which the log or the store's file can hold until [`Self::run_staging_maintenance`] has truncated it.
+    pub fn owes_log_truncation(&self) -> bool {
+        let log = self.open_log().and_then(|log| log.metadata());
+        self.truncation_owed.load(Ordering::Acquire) || !log.is_ok_and(|log| log.len() == 0)
     }
 
-    /// Whether a truncation of the log is owed ([`Self::owe_log_truncation`]), for a caller that reports it.
-    pub fn owes_log_truncation(&self) -> bool {
-        self.truncation_owed.load(Ordering::Acquire)
+    fn open_log(&self) -> std::io::Result<File> {
+        let name = self.db_path.file_name().ok_or(ErrorKind::InvalidInput)?;
+        open_regular_at(&self.root_directory, &suffix_path(Path::new(name), "-wal"))
     }
 
     /// Tries the truncation once where it is owed and the maintenance call that asks counted no failed candidate, by the
     /// rule at the head of that call. It waits no longer than [`OWED_TRUNCATION_WAIT`] for the writer and then for a
     /// reader or a lock. A try that fails or is held back leaves it owed.
     pub(super) fn pay_owed_truncation(&self, failed_candidates: usize) {
-        if failed_candidates == 0 && self.truncation_owed.load(Ordering::Acquire) {
+        if failed_candidates == 0 && self.owes_log_truncation() {
             let wait = OWED_TRUNCATION_WAIT;
             let _ = self.truncate_log(Instant::now() + wait, Some(wait));
         }
@@ -953,16 +953,14 @@ impl KernelStore {
         // held root's entry, whatever stands under the root's name by now. The writer holds the log open, so an entry
         // that is gone or is no regular file is not the file it truncated. The length is read ahead of the writer's
         // release, so no later commit of this store stands in the log.
-        let name = self.db_path.file_name().ok_or(KernelError::Io)?;
-        let log = open_regular_at(&self.root_directory, &suffix_path(Path::new(name), "-wal"))
-            .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
+        self.truncation_owed.store(true, Ordering::Release);
+        let log = (self.open_log()).and_then(|log| log.sync_all().and_then(|()| log.metadata()));
         let emptied = log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)?;
         if emptied {
             // A root that stands in the held one's place answers `Io` and pays nothing. An entry of the log's name
             // that alone was replaced inside the held root is not told from the log.
             self.assert_held_store_file()?;
-            // Cleared ahead of the writer's release: a commit that overwrites behind this truncation comes behind the
-            // clearing too, and what it marks as owed stays.
+            // Ahead of the writer's release, as it is set: of two tries the later one's answer stands.
             self.truncation_owed.store(false, Ordering::Release);
             #[cfg(feature = "test-support")]
             self.storage_step(crate::ArtifactStorageStep::LogTruncated)

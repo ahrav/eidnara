@@ -454,7 +454,7 @@ fn take_batch(
         actor: "daemon".to_owned(),
         cause: "deleted project's records".to_owned(),
     };
-    let (mut none_left, mut overwrote) = (false, false);
+    let mut none_left = false;
     let stopped = || budget.is_exhausted();
     let taken =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
@@ -463,15 +463,10 @@ fn take_batch(
             if none_left {
                 return Err(KernelError::NotFound);
             }
-            overwrote = true;
             Ok(String::new())
         });
     if none_left {
         return Ok(false);
-    }
-    // Whatever the commit answers: one that stands can answer an error.
-    if overwrote {
-        store.owe_log_truncation();
     }
     // Behind a stored batch that moved nothing the tip would name the same key again, until the deadline.
     if taken?.commit_seq <= tip {
@@ -642,7 +637,6 @@ fn forget_addresses(
             changed.then(String::new).ok_or(KernelError::NotFound)
         });
         if !none_owed {
-            store.owe_log_truncation();
             forgot?;
         }
     }
@@ -1325,38 +1319,5 @@ mod tests {
         let (record, home) = (("note", erased.unwrap().commit_seq), Some(dir.path()));
         let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
         assert_eq!(settled, Ok(json!({"state": "done", "joined": []})));
-    }
-
-    /// A batch that stands can answer an error, here as the record of the answered commits refuses its write. The delete
-    /// ends there, and what the batch overwrote is owed a truncation. Rejects a mark behind a batch that answered alone.
-    #[test]
-    fn a_batch_that_stands_behind_an_error_owes_the_truncation() {
-        let dir = tempfile::tempdir().unwrap();
-        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
-        let project = ProjectBinding::new(dir.path());
-        let noted = kernel.commit(intent("note"), |envelope| {
-            ensure_domain(envelope, "memory")?;
-            let scope = ensure_route_scope(envelope, dir.path())?.1;
-            envelope.insert_decision(memory_decision_spec("note", &scope, "DECISION", "noted"))?;
-            Ok(String::new())
-        });
-        let by = ("operator", noted.unwrap().commit_seq);
-        let soon = Instant::now() + Duration::from_secs(20);
-        assert_eq!(kernel.checkpoint_truncate(soon), Ok(true));
-        assert!(!kernel.owes_log_truncation());
-        let waiting = WaitingMessages {
-            store: None,
-            gate: Arc::default(),
-            held: Arc::default(),
-            routes: Arc::default(),
-        };
-        let idle = CancelSignal::observing(CancellationToken::new());
-        let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
-        kernel.fail_commit_record_writes_for_test(true);
-        let ended = erase_project(&kernel, &project, by, &waiting, None, budget.shared());
-        assert_eq!(ended, Err(KernelError::Io));
-        let taken = kernel.preview(soon, |read| read.remediated_decisions(project.scope()));
-        assert_eq!(taken.unwrap().1.len(), 1, "the batch stands");
-        assert!(kernel.owes_log_truncation());
     }
 }

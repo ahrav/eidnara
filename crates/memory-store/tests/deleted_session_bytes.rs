@@ -95,7 +95,7 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     let kept = store.load_history_segments("kept").unwrap();
     assert_eq!(kept.len(), 8);
     assert!(store.delete_session("deleted", "/project").unwrap() > 0);
-    assert!(truncates(&store), "the delete asks for the checkpoint");
+    store.truncate_write_ahead_log().unwrap();
     assert_text_gone(dir.path(), "behind the delete and the next checkpoint");
 
     drop(store);
@@ -166,19 +166,22 @@ fn a_reader_at_the_logs_end_holds_the_truncation_off() {
 }
 
 /// A truncation counts where the store's own log stands under its name and is empty behind it, and else the call is an error
-/// and the mark stays: with no file there, with another one that holds bytes, with another empty one, and with a FIFO, on
-/// which the call does not wait. It fails a truncation that counts as soon as SQLite has run it, and one that takes another
-/// file for the log. It does not tell a log that was synced from one that was not.
+/// and the next pass runs it again, though the log is empty: with another empty file there, with one that holds bytes, with
+/// none, and with a FIFO, on which the call does not wait. It fails a truncation that counts as soon as SQLite has run it,
+/// one that takes another file for the log, and a pass that takes another empty one for a log with nothing to do.
+/// It does not tell a log that was synced from one that was not.
 #[test]
 fn a_truncation_whose_log_is_not_shown_empty_stays_owed() {
     let dir = tempfile::tempdir().unwrap();
     let store = MemoryStore::open_for_test(dir.path(), "unsynced-truncation");
-    queue(&store, "/project", "Keep the walnut on the list.", 1);
-    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
-    assert_eq!(dropped.unwrap().count, 1);
     let [log, aside] = ["memory.sqlite-wal", "aside"].map(|name| dir.path().join(name));
-    std::fs::rename(&log, &aside).unwrap();
-    for name in ["no file", "one with bytes", "an empty one", "a FIFO"] {
+    let held = || std::fs::metadata(&aside).unwrap().len();
+    assert!(truncates(&store));
+    for name in ["an empty one", "one with bytes", "no file", "a FIFO"] {
+        // No truncation has failed since the last that went through, so the pass has the look at the log alone to go by.
+        queue(&store, name, "Keep the maple on the list.", 3);
+        std::fs::rename(&log, &aside).unwrap();
+        assert!(held() > 0);
         match name {
             "one with bytes" => std::fs::write(&log, "frames").unwrap(),
             "an empty one" => std::fs::write(&log, "").unwrap(),
@@ -188,14 +191,34 @@ fn a_truncation_whose_log_is_not_shown_empty_stays_owed() {
             }
             _ => (),
         }
-        store.truncate_write_ahead_log().expect_err(name);
-        let length = std::fs::metadata(&aside).unwrap().len();
-        assert_eq!(length, 0, "SQLite ran the truncation beside {name}");
+        let pass = store.truncate_written_log(Duration::from_secs(60));
+        pass.expect_err(name);
+        assert_eq!(held(), 0, "SQLite ran the truncation beside {name}");
         let _ = std::fs::remove_file(&log);
+        std::fs::rename(&aside, &log).unwrap();
+        assert!(truncates(&store), "not known to be synced behind {name}");
+        assert!(!truncates(&store));
     }
-    std::fs::rename(&aside, &log).unwrap();
-    assert!(truncates(&store), "it is owed still");
-    assert!(!truncates(&store));
+}
+
+/// The pass truncates the log behind each write, here one that replaced a text and told nobody, and leaves a log that
+/// nothing wrote to since as it is. It fails a truncation that a writer has to ask for, and one at each pass.
+#[test]
+fn a_text_that_a_write_replaced_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "replaced-text");
+    let write = |text: &str| {
+        let hint = "INSERT OR REPLACE INTO user_hints VALUES ('session', 'm1', ?1, 1)";
+        let written = store.with_fenced_conn_for_test(|tx| tx.execute(hint, [text]));
+        assert_eq!(written.unwrap(), 1);
+    };
+    write(DELETED);
+    assert!(truncates(&store));
+    write(KEPT);
+    assert!(family_counts(dir.path(), DELETED).0 > 0);
+    assert!(truncates(&store));
+    assert_text_gone(dir.path(), "behind the truncation");
+    assert!(!truncates(&store), "nothing wrote since");
 }
 
 /// A checkpoint that did not run is an error too. SQLite refuses one inside an open transaction of
@@ -281,9 +304,7 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
 
 /// Nothing else uses the store, so a minute bounds no wait but one of a loaded machine.
 fn truncates(store: &MemoryStore) -> bool {
-    store
-        .truncate_cleared_captures(Duration::from_secs(60))
-        .unwrap()
+    store.truncate_written_log(Duration::from_secs(60)).unwrap()
 }
 
 /// Queues `text` in the queue of `project` on Pi and answers the source's job.
@@ -341,31 +362,6 @@ fn a_dropped_plan_leaves_the_files() {
     assert_a_drop_leaves_no_marker(&store, dir.path());
 }
 
-/// A text that an earlier release stored beside its summaries, here in a stored block of DEFLATE, so that the search reads
-/// it. Its deletion asks for the truncation, and one that finds none left asks for none. It fails a deletion that leaves
-/// the log to another write, and a mark at each call.
-#[test]
-fn an_old_text_beside_the_summaries_leaves_the_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = MemoryStore::open_for_test(dir.path(), "old-text");
-    let insert = "INSERT INTO chunk_transcripts(session_id,history_segment_seq,start_ordinal,end_ordinal,transcript_deflate,created_at_ms)
-                  VALUES ('old',1,1,1,?1,1)";
-    let length = u16::try_from(DELETED.len()).unwrap();
-    let mut stored = vec![1];
-    stored.extend(length.to_le_bytes());
-    stored.extend((!length).to_le_bytes());
-    stored.extend(DELETED.as_bytes());
-    let planted = store.with_fenced_conn_for_test(|tx| tx.execute(insert, [&stored]));
-    assert_eq!(planted.unwrap(), 1);
-    assert!(!truncates(&store));
-    assert_eq!(store.delete_some_old_texts().unwrap(), 1);
-    assert!(family_counts(dir.path(), DELETED).1 > 0);
-    assert!(truncates(&store));
-    assert_text_gone(dir.path(), "behind the deletion and its truncation");
-    assert_eq!(store.delete_some_old_texts().unwrap(), 0);
-    assert!(!truncates(&store));
-}
-
 fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
     let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
     assert_eq!(dropped.unwrap().count, 1);
@@ -376,43 +372,22 @@ fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
     );
 
     assert!(truncates(store));
-    assert_text_gone(dir, "behind the drop and the truncation that it asks for");
+    assert_text_gone(dir, "behind the drop and the next truncation");
 }
 
-/// The mark goes by the text that a write cleared. A sweep that expires a message leaves it, and so does an enqueue of
-/// another project that expires one, though the next sweep has nothing to do and answers zero. Where nothing was cleared,
-/// and behind a truncation, no mark stands and the log keeps its length. It fails a mark by the sweep's count, one at
-/// every prune, and a truncation inside the enqueue.
+/// A message that a sweep expires leaves the files behind the next truncation, and so does one that an enqueue of another
+/// project expires, whose own text is not the one that goes. It fails a truncation that goes by the sweep's count.
 #[test]
-fn the_truncation_goes_by_what_was_cleared() {
+fn an_expired_text_leaves_the_files() {
     const HOUR_MS: i64 = 60 * 60 * 1000;
     const EXPIRED_AT: i64 = 31 * 24 * HOUR_MS;
     for by_an_enqueue in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "expired-text");
-        let log_bytes = || {
-            std::fs::metadata(dir.path().join("memory.sqlite-wal"))
-                .unwrap()
-                .len()
-        };
-        let truncates_nothing = |when: &str| {
-            let bytes = log_bytes();
-            assert!(bytes > 0, "{when}");
-            assert!(!truncates(&store), "{when}");
-            assert_eq!(log_bytes(), bytes, "{when}");
-        };
-        queue(
-            &store,
-            "/project",
-            &format!("Keep {DELETED} off the list."),
-            1,
-        );
-        truncates_nothing("behind an enqueue alone");
-        assert_eq!(
-            store.sweep_memory_captures(EXPIRED_AT - HOUR_MS).unwrap(),
-            0
-        );
-        truncates_nothing("behind the first sweep, which expires nothing");
+        let text = format!("Keep {DELETED} off the list.");
+        queue(&store, "/project", &text, 1);
+        let swept = store.sweep_memory_captures(EXPIRED_AT - HOUR_MS);
+        assert_eq!(swept.unwrap(), 0);
         if by_an_enqueue {
             queue(&store, "/other", "Keep the walnut on the list.", EXPIRED_AT);
             assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 0);
@@ -420,60 +395,15 @@ fn the_truncation_goes_by_what_was_cleared() {
             assert_eq!(store.sweep_memory_captures(EXPIRED_AT).unwrap(), 1);
         }
         assert_eq!(store.unprepared_in_queue("/project", "pi").unwrap().0, 0);
-        let (_, log, _) = family_counts(dir.path(), DELETED);
-        assert!(log > 0, "the log holds the expired text until a truncation");
-
+        assert!(family_counts(dir.path(), DELETED).1 > 0);
         assert!(truncates(&store));
-        assert_text_gone(
-            dir.path(),
-            "behind the expiry and the truncation that it asks for",
-        );
-        queue(
-            &store,
-            "/third",
-            "Keep the maple on the list.",
-            EXPIRED_AT + 1,
-        );
-        truncates_nothing("behind the truncation");
-        assert_eq!(
-            store.sweep_memory_captures(EXPIRED_AT + HOUR_MS).unwrap(),
-            0
-        );
-        truncates_nothing("behind a sweep that looked for expired messages and found none");
+        assert_text_gone(dir.path(), "behind the expiry and the next truncation");
     }
 }
 
-/// The sweep expires a message and then fails at the deletion of an older row, so its write is rolled back. The mark stands
-/// all the same: it is set inside the write. It fails a mark that is set behind the commit, which a truncation in between
-/// would miss.
-#[test]
-fn a_write_sets_the_mark_ahead_of_its_commit() {
-    const HOUR_MS: i64 = 60 * 60 * 1000;
-    const LATER: i64 = 70 * 24 * HOUR_MS;
-    let dir = tempfile::tempdir().unwrap();
-    let store = MemoryStore::open_for_test(dir.path(), "mark-in-the-write");
-    queue(&store, "/project", "Keep the walnut on the list.", 1);
-    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
-    assert_eq!(dropped.unwrap().count, 1);
-    queue(&store, "/other", "Keep the maple on the list.", 3);
-    assert_eq!(store.sweep_memory_captures(LATER).unwrap(), 0);
-    store
-        .execute_tag_sql_for_test(
-            "CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
-             BEGIN SELECT RAISE(ABORT, 'kept'); END",
-        )
-        .unwrap();
-    assert!(truncates(&store), "the drop's own mark is taken");
-    assert!(!truncates(&store));
-
-    store.sweep_memory_captures(LATER + HOUR_MS).unwrap_err();
-    assert_eq!(store.unprepared_in_queue("/other", "pi").unwrap().0, 1);
-    assert!(truncates(&store));
-}
-
 /// A reader of another process holds the log through a drop and past the end of the store, as past a daemon that was
-/// killed. The next store knows from the log it opens over that a truncation is owed. It fails a mark that begins clear at
-/// each start.
+/// killed. The next store finds the log that it opens over and truncates it. It fails a truncation that is owed for the
+/// store's own writes alone.
 #[test]
 fn a_store_that_opens_over_a_log_truncates_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -501,7 +431,7 @@ fn a_store_that_opens_over_a_log_truncates_it() {
     assert_text_gone(dir.path(), "behind the first truncation of the next store");
 }
 
-/// A call that finds the store's own connection taken answers `Deadline` while it is still taken, and leaves the mark. The
+/// A call that finds the store's own connection taken answers `Deadline` while it is still taken, and leaves the log. The
 /// connection is given back behind the answer alone, so a wait with no limit never answers: the minute then ends the test
 /// and gives the connection back, for the threads to end. It fails a limit on another process's locks alone, also one
 /// that answers the same error once the connection is free.
@@ -526,7 +456,7 @@ fn a_truncation_waits_for_the_connection_within_its_limit() {
         });
         is_taken.recv().unwrap();
         scope.spawn(move || {
-            let _ = answer.send(store.truncate_cleared_captures(Duration::from_millis(20)));
+            let _ = answer.send(store.truncate_written_log(Duration::from_millis(20)));
         });
         let refused = answered.recv_timeout(Duration::from_secs(60));
         drop(release);
