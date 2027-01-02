@@ -958,8 +958,7 @@ export class HostModuleTransport {
     private promptPauseUntil = 0;
     /** The one prompt that asks over a silent connection. */
     private asker: Deadline | undefined;
-    /** The most that a prompt which left early had left of its own time, until the daemon is heard. A quit waits so much
-     * longer, and no more than this, since OpenCode ends its process five seconds behind its start. */
+    /** The most that a prompt which left early had left of its own time, until the daemon is heard. */
     unusedMs = 0;
     /** Of each prompt's deadline: when it ends while the daemon is silent, and whether it came outside the pause. */
     private readonly shortEnds = new WeakMap<Deadline, { at: number; isWhole: boolean }>();
@@ -1299,8 +1298,10 @@ export class HostModuleTransport {
                         const isTaken = this.isPaused() || (this.asker ?? deadline) !== deadline;
                         const routeKey = () =>
                             `${args.sessionId}\0${this.canonicalRoot(args.projectRoot)}`;
-                        if (isTaken && !this.routeOpenings.has(routeKey()))
+                        if (isTaken && !this.routeOpenings.has(routeKey())) {
+                            this.unusedMs = Math.max(this.unusedMs, deadline.remainingMs());
                             throw this.connectionBackoffError();
+                        }
                         this.asker ??= deadline;
                     }
                     const opening = this.ensureRoute(
@@ -1375,8 +1376,9 @@ export class HostModuleTransport {
                     cleanupTicket = cleanupTicketOf(error);
                     const kind = hostCallErrorKind(error);
                     // It was asked, and the user stopped it ahead of its end.
-                    if (callerAborted && this.asker === deadline && kind === "outcome_unknown")
-                        this.pausePrompts(0);
+                    const isStopped = callerAborted && this.isSilent && this.asker === deadline;
+                    if (isStopped && kind === "outcome_unknown")
+                        this.promptPauseUntil = performance.now() + this.backoffMs;
                     // The retry path evicts the route and retries once when the host proves no dispatch.
                     const unknownChannel =
                         kind === "terminal" && errorCodeOf(error) === "unknown_channel";
@@ -1598,6 +1600,7 @@ export class HostModuleTransport {
         );
         if (connected) Object.assign(connected, connection);
         const { client, expectedDaemonId, generation } = connection;
+        const ask: Ask = (question) => this.ask(question, generation);
         if (asked)
             await this.beforeDeadline(
                 untilAborted(asked, signal),
@@ -1615,7 +1618,7 @@ export class HostModuleTransport {
                       client,
                       deadline.stageBudgetMs(BEDROCK_QUESTION_MS),
                       expectedDaemonId,
-                      this.ask,
+                      ask,
                   ),
                   signal,
               )
@@ -1773,7 +1776,7 @@ export class HostModuleTransport {
                             client,
                             budget.stageBudgetMs(BEDROCK_QUESTION_MS),
                             checked.expectedDaemonId,
-                            this.ask,
+                            ask,
                         );
                     if (budget.isExpired()) throw refused;
                     // The fence and the connection can both move during the sleep; a local close or turnover must not start another bind.
@@ -2036,12 +2039,14 @@ export class HostModuleTransport {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
         if (this.startsNone) throw new Error("no daemon is started while the instance closes");
+        const generation = this.connectionGeneration;
         const refusedStart = ({ reason: code, state }: RefusedDemand): Error => {
             const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
             return Object.assign(new Error(said), { code, state });
         };
         const onLateRefusal = (refused: RefusedDemand): void => {
-            if (!this.client) this.beginBackoff(refusedStart(refused));
+            const isOld = this.client || generation !== this.connectionGeneration;
+            if (!isOld) this.beginBackoff(refusedStart(refused));
         };
         const outcome = await this.demandStart({
             origin: this.connectionOrigin,
@@ -2186,7 +2191,9 @@ export class HostModuleTransport {
             // Arming backoff for WaiterDetachedError would apply one caller's cancellation to later transport demands.
             // is healthy.
             // Beside a connection that another call made meanwhile it is old news.
-            if (!(error instanceof WaiterDetachedError) && !this.client) this.beginBackoff(error);
+            // So it is where the transport has let go of a connection since, and a newer attempt says what is now.
+            const isOld = this.client || generation !== this.connectionGeneration;
+            if (!(error instanceof WaiterDetachedError) && !isOld) this.beginBackoff(error);
             throw error;
         }
         this.assertGoesOn(generation, assertSessionOpen);
@@ -2363,11 +2370,6 @@ export class HostModuleTransport {
         this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
     }
 
-    private pausePrompts(unusedMs: number): void {
-        this.unusedMs = Math.min(Math.max(this.unusedMs, unusedMs), 1_500);
-        this.promptPauseUntil = performance.now() + this.backoffMs;
-    }
-
     private isPaused(): boolean {
         return performance.now() < Math.max(this.nextProbeMs, this.promptPauseUntil);
     }
@@ -2438,7 +2440,8 @@ export class HostModuleTransport {
             const leftMs = Math.min(end - now, deadline.remainingMs());
             if (leftMs > 0) timer = setTimeout(look, leftMs);
             else {
-                if (short?.isWhole && end <= now) this.pausePrompts(deadline.remainingMs());
+                if (end <= now) this.unusedMs = Math.max(this.unusedMs, deadline.remainingMs());
+                if (short?.isWhole && end <= now) this.promptPauseUntil = now + this.backoffMs;
                 this.watches.delete(look);
                 onEnd();
             }

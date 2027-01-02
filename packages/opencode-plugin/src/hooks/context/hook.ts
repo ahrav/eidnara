@@ -179,6 +179,8 @@ const QUIT_MS = 5_000;
 /** How long the closes of a quit wait for the daemon to take what the user has typed; the steps behind it need the rest.
  * OpenCode 1.19.6 ends its instances one behind the other, so all of them share the wait of the first, which `began`. */
 const closeWait = { forMs: 3_000, began: Number.NEGATIVE_INFINITY };
+/** What that wait has more at the most, of the time that a request left unused behind a silent daemon. */
+const UNUSED_MOST_MS = 1_500;
 /** The last part of that wait, in which a session with no answer to the question of its folder is handed in unasked. */
 const HAND_IN_MS = 1_000;
 /** Tests set the wait. */
@@ -1506,8 +1508,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const now = performance.now();
         // A close that begins later than a quit can last belongs to another one.
         if (now - closeWait.began > QUIT_MS) closeWait.began = now;
-        // A request that left early gives the hand-in what it had left.
-        const leftMs = closeWait.began + closeWait.forMs + (moduleClient.unusedMs ?? 0) - now;
+        const moreMs = Math.min(moduleClient.unusedMs ?? 0, UNUSED_MOST_MS);
+        const leftMs = closeWait.began + closeWait.forMs + moreMs - now;
         const endQuestions = (): void => {
             areQuestionsOver = true;
             captureClosing.reject(new Error("the instance is ending"));
