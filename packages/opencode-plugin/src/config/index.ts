@@ -834,6 +834,9 @@ export function loadUserTierConfigDetailed(configPath: string | undefined): User
     );
 }
 
+/** The user's file as it stands at this call. */
+export const loadUserTierNow = (): UserTierLoad => parseUserTier(loadUserTier());
+
 /** Runs `text` through the user-tier pipeline as if it were the file at `configPath`. */
 export function loadUserTierConfigText(configPath: string, text: string): UserTierLoad {
     return parseUserTier(loadConfigTextDetailed(configPath, text, "user"));

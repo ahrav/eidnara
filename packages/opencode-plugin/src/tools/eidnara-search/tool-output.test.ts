@@ -280,17 +280,35 @@ describe("what tools printed as a source of eidnara_search", () => {
         expect(named.execution.status).toBe("complete");
         expect(named.text).toBe(`No results found for "parquet export".\n\n${NOT_ON}`);
 
-        // The switch is on as it was, and a key beside it can be a misspelled no.
+        // The answer names no cause, and the file as it stands by now is said to be one where it shows that.
         const file = join(userFolder, "eidnara.jsonc");
+        const on = '"source_capture": { "enabled": true }';
+        const refused =
+            "What tools printed in this project's sessions was not searched, since the daemon refuses it here. A tool that only reads can be run again.";
+        for (const [written, said] of [
+            ['{ "source_capture": { "enabled": false } }', NOT_ON],
+            // As in an archived project.
+            [`{ ${on} }`, refused],
+            // The daemon refuses this file, and no key of it is unknown.
+            [`{ ${on}, "compaction": { "enabled": "yes" } }`, refused],
+            [`{ ${on}, `, refused],
+            // The daemon of another person goes by that person's file.
+            ['{ "host": { "connection_file": "/run/eidnara.json" }, "memroy": {} }', refused],
+        ] as const) {
+            writeFileSync(file, written);
+            const { text } = await searched(only, { reply });
+            expect(text, written).toBe(`No results found for "parquet export".\n\n${said}`);
+        }
+        // The switch is on as it was, and a key beside it can be a misspelled no.
         writeFileSync(
             file,
             '{ "source_capture": { "enabled": true }, "memroy": { "enabled": false } }',
         );
-        expect((await searched(only, { reply })).text).toBe(
-            `No results found for "parquet export".\n\nWhat tools printed in this project's sessions was not searched, since the user's file holds a key that Eidnara does not know. Unknown Eidnara configuration key "memroy" in ${file}. Remove or rename the key, or update Eidnara to a version that recognizes it. Tell the user, who alone changes that file. A tool that only reads can be run again.`,
+        // How a path is shown is the notice's own matter.
+        const { text } = await searched(only, { reply });
+        expect(text.replace(/(key "memroy" in ).*(eidnara\.jsonc)/, "$1$2")).toBe(
+            'No results found for "parquet export".\n\nWhat tools printed in this project\'s sessions was not searched, since the user\'s file holds a key that Eidnara does not know. Unknown Eidnara configuration key "memroy" in eidnara.jsonc. Remove or rename the key, or update Eidnara to a version that recognizes it. Tell the user, who alone changes that file. A tool that only reads can be run again.',
         );
-        writeFileSync(file, '{ "source_capture": { "enabled": false } }');
-        expect((await searched(only, { reply })).text).toEndWith(`\n\n${NOT_ON}`);
     });
 });
 

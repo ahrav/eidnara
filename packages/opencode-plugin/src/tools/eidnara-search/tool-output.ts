@@ -3,7 +3,7 @@
  * for 30 days where the user's own file has `source_capture.enabled` on.
  */
 
-import { unknownUserKeyRefusal } from "../../config";
+import { loadUserTierNow, unknownUserKeyRefusal } from "../../config";
 import { isAvailable, type KernelClient, type ToolOutputPayload } from "../../shared/kernel-client";
 import { continueLines, truncateUtf8Bytes } from "./bounds";
 import { contestMemoryId } from "./kernel-memory-search";
@@ -25,7 +25,25 @@ const UNSEARCHED = "What tools printed in this project's sessions could not be s
 export const SWITCH_NOT_ON =
     "What tools printed in this project's sessions was not searched: `source_capture.enabled` is not on in the user's file. A tool that only reads can be run again.";
 
-/** What it says where the switch can be on, and the daemon shuts the search over a key of the file. `refusal` names both. */
+/** What it says where the user's file does not tell why the daemon gives nothing of it. */
+const REFUSED =
+    "What tools printed in this project's sessions was not searched, since the daemon refuses it here. A tool that only reads can be run again.";
+
+/**
+ * What a search says where the daemon refuses it in a session whose tool offers it. The answer names no cause, so this looks
+ * at the user's file as it stands by now, and says no more than that file shows. A daemon that `host.connection_file` names
+ * can go by another person's file.
+ */
+function refusal(): string {
+    const { config, admission } = loadUserTierNow();
+    if (config.host?.connection_file !== undefined) return REFUSED;
+    const unknownKey = unknownUserKeyRefusal();
+    if (unknownKey !== undefined) return shutByKey(unknownKey);
+    const isOff = admission.status === "admitted" && !config.source_capture?.enabled;
+    return isOff ? SWITCH_NOT_ON : REFUSED;
+}
+
+/** What it says where the daemon shuts the search over a key of the file. `refusal` names both. */
 const shutByKey = (refusal: string) =>
     `What tools printed in this project's sessions was not searched, since the user's file holds a key that Eidnara does not know. ${refusal} Tell the user, who alone changes that file. A tool that only reads can be run again.`;
 
@@ -67,7 +85,5 @@ export async function findToolOutput(
     const { state } = found;
     const isOff = state.kind === "invalid" && state.reason === "admission_policy";
     const part = { heading: HEADING, hits: [], unshown, unsearched: TOOL_OUTPUT };
-    if (!isOff) return { ...part, failure: UNSEARCHED };
-    const refusal = unknownUserKeyRefusal();
-    return { ...part, note: refusal === undefined ? SWITCH_NOT_ON : shutByKey(refusal) };
+    return isOff ? { ...part, note: refusal() } : { ...part, failure: UNSEARCHED };
 }
