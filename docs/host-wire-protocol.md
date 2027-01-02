@@ -3417,11 +3417,12 @@ daemon in a window that no longer holds the result can be kept as any message is
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
 message, but it does not itself cause another answer to be withheld unless that result is itself a transient result; a typed answer to OpenCode's `question` tool remains eligible for memory under Section 7.9 unless the
 route treats `question` as transient. When the tool list is nonempty, invalid or unreadable, or a pass of this build has
-withheld something in the session, or, in a project in which a pass has withheld a tool result, no window of the session has yet reached the end of the array, or the session has lineage on another root or for another person alone, an assistant
+withheld something in the session, or the session has lineage on another root or for another person alone, an assistant
 fragment sent to `memory.capture` can enter the queue only after a committed pass on a route that names the same
 principal, or none where this one names none, classifies its message as durable. Until then the
 daemon holds it in memory alone, under a bound in count and in bytes. The hold ends when its route ends or is bound
-again, when the memory store's delete of its session commits for its project (Section 7.9), or at a daemon restart. When
+again, when the memory store's delete of its session commits for its project (Section 7.9), or at a daemon restart.
+Where a committed pass shows that an assistant's message which was queued before answers a transient result, the daemon takes the message out of the queue with its text, and erases each memory that was made of it and that no other message said too. What was queued of a fork in which no pass follows is kept. When
 it abandons the waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on
 every route. A repeat offer can replace a fragment; to stay
 within its count and byte bounds the hold can shed old unclassified fragments or refuse the arrival. A pass drops a
@@ -5173,9 +5174,9 @@ window that later messages followed (`suffix_follows`) does not by itself refuse
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
 a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
 write in a later turn and without what the result said. On a route with a transient tool, or in a session in
-which a pass of this build has withheld something, or, in a project in which a pass has withheld a tool result, where no window of the session has yet reached the end of the array, `todo_state.set` stores nothing and answers `ok` where it would have
-stored the list, since the list can be an argument of a transient answer that no pass has shown. When the route's tool
-list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, or, in a project in which a pass has withheld a tool result, where no window of the session has yet reached the end of the array, `state_sync` uses
+which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
+stored the list, since the list can be an argument of a transient answer that no pass has shown. A pass that shows the call of a stored list in a transient answer takes the list back. When the route's tool
+list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
 the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
