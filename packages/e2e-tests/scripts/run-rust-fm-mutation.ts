@@ -63,9 +63,9 @@ const mutations: Record<string, MutationCase[]> = {
         {
             name: "FM_OC_5_RUNG_SWAP",
             source: pluginTransform,
-            oldText: `                const servedLastApplied = serveLastApplied();
+            oldText: `                const servedLastApplied = serveLastApplied(isWithoutMemory);
                 if (servedLastApplied) servedFrom = "last_applied";`,
-            replacement: `                const servedLastApplied = serveLastApplied();
+            replacement: `                const servedLastApplied = serveLastApplied(isWithoutMemory);
                 servedFrom = "transform";`,
             expectedFailingTest: "continues through a transport timeout and recovers after SIGCONT",
         },
